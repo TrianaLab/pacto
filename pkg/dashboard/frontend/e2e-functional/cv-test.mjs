@@ -14,7 +14,8 @@ await p.go('#/build');
 ok(!(await p.locator('#app .bgrid, #app .reg-card').count()) && /How it works/.test(await text('#app .bk-how')) && (await p.locator('.selfm.compact').count()) === 1, 'less on screen: no Published blocks grid, no registry cards, self-governance in one line');
 const st = await p.$$eval('.mt-map [data-mst]', (S) => S.map((e) => [e.dataset.mst, e.textContent.replace(/\s+/g, ' ').trim()]));
 ok(st.length > 1 && new Set(st.map((x) => x[0])).size === st.length && !(await p.locator('.mt-st .mp-tile').count()), `each environment is one station; stations show no tile lists (${st.length})`);
-ok(st.every(([, t]) => /\d+ offerings? · \d+ ladders?$/.test(t)), `a station shows only its name and counts (${st[0]?.[1]})`);
+// an environment the platform map and the catalog say nothing about counts its offerings as unknown, never as 0
+ok(st.every(([, t]) => /(\d+ offerings?|offerings unknown) · \d+ ladders?$/.test(t)), `a station shows only its name and counts (${st.map((x) => x[1]).join(', ')})`);
 const dash = await p.$$eval('.mt-l', (L) => L.map((l) => [...new Set([...l.querySelectorAll('.mt-p')].map((e) => e.getAttribute('stroke-dasharray') || ''))]));
 ok(dash.length >= 2 && dash.every((d) => d.length === 1) && dash.length === (await p.locator('.mt-leg .mt-lb').count()), `each ladder is one line with one pattern, one legend chip each (${dash.length})`);
 ok(!(await p.locator('#cvb .cv-side:visible').count()) && (await p.locator('.cvp-d[open]').count()) === 2, 'no right sidebar until something is selected; palette groups collapsed except two');

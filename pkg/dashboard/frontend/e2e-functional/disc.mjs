@@ -44,7 +44,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
 // Consolidated navigation: Ctrl K "services", "owners", "teams", "domains" land on the Overview with the right grouping; no list pages in the nav
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
-  for (const [term, g] of [['services', 'domain'], ['owners', 'team'], ['teams', 'team'], ['domains', 'domain'], ['clusters', 'cluster']]) {
+  for (const [term, g] of [['services', 'domain'], ['owners', 'team'], ['teams', 'team'], ['domains', 'domain'], ['clusters', 'env']]) {
     await p.goto(BASE + '&n=' + Math.random() + '#/metrics'); await ENV.booted(p, 60000); await p.waitForTimeout(600); await p.keyboard.press('Control+k'); await p.fill('#sq', term); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(700);
     const hsh = await p.evaluate(() => location.hash); const pressed = await p.getAttribute(`#seg-group [data-v="${g}"]`, 'aria-pressed');
     out.push(`${w} Ctrl K "${term}" -> Overview grouped by ${g}: ${hsh === '#/?group=' + g && pressed === 'true'}`); }

@@ -26,6 +26,6 @@ await p.click('[data-del="producer:provider-aws"]'); await p.locator('#dlg-root 
 { const d = await p.locator('#dlg-root .callout').first().innerText().catch(() => ''); ok(/BlockInUse/.test(d) && /postgresql/.test(d), `deleting a producer an offering uses is refused: BlockInUse with the offering (${d.slice(0, 90)})`); }
 await p.keyboard.press('Escape');
 await p.go('#/offerings/postgresql'); await p.evaluate(() => document.querySelectorAll('#app details').forEach((d) => (d.open = true))); await p.waitForTimeout(300);
-ok(/Pacto creates the request; \S+'s provider creates the resource with its own cloud identity, limited to what this offering allows/.test(await p.locator('#app').innerText()), 'the offering page says who creates what, with which identity');
+ok(/Pacto creates the request; \S+'s producer creates the resource with its own cloud identity, limited to what this offering allows/.test(await p.locator('#app').innerText()), 'the offering page says who creates what, with which identity');
 await p.go('#/sources?focus=src:crossplane'); await p.scan('Crossplane');
 await done('producers and cloud identity');

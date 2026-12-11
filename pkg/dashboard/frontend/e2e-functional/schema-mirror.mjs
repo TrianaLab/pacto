@@ -1,7 +1,8 @@
 // schema-mirror on the real build (#600 M15c): what a create step or an offering page shows for an item comes from THAT
 // item's own answer, read from the page (the demo's fetch shim), never from another item.
 //   schema-mirror       the offer flow's Choices step lists exactly the choices the picked item carries: a found offering its
-//                       classes (inferredOffering.classes), a starter or a running release none (the plan reads them); an
+//                       classes (inferredOffering.classes), a starter or a running release none (the plan reads them); a
+//                       found offering that opens the Declare dialog opens it; an
 //                       offering's page names every parameter its provider's schema declares
 //   cross-item-leakage  no parameter that belongs only to another offering appears on an item's step 2, its offering page or
 //                       the other create goals' steps
@@ -27,6 +28,12 @@ let walked = 0; const bad = [];
 for (const { tab, k } of [...new Map(items.map((x) => [x.k, x])).values()]) {
   const [src, id] = k.split('|');
   await p.evaluate(() => sessionStorage.clear()); await p.go('#/build/new?goal=offer&step=1'); await p.click(`[data-cftab="${tab}"]`).catch(() => {});
+  // what Pacto found and an installation has not declared opens the one Declare dialog instead of the flow's steps
+  if ((await p.locator(`[data-cfpick="${k}"]`).first().getAttribute('aria-haspopup').catch(() => null)) === 'dialog') {
+    await p.locator(`[data-cfpick="${k}"]`).first().click().catch(() => {});
+    if (!(await p.locator('[role=dialog]:visible, dialog[open]').first().waitFor({ timeout: 5000 }).then(() => true, () => false))) bad.push(`${k}: Declare does not open`);
+    await p.keyboard.press('Escape'); walked++; continue;
+  }
   await p.locator(`[data-cfpick="${k}"]`).first().click().catch(() => {}); await p.waitForTimeout(150);
   await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=2'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '2', null, { timeout: 10000 }).catch(() => {});
   const s = await p.evaluate(() => ({ list: [...document.querySelectorAll('.cf-form .cf-res li')].map((l) => l.textContent.trim()), none: !!document.querySelector('.cf-form .cf-skip'), text: document.querySelector('.cf-form')?.innerText || '' }));

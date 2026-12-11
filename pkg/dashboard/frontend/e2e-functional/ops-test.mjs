@@ -19,7 +19,8 @@ await p.click('#dlg-root .actions .btn.primary'); await p.waitForTimeout(400);
 const ferr = (await p.locator('#dlg-root .ferr').allTextContents()).join(' | ');
 ok(/ParameterRequired Name the replica count/.test(ferr) && /ParameterRequired A temporary override needs a reason/.test(ferr), `a temporary override needs a replica count and a reason (${ferr})`);
 await p.fill('[data-opf="replicas"]', '3'); await p.fill('[data-opf="reason"]', 'traffic spike'); await p.click('#dlg-root .actions .btn.primary');
-const t = await p.waitForFunction(() => document.querySelector('#toast')?.textContent?.trim() || '', null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
+// the operation is proposed after the 10 s undo window; its toast then names what it became
+const t = await p.waitForFunction(() => { const x = document.querySelector('#toast')?.textContent?.trim() || ''; return /signed record|Not proposed/.test(x) && x; }, null, { timeout: 20000 }).then((h) => h.jsonValue(), async () => (await p.textContent('#toast'))?.trim() || '');
 ok(/^Scale of payments-worker in prod (confirmed|waits for an approval|requested) on Stage payments-worker · recorded in its signed record/.test(t), `the operation lands on the Stage as a signed record (${t})`);
 
 await p.go('#/delivery?focus=env:prod');

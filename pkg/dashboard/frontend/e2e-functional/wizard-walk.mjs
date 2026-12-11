@@ -28,7 +28,7 @@ if (ENV.REAL) W.splice(0, W.length,
   ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
   ['offering create (claim)', real('#/offerings/postgresql/create?step=1&svc=invoices'), null, null],
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
-  ['offering from a starter', '#/build/new?goal=offer&step=1', null, pick('starter', 'starter|postgresql')],
+  ['offering from a starter', '#/build/new?goal=offer&step=1', null, pick('starter', 'starter|queue')], // postgresql is in the demo's catalog already (NameTaken)
   ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, null],
   ['environments', '#/build/environments?step=2', null, null],
   ['gate', '#/build/new?goal=gate&step=1', null, null],

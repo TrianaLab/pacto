@@ -739,6 +739,9 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: pending-drafts
+        heading: h2:Pending drafts
+        optional: true
       - id: uses-where-resources
         heading: h2:Who uses s3-bucket, and where do its resources run?
         aboveFold: true
