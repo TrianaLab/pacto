@@ -130,7 +130,7 @@ type MapGroup struct {
 }
 
 // MapSub is one sub-cluster of a group: a team in its domain, a preview or a
-// domain in its environment. X and Y are relative to the group's centre.
+// cluster in its environment. X and Y are relative to the group's centre.
 // Label is left out when it is the key.
 type MapSub struct {
 	Key      string  `json:"key"`
@@ -997,7 +997,7 @@ func (b *mapBuild) environmentGroups() string {
 }
 
 // addTarget adds target t as a node of its environment group, clustered by
-// its service's domain; a golden path's target draws none.
+// the cluster it runs on; a golden path's target draws none.
 func (b *mapBuild) addTarget(t *TargetRecord, previews map[string]bool) {
 	s := b.q.snap.Services[t.ServiceKey]
 	if s == nil || s.Template || !b.audience.has(s.Key) {
@@ -1005,8 +1005,11 @@ func (b *mapBuild) addTarget(t *TargetRecord, previews map[string]bool) {
 	}
 	g, sub := b.environmentGroup(t, previews)
 	if sub == "" && g.g.Kind == MapKindEnvironment {
-		sub = cmp.Or(s.BusinessDomain, NoBusinessDomain)
-		g.subLabel[sub] = cmp.Or(s.BusinessDomain, "No domain")
+		sub, g.subLabel[UnknownBusinessDomain] = UnknownBusinessDomain, "Cluster unknown"
+		if t.Cluster != "" {
+			sub = t.Cluster
+			g.subLabel[sub] = cmp.Or(t.ClusterName, "Unnamed cluster")
+		}
 	}
 	b.targetGroup[t.Key] = g.g.Key
 	b.addService(g, s, string(t.Key), sub)

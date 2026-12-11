@@ -264,8 +264,12 @@ func TestMapByTeamNestsPast40(t *testing.T) {
 func TestMapByEnvironmentTargetsAndVersions(t *testing.T) {
 	m := mustMap(t, defaultMapFleet(t), MapQuery{GroupBy: MapGroupByEnvironment, EnvironmentOrder: map[string]int{"staging": 0, "prod": 1}})
 	// idle declares prod, runs nowhere and Pacto can tell: expected-only
-	// there. prod's targets cluster by domain.
-	checkView(t, m, "prod", groupView{MapKindEnvironment, "prod", 4, 0, 3, counts(4, 1, 0, 0)})
+	// there. prod's targets cluster by the cluster they run on; no fixture
+	// target names one, so they share one Cluster unknown.
+	checkView(t, m, "prod", groupView{MapKindEnvironment, "prod", 4, 0, 1, counts(4, 1, 0, 0)})
+	if s := groupOf(m, "prod").Subs; s[0].Label != "Cluster unknown" {
+		t.Errorf("prod subs %+v", s)
+	}
 	checkView(t, m, "staging", groupView{MapKindEnvironment, "staging", 1, 0, 1, counts(1, 0, 0, 0)})
 	checkView(t, m, NoBusinessDomain, groupView{MapKindNone, "No visible target", 1, 0, 0, counts(0, 1, 0, 0)})
 	checkView(t, m, UnknownBusinessDomain, groupView{MapKindUnknown, "Environment unknown", 1, 1, 0, counts(0, 0, 1, 0)})
