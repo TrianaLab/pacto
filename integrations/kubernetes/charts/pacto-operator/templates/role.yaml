@@ -106,6 +106,14 @@ rules:
     resources: [deployments]
     verbs: [patch]
     resourceNames: [{{ include "pacto-operator.fullname" . }}]
+  {{- if not (include "pacto-operator.deliveryEnabled" .) }}
+  # The approver signers those declarations verify under with delivery off
+  # (approver-signers.yaml), read only: the chart writes them.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-approver-signers]
+  {{- end }}
   {{- end }}
   {{- if include "pacto-operator.dashboardEnabled" . }}
   # Dashboard lifecycle: its ServiceAccount, Service, merged OCI credentials

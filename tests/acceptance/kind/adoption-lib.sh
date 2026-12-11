@@ -4,6 +4,8 @@
 # delivered from before Pacto switches it to its signed bundle, the service
 # published with pacto ci --publish and signed by acme's release workflow, the
 # person who approves, and the reads of what the adoption pass recorded.
+# gitops-flux.sh and gitops-argocd-sync.sh, with delivery off, use only the
+# adoption step helpers (adoption_signer_up, publish_step, adopt_step).
 # Sourced after lib.sh and delivery-lib.sh, never executed directly. Reads the
 # caller's NS, DNS, APP_NS, REG_HOST, LOCAL_REG_PORT, LOCAL_GIT_PORT, PACTO,
 # WORK and PAUSE_IMG.
@@ -226,20 +228,21 @@ adoption_signer_up() {
 
 # publish_step KIND NS NAME STEP — alice plans the adoption step STEP (gate,
 # oci or revert) of KIND NS/NAME and publishes it, signed keylessly, to
-# <registry>/pacto-adoptions; prints the publish answer, or the plan when it
+# <registry>/pacto-adoptions, the operator's registry value ($ADOPT_REGISTRY,
+# $REG_HOST/acme unless set); prints the publish answer, or the plan when it
 # refuses, as JSON (refusal_code reads either).
 # The operator applies the step to the object's annotations: admission
 # refuses them from anyone else (WrittenOutsideBlock).
 publish_step() {
-  local plan intent
-  plan="$(adopt_reg "$PACTO" block plan "adoption/$3" -n "$2" --kind "$1" --step "$4" --registry "$REG_HOST/acme" -o json 2>/dev/null || true)"
+  local plan intent reg="${ADOPT_REGISTRY:-$REG_HOST/acme}"
+  plan="$(adopt_reg "$PACTO" block plan "adoption/$3" -n "$2" --kind "$1" --step "$4" --registry "$reg" -o json 2>/dev/null || true)"
   intent="$(jq -r '.intentDigest // empty' <<<"$plan" 2>/dev/null)"
   if [ -z "$intent" ] || jq -e '((.refusals // []) + (.detail.refusals // [])) | length > 0' <<<"$plan" >/dev/null 2>&1; then
     printf '%s\n' "$plan"
     return 0
   fi
   adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish "adoption/$3" -n "$2" --kind "$1" --step "$4" \
-    --registry "$REG_HOST/acme" --intent "$intent" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" \
+    --registry "$reg" --intent "$intent" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" \
     --trusted-root "$WORK/settings-root.json" -o json 2>&1 || true
 }
 

@@ -1,0 +1,47 @@
+# With a registry and delivery off, the approver signers a published settings
+# declaration, agent-access grant or adoption step verifies under come from
+# delivery.identities.signers alone, in <fullname>-approver-signers, which the
+# operator reads and never writes. With delivery on, delivery's identity
+# policy holds them.
+suite: approver signers
+templates:
+  - templates/approver-signers.yaml
+  - templates/role.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+tests:
+  - it: renders nothing without a registry
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/approver-signers.yaml
+
+  - it: renders nothing with delivery on
+    set:
+      registry: ghcr.io/acme
+      delivery.enabled: true
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/approver-signers.yaml
+      - notContains:
+          path: rules
+          content: {apiGroups: [""], resources: [configmaps], verbs: [get], resourceNames: [pacto-operator-approver-signers]}
+        template: templates/role.yaml
+        documentIndex: 0
+
+  - it: holds only the signers with delivery off
+    set:
+      registry: ghcr.io/acme
+      delivery.identities.signers:
+        - {issuer: https://idp.acme.test, subjects: '[^@]+@acme\.test'}
+      delivery.identities.agentGroups: [agents]
+    asserts:
+      - equal:
+          path: data["policy.json"]
+          value: '{"signers":[{"issuer":"https://idp.acme.test","subjects":"[^@]+@acme\\.test"}]}'
+        template: templates/approver-signers.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [configmaps], verbs: [get], resourceNames: [pacto-operator-approver-signers]}
+        template: templates/role.yaml
+        documentIndex: 0

@@ -21,7 +21,12 @@ tests:
     asserts:
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[*]
-          pattern: ^--(member-|recorded-ttl|delivery-policy-configmap)
+          pattern: ^--(member-|recorded-ttl)
+        template: templates/deployment.yaml
+      # The approver signers still verify a published declaration (approver-signers.yaml).
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --delivery-policy-configmap=pacto-operator-system/pacto-operator-approver-signers
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/member-intake-rbac.yaml
@@ -90,9 +95,15 @@ tests:
     asserts:
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[*]
-          pattern: ^--(member-requests|member-allow-|recorded-ttl|delivery-policy-configmap)
+          pattern: ^--(member-requests|member-allow-|recorded-ttl)
         template: templates/deployment.yaml
-      # Only the Stage read the join block's streams need is left.
+      # The approver signers still verify a published declaration.
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --delivery-policy-configmap=pacto-delivery/pacto-delivery-identities
+        template: templates/deployment.yaml
+      # Only the Stage read the join block's streams need is left, and the
+      # approver signers' read.
       - notContains:
           path: rules
           content: {apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [create, get, list, watch]}

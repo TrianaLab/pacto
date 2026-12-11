@@ -633,8 +633,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Comma-separated environments member requests are taken for, among those the cluster name hosts; "+
 			"empty takes them all.")
 	fs.StringVar(&o.deliveryPolicyConfigMap, "delivery-policy-configmap", "",
-		"namespace/name of the ConfigMap holding the delivery identity policy (policy.json), whose approver "+
-			"signers verify member requests.")
+		"namespace/name of the ConfigMap holding the approver signers (policy.json, the delivery identity policy or, "+
+			"with delivery off, the chart's <release>-approver-signers) that verify member requests and the published "+
+			"settings declarations, agent-access grants and adoption steps.")
 	fs.DurationVar(&o.recordedTTL, "recorded-ttl", 0,
 		"How long the delivery recorder keeps a concluded Operation: no member request outlives it. 0 adds no bound.")
 	fs.StringVar(&o.installKeyAlgorithm, "installation-key-algorithm", "ed25519",

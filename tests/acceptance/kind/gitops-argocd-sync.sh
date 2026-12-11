@@ -14,7 +14,9 @@
 #
 # Delivery is absent: the operator runs with only the top-level `registry`
 # value, and publishes the signed target snapshot the plugin reads, signed with
-# the installation key it advertises in its detected ConfigMap.
+# the installation key it advertises in its detected ConfigMap. The gate
+# annotation is a published adoption step alice signs, verified under the
+# approver signers the chart gives the operator with delivery off.
 #
 # It proves against a real Argo CD:
 #   - clear: a NON_BREAKING change renders and syncs, and the documented health
@@ -52,6 +54,11 @@ FIXTURES="$HERE/fixtures/gitops"
 HEALTH_KEY='resource.customizations.health.pacto.trianalab.io_Pacto'
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$HERE/lib.sh"
+# shellcheck source=tests/acceptance/kind/adoption-lib.sh
+source "$HERE/adoption-lib.sh"
+# The operator's registry, where alice publishes each adoption step.
+ADOPT_REGISTRY="$REG_HOST"
+WORK="$(mktemp -d)"
 
 dump_argo() {
   echo "--- argocd applications ---"
@@ -66,7 +73,7 @@ dump_argo() {
   kubectl -n "$ARGO_NS" logs -l app.kubernetes.io/name=argocd-application-controller --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_argo; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_argo; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; kill "${SS_PID:-}" 2>/dev/null || true; exit $rc' EXIT
 
 for t in oras jq helm; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
 
@@ -99,6 +106,8 @@ pull_argo() {
 }
 for img in "${ARGO_IMAGES[@]}"; do pull_argo "$img"; done
 PACTO="$(build_pacto)"
+SIGN_BIN="$WORK/keylesssign"
+(cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building the keyless signer failed"
 OP_CHART="$(package_chart "$PACTO_CHART")"
 ensure_cluster
 # The dashboard image is loaded for its pacto binary: the plugin's init
@@ -385,8 +394,16 @@ gate_scope() {
   kubectl -n "$ARGO_NS" set env deployment/argocd-repo-server -c pacto "$@" >/dev/null
   kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s >/dev/null
 }
-declare_gate() { kubectl -n "$ARGO_NS" annotate application payments pacto.trianalab.io/gate=impact --overwrite >/dev/null; }
-undeclare_gate() { kubectl -n "$ARGO_NS" annotate application payments pacto.trianalab.io/gate- >/dev/null 2>&1 || true; }
+# The gate is declared and reverted only by a published adoption step the
+# operator applies: alice, an approver signer with delivery off, signs each.
+adoption_signer_up
+declare_gate() { adopt_step Application "$ARGO_NS" payments gate impact/; }
+undeclare_gate() { adopt_step Application "$ARGO_NS" payments revert /; }
+if kubectl -n "$ARGO_NS" annotate application payments pacto.trianalab.io/gate=impact 2>"$WORK/hand-gate"; then
+  fail "a hand-written gate annotation was admitted"
+fi
+grep -q WrittenOutsideBlock "$WORK/hand-gate" || fail "the hand-written gate was refused, but not as WrittenOutsideBlock: $(cat "$WORK/hand-gate")"
+pass "a hand-written gate annotation reads WrittenOutsideBlock"
 gate_scope PACTO_GATE_SCOPE=declared
 # The restart re-reads discovery, so the Argo CD kinds installed after the
 # operator are served to the publisher.

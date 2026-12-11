@@ -5307,6 +5307,10 @@ tests:
           resourceNames: [pacto-operator]
           resources: [deployments]
           verbs: [patch]
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-approver-signers]
+          resources: [configmaps]
+          verbs: [get]
       documentIndex: 0
     - equal: {path: kind, value: RoleBinding}
       documentIndex: 1
@@ -6925,6 +6929,10 @@ tests:
           resources: [deployments]
           verbs: [patch]
         - apiGroups: ['']
+          resourceNames: [pacto-operator-approver-signers]
+          resources: [configmaps]
+          verbs: [get]
+        - apiGroups: ['']
           resources: [secrets, serviceaccounts, services]
           verbs: [create, delete, get, patch, update]
         - apiGroups: [apps]
@@ -7024,6 +7032,10 @@ tests:
           resourceNames: [pacto-operator]
           resources: [deployments]
           verbs: [patch]
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-approver-signers]
+          resources: [configmaps]
+          verbs: [get]
         - apiGroups: ['']
           resources: [secrets, serviceaccounts, services]
           verbs: [create, delete, get, patch, update]

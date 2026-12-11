@@ -36,7 +36,8 @@ helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --set profile=default --set adoption.flux.gate=true
 ```
 
-Then plan the step and have a person publish it:
+Then plan the step and have a person listed in `delivery.identities.signers`
+publish it, with delivery on or off:
 
 ```bash
 pacto block plan adoption/payments -n payments --kind Kustomization --step gate --registry ghcr.io/acme
@@ -112,8 +113,8 @@ and Pacto only creates the Stage.
 - The revision that broke the contract is already applied when the hold
   lands: the gate stops the next reconcile. Catch a breaking change earlier
   with [`pacto impact`](impact.md) in the pull request.
-- With delivery on, admission refuses the gate and delivery annotations
-  from anyone but the operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
   edits the object. Use `adoption.gate.namespaceSelector` for a gate they
   cannot remove.
 - A HelmRelease whose chart comes from `spec.chart` (a HelmChart) cannot

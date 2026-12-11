@@ -46,7 +46,8 @@ newer operator's target snapshot, so it reads `TARGET_SNAPSHOT_INVALID` and
 answers `unverified` on every change: it fails closed and never lets a change
 through.
 
-Then plan the step and have a person publish it:
+Then plan the step and have a person listed in `delivery.identities.signers`
+publish it, with delivery on or off:
 
 ```bash
 pacto block plan adoption/payments -n payments --step gate --registry ghcr.io/acme
@@ -138,8 +139,8 @@ the plan reads the source unchanged, and Pacto only creates the Stage.
 
 ## Limits
 
-- With delivery on, admission refuses the gate and delivery annotations
-  from anyone but the operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
   edits the Application. Use `adoption.gate.namespaceSelector` for a gate
   they cannot remove.
 - A plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and
