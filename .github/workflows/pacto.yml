@@ -150,7 +150,9 @@ jobs:
     if: needs.changes.outputs.ci-step == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # pull-requests: write posts the sticky comment and checks: write the Pacto check run.
+    # The grants match the plan job pacto ci init writes: pull-requests: write
+    # posts the sticky comment (comment: off below keeps this run from posting
+    # one) and checks: write the Pacto check run.
     permissions: {contents: read, packages: read, pull-requests: write, checks: write}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,6 +163,7 @@ jobs:
           path: examples/demo/monorepo
           pacto-artifact: pacto-bin
           command: plan
+          comment: "off"
 
   # The poster against a real pull request: tests/actione2e opens one in
   # the sandbox repository TrianaLab/pacto-action-e2e with a GitHub App token

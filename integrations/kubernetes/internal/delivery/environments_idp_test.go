@@ -685,6 +685,9 @@ func managedStageWorld(t *testing.T, always bool, p delivery.Placement) *env {
 	s.Spec.Approval.Always, s.Spec.ApplyRef.Name = always, "payments-prod"
 	ptr := ociRepo("payments-prod", dA, "latest@"+dA, false)
 	ptr.SetUID("uid-ptr")
+	labels := ptr.GetLabels()
+	labels[delivery.ManagedLabel] = delivery.ManagedBy // as FluxApplierObjects creates it
+	ptr.SetLabels(labels)
 	_ = unstructured.SetNestedField(ptr.Object, true, "spec", "suspend")
 	state := `{"objects":[{"kind":"Stage","namespace":"` + ns + `","name":"payments-prod","uid":"uid-stage","service":"payments","environment":"prod"},` +
 		`{"kind":"OCIRepository","namespace":"` + ns + `","name":"payments-prod","uid":"uid-ptr","service":"payments","environment":"prod"}]}`
@@ -729,6 +732,14 @@ func TestHeldPromoteReasonCarriesPlacement(t *testing.T) {
 	digest, _, _ := unstructured.NestedString(ptr.Object, "spec", "ref", "digest")
 	if digest != dB || suspended(ptr) {
 		t.Fatalf("pointer %v", ptr.Object)
+	}
+	// The pointer Pacto created carries the labelling contract of what it
+	// now points at (26c): the source annotation and the version.
+	if got := ptr.GetAnnotations()[block.AnnotationSource]; got != "reg.example/apps/payments@"+dB {
+		t.Errorf("source annotation %q", got)
+	}
+	if got, want := ptr.GetLabels()[block.LabelBlockVersion], e.getOp(op.Name).Status.Plan.ToVersion; want == "" || got != want {
+		t.Errorf("block-version %q, want the promoted version %q", got, want)
 	}
 	sa := &corev1.ServiceAccount{}
 	if err := e.c.Get(t.Context(), client.ObjectKey{Namespace: ns, Name: "payments-deployer"}, sa); err != nil {
@@ -841,5 +852,25 @@ func TestUnknownPlacementRaisesNoQuestion(t *testing.T) {
 	op := approved(ns, "payments-prod", "alice")
 	if err := e.op.Environments.confirmPlacement(t.Context(), op, e.getStage()); err == nil || !strings.Contains(err.Error(), "is not known") {
 		t.Fatalf("confirmPlacement on an unknown placement: %v", err)
+	}
+}
+
+// TestPromotedMetaLabelsOnlyPactoObjects: a digest write labels only an
+// object Pacto created, and only with a version that is a label value; an
+// object a person or GitOps owns keeps its labels.
+func TestPromotedMetaLabelsOnlyPactoObjects(t *testing.T) {
+	foreign := &source{obj: ociRepo("payments-prod", dA, "", false), repo: "reg.example/payments"}
+	if got := promotedMeta(foreign, dB, "1.2.0", map[string]string{"k": "v"}); got["labels"] != nil || len(got["annotations"].(map[string]string)) != 1 {
+		t.Fatalf("a foreign object was relabelled: %v", got)
+	}
+	owned := ociRepo("payments-prod", dA, "", false)
+	owned.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
+	src := &source{obj: owned, repo: "reg.example/payments"}
+	got := promotedMeta(src, dB, "1.2.0+build/7", map[string]string{})
+	if got["labels"] != nil || got["annotations"].(map[string]string)[block.AnnotationSource] != "reg.example/payments@"+dB {
+		t.Fatalf("an invalid label value: %v", got)
+	}
+	if got := promotedMeta(src, dB, "1.2.0", map[string]string{}); got["labels"].(map[string]string)[block.LabelBlockVersion] != "1.2.0" {
+		t.Fatalf("block-version: %v", got)
 	}
 }

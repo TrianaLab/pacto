@@ -819,7 +819,7 @@ reconciled() { [ -n "$(kubectl -n "$1" get pacto "$2" -o jsonpath='{.status.cont
 phase_core() {
 section "the consumers: checkout accepts ^1.0.0, ledger accepts >=1.0.0, in both environments"
 consumer() { # NS NAME CONTRACT_REF
-  kubectl -n "$1" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: $2}
@@ -851,7 +851,7 @@ section "Flux sources, Kustomizations and Stages"
 apply_env test
 apply_env prod
 for env in test prod; do eventually 60 reconciled "$env" payments || fail "$env/payments was never reconciled"; done
-kubectl -n test apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n test apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: payments-candidates}
@@ -868,7 +868,7 @@ spec:
   startLevel: advise
   gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
 YAML
-kubectl -n prod apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n prod apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: payments}
@@ -1219,7 +1219,7 @@ eventually 20 has_event prod Stage Frozen || fail "the prod Stage froze without 
 eventually 20 has_event test Operation Held || fail "no held operation emitted an Event"
 # A throwaway Stage that reads nothing: its creation and deletion each emit one Event on it.
 stage_event() { kubectl -n test get events --field-selector "involvedObject.kind=Stage,involvedObject.name=payments-envevent,reason=$1" -o name | grep -q .; }
-kubectl -n test apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n test apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: payments-envevent}
@@ -1231,7 +1231,7 @@ spec:
   gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
 YAML
 eventually 60 stage_event EnvironmentCreated || fail "the new Stage test/payments-envevent emitted no EnvironmentCreated Event"
-kubectl -n test delete stage payments-envevent --wait=true >/dev/null
+kubectl "${HAND[@]}" -n test delete stage payments-envevent --wait=true >/dev/null
 eventually 60 stage_event EnvironmentDeleted || fail "the deleted Stage test/payments-envevent emitted no EnvironmentDeleted Event"
 pass "concluded operations are counted, the frozen Stage is in its gauge and holds, freezes and Stage creation and deletion emit Events"
 section "case_referrer_deleted_holds"
@@ -1247,7 +1247,7 @@ R1="$(publish R1 "$RCPT" receipts)"
 R2="$(publish R2 "$RCPT" receipts)"
 apply_env test receipts "$R1"
 eventually 60 reconciled test receipts || fail "test/receipts was never reconciled"
-kubectl -n test apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n test apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: receipts-candidates}
@@ -1444,7 +1444,7 @@ H5="$(publish_health h5)"
 R="$(publish_health r calls)"
 S="$(publish_health s)"; mode s errors
 
-kubectl -n "$H" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$H" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -1496,7 +1496,7 @@ section "the fraud service: Pacto-managed, and in no payments contract"
 # the operator has not read its contract it never counts as a consumer of the
 # payments that other phases ship at the same time.
 FRAUD="$(contract fraud 1.0.0 service)"
-kubectl -n "$H" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$H" apply -f - >/dev/null <<YAML
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: fraud}
@@ -1688,7 +1688,7 @@ section "X: hostile external checks get no request on an internal address (ledge
 # verifies, the control reaches the sink (so the path is open), and the
 # provider on the sink's cluster address and the one whose name resolves to
 # it read Unknown, refused when dialed, with the sink never hit on their paths.
-kubectl -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
+kubectl "${HAND[@]}" -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
   {"name":"control","provider":"hostile-control"},
   {"name":"private-ip","provider":"hostile-private-ip"},
   {"name":"rebinding","provider":"hostile-rebinding"}]}}}}' >/dev/null
@@ -1717,7 +1717,7 @@ case_external_check_rebinding_refused
 # Unknown holds X for a person; the Stage gets its checks back before alice
 # rejects it, so the rollback to H1 verifies as before.
 eventually 60 held "$H" "$OPX" || fail "X was not held for a person: $(field "$H" "$OPX" phase)"
-kubectl -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
+kubectl "${HAND[@]}" -n "$H" patch stage payments --type merge -p '{"spec":{"gates":{"verify":{"checks":[
   {"name":"health","provider":"mira","params":{"minSpans":"20","maxErrorRatio":"0.2","soak":"10s"}},
   {"name":"claims","provider":"pacto.runtime","params":{"soak":"10s"}}]}}}}' >/dev/null
 approve_as alice team-payments "$H" "$OPX" reject "hostile checks"
@@ -1824,7 +1824,7 @@ referrers() {
     | jq '[.. | objects | select(has("digest") and ((.annotations // {})["dev.sigstore.bundle.predicateType"] != "delivery.pacto.trianalab.io/operation/v1"))] | length'
 }
 
-kubectl -n "$P" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$P" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: billing-candidates}
@@ -1922,7 +1922,7 @@ M=publish-manual
 kubectl create namespace "$M" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 people_may_update "$M"
 kubectl -n "$M" create secret generic cosign-pub --from-file=cosign.pub="$KEYDIR/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n "$M" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$M" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: billing-candidates}
@@ -2024,7 +2024,7 @@ pass "a Stage is Ready=False with Unguarded while the pointer binding only warns
 # ApplierConflict.
 ANY=publish-anyone
 kubectl create namespace "$ANY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n "$ANY" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$ANY" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: billing-anyone}
@@ -2125,8 +2125,8 @@ section "bootstrap: orders 1.8.0 verified in staging and live, then pricing 1.0.
 # Pacto in a namespace a Stage applies into counts only for that Stage's
 # environment, so while the operator has not read one yet it never holds what
 # the other phases ship at the same time.
-{ candidates_yaml orders; echo ---; stage_yaml orders staging "{ociRepositoryRef: {name: orders-candidates}}"; } | kubectl -n staging apply -f - >/dev/null
-stage_yaml orders live "{upstreamStage: {name: orders, namespace: staging}}" | kubectl -n live apply -f - >/dev/null
+{ candidates_yaml orders; echo ---; stage_yaml orders staging "{ociRepositoryRef: {name: orders-candidates}}"; } | kubectl "${HAND[@]}" -n staging apply -f - >/dev/null
+stage_yaml orders live "{upstreamStage: {name: orders, namespace: staging}}" | kubectl "${HAND[@]}" -n live apply -f - >/dev/null
 apply_env staging orders "$O18"
 apply_env live orders "$O18"
 for n in staging live; do eventually 60 reconciled "$n" orders || fail "$n/orders was never reconciled"; done
@@ -2136,7 +2136,7 @@ climb staging orders team-orders
 first live orders team-orders "$O18"
 apply_env live pricing "$P1"
 eventually 60 reconciled live pricing || fail "live/pricing was never reconciled"
-{ candidates_yaml pricing; echo ---; stage_yaml pricing live "{ociRepositoryRef: {name: pricing-candidates}}"; } | kubectl -n live apply -f - >/dev/null
+{ candidates_yaml pricing; echo ---; stage_yaml pricing live "{ociRepositoryRef: {name: pricing-candidates}}"; } | kubectl "${HAND[@]}" -n live apply -f - >/dev/null
 eventually 60 published_in live pricing "$P1" || fail "pricing 1.0.0 was never verified as published in live"
 first live pricing team-pricing "$P1"
 # staging is autonomous; live stays on advise: people move it, and an agent's
@@ -2187,7 +2187,7 @@ pass "with orders 1.9.0 in live, pricing 2.0.0 shipped as carol proposed it, wit
 section "a partial graph holds as Unknown"
 # shipping's contract is not in the registry, so its Pacto never carries one:
 # Pacto cannot rule it out as a consumer of pricing.
-kubectl -n live apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n live apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: shipping}
@@ -2206,7 +2206,7 @@ jq -e '.order == null and .floor.decision == "accept-unknown" and
   || fail "a partial graph did not hold as Unknown with no order: $PLAN"
 always 5 stage_runs live pricing "$P2" || fail "pricing 2.1.0 moved while the graph was partial"
 as_agent "$AGENT_A" cancel -n live pricing-partial >/dev/null
-kubectl -n live delete pacto shipping --wait=false >/dev/null
+kubectl "${HAND[@]}" -n live delete pacto shipping --wait=false >/dev/null
 pass "with shipping unreadable the plan holds as Unknown (accept-unknown)"
 echo "DELIVERY ORDER PASS"
 }

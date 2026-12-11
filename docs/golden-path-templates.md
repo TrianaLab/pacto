@@ -56,8 +56,18 @@ service:
 out. A path with one skeleton needs no `--language`; a path with several
 refuses a create without one and lists the ids. `service.origin.skeleton`
 records the pick, and an upgrade merges the same skeleton of the new
-revision. This release copies only a skeleton the bundle ships; a skeleton
-from another reference is refused with `ArgumentInvalid`.
+revision.
+
+A platform can keep a skeleton outside the golden path: an `oci://`
+bundle pinned by digest, or an `https://` git repository pinned by a full
+commit (`#<40 hex>`). A create or an upgrade fetches it only from a trusted
+publisher. An `oci://` skeleton must be signed by a `role: template` key of
+the trust config for its repository. A git commit carries no signature
+Pacto reads, so a `role: template` key whose `streams` name the repository
+stands behind it. Anything less is refused with
+`BlockSignatureUnverified` and nothing is written. A tag, a branch or a
+short commit is refused with `ArgumentInvalid`, and so is a path that also
+ships `skeletons/<id>` for the same skeleton.
 
 ## The ladder its services follow
 

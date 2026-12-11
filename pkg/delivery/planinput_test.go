@@ -418,16 +418,19 @@ func TestProvisionBase(t *testing.T) {
 	}
 }
 
-// TestAssembleReadsVulnerabilitiesOnlyWhenGated: a promote into a Stage that
-// opts into pacto.vulnerabilities reads the incoming revision's evidence
-// lazily, when the gate asks; an ungated Stage and any other type never
-// read it.
+// TestAssembleReadsVulnerabilitiesOnlyWhenGated: a promote reads the
+// incoming revision's evidence lazily, only when a vulnerability gate (the
+// Stage's own or a gate block on the map's step) asks; planning an ungated
+// promote reads none, and any other type has no reader.
 func TestAssembleReadsVulnerabilitiesOnlyWhenGated(t *testing.T) {
 	stage := StageObject{Metadata: ObjectMeta{Namespace: "prod", Name: "payments"}, Spec: stageSpec()}
 	src := &fakeSources{from: rev(dA, c1, bundle("payments", "1.0.0")), to: rev(dB, c2, bundle("payments", "1.1.0")), evidence: vuln.Evidence{NoImage: true}}
 	in, err := AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false)
-	if err != nil || in.Vulnerabilities != nil {
-		t.Fatalf("ungated: %v %v", err, in.Vulnerabilities != nil)
+	if err != nil || in.Vulnerabilities == nil {
+		t.Fatalf("a declared gate block reads through the promote's reader: %v %v", err, in.Vulnerabilities != nil)
+	}
+	if PlanFor(context.Background(), in); len(src.vulnTo) != 0 {
+		t.Fatalf("an ungated promote read the evidence: %v", src.vulnTo)
 	}
 	stage.Spec.Gates.Vulnerabilities = &VulnerabilityGate{MinSeverity: "high"}
 	if in, err = AssemblePlanInput(context.Background(), src, promote(dA, dB), stage, ClassAgent, now, false); err != nil || len(src.vulnTo) != 0 {

@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/graph"
@@ -180,6 +181,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
 	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; "+
 		"refused over stdio, which reads it from the signed target snapshots")
+	cmd.Flags().String("agent-access", "", "over HTTP: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists")
 	cmd.Flags().Bool("publish", false, "expose pacto_publish_plan and pacto_publish beside the authoring tools")
 	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) "+
@@ -192,7 +194,41 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	// The rest are the fleet source flags, from the one declaration `pacto fleet`
 	// uses, and they apply in --fleet mode only.
 	addFleetSourceFlags(cmd.Flags())
+	cmd.AddCommand(newMCPConfigCommand())
 
+	return cmd
+}
+
+// newMCPConfigCommand is pacto mcp config: the MCP client configuration for
+// a stdio pacto mcp, or with --url for a served /mcp, read without MCP.
+func newMCPConfigCommand() *cobra.Command {
+	var url, scope string
+	cmd := &cobra.Command{
+		Use:   "config",
+		Short: "Print the MCP client configuration that connects an agent to Pacto",
+		Long: "Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, " +
+			"the same the dashboard's GET /api/connect answers. It never holds a token: the agent signs in with its own identity. " +
+			"What the agent is told about acting goes to stderr; with --output-format json both come as one document.",
+		Example: `  # A stdio server on this machine
+  pacto mcp config
+
+  # The dashboard's /mcp, narrowed to reads
+  pacto mcp config --url https://pacto.example.com --scope read-only`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := dashboard.ConnectRecipe(url, scope)
+			if err != nil {
+				return err
+			}
+			if f, _ := cmd.Flags().GetString(outputFormatKey); f == "json" {
+				return printJSON(cmd, c)
+			}
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), c.Note)
+			return printJSON(cmd, c.Client)
+		},
+	}
+	cmd.Flags().StringVar(&url, "url", "", "the dashboard's origin, such as https://pacto.example.com, whose /mcp the agent connects to; empty configures a stdio pacto mcp")
+	cmd.Flags().StringVar(&scope, "scope", "", "with --url, narrows the tools the agent's grant allows: read-only or authoring")
 	return cmd
 }
 

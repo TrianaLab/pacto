@@ -481,6 +481,9 @@ func blockCallerOn(ctx context.Context, svc *app.Service, req app.DeclareRequest
 	if c.Kind == block.KindSettings {
 		return bc, settingsCaller(ctx, svc, req, &bc)
 	}
+	if c.Kind == block.KindStage {
+		bc.Objects = dyn // whether a Stage of this name was written by hand
+	}
 	return bc, installedPlatform(ctx, svc, c, &bc)
 }
 
@@ -627,12 +630,13 @@ who approves it. Values that differ from the declaration (--values) are a
 what-if with no intent digest; declare them first. publish proposes the
 operation on the hub of your kubeconfig.
 
-adoption/<name> previews the declaration a person commits next to an Argo CD
-Application, a Flux Kustomization or a Flux HelmRelease (--kind, -n) for the
-step --step names (gate, oci or revert; default the next one) and the plan it
-produces: the source switch, the objects diff, who approves and how to revert.
--o patch prints the patch alone and --out writes it to a file. Nothing is
-published and nothing in the cluster changes: a person commits the patch.
+adoption/<name> plans one adoption step of an Argo CD Application, a Flux
+Kustomization or a Flux HelmRelease (--kind, -n): the step --step names (gate,
+oci or revert; default the next one) and the plan it produces: the source
+switch, the objects diff, who approves and how to revert. A person publishes
+the step, signed, to <registry>/pacto-adoptions and the operator applies its
+annotations to the object; Git holds no declaration. -o patch prints the
+annotation patch the operator applies and --out writes it to a file.
 
 Starts: workload:<name> declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -679,7 +683,11 @@ a block another installation published into --registry by digest, after
 its signer is judged against blocks.publishers and the conformance suite
 runs here; --overlay narrows its parameters. import:<catalog>/<entry> names
 an entry of a catalog the installation reads (pacto block list --source
-catalogs). Each catalog entry is judged the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+catalogs). Each catalog entry is judged the same way. On
+environment-offering, import:<ref> takes an offering that produces a
+cluster; on policy, import:<registry>/pacto-gates:<gate>-<n> reads a gate
+another installation signed, judged the same way, as a template your
+own gate is planned from. --trust-publisher and --trust-issuer, or --trust-key, trust a
 publisher for this run only.
 
 --explain <path> plans nothing: it explains the field at the path of the
@@ -763,7 +771,7 @@ block get --detail schema --path does.`,
 	}
 	a.register(cmd.Flags())
 	a.adopt.register(cmd.Flags())
-	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone)"
+	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
 }
@@ -798,7 +806,10 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
 		return printJSONExit(cmd, view, err)
-	case output == "yaml" || output == "patch":
+	case output == "patch":
+		_, _ = io.WriteString(w, adoptionPatch(p))
+		return err
+	case output == "yaml":
 		_, _ = w.Write(p.Declarations)
 		if p.IntentDigest != "" {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "intent: %s\n", p.IntentDigest)
@@ -913,6 +924,9 @@ pending list.`,
   # Accept every proposed range of reports, as the plan you reviewed
   pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:...
 
+  # Publish the adoption step a person reviewed, for the operator to apply
+  pacto block publish adoption/payments -n payments --step gate --registry ghcr.io/acme --intent sha256:...
+
   # Publish a plan saved with -o json
   pacto block publish --plan plan.json --registry ghcr.io/acme/offerings
 
@@ -938,6 +952,8 @@ pending list.`,
 	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed")
 	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent planned (pacto block drafts), stored under --registry")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed: a different plan is refused")
+	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
+	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
 	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for")
 	return cmd

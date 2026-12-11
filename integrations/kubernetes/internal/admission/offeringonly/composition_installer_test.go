@@ -420,3 +420,54 @@ func TestCompositionInstallerEnvironmentAccounts(t *testing.T) {
 	allowed(t, alice.Create(ctx, free))
 	allowed(t, alice.SubResource("token").Create(ctx, free, token()))
 }
+
+// blockComposite is an XR of the platform's own group, outside any
+// namespace Pacto manages, labelled as a block's output when labelled.
+func blockComposite(labelled bool) *unstructured.Unstructured {
+	u := object("platform.acme.test/v1alpha1", "XPostgreSQLInstance", free, uniq("xdb"),
+		map[string]any{"crossplane": map[string]any{"compositionRef": map[string]any{"name": "postgres"}}})
+	if labelled {
+		u.SetLabels(map[string]string{"pacto.trianalab.io/block": "payments"})
+	}
+	return u
+}
+
+// writtenOutsideBlock fails unless err is a WrittenOutsideBlock refusal.
+func writtenOutsideBlock(t *testing.T, err error) {
+	t.Helper()
+	if !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), "WrittenOutsideBlock: ") {
+		t.Fatalf("got %v, want a WrittenOutsideBlock refusal", err)
+	}
+}
+
+// TestBlockCompositeOutsideTheCatalogGroup: a composite the adapter labels
+// as a block's output is held to the adapter whatever its group and
+// namespace, with the one refusal code for a write outside a block; the
+// Crossplane namespace's accounts and break-glass still write it, the
+// garbage collector drops a finalizer, removing the label is refused too,
+// and an unlabelled composite or a labelled object that is no composite is
+// anyone's.
+func TestBlockCompositeOutsideTheCatalogGroup(t *testing.T) {
+	ctx := context.Background()
+	alice := as("alice")
+	writtenOutsideBlock(t, alice.Create(ctx, blockComposite(true)))
+	xr := blockComposite(true)
+	allowed(t, as(adapter).Create(ctx, xr))
+	writtenOutsideBlock(t, update(alice, xr, setSpec("storageGB", int64(50))))
+	writtenOutsideBlock(t, update(alice, xr, func(u *unstructured.Unstructured) { u.SetLabels(nil) }))
+	allowed(t, update(as(provider, xpGroup), xr, annotate("crossplane.io/external-name", "db-1")))
+	allowed(t, update(as("bob", breakGlass), xr, setSpec("storageGB", int64(40))))
+	writtenOutsideBlock(t, alice.Delete(ctx, xr))
+	// The garbage collector finishing an orphan delete drops the orphan
+	// finalizer and nothing else; it changes no spec or label.
+	gc := as("system:serviceaccount:kube-system:generic-garbage-collector")
+	allowed(t, update(as(adapter), xr, func(u *unstructured.Unstructured) { u.SetFinalizers([]string{"orphan"}) }))
+	writtenOutsideBlock(t, update(gc, xr, setSpec("storageGB", int64(60))))
+	writtenOutsideBlock(t, update(gc, xr, func(u *unstructured.Unstructured) { u.SetLabels(nil) }))
+	allowed(t, update(gc, xr, func(u *unstructured.Unstructured) { u.SetFinalizers(nil) }))
+	allowed(t, as(adapter).Delete(ctx, xr))
+
+	allowed(t, alice.Create(ctx, blockComposite(false)))
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: free, Name: uniq("cm"), Labels: map[string]string{"pacto.trianalab.io/block": "payments"}}}
+	allowed(t, alice.Create(ctx, cm))
+}

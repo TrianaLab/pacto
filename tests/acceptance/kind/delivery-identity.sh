@@ -296,7 +296,7 @@ identity_rbac_views() {
   for ns in rbac-open rbac-closed; do
     ref="$(contract "$ns-svc" 1.0.0 service)"
     kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-    kubectl apply -n "$ns" -f - >/dev/null <<YAML
+    kubectl "${HAND[@]}" apply -n "$ns" -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: $ns-svc}

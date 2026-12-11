@@ -79,6 +79,16 @@
     {
       "type": "object",
       "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "vulnerability"},
+        "minSeverity": {"type": "string", "enum": ["critical", "high", "medium", "low"], "description": "The lowest severity that refuses a promote. Absent applies the installation's vulnerabilities.severityThreshold; a looser value is ignored."},
+        "maxScanAge": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$", "description": "How old a scan may be, as a Go duration such as 168h. Absent applies the installation's vulnerabilities.scanMaxAge; a looser value is ignored."}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
       "required": ["type", "provider"],
       "properties": {
         "type": {"const": "external"},

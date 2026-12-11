@@ -109,6 +109,19 @@ spec:
 ---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
+metadata: {name: postgresqls.catalog.pacto.trianalab.io}
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: PostgreSQL, plural: postgresqls, singular: postgresql, listKind: PostgreSQLList}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
 metadata: {name: providers.pkg.crossplane.io}
 spec:
   group: pkg.crossplane.io
@@ -224,20 +237,7 @@ func setup() error {
 	if err := applyProducerPolicies(ctx); err != nil {
 		return err
 	}
-	flux, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
-		"-n", "pacto-system", "-s", "templates/adoption-flux-admission.yaml", "--set", "adoption.flux.gate=true").Output()
-	if err != nil {
-		return fmt.Errorf("helm template adoption-flux-admission: %w", err)
-	}
-	if err := apply(ctx, flux); err != nil {
-		return err
-	}
-	argo, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
-		"-n", "pacto-system", "-s", "templates/adoption-argo-refresh-admission.yaml", "--set", "registry=reg.example/acme").Output()
-	if err != nil {
-		return fmt.Errorf("helm template adoption-argo-refresh-admission: %w", err)
-	}
-	if err := apply(ctx, argo); err != nil {
+	if err := applyAdoptionPolicies(ctx); err != nil {
 		return err
 	}
 	// The policies reach the admission plugin through an informer: wait for
@@ -255,6 +255,36 @@ func setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// adoptionPolicies are the adoption, agent-access and composite policy
+// templates and the values each renders with.
+var adoptionPolicies = map[string][]string{
+	"templates/adoption-flux-admission.yaml":         {"adoption.flux.gate=true"},
+	"templates/adoption-argo-refresh-admission.yaml": {"registry=reg.example/acme"},
+	"templates/adoption-declarations.yaml":           {"registry=reg.example/acme", "adoption.flux.gate=true", "delivery.enabled=true"},
+	"templates/agent-access.yaml":                    {"registry=reg.example/acme"},
+	"templates/idp/composition-installer-admission.yaml": {"profile=platform", "registry=reg.example/acme",
+		"delivery.recorder.signing.kms=awskms://k", "platform.namespaceGuard.crossplaneNamespace=crossplane-system"},
+}
+
+// applyAdoptionPolicies renders and applies adoptionPolicies.
+func applyAdoptionPolicies(ctx context.Context) error {
+	for tpl, sets := range adoptionPolicies {
+		args := []string{"template", "d", filepath.Join("..", "..", "charts", "pacto-operator"), "-n", "pacto-system", "-s", tpl,
+			"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy"}
+		for _, v := range sets {
+			args = append(args, "--set", v)
+		}
+		out, err := exec.CommandContext(ctx, "helm", args...).Output()
+		if err != nil {
+			return fmt.Errorf("helm template %s: %w", tpl, err)
+		}
+		if err := apply(ctx, out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // producerInstaller is the producer installer's ServiceAccount the chart
@@ -373,3 +403,37 @@ func setStatus(c client.Client, u *unstructured.Unstructured, status map[string]
 }
 
 func uniq(prefix string) string { return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano()) }
+
+// TestPromoterWritesOnlyThePactoResourcesItLabels: the promoter creates,
+// updates and deletes a Pacto resource labelled managed-by=pacto (the one it
+// writes from a service block's bindings.yaml), never one without it, and
+// never takes over a hand-written one by labelling it.
+func TestPromoterWritesOnlyThePactoResourcesItLabels(t *testing.T) {
+	managed := map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto"}
+	spec := func() map[string]any {
+		return map[string]any{"contractRef": map[string]any{"oci": "reg.example/acme/invoices@" + digestA}, "target": map[string]any{"serviceName": "invoices"}}
+	}
+	own := mustCreate(t, as(controller), obj("pacto.trianalab.io/v1", "Pacto", "bound-invoices", managed, spec()))
+	own.Object["spec"].(map[string]any)["target"] = map[string]any{"serviceName": "inv"}
+	allowed(t, as(controller).Update(context.Background(), own))
+	allowed(t, as(controller).Delete(context.Background(), own))
+
+	denied(t, as(controller).Create(context.Background(), obj("pacto.trianalab.io/v1", "Pacto", "bare-invoices", nil, spec())), "WrittenOutsideBlock: ")
+	hand := mustCreate(t, as(fluxUser), obj("pacto.trianalab.io/v1", "Pacto", "hand-invoices", nil, spec()))
+	hand.SetLabels(managed)
+	denied(t, as(controller).Update(context.Background(), hand), "WrittenOutsideBlock: ")
+	denied(t, as(controller).Delete(context.Background(), hand), "WrittenOutsideBlock: ")
+}
+
+// TestPromoterAdoptsAHandWrittenStageIntoItsBlock: a Stage block that
+// adopts a hand-written Stage by its uid has the promoter label it managed
+// and with the block; labelling it managed without the block is still a
+// take-over, refused.
+func TestPromoterAdoptsAHandWrittenStageIntoItsBlock(t *testing.T) {
+	spec := map[string]any{"service": map[string]any{"name": "scanner"}, "environment": "staging", "applyRef": map[string]any{"name": "scanner"}}
+	hand := mustCreate(t, as("bob", breakGlass), obj("delivery.pacto.trianalab.io/v1", "Stage", uniq("hand"), nil, spec))
+	hand.SetLabels(map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto"})
+	denied(t, as(controller).Update(context.Background(), hand), "ControllerOutOfBounds: ")
+	hand.SetLabels(map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto", "pacto.trianalab.io/block": "scanner"})
+	allowed(t, as(controller).Update(context.Background(), hand))
+}

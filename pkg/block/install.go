@@ -1,6 +1,7 @@
 package block
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -65,7 +66,8 @@ type InstallDetail struct {
 	UsedBy       []string         `json:"usedBy" doc:"The offerings whose producers file names the producer"`
 	Level        string           `json:"level" enum:"platform,govern,observe" doc:"What installing takes here: platform (the producer installer applies a published producer), govern (a person applies the manifests) or observe (an agent prompt only)"`
 	Clusters     []ClusterInstall `json:"clusters" doc:"One entry per member the producer installs on, or the one cluster names"`
-	Suggestions  []string         `json:"suggestions,omitempty" doc:"The members the producer names that do not hold it or whose inventory was not read"`
+	Suggestions  []string         `json:"suggestions,omitempty" doc:"Who to install the producer on next: the members the placements put an environment the offerings name it in on that do not hold it or whose inventory was not read; with no placements read, the members the producer names that do"`
+	Claims       []ClaimPlace     `json:"claims,omitempty" doc:"Where each claim on an offering the producer makes renders, from the fleet's uses of each offering and the placements"`
 	AsOf         string           `json:"asOf"`
 	Completeness string           `json:"completeness" enum:"complete,partial" doc:"partial when a member's inventory or the offerings that use the producer were not read"`
 	Partial      string           `json:"partial,omitempty" doc:"What was not read, when completeness is partial"`
@@ -107,16 +109,7 @@ func (k *Kernel) Install(ctx context.Context, r Ref, cluster string, now time.Ti
 	if err != nil {
 		return InstallDetail{}, refusal.New(refusal.ContractInvalid, producer.File, "the producer declaration at "+r.String()+" does not parse").WithCause(err)
 	}
-	f := k.facts(ctx)
-	if k.o.Installation != nil && (f.Producers == nil || f.Profile == "") {
-		live := k.o.Installation(ctx)
-		if f.Producers == nil {
-			f.Producers = live.Producers
-		}
-		if f.Profile == "" {
-			f.Profile = live.Profile
-		}
-	}
+	f := k.installFacts(ctx)
 	offerings, listErr := offeringsNaming(ctx, k, r.Repo)
 	out, err := installDetail(d, b.Files, r, f.Producers, cluster, now)
 	if err != nil {
@@ -126,13 +119,41 @@ func (k *Kernel) Install(ctx context.Context, r Ref, cluster string, now time.Ti
 	for _, o := range offerings {
 		out.UsedBy = append(out.UsedBy, o.Name)
 	}
+	var why []string
 	if listErr != nil {
-		out.Completeness, out.Partial = completenessPartial, "the offerings that use the producer: "+listErr.Error()
+		why = append(why, "the offerings that use the producer: "+listErr.Error())
+	}
+	if f.Placements != nil && cluster == "" {
+		out.Suggestions = placedSuggestions(d, r.Repo+"@"+r.Digest, f.Producers, producerEnvironments(offerings, r.Repo), f.Placements)
+	}
+	var unread []string
+	out.Claims, unread = claimPlaces(ctx, k.o.Uses, offerings, f.Placements)
+	if why = append(why, unread...); len(why) > 0 {
+		out.Completeness, out.Partial = completenessPartial, strings.Join(why, "; ")
 	}
 	for i := range out.Clusters {
 		atLevel(&out.Clusters[i], d, out.Level, offerings, listErr)
 	}
 	return out, nil
+}
+
+// installFacts are the caller's installation facts, each of the producer
+// inventory, the profile and the placements they do not hold read from the
+// live installation.
+func (k *Kernel) installFacts(ctx context.Context) Facts {
+	f := k.facts(ctx)
+	if k.o.Installation == nil || f.Producers != nil && f.Profile != "" {
+		return f
+	}
+	live := k.o.Installation(ctx)
+	if f.Producers == nil {
+		f.Producers = live.Producers
+	}
+	f.Profile = cmp.Or(f.Profile, live.Profile)
+	if f.Placements == nil {
+		f.Placements = live.Placements
+	}
+	return f
 }
 
 // The completeness of an install detail.

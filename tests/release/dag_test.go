@@ -193,8 +193,8 @@ func TestReleaseDAGSelection(t *testing.T) {
 	dag, publisher := loadReleaseDAG(t)
 
 	core := []string{"core", "cli", "dashboard-image", "dashboard-contract-bundle", "demo-bundles", "demo-compose", "external-catalog", "starter-catalog"}
-	k8s := []string{"k8s-module", "operator-image", "operator-chart", "delivery-image", "k8s-docs"}
-	k8sPublishers := []string{"k8s-module", "operator-image", "operator-chart", "delivery-image"}
+	k8s := []string{"k8s-module", "operator-image", "operator-chart", "delivery-image", "k8s-docs", "operator-contract-bundle", "promoter-contract-bundle", "evidence-contract-bundle"}
+	k8sPublishers := []string{"k8s-module", "operator-image", "operator-chart", "delivery-image", "operator-contract-bundle", "promoter-contract-bundle", "evidence-contract-bundle"}
 
 	// The invariant every scenario below is really testing: a release that fires for
 	// a set of units must run the publisher of each one. Two releases shipped nothing

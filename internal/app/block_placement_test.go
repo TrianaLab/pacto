@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -14,8 +17,10 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // TestPlacementPlanReturnsTheLimitsAsCode: a placement is checked against
@@ -197,5 +202,75 @@ func TestPlacementPublishSignedForThePromoter(t *testing.T) {
 	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
 	if _, err := publish(e.person, "staging-team-a"); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatalf("unreadable: %v", err)
+	}
+}
+
+// TestPlacementDeleteInUse: removing a placement whose environment the
+// platform map still lists is EnvironmentInUse; with the environment gone
+// from the map, or no map read, the in-use answer moves on.
+func TestPlacementDeleteInUse(t *testing.T) {
+	e := newSettingsEnv(t)
+	listed := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	if _, _, err := e.svc.writeDeclaration(t.Context(), signing.Keyed(newKeypair(t), ""), placementStore(e.registry, "staging-team-a"), "",
+		delivery.SettingsDeclaration{Values: "environment: staging\n"}); err != nil {
+		t.Fatal(err)
+	}
+	del := block.Change{Kind: block.KindPlacement, Name: "staging-team-a", Registry: e.registry, Action: block.ActionDelete}
+	k := e.svc.BlockKernel()
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: listed})
+	if _, err := k.PlanChange(ctx, del); codeOf(err) != refusal.EnvironmentInUse || !strings.Contains(err.Error(), "environments.staging") {
+		t.Fatalf("listed: %v", err)
+	}
+	if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{}), del); codeOf(err) != refusal.EnvironmentInUse || !strings.Contains(err.Error(), "could not be read") {
+		t.Fatalf("no map: %v", err)
+	}
+	uses, err := e.svc.placementUses(WithBlockCaller(t.Context(), BlockCaller{Map: &block.PlatformMap{}}), block.Ref{Repo: e.registry + "/staging-team-a"})
+	if err != nil || len(uses) != 0 {
+		t.Fatalf("dropped from the map: %v %v", uses, err)
+	}
+}
+
+// TestPlacementPlanAdoptsAHandPushedPolicy: a placement policy pushed by
+// hand at the tag placement is named by the plan with its digest
+// (PLACEMENT_HAND_WRITTEN); a document whose adopts names that digest says
+// publishing adopts it; a policy not read is said too, and no delivery
+// client says nothing.
+func TestPlacementPlanAdoptsAHandPushedPolicy(t *testing.T) {
+	reg := provenanceTestRegistry(t)
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	d := signPlacement(t, reg, key, delivery.PlacementRule{Name: "all", Environments: []string{"*"}, Namespace: "{service}-{environment}"})
+	hub := func(policy, signers string) *Delivery {
+		pubs, _ := json.Marshal(delivery.PublisherConfig{Policy: policy, PolicySigners: signers})
+		cm := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+			"metadata": map[string]any{"namespace": delivery.PolicyNamespace, "name": delivery.PolicyConfigMap},
+			"data":     map[string]any{delivery.PublishersKey: string(pubs)}}}
+		return &Delivery{Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), cm), PolicyNamespace: delivery.PolicyNamespace}
+	}
+	m := &block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}}}
+	k := NewService(nil, nil).BlockKernel()
+	notes := func(dc *Delivery, adopts string) []block.Note {
+		t.Helper()
+		values := map[string]any{"environment": "dev", "target": map[string]any{"cluster": "team-a"}}
+		if adopts != "" {
+			values["adopts"] = adopts
+		}
+		p, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{Map: m, Delivery: dc}), block.Change{Kind: block.KindPlacement, Name: "dev-team-a", Edit: &block.Edit{Values: values}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Notes
+	}
+	signed := hub(reg.host+"/policy:v1", policySigners(t, pub))
+	if n := notes(signed, ""); len(n) != 1 || n[0].Code != refusal.PlacementHandWritten || n[0].Next != "set adopts: "+d+" to adopt it into this block" {
+		t.Fatalf("not adopted: %+v", n)
+	}
+	if n := notes(signed, d); len(n) != 1 || !strings.HasPrefix(n[0].Message, "publishing adopts the placement policy "+d) {
+		t.Fatalf("adopted: %+v", n)
+	}
+	if n := notes(hub("127.0.0.1:1/policy:v1", ""), ""); len(n) != 1 || !strings.Contains(n[0].Message, "was not read") {
+		t.Fatalf("unread: %+v", n)
+	}
+	if n := notes(nil, ""); len(n) != 0 {
+		t.Fatalf("no hub: %+v", n)
 	}
 }

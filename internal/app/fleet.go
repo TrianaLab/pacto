@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/ci"
@@ -21,6 +22,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	ociregistry "github.com/trianalab/pacto/v4/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
@@ -350,6 +354,9 @@ func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fle
 		src.ProvenanceBudget = opts.Provenance.Budget
 	}
 	src.RegistryProbe = opts.RegistryProbe
+	if s.RegistryIndex {
+		src.Tags = s.revisions.tags
+	}
 	return src
 }
 
@@ -805,4 +812,26 @@ func sourceID(kind string, i, total int) string {
 		return kind
 	}
 	return fmt.Sprintf("%s-%d", kind, i+1)
+}
+
+// revisionIndex is the shared registry index (pkg/ociindex, #637 27j) the
+// fleet's registry sources read a repository's tags through, built on first
+// use over the CLI's keychain.
+type revisionIndex struct {
+	once sync.Once
+	ix   *ociindex.Index
+}
+
+// tags is the tags of repo after a delta sync, ok only when the index holds
+// the repository completely.
+func (r *revisionIndex) tags(ctx context.Context, repo string) ([]string, bool) {
+	r.once.Do(func() {
+		reg := ociregistry.New(ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
+		r.ix = ociindex.New(reg, ociindex.Options{})
+	})
+	if err := r.ix.Sync(ctx, repo); err != nil {
+		return nil, false
+	}
+	tags, c := r.ix.Tags(repo)
+	return tags, c.Complete
 }

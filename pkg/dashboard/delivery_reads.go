@@ -484,7 +484,7 @@ type EnvironmentRow struct {
 	HeldOperation string `json:"heldOperation,omitempty" doc:"The name of the Operation waiting for a person, when exactly one is"`
 	// Source and Placement are set only where the promoter publishes the
 	// installation ladder.
-	Source    string         `json:"source,omitempty" enum:"declared,ladder,inferred-confirmed,hand-written" doc:"Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), or a Stage a person wrote (hand-written); empty where the promoter publishes no installation ladder"`
+	Source    string         `json:"source,omitempty" enum:"declared,ladder,inferred-confirmed,stage-block,hand-written" doc:"Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), a Stage block's Stage (stage-block), or a Stage a person wrote that no block adopted (hand-written); empty where the promoter publishes no installation ladder"`
 	Placement *PlacementView `json:"placement,omitempty" doc:"Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only"`
 }
 

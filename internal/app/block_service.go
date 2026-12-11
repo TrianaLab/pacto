@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -13,7 +15,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// servicePlanner plans the service kind: a new contract drafted as pacto
+// servicePlanner plans the service kind: pacto push's and pacto publish's
+// write of a folder's bundle (the caller's Bundle), a new contract drafted as pacto
 // init drafts it (start scratch), a workload declared from the cluster
 // (start workload), an external system claimed (start external), both
 // through the declare engine, the ranges a service accepts (edit accept)
@@ -23,7 +26,10 @@ type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	w := BlockCallerOf(ctx).Bundle
 	switch {
+	case w != nil && c.Start == nil && c.Edit == nil:
+		return planBundle(ctx, pl.s, *w)
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c):
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
 			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
@@ -49,8 +55,11 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if err := FolderOnly(p.Change.Start); err != nil {
-		return block.Ref{}, err
+	if w := BlockCallerOf(ctx).Bundle; w != nil && p.Change.Start == nil && p.Change.Edit == nil {
+		return publishBundle(ctx, pl.s, *w, p)
+	}
+	if p.Change.Start.Name() == "scratch" {
+		return publishScratch(ctx, pl.s, p, a)
 	}
 	if editsRevision(p.Change) {
 		return publishRevisionEdit(ctx, pl.s, p, a)
@@ -69,16 +78,14 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	return block.ParseRef(cmp.Or(res.Record, res.Draft)), nil
 }
 
-// FolderOnly refuses a service start whose plan only a folder publishes:
-// a new contract from scratch, whose files a person writes, reviews and
-// publishes with pacto publish. A draft server answers it at plan time in
-// place of a draft, so it never stores one no person can publish.
-func FolderOnly(s *block.Start) error {
-	if s.Name() != "scratch" {
-		return nil
+// publishScratch publishes the new contract p drafted, planned again so
+// what is signed is what was reviewed.
+func publishScratch(ctx context.Context, s *Service, p block.Plan, a block.Approval) (block.Ref, error) {
+	d, err := planScratch(ctx, s, p.Change)
+	if err != nil {
+		return block.Ref{}, err
 	}
-	return refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: "+
-		"write the plan's files, review them, then run pacto publish in that folder")
+	return publishNew(ctx, s, p, d, a, "the new contract")
 }
 
 // accepts says c is an accept edit: its ranges are set, even empty when
@@ -147,17 +154,27 @@ func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, e
 			files[f.Path] = []byte(f.Content)
 		}
 	}
+	var nc struct {
+		PactoVersion string `yaml:"pactoVersion"`
+		Service      struct {
+			Version string `yaml:"version"`
+		} `yaml:"service"`
+	}
+	_ = yaml.Unmarshal(files[DefaultContractPath], &nc) // Init writes a contract that parses; the kind's suite judges the draft
+	// The contract parsed, so its root and service are mappings setYAML sets.
+	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"service", "version"}, cmp.Or(nc.Service.Version, firstVersion))
+	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"pactoVersion"}, cmp.Or(nc.PactoVersion, contract.Current()))
 	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }
 
 // blankContract is the smallest contract that publishes and delivers: the
-// service's declared name, which publishing needs, and its owner team,
-// which delivery needs, in flow style on two lines.
+// schema version and the service's declared name and first version, which
+// publishing needs, and its owner team, which delivery needs, in flow style.
 func blankContract(c block.Change) (block.Plan, error) {
 	if !contract.ValidServiceName(c.Name) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "a new contract names its service: a lower-case name of letters, digits and dashes")
 	}
-	fields := "name: " + c.Name
+	fields := "name: " + c.Name + ", version: " + firstVersion
 	switch {
 	case c.Owner == "":
 	case !contract.ValidSlug(c.Owner):
@@ -165,6 +182,6 @@ func blankContract(c block.Change) (block.Plan, error) {
 	default:
 		fields += ", owner: {team: " + c.Owner + "}"
 	}
-	files := map[string][]byte{DefaultContractPath: []byte("service:\n  {" + fields + "}\n")}
+	files := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"" + contract.Current() + "\"\nservice: {" + fields + "}\n")}
 	return block.Plan{Name: c.Name, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }

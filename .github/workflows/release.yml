@@ -1120,6 +1120,157 @@ jobs:
       IMAGE_TITLE: pacto-delivery
     steps: *k8s-image-merge-steps
 
+
+  # pacto-publishes: operator-contract-bundle
+  # The operator contract bundle (pactos/pacto-operator) at the Kubernetes line's version, the
+  # version that runs. The operator applies a Pacto for each of its own components
+  # pointing at these bundles, so the installation observes its own namespace
+  # (#632). Published through the shared adapter like the dashboard contract bundle.
+  operator-contract-bundle:
+    needs: [detect, ledger-init]
+    if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'operator-contract-bundle')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # pushes the contract bundle and the ledger record
+    env:
+      PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
+      PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
+      PACTO_ALLOW_PROD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.detect.outputs.source_sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Install crane
+        uses: ./.github/actions/setup-crane
+      - name: Install ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build pacto
+        run: bash release/scripts/retry.sh go install ./cmd/pacto
+      - name: Validate the operator contract bundle
+        env:
+          VER: ${{ needs.detect.outputs.k8s_version }}
+        run: go run ./cmd/pacto validate ./pactos/pacto-operator --set service.version="$VER"
+      - name: Publish the operator contract bundle (shared adapter)
+        env:
+          REF: ghcr.io/trianalab/pacto/operator-contract:${{ needs.detect.outputs.k8s_version }}
+          VER: ${{ needs.detect.outputs.k8s_version }}
+          PACTO_REGISTRY_USERNAME: ${{ github.actor }}
+          PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash release/orchestrator/publish-oci-unit.sh operator-contract-bundle "$REF" "$VER" -- \
+            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-operator --set service.version="$VER"
+
+  # pacto-publishes: promoter-contract-bundle
+  # The promoter contract bundle (pactos/pacto-promoter) at the Kubernetes line's version, the
+  # version that runs. The operator applies a Pacto for each of its own components
+  # pointing at these bundles, so the installation observes its own namespace
+  # (#632). Published through the shared adapter like the dashboard contract bundle.
+  promoter-contract-bundle:
+    needs: [detect, ledger-init]
+    if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'promoter-contract-bundle')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # pushes the contract bundle and the ledger record
+    env:
+      PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
+      PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
+      PACTO_ALLOW_PROD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.detect.outputs.source_sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Install crane
+        uses: ./.github/actions/setup-crane
+      - name: Install ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build pacto
+        run: bash release/scripts/retry.sh go install ./cmd/pacto
+      - name: Validate the promoter contract bundle
+        env:
+          VER: ${{ needs.detect.outputs.k8s_version }}
+        run: go run ./cmd/pacto validate ./pactos/pacto-promoter --set service.version="$VER"
+      - name: Publish the promoter contract bundle (shared adapter)
+        env:
+          REF: ghcr.io/trianalab/pacto/promoter-contract:${{ needs.detect.outputs.k8s_version }}
+          VER: ${{ needs.detect.outputs.k8s_version }}
+          PACTO_REGISTRY_USERNAME: ${{ github.actor }}
+          PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash release/orchestrator/publish-oci-unit.sh promoter-contract-bundle "$REF" "$VER" -- \
+            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-promoter --set service.version="$VER"
+
+  # pacto-publishes: evidence-contract-bundle
+  # The Evidence Server contract bundle (pactos/pacto-evidence) at the Kubernetes line's version, the
+  # version that runs. The operator applies a Pacto for each of its own components
+  # pointing at these bundles, so the installation observes its own namespace
+  # (#632). Published through the shared adapter like the dashboard contract bundle.
+  evidence-contract-bundle:
+    needs: [detect, ledger-init]
+    if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'evidence-contract-bundle')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # pushes the contract bundle and the ledger record
+    env:
+      PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
+      PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
+      PACTO_ALLOW_PROD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.detect.outputs.source_sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Install crane
+        uses: ./.github/actions/setup-crane
+      - name: Install ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build pacto
+        run: bash release/scripts/retry.sh go install ./cmd/pacto
+      - name: Validate the Evidence Server contract bundle
+        env:
+          VER: ${{ needs.detect.outputs.k8s_version }}
+        run: go run ./cmd/pacto validate ./pactos/pacto-evidence --set service.version="$VER"
+      - name: Publish the Evidence Server contract bundle (shared adapter)
+        env:
+          REF: ghcr.io/trianalab/pacto/evidence-contract:${{ needs.detect.outputs.k8s_version }}
+          VER: ${{ needs.detect.outputs.k8s_version }}
+          PACTO_REGISTRY_USERNAME: ${{ github.actor }}
+          PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash release/orchestrator/publish-oci-unit.sh evidence-contract-bundle "$REF" "$VER" -- \
+            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-evidence --set service.version="$VER"
+
   # pacto-publishes: operator-chart
   # operator-image and delivery-image are sequencing dependencies, not required
   # ones: the chart is published after the images it points at, but a recovery
@@ -1319,7 +1470,7 @@ jobs:
   # also attests SLSA build provenance for every binary and checksums.txt before it
   # creates the Release.
   release:
-    needs: [detect, core-tag, core-ready, ledger-init, dashboard-image-build, dashboard-image, dashboard-contract-bundle, external-catalog, starter-catalog, demo-bundles, demo-compose, k8s-module, operator-image-build, operator-image, operator-chart, delivery-image-build, delivery-image, docs]
+    needs: [detect, core-tag, core-ready, ledger-init, dashboard-image-build, dashboard-image, dashboard-contract-bundle, external-catalog, starter-catalog, demo-bundles, demo-compose, k8s-module, operator-image-build, operator-image, operator-chart, delivery-image-build, delivery-image, operator-contract-bundle, promoter-contract-bundle, evidence-contract-bundle, docs]
     if: >-
       always() && needs.detect.outputs.release == 'true' &&
       contains(fromJSON(needs.detect.outputs.units_json), 'cli') &&
@@ -1464,6 +1615,9 @@ jobs:
       - operator-image
       - operator-chart
       - delivery-image
+      - operator-contract-bundle
+      - promoter-contract-bundle
+      - evidence-contract-bundle
       - docs
       - release
     if: always() && needs.detect.outputs.release == 'true'

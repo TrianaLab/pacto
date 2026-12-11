@@ -73,7 +73,7 @@ func newEnvWorld(t *testing.T, accepted ...delivery.AcceptedRevision) *envWorld 
 	e.op.Cluster.Offerings = envAccepting
 	r := &EnvironmentReconciler{Client: e.c, APIReader: e.c, Namespace: ns, Now: func() time.Time { return e.now }, Policy: e.op.Policy,
 		Cluster: e.op.Cluster, ProvisionEnvironments: true}
-	r.declared = declared{accepted: accepted, complete: true, read: true}
+	r.declared = declared{accepted: accepted, read: true}
 	e.op.Environments = r
 	return &envWorld{env: e, envs: r}
 }
@@ -275,23 +275,23 @@ func TestExpiryRaisesDelete(t *testing.T) {
 }
 
 // TestDroppedDeclarationRaisesDeleteThatWaits: an environment no accepted
-// revision declares any more gets a delete only after a pass that read
-// every service, and a person decides it (EnvironmentDeleteNeedsPerson).
-// The delete names the offering the environment was created from, read from
-// its creation record: the adapter finds the kind to delete by it (run 9's
-// invoices-preview delete named none and was never carried out).
+// revision declares any more gets a delete a person decides
+// (EnvironmentDeleteNeedsPerson). A pass that did not read every service
+// raises it too, naming what it could not read as unknown, so a person's
+// retire never stalls behind an unread entry (found on #654); a later pass
+// read in full raises no second one. The delete names the offering the
+// environment was created from, read from its creation record: the adapter
+// finds the kind to delete by it (run 9's invoices-preview delete named none
+// and was never carried out).
 func TestDroppedDeclarationRaisesDeleteThatWaits(t *testing.T) {
 	w := newEnvWorld(t)
 	w.applied("pr-482", "created", 1, delivery.EnvironmentApplied{Action: delivery.ProvisionCreate, Lifetime: contract.EnvironmentTemporary,
 		Expires: envLater, Offering: envOfferingRef, OfferingDigest: "sha256:4b2a", Values: `{"size":2}`})
-	w.envs.raiseEnvironments(context.Background(), &placementState{complete: false, namespaces: map[string]bool{}})
-	if n := len(w.envOps("pr-482")); n != 1 {
-		t.Fatalf("a partial pass deleted: %d operations", n)
-	}
-	w.raise()
+	unread := "1 organization index entries could not be read or were refused: 1a2b3c-0.9.0"
+	w.envs.raiseEnvironments(context.Background(), &placementState{complete: false, partial: []string{unread}, namespaces: map[string]bool{}})
 	ops := w.envOps("pr-482")
 	if len(ops) != 2 {
-		t.Fatalf("operations %+v", ops)
+		t.Fatalf("a partial pass stayed silent: %+v", ops)
 	}
 	del := ops[0]
 	if del.Name == "created" {
@@ -301,8 +301,18 @@ func TestDroppedDeclarationRaisesDeleteThatWaits(t *testing.T) {
 	if got.Status.Phase != delivery.PhaseHeld || !strings.Contains(got.Status.Plan.Verdicts[len(got.Status.Plan.Verdicts)-1].Citation["code"], string(refusal.EnvironmentDeleteNeedsPerson)) {
 		t.Fatalf("status %+v", got.Status)
 	}
+	if got.Status.Plan.Floor.Decision != delivery.AcceptUnknown ||
+		!slices.ContainsFunc(got.Status.Plan.Verdicts, func(v delivery.Verdict) bool {
+			return v.Result == delivery.Unknown && strings.Contains(v.Message, "unknown: "+unread+", so a revision Pacto did not read may still declare environment pr-482")
+		}) {
+		t.Fatalf("the delete does not name what was unread: %+v", got.Status.Plan)
+	}
 	if c := got.Status.Plan.Provision.Changes; len(c) != 1 || c[0].Action != delivery.ProvisionDelete || c[0].Offering != "environment-vcluster" {
 		t.Fatalf("the delete names no offering the adapter can find the kind by: %+v", c)
+	}
+	w.raise()
+	if n := len(w.envOps("pr-482")); n != 2 {
+		t.Fatalf("a pass read in full raised a second delete: %d operations", n)
 	}
 }
 
@@ -435,4 +445,14 @@ func TestRaiseEnvironmentInstallerRetried(t *testing.T) {
 		t.Fatalf("missed %v", next.missed)
 	}
 	must(t, w.c.Get(context.Background(), client.ObjectKey{Namespace: envNS, Name: delivery.InstallerAccount}, &rbacv1.RoleBinding{}))
+}
+
+// TestKeepDeclaredSaysAPartialRead: a pass that read the declarations in
+// part, naming nothing, is kept as partial.
+func TestKeepDeclaredSaysAPartialRead(t *testing.T) {
+	r := &EnvironmentReconciler{}
+	r.keepDeclared(&placementState{})
+	if _, read := r.lastDeclared(); !read || len(r.declared.partial) != 1 {
+		t.Fatalf("%+v", r.declared)
+	}
 }

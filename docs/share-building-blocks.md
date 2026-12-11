@@ -80,6 +80,23 @@ its own `identity` and `issuer`, then judges every entry by
 `blocks.publishers`: a trusted catalog cannot vouch for a block an untrusted
 publisher signed.
 
+## Import a catalog as a block
+
+To import a catalog without changing the chart, plan it as a `catalog`
+block. The block is published signed to `<registry>/pacto-catalogs` and Pacto
+reads it beside `blocks.catalogs`, up to 16 catalogs in all:
+
+```bash
+pacto block plan catalog/a --registry ghcr.io/acme --values catalog.yaml
+```
+
+`catalog.yaml` holds the same four fields. The plan reads the catalog and refuses one whose signature does not
+carry that identity (`BlockSignatureUnverified`). A person publishes it with
+`pacto block publish`. On MCP, call `pacto_block_plan` with
+`{kind: "catalog", name, values}`. Removing it
+(`pacto block plan catalog/a --action delete`) is refused with
+`CatalogInUse` while a block imported from it is in use.
+
 ## List the catalogs you read
 
 | CLI | MCP |
@@ -107,20 +124,19 @@ An agent plans the same import with `pacto_block_plan` and the start
 answer the same intent digest. Over HTTP it is refused `ExecuteNeedsStdio`:
 it would borrow the server's registry credentials.
 `import:<ref>` names a block by reference, not by catalog entry.
-A golden path imports the same way, as a template
-(`golden-path/go-http --start import:a/go-http`); a block of another kind is
-refused.
+A golden path or an environment offering imports the same way
+(`golden-path/go-http --start import:a/go-http`). A gate imports as a
+template: `policy/freeze --start import:<registry>/pacto-gates:freeze-1`
+plans its signed declaration as your own gate. Other kinds are refused.
 
 The plan resolves the reference to a digest, verifies the signature, judges
 the signer against `blocks.publishers` and runs `pacto block test` locally.
-It shows both verdicts and who trusts the publisher. Each failed check refuses with its own code.
+Each failed check refuses with its own code.
 
 `pacto block publish` copies the block by digest with its signature
 referrers, so the publisher's signature still verifies on
 your copy. It then writes the overlay and, last, your acceptance, both
-signed by the person who publishes. A block is consumable only once that
-acceptance exists. An acceptance without its overlay is not
-accepted.
+signed by the person who publishes. A block is consumable only once both exist.
 
 The overlay is a JSON Schema that may only refuse more. Pacto checks values
 against the publisher's schema and the overlay together:

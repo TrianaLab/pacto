@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/orgindex"
 	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
@@ -118,9 +119,11 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
 			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
 		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
-		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
+		block.KindAdoption: adoptionPlanner{s}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
 		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
+		block.KindCatalog:   catalogDocPlanner{documentPlanner{block.KindCatalog}, s},
+		block.KindStage:     stagePlanner{documentPlanner{block.KindStage}, s},
 		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
 }
 
@@ -199,6 +202,9 @@ type BlockCaller struct {
 	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
 	// MCP server's); nil on the HTTP surfaces, which refuse a live test.
 	LiveCluster adapterkit.LiveCluster
+	// Bundle, when set, is pacto push's or pacto publish's write of the
+	// folder's bundle, which a service change with no start or edit plans.
+	Bundle *BundleWrite
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as
@@ -212,6 +218,9 @@ type BlockSeen struct {
 	Catalog []CatalogPublished
 	// Environment is what an environment plan read and decided.
 	Environment *EnvironmentPlan
+	// Pushed and Published are what a bundle write's engine did.
+	Pushed    *PushResult
+	Published *publish.Result
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
@@ -403,6 +412,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Kind == block.KindSettings {
 		return g.s.settingsHistory(ctx, q)
+	}
+	if q.Kind == block.KindCatalog {
+		return g.s.importedCatalogs(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool

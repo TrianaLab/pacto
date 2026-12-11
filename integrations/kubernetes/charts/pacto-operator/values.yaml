@@ -41,6 +41,14 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
+# -- Registry prefix of Pacto's own contract bundles. The operator applies a
+# Pacto in the release namespace for itself, the dashboard and the Evidence
+# Server, each pointing at the bundle of the version that runs
+# (`<selfContracts>/operator-contract`, `dashboard-contract`,
+# `evidence-contract`), so the installation observes its own namespace. Point
+# it at a mirror for an air-gapped install; empty turns it off.
+selfContracts: ghcr.io/trianalab/pacto
+
 # -- Algorithm of the installation key the operator creates, which signs the
 # target snapshot, the provider adapter's reports and the member link hello:
 # `ed25519` or a post-quantum ML-DSA key (FIPS 204), `mlDsa44`, `mlDsa65`
@@ -684,7 +692,7 @@ dashboard:
     draftsTTL: ""
   # -- The organization index the dashboard reads every published service from: `auto` reads `<registry>/pacto-index` when `registry` is set, `none` reads none. The dashboard reads it with `dashboard.ociSecrets`
   index: auto
-  # -- Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only when the dashboard admits anonymous readers
+  # -- Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only when the dashboard admits anonymous readers. The bootstrap value only: an owner opts in through the settings block (pacto block plan settings), whose dashboard.badges the operator applies from OCI over this value
   badges: []
   stats:
     # -- Stats repository the dashboard's Metrics page reads run records from, such as ghcr.io/acme/pacto-stats. Empty: the page explains how to turn recording on. Credentials come from dashboard.ociSecrets
@@ -1136,7 +1144,7 @@ delivery:
     # admission policy refuses every other credential of those ServiceAccounts: a token Secret, a Pod or
     # workload that runs as one, and a token anyone but the promoter asks for (`BreakGlassCredentialRefused`).
     enabled: false
-    # -- The longest elevation, in minutes.
+    # -- The longest elevation, in minutes: at least 10, the shortest token the apiserver issues.
     windowMinutes: 60
     # -- Namespaces where the chart creates the break-glass ServiceAccounts, binds each to the
     # ClusterRole of its role (`view`, `edit`) and lets the promoter request their tokens.
@@ -1169,7 +1177,8 @@ delivery:
     # `subjects` (required: a regular expression every approver's whole email must match, anchored
     # at both ends, for example `[^@]+@acme\.com`), `fulcioURL`, `timestampURL` and `trustedRoot` (the Sigstore
     # trusted_root.json the certificate chains to). Empty, keyless approvals never count and the
-    # CLI records Approvals in the cluster. Privacy: public-good Fulcio logs every certificate,
+    # CLI records Approvals in the cluster. With a registry, these signers also verify a published
+    # settings declaration, agent-access grant or adoption step, with delivery off too. Privacy: public-good Fulcio logs every certificate,
     # the approver's email included, to Certificate Transparency.
     signers: []
 
@@ -1342,6 +1351,10 @@ delivery:
     gitopsUsers:
       - system:serviceaccount:flux-system:kustomize-controller
       - system:serviceaccount:argocd:argocd-application-controller
+    # -- Admit a Pacto resource whose spec.contractRef.inline holds the contract, for
+    # development only. A Pacto resource ships inside a published service version and names its
+    # contract by OCI reference; off, only break-glass and system:masters write an inline one.
+    allowInlineContracts: false
     # -- Skip the chart's Kubernetes 1.30 and ValidatingAdmissionPolicy API check (for `helm lint`
     # or a `helm template` without `--api-versions`). The policies still render.
     skipCapabilityCheck: false

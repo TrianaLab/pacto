@@ -210,3 +210,41 @@ func TestRunPublishesThePlacement(t *testing.T) {
 		t.Error("a refused placement was published")
 	}
 }
+
+// TestRunPublishesTheStage: -stage publishes the Stage block as the next
+// <name>-<n> of <registry>/pacto-stages, signed as the person the promoter
+// verifies, and a Stage the document refuses publishes nothing.
+func TestRunPublishesTheStage(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	reg := strings.TrimPrefix(srv.URL, "http://") + "/acme"
+	dir := t.TempDir()
+	stFile, rootFile := filepath.Join(dir, "scanner.yaml"), filepath.Join(dir, "trusted_root.json")
+	doc := "namespace: vulns\nspec:\n  service: {name: scanner}\n  environment: vulns\n  applyRef: {name: scanner}\n  gates: {vulnerabilities: {minSeverity: medium}}\n"
+	_ = os.WriteFile(stFile, []byte(doc), 0o600)
+	req := request{root: rootFile, stage: stFile, registry: reg, email: "alice@acme.test", issuer: "https://idp.acme.test"}
+	var out bytes.Buffer
+	if err := run(t.Context(), testutil.New(t), req, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "published the stage as "+reg+"/pacto-stages:scanner-1 (sha256:") {
+		t.Errorf("output %q", out.String())
+	}
+	repo, _ := ocireferrer.Open(reg+"/pacto-stages", ocireferrer.Options{})
+	bundle, _, err := ocireferrer.Fetch(t.Context(), repo, "scanner-1", delivery.SettingsArtifactType, 2*delivery.MaxSettingsBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := os.ReadFile(rootFile)
+	d, err := delivery.OpenDeclaration(bundle, "stage", func(b []byte) error {
+		_, _, err := signing.VerifyPerson(b, req.issuer, string(root))
+		return err
+	})
+	if err != nil || d.Values != doc || d.Tag != "scanner-1" {
+		t.Fatalf("declaration %+v: %v", d, err)
+	}
+	_ = os.WriteFile(stFile, []byte(strings.Replace(doc, "medium", "severe", 1)), 0o600)
+	if err := run(t.Context(), testutil.New(t), req, io.Discard); err == nil || !strings.Contains(err.Error(), "does not check") {
+		t.Errorf("a Stage the document refuses: %v", err)
+	}
+}

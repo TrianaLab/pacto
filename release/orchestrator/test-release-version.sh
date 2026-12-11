@@ -154,8 +154,8 @@ stage_changeset "$C4" minor "@pacto/k8s-module"
 ( cd "$C4" && npm run release:version >/dev/null 2>&1 ) || fail "k8s release:version errored"
 want_k8s="${prev_k8s%%.*}.$(( $(echo "$prev_k8s" | cut -d. -f2) + 1 )).0"
 eq "$(jq -rc '.changedUnits | sort' "$C4/release/release-transaction.json")" \
-  '["delivery-image","k8s-docs","k8s-module","operator-chart","operator-image"]' "k8s changedUnits"
-for u in operator-image operator-chart delivery-image; do
+  '["delivery-image","evidence-contract-bundle","k8s-docs","k8s-module","operator-chart","operator-contract-bundle","operator-image","promoter-contract-bundle"]' "k8s changedUnits"
+for u in operator-image operator-chart delivery-image operator-contract-bundle promoter-contract-bundle evidence-contract-bundle; do
   eq "$(jq -r --arg u "$u" '.units[$u].version' "$C4/release/release-manifest.json")" "$want_k8s" "$u version"
 done
 op="$C4/integrations/kubernetes/charts/pacto-operator"

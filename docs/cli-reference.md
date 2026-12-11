@@ -209,12 +209,13 @@ pacto block check [dir | oci://ref] [flags]
 **Flags:**
 
 ```
-      --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
-  -h, --help[=true|false]        help for check
-      --profile string           the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
-      --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
-      --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
-  -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --closure[=true|false]        also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
+  -h, --help[=true|false]           help for check
+      --profile string              the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
+      --readiness[=true|false]      also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
+      --set stringArray             set a contract value (e.g. --set service.version=2.0.0)
+  -f, --values stringArray          values file to merge into the contract (can be repeated; last wins)
 ```
 
 ### `pacto block drafts`
@@ -379,12 +380,13 @@ who approves it. Values that differ from the declaration (--values) are a
 what-if with no intent digest; declare them first. publish proposes the
 operation on the hub of your kubeconfig.
 
-adoption/&lt;name&gt; previews the declaration a person commits next to an Argo CD
-Application, a Flux Kustomization or a Flux HelmRelease (--kind, -n) for the
-step --step names (gate, oci or revert; default the next one) and the plan it
-produces: the source switch, the objects diff, who approves and how to revert.
--o patch prints the patch alone and --out writes it to a file. Nothing is
-published and nothing in the cluster changes: a person commits the patch.
+adoption/&lt;name&gt; plans one adoption step of an Argo CD Application, a Flux
+Kustomization or a Flux HelmRelease (--kind, -n): the step --step names (gate,
+oci or revert; default the next one) and the plan it produces: the source
+switch, the objects diff, who approves and how to revert. A person publishes
+the step, signed, to &lt;registry&gt;/pacto-adoptions and the operator applies its
+annotations to the object; Git holds no declaration. -o patch prints the
+annotation patch the operator applies and --out writes it to a file.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -431,7 +433,11 @@ a block another installation published into --registry by digest, after
 its signer is judged against blocks.publishers and the conformance suite
 runs here; --overlay narrows its parameters. import:&lt;catalog&gt;/&lt;entry&gt; names
 an entry of a catalog the installation reads (pacto block list --source
-catalogs). Each catalog entry is judged the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+catalogs). Each catalog entry is judged the same way. On
+environment-offering, import:&lt;ref&gt; takes an offering that produces a
+cluster; on policy, import:&lt;registry&gt;/pacto-gates:&lt;gate&gt;-&lt;n&gt; reads a gate
+another installation signed, judged the same way, as a template your
+own gate is planned from. --trust-publisher and --trust-issuer, or --trust-key, trust a
 publisher for this run only.
 
 --explain &lt;path&gt; plans nothing: it explains the field at the path of the
@@ -534,8 +540,8 @@ pacto block plan <kind>[/<name>] [flags]
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-      --out string                          with adoption/<name>: write the patch to commit to this local file
-  -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone) (default "text")
+      --out string                          with adoption/<name>: write the annotation patch the operator applies to this local file
+  -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies) (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
@@ -611,6 +617,9 @@ pacto block publish [<kind>[/<name>]] [flags]
   # Accept every proposed range of reports, as the plan you reviewed
   pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:...
 
+  # Publish the adoption step a person reviewed, for the operator to apply
+  pacto block publish adoption/payments -n payments --step gate --registry ghcr.io/acme --intent sha256:...
+
   # Publish a plan saved with -o json
   pacto block publish --plan plan.json --registry ghcr.io/acme/offerings
 
@@ -644,6 +653,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -h, --help[=true|false]                   help for publish
       --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                       the intent digest of the plan you reviewed: a different plan is refused
+      --kind string                         with adoption/<name>: the kind of the object, as the plan named it
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                    with workload:, the namespace of the workload (default: every namespace the name is found in)
@@ -669,6 +679,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
+      --step string                         with adoption/<name>: the step, as the plan named it
       --timestamp-url string                timestamp authority to date the signature with
       --trust-file string                   a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --trust-issuer string                 the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
@@ -1065,7 +1076,7 @@ pacto cluster install [flags]
 
 ```
       --chart string                     the chart reference, for a mirror (default "oci://ghcr.io/trianalab/pacto/charts/pacto-operator")
-      --chart-digest string              pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (--from flux only)
+      --chart-digest string              pin the member chart to its digest, sha256:<64 hex>, so moving its tag changes nothing (Argo CD then pulls it as a native OCI source, 3.1 or later)
       --chart-version string             the chart version to install (default the version the hub's operator advertises)
       --context stringArray              kubeconfig context of the hub cluster (default the current context)
       --delivery-namespace string        namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
@@ -1222,6 +1233,7 @@ pacto dashboard [sources...] [flags]
 **Flags:**
 
 ```
+      --agent-access string               with --mcp: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists (also PACTO_DASHBOARD_AGENT_ACCESS)
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
       --allowed-hosts strings             with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
@@ -1434,7 +1446,7 @@ pacto delivery describe <type> [flags]
 
 ### `pacto delivery environments`
 
-Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. With service it also says, per Stage, which actions the caller may take and why, including freeze and undo, and, on a hub, which members a promote is placed on and what each did with the newest request. Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed or hand-written) and its placement (namespace, provenance, evidence and who confirmed it), read from the Stage's annotations, which anyone who may edit the Stage can write. The environments with no Stage are listed with the reason; those the caller may not read are only counted, and with unplacedUnreadable that count is installation-wide, never narrowed by the filters.
+Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. With service it also says, per Stage, which actions the caller may take and why, including freeze and undo, and, on a hub, which members a promote is placed on and what each did with the newest request. Where the promoter publishes the installation ladder, each Stage also says where its environment comes from (declared, ladder, inferred-confirmed, stage-block or hand-written) and its placement (namespace, provenance, evidence and who confirmed it), read from the Stage's annotations, which anyone who may edit the Stage can write. The environments with no Stage are listed with the reason; those the caller may not read are only counted, and with unplacedUnreadable that count is installation-wide, never narrowed by the filters.
 
 It runs the dashboard's own environments view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -1617,7 +1629,7 @@ pacto delivery plan [flags]
       --idempotency-key string                                      for day-2 types: a retry with the same key on the same Stage does nothing
       --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
+      --minutes int32                                               for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
       --point-in-time string                                        for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
       --reason string                                               why, for the record
@@ -1660,7 +1672,7 @@ pacto delivery propose [flags]
       --issuer string                                               member mode: the approver signer's OIDC issuer, when the hub lists several
       --key string                                                  for rotate-secret: the key of the claim to rotate; never a value
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32                                               for break-glass: how long the elevation lasts, at most the installation's window
+      --minutes int32                                               for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --name string                                                 the Operation name (generated when empty)
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
       --point-in-time string                                        for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
@@ -1763,8 +1775,9 @@ pacto delivery refusals [flags]
 **Flags:**
 
 ```
-  -h, --help[=true|false]   help for refusals
-      --registry string     on a hub: also read the requests its members refused, from the request streams of the members that publish to this registry
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+  -h, --help[=true|false]           help for refusals
+      --registry string             on a hub: also read the requests its members refused, from the request streams of the members that publish to this registry
 ```
 
 ### `pacto delivery status`
@@ -2982,13 +2995,10 @@ which say how to validate the contract instead of how to publish it.
 --delivery also writes the cluster pieces, reading the repositories pacto ci
 --publish publishes to under --registry (default: the workload's image
 registry, else the registry.example placeholder): the Pacto resource that
-checks the running service, and per environment a Stage with the Flux
-OCIRepository and Kustomization it applies through. Each Stage verifies an
-identity that matches nothing until you set the one pacto ci --publish signs
-as. Each Stage starts at
-observe: it plans every new version and moves nothing, and the OCIRepository
-stays pinned to the tag you deploy, so GitOps keeps applying what it did. The
-last environment's Stage also asks a person to approve every promote.
+checks the running service. It writes no Stage: Pacto creates each
+environment's Stage from the installation ladder once delivery is on, and a
+Stage you shape yourself is a Stage block (pacto block plan stage/&lt;name&gt;, then
+Review and publish) the promoter applies from OCI.
 
 --owner is the team's bare name, such as billing: usually the team label on
 the workload. --domain is the business domain, such as payments. An AI agent
@@ -3295,6 +3305,7 @@ pacto mcp [bundle-ref] [flags]
 
 ```
       --adapter-silence duration             read every report a provisioning adapter signed as Unknown once the adapter has not reported for longer than this; must be positive (default 3h0m0s)
+      --agent-access string                  over HTTP: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists
       --allow-self-api[=true|false]          generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's
       --allow-writes[=true|false]            expose mutating operations (POST/PUT/PATCH/DELETE) as tools
       --audience string                      with --auth-issuer: the audience incoming tokens must carry (default --resource)
@@ -3405,6 +3416,32 @@ Argument names differ from flag names: the substring filter is `text`. Every too
 With `--fleet`, the server rebuilds its snapshot when a call arrives 30 seconds or more after the last rebuild attempt, and `pacto_impact` analyses over the same snapshot as the other tools. Add `--dashboard-url <url>` to make search, graph, status, entities, entity, attention, neighborhood and versions answers carry an `href` to each entity's page on that Pacto dashboard, and each contracted consumer in a `pacto_impact` answer an `href` to its service page.
 
 See [MCP Integration](mcp-integration.md) for setup and the [MCP reference](mcp-reference.md) for serving a bundle's operations as tools and the catalog surface.
+
+### `pacto mcp config`
+
+Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, the same the dashboard's GET /api/connect answers. It never holds a token: the agent signs in with its own identity. What the agent is told about acting goes to stderr; with --output-format json both come as one document.
+
+```
+pacto mcp config [flags]
+```
+
+**Examples:**
+
+```
+  # A stdio server on this machine
+  pacto mcp config
+
+  # The dashboard's /mcp, narrowed to reads
+  pacto mcp config --url https://pacto.example.com --scope read-only
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for config
+      --scope string        with --url, narrows the tools the agent's grant allows: read-only or authoring
+      --url string          the dashboard's origin, such as https://pacto.example.com, whose /mcp the agent connects to; empty configures a stdio pacto mcp
+```
 
 ---
 
@@ -3854,12 +3891,13 @@ pacto validate [dir | oci://ref] [flags]
 **Flags:**
 
 ```
-      --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
-  -h, --help[=true|false]        help for validate
-      --profile string           the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
-      --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
-      --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
-  -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --closure[=true|false]        also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
+  -h, --help[=true|false]           help for validate
+      --profile string              the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning
+      --readiness[=true|false]      also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
+      --set stringArray             set a contract value (e.g. --set service.version=2.0.0)
+  -f, --values stringArray          values file to merge into the contract (can be repeated; last wins)
 ```
 
 The `--readiness` gate is **opt-in** because it is time-dependent: it compares the assessment's single `readiness.expires` date against the run time, which would make plain `validate` non-deterministic. Expiry is declared once for the whole assessment. Individual claims carry no `expires` field, and adding one fails to load with `PARSE_ERROR`. Without the flag, validation checks the contract's structure and rules. It still checks the shape of readiness claims and skips the freshness gate. See the [readiness reference](contract-reference/readiness.md#readiness) for the score and gate semantics.

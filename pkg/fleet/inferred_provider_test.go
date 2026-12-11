@@ -469,10 +469,11 @@ func TestNextActionEnums(t *testing.T) {
 	f, _ := reflect.TypeFor[NextAction]().FieldByName("Verb")
 	g, _ := reflect.TypeFor[NextAction]().FieldByName("Tool")
 	verbs, tools := strings.Split(f.Tag.Get("enum"), ","), strings.Split(g.Tag.Get("enum"), ",")
-	if !slices.Equal(verbs, []string{"edit-contract", "declare", "accept", "claim", "approve-cluster"}) || !slices.Equal(tools, []string{"pacto_edit", "pacto_block_plan"}) {
+	if !slices.Equal(verbs, []string{"edit-contract", "declare", "accept", "claim", "approve-cluster", "provision"}) ||
+		!slices.Equal(tools, []string{"pacto_edit", "pacto_block_plan", "pacto_delivery_operation_plan"}) {
 		t.Errorf("enums %v %v", verbs, tools)
 	}
-	for _, a := range []*NextAction{editContract(), declareAction("x", "")} {
+	for _, a := range []*NextAction{editContract(), declareAction("x", ""), provisionAction("x", "prod")} {
 		if !slices.Contains(verbs, a.Verb) || !slices.Contains(tools, a.Tool) || a.CLI == "" {
 			t.Errorf("constructor %+v outside the enums", a)
 		}

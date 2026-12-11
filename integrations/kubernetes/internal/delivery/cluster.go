@@ -34,10 +34,12 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/discovery"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ucond"
@@ -305,8 +307,9 @@ type applier interface {
 	src() *source
 	// target names where the promoter writes the version, for messages.
 	target() string
-	// setDigest writes digest and asks the applier to reconcile now.
-	setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error
+	// setDigest writes digest, the service version it carries ("" when
+	// unread), and asks the applier to reconcile now.
+	setDigest(ctx context.Context, c client.Client, digest, version string, now time.Time) error
 	// applied reports whether the applier applied digest (Cluster.applied).
 	applied(ctx context.Context, c Cluster, ns, digest string) (ok, failed bool, msg string, err error)
 	// mediated is the Mediated condition of a labelled applier.
@@ -457,19 +460,37 @@ func (a *source) host() string {
 // source). The other two writes are the source switches of a declared
 // application, adoptSource and releaseSource, each behind its own promoter
 // exception in the delivery admission policies.
-func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
+func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest, version string, now time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
-		"metadata": map[string]any{"annotations": map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}},
+		"metadata": promotedMeta(a.source, digest, version, map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}),
 		"spec":     map[string]any{"ref": map[string]any{"digest": digest}},
 	})
 }
 
 // setDigest sets spec.source.targetRevision and asks Argo CD to refresh.
-func (a argoApplier) setDigest(ctx context.Context, c client.Client, digest string, _ time.Time) error {
+func (a argoApplier) setDigest(ctx context.Context, c client.Client, digest, version string, _ time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
-		"metadata": map[string]any{"annotations": map[string]string{"argocd.argoproj.io/refresh": "normal"}},
+		"metadata": promotedMeta(a.source, digest, version, map[string]string{"argocd.argoproj.io/refresh": "normal"}),
 		"spec":     map[string]any{"source": map[string]any{"targetRevision": digest}},
 	})
+}
+
+// promotedMeta is the metadata a digest write patches onto src's object:
+// annotations, and on an object Pacto created (managed-by=pacto) the rest
+// of the labelling contract (26c) for the version it now points at, the
+// source annotation <repo>@<digest> and the block-version label when the
+// version was read and is a valid label value. An object Pacto did not
+// create keeps its labels: Pacto only writes its digest.
+func promotedMeta(src *source, digest, version string, annotations map[string]string) map[string]any {
+	out := map[string]any{"annotations": annotations}
+	if src.obj.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy {
+		return out
+	}
+	annotations[block.AnnotationSource] = src.repo + "@" + digest
+	if version != "" && len(k8svalidation.IsValidLabelValue(version)) == 0 {
+		out["labels"] = map[string]string{block.LabelBlockVersion: version}
+	}
+	return out
 }
 
 func mergePatch(ctx context.Context, c client.Client, obj client.Object, patch map[string]any) error {

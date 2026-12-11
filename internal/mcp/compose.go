@@ -47,6 +47,9 @@ type Modes struct {
 	// SessionID, when set, is the id of the one HTTP session this server
 	// answers: the session guard picks it before the session opens.
 	SessionID string
+	// ToolGrant, when set, narrows each caller to the tools the
+	// agent-access grant that names them lists (ToolNotGranted).
+	ToolGrant ToolGrant
 	// publish is set by NewPublishServer, the one server that serves it.
 	publish bool
 }
@@ -135,10 +138,10 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
 	}
 	server = newBareServer(version, opts)
-	serveRemote(server, m.Transport)
+	serveRemote(server, m.Transport, m.ToolGrant)
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
-		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
+		registerFleetTools(server, src, fleetOptions(m), servedBy(a, m))
 	}
 	if live {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
@@ -273,6 +276,16 @@ func editOptions(a Authoring, m Modes) EditOptions {
 // published version still reads as held.
 func heldVersion(view *fleet.ServiceView, version string) bool {
 	return slices.ContainsFunc(view.Revisions, func(r *fleet.ContractRevision) bool { return r.Version == version })
+}
+
+// fleetOptions are m's fleet options, finding Stages through its delivery
+// API when it serves delivery.
+func fleetOptions(m Modes) FleetOptions {
+	fo := m.Fleet.Opts
+	if m.Delivery != nil {
+		fo.Stages = deliveryStages(m.Delivery.API)
+	}
+	return fo
 }
 
 // servedBy reports whether a server with contract tools a and modes m

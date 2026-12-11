@@ -2,6 +2,7 @@ package block
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -11,6 +12,48 @@ import (
 // SkeletonsDir is the folder of a golden path bundle that holds the
 // skeletons it ships, one folder per skeleton id.
 const SkeletonsDir = "skeletons/"
+
+// The external skeleton references a golden path may name (27o): an
+// oci:// bundle pinned by digest, or an https:// git repository pinned by
+// a full commit. A tag or a branch moves, so it is never one of them.
+var (
+	ociSkeletonRef = regexp.MustCompile(`^oci://([^@\s]+)@(sha256:[a-f0-9]{64})$`)
+	gitSkeletonRef = regexp.MustCompile(`^(https://[^#\s]+)#([a-f0-9]{40})$`)
+)
+
+// Skeleton reference kinds ExternalSkeleton answers.
+const (
+	SkeletonOCI = "oci"
+	SkeletonGit = "git"
+)
+
+// ExternalSkeleton is where the external skeleton ref points: SkeletonOCI
+// with the repository and its digest, or SkeletonGit with the https URL
+// and the commit. ok is false for a bundle folder and for a reference that
+// is not pinned.
+func ExternalSkeleton(ref string) (kind, location, pin string, ok bool) {
+	if m := ociSkeletonRef.FindStringSubmatch(ref); m != nil {
+		return SkeletonOCI, m[1], m[2], true
+	}
+	if m := gitSkeletonRef.FindStringSubmatch(ref); m != nil {
+		return SkeletonGit, m[1], m[2], true
+	}
+	return "", "", "", false
+}
+
+// SkeletonFolder is the folder of the golden path's files the skeleton s
+// is read from: its ref for a skeleton the bundle ships, and
+// skeletons/<id> for an external one, where the caller places the files it
+// fetched. Any other ref is ArgumentInvalid.
+func SkeletonFolder(s contract.TemplateSkeleton) (string, error) {
+	if strings.HasPrefix(s.Ref, SkeletonsDir) {
+		return strings.TrimSuffix(s.Ref, "/") + "/", nil
+	}
+	if _, _, _, ok := ExternalSkeleton(s.Ref); ok {
+		return SkeletonsDir + s.ID + "/", nil
+	}
+	return "", refusal.New(refusal.ArgumentInvalid, "language", "skeleton "+s.ID+" is at "+s.Ref+": a skeleton is a folder of the golden path ("+SkeletonsDir+"<id>), an oci:// reference pinned by digest or an https:// git repository pinned by a full commit; a tag or a branch is refused")
+}
 
 // PickSkeleton is the skeleton of offered the language id names: the only
 // one when id is empty and the path offers one, none when the path offers
@@ -36,18 +79,19 @@ func PickSkeleton(offered []contract.TemplateSkeleton, id string) (*contract.Tem
 }
 
 // ApplySkeleton is a golden path's files with the skeleton s copied to the
-// service root and every skeleton folder left out. Only a skeleton the
-// bundle ships (skeletons/<id>) is read here; a skeleton file at a path
-// the golden path also writes is refused, never overwritten, and so is a
-// skeleton folder that holds no file.
+// service root and every skeleton folder left out. The skeleton is read
+// from its SkeletonFolder, so an external one must already be fetched
+// there; a skeleton file at a path the golden path also writes is
+// refused, never overwritten, and so is a skeleton folder that holds no
+// file.
 func ApplySkeleton(files map[string][]byte, s *contract.TemplateSkeleton) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	var from string
 	if s != nil {
-		if !strings.HasPrefix(s.Ref, SkeletonsDir) {
-			return nil, refusal.New(refusal.ArgumentInvalid, "language", "skeleton "+s.ID+" is at "+s.Ref+": this Pacto copies only a skeleton the golden path ships under "+SkeletonsDir+"<id>")
+		var err error
+		if from, err = SkeletonFolder(*s); err != nil {
+			return nil, err
 		}
-		from = strings.TrimSuffix(s.Ref, "/") + "/"
 	}
 	for name, data := range files {
 		if !strings.HasPrefix(name, SkeletonsDir) {

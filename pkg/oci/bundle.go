@@ -368,6 +368,11 @@ const (
 	maxEntries   = 10000    // max number of tar entries (bounds many-tiny-files bombs)
 )
 
+// ExtractTar reads a plain tar stream into memory within the limits a
+// bundle is read with: regular files and folders only, no path that
+// escapes, MaxFileSize a file and MaxTotalSize in all.
+func ExtractTar(r io.Reader) (fs.FS, error) { return extractTar(r) }
+
 // extractTar reads a tar stream and returns an in-memory FS.
 func extractTar(r io.Reader) (fs.FS, error) {
 	memFS := fstest.MapFS{}

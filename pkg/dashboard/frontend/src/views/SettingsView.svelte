@@ -117,8 +117,9 @@
               </div>
             {/if}
             {#if plan.ownedBy}
-              <p class="sv-callout t-body-2" data-testid="settings-gitops"><bdi>{plan.ownedBy}</bdi> applies Pacto's release, so Pacto applies nothing here: commit this change where it reads the release.</p>
-            {:else if plan.personKeys?.length || personKeys.length}
+              <p class="sv-callout t-body-2" data-testid="settings-gitops"><bdi>{plan.ownedBy}</bdi> applies Pacto's release. The settings are still published to OCI and the operator applies them; {plan.gitOpsPath}.</p>
+            {/if}
+            {#if plan.personKeys?.length || personKeys.length}
               <div class="sv-callout" data-testid="settings-needs-person">
                 <p class="t-body-2">{andList(plan.personKeys?.length ? plan.personKeys : personKeys, 5)} needs a second person. Prepare the decision: an agent or you plan it, and a person publishes it with their own signature.</p>
                 <p class="t-body-2 sv-line"><span>Person:</span><CopyableIdentifier value="pacto block publish settings --values settings.yaml" label="person's command" /></p>
@@ -138,7 +139,7 @@
                 </div>
               {/if}
             {/if}
-            <details class="disclosure sv-code" open={!!plan.ownedBy} data-testid="settings-code">
+            <details class="disclosure sv-code" data-testid="settings-code">
               <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Code</summary>
               {#if plan.declarations}<pre class="sv-pre" data-testid="settings-declarations"><code>{plan.declarations}</code></pre>
                 <CopyableIdentifier value={plan.declarations} label="declarations" iconOnly />{/if}

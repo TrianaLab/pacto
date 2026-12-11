@@ -94,6 +94,7 @@ var mcpElsewhere = map[string]string{
 	"environment offering produces no cluster": "internal/app TestConformanceCheck",
 	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
+	"catalog in use":                           "internal/app TestCatalogDocumentPlan",
 	"source in use":                            "internal/app TestSourceDeleteInUse",
 	"member in use":                            "internal/app TestMemberPlan",
 	// A federated read answers in pacto_fleet_status, never a block plan.
@@ -107,6 +108,7 @@ var mcpElsewhere = map[string]string{
 	"setting needs a person":          "TestSettingsRowsOverMCP",
 	"gate declaration open":           "TestSettingsRowsOverMCP",
 	"placement in a system namespace": "TestSettingsRowsOverMCP",
+	"stage gate out of range":         "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

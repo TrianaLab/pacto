@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -18,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -347,15 +349,27 @@ func operatorRefusal(o delivery.DeclaredObject, stage *delivery.StageObject) []*
 	return nil
 }
 
-// adoptionPlanner plans the adoption kind: a preview of one declaration
-// and the plan it produces, read with the caller's delivery client.
-// Nothing is published; a person commits the declaration in Git.
-type adoptionPlanner struct{}
+// adoptionPlanner plans the adoption kind: a preview of one step, read
+// with the caller's delivery client, and the signed declaration a person
+// publishes to <registry>/pacto-adoptions, which the operator applies to
+// the object's annotations. A revert is the same: a published step back.
+type adoptionPlanner struct{ s *Service }
 
-// Plan previews the adoption step c names: the declarations are the patch to
-// commit, the refusals the plan's and the detail the whole plan. No intent
-// digest: there is nothing to publish.
-func (adoptionPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+// adoptionStore holds o's adoption declarations: <kind>.<namespace>.<name>-<n>
+// of <registry>/pacto-adoptions.
+func adoptionStore(registry string, o delivery.DeclaredObject) declStore {
+	return declStore{repo: installationRepo(registry, oci.AdoptionsRepository), prefix: delivery.AdoptionTagPrefix(o), kind: delivery.AdoptionDeclarationKind}
+}
+
+// maxAdoptionTag bounds the tag an adoption declaration is published under.
+const maxAdoptionTag = 120
+
+// Plan previews the adoption step c names: the declarations are the signed
+// document the operator applies (the object and the step), the refusals the
+// plan's and the detail the whole plan, with the annotation patch the
+// operator applies.
+// Every step needs a person: it moves what delivers the object.
+func (p adoptionPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	q, err := adoptQueryOf(c)
 	if err != nil {
 		return block.Plan{}, err
@@ -364,21 +378,45 @@ func (adoptionPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	if d == nil || d.Dynamic == nil {
 		return block.Plan{}, refusal.New(refusal.ClusterUnreachable, "name", "an adoption plan reads the cluster the object lives in, and no kubeconfig client is set")
 	}
-	p, err := d.AdoptPlan(ctx, q)
+	ap, err := d.AdoptPlan(ctx, q)
 	if err != nil {
 		return block.Plan{}, err
 	}
-	out := block.Plan{Name: p.Object.Name, Declarations: []byte(p.Patch), Detail: p}
-	for _, r := range p.Refusals {
+	values := adoptionValues(ap)
+	doc, _ := yaml.Marshal(values) // decoded values always marshal
+	out := block.Plan{Name: ap.Object.Name, Declarations: doc, Detail: ap, NeedsPerson: []refusal.Code{refusal.SettingNeedsPerson}}
+	for _, r := range ap.Refusals {
 		out.Refusals = append(out.Refusals, *r)
 	}
+	if prefix := delivery.AdoptionTagPrefix(ap.Object); len(prefix)+8 > maxAdoptionTag {
+		out.Refusals = append(out.Refusals, *refusal.New(refusal.ArgumentInvalid, "name", "the declaration of "+ap.Object.Kind+" "+ap.Object.Namespace+"/"+ap.Object.Name+" is published under the tag "+prefix+"<n>, longer than an OCI tag holds"))
+	}
+	out.IntentDigest = filesDigest(map[string][]byte{"adoption.yaml": doc})
 	return out, nil
 }
 
-// Publish refuses: an adoption is declared in Git by a person, never
-// published by Pacto.
-func (adoptionPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
-	return block.Ref{}, refusal.New(refusal.AdoptionDeclarationInvalid, "declaration", "a person commits the declaration in Git next to the application: Pacto publishes no adoption")
+// adoptionValues is the declaration of plan p: the object and the step.
+func adoptionValues(p *delivery.AdoptionPlan) map[string]any {
+	return map[string]any{"kind": p.Object.Kind, "namespace": p.Object.Namespace, "name": p.Object.Name, "step": string(p.Step)}
+}
+
+// Publish signs the step as the caller, a person, and pushes it as the
+// next declaration of the object, planned again so it publishes only while
+// nothing moved.
+func (p adoptionPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	fresh, err := republish(ctx, p.Plan, pl)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	ap := fresh.Detail.(*delivery.AdoptionPlan)
+	st := adoptionStore(pl.Change.Registry, ap.Object)
+	base := ""
+	if st.repo != "" {
+		if _, base, err = p.s.readDeclaration(ctx, st, ""); err != nil {
+			return block.Ref{}, refusal.New(refusal.RegistryUnreadable, st.repo, "reading the newest adoption declaration in "+st.repo+": "+err.Error())
+		}
+	}
+	return p.s.publishDeclaration(ctx, st, adoptionValues(ap), DocumentPlan{Changed: []string{"step"}, NeedsPerson: []string{"step"}, Base: base}, a)
 }
 
 // adoptQueryOf is the query c names: its name and its closed values (kind,

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -116,6 +117,12 @@ var adoptionAPI = map[string]string{
 // CD for the hard refresh on the live object instead, once per gate value
 // (AnnotationGateRefreshed).
 func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
+	return objectYAML(o, map[string]any{"annotations": AdoptionAnnotations(step)}, nil)
+}
+
+// AdoptionAnnotations are the annotations that declare step on an object,
+// as a merge patch: a nil value removes the key. Observe removes them all.
+func AdoptionAnnotations(step AdoptionStep) map[string]any {
 	annotations := map[string]any{AnnotationGate: nil, AnnotationDelivery: nil, block.AnnotationRelation: nil}
 	switch step {
 	case AdoptionGate:
@@ -125,8 +132,28 @@ func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
 		annotations[AnnotationDelivery] = DeliveryOCI
 		annotations[block.AnnotationRelation] = string(block.RelationAdopted)
 	}
-	return objectYAML(o, map[string]any{"annotations": annotations}, nil)
+	return annotations
 }
+
+// AdoptionDeclarationKind is the kind a signed adoption declaration
+// carries (SettingsDeclaration.Kind), so no other document reads as one.
+const AdoptionDeclarationKind = "adoption"
+
+// AnnotationAdoptionTag names, on the live object, the tag of the adoption
+// declaration the operator applied last: one of a lower sequence is never
+// applied after it.
+const AnnotationAdoptionTag = "pacto.trianalab.io/adoption-tag"
+
+// AdoptionTagPrefix is the tag prefix of o's adoption declarations in
+// <registry>/pacto-adoptions: <kind>.<namespace>.<name>-, the kind lower
+// case, so one tag list names every adopted object.
+func AdoptionTagPrefix(o DeclaredObject) string {
+	return strings.ToLower(o.Kind) + "." + o.Namespace + "." + o.Name + "-"
+}
+
+// AdoptionAPIVersion is the apiVersion of an adoptable kind, "" for any
+// other kind.
+func AdoptionAPIVersion(kind string) string { return adoptionAPI[kind] }
 
 // AnnotationArgoRefresh asks Argo CD to refresh an Application; "hard" also
 // drops the repo-server's cached render.

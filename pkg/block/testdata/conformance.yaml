@@ -291,7 +291,18 @@ rows:
     plan: n/a
     admission: NamespaceNotOwned
     after_apply: n/a
-    kind: NamespaceNotOwned
+    kind: n/a
+  - name: catalog composite written outside its block
+    kinds: [service, offering]
+    fixture: ""
+    input: "a composite of the Pacto catalog (catalog.pacto.trianalab.io) applied by a namespace editor instead of being created by the Crossplane provider adapter from an accepted service revision or offering"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
   - name: offering without producer
     kinds: [offering, producer]
     fixture: ""
@@ -453,37 +464,59 @@ rows:
   - name: ladder in use
     kinds: [ladder]
     fixture: ""
-    input: "deleting a ladder a Stage promotes along"
+    input: "deleting the platform map, or a plan that drops ladder data from it, while a service the map's assignments place on data still follows it"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 511-S9"
-    publish: "pending: 511-S9"
+    plan: LadderInUse
+    publish: LadderInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
   - name: placement in use
     kinds: [placement]
     fixture: ""
-    input: "removing a placement while services run in its environment (DM-27)"
+    input: "removing a placement while the platform map still lists the environment it places (DM-27): the environment leaves the map first"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 511-S9"
-    publish: "pending: 511-S9"
+    plan: EnvironmentInUse
+    publish: EnvironmentInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
   - name: catalog in use
     kinds: [catalog]
     fixture: ""
-    input: "deleting a shared catalog another installation federates"
+    input: "deleting a catalog the installation imported while a block imported from it is in use, or while what uses it could not be read"
+    form: n/a
+    mcp: CatalogInUse
+    check: n/a
+    plan: CatalogInUse
+    publish: CatalogInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: agent access binding written by hand
+    kinds: [agent-access]
+    fixture: ""
+    input: "a person creates, changes or deletes a RoleBinding or ClusterRoleBinding labelled pacto.trianalab.io/block: agent-access instead of publishing the agent-access block"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S14"
-    publish: "pending: 515-S14"
-    admission: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
+  - name: adoption annotation written by hand
+    kinds: [adoption]
+    fixture: ""
+    input: "a person, or a GitOps tool applying Git, adds, changes or removes pacto.trianalab.io/gate or pacto.trianalab.io/delivery on an Application, Kustomization or HelmRelease instead of publishing the adoption step"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
     after_apply: n/a
     kind: n/a
   - name: composites unchecked
@@ -530,7 +563,10 @@ rows:
     plan: n/a
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 federation kind step"
+    # The kind federation scenario runs one parent and one child; a cycle
+    # needs a child that reads its parent back, which
+    # TestStatusFederationRefusals pins over pacto_fleet_status.
+    kind: n/a
   - name: federation too deep
     kinds: [source]
     fixture: ""
@@ -839,33 +875,42 @@ rows:
     input: "an import overlay of postgresql that declares backups, a property the publisher does not have"
     form: n/a
     mcp: OverlayWidens
-    check: "pending: 515-S14 P4, the import that loads the overlay"
+    # pacto check judges the bundle the folder references: the overlay is
+    # the consumer's acceptance referrer, an installation fact like the
+    # allowed lists, which the plan and pacto_block_check read.
+    check: n/a
     plan: OverlayWidens
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: OverlayWidens
   - name: overlay loosens a tier
     kinds: [offering]
     fixture: overlay-loosens-tier
     input: "an import overlay of postgresql that marks engine tunable, a contract-tier field of the publisher"
     form: n/a
     mcp: OverlayWidens
-    check: "pending: 515-S14 P4, the import that loads the overlay"
+    # pacto check judges the bundle the folder references: the overlay is
+    # the consumer's acceptance referrer, an installation fact like the
+    # allowed lists, which the plan and pacto_block_check read.
+    check: n/a
     plan: OverlayWidens
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: OverlayWidens
   - name: value inside the publisher range and outside the overlay
     kinds: [service, offering]
     fixture: overlay-narrower-range
     input: "storageGi: 200, inside the publisher's maximum of 500 and outside the overlay's maximum of 100"
     form: "pending: #600"
     mcp: ParameterOutOfRange
-    check: "pending: 515-S14 P4, the import that loads the overlay"
+    # pacto check judges the bundle the folder references: the overlay is
+    # the consumer's acceptance referrer, an installation fact like the
+    # allowed lists, which the plan and pacto_block_check read.
+    check: n/a
     plan: ParameterOutOfRange
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: ParameterOutOfRange
   - name: untrusted publisher
     kinds: [offering]
     fixture: ""
@@ -876,7 +921,7 @@ rows:
     plan: BlockPublisherNotTrusted
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S14 P8"
+    kind: BlockPublisherNotTrusted
   - name: wrapped Helm release values unobservable
     kinds: [offering]
     fixture: ""
@@ -900,10 +945,10 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: settings key not declared
-    kinds: [settings, agent-access, ladder, placement]
+    kinds: [settings, agent-access, ladder, placement, stage]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
@@ -921,11 +966,77 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: stage gate out of range
+    kinds: [stage]
+    fixture: ""
+    input: "pacto block plan stage/payments-production --set spec.gates.vulnerabilities.minSeverity=severe, a severity the Stage CRD does not take"
+    form: "pending: #649 Stage gate panel"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: stage written outside its block
+    kinds: [stage]
+    fixture: ""
+    input: "a namespace editor whose RBAC lets it write Stages creates one with kubectl apply instead of pacto block plan stage/<name>"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
+  - name: pacto resource written outside its block
+    kinds: [service]
+    fixture: ""
+    input: "a namespace editor creates a Pacto resource with kubectl apply instead of shipping it inside a published service version"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: WrittenOutsideBlock
+  - name: bound pacto resource edited by hand
+    kinds: [service]
+    fixture: ""
+    input: "a namespace editor changes the target of the Pacto resource the promoter wrote from the service block's bindings.yaml instead of changing the block with set_bindings"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: WrittenOutsideBlock
+    after_apply: n/a
+    kind: n/a
+  - name: interface core edit opens the core
+    kinds: [interface]
+    fixture: ""
+    input: "pacto block plan interface/cache --set 'core.properties.anything={\"type\":\"object\"}', an open object in the closed core"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: InterfaceInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: brownfield adapter sets its mapping
+    kinds: [adapter]
+    fixture: ""
+    input: "pacto block plan adapter/<name> --start inferred:<ref> --implements <interface> --set target=..., a mapping set before the adapter is published"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ArgumentInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: settings value out of range
     kinds: [settings]
     fixture: ""
     input: "pacto block plan settings/acme with replicaCount: 0 against a minimum of 1"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: ParameterOutOfRange
     check: n/a
     plan: ParameterOutOfRange
@@ -933,39 +1044,39 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: setting needs a person
-    kinds: [settings, agent-access, ladder, policy]
+    kinds: [settings, agent-access, ladder, policy, stage]
     fixture: ""
     input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: SettingNeedsPerson
     check: n/a
     plan: SettingNeedsPerson
     admission: n/a
     after_apply: n/a
-    kind: "pending: 511-S9 P14"
+    kind: SettingNeedsPerson
   - name: settings owned by GitOps
     kinds: [settings]
     fixture: ""
     input: "pacto block publish settings with replicaCount: 2 while an Argo CD Application applies Pacto's own release"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: SourceOwnedByParent
     check: n/a
     plan: n/a
     publish: SourceOwnedByParent
     admission: n/a
     after_apply: n/a
-    kind: "pending: 511-S9 P14"
+    kind: SourceOwnedByParent
   - name: gate declaration open
     kinds: [policy]
     fixture: ""
     input: "pacto block plan policy/prod-readiness with type: readiness, minScore: 80 and url: https://x, a field no gate type declares"
-    form: "pending: 511-S9 P15"
+    form: "pending: #600"
     mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: ParameterNotDeclared
   - name: interface core invalid
     kinds: [interface]
     fixture: interface-invalid

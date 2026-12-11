@@ -1,0 +1,40 @@
+{{- /*
+The promoter deletes a namespace only on a person's retire of an environment
+created temporary, and only the one Pacto created for it: pacto-env-<name>,
+labelled delivery.pacto.trianalab.io/managed-by=pacto. Its own rule acts only
+on the namespace whose UID its private state records. This policy refuses
+every other namespace delete by the promoter's ServiceAccount, so its
+namespaces delete grant reaches nothing else. The label guard
+(platform.namespaceGuard) keeps anyone but the promoter or break-glass from
+adding that label to a namespace.
+*/}}
+{{- if and (include "pacto-operator.deliveryEnabled" .) (include "pacto-operator.delivery.provisionEnvironments" .) }}
+{{- $name := printf "%s-promoter-namespace-delete" (include "pacto-operator.delivery.fullname" .) }}
+{{- $managedKey := "'delivery.pacto.trianalab.io/managed-by'" }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [DELETE]
+        resources: [namespaces]
+  matchConditions:
+    - name: promoter
+      expression: "request.userInfo.username == '{{ include "pacto-operator.delivery.controllerUser" . }}'"
+  validations:
+    - expression: >-
+        oldObject.metadata.name.startsWith('pacto-env-') &&
+        has(oldObject.metadata.labels) && {{ $managedKey }} in oldObject.metadata.labels &&
+        oldObject.metadata.labels[{{ $managedKey }}] == 'pacto'
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter deletes only an environment namespace pacto-env-<name> labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
+      reason: Forbidden
+---
+{{ include "pacto-operator.delivery.vapBinding" (list . "promoter-namespace-delete") }}
+{{- end }}

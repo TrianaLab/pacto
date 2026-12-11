@@ -323,7 +323,7 @@ ship() {
 }
 # stage NS APPLY_KIND REPOSITORY — the Stage named after NS, gated on a person.
 stage() {
-  kubectl -n "$1" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: $1}

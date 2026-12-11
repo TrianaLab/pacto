@@ -31,6 +31,12 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 	switch kind {
 	case block.KindSource:
 		return s.sourceUses(ctx, r)
+	case block.KindPlacement:
+		return s.placementUses(ctx, r)
+	case block.KindLadder:
+		return s.ladderUses(ctx, r)
+	case block.KindStage:
+		return s.stageUses(ctx, r)
 	case block.KindClusterMember:
 		placements, err := s.memberPlacements(ctx, r)
 		if err != nil {
@@ -40,6 +46,73 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 		return memberUses(members, read, r, placements)
 	}
 	return s.fleetBlockUses(ctx, kind, r)
+}
+
+// placementUses is what keeps the placement r names: the platform map the
+// caller read still listing the environment it places, at
+// environments.<env>, so an environment leaves the map before where it runs
+// does. An unread map or placement is never "not in use"; a name no
+// placement was published under places nothing.
+func (s *Service) placementUses(ctx context.Context, r block.Ref) ([]block.Use, error) {
+	m := BlockCallerOf(ctx).Map
+	if m == nil {
+		return nil, errors.New("the platform map was not read")
+	}
+	doc, _, err := s.readDeclaration(ctx, placementStore(path.Dir(r.Repo), path.Base(r.Repo)), "")
+	if err != nil {
+		return nil, err
+	}
+	env, _ := doc["environment"].(string)
+	if env != "" && slices.ContainsFunc(m.Environments, func(e block.MapEnvironment) bool { return e.Name == env }) {
+		return []block.Use{{Environment: env, Place: "environments." + env}}, nil
+	}
+	return nil, nil
+}
+
+// ladderUses is who follows the ladder r names under the platform map the
+// caller read (PlatformMap.LadderOf over each service's newest contract in
+// the caller's fleet view), or any ladder of it when r names the map
+// itself. A service whose contract was not read, or one a label rule
+// over labels Pacto does not read leaves unplaced, may follow it, so it
+// counts; so does a service the caller cannot see, counted, never named.
+func (s *Service) ladderUses(ctx context.Context, r block.Ref) ([]block.Use, error) {
+	m := BlockCallerOf(ctx).Map
+	if m == nil {
+		return nil, errors.New("the platform map was not read")
+	}
+	snap, err := s.useSnapshot(ctx, r.Repo)
+	if err != nil {
+		return nil, err
+	}
+	return followers(*m, snap, path.Base(r.Repo)), nil
+}
+
+// followers is ladderUses over m and snap for the ladder name.
+func followers(m block.PlatformMap, snap *fleet.FleetSnapshot, name string) []block.Use {
+	whole := !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == name })
+	// A label rule over labels never read leaves the ladder unknown: when no
+	// rule matches, the default may be this ladder too.
+	byLabel := slices.ContainsFunc(m.Assignments, func(a block.MapAssignment) bool { return a.Label != "" })
+	var out []block.Use
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rec := snap.Services[key]
+		if rec.Template || rec.Inferred() {
+			continue
+		}
+		rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
+		if rev == nil {
+			out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " (its contract was not read)"})
+			continue
+		}
+		l, _ := m.LadderOf(block.LadderSubjectOf(rev.Contract.Service))
+		if l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel {
+			out = append(out, block.Use{Service: rec.Name})
+		}
+	}
+	if slices.ContainsFunc(snap.Limitations, func(l fleet.Limitation) bool { return l.Code == fleet.LimitationHiddenByPermissions }) {
+		out = append(out, block.Use{Hidden: true})
+	}
+	return out
 }
 
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,
@@ -91,6 +164,9 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	if kind == block.KindGoldenPath {
 		return originUses(snap, providers[0], r.Repo), nil
 	}
+	if kind == block.KindCatalog {
+		return importedUses(q, snap, name), nil
+	}
 	if kind == block.KindService && snap.Services[providers[0]] == nil {
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
@@ -117,6 +193,21 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 		return out, &block.PartialUses{Uses: out, Reason: partial}
 	}
 	return out, nil
+}
+
+// importedUses is, for an imported catalog, each block imported from it
+// that something uses: a consumer, a caller or a dependent the view hides.
+// The use names the block, never its users: removing the catalog strands
+// the block itself.
+func importedUses(q *fleet.Query, snap *fleet.FleetSnapshot, catalog string) []block.Use {
+	var out []block.Use
+	for _, k := range q.ImportedFrom(catalog) {
+		p := []fleet.ServiceKey{k}
+		if len(consumersOf(q, snap, p, false, ""))+len(callersOf(snap, p))+q.HiddenDependentsOf(p) > 0 {
+			out = append(out, block.Use{Service: snap.Services[k].Name})
+		}
+	}
+	return out
 }
 
 // offeringUses is a use per consumer of providers and environment it uses

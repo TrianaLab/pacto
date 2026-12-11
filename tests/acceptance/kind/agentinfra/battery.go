@@ -139,7 +139,9 @@ var unreachable = map[string]map[string]string{
 // deletes it as a person (over HTTP pacto_block_plan drafts only). The
 // producer, restore, environment offering, source and cluster-member rows
 // are not the offering path's: the kind suite each value names runs them.
-var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
+// A gate is no offering's: the baseline phase plans it as the agent and as
+// a person.
+var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy", "gate declaration open": "baseline",
 	"producer package not digest pinned":     "producer-install.sh",
 	"producer resource not allowed":          "producer-install.sh",
 	"producer change on a production member": "producer-install.sh",
@@ -154,6 +156,16 @@ var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
 	"environment delete needs a person":      "environment-offerings.sh",
 	"applier overlap":                        "idp-share-blocks.sh",
 	"member in use":                          "producer-member.sh",
+	"overlay adds a property":                "idp-share-blocks.sh",
+	"overlay loosens a tier":                 "idp-share-blocks.sh",
+	"untrusted publisher":                    "idp-share-blocks.sh",
+	"setting needs a person":                 "adoption-argocd.sh",
+	// The namespace editor's hand-written Stage and Pacto are no offering's.
+	"stage written outside its block":          "security-attacks.sh",
+	"pacto resource written outside its block": "security-attacks.sh",
+	"settings owned by GitOps":                 "adoption-argocd.sh",
+	// B's overlay narrows sizeGi below A's maximum (STEP 6, same_codes).
+	"value inside the publisher range and outside the overlay": "idp-share-blocks.sh",
 }
 
 // offeringInUseRow is the conformance row phase_happy runs.
@@ -330,7 +342,7 @@ func (b *battery) planByCode(kc *kindCase, revs map[string]*revision) error {
 		kc.addConfig(layerGate, revs[revisionEnvironment], consumerConfig{Name: "database", Ref: "@ref:" + offeringPG + "@", Values: region}, nil)
 	case "RawInfraInArtifact":
 		kc.add(layerGate, reach{Layer: layerGate, Revision: revisionRaw})
-	case "NamespaceNotOwned":
+	case "WrittenOutsideBlock":
 		kc.add(layerAdmission, reach{Layer: layerAdmission})
 	default:
 		return fmt.Errorf("row %q names %s in its kind cell, and the battery has no way to reach it with no fixture", kc.Row.Name, kc.Row.Kind)

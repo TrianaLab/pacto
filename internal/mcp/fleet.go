@@ -14,6 +14,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -129,6 +130,60 @@ type FleetOptions struct {
 	// Runs reads the CI run records a repository listing joins, for the
 	// caller's view; nil reads none, so every last plan is unknown.
 	Runs RunsReader
+	// Stages finds the one Stage that delivers service in environment, for
+	// the exact operation call of an attention item a provision fixes; nil
+	// (no delivery served) finds none, so such an item names no tool.
+	Stages StageFinder
+}
+
+// StageFinder finds the one Stage that delivers service in environment as
+// the caller sees it; ok is false when there is none or more than one.
+type StageFinder func(ctx context.Context, service, environment string) (namespace, stage string, ok bool)
+
+// deliveryStages is the StageFinder over api's service status: the one
+// Stage of the caller's own cluster in the environment.
+func deliveryStages(api DeliveryAPI) StageFinder {
+	return func(ctx context.Context, service, environment string) (string, string, bool) {
+		st, err := api.Status(ctx, delivery.StatusQuery{Service: service})
+		if err != nil {
+			return "", "", false
+		}
+		var found *delivery.StageRow
+		for i := range st.Stages {
+			if r := &st.Stages[i]; r.Environment == environment && r.Cluster == "" {
+				if found != nil {
+					return "", "", false // two Stages: no exact call
+				}
+				found = r
+			}
+		}
+		if found == nil {
+			return "", "", false
+		}
+		return found.Namespace, found.Stage, true
+	}
+}
+
+// resolveStages completes the provision actions of items with find, asking
+// once per service and environment.
+func resolveStages(ctx context.Context, items []fleet.AttentionItem, find StageFinder) {
+	if find == nil {
+		return
+	}
+	type found struct {
+		ns, stage string
+		ok        bool
+	}
+	seen := map[[2]string]found{}
+	fleet.ResolveStages(items, func(service, environment string) (string, string, bool) {
+		k := [2]string{service, environment}
+		f, ok := seen[k]
+		if !ok {
+			f.ns, f.stage, f.ok = find(ctx, service, environment)
+			seen[k] = f
+		}
+		return f.ns, f.stage, f.ok
+	})
 }
 
 // RunsReader reads the CI run records the caller may see: full is the
@@ -264,7 +319,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 		return fleetEntityHandler(q, link, opts.Reached, served)
 	})
 	addFleetTool(server, fleetAttentionTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
-		return fleetAttentionHandler(q, link, served)
+		return fleetAttentionHandler(q, link, served, opts.Stages)
 	}, pagedSpec[fleetAttentionArgs]())
 	addFleetTool(server, fleetNeighborhoodTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetNeighborhoodArgs, any] {
 		return fleetNeighborhoodHandler(q, link)
@@ -1216,7 +1271,7 @@ type fleetAttentionArgs struct {
 	pageArgs
 }
 
-func fleetAttentionHandler(q *fleet.Query, link bool, served func(string) bool) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
+func fleetAttentionHandler(q *fleet.Query, link bool, served func(string) bool, stages StageFinder) mcpsdk.ToolHandlerFor[fleetAttentionArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetAttentionArgs) (*mcpsdk.CallToolResult, any, error) {
 		pg, err := a.resolve(ctx, a, a.Offset, a.Limit)
 		if err != nil {
@@ -1230,6 +1285,7 @@ func fleetAttentionHandler(q *fleet.Query, link bool, served func(string) bool) 
 		if err != nil {
 			return nil, nil, err
 		}
+		resolveStages(ctx, res.Items, stages)
 		fleet.KeepServedTools(res.Items, served)
 		var v any = res
 		if link {

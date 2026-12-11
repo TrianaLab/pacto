@@ -837,14 +837,106 @@ spec:
       expression: >-
         request.resource.resource in ['kustomizations', 'helmreleases'] && !variables.managed && !variables.wasManaged &&
         ((request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') || (request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci')))
+    # A Stage block that adopts a hand-written Stage by its uid (adopts:
+    # <uid>, signed by a person): the promoter labels it managed and with the
+    # block. stage-writes already keeps every other writer off Stages.
+    - name: stageAdopt
+      expression: >-
+        request.operation == 'UPDATE' && request.resource.resource == 'stages' && variables.managed &&
+        'pacto.trianalab.io/block' in object.metadata.labels
   validations:
     - expression: >-
         request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch
       message: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       reason: Forbidden
     - expression: >-
-        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch
+        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch || variables.stageAdopt
       message: "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# A Stage is a building block: a person plans and publishes it, signed, to
+# <registry>/pacto-stages, and the promoter applies it (or creates it from a
+# placement). Nobody else writes a Stage's spec, through any served version:
+# a hand-written Stage is adopted by a Stage block plan (adopts: <uid>).
+# Break-glass and system:masters (which bypasses authorization and could
+# remove this policy anyway) still may; the GitOps controllers, the
+# namespace controller, the garbage collector and the uninstall hook may
+# only delete one. Its status stays with the promoter and the recorder.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-stage-writes
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [stages]
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' ||
+        request.userInfo.groups.exists(g, g in ['pacto:break-glass'] || g == 'system:masters') ||
+        (request.operation == 'DELETE' && (request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'] || request.userInfo.username == 'system:serviceaccount:pacto-system:d-pacto-operator-delivery-uninstall'))
+      message: "WrittenOutsideBlock: a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
+      reason: Forbidden
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+# A Pacto resource is an output of the service block: it ships inside each
+# published service version, and what applies that version writes it (a
+# GitOps controller, Flux's helm-controller, or the deployer identity
+# <service>-deployer a Pacto-created applier runs as); for a service that
+# publishes no deploy artifact the promoter writes it from the block's
+# bindings.yaml, labelled managed-by=pacto, and only such a one. The
+# operator writes its finalizers. Nobody else writes one, through any served version, but
+# break-glass and system:masters (which bypasses authorization and could
+# remove this policy anyway); the namespace controller and the garbage
+# collector delete them. spec.contractRef.inline is for development only
+# (delivery.admissionPolicies.allowInlineContracts).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: d-pacto-operator-delivery-pacto-writes
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [pactos]
+  variables:
+    - name: obj
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: override
+      expression: "request.userInfo.groups.exists(g, g in ['pacto:break-glass'] || g == 'system:masters')"
+  validations:
+    - expression: >-
+        variables.override ||
+        request.userInfo.username in ['system:serviceaccount:flux-system:kustomize-controller', 'system:serviceaccount:argocd:argocd-application-controller', 'system:serviceaccount:flux-system:helm-controller', 'system:serviceaccount:pacto-system:d-pacto-operator'] ||
+        (request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && (request.operation == 'CREATE' || request.operation != 'CREATE' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in oldObject.metadata.labels && oldObject.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto') && (request.operation == 'DELETE' || request.operation != 'DELETE' && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/managed-by'] == 'pacto')) ||
+        request.userInfo.username == 'system:serviceaccount:' + variables.obj.metadata.namespace + ':' + variables.obj.metadata.name + '-deployer' ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector'])
+      message: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || variables.override ||
+        !has(object.spec.contractRef) || !has(object.spec.contractRef.inline) || object.spec.contractRef.inline == ''
+      message: "WrittenOutsideBlock: spec.contractRef.inline is for development only (delivery.admissionPolicies.allowInlineContracts): name the published contract with spec.contractRef.oci. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
       reason: Forbidden
 ---
 # Source: pacto-operator/templates/delivery/admission.yaml
@@ -1094,6 +1186,36 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 spec:
   policyName: d-pacto-operator-delivery-promoter-managed
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-stage-writes
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-stage-writes
+  validationActions: [Deny]
+---
+# Source: pacto-operator/templates/delivery/admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: d-pacto-operator-delivery-pacto-writes
+  labels:
+    helm.sh/chart: pacto-operator-6.6.0
+    app.kubernetes.io/name: pacto-operator-delivery
+    app.kubernetes.io/instance: d
+    app.kubernetes.io/version: "6.6.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  policyName: d-pacto-operator-delivery-pacto-writes
   validationActions: [Deny]
 ---
 # Source: pacto-operator/templates/delivery/admission.yaml

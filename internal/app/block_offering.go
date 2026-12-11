@@ -58,12 +58,18 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	return block.Plan{}, block.NoStart(c)
 }
 
-// Publish writes an accepted offering as the declare engine does. A wrapped
-// draft is published from its folder: nothing here writes it.
+// Publish writes an accepted offering as the declare engine does, and a
+// wrapped draft, planned again, as every new block publishes.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	switch p.Change.Start.Name() {
 	case "inferred":
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)
+	case "wrap":
+		d, err := planWrap(p.Change)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return publishNew(ctx, pl.s, p, d, a, "the wrapped draft")
 	case "catalog":
 		return catalogPlanner(pl).Publish(ctx, p, a)
 	case "import":
@@ -73,7 +79,7 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 			return bindingPlanner(pl).Publish(ctx, p, a)
 		}
 	}
-	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+	return block.Ref{}, block.NoStart(p.Change)
 }
 
 // observedProducer is the producers file of an offering accepted from an

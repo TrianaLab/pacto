@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -31,12 +32,48 @@ type placementPlanner struct {
 }
 
 // Plan is the document plan of c, checked against the platform map, with
-// the objects its target carries.
+// the objects its target carries, and what publishing it does to a
+// placement policy pushed by hand.
 func (p placementPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	out, err := p.plan(ctx, c, nil)
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
 	}
+	out, err = p.planTarget(ctx, c, out)
+	if err == nil {
+		adopts, _ := c.Edit.Values["adopts"].(string)
+		out.Notes = append(out.Notes, handWrittenPolicy(ctx, BlockCallerOf(ctx).Delivery, adopts)...)
+	}
+	return out, err
+}
+
+// handWrittenPolicy says whether a placement policy pushed by hand sits at
+// the tag placement beside the hub's delivery policy, as d reads it, and
+// what publishing does to it: the block adopts it when adopts names its
+// digest. A policy not read is said too: adopting one is never silent. No
+// delivery client reads no hub, so there is nothing to say.
+func handWrittenPolicy(ctx context.Context, d *Delivery, adopts string) []block.Note {
+	if d == nil {
+		return nil
+	}
+	pol, digest, err := d.placementPolicy(ctx)
+	switch {
+	case err != nil:
+		return []block.Note{{Code: refusal.PlacementHandWritten, Path: "adopts", Message: "whether a placement policy pushed by hand sits at the tag " +
+			delivery.PlacementPolicyTag + " was not read (" + refusal.Cause(ctx, err) + "): this block adopts one only when adopts names its digest"}}
+	case pol == nil:
+		return nil
+	case adopts == digest:
+		return []block.Note{{Code: refusal.PlacementHandWritten, Path: "adopts", Message: "publishing adopts the placement policy " + digest +
+			" pushed by hand at the tag " + delivery.PlacementPolicyTag + ": it becomes this signed block's declaration"}}
+	}
+	return []block.Note{{Code: refusal.PlacementHandWritten, Path: "adopts", Message: "a placement policy pushed by hand sits at the tag " +
+		delivery.PlacementPolicyTag + " (" + digest + "): no block owns it", Next: "set adopts: " + digest + " to adopt it into this block"}}
+}
+
+// planTarget checks the document plan out of c against the platform map,
+// with the objects its target carries.
+func (p placementPlanner) planTarget(ctx context.Context, c block.Change, out block.Plan) (block.Plan, error) {
 	bc := BlockCallerOf(ctx)
 	if bc.Map == nil { // none read: every environment is unknown (NotFound), never assumed
 		bc.Map = &block.PlatformMap{}

@@ -104,7 +104,7 @@ type importDraftOf struct {
 }
 
 // importPlanner is the import start of a consumed kind (offering, golden
-// path): a block of that kind another installation published, copied by
+// path, environment offering, a canonical interface and its adapters): a block of that kind another installation published, copied by
 // digest after its signer was judged against the publishers this
 // installation trusts for the kind and the suite ran here.
 type importPlanner struct {
@@ -142,7 +142,14 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 // declarations are the acceptance; the files add the overlay.
 func (s *Service) importEntry(ctx context.Context, kind block.Kind, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
 	j, refused := s.judgeImport(ctx, ref, kind)
-	if len(refused) == 0 && j.b.Kind != kind {
+	switch {
+	case len(refused) > 0 || j.b.Kind == kind:
+	case kind == block.KindEnvironmentOffering && j.b.Kind == block.KindOffering:
+		// An environment offering is an offering that produces a cluster.
+		if !producesCluster(j.b) {
+			refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is an offering that produces no cluster: import it with pacto block plan offering/<name> --start import:"+ref.String())}
+		}
+	default:
 		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is a "+string(j.b.Kind)+
 			" block: import it with pacto block plan "+string(j.b.Kind)+"/<name> --start import:"+ref.String())}
 	}
@@ -743,16 +750,23 @@ func isImportType(artifactType string) bool {
 	return artifactType == blockAcceptanceType || artifactType == blockOverlayType
 }
 
-// canonicalPlanner plans the interface and adapter kinds: a block another
+// canonicalPlanner plans the interface and adapter kinds: a brand-new one
+// (start scratch, planCanonicalScratch), a block another
 // installation published, imported by digest (start import), or a signed
 // catalog copied into the registry with every interface, adapter and
 // offering it lists (start catalog), and an adapter drafted from an
-// inferred offering (start inferred, adapterPlanner).
+// inferred offering (start inferred, adapterPlanner), and an edit of a
+// published revision (edit paths, with no start or a revision start).
 type canonicalPlanner struct{ importPlanner }
 
 // Plan plans c through the engine its start names.
 func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if editsCanonical(c) {
+		return planCanonicalEdit(ctx, pl.s, c)
+	}
 	switch c.Start.Name() {
+	case "scratch":
+		return planCanonicalScratch(c)
 	case "import":
 		return pl.importPlanner.Plan(ctx, c)
 	case "catalog":
@@ -765,9 +779,19 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 	return block.Plan{}, block.NoStart(c)
 }
 
-// Publish copies the imported block or the catalog p planned.
+// Publish copies the imported block or the catalog p planned, or publishes
+// the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsCanonical(p.Change) {
+		return publishCanonicalEdit(ctx, pl.s, p, a)
+	}
 	switch p.Change.Start.Name() {
+	case "scratch":
+		d, err := planCanonicalScratch(p.Change)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return publishNew(ctx, pl.s, p, d, a, "the new "+string(p.Change.Kind))
 	case "import":
 		return pl.importPlanner.Publish(ctx, p, a)
 	case "catalog":

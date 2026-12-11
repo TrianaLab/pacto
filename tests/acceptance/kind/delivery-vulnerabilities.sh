@@ -22,6 +22,11 @@
 # so a scan it signed would read EvidenceUnsigned. That needs a publisher
 # rule, a trusted root and person signers on the promoter, a chart upgrade
 # that restarts it, so it waits for the phases running beside this one.
+# Before that upgrade a person edits the Stage's own gate as a building
+# block: the hand-written Stage scanner is adopted by its uid into the Stage
+# block scanner, which tightens minSeverity to medium and goes signed to
+# <registry>/pacto-stages (tests/acceptance/kind/laddersign -stage). The
+# promoter applies it, and the refusal of 1.2.0 cites the block's medium.
 
 # scanner_contract VERSION [IMAGE] — scanner's bundle, declaring an image
 # artifact unless IMAGE is "none"; prints its in-cluster digest-pinned ref.
@@ -50,7 +55,7 @@ phase_vulnerabilities() {
   V1="$(publish V1 "$S1" scanner)"; candidate V1 scanner
   apply_env "$N" scanner "$V1"
   eventually 60 reconciled "$N" scanner || fail "$N/scanner was never reconciled"
-  kubectl -n "$N" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$N" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: scanner-candidates}
@@ -116,13 +121,45 @@ phase_vulnexception() {
   out="$("$bin" -root "$root" -registry "127.0.0.1:${LOCAL_REG_PORT}" -as "$REG_HOST" -bundle "$BUNDLE" -image apps/scanner-image \
     -subject "$source/.github/workflows/release.yml@refs/heads/main" -repository "$source" -email a@e.com -cve "$cve" \
     -exception "$exc" 2>&1)" || { echo "$out" >&2; fail "vulnsign could not publish scanner 1.2.0's signed scan"; }
+  # A person tightens the Stage's gate through the block flow, adopting the
+  # hand-written Stage by its uid: the same spec, minSeverity medium.
+  local ladder="$KEYDIR/laddersign" sroot="$KEYDIR/stage-root.json" sfile="$KEYDIR/stages/scanner.yaml" uid
+  local siss=https://idp-stages.acme.test
+  (cd "$_PACTO_ROOT" && go build -o "$ladder" ./tests/acceptance/kind/laddersign) || fail "could not build laddersign"
+  uid="$(kubectl -n "$N" get stage scanner -o jsonpath='{.metadata.uid}')"
+  [ -n "$uid" ] || fail "the Stage $N/scanner has no uid"
+  mkdir -p "$(dirname "$sfile")"
+  cat > "$sfile" <<YAML
+namespace: $N
+adopts: $uid
+spec:
+  service: {name: scanner}
+  environment: $N
+  applyRef: {name: scanner}
+  candidates: {ociRepositoryRef: {name: scanner-candidates}}
+  startLevel: advise
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}, vulnerabilities: {minSeverity: medium}}
+YAML
+  out="$(HTTP_PROXY="http://127.0.0.1:${LOCAL_REG_PORT}" NO_PROXY="" no_proxy="" PACTO_INSECURE_REGISTRIES="$REG_HOST" \
+    "$ladder" -root "$sroot" -stage "$sfile" -registry "$REG_HOST" -email stage-owner@e.com -issuer "$siss" 2>&1)" \
+    || { echo "$out" >&2; fail "laddersign could not publish the Stage block scanner"; }
+  grep -q "pacto-stages:scanner-1 " <<<"$out" || fail "the Stage block is not scanner-1: $out"
   local signers
-  signers="$(jq -nc --rawfile r "$root" '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $r}]')"
+  signers="$(jq -nc --rawfile r "$root" --rawfile s "$sroot" --arg si "$siss" '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $r},
+    {issuer: $si, subjects: "[^@]+@e\\.com", trustedRoot: $s}]')"
   helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values \
     --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$root" \
     --set-json "delivery.identities.signers=$signers" --wait --timeout 240s >/dev/null \
     || fail "the pacto-operator chart did not roll out the publisher rule and the owner's signer"
   kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=120s >/dev/null || fail "the promoter did not roll out"
+  # shellcheck disable=SC2329  # eventually runs it
+  stage_block_applied() {
+    kubectl -n "$N" get stage scanner -o json | jq -e --arg u "$uid" '.metadata.uid == $u
+      and .spec.gates.vulnerabilities.minSeverity == "medium" and .metadata.labels["pacto.trianalab.io/block-version"] == "scanner-1"
+      and (.metadata.annotations["pacto.trianalab.io/source"] | test("/pacto-stages@sha256:"))' >/dev/null
+  }
+  eventually 120 stage_block_applied || fail "the promoter never applied the Stage block scanner-1: $(kubectl -n "$N" get stage scanner -o json | jq -c '{labels: .metadata.labels, gates: .spec.gates}')"
+  pass "the promoter adopted the hand-written Stage scanner into its block and applied minSeverity medium from pacto-stages"
   candidate V3 scanner
   eventually 60 published_in "$N" scanner "$V3" || fail "scanner 1.2.0 was never verified as published in $N"
   pass "scanner 1.2.0's image carries a signed SBOM and a signed scan reporting $cve (High)"
@@ -132,9 +169,10 @@ phase_vulnexception() {
   as_person alice "$T" propose -n "$N" --stage scanner --to "$V3" --name "$OPB" --reason "phase 10" >/dev/null
   wait_concluded "$N" "$OPB" Rejected/
   kubectl -n "$N" get operation "$OPB" -o json | jq -e --arg c "$cve" '[.status.verdicts[]? | select(.gate == "pacto.vulnerabilities")]
-    | length == 1 and .[0].result == "Fail" and .[0].citation.code == "VulnerabilityBlocksPromotion" and .[0].citation.ids == $c' >/dev/null \
-    || fail "the vulnerability verdict is not Fail with VulnerabilityBlocksPromotion naming $cve: $(kubectl -n "$N" get operation "$OPB" -o jsonpath='{.status.verdicts}')"
-  pass "scanner 1.2.0 is refused: pacto.vulnerabilities reads Fail (VulnerabilityBlocksPromotion, $cve)"
+    | length == 1 and .[0].result == "Fail" and .[0].citation.code == "VulnerabilityBlocksPromotion" and .[0].citation.ids == $c
+    and .[0].citation.minSeverity == "medium"' >/dev/null \
+    || fail "the vulnerability verdict is not Fail with VulnerabilityBlocksPromotion naming $cve at the block's medium: $(kubectl -n "$N" get operation "$OPB" -o jsonpath='{.status.verdicts}')"
+  pass "scanner 1.2.0 is refused at the Stage block's minSeverity medium: pacto.vulnerabilities reads Fail (VulnerabilityBlocksPromotion, $cve)"
 
   section "the owner's signed exception clears scanner 1.2.0"
   out="$("$bin" -registry "127.0.0.1:${LOCAL_REG_PORT}" -bundle "$BUNDLE" -attach "$exc" 2>&1)" \

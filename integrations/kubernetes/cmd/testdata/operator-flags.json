@@ -125,7 +125,7 @@
   ],
   "dashboard-badges": [
     "",
-    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none."
+    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. The dashboard.badges the applied settings declaration sets wins over it."
   ],
   "dashboard-cpu-limit": [
     "",
@@ -321,7 +321,7 @@
   ],
   "delivery-policy-configmap": [
     "",
-    "namespace/name of the ConfigMap holding the delivery identity policy (policy.json), whose approver signers verify member requests."
+    "namespace/name of the ConfigMap holding the approver signers (policy.json, the delivery identity policy or, with delivery off, the chart's \u003crelease\u003e-approver-signers) that verify member requests and the published settings declarations, agent-access grants and adoption steps."
   ],
   "egress-gateway-logs": [
     "",
@@ -634,6 +634,10 @@
   "scope": [
     "cluster",
     "Where Pacto acts, the scope the chart rendered: cluster, or namespace (only the watched namespaces); advertised beside the level in the detected ConfigMap."
+  ],
+  "self-contracts": [
+    "",
+    "Registry prefix of Pacto's own contract bundles (ghcr.io/trianalab/pacto): the operator applies a Pacto in its namespace for itself, the dashboard and the Evidence Server at the versions that run. Empty: off"
   ],
   "stabilization-window": [
     "2m0s",

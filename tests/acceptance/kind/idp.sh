@@ -332,7 +332,7 @@ pass "crossplane: $(row crossplane | jq -r '"\(.value) (\(.completeness)): \(.re
 eventually 60 engine_is '. != "crossplane"' || { show_engine || true; fail "GET /api/capabilities still reads provisioning engine crossplane"; }
 pass "GET /api/capabilities no longer reads provisioning engine crossplane"
 kubectl create ns idp-a >/dev/null 2>&1 || true
-kubectl apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata: {name: idp-after, namespace: idp-a}

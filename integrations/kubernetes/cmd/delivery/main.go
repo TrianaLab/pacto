@@ -138,6 +138,10 @@ func runPromoter(args []string) error {
 			"One that never verified gives no rule: only pinned signers are accepted. Empty: none.")
 	pubPolicySigners := fs.String("publishers-policy-signers", "",
 		"A trust config (YAML) whose role: policy keys sign the delivery policy. Required with --publishers-policy.")
+	ownerPolicy := fs.String("owner-policy", "",
+		"The installation's owner policy (JSON, the chart's declare block), as the operator mounts and publishes "+
+			"it: who may accept a vulnerability exception for a service. Empty or unreadable: only the declared "+
+			"owner accepts.")
 	recordsRepo := fs.String("records-repository", "",
 		"The recorder's streams repository (host/path), where it writes the identity pins of confirmed signers. "+
 			"Empty reads no pins.")
@@ -280,6 +284,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
+	pubs.OwnerPolicy = readOwnerPolicy(*ownerPolicy)
 	cluster.AdapterSilence = time.Duration(silence)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
@@ -400,8 +405,8 @@ func platformMap(registry string, o ocireferrer.Options) (func(context.Context) 
 	return settings.NewestOf(repo, core.LadderTagPrefix), nil
 }
 
-// readDeclarations sets envs to read the platform map and the gate blocks
-// a person published under registry.
+// readDeclarations sets envs to read the platform map, the gate blocks,
+// the placements and the Stage blocks a person published under registry.
 func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o ocireferrer.Options) (err error) {
 	if envs.Platform, err = platformMap(registry, o); err != nil {
 		return err
@@ -409,7 +414,10 @@ func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o o
 	if envs.Gate, err = gateBlocks(registry, o); err != nil {
 		return err
 	}
-	envs.Placements, err = placements(registry, o)
+	if envs.Placements, err = placements(registry, o); err != nil {
+		return err
+	}
+	envs.Stages, err = newestEach(registry, oci.StagesRepository, o)
 	return err
 }
 
@@ -417,14 +425,34 @@ func readDeclarations(envs *delivery.EnvironmentReconciler, registry string, o o
 // <registry>/pacto-placements, one <name>-<n> tag each; nil without a
 // registry.
 func placements(registry string, o ocireferrer.Options) (func(context.Context) (map[string][]byte, error), error) {
+	read, err := newestEach(registry, oci.PlacementsRepository, o)
+	if read == nil || err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) (map[string][]byte, error) {
+		decls, err := read(ctx)
+		out := map[string][]byte{}
+		for name, d := range decls {
+			out[name] = d.Bundle
+		}
+		return out, err
+	}, nil
+}
+
+// newestEach reads the newest declaration of each name in the installation
+// repository repo under registry, one <name>-<n> tag each, with its
+// repo@digest; nil without a registry.
+func newestEach(registry, repoName string, o ocireferrer.Options) (
+	func(context.Context) (map[string]delivery.StageDeclaration, error), error) {
 	if registry == "" {
 		return nil, nil
 	}
-	repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.PlacementsRepository), o)
+	ref := oci.InstallationRepository(registry, repoName)
+	repo, err := ocireferrer.Open(ref, o)
 	if err != nil {
-		return nil, fmt.Errorf("the placements repository: %w", err)
+		return nil, fmt.Errorf("the %s repository: %w", repoName, err)
 	}
-	return func(ctx context.Context) (map[string][]byte, error) {
+	return func(ctx context.Context) (map[string]delivery.StageDeclaration, error) {
 		tags, err := ocireferrer.Tags(ctx, repo, "")
 		switch {
 		case ocireferrer.RepositoryNotFound(err):
@@ -432,7 +460,7 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 		case err != nil:
 			return nil, err
 		}
-		out := map[string][]byte{}
+		out := map[string]delivery.StageDeclaration{}
 		for _, t := range tags {
 			name := t[:max(strings.LastIndex(t, "-"), 0)]
 			if _, seen := out[name]; seen || name == "" {
@@ -442,11 +470,11 @@ func placements(registry string, o ocireferrer.Options) (func(context.Context) (
 			if tag == "" {
 				continue
 			}
-			b, _, err := settings.FetchDeclaration(ctx, repo, tag)
+			b, dgst, err := settings.FetchDeclaration(ctx, repo, tag)
 			if err != nil {
 				return nil, err
 			}
-			out[name] = b
+			out[name] = delivery.StageDeclaration{Bundle: b, Ref: ref + "@" + dgst}
 		}
 		return out, nil
 	}, nil
@@ -950,6 +978,21 @@ func publishers(registry, branch, trustedRoot string, keychain authn.Keychain, i
 		Reg: func(hosts ...string) publish.Registry {
 			return publish.NewClient(keychain, slices.Concat(insecure, hosts)...)
 		}}, raw, nil
+}
+
+// readOwnerPolicy reads the mounted owner policy once at start, as the
+// operator does: the ConfigMap is content-named, so a chart change rolls the
+// pod. One that does not read is logged and none is used, the policy the
+// operator then publishes to clients too.
+func readOwnerPolicy(path string) *core.OwnerPolicy {
+	if path == "" {
+		return nil
+	}
+	p, why := core.ReadOwnerPolicy(path)
+	if p == nil {
+		ctrl.Log.Error(errors.New(why), "the owner policy is not read: only declared owners accept vulnerability exceptions")
+	}
+	return p
 }
 
 // trustSources sets what the registry watch reads beside the derived rule:

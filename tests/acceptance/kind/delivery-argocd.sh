@@ -269,7 +269,7 @@ YAML
 alice() { KUBECONFIG="$ALICE" "$PACTO" delivery "$@"; }
 
 section "payments' first Stage: an Argo CD Application, candidates from the registry"
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: payments, labels: {delivery.pacto.trianalab.io/apply-ref: payments}}

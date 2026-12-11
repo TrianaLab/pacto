@@ -616,9 +616,10 @@ func productionUnclear(name, lifetime string, onLadder bool) bool {
 
 // provisionFloor is when a provision needs a person: a gate Pacto cannot
 // answer (pacto.destructive among them), production or an environment Pacto
-// cannot tell is not, and a Stage whose level is not automatic. It decides
-// the first three before it reads the level, so no autonomy level lifts
-// them.
+// cannot tell is not, a Stage whose level is not automatic, and a Stage
+// that asks a person for every change (approval.always, which the
+// service-wide raise lifts outside production). It decides the first three
+// before it reads the level, so no autonomy level lifts them.
 func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
 	person := Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
 	if slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
@@ -630,6 +631,8 @@ func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
 	case provisionInProduction(in):
 		return person
 	case !CurrentLevel(in.Stage, in.Status).Automatic():
+		return person
+	case in.Stage.Approval.Always: // this Stage asks a person to approve every change until the ramp lifts it
 		return person
 	}
 	return Floor{Owners: person.Owners}

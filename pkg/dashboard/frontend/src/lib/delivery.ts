@@ -864,7 +864,8 @@ const ENVIRONMENT_SOURCE: Record<string, string> = {
   declared: "the contract's environments[]",
   ladder: 'the installation ladder the chart declares',
   'inferred-confirmed': 'an inferred rung of the installation ladder a person confirmed',
-  'hand-written': 'a Stage a person wrote',
+  'stage-block': 'a Stage block',
+  'hand-written': 'a Stage a person wrote, which a Stage block must adopt before Pacto places it',
 };
 
 /** placementWords is a placement in words: its provenance, evidence and confirmer. */

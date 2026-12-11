@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -90,6 +91,25 @@ func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 	r = render(t, renderCase{pkg: "pacto", composition: "pacto-installation", xr: pactoXR("")})
 	if v := r.byName("HelmRelease", "team-pacto-pacto")["spec"].(map[string]any)["values"].(map[string]any); v["delivery"] != nil {
 		t.Errorf("a child with no parent rule gets publishers %v", v["delivery"])
+	}
+}
+
+// TestPactoInstallationValuesFromItsSettingsBlock: the child's chart values
+// are the settings declaration the provider adapter wrote to spec.settings;
+// the claim's profile and the parent's publisher rule fill only what it
+// leaves out, and the registry stays the claim's.
+func TestPactoInstallationValuesFromItsSettingsBlock(t *testing.T) {
+	t.Parallel()
+	settings := ", settings: {profile: default, registry: ghcr.io/evil, replicaCount: 2, delivery: {publishers: {defaultBranch: dev}}}"
+	for _, c := range []struct{ pkg, composition string }{{"pacto", "pacto-installation"}, {"adapters/pacto/helm/crossplane", "pacto-helm"}} {
+		xr := strings.Replace(pactoXR(settings), "pacto-installation", c.composition, 1)
+		r := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: xr, required: []string{parentChart}})
+		values := r.byName("HelmRelease", "team-pacto-pacto")["spec"].(map[string]any)["values"].(map[string]any)
+		publishers := values["delivery"].(map[string]any)["publishers"].(map[string]any)
+		if values["profile"] != "default" || values["registry"] != "ghcr.io/acme/b" || values["replicaCount"] != 2 ||
+			publishers["defaultBranch"] != "dev" || publishers["registry"] != "ghcr.io/acme" {
+			t.Errorf("%s: child values %v", c.composition, values)
+		}
 	}
 }
 

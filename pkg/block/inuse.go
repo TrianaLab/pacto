@@ -39,6 +39,8 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 	switch {
 	case err != nil:
 		return unreadUses(code, r, err)
+	case len(uses) > 0 && c.Kind == KindCatalog:
+		return refusal.New(code, r.String(), places(uses)+" come from "+r.String()+" and are in use; re-sign them as your own first")
 	case len(uses) > 0:
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
 	}
@@ -245,3 +247,7 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (P
 func stale(why string) *refusal.Refusal {
 	return refusal.New(refusal.PlanStale, "plan", why+": plan the change again and review the new plan")
 }
+
+// Places names uses as an in-use refusal does, for a planner that refuses
+// a removal inside a document (a ladder the platform map drops).
+func Places(uses []Use) string { return places(uses) }

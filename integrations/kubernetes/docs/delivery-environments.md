@@ -95,7 +95,8 @@ A dropped rung is never proposed again.
 For each rung, the promoter places the service in the first namespace that
 applies:
 
-1. The namespace of a hand-written Stage of the service for that environment.
+1. The namespace of the service's [Stage block](delivery-idp.md#publish-a-stage)
+   for that environment; a hand-written Stage refuses it until adopted.
 2. A rule of the signed [placement policy](delivery-security.md#the-placement-policy)
    (declared).
 3. Where a Pacto of the service runs, when its contract comes from the same
@@ -128,7 +129,7 @@ the workload. A later rung's Stage names the previous one as
 placement. Pacto sets `startLevel` and `approval` only at creation: an
 applier labelled for it starts autonomous with every promote held for a
 person, any other at `observe`. Pacto acts only on objects its private
-state records as its own, so it leaves a hand-written Stage alone.
+state records as its own, so it never writes over a hand-written Stage.
 
 ## Adopted applications
 
@@ -244,8 +245,9 @@ A Stage Pacto created is retired `delivery.environments.retireAfter` (default
 `168h`) after its environment leaves the installation ladder or the contract,
 or a temporary environment passes its `expires`. Retiring deletes the Stage,
 the Flux objects Pacto created for it and, once the service has no Stage left in that namespace,
-its deployer account. Pacto never deletes a namespace or a workload; a pass
-that read the index or ladder records only in part retires nothing.
+its deployer account. Pacto deletes no workload, and a namespace only on a
+[temporary retire](../../environment-compositions.md#what-retires-and-what-orphans);
+a pass that read the index or ladder records only in part retires nothing.
 
 The promoter reports `EnvironmentCreated` and `EnvironmentDeleted` once per
 Stage it created, including deletes made while it was down, posted as

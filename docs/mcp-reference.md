@@ -44,7 +44,7 @@ invocation registers.
 - **Target snapshots are read over stdio only.** On a stdio server `pacto_impact` reads the change's signed [target snapshot](ci.md#where-consumers-come-from), as `pacto impact` does, unless the server names a target source of its own (`--k8s`, `--target-state`, `--evidence-url`, `--target-snapshot`) or was started with `--target-snapshot off`, and returns `registry` (the `pacto-targets` repositories it tried and the one it read) and `targetSnapshots` (each snapshot's pinned `ref`, `signer`, `cluster` and status). `pacto mcp --fleet --target-snapshot <oci://ref>` adds snapshots to every fleet tool. A server over HTTP refuses `--target-snapshot` at startup and its `pacto_impact` reads none, because restriction reviews a viewer in the local cluster only.
 - **`running` needs the whole fleet.** `pacto_impact` with `running` and `new_ref` alone judges `new_ref` against the revisions of its service that run on known targets, as [`pacto impact --running`](impact.md#against-what-runs) does, and returns `running` naming each ref, the one judged and the unread ones. A server whose answers are restricted to your view refuses it, because a hidden target could hide a running revision. Over HTTP it takes only an `oci://` `new_ref` in your view.
 - **They expose knowledge only.** They never grant, scope or revoke a permission.
-- **A `nextAction` is a suggestion.** It is `{verb, tool, cli}`: the verb, such as `edit-contract` or `declare`, the command a person runs in `cli`, always set, and the MCP tool in `tool`, named only when this server registers it, so an HTTP server never names `pacto_edit` ([attention categories](operational-graph-tallies.md#attention-categories)); Pacto infers it from the item's code, and the edit itself decides.
+- **A `nextAction` is a suggestion.** It is `{verb, tool, args, cli}`: the verb, such as `edit-contract`, `declare` or `provision`, the command a person runs in `cli`, always set, and the MCP tool in `tool`, named only when this server registers it, so an HTTP server never names `pacto_edit`; `args` holds the exact arguments when the call needs more than the item names, such as the Stage of a provision ([attention categories](operational-graph-tallies.md#attention-categories)); Pacto infers it from the item's code, and the edit itself decides.
 - **`rangeReason: INFERRED_PROVIDER` is never a pass.** A `rangeStatus: unknown` with that reason means the provider is an [inferred contract](inferred-contracts.md); treat the range as unverified.
 - **Partial or stale results are incomplete knowledge.** Every answer carries an `asOf` time, a `completeness` value and structured `limitations`. Branch on those before trusting an answer.
 - **Each cluster has its own status.** When the snapshot knows a cluster, every fleet answer's meta lists `clusters`: each cluster's `id`, `name`, `status`, `access` (why a restricted view shows nothing of it), `targets` and, on a hub, `link`: a member's channel (`live` or `down`) and its identity model per token issuer (`shared-issuer`, `group-mapping` or `issuer-not-accepted`). `pacto_fleet_entities` takes `cluster`, a cluster id, to keep that cluster's targets and the services and revisions that run there. When `pacto_impact` reads more than one cluster, its answer carries `clusters` (each with `status` and `asOf`; `clustersTruncated` counts those past the list's bound), each consumer's `clusters` (ids into that list) and `unreadClusters`, how many clusters publish to this hub and are not members; the gate holds a `BREAKING` change with `CLUSTERS_UNREAD` while that count is not zero. See [Multi-cluster](multi-cluster.md).
@@ -363,6 +363,7 @@ Over HTTP only `pacto_schema` is served from the contract-file tools.
 - `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/environments.md#temporary-environments).
 - `remove_environments` removes environments by name, such as `["pr-482"]`, and deletes each file no remaining environment names. Nothing in a cluster changes.
 - `set_environment_values` merges values into environment files. Objects merge key by key and a `null` removes its key.
+- `set_bindings` replaces `bindings.yaml`, which says where the service runs on Kubernetes: its Service, workload, interface ports and the ConfigMap or Secret behind each configuration. Each must be declared (`BINDINGS_INVALID` otherwise), and `{}` removes the file. For a service with no deploy artifact, the promoter writes each environment's Pacto resource from it.
 - `lifecycle` sets `service.lifecycle` (`deprecated`, `sunset`, `successor`), and `{"clear": true}` removes it. Setting it raises `pactoVersion` to 2.4.
 - `template` sets [`service.template`](contract-reference/sections.md#golden-path-template), which makes the contract a golden path: `{"plugins": [...]}` replaces it, an empty `plugins` list writes `template: {}` and `{"clear": true}` removes it. Either raises `pactoVersion` to 2.4. No input sets `service.origin`: only creation from a golden path writes it.
 - A field that needs a newer `pactoVersion` raises it only when validation finds nothing new at that version, and `changes` reads `set pactoVersion to "2.4" (was "2.3")`. When the raise would add a finding, such as `ENVIRONMENT_VALUES_MISSING`, the edit fails with that finding and writes nothing. When the contract already fails validation, the edit fails naming its first error; run `pacto_check`.
@@ -449,8 +450,8 @@ path or any other kind the installation registers.
   `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
   takes it: block imports and catalogs are verified with that root, so an
   agent and a person get the same digest for the same import.
-- A new contract is published from its folder: write the plan's `files`,
-  review them, then run `pacto publish` there.
+- A new contract from scratch is a pending draft like any other: a person
+  publishes it signed to `<registry>/<name>`.
 
 Refusals of the plans behind these tools carry these codes, beside the
 catalog's:
@@ -560,8 +561,11 @@ contract and writes nothing.
   [Pactify a service](pactify.md)) and returns the files it would add.
   External dependencies are classified with the catalog the server was
   started with (`--external-catalog`). Over HTTP `dir` is refused.
-- The contract has no publish section and no `service.version`:
-  `pacto ci --publish` derives both.
+- The draft pins `service.version` 1.0.0 when the contract names none.
+  `pacto_block_publish`, `pacto block publish` or, for a pending draft, a
+  person's `pacto block publish --pending <id>` signs it and pushes it to
+  `<registry>/<name>`. `pacto ci --publish` on the folder stays an
+  alternative.
 
 ## Change a published service
 

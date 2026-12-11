@@ -309,7 +309,8 @@ KMS recorder names no public key.
 {{/*
 The data of the publishers ConfigMap the promoter mounts at
 /etc/pacto/publishers, as YAML: the delivery policy's signers, the Sigstore
-trusted root and the pin signer, each only when set. Empty when none is.
+trusted root, the pin signer and the owner policy the operator publishes
+(declare), each only when set. Empty when none is.
 */}}
 {{- define "pacto-operator.delivery.publishersData" -}}
 {{- $p := .Values.delivery.publishers | default dict }}
@@ -317,7 +318,17 @@ trusted root and the pin signer, each only when set. Empty when none is.
 {{- with dig "policySigners" "" $p }}{{ $_ := set $data "policy-signers.yaml" . }}{{ end }}
 {{- with dig "trustedRoot" "" $p }}{{ $_ := set $data "trusted_root.json" . }}{{ end }}
 {{- with include "pacto-operator.delivery.pinSigner" . }}{{ $_ := set $data "pin-signer.yaml" . }}{{ end }}
+{{- with include "pacto-operator.delivery.ownerPolicy" . }}{{ $_ := set $data "owner-policy.json" . }}{{ end }}
 {{- if $data }}{{ toYaml $data }}{{ end }}
+{{- end }}
+
+{{/*
+The owner policy the promoter judges vulnerability exceptions under: the one
+the operator mounts and publishes (--owner-policy), so the promoter and the
+clients agree on who may accept. Empty when the operator publishes none.
+*/}}
+{{- define "pacto-operator.delivery.ownerPolicy" -}}
+{{- if .Values.declare }}{{ include "pacto-operator.ownerPolicy.json" . }}{{ end }}
 {{- end }}
 
 {{/*

@@ -51,7 +51,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: agent-infra.sh
   policy:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -60,16 +60,16 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: nothing is applied until a declaration of this kind is published"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: agent-infra.sh
   agent-access:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
       plan: settings key not declared
       publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the declaration"
-      admission: "n/a: the document writes no object an admission policy guards"
-      after_apply: "n/a: nothing is applied until a declaration of this kind is published"
+      admission: agent access binding written by hand
+      after_apply: "n/a: the operator binds what the newest verified grant names and prunes the rest (integrations/kubernetes/internal/agentaccess TestAgentAccessReconcilerBindsAndPrunes)"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: agent-infra.sh
   settings:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -78,16 +78,16 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: the operator applies or refuses each declaration and says which in its settings ConfigMap (internal/settings TestSettingsReconcilerRollsOnRestartKey)"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: adoption-argocd.sh
   adoption:
     conformance:
       check: "n/a: an adoption plan takes no consumer values to check"
       plan: adoption target ambiguous
-      publish: "n/a: nothing is published: a person commits the declaration in Git"
-      admission: "n/a: the adopt and release admission exceptions are pinned by helm-unittest and the admission envtest"
-      after_apply: "n/a: the operator reports the switch in the Stage's Adopted condition"
+      publish: "n/a: publish plans the step again, so its refusals are the plan's, then a person signs it into <registry>/pacto-adoptions"
+      admission: adoption annotation written by hand
+      after_apply: "n/a: the operator applies each object's newest verified declaration to its annotations (internal/adoptdecl TestAdoptionDeclarationsApplied) and reports the switch in the Stage's Adopted condition"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 511-S9 P14"
+    e2e: adoption-argocd.sh
   source:
     conformance:
       check: "n/a: a source has no consumer values to check"
@@ -115,7 +115,15 @@ kinds:
       after_apply: "n/a: the hub writes nothing to a member"
     parity: block plan <kind>[/<name>]
     e2e: producer-member.sh
-  catalog: {pending: 515-S14}
+  catalog:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: catalog in use
+      publish: catalog in use
+      admission: "n/a: a catalog is a list the kernel reads; nothing is applied to a cluster"
+      after_apply: "n/a: a catalog is a list the kernel reads; nothing is applied to a cluster"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: SEC-C no kind script imports a catalog yet (internal/app TestImportedCatalogsListed reads one back from a registry)"
   placement:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -125,6 +133,15 @@ kinds:
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
     e2e: delivery-ladders.sh
+  stage:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: stage gate out of range
+      publish: "n/a: publish plans the change again, so its refusals are the plan's, then signs the Stage the promoter applies"
+      admission: stage written outside its block
+      after_apply: "n/a: the promoter applies the newest declaration; the vulnerability gate it carries judges the next promote (internal/delivery TestStagesApplyFromOCI)"
+    parity: block plan <kind>[/<name>]
+    e2e: delivery-vulnerabilities.sh
   interface:
     conformance:
       check: interface core invalid

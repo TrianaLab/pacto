@@ -983,10 +983,11 @@
                     "catalog",
                     "placement",
                     "interface",
-                    "adapter"
+                    "adapter",
+                    "stage"
                   ]
                 },
-                "maxItems": 16,
+                "maxItems": 17,
                 "type": "array",
                 "uniqueItems": true
               }
@@ -1459,12 +1460,13 @@
           "type": "object"
         },
         "badges": {
-          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none.",
+          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner opts in through the settings block (pacto block plan settings), which the operator applies from OCI.",
           "items": {
             "pattern": "^(team|dri|service):[^,\\s]+$",
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "x-pacto-restart": true
         },
         "declare": {
           "additionalProperties": false,
@@ -1994,6 +1996,9 @@
         "admissionPolicies": {
           "additionalProperties": false,
           "properties": {
+            "allowInlineContracts": {
+              "type": "boolean"
+            },
             "allowUnguarded": {
               "description": "Removed: use skipCapabilityCheck, and rendering fails while this key is set.",
               "type": "boolean"
@@ -2819,7 +2824,7 @@
             },
             "windowMinutes": {
               "maximum": 1440,
-              "minimum": 1,
+              "minimum": 10,
               "type": "integer"
             }
           },
@@ -5946,6 +5951,13 @@
         }
       },
       "type": "object"
+    },
+    "selfContracts": {
+      "description": "Registry prefix of Pacto's own contract bundles (host[/path], no scheme); the operator applies a Pacto for each of its components at the version that runs. Empty turns it off.",
+      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
+      "type": "string",
+      "x-pacto-restart": true,
+      "x-pacto-tier": "sensitive-person"
     },
     "serviceAccount": {
       "additionalProperties": false,

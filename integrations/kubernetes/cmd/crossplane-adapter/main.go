@@ -14,21 +14,26 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
+	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/flagx"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -63,6 +68,9 @@ func run(args []string) error {
 	registry := fs.String("registry", "",
 		"The installation's registry (host/path): a member's hand-off change pulls offerings and adapters only under it. "+
 			"Empty refuses every hand-off change.")
+	approvers := fs.String("approver-policy-configmap", "",
+		"The ConfigMap (namespace/name) naming the approver signers a child Pacto installation's settings declaration "+
+			"must verify under before it seeds the child's chart values. Empty: a published declaration is refused.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -118,6 +126,26 @@ func run(args []string) error {
 		Registry: *registry, Dynamic: dyn,
 		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
+		Settings: seedSettings(kube, *approvers, hosts),
 		Interval: *interval, Log: log}
 	return r.Start(ctx)
+}
+
+// seedSettings reads a child Pacto installation's newest settings declaration
+// from <registry>/pacto-settings, verified under the approver signers of the
+// ConfigMap approvers names (namespace/name; empty verifies none).
+func seedSettings(kube client.Reader, approvers string,
+	insecure []string) func(context.Context, string) (map[string]any, string, string, error) {
+	var policy func(context.Context) (core.ClassPolicy, error)
+	if ns, name, ok := strings.Cut(approvers, "/"); ok {
+		policy = settingsdecl.ClassPolicyFrom(kube, types.NamespacedName{Namespace: ns, Name: name})
+	}
+	opts := ocireferrer.Options{Keychain: authn.DefaultKeychain, Insecure: insecure}
+	return settingsdecl.Seed(func(ctx context.Context, registry string) ([]byte, string, error) {
+		repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.SettingsRepository), opts)
+		if err != nil {
+			return nil, "", err
+		}
+		return settingsdecl.Newest(repo)(ctx)
+	}, policy)
 }

@@ -51,7 +51,8 @@
 #      into another namespace is refused;
 #   6b. exposure: an internal route answers on the pacto-internal proxy only,
 #      a second service claiming the same host is refused HostNotAllowed, raw
-#      XRs outside the lists compose nothing;
+#      XRs written outside a block are refused WrittenOutsideBlock and compose
+#      nothing;
 #   7. refusals: each code with its next step on the CLI's JSON, the cluster
 #      unchanged after each;
 #   8. expiry: invoices asks for a certificate valid ten days
@@ -272,7 +273,7 @@ redirected() { local r; r="$(https_to "$HOST")"; [[ "$r" == "302 $DEX_ISSUER/"* 
 eventually 100 redirected || fail "an unauthenticated GET https://$HOST/ through $PUBLIC_SVC was not sent to Dex: $(https_to "$HOST")"
 pass "GET https://$HOST/ is served with the e2e CA's certificate and answers $(https_to "$HOST" | cut -c1-120)"
 
-section "STEP 6b (exposure): an internal route, a held host and raw XRs outside the lists"
+section "STEP 6b (exposure): an internal route, a held host and raw XRs outside a block"
 TIMING_PHASE=exposure
 deliver invoices 0.2.0
 P2="$(provisioned invoices 0.2.0)"
@@ -306,7 +307,9 @@ B1="$(wait_prov billing-staging "$(c billing 0.1.0)")"
 refused_with "$B1" HostNotAllowed "held by invoices in staging"
 xr routes billing-route-staging >/dev/null && fail "billing's refused route was created anyway"
 pass "billing claiming $HOST is refused HostNotAllowed: the host is held by invoices in staging"
-kubectl apply -f - >/dev/null <<YAML
+# A raw XR is a composite no block declared: admission refuses it before a
+# composition could read its host or namespace.
+raw="$(kubectl apply -f - 2>&1 <<YAML
 apiVersion: $GROUP/v1
 kind: Route
 metadata: {name: raw-route, namespace: $APP_NS, labels: {pacto.trianalab.io/service: invoices}}
@@ -317,17 +320,11 @@ kind: OIDCAuth
 metadata: {name: raw-login, namespace: $OTHER_NS}
 spec: {identityProvider: dex, route: raw-route, crossplane: {compositionRef: {name: oidc-auth-envoy-gateway}}}
 YAML
-# raw_refused KIND NS NAME REASON — the raw XR reads Ready False with the
-# composition's REASON on its Composed condition.
-raw_refused() {
-  kubectl -n "$2" get "$1.$GROUP" "$3" -o json 2>/dev/null | jq -e --arg r "$4" \
-    'any(.status.conditions[]?; .type == "Composed" and .status == "False" and .reason == $r) and any(.status.conditions[]?; .type == "Ready" and .status == "False")' >/dev/null
-}
-eventually 60 raw_refused routes "$APP_NS" raw-route HostNotAllowed || fail "the raw Route outside the allowed domains does not read HostNotAllowed: $(kubectl -n "$APP_NS" get "routes.$GROUP" raw-route -o jsonpath='{.status}')"
-eventually 60 raw_refused oidcauths "$OTHER_NS" raw-login NamespaceNotAllowed || fail "the raw OIDCAuth in $OTHER_NS does not read NamespaceNotAllowed: $(kubectl -n "$OTHER_NS" get "oidcauths.$GROUP" raw-login -o jsonpath='{.status}')"
-always 5 sh -c "! kubectl -n $APP_NS get gateways.gateway.networking.k8s.io/raw-route httproutes.gateway.networking.k8s.io/raw-route >/dev/null 2>&1 && ! kubectl -n $OTHER_NS get secret raw-login-oidc-client >/dev/null 2>&1" \
-  || fail "a raw XR outside the lists composed a Gateway, an HTTPRoute or a Secret"
-pass "raw XRs outside the lists compose nothing: raw-route reads HostNotAllowed, raw-login reads NamespaceNotAllowed"
+)" && fail "raw XRs outside a block were admitted: $raw"
+[ "$(grep -c WrittenOutsideBlock <<<"$raw")" = 2 ] || fail "the raw Route and OIDCAuth were refused, but not both WrittenOutsideBlock: $raw"
+always 5 sh -c "! kubectl -n $APP_NS get routes.$GROUP/raw-route gateways.gateway.networking.k8s.io/raw-route httproutes.gateway.networking.k8s.io/raw-route >/dev/null 2>&1 && ! kubectl -n $OTHER_NS get oidcauths.$GROUP/raw-login secret/raw-login-oidc-client >/dev/null 2>&1" \
+  || fail "a raw XR outside a block exists or composed a Gateway, an HTTPRoute or a Secret"
+pass "raw XRs outside a block are refused WrittenOutsideBlock and compose nothing"
 
 section "STEP 7 (refusals): every refusal names its code and next step and changes nothing"
 TIMING_PHASE=refusals
@@ -408,8 +405,20 @@ eventually 200 sb_labelled || fail "the sandbox XR $SB_XR was not created with p
 pass "$SB_OP created $SB_XR (postgresql small) labelled pacto.trianalab.io/expires=$(xr postgresqls "$SB_XR" | jq -r '.metadata.labels["pacto.trianalab.io/expires"]'), the test said it expires $SB_EXPIRES"
 # A short TTL without waiting two hours: the expiry moves into the past
 # under the adapter's own field manager, as only the adapter's label counts.
+# It passes while the adapter is stopped (KB-S11-1): the expiry lives on
+# the object, never in the adapter's memory, so the adapter that starts
+# again deletes it.
 SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/deletion-policy"]')"
-kubectl apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
+# The adapter records the sandbox's intent as applied after it writes the
+# XR: stopped before that, it applies the intent again on start and writes
+# the XR its sweep just deleted.
+SB_SEQ="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/intent-seq"]')"
+sb_recorded() { [ "$(kubectl -n "$NS" get configmap "$ADAPTER-state" -o jsonpath='{.data.lastSeq}' 2>/dev/null || echo 0)" -ge "$SB_SEQ" ] 2>/dev/null; }
+eventually 60 sb_recorded || fail "the adapter never recorded intent $SB_SEQ of $SB_XR as applied: $(kubectl -n "$NS" get configmap "$ADAPTER-state" -o jsonpath='{.data}' 2>&1)"
+adapter_stopped() { [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = "" ] || [ "$(kubectl -n "$NS" get deploy "$ADAPTER" -o jsonpath='{.status.replicas}')" = 0 ]; }
+kubectl -n "$NS" scale deploy "$ADAPTER" --replicas=0 >/dev/null
+eventually 60 adapter_stopped || fail "$ADAPTER did not stop"
+kubectl "${HAND[@]}" apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
 apiVersion: $GROUP/v1
 kind: PostgreSQL
 metadata:
@@ -419,8 +428,11 @@ metadata:
   annotations: {pacto.trianalab.io/deletion-policy: "$SB_POLICY"}
 YAML
 sb_gone() { [ -z "$(xr postgresqls "$SB_XR")" ]; }
-eventually 120 sb_gone || fail "the adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
-pass "the adapter deleted the expired sandbox $SB_XR (deletion policy $SB_POLICY)"
+section "case_sandbox_expired_across_an_adapter_restart"
+kubectl -n "$NS" scale deploy "$ADAPTER" --replicas=1 >/dev/null
+wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER did not start again"
+eventually 120 sb_gone || fail "the restarted adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
+pass "the sandbox $SB_XR expired while the adapter was stopped and the restarted adapter deleted it (deletion policy $SB_POLICY)"
 
 section "STEP 10 (upgrade_origin): a golden path line invoices edited by hand conflicts on --upgrade-origin"
 TIMING_PHASE=upgrade_origin

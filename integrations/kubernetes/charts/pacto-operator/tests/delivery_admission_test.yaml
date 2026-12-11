@@ -10,13 +10,13 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: installs nine policies, each bound with Deny
+  - it: installs eleven policies, each bound with Deny
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - hasDocuments:
-          count: 18
+          count: 22
       - equal:
           path: spec.validationActions
           value: [Deny]
@@ -272,7 +272,7 @@ tests:
       delivery.argocd.enabled: true
     asserts:
       - hasDocuments:
-          count: 22
+          count: 26
       - equal:
           path: spec.matchConstraints.resourceRules[0].resources
           value: [applications]
@@ -455,7 +455,7 @@ tests:
       delivery.recorder.enabled: true
     asserts:
       - hasDocuments:
-          count: 20
+          count: 24
       - equal:
           path: 'spec.variables[?(@.name == "recorder")].expression'
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery-recorder'"
@@ -699,7 +699,7 @@ tests:
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
       - equal:
           path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
-          value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch"
+          value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch || variables.stageAdopt"
       # A missing label key is false, never an evaluation error.
       - equal:
           path: 'spec.variables[?(@.name == "wasManaged")].expression'
@@ -760,17 +760,47 @@ tests:
       delivery.environments.enabled: false
     asserts:
       - hasDocuments:
-          count: 16
+          count: 18
       - notEqual:
           path: metadata.name
           value: d-pacto-operator-delivery-promoter-managed
+      - notEqual:
+          path: metadata.name
+          value: d-pacto-operator-delivery-stage-writes
+
+  - it: refuses a Stage write, through any served version, from anyone but the promoter, break-glass and system:masters
+    documentSelector:
+      path: spec.validations[0].message
+      value: "WrittenOutsideBlock: a Stage is written only by the promoter, from its Stage block or a placement: plan the Stage with pacto block plan stage/<name> and publish it; a Stage written by hand is adopted by a plan that sets adopts to its uid. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: d-pacto-operator-delivery-stage-writes
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - {apiGroups: [delivery.pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [stages]}
+      - notExists:
+          path: spec.matchConditions
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "^request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' \\|\\|"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "g == 'system:masters'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.operation == 'DELETE' && .*'system:serviceaccount:kube-system:generic-garbage-collector'.*'system:serviceaccount:pacto-system:d-pacto-operator-delivery-uninstall'"
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^WrittenOutsideBlock: a Stage is written only by the promoter"
 
   - it: renders no promoter-managed policy without a delivery.environments key
     set:
       delivery.environments: null
     asserts:
       - hasDocuments:
-          count: 16
+          count: 18
 
   - it: under platform promoter-managed holds the Flux objects and the deployer identity it creates
     set:
@@ -933,8 +963,8 @@ tests:
           path: spec.matchConstraints.resourceRules
           content: {apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets]}
       - equal:
-          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
-          value: "request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' : object.metadata.name == 'pacto-trusted-root' && (!has(object.type) || object.type == 'Opaque') && has(object.data) && object.data.size() == 1 && 'trusted_root.json' in object.data)"
+          path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter writes only the pacto-trusted-root Secret, of type Opaque with the one key trusted_root.json, and creates a break-glass hand-over <operation>-break-glass with the one key token. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
+          value: "request.resource.resource != 'secrets' || (request.operation == 'DELETE' ? oldObject.metadata.name == 'pacto-trusted-root' : (!has(object.type) || object.type == 'Opaque') && has(object.data) && object.data.size() == 1 && (object.metadata.name == 'pacto-trusted-root' && 'trusted_root.json' in object.data || request.operation == 'CREATE' && object.metadata.name.endsWith('-break-glass') && 'token' in object.data))"
 
   - it: trusted-root policy absent without createAppliers
     set:
@@ -1058,6 +1088,46 @@ tests:
       - matchRegex:
           path: 'spec.variables[?(@.name == "sourceSwitch")].expression'
           pattern: "^request.resource.resource in \\['kustomizations', 'helmreleases'\\] && !variables.managed && !variables.wasManaged &&"
+
+  - it: refuses a Pacto write, through any served version, from anyone but its appliers, the operator, the promoter on the ones it labels, break-glass and system:masters
+    documentSelector:
+      path: spec.validations[0].message
+      value: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: d-pacto-operator-delivery-pacto-writes
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - {apiGroups: [pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [pactos]}
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'system:serviceaccount:flux-system:kustomize-controller'.*'system:serviceaccount:flux-system:helm-controller', 'system:serviceaccount:pacto-system:d-pacto-operator'\\]"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "variables.obj.metadata.name \\+ '-deployer'"
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: "!has\\(object.spec.contractRef.inline\\)"
+      - matchRegex:
+          path: spec.validations[1].message
+          pattern: "^WrittenOutsideBlock: spec.contractRef.inline is for development only"
+      # the promoter creates only Pacto resources it labels managed-by=pacto and updates or deletes only those (bindings.yaml)
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "\\(request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && \\(request.operation == 'CREATE' \\|\\| request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\).*\\) && \\(request.operation == 'DELETE' \\|\\| request.operation != 'DELETE' && has\\(object.metadata.labels\\)"
+
+  - it: admits an inline contract with allowInlineContracts
+    set:
+      delivery.admissionPolicies.allowInlineContracts: true
+    documentSelector:
+      path: spec.validations[0].message
+      value: "WrittenOutsideBlock: a Pacto resource ships inside a published service version and only what applies that version writes it: change the service with pacto block plan service/<name> and publish it. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it"
+    asserts:
+      - lengthEqual:
+          path: spec.validations
+          count: 1
 
 ---
 suite: node agent admission policy tests

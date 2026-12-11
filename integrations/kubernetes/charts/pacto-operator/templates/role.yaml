@@ -73,6 +73,17 @@ rules:
     resources: [deployments]
     verbs: [get]
     resourceNames: [{{ include "pacto-operator.fullname" . }}]
+  {{- if .Values.selfContracts }}
+  # Self-observation: the operator applies the Pactos of its own components
+  # here, also under profile observe, whose ClusterRole writes no Pacto.
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos]
+    verbs: [create]
+  - apiGroups: [pacto.trianalab.io]
+    resources: [pactos]
+    verbs: [get, patch, delete]
+    resourceNames: [pacto-operator, pacto-dashboard, pacto-evidence]
+  {{- end }}
   {{- if .Values.registry }}
   # The installation key: the operator creates
   # {{ include "pacto-operator.fullname" . }}-installation-key once and never
@@ -84,15 +95,26 @@ rules:
   # {{ include "pacto-operator.fullname" . }}-settings (server-side apply, so
   # patch; create is the unnamed rule above), and a change to a key the
   # settings schema marks x-pacto-restart rolls the operator's own Deployment
-  # through its pod template annotation.
+  # through its pod template annotation. The agent-access grant it applied
+  # last, and why a newer one was not, live in
+  # {{ include "pacto-operator.fullname" . }}-agent-access, and the state of
+  # each adoption declaration in {{ include "pacto-operator.fullname" . }}-adoptions.
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [get, patch]
-    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings, {{ include "pacto-operator.fullname" . }}-agent-access, {{ include "pacto-operator.fullname" . }}-adoptions]
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [patch]
     resourceNames: [{{ include "pacto-operator.fullname" . }}]
+  {{- if not (include "pacto-operator.deliveryEnabled" .) }}
+  # The approver signers those declarations verify under with delivery off
+  # (approver-signers.yaml), read only: the chart writes them.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-approver-signers]
+  {{- end }}
   {{- end }}
   {{- if include "pacto-operator.dashboardEnabled" . }}
   # Dashboard lifecycle: its ServiceAccount, Service, merged OCI credentials

@@ -20,6 +20,12 @@ runs `kubectl` or a CLI write. People accept drafts and approve Operations.
 | Each row of the conformance table a cluster can reach: a raw XR in the deploy artifact, an open offering, a parameter out of range, a class fixed at creation, an unaccepted offering and more | Refused with the row's code and a next step |
 | Shrink the database | Waits for a person, even with autonomy raised for the Stage |
 | Override or unfreeze | No MCP tool; a propose is refused with `NotPermitted` |
+| Write a workload | Not allowed: the agent's ServiceAccount holds no workload write in any namespace |
+| A gate with a field its type does not declare, or a literal credential in the installation's settings | Refused with `ParameterNotDeclared` or `ParameterSensitive` |
+| Roll the agent's own access back to a wider grant | Waits for a person (`SettingNeedsPerson`) |
+| A hosted producer from a folder | Refused with `ExecuteNeedsStdio`, naming the command a person runs beside the folder |
+| Add a `perf` environment to a ladder | A pending draft a person publishes; dropping an environment a service runs in is refused with `EnvironmentInUse` |
+| A break-glass | Its token stops working at its expiry, even with the operator stopped |
 
 The refusal cases come from the one conformance table,
 `pkg/block/testdata/conformance.yaml`, so the cluster answers with the same

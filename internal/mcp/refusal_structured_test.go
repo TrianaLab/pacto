@@ -293,8 +293,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // Merging main's ForeignWriter into the code enum every tool repeats added
 // 0.6 KB. Merging 515-S12 (ReplicasNeedPersistence in the code enum every
 // tool repeats, and its other tool changes) over that measures 493.2 KB, so
-// the ceiling leaves about 0.8 KB of headroom.
-const toolsListCeiling = 494_000
+// the ceiling leaves about 0.8 KB of headroom. Lane G2's WrittenOutsideBlock,
+// in the code enum every tool repeats, measures 494.5 KB; Lane G4's
+// ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
+// that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 496_800
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

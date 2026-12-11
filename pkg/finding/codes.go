@@ -69,6 +69,7 @@ const (
 	CodeCapabilityRefInvalid           Code = "CAPABILITY_REF_INVALID"
 	CodeDuplicateCapability            Code = "DUPLICATE_CAPABILITY"
 	CodeDuplicateEnvironmentName       Code = "DUPLICATE_ENVIRONMENT_NAME"
+	CodeBindingsInvalid                Code = "BINDINGS_INVALID"                  // bindings.yaml binds what the contract does not declare, or binds it in a way a Pacto resource cannot read
 	CodeInvalidEnvironmentExpires      Code = "INVALID_ENVIRONMENT_EXPIRES"       // an environment's expires is not an RFC 3339 time
 	CodeEnvironmentExpiresNotTemporary Code = "ENVIRONMENT_EXPIRES_NOT_TEMPORARY" // expires on an environment whose lifetime is not temporary
 	CodeEnvironmentUnknownConfig       Code = "ENVIRONMENT_UNKNOWN_CONFIGURATION" // an environment file names a configuration the contract does not declare
@@ -82,6 +83,32 @@ const (
 	CodeDeclarationExternalMismatch    Code = "DECLARATION_EXTERNAL_MISMATCH"             // a declaration claims an external system the contract's service.external does not name
 	CodeDeclarationOfferingMismatch    Code = "DECLARATION_OFFERING_MISMATCH"             // a declaration accepts an inferred offering the contract's service.offering does not name
 	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"                // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
+	// Codes pkg/validation emitted with no registry row until
+	// TestEveryEmittedValidationCodeIsRegistered (#543 G4) pinned them.
+	CodeParseError                    Code = "PARSE_ERROR"                     // pacto upgrade could not parse the contract
+	CodeDuplicatePublishArtifact      Code = "DUPLICATE_PUBLISH_ARTIFACT"      // two publish.artifacts share a name
+	CodeDuplicateCheckName            Code = "DUPLICATE_CHECK_NAME"            // two checks share a name
+	CodePublishDeployNotManifests     Code = "PUBLISH_DEPLOY_NOT_MANIFESTS"    // publish.deploy names neither a manifests nor a chart artifact
+	CodePublishSBOMNotImage           Code = "PUBLISH_SBOM_NOT_IMAGE"          // an SBOM on an artifact that is not an image
+	CodePublishSBOMDockerfile         Code = "PUBLISH_SBOM_DOCKERFILE"         // an SBOM on an image built from a Dockerfile, which writes none
+	CodePublishDockerfileNotImage     Code = "PUBLISH_DOCKERFILE_NOT_IMAGE"    // the dockerfile builder on an artifact that is not an image
+	CodeInvalidMCPTools               Code = "INVALID_MCP_TOOLS"               // an mcp interface file that is not a tool list
+	CodeInvalidInterfaceLifecycle     Code = "INVALID_INTERFACE_LIFECYCLE"     // an interface lifecycle with a malformed or reversed date
+	CodeInterfaceSuccessorUnknown     Code = "INTERFACE_SUCCESSOR_UNKNOWN"     // an interface successor that names no other interface nor an absolute URL
+	CodeInvalidServiceLifecycle       Code = "INVALID_SERVICE_LIFECYCLE"       // service.lifecycle with a malformed or reversed date
+	CodeServiceSuccessorInvalid       Code = "SERVICE_SUCCESSOR_INVALID"       // a service successor that is not an absolute URL
+	CodeDependencyInterfaceDeprecated Code = "DEPENDENCY_INTERFACE_DEPRECATED" // a dependency's contract deprecates an interface
+	CodeDependencyInterfaceSunset     Code = "DEPENDENCY_INTERFACE_SUNSET"     // a dependency's deprecated interface reached its sunset
+	CodeDependencyServiceDeprecated   Code = "DEPENDENCY_SERVICE_DEPRECATED"   // a dependency's contract deprecates its service
+	CodeDependencyServiceSunset       Code = "DEPENDENCY_SERVICE_SUNSET"       // a dependency's deprecated service reached its sunset
+	CodeVersionWithRef                Code = "VERSION_WITH_REF"                // a dependency with a ref that also writes a version
+	CodeVersionWithoutRef             Code = "VERSION_WITHOUT_REF"             // a dependency resolved by name that writes a version
+	CodeCompatibilityWithoutRef       Code = "COMPATIBILITY_WITHOUT_REF"       // a compatibility range with no ref to compare it with
+	CodeDependencyRefRequired         Code = "DEPENDENCY_REF_REQUIRED"         // a dependency with no ref that is not external
+	CodeExternalVersionRequired       Code = "EXTERNAL_VERSION_REQUIRED"       // an external dependency with no ref and no version
+	CodeIdentityWithoutExternal       Code = "IDENTITY_WITHOUT_EXTERNAL"       // a dependency identity on a dependency that is not external
+	CodeInvalidExternalIdentity       Code = "INVALID_EXTERNAL_IDENTITY"       // an external system identity that does not parse
+	CodeEnvironmentExpired            Code = "ENVIRONMENT_EXPIRED"             // a temporary environment past its expires
 	// Values for a tiered offering (its configuration schema declares
 	// x-pacto-tier) outside its parameter space.
 	CodeTierNotTunable       Code = Code(refusal.TierNotTunable)       // an environment sets a field the offering does not mark x-pacto-tier: tunable
@@ -224,6 +251,7 @@ var registry = map[Code]codeMeta{
 	CodeDuplicateCapability:            {CategoryDuplicateName, SeverityError},
 	CodeDuplicateEnvironmentName:       {CategoryDuplicateName, SeverityError},
 	CodeInvalidEnvironmentExpires:      {CategorySchemaViolation, SeverityError},
+	CodeBindingsInvalid:                {CategorySchemaViolation, SeverityError},
 	CodeEnvironmentExpiresNotTemporary: {CategorySchemaViolation, SeverityError},
 	CodeEnvironmentUnknownConfig:       {CategoryInvalidReference, SeverityError},
 	CodeEnvironmentValuesInvalid:       {CategoryConfigurationViolation, SeverityError},
@@ -259,6 +287,30 @@ var registry = map[Code]codeMeta{
 	CodeDeclarationExternalMismatch:    {CategoryInvalidFile, SeverityError},
 	CodeDeclarationOfferingMismatch:    {CategoryInvalidFile, SeverityError},
 	CodeCarriedFieldNotDeclared:        {CategoryInvalidFile, SeverityError},
+	CodeParseError:                     {CategorySchemaViolation, SeverityError},
+	CodeDuplicatePublishArtifact:       {CategoryDuplicateName, SeverityError},
+	CodeDuplicateCheckName:             {CategoryDuplicateName, SeverityError},
+	CodePublishDeployNotManifests:      {CategorySchemaViolation, SeverityError},
+	CodePublishSBOMNotImage:            {CategorySchemaViolation, SeverityError},
+	CodePublishSBOMDockerfile:          {CategorySchemaViolation, SeverityError},
+	CodePublishDockerfileNotImage:      {CategorySchemaViolation, SeverityError},
+	CodeInvalidMCPTools:                {CategoryInvalidFile, SeverityError},
+	CodeInvalidInterfaceLifecycle:      {CategorySchemaViolation, SeverityError},
+	CodeInterfaceSuccessorUnknown:      {CategoryInvalidReference, SeverityError},
+	CodeInvalidServiceLifecycle:        {CategorySchemaViolation, SeverityError},
+	CodeServiceSuccessorInvalid:        {CategoryInvalidReference, SeverityError},
+	CodeDependencyInterfaceDeprecated:  {CategoryInvalidDependency, SeverityWarning},
+	CodeDependencyInterfaceSunset:      {CategoryInvalidDependency, SeverityWarning},
+	CodeDependencyServiceDeprecated:    {CategoryInvalidDependency, SeverityWarning},
+	CodeDependencyServiceSunset:        {CategoryInvalidDependency, SeverityWarning},
+	CodeVersionWithRef:                 {CategoryInvalidDependency, SeverityError},
+	CodeVersionWithoutRef:              {CategoryInvalidDependency, SeverityError},
+	CodeCompatibilityWithoutRef:        {CategoryInvalidDependency, SeverityError},
+	CodeDependencyRefRequired:          {CategoryInvalidDependency, SeverityError},
+	CodeExternalVersionRequired:        {CategoryInvalidDependency, SeverityError},
+	CodeIdentityWithoutExternal:        {CategoryInvalidDependency, SeverityError},
+	CodeInvalidExternalIdentity:        {CategoryInvalidReference, SeverityError},
+	CodeEnvironmentExpired:             {CategoryOutdatedVersion, SeverityWarning},
 
 	// Family 1 — confirmed violations
 	CodeWorkloadMismatch:            {CategoryRuntimeDrift, SeverityError},

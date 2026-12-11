@@ -586,8 +586,19 @@ func TestMemberChartTagIsNamed(t *testing.T) {
 	}
 	a := installOpts(InstallArgoCD)
 	a.ChartDigest = testDigest
-	if _, err := MemberInstall(a); err == nil || !strings.Contains(err.Error(), "Argo CD pulls a Helm chart by version") {
-		t.Fatalf("a chart digest for Argo CD was dropped silently: %v", err)
+	res := mustInstall(t, a)
+	if w := strings.Join(res.Warnings, " "); strings.Contains(w, "Argo CD pulls the member chart") {
+		t.Fatalf("a pinned Argo CD install still warns of the tag: %v", w)
+	}
+	// Pinned, Argo CD pulls the chart as a native OCI source at the digest.
+	appSet, repo := res.Files[0].Content, res.Files[1].Content
+	for _, want := range []string{"repoURL: " + DefaultMemberChart, "targetRevision: " + testDigest, "path: pacto-operator", "releaseName: "} {
+		if !strings.Contains(appSet, want) {
+			t.Fatalf("the pinned ApplicationSet lacks %q:\n%s", want, appSet)
+		}
+	}
+	if strings.Contains(appSet, "chart: ") || !strings.Contains(repo, "type: oci") || !strings.Contains(repo, "url: "+DefaultMemberChart) {
+		t.Fatalf("the pinned install is no native OCI source:\n%s\n%s", appSet, repo)
 	}
 	bad := installOpts(InstallFlux)
 	bad.ChartDigest = "latest"

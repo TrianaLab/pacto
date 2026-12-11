@@ -39,7 +39,7 @@ var planElsewhere = map[string]string{
 	"offering in use":                                          "pkg/block TestDeleteInUseRefusedWithCode",
 	"version in use":                                           "pkg/block TestRetireVersionInUse",
 	"golden path in use":                                       "pkg/block TestGoldenPathDeleteInUseRetireAllowed",
-	"ladder in use":                                            "pending 511-S9",
+	"ladder in use":                                            "pkg/block TestLadderAndPlacementDeleteInUse; internal/app TestLadderPlanRefusesDroppingAFollowedLadder",
 	"adapter interface mismatch":                               "pkg/block TestAdaptersOf",
 	"adapter key conflict":                                     "pkg/block TestAdaptersOf",
 	"extension shadows core":                                   "pkg/block TestOfferingPlanRerunsStaticLeg",
@@ -53,8 +53,8 @@ var planElsewhere = map[string]string{
 	"extension owner mismatch":                                 "pkg/validation TestBindingValueFindings",
 	"composites unchecked":                                     "internal/app TestCatalogPlanWithNoClusterNotesUnknownUse",
 	"interface not served":                                     "TestProvisionInterfaceRefRefused",
-	"placement in use":                                         "pending 511-S9",
-	"catalog in use":                                           "pending 515-S14",
+	"placement in use":                                         "pkg/block TestLadderAndPlacementDeleteInUse; internal/app TestPlacementDeleteInUse",
+	"catalog in use":                                           "internal/app TestCatalogDocumentPlan",
 	"block in use":                                             "pkg/block TestProducerDeleteInUseIsBlockInUse",
 	"unbound parameter":                                        "pkg/block TestUnboundParameterNotDeclared",
 	"parameter wider than its field":                           "pkg/block TestWiderThanBoundIsOutOfRange",
@@ -89,6 +89,9 @@ var planElsewhere = map[string]string{
 	"setting needs a person":                                   "internal/app TestSettingsPlanAgentSensitiveKeyNeedsPerson",
 	"gate declaration open":                                    "internal/app TestPolicyKindRefusesOpenDeclaration",
 	"placement in a system namespace":                          "internal/app TestPlacementPlanTargets",
+	"stage gate out of range":                                  "internal/app TestStagePlanRefusesAndDeletes",
+	"interface core edit opens the core":                       "internal/app TestInterfaceCoreEditRefusesAnOpenCore",
+	"brownfield adapter sets its mapping":                      "internal/app TestAdapterMappingEditPublishes",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

@@ -215,8 +215,8 @@ test-acceptance-kind-managed-resources:
 # Provisioning through Crossplane on a real API server: a consumer's running
 # revision gets its XR created through a provision Operation with no person,
 # a shrink and a delete wait for one, the delete orphans what the XR composed,
-# an Argo CD-run consumer is provisioned too and an Argo CD-tracked XR is left
-# alone; the adapter's ServiceAccount writes XRs only, a forged intent writes
+# an Argo CD-run consumer is provisioned too and Argo CD tracking a block's XR
+# is refused (WrittenOutsideBlock); the adapter's ServiceAccount writes XRs only, a forged intent writes
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh
@@ -344,7 +344,7 @@ test-acceptance-kind-opencost:
 # Every call and answer size is recorded against pkg/fleet/budgets.json.
 # AGENT_INFRA_PHASES narrows the phases (comma separated).
 test-acceptance-kind-agent-infra:
-	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap} bash tests/acceptance/kind/agent-infra.sh
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap,baseline} bash tests/acceptance/kind/agent-infra.sh
 
 # The same agent tries every way around the offering path on its own
 # cluster: each row of pkg/block/testdata/conformance.yaml with a kind cell is
