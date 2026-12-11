@@ -388,7 +388,7 @@
   fix: fad8b63f3
   tests:
     - internal/app.TestAgentNarrowsAloneAndWaitsForAPersonToWiden
-    - internal/app.TestAgentScopeWidening
+    - pkg/block.TestAgentScopeWidening
     - pkg/block.TestChangeShape
   mutation: "AgentAccessWidening replaced by nil in the agent-access planner turns TestAgentNarrowsAloneAndWaitsForAPersonToWiden red (an agent's rollback to the wider grant publishes); an unreadable grant read as the next one turns it red too (counts as read-only no longer holds); the live-only guard on edit.reset dropped turns TestChangeShape red. No contract or golden path field grants agent tools: a grant lives only in the agent-access repository, written through this planner."
   # At P1 to P3, absent on the branch: KindAgentAccess is a pending row
