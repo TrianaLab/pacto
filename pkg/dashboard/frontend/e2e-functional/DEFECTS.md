@@ -71,7 +71,7 @@ a finding a journey title names that is neither in a row nor here.
 - [home-02] j and k walk the queue with an "n of N" status line: audit `[UC-HOME] happy: j and k walk the queue`.
 - [home-05] Full screen hides the sidebar and Escape leaves it: audit `[UC-HOME] happy: Full screen hides the sidebar`.
 - [home-06] A domain picked from search filters the map: audit `[UC-HOME] edge: a domain from search filters the map`.
-- [catalog-38] Each Agent prompt on Home names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
+- [catalog-38] Each Agent prompt on Home (in the Why? drawer of a to-do item) names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
 - [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
 - [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.
 - [home-08] The cause drill names its owner (Owned by), its Failing checks and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.

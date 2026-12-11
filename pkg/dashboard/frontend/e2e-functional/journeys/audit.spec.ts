@@ -404,11 +404,19 @@ test.describe('UC-CONNECT-SOURCE', () => {
 
 test.describe('UC-AGENT', () => {
   test('[UC-AGENT] edge: each Agent prompt on Home names its own item (catalog-38)', async ({ page }) => {
+    // a to-do item leads with Why? and its verb; its Agent prompt lives in the Why? drawer (#600 M16), so each drawer's
+    // prompt must name the item it opened from, never the page
     await open(page, '#/');
-    const read = () => view(page).getByRole('button', { name: /^Agent prompt:/ }).evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent || b.getClientRects().length).map((b) => b.getAttribute('aria-label') || ''));
+    const whys = () => view(page).locator('.mq-acts a[data-why][href*="drill="]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute('href') || ''))]);
     // the to-do list fills from the attention read, which lands after the page draws
-    await expect.poll(async () => (await read()).length).toBeGreaterThan(1);
-    const labels = await read();
+    await expect.poll(async () => (await whys()).length).toBeGreaterThan(1);
+    const labels: string[] = [];
+    for (const href of (await whys()).slice(0, 3)) {
+      await open(page, href);
+      const ap = page.locator('.dcause').getByRole('button', { name: /^Agent prompt:/ });
+      await expect(ap).toBeVisible({ timeout: 10000 });
+      labels.push((await ap.getAttribute('aria-label')) || '');
+    }
     expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
   });
 });
