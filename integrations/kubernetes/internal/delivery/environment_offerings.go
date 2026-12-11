@@ -76,8 +76,9 @@ func acceptedRevision(svc delivery.ServiceRef, repo string, v *delivery.Publishe
 // one Pacto created, the provision operation that brings it to what is
 // declared: create, update, or delete once it expired or nothing declares
 // it. One open operation per environment; an inferred rung or an
-// advertised environment never raises one. Off unless
-// ProvisionEnvironments.
+// advertised environment never raises one. The namespace of an environment
+// whose retire deletes it is retired, never created again while nothing
+// declares the environment. Off unless ProvisionEnvironments.
 func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *placementState) {
 	r.keepDeclared(st)
 	if !r.ProvisionEnvironments {
@@ -91,7 +92,12 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 	names, over := environmentNames(st.accepted, r.EnvironmentOfferings, ops)
 	st.unread = append(st.unread, over...)
 	for _, name := range names {
-		r.ensureEnvironmentNamespace(ctx, st, name)
+		if op, retired := newestConcluded(ops[name])[name]; retired && retiresNamespace(op) &&
+			len(delivery.Declarations(st.accepted, r.EnvironmentOfferings, name)) == 0 {
+			r.retireNamespace(ctx, st, name, &op)
+		} else {
+			r.ensureEnvironmentNamespace(ctx, st, name)
+		}
 		if err := r.raiseEnvironment(ctx, name, st, ops[name]); err != nil {
 			st.missed = append(st.missed, "the provision operation of environment "+name+": "+err.Error())
 		}
@@ -103,8 +109,9 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 // composite, labelled as a namespace Pacto manages so the namespace guard
 // covers it, and in it, with InstallerRole, the composition's installer
 // account bound to that ClusterRole: the account reaches that environment
-// alone, never another one's admin kubeconfig (S-18). Pacto never deletes
-// the namespace.
+// alone, never another one's admin kubeconfig (S-18). Pacto deletes the
+// namespace only on a person's retire of an environment created temporary
+// (retireNamespace).
 func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, st *placementState, name string) {
 	ns := delivery.EnvironmentNamespaceOf(name)
 	if !st.namespaces[ns] {
@@ -252,6 +259,9 @@ func (r *EnvironmentReconciler) environmentInput(ctx context.Context, name strin
 	}
 	if ref != "" {
 		in.Offering = r.environmentOffering(ctx, ref)
+	}
+	if len(in.Declarations) == 0 && in.Created != nil && in.Created.Lifetime == contract.EnvironmentTemporary {
+		in.Claims, in.ClaimsWhy = r.claimNames(ctx, name) // its retire deletes the namespace: the plan names its claims
 	}
 	return in
 }

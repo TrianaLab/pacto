@@ -135,7 +135,8 @@ rules:
   # It creates the namespace a service is placed in and, under profile platform,
   # pacto-environments, where the adapter writes the composites of
   # environments, labelled managed-by=pacto (the promoter-managed policy holds
-  # it to that). It never deletes one.
+  # it to that). It deletes only the namespace of a temporary environment a
+  # person retires, when it provisions environments.
   - apiGroups: [""]
     resources: [namespaces]
     verbs: [create]
@@ -177,6 +178,20 @@ rules:
     resources: [clusterroles]
     resourceNames: [{{ include "pacto-operator.delivery.fullname" . }}-deployer{{ if include "pacto-operator.delivery.provisionEnvironments" . }}, {{ include "pacto-operator.fullname" . }}-composition-installer{{ end }}]
     verbs: [bind]
+  {{- end }}
+  {{- if include "pacto-operator.delivery.provisionEnvironments" . }}
+  # A person's retire of an environment created temporary deletes the
+  # namespace pacto-env-<name> Pacto created for it, once the composite is
+  # deleting, with every volume claim in it; the plan lists those claims
+  # first. The promoter-namespace-delete policy refuses any other namespace
+  # delete, and the promoter acts only on the namespace its private state
+  # records it created. An expiry never deletes one.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [delete]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [list]
   {{- end }}
   {{- end }}
 ---

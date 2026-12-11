@@ -245,8 +245,9 @@ A Stage Pacto created is retired `delivery.environments.retireAfter` (default
 `168h`) after its environment leaves the installation ladder or the contract,
 or a temporary environment passes its `expires`. Retiring deletes the Stage,
 the Flux objects Pacto created for it and, once the service has no Stage left in that namespace,
-its deployer account. Pacto never deletes a namespace or a workload; a pass
-that read the index or ladder records only in part retires nothing.
+its deployer account. Pacto deletes no workload, and a namespace only on a
+[temporary retire](../../environment-compositions.md#what-retires-and-what-orphans);
+a pass that read the index or ladder records only in part retires nothing.
 
 The promoter reports `EnvironmentCreated` and `EnvironmentDeleted` once per
 Stage it created, including deletes made while it was down, posted as

@@ -464,7 +464,8 @@ func TestExpiryDeleteOrphansStateful(t *testing.T) {
 func TestEnvironmentDeleteRemovesWhatItComposed(t *testing.T) {
 	retire := unattendedIn()
 	retire.Environment.Created = created(later)
-	if c := envChange(t, planOf(retire)); c.Action != ProvisionDelete || c.Stateful || !c.Destructive || c.DeletionPolicy != DeletionDelete || c.Reason != "no accepted revision or rung declares it" {
+	retire.Environment.Created.Lifetime = contract.EnvironmentPersistent
+	if c := envChange(t, planOf(retire)); c.Action != ProvisionDelete || c.Stateful || !c.Destructive || c.DeletionPolicy != DeletionDelete || c.DeletesNamespace || c.Reason != "no accepted revision or rung declares it" {
 		t.Fatalf("stateless retire: %+v", c)
 	}
 	in := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
@@ -484,40 +485,75 @@ func TestEnvironmentDeleteRemovesWhatItComposed(t *testing.T) {
 	}
 }
 
-// TestRetireTemporaryStatefulDeletesItsData: a person's retire of an
-// environment created temporary deletes what it composed even when its
-// offering keeps state, and the plan says so in words, naming the data,
-// before the person approves; one created persistent, or with no lifetime
-// declared, keeps its data; an expiry keeps it too.
-func TestRetireTemporaryStatefulDeletesItsData(t *testing.T) {
-	retire := func(lifetime string) Plan {
-		in := unattendedIn()
-		in.Environment.Created = &EnvironmentCreation{Lifetime: lifetime, Expires: later, OfferingDigest: "sha256:4b2a"}
-		in.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful,
-			Persistence: contract.Persistence{Scope: "local", Durability: "persistent"}, DataCriticality: "medium"}
-		return planOf(in)
-	}
-	p := retire(contract.EnvironmentTemporary)
+// retireStateful is the plan of a person's retire of pr-482, created with
+// lifetime and a stateful offering, with claims read in its namespace or
+// why they could not be.
+func retireStateful(lifetime string, claims []string, why string) Plan {
+	in := unattendedIn()
+	in.Environment.Created = &EnvironmentCreation{Lifetime: lifetime, Expires: later, OfferingDigest: "sha256:4b2a"}
+	in.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful,
+		Persistence: contract.Persistence{Scope: "local", Durability: "persistent"}, DataCriticality: "medium"}
+	in.Environment.Claims, in.Environment.ClaimsWhy = claims, why
+	return planOf(in)
+}
+
+// TestRetireTemporaryDeletesItsNamespace: a person's retire of an
+// environment created temporary deletes what it composed, even when its
+// offering keeps state, and then its namespace with every volume claim in
+// it; before the person approves, the plan names the namespace and the
+// claims there.
+func TestRetireTemporaryDeletesItsNamespace(t *testing.T) {
+	p := retireStateful(contract.EnvironmentTemporary, []string{"data-vc-0", "logs-vc-0"}, "")
 	c := envChange(t, p)
-	want := "retiring a temporary environment deletes the objects it composed; the volume claims of the persistent data of offering environment-vcluster " +
-		"(scope local, durability persistent, data criticality medium) may be retained by the offering's own retention policy, " +
-		"and a retained claim stays in namespace pacto-env-pr-482 until someone removes it"
-	if c.Action != ProvisionDelete || !c.Stateful || !c.Destructive || c.DeletionPolicy != DeletionDelete || !strings.Contains(c.Reason, want) {
+	want := "retiring a temporary environment deletes the objects it composed, the persistent data of offering environment-vcluster " +
+		"(scope local, durability persistent, data criticality medium) included, then namespace pacto-env-pr-482 and every volume claim in it"
+	if c.Action != ProvisionDelete || !c.Stateful || !c.Destructive || c.DeletionPolicy != DeletionDelete || !c.DeletesNamespace || !strings.Contains(c.Reason, want) {
 		t.Fatalf("temporary: %+v", c)
 	}
-	if v := verdictOf(t, p, GateDestructive); v.Result != Unknown || !strings.Contains(v.Message, want) || !p.Floor.Human {
+	if v := verdictOf(t, p, GateDestructive); v.Result != Unknown || !strings.Contains(v.Message, want+"; the volume claims there now: data-vc-0, logs-vc-0") || !p.Floor.Human {
 		t.Fatalf("temporary verdict %+v floor %+v", v, p.Floor)
 	}
+	stateless := unattendedIn()
+	stateless.Environment.Created = created(later)
+	if c := envChange(t, planOf(stateless)); c.DeletionPolicy != DeletionDelete || !c.DeletesNamespace ||
+		!strings.Contains(c.Reason, "retiring a temporary environment deletes the objects it composed, then namespace pacto-env-pr-482 and every volume claim in it") {
+		t.Fatalf("stateless temporary: %+v", c)
+	}
+}
+
+// TestRetireTemporaryPlanClaimsText: the plan says the namespace holds no
+// claim, or why the claims could not be read, and the claims read never
+// move the plan digest a person approves.
+func TestRetireTemporaryPlanClaimsText(t *testing.T) {
+	if v := verdictOf(t, retireStateful(contract.EnvironmentTemporary, nil, ""), GateDestructive); !strings.Contains(v.Message, "; it holds no volume claim now") {
+		t.Fatalf("no claims: %+v", v)
+	}
+	if v := verdictOf(t, retireStateful(contract.EnvironmentTemporary, nil, "forbidden"), GateDestructive); !strings.Contains(v.Message, "; Pacto could not read the volume claims there: forbidden") {
+		t.Fatalf("unread claims: %+v", v)
+	}
+	with := envChange(t, retireStateful(contract.EnvironmentTemporary, []string{"data-vc-0"}, ""))
+	if c := envChange(t, retireStateful(contract.EnvironmentTemporary, nil, "")); ProvisionPlanDigest([]ProvisionChange{c}) != ProvisionPlanDigest([]ProvisionChange{with}) {
+		t.Fatal("the claims read moved the plan digest")
+	}
+}
+
+// TestRetireKeepsNamespaceUnlessTemporary: a retire of an environment
+// created persistent, or with no lifetime declared, keeps its namespace and
+// a stateful one keeps its data; an expiry keeps both.
+func TestRetireKeepsNamespaceUnlessTemporary(t *testing.T) {
 	for _, lifetime := range []string{contract.EnvironmentPersistent, ""} {
-		p := retire(lifetime)
-		if c := envChange(t, p); c.DeletionPolicy != DeletionOrphan || !c.Destructive || strings.Contains(c.Reason, "volume claims") {
+		p := retireStateful(lifetime, []string{"data-vc-0"}, "")
+		if c := envChange(t, p); c.DeletionPolicy != DeletionOrphan || !c.Destructive || c.DeletesNamespace || strings.Contains(c.Reason, "namespace") {
 			t.Fatalf("lifetime %q: %+v", lifetime, c)
+		}
+		if v := verdictOf(t, p, GateDestructive); strings.Contains(v.Message, "volume claim") {
+			t.Fatalf("lifetime %q verdict: %+v", lifetime, v)
 		}
 	}
 	expired := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
 	expired.Environment.Created = created(earlier)
 	expired.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful}
-	if c := envChange(t, planOf(expired)); c.DeletionPolicy != DeletionOrphan || c.Destructive {
+	if c := envChange(t, planOf(expired)); c.DeletionPolicy != DeletionOrphan || c.Destructive || c.DeletesNamespace {
 		t.Fatalf("expiry: %+v", c)
 	}
 }

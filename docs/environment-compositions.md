@@ -101,7 +101,8 @@ composes nothing (`MemberChartUnpinned`).
 ### Who writes in an environment's namespace
 
 Each environment's composite lives in a namespace of its own,
-`pacto-env-<environment>`, which the promoter creates. The admin kubeconfig
+`pacto-env-<environment>`, which the promoter creates and deletes only on a
+[temporary retire](#what-retires-and-what-orphans). The admin kubeconfig
 and its copy `<environment>-kubeconfig` stay there, where Pacto reads no
 Secret; the composition composes no RBAC. Its HelmReleases run as
 `pacto-composition-installer`, which the promoter binds there to the chart's
@@ -245,13 +246,14 @@ production. Every other delete is a retire and waits for a person
 |---|---|
 | Expiry | Orphaned (`deletionPolicy: Orphan`): no data is removed |
 | Retire, offering declares no state | Deleted (propagation Background) |
-| Retire, created `lifetime: temporary` | Deleted, stateful offerings included |
+| Retire, created `lifetime: temporary` | Deleted with its namespace, stateful offerings included |
 | Retire, stateful and `persistent` or no lifetime | Orphaned: its data stays |
 
-For a temporary stateful environment the plan names the declared data and
-warns that the offering's retention policy may keep volume claims in
-`pacto-env-<environment>`. After the composite is gone the produced cluster
-leaves the hub as a member.
+The plan of a temporary retire names the data, the namespace and its volume
+claims. While the composite deletes, the promoter deletes the namespace,
+retained claims included, and admission holds it to namespaces it created.
+One still terminating past ten minutes raises `NamespaceNotRetired`. An
+expiry keeps it. The produced cluster leaves the hub as a member.
 
 Every code above is in the [refusal reference](refusal-reference.md#provision).
 For the provision Operation itself, see
