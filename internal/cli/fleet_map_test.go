@@ -92,12 +92,14 @@ func TestFleetMapTextNothingObserved(t *testing.T) {
 }
 
 const groupText = `Group platform (domain): 2 services from offset 1 of 36
-SERVICE         MATCH    SEVERITY  WORST              VERSION  OWNER          IN  OUT  COMPLETE  MISSING
-platform-00001  matched  warning   undeclared         1.1.0    platform-core  22  5    100%      -
-platform-00000  matched  warning   cross-environment  1.0.0    platform-core  20  4    100%      -
+SERVICE                    MATCH    SEVERITY  WORST              VERSION  OWNER              IN  OUT  COMPLETE  MISSING
+platform-00002 (not here)  matched  error     cross-environment  -        platform-team-000  4   2    85%       readiness
+platform-00021 (not here)  matched  error     cross-environment  -        platform-team-000  4   2    85%       readiness
 truncated: more services follow; ask --offset 3
 `
 
+// TestFleetMapGroupText: a group pages its nodes worst first (errors before
+// warnings), so the first page holds its problems.
 func TestFleetMapGroupText(t *testing.T) {
 	q := mapFleet(t, 40)
 	out, _, err := runMap(t, q, mapRequest{group: "platform", limit: 2, offset: 1, environment: "dev"}, "text")
