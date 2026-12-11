@@ -200,6 +200,77 @@ adopted_cond() {
 }
 # block_plan ARGS... — pacto block plan, read-only, as the cluster admin.
 block_plan() { "$PACTO" block plan "$@" 2>/dev/null; }
+# b64url TEXT — TEXT in unpadded base64url, a JWT segment.
+b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '/+' '_-'; }
+
+# adoption_signer_up — a private Sigstore that serves while alice signs
+# (keylesssign -serve, root in $WORK/settings-root.json), and the operator
+# taking its issuer as an approver signer: it applies an adoption step or a
+# settings declaration only once a person it names signed it. Sets
+# SETTINGS_ISSUER, SIGNERS, ALICE_TOKEN, SS_PID, FULCIO_URL and TSA_URL.
+adoption_signer_up() {
+  SETTINGS_ISSUER=https://idp-settings.acme.test
+  "$SIGN_BIN" -root "$WORK/settings-root.json" -serve "$WORK/sigstore.env" >"$WORK/sigstore.log" 2>&1 &
+  # shellcheck disable=SC2034  # the scenario kills it when it ends
+  SS_PID=$!
+  # shellcheck disable=SC2329  # eventually runs it
+  sigstore_up() { [ -s "$WORK/sigstore.env" ]; }
+  eventually 30 sigstore_up || fail "the private Sigstore never served: $(cat "$WORK/sigstore.log")"
+  # shellcheck disable=SC1091  # written by keylesssign -serve above
+  . "$WORK/sigstore.env"
+  SIGNERS="$(jq -nc --arg i "$SETTINGS_ISSUER" --rawfile r "$WORK/settings-root.json" '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
+  helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$SIGNERS" --wait --timeout 300s >/dev/null \
+    || fail "the operator did not take alice's approver signer"
+  ALICE_TOKEN="e30.$(b64url "{\"sub\":\"alice@acme.test\",\"email\":\"alice@acme.test\",\"email_verified\":\"true\",\"iss\":\"$SETTINGS_ISSUER\"}").sig"
+}
+
+# publish_step KIND NS NAME STEP — alice plans the adoption step STEP (gate,
+# oci or revert) of KIND NS/NAME and publishes it, signed keylessly, to
+# <registry>/pacto-adoptions; prints the publish answer, or the plan when it
+# refuses, as JSON (refusal_code reads either).
+# The operator applies the step to the object's annotations: admission
+# refuses them from anyone else (WrittenOutsideBlock).
+publish_step() {
+  local plan intent
+  plan="$(adopt_reg "$PACTO" block plan "adoption/$3" -n "$2" --kind "$1" --step "$4" --registry "$REG_HOST/acme" -o json 2>/dev/null || true)"
+  intent="$(jq -r '.intentDigest // empty' <<<"$plan" 2>/dev/null)"
+  if [ -z "$intent" ] || jq -e '((.refusals // []) + (.detail.refusals // [])) | length > 0' <<<"$plan" >/dev/null 2>&1; then
+    printf '%s\n' "$plan"
+    return 0
+  fi
+  adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish "adoption/$3" -n "$2" --kind "$1" --step "$4" \
+    --registry "$REG_HOST/acme" --intent "$intent" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" \
+    --trusted-root "$WORK/settings-root.json" -o json 2>&1 || true
+}
+
+# refusal_code JSON — the code of the refusal a publish answer or a plan
+# carries, empty when none.
+refusal_code() { jq -r '.refusal.code // .refusals[0].code // .detail.refusals[0].code // empty' <<<"$1" 2>/dev/null; }
+
+# step_annotations KIND NS NAME — the object's gate and delivery annotations
+# as GATE/DELIVERY, each empty when unset.
+step_annotations() {
+  local res
+  case "$1" in
+    Application) res=applications.argoproj.io ;;
+    Kustomization) res=kustomizations.kustomize.toolkit.fluxcd.io ;;
+    *) res=helmreleases.helm.toolkit.fluxcd.io ;;
+  esac
+  kubectl -n "$2" get "$res" "$3" -o json 2>/dev/null \
+    | jq -r '.metadata.annotations // {} | "\(.["pacto.trianalab.io/gate"] // "")/\(.["pacto.trianalab.io/delivery"] // "")"'
+}
+
+# adopt_step KIND NS NAME STEP WANT — publish_step, then wait until the
+# operator applied it: the object's annotations read WANT (GATE/DELIVERY).
+adopt_step() {
+  local out
+  out="$(publish_step "$1" "$2" "$3" "$4")"
+  jq -e '.ref // empty' <<<"$out" >/dev/null 2>&1 || fail "alice could not publish the $4 step of $1 $2/$3: $out"
+  # shellcheck disable=SC2329  # eventually runs it
+  stepped() { [ "$(step_annotations "$1" "$2" "$3")" = "$5" ]; }
+  eventually 120 stepped "$@" || fail "the operator did not apply the $4 step of $1 $2/$3: annotations $(step_annotations "$1" "$2" "$3"), want $5"
+}
+
 # status_json SERVICE NS — pacto delivery status as JSON.
 status_json() { "$PACTO" delivery status --service "$1" -n "$2" --delivery-namespace "$DNS" --output-format json 2>/dev/null; }
 # mcp_delivery_status SERVICE NS — pacto_delivery_status over pacto mcp

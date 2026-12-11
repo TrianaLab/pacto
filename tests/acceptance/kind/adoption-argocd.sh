@@ -2,10 +2,11 @@
 # shellcheck disable=SC2329 # poll helpers are invoked by name, which shellcheck cannot see
 # Kind acceptance for the declarative, staged adoption of one Argo CD
 # application (#632): payments, delivered from Git by an Application, moves
-# observe -> gate -> OCIOps -> revert through two annotations the platform
-# engineer commits next to it, which the operator reconciles and which
-# removing reverts. Every write Pacto makes to the Application follows a
-# person's approval record.
+# observe -> gate -> OCIOps -> revert through adoption steps alice publishes,
+# signed, to <registry>/pacto-adoptions: the operator applies each to the
+# Application's two annotations, admission refuses them from anyone else
+# (WrittenOutsideBlock), and a published revert undoes the OCI step. Every
+# write Pacto makes to the Application follows a person's approval record.
 #
 # The application is delivered from an in-cluster smart-HTTP Git host
 # (tests/acceptance/kind/gitserver in the pinned alpine/git image); payments
@@ -18,11 +19,13 @@
 #   control_plane_ns_refused  an Application in argocd declaring the switch is
 #                             refused ApplierOutsideStageNamespace; moved into
 #                             payments-staging (Applications in any namespace)
-#   gate                      pacto.trianalab.io/gate: impact lands in the
+#   gate                      the published gate step (pacto.trianalab.io/gate:
+#                             impact, set by the operator; a hand-written one
+#                             is refused WrittenOutsideBlock) lands in the
 #                             signed adoptions statement with a verdict; the
 #                             breaking-change hold at render is
 #                             gitops-argocd-sync.sh's declared leg
-#   oci_plan                  pacto.trianalab.io/delivery: oci raises one adopt
+#   oci_plan                  the published oci step raises one adopt
 #                             that waits, and pacto block plan adoption/payments
 #                             prints its source switch and objects 0 added,
 #                             0 removed; the Application is not written
@@ -39,7 +42,7 @@
 #   paused                    the promoter at 0: the Application keeps the
 #                             digest, pacto delivery status and
 #                             pacto_delivery_status read paused with asOf
-#   revert                    removing the annotation raises a release that
+#   revert                    the published revert step raises a release that
 #                             waits; alice approves; the Git source is back
 #   parent_refused            orders, which an app-of-apps parent applies,
 #                             plans SourceOwnedByParent and prints a patch
@@ -244,6 +247,9 @@ kubectl -n "$APP_NS" create rolebinding agent-edit --clusterrole=edit --servicea
 AGENT="system:serviceaccount:$APP_NS:agent"
 may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n "$APP_NS" --as=alice)" = yes ]; }
 eventually 60 may_approve || fail "edit in $APP_NS does not let alice create an Approval: the chart's -edit role was not aggregated"
+# alice signs every adoption step (and the settings below) against a private
+# Sigstore the operator takes as an approver signer.
+adoption_signer_up
 
 # app_json NS NAME, app_source NS NAME, app_state NS NAME, app_spec NS NAME —
 # the Application, its source as repoURL@targetRevision:path, its sync and
@@ -271,17 +277,22 @@ GIT_SOURCE="$GIT_URL/payments.git@main:deploy"
 
 section "LEG control_plane_ns_refused: an Application in $ARGO_NS declaring the switch"
 git_app "$ARGO_NS" payments
-kubectl -n "$ARGO_NS" annotate application payments pacto.trianalab.io/delivery=oci --overwrite >/dev/null
 eventually 90 synced "$ARGO_NS" payments || fail "Argo CD never synced payments from Git: $(app_state "$ARGO_NS" payments)"
 eventually 60 pacto_reads || fail "the Pacto payments never read its 1.4.0 contract: $(kubectl -n "$APP_NS" get pacto payments -o jsonpath='{.status}')"
 helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values --set delivery.environments.enabled=true --wait --timeout 300s >/dev/null \
   || fail "helm upgrade with the installation ladder on did not roll out"
 grep -qF -- --environments=true <<<"$(kubectl -n "$DNS" get deploy pacto-operator-delivery -o jsonpath='{.spec.template.spec.containers[0].args}')" \
   || fail "the promoter runs without the installation ladder"
-cp_refused() { [ "$(adoption_of Application "$ARGO_NS" payments | jq -r '.refusal.code // empty')" = ApplierOutsideStageNamespace ]; }
-eventually 90 cp_refused || fail "the Application in $ARGO_NS was not refused ApplierOutsideStageNamespace: $(adoption_of Application "$ARGO_NS" payments)"
+# alice publishes the oci step for it: the plan refuses it, or the operator
+# applies it and the adoption reader refuses the switch.
+CP_OUT="$(publish_step Application "$ARGO_NS" payments oci)"
+cp_refused() {
+  [ "$(refusal_code "$CP_OUT")" = ApplierOutsideStageNamespace ] ||
+    [ "$(adoption_of Application "$ARGO_NS" payments | jq -r '.refusal.code // empty')" = ApplierOutsideStageNamespace ]
+}
+eventually 150 cp_refused || fail "the Application in $ARGO_NS was not refused ApplierOutsideStageNamespace: $CP_OUT $(adoption_of Application "$ARGO_NS" payments)"
 [ -z "$(switch_op "$APP_NS" payments-staging adopt)" ] || fail "an adopt was raised for an Application outside the Stage namespace"
-pass "control_plane_ns_refused: $(adoption_of Application "$ARGO_NS" payments | jq -r '.refusal.message')"
+pass "control_plane_ns_refused: ApplierOutsideStageNamespace for the Application in $ARGO_NS"
 # The platform engineer moves it beside the workload: Applications in any
 # namespace. Deleting it without a finalizer leaves what it applied.
 kubectl -n "$ARGO_NS" delete application payments --wait=true >/dev/null
@@ -306,17 +317,22 @@ adoptions() {
 }
 stated() { adoptions | jq -c --arg n "$APP_NS" '[.adoptions[]? | select(.object.kind == "Application" and .object.namespace == $n and .object.name == "payments")][0] // {}'; }
 BEFORE_GATE="$(app_spec "$APP_NS" payments)"
-# The plan names the declaration to commit; once committed it reads unchanged.
+# The plan names the declaration alice publishes; the operator applies it.
 out="$(block_plan adoption/payments -n "$APP_NS" --step gate || true)"
 grep -qF "pacto.trianalab.io/gate" <<<"$out" || fail "pacto block plan adoption/payments --step gate names no gate declaration: $out"
-kubectl -n "$APP_NS" annotate application payments pacto.trianalab.io/gate=impact --overwrite >/dev/null
+# Admission refuses the annotation from anyone but the operator.
+if out="$(kubectl -n "$APP_NS" annotate application payments pacto.trianalab.io/gate=impact --overwrite 2>&1)"; then
+  fail "a hand-written gate annotation was admitted"
+fi
+grep -q WrittenOutsideBlock <<<"$out" || fail "a hand-written gate annotation was refused, but not WrittenOutsideBlock: $out"
+adopt_step Application "$APP_NS" payments gate impact/
 republish
 gated() { stated | jq -e '.step == "gate" and (.gate // "" | IN("clear", "blocked", "unverified"))' >/dev/null; }
 eventually 60 gated || fail "the adoptions statement does not list payments at the gate with a verdict: $(stated)"
 pass "gate: the signed statement lists payments at the gate, verdict $(stated | jq -r .gate)"
 
-section "LEG oci_plan: pacto.trianalab.io/delivery: oci raises one adopt that waits for a person"
-kubectl -n "$APP_NS" annotate application payments pacto.trianalab.io/delivery=oci --overwrite >/dev/null
+section "LEG oci_plan: the published oci step raises one adopt that waits for a person"
+adopt_step Application "$APP_NS" payments oci impact/oci
 DECLARED="$(app_spec "$APP_NS" payments)"
 [ "$DECLARED" != "$BEFORE_GATE" ] || fail "the declarations did not change the Application"
 eventually 90 has_switch_op "$APP_NS" "$STAGE" adopt || fail "no adopt was raised: $(adoption_of Application "$APP_NS" payments) $(adopted_cond "$APP_NS" "$STAGE")"
@@ -425,8 +441,8 @@ kubectl -n "$DNS" scale deploy pacto-operator-delivery --replicas=1 >/dev/null
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter did not come back"
 eventually 40 running || fail "payments still reads paused once the promoter is back: $(row)"
 
-section "LEG revert: removing the annotation raises a release that waits; alice approves"
-kubectl -n "$APP_NS" annotate application payments pacto.trianalab.io/delivery- >/dev/null
+section "LEG revert: the published revert step raises a release that waits; alice approves"
+adopt_step Application "$APP_NS" payments revert impact/
 eventually 90 has_switch_op "$APP_NS" "$STAGE" release || fail "no release was raised: $(adoption_of Application "$APP_NS" payments) $(adopted_cond "$APP_NS" "$STAGE")"
 ROP="$(switch_op "$APP_NS" "$STAGE" release)"
 kubectl -n "$APP_NS" get operation "$ROP" -o json | jq -e --arg g "$GIT_URL/payments.git" '.spec.source.to.url == $g and .spec.source.to.revision == "main"' >/dev/null \
@@ -455,20 +471,7 @@ kubectl apply --dry-run=client -f "$patch" >/dev/null || fail "the printed patch
 pass "parent_refused: SourceOwnedByParent, and the patch to commit in platform passes kubectl apply --dry-run=client"
 
 section "LEG settings: an agent prepares a sensitive change, alice publishes it, the operator applies it"
-# A private Sigstore that serves while alice signs: the operator verifies her
-# declaration as an approver signer of this issuer and trusted root.
-SETTINGS_ISSUER=https://idp-settings.acme.test
-"$SIGN_BIN" -root "$WORK/settings-root.json" -serve "$WORK/sigstore.env" >"$WORK/sigstore.log" 2>&1 &
-SS_PID=$!
-sigstore_up() { [ -s "$WORK/sigstore.env" ]; }
-eventually 30 sigstore_up || fail "the private Sigstore never served: $(cat "$WORK/sigstore.log")"
-# shellcheck disable=SC1091  # written by keylesssign -serve above
-. "$WORK/sigstore.env"
-SIGNERS="$(jq -nc --arg i "$SETTINGS_ISSUER" --rawfile r "$WORK/settings-root.json" '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
-helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$SIGNERS" --wait --timeout 300s >/dev/null \
-  || fail "the operator did not take alice's approver signer"
-b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '/+' '_-'; }
-ALICE_TOKEN="e30.$(b64url "{\"sub\":\"alice@acme.test\",\"email\":\"alice@acme.test\",\"email_verified\":\"true\",\"iss\":\"$SETTINGS_ISSUER\"}").sig"
+# alice's approver signer was set up before the adoption legs (adoption_signer_up).
 VALUES="$(jq -nc --argjson s "$SIGNERS" '{delivery: {identities: {signers: $s}}, resources: {limits: {memory: "256Mi"}}}')"
 # settings ARGS... — pacto block plan|publish settings against the installation registry.
 settings() { adopt_reg "$PACTO" block "$1" settings --registry "$REG_HOST/acme" "${@:2}" 2>/dev/null; }

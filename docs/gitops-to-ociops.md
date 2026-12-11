@@ -34,8 +34,9 @@ metadata:
     pacto.trianalab.io/delivery: oci
 ```
 
-Admission refuses both annotations from anyone but the operator
-(`WrittenOutsideBlock`), so a hand edit or a Git manifest cannot set them.
+With delivery on, admission refuses both annotations from anyone but the
+operator (`WrittenOutsideBlock`), so a hand edit or a Git manifest cannot set
+them.
 The OCI step keeps the gate. Any other value is refused with
 `AdoptionDeclarationInvalid`, and the object stays gated. The chart values
 `adoption.gate.selector` and `adoption.gate.namespaceSelector` declare the

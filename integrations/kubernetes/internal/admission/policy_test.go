@@ -249,7 +249,7 @@ func setup() error {
 var adoptionPolicies = map[string][]string{
 	"templates/adoption-flux-admission.yaml":         {"adoption.flux.gate=true"},
 	"templates/adoption-argo-refresh-admission.yaml": {"registry=reg.example/acme"},
-	"templates/adoption-declarations.yaml":           {"registry=reg.example/acme", "adoption.flux.gate=true"},
+	"templates/adoption-declarations.yaml":           {"registry=reg.example/acme", "adoption.flux.gate=true", "delivery.enabled=true"},
 	"templates/agent-access.yaml":                    {"registry=reg.example/acme"},
 }
 

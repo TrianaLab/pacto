@@ -89,6 +89,10 @@ metadata:
 spec:
   policyName: {{ $fullname }}-adoption-declarations
   validationActions: [Deny]
+{{- /* Only where the operator verifies a published step: it reads the
+approver signers from delivery's identity policy, which it is given with
+delivery on and a registry (memberRequests). */}}
+{{- if include "pacto-operator.memberRequests" . }}
 ---
 # Only the operator writes the gate and delivery annotations, from the
 # adoption step a person published to OCI: a hand-written or Git-applied
@@ -138,5 +142,6 @@ metadata:
 spec:
   policyName: {{ $fullname }}-adoption-annotations
   validationActions: [Deny]
+{{- end }}
 {{- end }}
 {{- end }}
