@@ -237,10 +237,10 @@ describe('the changes data', () => {
     expect(runningVersion(['', ''])).toBe('');
   });
   it('never reads Clear with an incompatible caller', () => {
-    expect(gateOf('clear', { inc: 1, unk: 0, ok: 4 })).toEqual(['Blocked', 'err']);
-    expect(gateOf('unverified', { inc: 0, unk: 2, ok: 4 })).toEqual(['Unverified', 'unk']);
-    expect(gateOf('clear', { inc: 0, unk: 0, ok: 4 })).toEqual(['Clear', 'ok']);
-    expect(gateOf('', { inc: 0, unk: 0, ok: 0 })).toEqual(['Unknown', 'unk']);
+    expect(gateOf('clear', { inc: 1 })).toEqual(['Blocked', 'err']);
+    expect(gateOf('unverified', { inc: 0 })).toEqual(['Unverified', 'unk']);
+    expect(gateOf('clear', { inc: 0 })).toEqual(['Clear', 'ok']);
+    expect(gateOf('', { inc: 0 })).toEqual(['Unknown', 'unk']);
   });
 
   it('resolves a key first, then an exact name; several names are ambiguous', async () => {

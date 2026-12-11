@@ -112,8 +112,11 @@
     on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
     on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
     on(host, 'pointerout', (e: PointerEvent) => { if ((e.target as Element).closest('.iso-n') && !(e.relatedTarget as Element | null)?.closest?.('.iso-n')) { tip = null; hot = null; } });
-    // a model that takes focus outside the visible drawing pans into its middle first, so focus is never off screen
-    on(host, 'focusin', (e: FocusEvent) => { const pl = (e.target as Element).closest('.iso-p'); if (pl) panTo(pl); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; panTo(g); const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
+    // a model that takes keyboard focus outside the visible drawing pans into its middle first, so focus is never off
+    // screen; a pointer press never pans, or the drawing moves under the cursor and the click lands elsewhere
+    let press = false;
+    on(host, 'pointerdown', () => { press = true; setTimeout(() => (press = false)); }, { capture: true });
+    on(host, 'focusin', (e: FocusEvent) => { const pl = (e.target as Element).closest('.iso-p'); if (pl && !press) panTo(pl); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; if (!press) panTo(g); const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
     on(host, 'click', act);
     on(host, 'keydown', (e: KeyboardEvent) => {
       const t = e.target as Element;
