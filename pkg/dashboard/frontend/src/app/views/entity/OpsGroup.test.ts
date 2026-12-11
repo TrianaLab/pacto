@@ -1,6 +1,7 @@
 // A day-2 dialog reads the service's Stage in its environment; when the service has Stages only in other environments
 // (a Stage named prod, the operations group asking for production), it offers them instead of saying no Stage while the
 // page lists them (contracts-32).
+import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
@@ -10,7 +11,7 @@ import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
 // a proposal waits out the acting kit's undo window (M15l services P4, P5): nothing is written before it ends
 const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/proposing in 10 s/); vi.advanceTimersByTime(10000); await settle(); };
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };

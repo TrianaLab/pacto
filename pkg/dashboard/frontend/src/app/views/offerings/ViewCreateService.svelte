@@ -3,6 +3,7 @@
   // identity. Publish asks the server for the plan (fleet-create-service), then publishes it signed by a fresh login or,
   // where the host has no signing login, saves it as a draft a person signs later (fleet-create-service-accept). Every
   // refusal shows with its code. The commands and the Code view are the server's.
+  import NotFound from '../../kit/NotFound.svelte';
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -127,8 +128,7 @@
 </script>
 
 {#if !gp || !t}
-  <Crumb parts={crumbs} />
-  <div class="empty"><b>No golden path named {name}</b><span>It is not declared, or you cannot see it. Inferred golden paths are never offered by Create service.</span> <a class="btn" href={withQ('#/offerings', { tab: 'golden-paths' })}>Back to golden paths</a></div>
+  <NotFound kind="Golden path" {name} back={['Offerings', withQ('#/offerings', { tab: 'golden-paths' })]} />
 {:else if res}
   <Crumb parts={crumbs} />
   <PageHeader title="Create a service" {code} />

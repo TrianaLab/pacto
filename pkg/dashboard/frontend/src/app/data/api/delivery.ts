@@ -14,6 +14,7 @@ import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
+import { session } from '../../../lib/session.svelte.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS } from '../../kit/vocab.ts';
@@ -500,7 +501,7 @@ let last: DlvModel | null = null;
 export const lastModel = () => last;
 // who the apiserver says is signed in: the signer every decision names; null when it cannot be read
 let caller: DeliveryCaller | null = null;
-export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (caller = c), () => (caller = null));
+export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (session.caller = caller = c), () => (caller = null));
 const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${c.user}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
 export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page

@@ -516,7 +516,7 @@ describe('Delivery pages', () => {
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D0, withdrawn: true, op: { ...D0.op!, spec: { ...D0.op!.spec, type: 'delivery.pacto.trianalab.io/restart' } } }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('[data-askagain]')?.getAttribute('href')).toBe(`#/services/${encodeURIComponent(D0.svc)}?op=restart`);
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: null, id: 'nope' } }); await settle();
-    expect(document.querySelector('.empty b')!.textContent).toBe('No decision nope');
+    expect(document.querySelector('.empty b')!.textContent).toBe('No decision named nope');
   });
 
   it('draws the Stage page', async () => {

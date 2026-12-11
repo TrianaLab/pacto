@@ -91,6 +91,9 @@ export async function loadFrame() {
   frame.level = levelOf(caps);
   frame.portal = portalOf(caps);
   promptCtx.actor = frame.user?.email ?? '';
+  // who delivery classifies the caller as (an agent sees the Acting as badge and no control it may not use)
+  auth.caller = null;
+  if (caps?.delivery === true) void api.deliveryCaller().then((c) => { auth.caller = c; }, () => {});
   await loadInbox();
 }
 

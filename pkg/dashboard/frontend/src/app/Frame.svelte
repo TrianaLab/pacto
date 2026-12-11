@@ -16,7 +16,8 @@
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
   import { api } from '../lib/api.ts';
-  import { session, hostSignsIn, signIn } from '../lib/session.svelte.ts';
+  import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
+  import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
@@ -39,6 +40,9 @@
   }: Props = $props();
 
   let path = $state(pathOf());
+  // an agent's session: the Acting as badge stays in the top bar and no control a person alone may use is enabled
+  const agent = $derived(actor().agent);
+  $effect(() => { if (agent) return installAgentGuard(document.body); });
   const current = $derived(overview ? 'home' : navKey(path));
 
   // Theme: dark unless the reader chose light (public/theme.js applies it before first paint); ?theme= overrides it.
@@ -202,6 +206,7 @@
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
+    {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
     <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}><i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       {#if user}<a role="menuitem" href="#/people/{encodeURIComponent(user.email)}" onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}

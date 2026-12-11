@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NotFound from '../../kit/NotFound.svelte';
   import { W } from '../../kit/words.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   // viewCreateInfra() as it ships (its later "one consumer path" form): use an offering in a service, step
@@ -142,8 +143,7 @@
 {#snippet reqDlg()}<h2 tabindex="-1">Apply: {off?.n} for {svc} in {envWord}</h2><h3 class="h4">What will happen</h3><p class="more">The change to {svc}'s contract, as its owners publish it. Pacto copies it for them; nothing is published from this page.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc}\n${plan}`}</pre>{/if}<div class="actions"><button type="button" class="btn primary" data-ci-apply="1" onclick={request}>Apply</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
 
 {#if !off && s > 0}
-  <Crumb parts={[['Offerings', '#/offerings'], [name]]} />
-  <div class="empty"><b>No offering named {name}</b><span>It is not in the catalog, or you cannot see it.</span> <a class="btn" href="#/offerings">Back to Offerings</a></div>
+  <NotFound kind="Offering" {name} back={['Offerings', '#/offerings']} />
 {:else}
   {#if s === 0}<Crumb parts={svc ? [['Services', '#/services'], [svc, detailHref('svc', svc)], [W.requestOffering]] : [['Services', '#/services'], [W.requestOffering]]} />{:else if off}<Crumb parts={[['Offerings', '#/offerings'], [off.n, '#/offerings/' + encodeURIComponent(off.n)], [W.requestThis]]} />{/if}
   <PageHeader title={s === 0 || !off ? `${W.requestOffering} for ${svc || 'a service'}` : `Request ${off.n} for a service`} {code} />

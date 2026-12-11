@@ -45,7 +45,7 @@ test('A: every live data source reports its kind and health', async ({ page }) =
   for (const id of [fixture.ociSource, fixture.observationSource, fixture.evidenceSource]) {
     await open(page, entityUrl('sources', id));
     await expect(title(page)).toHaveText(id);
-    await expect(view(page).getByText(`No data source ${id}`)).toHaveCount(0);
+    await expect(view(page).locator('[data-notfound]')).toHaveCount(0);
   }
   // the two sources productready proved usable never read as degraded; the Evidence Server reports its own health
   for (const id of [fixture.ociSource, fixture.observationSource]) {

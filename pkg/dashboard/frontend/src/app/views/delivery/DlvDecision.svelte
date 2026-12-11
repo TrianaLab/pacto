@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NotFound from '../../kit/NotFound.svelte';
   import { DAY2 } from '../entity/OpsGroup.svelte';
   // viewDecision (its decision-page wrapper): where the change sits on its ladder, the facts it rests on,
   // then the action, the facts right above the buttons. Approve, Hold and Withdraw go through the kit's confirm and
@@ -28,7 +29,7 @@
   const again = $derived(D?.svc && D.op ? (DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] ?? '') && `#/services/${encodeURIComponent(D.svc)}?op=${DAY2.find((o) => o[3] === D.op!.spec.type)![0]}` : '');
 </script>
 
-{#if !D}<PageHeader title="Decision not found" /><div class="empty"><b>No decision {id}</b><a href="#/delivery">Back to Delivery</a></div>{:else}
+{#if !D}<NotFound kind="Decision" name={id} back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], ['Needs you', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code}>{#snippet actions()}{#if D.withdraw && !D.withdrawn}<button type="button" class="btn ph-del" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}</PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}

@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import NotFound from '../../kit/NotFound.svelte';
   import Fold from '../../kit/Fold.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -46,6 +47,7 @@
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
 </script>
 
+{#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} / ${S.env}`]]} />
 <PageHeader title="{S.svc} → {S.env}" asOf={S.asOf} code={S.code}>{#snippet sub()}{S.running ? `running ${S.running}` : ''}{/snippet}</PageHeader>
 <p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p>{#if held.length}<p class="more" data-stexc>Held by {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}<div class="ap-row"><AgentPrompt {spec} /></div>
@@ -58,3 +60,4 @@
 <Tv n={S.hist.length}><Table cols={[{ l: 'Version', w: '20%', v: (h: Promo) => (h.rollback ? 'rolled back to ' : '') + h.ver }, { l: 'Outcome', w: '20%', v: (h: Promo) => h.outcome || 'in progress' }, { l: 'Decided by', w: '35%', v: (h: Promo) => h.by }, { l: 'Date', w: '25%', v: (h: Promo) => h.date }]} rows={S.hist} label="Promotions" page={+(route.query.get('page') || 1)} /></Tv>
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />
+{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NotFound from '../../kit/NotFound.svelte';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import EntCause from '../../kit/EntCause.svelte';
@@ -37,7 +38,7 @@
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 
-{#if !s}<Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} purpose="Where this knowledge comes from." /><div class="empty"><b>No data source {id}</b>The snapshot holds no source with this id. <a href="#/sources">Show Data sources</a></div>
+{#if !s}<NotFound kind="Data source" name={id} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}{#if editHref}<a class="btn" data-srcedit="1" href={editHref}>Edit</a>{/if}<EntCause kind="source" keys={[id]} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{s.status !== 'available' ? ' Partial: a missing result from it means unknown.' : ''}">

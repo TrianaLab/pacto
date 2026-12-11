@@ -3,6 +3,7 @@
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
   // unsigned statistics, so a plan Pacto could not read stays unknown, never checked.
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import NotFound from '../../kit/NotFound.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -40,8 +41,7 @@
 </script>
 
 {#if !repo || !r || !f}
-  <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
-  <PageHeader title="Repository not found" /><div class="empty"><b>No repository {path}</b>Pacto has seen no contract published from it.</div>
+  <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
   <PageHeader title={name} asOf={repo.meta?.asOf}>{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} />{/snippet}{#snippet actions()}<AgentPrompt spec={ap} />{/snippet}</PageHeader>

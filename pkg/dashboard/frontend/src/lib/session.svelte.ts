@@ -39,3 +39,18 @@ export function loginUrl(hash: string, fresh = false): string {
   const ret = '/' + (hash.startsWith('#') ? hash : `#${hash}`);
   return `/auth/login?return=${encodeURIComponent(ret)}${fresh ? '&fresh=1' : ''}`;
 }
+
+/**
+ * Who acts, as every label reads it: the display name, whether it is an agent
+ * and the teams its groups name ('team-payments' and 'payments' are team
+ * payments). An agent is what delivery classifies as one, or a Kubernetes
+ * service account or a member of pacto:agents when delivery is not served.
+ */
+export type Actor = { name: string; agent: boolean; teams: string[] };
+export function actorOf(s: Session | null, c: DeliveryCaller | null = null): Actor {
+  const groups = s?.groups ?? [];
+  const agent = c ? c.class === 'agent' : !!s?.user?.startsWith('system:serviceaccount:') || groups.includes('pacto:agents');
+  const teams = [...new Set(groups.filter((g) => !g.includes(':')).map((g) => g.replace(/^team-/, '')))];
+  return { name: s?.name || s?.user || '', agent, teams };
+}
+export const actor = (): Actor => actorOf(session.data, session.caller);
