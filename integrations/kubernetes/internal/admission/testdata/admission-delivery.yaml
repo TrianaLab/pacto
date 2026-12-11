@@ -837,13 +837,20 @@ spec:
       expression: >-
         request.resource.resource in ['kustomizations', 'helmreleases'] && !variables.managed && !variables.wasManaged &&
         ((request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && !(has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels) && has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels && object.metadata.labels['delivery.pacto.trianalab.io/apply-ref'] != '' && has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci') || (request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels && !(has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels) && !(has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci')))
+    # A Stage block that adopts a hand-written Stage by its uid (adopts:
+    # <uid>, signed by a person): the promoter labels it managed and with the
+    # block. stage-writes already keeps every other writer off Stages.
+    - name: stageAdopt
+      expression: >-
+        request.operation == 'UPDATE' && request.resource.resource == 'stages' && variables.managed &&
+        'pacto.trianalab.io/block' in object.metadata.labels
   validations:
     - expression: >-
         request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch
       message: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       reason: Forbidden
     - expression: >-
-        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch
+        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch || variables.stageAdopt
       message: "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
       reason: Forbidden
 ---

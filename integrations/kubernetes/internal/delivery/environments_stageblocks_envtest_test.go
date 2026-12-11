@@ -105,7 +105,8 @@ func (e *stageBlockEnv) get(t *testing.T, name string) *dv1.Stage {
 // and the declaration it was applied from.
 func wantBlockLabels(t *testing.T, s *dv1.Stage, tag string) {
 	t.Helper()
-	want := map[string]string{block.LabelBlock: s.Name, block.LabelBlockVersion: tag, block.LabelManagedBy: block.ManagedBy}
+	// The delivery managed label is what promoter-managed admits a write by.
+	want := map[string]string{block.LabelBlock: s.Name, block.LabelBlockVersion: tag, block.LabelManagedBy: block.ManagedBy, delivery.ManagedLabel: delivery.ManagedBy}
 	for k, v := range want {
 		if s.Labels[k] != v {
 			t.Errorf("label %s: %q", k, s.Labels[k])

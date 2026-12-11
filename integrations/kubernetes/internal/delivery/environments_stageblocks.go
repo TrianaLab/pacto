@@ -154,7 +154,10 @@ func (r *EnvironmentReconciler) applyStageBlock(ctx context.Context, st *placeme
 		return "its spec cannot be read: " + err.Error()
 	}
 	want := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name,
-		Labels:      merged(pactoLabels(spec.Service, spec.Environment), map[string]string{block.LabelBlock: name, block.LabelBlockVersion: tag}),
+		// The delivery managed label: promoter-managed admits a promoter
+		// write of a Stage that carries it, as a placement's Stage does.
+		Labels: merged(merged(delivery.ManagedLabels(spec.Service, spec.Environment), pactoLabels(spec.Service, spec.Environment)),
+			map[string]string{block.LabelBlock: name, block.LabelBlockVersion: tag}),
 		Annotations: map[string]string{block.AnnotationSource: d.Ref}}, Spec: spec}
 	cur := st.byName[ns+"/"+name]
 	if cur == nil {

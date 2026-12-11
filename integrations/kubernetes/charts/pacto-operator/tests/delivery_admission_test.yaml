@@ -699,7 +699,7 @@ tests:
           value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
       - equal:
           path: 'spec.validations[?(@.message == "ControllerOutOfBounds: the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder")].expression'
-          value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch"
+          value: "request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch || variables.stageAdopt"
       # A missing label key is false, never an evaluation error.
       - equal:
           path: 'spec.variables[?(@.name == "wasManaged")].expression'

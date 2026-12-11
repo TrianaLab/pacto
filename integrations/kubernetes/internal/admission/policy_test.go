@@ -424,3 +424,16 @@ func TestPromoterWritesOnlyThePactoResourcesItLabels(t *testing.T) {
 	denied(t, as(controller).Update(context.Background(), hand), "WrittenOutsideBlock: ")
 	denied(t, as(controller).Delete(context.Background(), hand), "WrittenOutsideBlock: ")
 }
+
+// TestPromoterAdoptsAHandWrittenStageIntoItsBlock: a Stage block that
+// adopts a hand-written Stage by its uid has the promoter label it managed
+// and with the block; labelling it managed without the block is still a
+// take-over, refused.
+func TestPromoterAdoptsAHandWrittenStageIntoItsBlock(t *testing.T) {
+	spec := map[string]any{"service": map[string]any{"name": "scanner"}, "environment": "staging", "applyRef": map[string]any{"name": "scanner"}}
+	hand := mustCreate(t, as("bob", breakGlass), obj("delivery.pacto.trianalab.io/v1", "Stage", uniq("hand"), nil, spec))
+	hand.SetLabels(map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto"})
+	denied(t, as(controller).Update(context.Background(), hand), "ControllerOutOfBounds: ")
+	hand.SetLabels(map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto", "pacto.trianalab.io/block": "scanner"})
+	allowed(t, as(controller).Update(context.Background(), hand))
+}

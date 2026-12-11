@@ -868,13 +868,20 @@ spec:
       expression: >-
         request.resource.resource in ['kustomizations', 'helmreleases'] && !variables.managed && !variables.wasManaged &&
         (({{ $adopts }}) || ({{ $releases }}))
+    # A Stage block that adopts a hand-written Stage by its uid (adopts:
+    # <uid>, signed by a person): the promoter labels it managed and with the
+    # block. stage-writes already keeps every other writer off Stages.
+    - name: stageAdopt
+      expression: >-
+        request.operation == 'UPDATE' && request.resource.resource == 'stages' && variables.managed &&
+        'pacto.trianalab.io/block' in object.metadata.labels
   validations:
     - expression: >-
         request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch
+        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch || variables.stageAdopt
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
     {{- if $createAppliers }}
