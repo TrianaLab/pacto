@@ -9,11 +9,13 @@ import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
-import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
+import { SCOPE, scope, showParam, ownerKey, onShowPage, showTeams } from '../../kit/scope.ts';
+import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, withQ, complianceTone, detailHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
+import { sevOf } from '../verdict.ts';
 export { DIM, itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
@@ -26,6 +28,13 @@ export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string
   if (s === 'me') return { scope: 'teams', teams: ownerKey(scope.teams[0]) };
   const teams = showParam().split(',').filter((t) => t && !t.startsWith('inst:'));
   return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
+}
+
+// attScope: the scope the attention count is for. A page that scopes reads the address's Showing; every other page counts
+// for the reader's team, so the Home badge reads the same number wherever the reader is.
+export function attScope(): [ReturnType<typeof scopeQuery>, string] {
+  if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
+  return scope.teams.length ? [{ scope: 'teams', teams: ownerKey(scope.teams[0]) }, teamLabel(scope.teams.slice(0, 1))] : [{}, 'all teams'];
 }
 
 export const FEED_TYPES = ['publish', 'promotion', 'approval', 'ownership', 'status'] as const;
@@ -246,7 +255,6 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
 
 // ── Problems and the drill ──
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
-const SEV: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
 // payoffText: why fixing it pays, in payoffOf words for the service, then the server's next step
 const PAYOFF: Record<string, (n: string) => string> = {
   runtime: (n) => `Fix this so what runs matches what ${n} agreed with its callers`,
@@ -267,7 +275,7 @@ export function problemsOf(items: AttItem[]): Problem[] {
     if (seen.has(pk)) continue;
     const name = svcOf(it);
     const dim = (DIM[it.category] ?? [it.category])[0];
-    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, href: itemHref(it), text: `${name} ${it.summary}`, sev: SEV[it.severity], dim, payoff: { text: payoffText(name, dim, pk, it.nextStep), origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 }, ...(it.nextAction ? { accept: it.nextAction.verb === 'accept' } : {}) });
+    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, href: itemHref(it), text: `${name} ${it.summary}`, sev: sevOf(it), dim, payoff: { text: payoffText(name, dim, pk, it.nextStep), origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 }, ...(it.nextAction ? { accept: it.nextAction.verb === 'accept' } : {}) });
   }
   return [...seen.values()];
 }

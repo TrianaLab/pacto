@@ -7,6 +7,28 @@ import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid } from '../kit/vocab.ts';
 
+// Store consistency (#600 M16 phase 1): after a publish the store has to serve the new revision before any page says
+// Published, and until it does every zone marks the object Changing. changing holds the kind:name keys in that window.
+export const changing = $state({ keys: [] as string[] });
+export const isChanging = (kind: string, name: string) => changing.keys.includes(`${kind}:${name}`);
+const bare = (r: string) => r.replace(/^oci:\/\//, '');
+// served reads the block list until it lists the published reference. A list that cannot be read, or that never lists a
+// block of that name (a kind the index does not hold), cannot be waited on and counts as served.
+// ponytail: polls 8 times 250 ms apart (2 s); a registry index slower than that shows Published before it serves it
+export async function untilServed(kind: string, name: string, ref: string, read = api.blockList, wait = 250): Promise<boolean> {
+  const key = `${kind}:${name}`;
+  changing.keys = [...changing.keys, key];
+  try {
+    for (let i = 0; i < 8; i++) {
+      const l = await Promise.resolve().then(() => read({ kind, q: name, pageSize: 50 })).catch(() => null);
+      const mine = (l?.blocks ?? []).filter((b) => b.name === name);
+      if (!l || !mine.length || mine.some((b) => bare(b.ref) === bare(ref))) return true;
+      await new Promise((ok) => setTimeout(ok, wait));
+    }
+    return false;
+  } finally { changing.keys = changing.keys.filter((k) => k !== key); }
+}
+
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : `Published ${p.ref}.`);
 
@@ -52,8 +74,10 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       s.busy = true; const out: BlockPublished[] = [];
       try {
         for (const p of ps) out.push(await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! }));
-        s.published = out;
+        // a draft changes nothing yet; a publish is said once the store serves it
+        await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
         forget(); window.dispatchEvent(new Event('pacto:refresh'));
+        s.published = out;
         return true;
       } catch (e) { s.refused = refusalOf(e); s.error = e; s.published = out; return false; } finally { s.busy = false; }
     },

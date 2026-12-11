@@ -14,13 +14,12 @@ export const frame = $state<{
   user: { email: string; name: string } | null;
   level: string;
   portal: { name: string; host: string } | null;
-  attention: number | null;
   inbox: number | null;
   sources: { current: number; total: number } | null;
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
-}>({ version: '', user: null, level: '', portal: null, attention: null, inbox: null, sources: null, caps: null, unreachable: false });
+}>({ version: '', user: null, level: '', portal: null, inbox: null, sources: null, caps: null, unreachable: false });
 
 // The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
 export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
@@ -52,10 +51,10 @@ export function levelOf(c: Caps | null) {
   return p.some((v) => v === 'platform' || v === 'idp') ? 'platform' : p.includes('hardened') ? 'observe' : 'govern';
 }
 
-// fromOverview takes one poll's overview: the Home count (errors and warnings, never info), the sources that answered.
+// fromOverview takes one poll's overview: the sources that answered. The Home count is the attention model's
+// (data/attention.svelte.ts), which the poll reads after it.
 export function fromOverview(o: ProductOverview) {
   frame.unreachable = false;
-  frame.attention = o.attention?.actionable ?? o.attention?.total ?? null;
   const sc = o.meta?.sourceCounts;
   frame.sources = sc && sc.total ? { current: sc.available, total: sc.total } : null;
   // the count the Data sources page draws (kinds connected of every kind), once its read answers: one unit on both

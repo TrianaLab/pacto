@@ -33,7 +33,8 @@ export const RETIRED: [RegExp, string][] = [
   [/>Review and accept<|>Accept as golden path<|>Accept and sign</, W.declare],
   [/`Claim \$\{|Claimed \$\{/, W.takeOwnership],
   [/Request \(preview\)|>Use an offering<|Use an offering in|Delete claim|Request: remove|>Use in a service</, `${W.requestOffering} / ${W.removeRequest}`],
-  [/'Go to the Inbox'|>Decide <|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
+  // Decide is back as the attention model's first group (#600 M16 phase 1: Decide, Fix and Review)
+  [/'Go to the Inbox'|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
   [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
   [/Promote version \{|Promote settings version/, W.rollBack],
 ];

@@ -43,7 +43,11 @@
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import { scopeQuery } from '../../data/api/home.ts';
+  import { attention, todoOf } from '../../data/attention.svelte.ts';
   let { m }: { m: ServiceModel } = $props();
+  // this service's part of the one attention answer: '2 of the payments team's 21 to do'
+  const A = $derived(attention());
+  const todo = $derived(todoOf(A, m.name).length);
 
   const p = $derived(q());
   const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
@@ -88,7 +92,7 @@
 <Infra claims={m.claims} />
 <Strip4 name={m.name} status={m.status} />
 {#if m.summary}<p class="lede">{m.summary}</p>{/if}
-<Wins W={m.wins} id="svc" max={3} of={m.name} /><section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
+<Wins W={m.wins} id="svc" max={3} of={m.name} /><section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if A && todo}<p class="more" id="s-todo">To do: {todo} of {A.label}'s {A.total}</p>{/if}{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
 <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}">created from {m.origin.path} {m.origin.revision}</a>{#if m.origin.digest}<Copyable full={m.origin.digest} shown={m.origin.digest.slice(0, 15) + '…'} />{/if}{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
 {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
 <Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>

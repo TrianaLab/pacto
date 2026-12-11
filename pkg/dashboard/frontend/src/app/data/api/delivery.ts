@@ -2,6 +2,8 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
+import { markActed, unmarkActed } from '../attention.svelte.ts';
+import { gateDim, checklistOf, type Check } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
@@ -312,8 +314,6 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
 // minimum, a version rule): the change waits there until its cause is fixed, so the map draws it held, with why, the impact
 // the plan read and the fix.
 export type Blocked = { row: Row; p: DeliveryProgress };
-// the gates that judge a finding, and the drill dimension that explains it
-const GATE_DIM: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return blocked.flatMap(({ row: r, p }): Tok[] => {
@@ -321,7 +321,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     const lad = ladders.find((l) => l.path.includes(r.environment)); const pi = lad ? lad.path.indexOf(r.environment) : -1;
     const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); const imp = p.plan?.verdicts?.find((x) => x.gate === 'pacto.impact');
     const ver = r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '';
-    const dim = GATE_DIM[v?.gate ?? ''];
+    const dim = gateDim(v?.gate ?? '');
     const cause = v?.gate === 'pacto.readiness' && v.citation?.score ? `readiness ${v.citation.score} below ${v.citation.minScore}` : (v?.message || why.message);
     return [{ id: `${r.service}@${ver || r.stage}:blocked`, svc: r.service, ver, st: 'held', why: `held: ${cause}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: `blocked:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, ...(dim ? { drill: `checks:${r.service}:${dim}` } : {}),
@@ -418,7 +418,8 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 // The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
 // Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
 // every other page reads every Stage.
-const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
+// readRaw takes the scope query itself, so the attention model can read any team's (the team page) the way Delivery does
+export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
   const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
@@ -436,7 +437,7 @@ const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; re
   return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts };
 }); };
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts } = await readRaw(scoped);
+  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
@@ -461,11 +462,11 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You held ${what}${to ? ' out of ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
-  focusKey = key; signed.delete(key);
+  focusKey = key; signed.delete(key); markActed(key);
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
 }
-function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; lmRefresh(); }
+function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; unmarkActed(key); lmRefresh(); }
 // a decision signed here stays in Just now until History reads its operation
 // ponytail: kept for the page's life; a decision History never lists (a withdrawn request) stays until a reload
 const signed = new Map<string, PendingDecision>();
@@ -541,9 +542,6 @@ export async function refusedOn(op: NonNullable<DeliveryOperation['operation']>,
   return p ? (p.events ?? []).map((e) => ({ who: e.actor || 'someone unnamed', at: e.time, code: e.code ?? '' })) : null;
 }
 const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
-// a gate verdict in words; an unknown one always says why, never a bare unknown (delivery-28)
-// the cause (the failed call kept apart from the message) closes the proof; a restricted caller is served none
-const verdictWords = (v: { result: string; message?: string; cause?: string }, q: string, f = (m: string) => m) => `${RESULT[v.result] ?? v.result}${v.message && v.message !== q ? ': ' + f(v.message) : v.result === 'Unknown' ? (v.message ? ': ' + f(v.message) : ': the gate gave no reason') : ''}${v.cause ? ` (cause: ${v.cause})` : ''}`;
 // why a held change offers this person no decision, in words (the code stays in the fact)
 const REFUSAL: Record<string, string> = {
   AgentsMayNotApprove: 'You are an agent: you may prepare this decision, and a person decides it.', OwnChange: 'You proposed it, so you may not decide it. You can withdraw it.',
@@ -596,7 +594,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const long = prose(A.explanation?.summary || s.message || '');
   const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'not listed by the decision']];
   const q = s.question || plan?.question || '';
-  for (const v of A.explanation?.verdicts ?? plan?.verdicts ?? []) facts.push([`${cap(gateWords(v.gate))} gate`, verdictWords(v, q, prose)]);
+  for (const c of decisionChecklist(A)) facts.push([`${c.label} gate`, c.text]);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   facts.push(['Proposed by', `${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`]);
   if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + blame.change.actor : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
@@ -846,13 +844,21 @@ export function planOf(id: string): ActionPlan | null {
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
 // named as the map names them (pacto.readiness is the Readiness gate).
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+// The decision's checklist, from the verdict source: the decision page and its confirm step both draw exactly this list,
+// the operation's own release check results (a digest in a check's words reads as the version it names).
+export function decisionChecklist(A: DeliveryOperation | null): Check[] {
+  const op = A?.operation; if (!op) return [];
+  const plan = op.status.plan; const ver = plan?.toVersion || '';
+  return checklistOf(A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact'));
+}
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const sp = planOf(id); const p = parse(id);
-  if (!sp || !p || p.verb === 'withdraw' || sp.facts?.some(([k]) => k.endsWith(' gate'))) return sp;
-  const A = await read(p.ns, p.name).catch(() => null);
-  const q = A?.operation?.status.question || A?.operation?.status.plan?.question || '';
-  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, verdictWords(v, q)] as [string, string]);
-  return { ...sp, facts: [...(sp.facts ?? []).slice(0, -1), ...gates, ...(sp.facts ?? []).slice(-1)] };
+  if (!sp || !p || p.verb === 'withdraw') return sp;
+  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null));
+  if (!cl.length) return sp;
+  // the operation's checks replace the map's step states, so the confirm step lists what the decision page lists
+  const facts = (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate'));
+  return { ...sp, facts: [...facts.slice(0, -1), ...cl.map((c) => [`${c.label} gate`, c.text] as [string, string]), ...facts.slice(-1)] };
 }
 
 // A refusal only a person can clear (AgentsMayNotApprove) opens the prompt that prepares the decision for a person.

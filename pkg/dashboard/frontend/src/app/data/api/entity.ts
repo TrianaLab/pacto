@@ -6,6 +6,7 @@
 // The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
@@ -77,7 +78,6 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
 
 // ── problems ─────────────────────────────────────────────────────────────────
 type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
-const SEV: Record<string, string> = { error: 'err', warning: 'warn', unknown: 'unknown', info: 'unknown' };
 // toProblem turns one attention item into the problem row: the reason in words, its drill and its next step. The drill key
 // is the finding catalog's (findings.ts itemPk), the one Home, the drill and the browser checks use.
 export function toProblem(it: AttentionItem, team?: string): Problem {
@@ -86,7 +86,7 @@ export function toProblem(it: AttentionItem, team?: string): Problem {
   const dim = (DIM[it.category ?? ''] ?? [it.category ?? 'contract'])[0];
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
-  return { v: { name: svc, team }, pk: itemPk(it), href: itemHref(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
+  return { v: { name: svc, team }, pk: itemPk(it), href: itemHref(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: sevOf(it), dim, src: it.source };
 }
 // limit 1 reads only the worst item (the server sorts worst first): a tone, never a list.
 export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, limit = 50): Promise<{ list: Problem[]; total: number }> {

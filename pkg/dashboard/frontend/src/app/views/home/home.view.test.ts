@@ -8,6 +8,17 @@ import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
 import { route } from '../../router.ts';
 import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
+import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
+
+// the queue beside the map draws the attention model; here the store holds what the test's answers say, and nothing
+// reads it again behind the test's back
+vi.mock('../../data/attention.svelte.ts', async (orig) => ({ ...(await orig<typeof import('../../data/attention.svelte.ts')>()), refreshAttention: vi.fn(async () => {}) }));
+const seed = (a: ProductAttentionList, x: HomeExtra) => {
+  att.acted = [];
+  att.input = { agent: false, label: 'the payments team', findings: a.items ?? [], waits: [], drafts: [], ciGap: null,
+    decisions: decisionsOf(x.inflight && { decisions: x.inflight.decisions.map((d) => ({ namespace: d.act.split(':')[1].split('/')[0], name: d.name, service: d.service, stage: 'production', type: 'delivery.pacto.trianalab.io/promote', mayDecide: d.mayDecide, question: d.why })) as never }, null),
+    known: { decide: !!x.inflight, fix: true } };
+};
 
 const none: HomeExtra = { inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null };
 const full: HomeExtra = {
@@ -28,6 +39,7 @@ describe('Home', () => {
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
   const show = (map: FleetMapAnswer, att: ProductAttentionList, hash = '#/', extra = none) => {
     location.hash = hash;
+    seed(att, extra);
     const r = route(hash);
     app = mount(ViewHome, { target: document.body, props: { map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
     flushSync();
@@ -250,19 +262,19 @@ describe('Home', () => {
 
   it('lists the repositories with a contract but no CI run under Review in the queue', async () => {
     const { api } = await import('../../../lib/api.ts');
-    const { vi } = await import('vitest');
     const { resetCore } = await import('../../data/core.ts');
     resetCore(); scope.teams = ['payments'];
     try {
       const row = (label: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller: 'none', plan: { state: 'none' }, servicesTotal: 1, owners: [], services: [], provenance: 'attested', callerReason: '' } });
       const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 1, entities: [row('github.com/o/b')], meta: meta('complete') } as never);
+      const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
       show(mapAnswer(), attention(), '#/', full);
-      await new Promise((r) => setTimeout(r, 0)); flushSync();
+      att.input = i; flushSync();
       const r = document.querySelector('#me-queue #mq-review')?.closest('section');
       expect(r?.querySelector('.mq-t')?.textContent).toBe('1 repository has a contract but no CI run');
       expect(r?.querySelector('a.mq-main')?.getAttribute('href')).toBe('#/?rf=gap');
-      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
-    } finally { scope.teams = []; resetCore(); }
+    } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
   });
 
   it('folds what the signed-in person did today under the queue', () => {

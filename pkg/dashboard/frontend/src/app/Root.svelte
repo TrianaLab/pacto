@@ -6,6 +6,8 @@
   import { nav } from './ui.svelte.ts';
   import { route, DRILL } from './router.ts';
   import { frame } from './data/frame.svelte.ts';
+  import { attention, refreshAttention } from './data/attention.svelte.ts';
+  import { live } from '../lib/live.svelte.ts';
   import { poll, setPaused } from './data/live.svelte.ts';
   import SignIn from './SignIn.svelte';
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
@@ -14,6 +16,8 @@
   // (the browser demo) never gates
   const gated = $derived(!!session.data && session.data.mode === 'shared' && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
   const res = $derived(route(nav.hash));
+  // the one attention count: read again on every live tick and every address (Showing rides in it)
+  $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });
   $effect(() => {
     if (res.kind === 'redirect') location.replace(res.to);
   });
@@ -23,7 +27,7 @@
 </script>
 
 {#if gated}<SignIn />{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} portal={frame.portal} attention={frame.attention} inbox={frame.inbox} sources={frame.sources} bind:paused={() => poll.paused, setPaused} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} portal={frame.portal} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} inbox={frame.inbox} sources={frame.sources} bind:paused={() => poll.paused, setPaused} {overview}>
   {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
 </Frame>

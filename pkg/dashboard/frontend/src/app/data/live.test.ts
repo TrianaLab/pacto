@@ -39,7 +39,6 @@ describe('live data from the real poll', () => {
   it('fills the frame and the prompts from the overview', async () => {
     overview.mockResolvedValue(answer('s1'));
     await liveTick();
-    expect(frame.attention).toBe(4);
     expect(frame.sources).toEqual({ current: 11, total: 12 });
     expect(promptCtx.asOf).toBe('2026-11-30T09:40:00Z');
     expect(promptCtx.completeness).toBe('partial');
@@ -110,7 +109,6 @@ describe('live data from the real poll', () => {
     await liveTick();
     overview.mockRejectedValue(new Error('down'));
     await liveTick();
-    expect(frame.attention).toBeNull();
     expect(frame.sources).toBeNull();
     expect(frame.unreachable).toBe(true);
   });

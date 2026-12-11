@@ -11,6 +11,9 @@ import { fitView, toScreen } from '../../lib/fleetMap/view';
 import { focus, exitFocus, setFocus } from './focus.svelte.ts';
 import { loadFocus } from '../data/api/entity.ts';
 import { measure } from '../kit/focus.ts';
+import { api } from '../../lib/api.ts';
+import { resetCore } from '../data/core.ts';
+import { att } from '../data/attention.svelte.ts';
 
 measure.width = (t: string) => t.length * 6.5; // jsdom draws no text
 
@@ -29,6 +32,9 @@ beforeEach(() => {
   history.replaceState(null, '', '#/');
   exitFocus();
   vi.mocked(loadFocus).mockReset();
+  // the queue beside the map draws the attention model, read from the same attention list the map is given
+  resetCore(); att.input = null; att.acted = [];
+  vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [item('payments-0'), item('cart', 'warning')] } as never);
 });
 afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

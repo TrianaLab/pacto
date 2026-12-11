@@ -1,0 +1,96 @@
+// The verdict source (#600 M16 phase 1): one evaluation of findings and release checks for a service, a Stage or a
+// decision. Every page that names a finding or a check reads it from here, so a finding has one name and one result
+// everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
+// Pure: the data layer hands it what it read.
+import type { ProductAttentionList } from '../../lib/api.ts';
+import { DIM, FAMILY, itemPk, svcOf } from './api/findings.ts';
+
+type AttItem = NonNullable<ProductAttentionList['items']>[number];
+
+// The three results a person reads: OK, Problem or Can't tell. Unknown is never positive and never a problem.
+export type Tri = 'OK' | 'Problem' | "Can't tell";
+export const TRI_TONE: Record<Tri, 'ok' | 'err' | 'unknown'> = { OK: 'ok', Problem: 'err', "Can't tell": 'unknown' };
+
+// A release check's result: only a pass is OK and a failing check is always a Problem, never Can't tell.
+export const checkTri = (result: string | undefined): Tri => (result === 'Pass' ? 'OK' : result === 'Fail' ? 'Problem' : "Can't tell");
+// A step's check state as the platform map reads it (clear, holding, unknown).
+export const stateTri = (state: string | undefined): Tri => (state === 'clear' ? 'OK' : state === 'holding' ? 'Problem' : "Can't tell");
+// A finding's result: info is no problem; a finding that only says Pacto cannot confirm something (stale or unknown
+// evidence) is Can't tell; every other error or warning is a Problem.
+export const findingTri = (it: Pick<AttItem, 'severity' | 'category'>): Tri =>
+  it.severity === 'info' ? 'OK' : FAMILY[it.category] === 'evidence' ? "Can't tell" : 'Problem';
+
+// The mark a finding draws on every page (err, warn or unknown): a Can't tell finding is unknown whatever its severity,
+// so Home, the service, the team, the Why? drawer and the Stage never disagree about it.
+export const sevOf = (it: Pick<AttItem, 'severity' | 'category'>): 'err' | 'warn' | 'unknown' =>
+  findingTri(it) !== 'Problem' ? 'unknown' : it.severity === 'error' ? 'err' : 'warn';
+
+// A change the promoter will not move on: the service, the version, where it waits and the dimension that keeps it there.
+export type Waits = { svc: string; ver: string; env: string; dim: string };
+export const keepsText = (w?: Waits | null) => (w ? `Keeps ${w.svc}${w.ver ? ' ' + w.ver : ''} waiting at ${w.env}` : 'Not keeping a release waiting');
+
+export type Finding = {
+  pk: string; svc: string; dim: string;
+  // the dimension's name, the same on every page (Readiness, Dependencies in range)
+  name: string; tri: Tri; text: string;
+  // who is asked to fix it: the finding's owner, else the service's owner; '' only when the service declares none
+  owner: string;
+  // the release it keeps waiting, or null
+  waits: Waits | null;
+};
+const dimOf = (it: Pick<AttItem, 'category'>) => (DIM[it.category] ?? [it.category, it.category]);
+
+// findingOf names one attention item the one way every page names it.
+export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; waits?: Waits[] } = {}): Finding {
+  const svc = svcOf(it) ?? '';
+  const [dim, name] = dimOf(it);
+  return {
+    pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: it.summary || it.label || name,
+    owner: it.entity?.owner || o.ownerOf?.(svc) || '',
+    waits: o.waits?.find((w) => w.svc === svc && w.dim === dim) ?? null,
+  };
+}
+
+// One release check as a checklist row: the gate, its result and the threshold that applies at this exact Stage.
+export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number } };
+export type Check = { gate: string; label: string; tri: Tri; text: string };
+const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
+export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
+const gateLabel = (g: string) => { const w = g.replace(/^pacto\./, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); return w[0].toUpperCase() + w.slice(1); };
+// the check's own words: a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
+export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m): Check {
+  const tri = checkTri(v.result);
+  const label = gateLabel(v.gate);
+  const c = v.citation;
+  const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `${label} ${c.score} of ${c.minScore}` : label;
+  const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
+  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}` };
+}
+// The checklist of a decision: the decision page and its confirm step both draw exactly this list.
+export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));
+
+// The verdict of one service, Stage or decision: its findings by dimension and its release checks, with one result.
+export type Dimension = { dim: string; name: string; tri: Tri; findings: Finding[] };
+export type Verdict = { kind: 'service' | 'stage' | 'decision'; name: string; tri: Tri; dims: Dimension[]; checks: Check[]; sentence: string };
+const worst = (ts: Tri[]): Tri => (ts.includes('Problem') ? 'Problem' : ts.includes("Can't tell") ? "Can't tell" : 'OK');
+export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttItem[]; checks?: GateVerdict[]; q?: string; ownerOf?: (svc: string) => string; waits?: Waits[] }): Verdict {
+  const fs = (s.items ?? []).filter((it) => it.severity !== 'info').map((it) => findingOf(it, s));
+  const byDim = new Map<string, Dimension>();
+  for (const f of fs) {
+    const d = byDim.get(f.dim) ?? { dim: f.dim, name: f.name, tri: 'OK' as Tri, findings: [] };
+    d.findings.push(f); d.tri = worst([d.tri, f.tri]); byDim.set(f.dim, d);
+  }
+  const checks = checklistOf(s.checks, s.q);
+  // a failing check names its dimension Problem even when no finding is listed for it
+  for (const c of checks) {
+    const dim = gateDim(c.gate); if (!dim) continue;
+    const d = byDim.get(dim) ?? { dim, name: (Object.values(DIM).find(([x]) => x === dim) ?? [dim, c.label])[1], tri: 'OK' as Tri, findings: [] };
+    d.tri = worst([d.tri, c.tri]); byDim.set(dim, d);
+  }
+  const dims = [...byDim.values()];
+  const tri = worst([...dims.map((d) => d.tri), ...checks.map((c) => c.tri)]);
+  const probs = [...dims.filter((d) => d.tri === 'Problem').map((d) => d.name), ...checks.filter((c) => c.tri === 'Problem' && !gateDim(c.gate)).map((c) => c.label)];
+  const unk = [...dims.filter((d) => d.tri === "Can't tell").map((d) => d.name), ...checks.filter((c) => c.tri === "Can't tell" && !gateDim(c.gate)).map((c) => c.label)];
+  const sentence = tri === 'Problem' ? `Problem: ${probs.join(', ')}` : tri === "Can't tell" ? `Can't tell: ${unk.join(', ')}` : 'OK on every check Pacto reads';
+  return { kind: s.kind, name: s.name, tri, dims, checks, sentence };
+}

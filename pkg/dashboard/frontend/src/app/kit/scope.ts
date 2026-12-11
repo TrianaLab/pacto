@@ -9,6 +9,8 @@ const SHOW_PAGES = ['', 'delivery', 'metrics', 'me'];
 // Home's map lens shares ?show= (both, expected, observed); a lens value is never a team, so it never scopes the page
 export const LENS_SHOW = new Set(['both', 'expected', 'observed']);
 export const showParam = () => { const v = new URLSearchParams(location.hash.split('?')[1] || '').get('show') || ''; return LENS_SHOW.has(v) ? '' : v; };
+// the page at the address scopes by Showing (Home, Delivery, Metrics, Me)
+export const onShowPage = () => SHOW_PAGES.includes(location.hash.split('?')[0].replace(/^#\/?/, '').split('/')[0] || '');
 export const SCOPE = {
   get: (): 'fleet' | 'team' | 'me' => {
     const pg = location.hash.split('?')[0].replace(/^#\/?/, '').split('/')[0] || ''; if (!SHOW_PAGES.includes(pg)) return 'fleet';

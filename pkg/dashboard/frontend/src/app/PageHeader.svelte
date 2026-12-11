@@ -6,6 +6,12 @@
   import type { CodeSpec } from './ui.svelte.ts';
   import AsOf from './kit/AsOf.svelte';
   import CodeBtn from './kit/CodeBtn.svelte';
+  import { changing } from './data/blockFlow.svelte.ts';
+  import { nav } from './ui.svelte.ts';
+  // the object this page is about, as a block key (#/services/<name> is service:<name>): while a publish of it is not
+  // served yet, the header says Changing, as every zone that names it does
+  const KIND: Record<string, string> = { services: 'service', offerings: 'offering', 'golden-paths': 'golden-path', interfaces: 'interface', adapters: 'adapter' };
+  const subject = $derived.by(() => { const [pg, nm] = nav.hash.split('?')[0].replace(/^#\/?/, '').split('/'); return KIND[pg] && nm ? `${KIND[pg]}:${decodeURIComponent(nm)}` : ''; });
   // mid: a control the page puts in the header row before its actions
   // status: the chips beside the title (a state, a tag); sub: the facts before the as-of (owner, kind, where it runs);
   // tail: what follows the as-of (Home's sources count); lead: what stands before the title (a person's avatar);
@@ -20,4 +26,4 @@
   let { title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false }: Props = $props();
 </script>
 
-<div class="ph">{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span>{@render mid?.()}{#if actions || code}<span class="ph-actions">{@render actions?.()}{#if code}<CodeBtn {code} />{/if}</span>{/if}{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}</div>{#if purpose}<p class="purpose">{purpose}</p>{/if}
+<div class="ph">{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span>{@render mid?.()}{#if actions || code}<span class="ph-actions">{@render actions?.()}{#if code}<CodeBtn {code} />{/if}</span>{/if}{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}</div>{#if purpose}<p class="purpose">{purpose}</p>{/if}

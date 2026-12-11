@@ -45,7 +45,6 @@ export async function liveTick(asked = false): Promise<void> {
   } catch {
     // an unanswered poll knows nothing current: the counts leave the sidebar instead of standing as if current
     frame.unreachable = true;
-    frame.attention = null;
     frame.sources = null;
   } finally {
     busy = false;

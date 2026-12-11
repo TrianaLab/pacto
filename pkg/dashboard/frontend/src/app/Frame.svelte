@@ -24,6 +24,8 @@
     level?: string;
     portal?: { name: string; host: string } | null;
     attention?: number | null;
+    // the scope the attention count is for, in words ('the payments team')
+    attLabel?: string;
     inbox?: number | null;
     sources?: { current: number; total: number } | null;
     paused?: boolean;
@@ -33,7 +35,7 @@
     children?: Snippet;
   };
   let {
-    version = '', user = null, level = '', portal = null, attention = null, inbox = null, sources = null,
+    version = '', user = null, level = '', portal = null, attention = null, attLabel = '', inbox = null, sources = null,
     paused = $bindable(new URLSearchParams(location.search).get('live') === '0'), overview = false,
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
@@ -172,7 +174,7 @@
 <div class="shell">
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
-    <a data-tip="Home" href="#/" data-route="home" aria-current={current === 'home' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}<span class="count" id="nav-att" title="Errors and warnings in the attention list"><span class="visually-hidden">{', '}</span>{attention}</span>{/if}</a>
+    <a data-tip="Home" href="#/" data-route="home" aria-current={current === 'home' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}<span class="count" id="nav-att" title="{attention} {attention === 1 ? 'thing' : 'things'} to do{attLabel ? ` for ${attLabel}` : ''}"><span class="visually-hidden">{', '}</span>{attention}</span>{/if}</a>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={current === 'build' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={current === 'offerings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={current === 'delivery' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span>{#if inbox != null}<span class="count n" id="nav-inbox" aria-label="{inbox} decisions waiting">{inbox}</span>{/if}</a>

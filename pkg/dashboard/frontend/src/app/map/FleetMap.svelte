@@ -352,7 +352,7 @@
 </div>
 {@render head?.()}
 <div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
-  <MeQueueHTML {probs} decisions={decs} {done} {onhi} />
+  <MeQueueHTML {probs} decisions={decs} {done} {onhi} {near} />
   <div class="graph" data-tour="fleet-map">
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->

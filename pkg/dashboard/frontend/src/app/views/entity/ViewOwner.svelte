@@ -22,7 +22,14 @@
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
   import { decisionAction } from '../../data/api/home.ts';
+  import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
+  import { ownerKey } from '../../kit/scope.ts';
+  import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
+  // the team's to-do count: the attention query with this team as the scope, the number Home shows with it selected
+  let tin = $state<AttInput | null>(null);
+  $effect(() => { void live.tick; const k = m.key.includes(':') ? m.key : ownerKey(m.name); let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
+  const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
@@ -67,7 +74,7 @@
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>{#snippet sub()}{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} />
   <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig></div>
-<Wins W={m.wins} id="own" of={m.name} /><section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>
+<Wins W={m.wins} id="own" of={m.name} /><section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if T}<p class="more" id="o-todo"><a href={withQ('#/', { show: m.name })}>This team has {plural(T.total, 'thing')} to do</a></p>{/if}{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>
 <section class="sec" aria-labelledby="o-wait"><h2 id="o-wait">{W.needsYou} <span class="more">{pending.length}</span></h2><div class="cards">{#each pending.slice(0, 2) as x, i (i)}<article class="dcard" data-card="approve:{x.namespace}/{x.name}"><h3><a href={decHref(x)}>{x.name}</a></h3><p>Stage {x.stage} in namespace {x.namespace}</p><p class="more">{x.decision ? `It waits for ${x.decision}.` : 'It waits on this team.'}</p><div class="actions"><button type="button" class="btn primary big" data-act="approve:{x.namespace}/{x.name}" title={outTitle(x)}>{outcome(x)}</button><a class="btn" href={decHref(x)}>Details</a><AgentPrompt spec={decSpec(x)} /></div></article>{:else}<p class="calm">Nothing waits on this team.</p>{/each}</div></section>
 <section class="sec"><h2>Every service it owns</h2>
   <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>

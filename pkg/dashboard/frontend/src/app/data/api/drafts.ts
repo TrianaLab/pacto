@@ -11,6 +11,8 @@ import { toast } from '../../ui.svelte.ts';
 import { forget } from '../core.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
+import { untilServed } from '../blockFlow.svelte.ts';
+import { markActed } from '../attention.svelte.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
@@ -76,7 +78,10 @@ const refresh = () => { forget(); live.tick++; };
 
 async function publish(id: string): Promise<Done> {
   const r = await api.blockDraftPublish(id);
-  plans.delete(id); refresh();
+  // the store serves the published revision before anything says Published (store consistency)
+  const p = plans.get(id);
+  if (r.ref && !r.draft && p?.name) await untilServed(p.kind, p.name, r.ref);
+  plans.delete(id); markActed(`draft:${id}`); refresh();
   return { receipt: r.draft ? 'Saved a draft you accept with your own signature' : r.ref ? `Published ${r.ref}` : undefined };
 }
 
@@ -111,7 +116,7 @@ export function installDrafts() {
   actions.plan = async (id) => (id.startsWith('draft-publish:') ? publishPlan(id.slice(14)) : id.startsWith('draft-withdraw:') ? withdrawPlan(id.slice(15)) : plan(id));
   actions.confirm = async (id) => {
     if (id.startsWith('draft-publish:')) return confirmPublish(id.slice(14));
-    if (id.startsWith('draft-withdraw:')) { await api.blockDraftWithdraw(id.slice(15)); refresh(); return { receipt: `${id.slice(15)} withdrawn` }; }
+    if (id.startsWith('draft-withdraw:')) { await api.blockDraftWithdraw(id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${id.slice(15)} withdrawn` }; }
     return confirm(id);
   };
 }

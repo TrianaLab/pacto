@@ -15,6 +15,7 @@
   import { nav, ui } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import type { ProductAttentionList } from '../../../lib/api.ts';
+  import { sevOf } from '../../data/verdict.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   // Home passes the fleet's attention list; any other page leaves it out and the drill reads its service's findings
   let { items: fleet }: { items?: Item[] } = $props();
@@ -56,7 +57,6 @@
   const stErr = $derived(stR.error !== undefined);
   const domHi = $derived(nb?.focusService ? (nb.focusService.businessDomain || (nb.focusService.businessDomainUnknown ? '(unknown)' : '(none)')) : '');
   const bubMax = $derived(Math.max(1, ...(doms ?? []).map((d) => d.n)));
-  const TONE: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
   const worst = $derived(M?.items.some((i) => i.severity === 'error') ? 'err' : M?.items.length ? 'warn' : 'unknown');
   const title = $derived(M ? (M.ent ? (M.items.length ? `Why does ${M.svc} need attention?` : `Pacto has no open finding for ${M.svc}`) : M.items.length ? `Why does ${M.svc} show ${G[worst]} on ${M.label}?` : `Pacto has no open finding for ${M.svc} on ${M.label}`) : 'Pacto cannot read this drill');
   const callers = $derived((nb?.edges ?? []).filter((e) => e.to?.label === M?.svc && e.relation === 'dependency').map((e) => e.from));
@@ -81,8 +81,8 @@
     if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? plural(items.filter((i) => i.severity === 'error').length, 'error') : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'needs someone', tone: worst } }] };
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
-    const ownedBy: FocusNode = owner ? { label: owner, sub: 'team', tone: 'none', href: `#/owners/${encodeURIComponent(owner)}`, edge: { label: 'owns' } } : { label: 'no owner', sub: 'nobody is asked to fix it', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
-    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || f.code, sub: `${f.code} in ${f.env}`, tone: FT[f.severity] ?? 'warn', href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it, i) => ({ label: it.summary || it.label, sub: it.code || it.check, tone: TONE[it.severity], href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: TONE[it.severity] } })) };
+    const ownedBy: FocusNode = owner ? { label: owner, sub: 'team', tone: 'none', href: `#/owners/${encodeURIComponent(owner)}`, edge: { label: 'owns' } } : { label: 'Owner not declared', sub: 'its contract names no owner to ask', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
+    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || f.code, sub: `${f.code} in ${f.env}`, tone: FT[f.severity] ?? 'warn', href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it, i) => ({ label: it.summary || it.label, sub: it.code || it.check, tone: sevOf(it), href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: sevOf(it) } })) };
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);
