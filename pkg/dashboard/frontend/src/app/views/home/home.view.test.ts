@@ -21,7 +21,7 @@ const full: HomeExtra = {
 const meta = (completeness: string) => ({ schemaVersion: 'v1', snapshotId: 's1', asOf: '2026-11-22T09:40:00Z', completeness }) as never;
 const attention = (over: Partial<ProductAttentionList> = {}): ProductAttentionList => ({ meta: meta('complete'), items: [], count: 0, total: 0, limit: 500, offset: 0, truncated: false, categories: [], severities: { errors: 0, warnings: 0, infos: 0, unknown: 0 }, ...over }) as ProductAttentionList;
 // the fleet view reads the shared fleet store: here one on the test's answer
-vi.mock('../../data/api/map.ts', async (orig) => { const m = await orig<typeof import('../../data/api/map.ts')>(); const { mapAnswer: a } = await import('../../../lib/fleetMap/testkit.ts'); return { ...m, fleetStore: new m.FleetMapStore({ map: async () => a(), nodes: async () => ({ nodes: [], edges: [], total: 0 }) as never }, 120) }; });
+vi.mock('../../data/api/map.ts', async (orig) => { const m = await orig<typeof import('../../data/api/map.ts')>(); const { mapAnswer: a } = await import('../../../lib/fleetMap/testkit.ts'); return { ...m, fleetStore: new m.FleetMapStore({ map: async () => a(), nodes: async () => ({ nodes: [], edges: [], total: 0 }) as never }) }; });
 
 describe('Home', () => {
   let app: ReturnType<typeof mount> | undefined;

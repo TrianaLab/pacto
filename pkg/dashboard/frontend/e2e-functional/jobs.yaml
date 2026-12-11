@@ -839,6 +839,6 @@ jobs:
   - job: bench
     file: bench.mjs
     class: generic
-    checks: 'window.__perf.bench(240) on #/graph: the p95 time to lay out the fleet view stays within BUDGET ms'
+    checks: 'window.__perf.bench(240) on #/graph: the p95 draw time of the 2D fleet map stays within BUDGET ms'
     routes:
       - graph

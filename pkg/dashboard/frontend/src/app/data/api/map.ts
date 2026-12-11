@@ -60,8 +60,7 @@ export class FleetMapStore {
   private failed = new Set<string>();
   private loadSeq = 0;
 
-  /** head: read only the first page of each group, of that many nodes (0 reads every page). */
-  constructor(private fetchers: Fetchers = defaultFetchers, private head = 0) {}
+  constructor(private fetchers: Fetchers = defaultFetchers) {}
 
   get snapshotId(): string { return this.answer?.meta?.snapshotId ?? ''; }
 
@@ -171,10 +170,9 @@ export class FleetMapStore {
 
   private async fetchGroup(group: string, k: string): Promise<void> {
     const page: GroupPage = { group, nodes: [], edges: [], total: 0, complete: false };
-    const limit = this.head || PAGE_LIMIT;
-    const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit, ...this.scope };
+    const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit: PAGE_LIMIT, ...this.scope };
     try {
-      for (let offset = 0; ; offset += limit) {
+      for (let offset = 0; ; offset += PAGE_LIMIT) {
         const r = await this.fetchers.nodes({ ...q, offset });
         if (k !== this.key(group)) return; // the snapshot, grouping or environment moved on
         if (r.meta?.snapshotId && r.meta.snapshotId !== this.snapshotId) {
@@ -189,7 +187,7 @@ export class FleetMapStore {
         page.total = r.total;
         // A group page shows as soon as its first part is in.
         this.store(k, page);
-        if (this.head || !r.truncated || !r.nodes?.length) break;
+        if (!r.truncated || !r.nodes?.length) break;
       }
       page.complete = true;
       this.bump();
@@ -208,10 +206,8 @@ export class FleetMapStore {
   }
 }
 
-/** Nodes the fleet view reads of a group: it draws the worst of them and counts the rest. */
-export const HEAD = 120;
 // the one fleet store every fleet view reads (Home, full screen, a service page): its answer cached per snapshot, its
 // group pages kept across pages
 const mapKey = (q: { groupBy?: string; scope?: string; teams?: string }) => `map:${q.groupBy ?? 'domain'}:${q.scope ?? ''}:${q.teams ?? ''}`;
 export const fleetMapRead = (q: { groupBy?: string } & MapScope) => cached(mapKey(q), () => api.fleetMap(q));
-export const fleetStore = new FleetMapStore({ map: fleetMapRead, nodes: (q) => api.fleetMapNodes(q) }, HEAD);
+export const fleetStore = new FleetMapStore({ map: fleetMapRead, nodes: (q) => api.fleetMapNodes(q) });

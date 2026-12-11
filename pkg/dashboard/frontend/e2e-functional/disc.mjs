@@ -52,7 +52,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
   out.push(`${w} nav is Home, Build, Offerings, Delivery, Metrics, Data sources, Audit log, Settings: ${nav === 'home,build,offerings,delivery,metrics,sources,audit,settings'}`);
   for (const [old, g] of [['#/services', 'domain'], ['#/owners', 'team'], ['#/domains', 'domain'], ['#/services?domain=billing', 'domain']]) { await p.goto(BASE + '&n=' + Math.random() + old); await ENV.booted(p, 60000); await p.waitForTimeout(700); const hsh = await p.evaluate(() => location.hash); out.push(`${w} ${old} redirects to Overview group=${g}${/domain=billing/.test(old) ? ' with the chip' : ''}: ${hsh.startsWith('#/?') && hsh.includes('group=' + g) && (!/domain=billing/.test(old) || (await p.isVisible('#ov-chip')))}`); }
   await p.goto(BASE + '&n=' + Math.random() + '#/glossary'); await ENV.booted(p, 60000); await p.waitForTimeout(500); out.push(`${w} glossary explains Group by: ${/Group by/.test(await p.textContent('#app'))}`);
-  out.push(`${w} Start here names the Overview grouping: ${/groups the fleet by domain, team or cluster/.test(await p.textContent('#hint'))}`);
+  out.push(`${w} Start here names the Overview grouping: ${/groups the fleet by domain, team or environment/.test(await p.textContent('#hint'))}`);
 })()));
 // Build: a first-time user reaches "from scratch <kind>" in 1 click from #/build through a visible labelled control, for every kind
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */

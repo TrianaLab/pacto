@@ -1,32 +1,38 @@
 <script lang="ts">
-  // The one fleet view (#600 M15n3): Home, the full-screen map and a service page draw the fleet with the same controls
-  // (Search, Group by, Show, Only problems, Security), the same isometric stage and the same problems beside it. The
-  // whole fleet is one platform per group (scenes.ts fleetScene, over the server's map answer and the first page of each
-  // drawn group); a focus (a search hit, ?focus=, a model, a problem, the service page) is a state of the view that draws
-  // the service's neighbourhood (scenes.ts neighbourhood). The problems list holds what the drawing shows: the whole
-  // fleet, or the focused service and its neighbours. Controls write the address, so reload, back and share keep the view.
-  import { untrack, type Snippet } from 'svelte';
+  // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
+  // bounds and group positions from fleet-map, node pages from fleet-map-nodes, drawn by lib/fleetMap render on a
+  // canvas with zoom, pan, the level ladder and the minimap). The isometric 3D view is the detail level of ONE service:
+  // a focus (a search hit, ?focus=, ?ctx=svc:, a model, a problem, the service page) swaps the drawing for that
+  // service's neighbourhood (scenes.ts neighbourhood). Both share the controls (Search, Group by, Show, Only problems,
+  // Security) and the problems beside the drawing, filtered to what it shows: the whole fleet, or the focused service
+  // and its neighbours. Controls write the address, so reload, back and share keep the view.
+  import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
   import MeQueueHTML from './MeQueueHTML.svelte';
-  import { fleetScene, neighbourhood, drawnGroups } from '../iso/scenes.ts';
-  import { scene, LOD_FLOOR, type INode, type St } from '../iso/geo.ts';
+  import { neighbourhood } from '../iso/scenes.ts';
+  import { scene, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/api/map.ts';
   import { problemsOf, itemPk, readAttention, readDecisions, type Decision } from '../data/api/home.ts';
   import type { ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
+  import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
+  import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
+  import { circleAt } from '../../lib/fleetMap/hit';
+  import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone } from '../kit/kit.ts';
+  import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
   // items and decisions: Home passes what it read; elsewhere the view reads them (the same cached reads). svc: the
-  // service page's service, the view's focus on arrival. gaps: Home's Gaps mode. head: what the page shows between the
-  // controls and the drawing (Home's mode bar and summary).
-  // store: the shared fleet store (a test passes its own)
+  // service page's service, the view's focus on arrival (that page draws no 2D map). gaps: Home's Gaps mode. head: what
+  // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
+  // test passes its own)
   type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; decisions?: Decision[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
@@ -41,20 +47,11 @@
   const only = $derived(p.get('only') === '1');
   const sec = $derived(p.get('lens') === 'security');
   const inf = $derived(p.get('inf') !== '0');
-  // a team or domain picked in the find box (?domain=<name>, ?team=<name>) narrows the drawing to its group
+  // a team or domain picked in the find box (?domain=<name>, ?team=<name>) zooms the map into its group
   const pick = $derived(group === 'env' ? '' : p.get(group) ?? '');
   // a control writes the address of the page the view is on
   const go = (o: Record<string, string>) => (location.hash = withQ('#' + pathOf(), o));
   const layerGo = (v: string) => go({ layer: v, ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
-
-  // the map answer and the pages of the groups drawn; every arrival redraws
-  let rev = $state(0);
-  untrack(() => (store.onChange = () => rev++));
-  const scopeKey = $derived(`${scope.scope ?? ''}:${scope.teams ?? ''}`);
-  $effect(() => { void scopeKey; const g = groupBy; void store.load(g, '', untrack(() => scope)).then(() => rev++); });
-  const answer = $derived((void rev, store.answer));
-  const groups = $derived((answer?.groups ?? []).filter((g) => !pick || g.label === pick || g.key === pick || g.key.endsWith(':' + pick)));
-  $effect(() => { if (answer && !focus.S) store.request(1, drawnGroups(groups, lens)); });
 
   // the problems: Home's list, or the same read; a focus narrows them to the service and its neighbours
   let readItems = $state<Item[] | null>(null);
@@ -72,11 +69,12 @@
   });
   const decs = $derived.by(() => { const d = decisions !== undefined ? decisions : readDec; return d && near ? d.filter((x) => near.has(x.service)) : d; });
 
-  // hover on a problem lights its model; selecting it (focus, click) focuses the drawing on its service
+  // hover on a problem lights its service and its neighbours on the map; selecting it (focus, click) opens its 3D
   let hiName = $state('');
   function onhi(pk: string | null, pan: boolean) {
     const pb = pk ? probs.find((x) => x.pk === pk) : undefined;
     hiName = pb?.v.name ?? '';
+    request();
     if (!pan || !pb || S?.name === pb.v.name) return;
     void focusService(pb.v.name, { item: its.find((x) => itemPk(x) === pk) ?? null });
   }
@@ -89,37 +87,239 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { focusLive = s ? `Focus on ${s.name}: ${plural(s.consumers.length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(s.consumers.length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));
+    requestAnimationFrame(() => { resize(); request(); });
   }
-  // a model of the whole fleet focuses the drawing on it; one Pacto cannot focus opens its page
-  function onPick(n: INode) {
-    if (S || n.more || !n.href) return false;
-    void focusService(n.pk || n.name).then((ok) => { if (!ok && n.href) navTo(n.href); });
-    return true;
-  }
-  const mode = $derived(gaps ? { kind: 'gaps' as const, gaps } : sec ? { kind: 'security' as const } : only ? { kind: 'problems' as const } : null);
+  // the service page has no whole fleet of its own: its way up is Home
+  const up = () => (svc ? navTo('#/') : leaveFocus());
+  // a service on the map opens its 3D neighbourhood; one Pacto cannot focus opens its page
+  const openNode = (n: PlacedNode['node']) => { const name = nameOf(n); void focusService(name).then((ok) => { if (!ok) navTo(`#/${n.external ? 'externals' : 'services'}/${encodeURIComponent(name)}`); }); };
   const build = (o: { far: boolean }) => {
-    if (S) {
-      const mine = revision && svc && S.name === svc.name ? revision : null;
-      const sc = neighbourhood(S, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
-      return mine?.note ? { ...sc, note: mine.note } : sc;
-    }
-    void rev;
-    return fleetScene({ groups, ribbons: answer?.ribbons ?? [], groupBy, lens, mode, hi: hiName, inferred: inf, clusterName: (id) => answer?.meta?.clusters?.find((c) => c.id === id)?.name, page: (k) => { const pg = store.page(k); return pg && { nodes: pg.nodes, total: pg.total }; } });
+    const s = S!;
+    const mine = revision && svc && s.name === svc.name ? revision : null;
+    const sc = neighbourhood(s, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
+    return mine?.note ? { ...sc, note: mine.note } : sc;
   };
-  // the bench (window.__perf.bench): the time to lay out the drawing the view shows, p50, p95 and max over the runs
-  function bench(runs = 240) {
-    const t: number[] = [];
-    for (let i = 0; i < runs; i++) { const t0 = performance.now(); scene(untrack(() => build({ far: false }))); t.push(performance.now() - t0); }
-    const s2 = t.sort((a, b) => a - b), at = (f: number) => +s2[Math.min(s2.length - 1, Math.floor(s2.length * f))].toFixed(2);
-    return { all: { n: s2.length, p50: at(0.5), p95: at(0.95), max: at(1) } };
+  const crumb3 = $derived(S ? `${S.domain || 'no domain'} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
+
+  /* ── The 2D map: the canvas, its HUD, zoom, minimap and hover tip ── */
+  let cv = $state<HTMLCanvasElement>();
+  let mini = $state<HTMLCanvasElement>();
+  let wrap: HTMLDivElement;
+  const cam = new Camera();
+  let vp: Viewport = { w: 1, h: 1 };
+  let fitk = 1;
+  let lv = $state(0);
+  let crumbs = $state<string[]>([]);
+  // the view has left the fit (zoomed or panned): Whole fleet is a way back, even with no group under the centre
+  let away = $state(false);
+  let miniT: MiniTransform | null = null;
+  let raf = 0;
+  let placed: PlacedNode[] = [];
+  let pedges: PlacedEdge[] = [];
+  let drawnOnce = false;
+  let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
+  let hoverGroup: string | null = null;
+  const toneOfNode = (s?: string | null) => (s && s in G ? s : complianceTone(s));
+  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STL[toneOfNode(n.status)] ?? 'Unknown');
+  const nameOf = (n: PlacedNode['node']) => n.name || n.label || n.key;
+  const neighbours = (pn: PlacedNode) => ({ out: pedges.filter((e) => e.a === pn).map((e) => e.b), inc: pedges.filter((e) => e.b === pn).map((e) => e.a) });
+  // a service is hit from the Services level on (the nearest drawn one), a group bubble only on Groups, where a click zooms into it
+  const hitAt = (sx: number, sy: number) => {
+    if (level(gapOf(cam.view.k)) < 1) return null;
+    const [wx, wy] = toWorld(cam.view, sx, sy); const r = Math.max(NODE_R * 2.2, 7 / cam.view.k);
+    let best: PlacedNode | null = null, bd = r * r;
+    for (const pn of placed) { const d = (pn.x - wx) ** 2 + (pn.y - wy) ** 2; if (pn.vis && d < bd) { bd = d; best = pn; } }
+    return best;
+  };
+  const groupAt = (sx: number, sy: number) => { if (level(gapOf(cam.view.k)) > 0) return null; const [wx, wy] = toWorld(cam.view, sx, sy); return circleAt(store.answer?.groups ?? [], wx, wy); };
+  function flyToGroup(g: MapGroup) { cam.go(viewFor(vp, g.x, g.y, clampK(Math.max(Math.min((vp.w - 80) / (2 * g.r), (vp.h - 120) / (2 * g.r)), kForGap(L1 * 1.3)), fitk))); request(); }
+  const groupMatch = (g: MapGroup) => { const s = g.match?.services, d = g.match?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; };
+
+  const request = () => { if (!raf && cv) raf = requestAnimationFrame(frame); };
+  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); }
+  function groupsInView() {
+    const a = store.answer;
+    if (!a?.groups) return [];
+    const [x0, y0] = toWorld(cam.view, 0, 0), [x1, y1] = toWorld(cam.view, vp.w, vp.h);
+    return a.groups.filter((g) => g.x + g.r >= x0 && g.x - g.r <= x1 && g.y + g.r >= y0 && g.y - g.r <= y1);
   }
-  $effect(() => { areaHooks.bench = bench; return () => { if (areaHooks.bench === bench) delete areaHooks.bench; }; });
-  const crumb = $derived(S ? `${S.domain || 'no domain'} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : pick ? pick : '');
-  const label = $derived(S ? `Neighbourhood of ${S.name}` : `The fleet grouped by ${groupBy}`);
+  function draw() {
+    const a = store.answer;
+    const ctx = cv?.getContext('2d');
+    if (!a || !ctx) return;
+    const P = readPalette();
+    const inView = groupsInView();
+    lv = level(gapOf(cam.view.k));
+    store.request(lv, inView.map((g) => g.key));
+    placed = [];
+    const edges: PlacedEdge[] = [];
+    for (const g of inView) {
+      const pg = store.page(g.key);
+      if (!pg) continue;
+      const ns = placeNodes(g, pg, lens);
+      // Show inferred off leaves the services no contract declares out of the drawing
+      if (!inf) for (const n of ns) if (n.node.inferred) n.vis = 0;
+      placed.push(...ns);
+      edges.push(...placeEdges(pg, ns));
+    }
+    pedges = edges;
+    // the problem hovered in the list beside the map: its service and its direct neighbours stand out
+    const subj = hiName ? placed.find((pn) => nameOf(pn.node) === hiName) : undefined;
+    const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((pn) => pn.node.key)) : null;
+    const t0 = performance.now();
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security' } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
+    if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
+    // the group under the middle of the canvas once services are drawn
+    const [mx, my] = toWorld(cam.view, vp.w / 2, vp.h / 2);
+    const g = inView.length === 1 ? inView[0] : lv >= 1 ? circleAt(a.groups ?? [], mx, my) : null;
+    const c = g ? g.label || g.key : '';
+    if (c !== (crumbs[0] ?? '')) crumbs = c ? [c] : [];
+    const b = drawnBounds(), fv = b && fitView(b, vp), v = cam.view;
+    away = !!fv && (Math.abs(v.k / fv.k - 1) > 0.02 || Math.abs(v.tx - fv.tx) + Math.abs(v.ty - fv.ty) > 4);
+    const mctx = mini?.getContext('2d');
+    if (mctx && mini && a.bounds) miniT = drawMinimap(mctx, a.groups ?? [], a.bounds, cam.view, vp.w, vp.h, mini.width, mini.height, P);
+  }
+  // the screen areas the HUD covers (crumbs and ladder, minimap, full screen, zoom): no card or name is drawn under them
+  function reserved(): Rect[] {
+    if (!cv || !wrap) return [];
+    const c = cv.getBoundingClientRect();
+    return [...wrap.querySelectorAll<HTMLElement>('.graph > .hud, #mini, .graph > .map-fs, .graph > .zoom')].filter((el) => !el.hidden && el.offsetParent).map((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left - c.left - 6, r.top - c.top - 6, r.right - c.left + 6, r.bottom - c.top + 6] as Rect;
+    });
+  }
+  function resize() {
+    if (!cv) return;
+    const r = cv.getBoundingClientRect();
+    const dpr = devicePixelRatio || 1;
+    vp = { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+    cv.width = Math.round(vp.w * dpr);
+    cv.height = Math.round(vp.h * dpr);
+    const b = drawnBounds(); if (b) fitk = fitK(b, vp);
+  }
+  // the groups that draw something under the lens frame the fit (an empty group would put its centre on nothing)
+  function drawnBounds() {
+    const a = store.answer; if (!a?.bounds) return null;
+    const gs = (a.groups ?? []).filter((g) => groupCount(g, lens) > 0);
+    if (!gs.length) return a.bounds;
+    return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
+  }
+  // a new grouping or scope starts on the Groups level: a team's scope grouped by team is one group, whose fit alone would land on its services
+  function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
+  // Fit and the Whole fleet crumb (whole) land on the Groups level where the fit of what is drawn would land closer
+  function fit(whole = false) { const b = drawnBounds(); if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
+  // the buttons and keys glide; the wheel jumps (an animated move restarted by every wheel event kept a sliver of each step)
+  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { cam.go(zoomAt(cam.view, sx, sy, f, fitk), animate); request(); }
+  function ladder(l: number) {
+    const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
+    const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
+    cam.go(viewFor(vp, cx, cy, l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target)));
+    request();
+  }
+  // drag pans, the wheel zooms about the pointer, a click on a service opens its 3D neighbourhood
+  let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
+  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; cv?.setPointerCapture?.(e.pointerId); }
+  function move(e: PointerEvent) {
+    if (!cv) return;
+    if (!drag) {
+      const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top;
+      const n = hitAt(x, y) ?? undefined, g = n ? undefined : groupAt(x, y) ?? undefined;
+      if ((g?.key ?? null) !== hoverGroup) { hoverGroup = g?.key ?? null; request(); }
+      tip = n || g ? { l: Math.max(8, Math.min(x + 14, vp.w - 260)), t: Math.max(8, Math.min(y + 14, vp.h - 120)), n, g } : null; cv.style.cursor = n || g ? 'pointer' : ''; return;
+    }
+    tip = null;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    cam.set({ k: cam.view.k, tx: drag.tx + dx, ty: drag.ty + dy });
+    request();
+  }
+  function upPtr(e: PointerEvent) {
+    const d = drag;
+    drag = null;
+    if (!d || d.moved || !cv) return;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const n = hitAt(x, y);
+    if (n) { tip = null; openNode(n.node); return; }
+    const g = groupAt(x, y);
+    if (g) { tip = null; hoverGroup = null; flyToGroup(g); }
+  }
+  // the wheel step (a pinch, a wheel with ctrlKey, steps harder); line and page deltas read as pixels
+  function wheel(e: WheelEvent) {
+    e.preventDefault();
+    if (!cv) return;
+    const r = cv.getBoundingClientRect();
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.h : 1);
+    zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX - r.left, e.clientY - r.top, false);
+  }
+  function key(e: KeyboardEvent) {
+    const P = 60, k = e.key;
+    if (k === '+' || k === '=') zoomBy(1.5);
+    else if (k === '-') zoomBy(1 / 1.5);
+    else if (k === '0') fit();
+    else if (k.startsWith('Arrow')) { const v = cam.view; cam.set({ k: v.k, tx: v.tx + (k === 'ArrowLeft' ? P : k === 'ArrowRight' ? -P : 0), ty: v.ty + (k === 'ArrowUp' ? P : k === 'ArrowDown' ? -P : 0) }); request(); }
+    else return;
+    e.preventDefault();
+  }
+  function miniDown(e: PointerEvent) { const t = miniT; if (!t) return; cam.go(viewFor(vp, (e.offsetX - t.ox) / t.s, (e.offsetY - t.oy) / t.s, cam.view.k)); request(); }
+
+  // the answer for the grouping and the scope of the address; a new grouping or scope fits the fleet once, a new snapshot keeps the view
+  let fitted = '';
+  const scopeKey = $derived(`${scope.scope ?? ''}:${scope.teams ?? ''}`);
+  let rev = $state(0);
+  $effect(() => {
+    const k = `${groupBy}|${scopeKey}`;
+    void store.load(groupBy, '', untrack(() => scope)).then(() => {
+      rev++;
+      resize();
+      // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
+      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
+      flyToPick();
+    });
+  });
+  const answer = $derived((void rev, store.answer));
+  let flown = '';
+  function flyToPick() {
+    const name = untrack(() => pick), k = `${groupBy}|${name}`;
+    if (!name || flown === k) return;
+    const g = (store.answer?.groups ?? []).find((x) => x.label === name || x.key === name || x.key.endsWith(':' + name));
+    if (g) { flown = k; flyToGroup(g); }
+  }
+  $effect(() => { void pick; if (store.answer) untrack(flyToPick); });
+  $effect(() => { void lens; void only; void gaps; void sec; void inf; request(); });
+  $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
+
+  // the bench (window.__perf.bench): frames zooming from the fitted fleet into its largest group and back, timed per
+  // level; with a service in focus, the time to lay out its 3D neighbourhood
+  function bench(frames = 240) {
+    const st = (x: number[]) => { if (!x.length) return null; const s2 = x.slice().sort((a, b) => a - b); return { n: s2.length, p50: +s2[Math.floor(s2.length / 2)].toFixed(2), p95: +s2[Math.min(s2.length - 1, Math.floor(s2.length * 0.95))].toFixed(2), max: +s2[s2.length - 1].toFixed(2) }; };
+    if (untrack(() => focus.S)) { const t: number[] = []; for (let i = 0; i < frames; i++) { const t0 = performance.now(); scene(untrack(() => build({ far: false }))); t.push(performance.now() - t0); } return { all: st(t) }; }
+    const a = store.answer;
+    if (!a?.bounds || !a.groups?.length || !cv) return null;
+    const g = a.groups.slice().sort((x, y) => y.services - x.services)[0];
+    const k0 = fitk, k1 = kForGap(L2 * 1.5), b = a.bounds;
+    const times: number[] = [], byLevel: number[][] = [[], [], [], []];
+    for (let i = 0; i < frames; i++) {
+      const t = i < frames / 2 ? i / (frames / 2) : 2 - i / (frames / 2);
+      const k = Math.exp(Math.log(k0) + (Math.log(k1) - Math.log(k0)) * t);
+      cam.set(viewFor(vp, ((b.minX + b.maxX) / 2) * (1 - t) + g.x * t, ((b.minY + b.maxY) / 2) * (1 - t) + g.y * t, k));
+      const t0 = performance.now(); draw(); cv.getContext('2d')?.getImageData(0, 0, 1, 1); const dt = performance.now() - t0;
+      times.push(dt); byLevel[level(gapOf(cam.view.k))].push(dt);
+    }
+    return { all: st(times), byLevel: byLevel.map(st) };
+  }
+  let ro: ResizeObserver | undefined;
+  onMount(() => {
+    areaHooks.bench = bench;
+    store.onChange = () => { rev++; request(); };
+    ro = new ResizeObserver(() => { resize(); request(); });
+    ro.observe(wrap);
+  });
 
   // f toggles full screen unless the reader is typing; full screen keeps the query and the focus
   const fsHash = () => { const qs = new URLSearchParams(location.hash.split('?')[1] ?? ''); if (S && !fs) qs.set('focus', S.name); const s = qs.toString(); return (fs ? '#/' : '#/graph') + (s ? '?' + s : ''); };
@@ -132,8 +332,9 @@
     if (e.key !== 'f' || e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input, textarea, select, [contenteditable]')) return;
     e.preventDefault(); toggleFs();
   };
+  // entering full screen brings the map to the top of the window, its summary line above it
   $effect(() => { if (fs) requestAnimationFrame(() => document.getElementById('summary')?.scrollIntoView?.({ block: 'start' })); });
-  $effect(() => () => { if (focus.owner === me) { exitFocus(); focus.store = null; focus.owner = null; } store.onChange = () => {}; });
+  onDestroy(() => { if (focus.owner === me) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
   const GROUPS = [['domain', 'Domain'], ['team', 'Team'], ['env', 'Environment']] as const;
 </script>
 
@@ -150,11 +351,29 @@
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
 </div>
 {@render head?.()}
-<div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''}>
+<div class="mapwrap has-q fleet-view" id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
   <MeQueueHTML {probs} decisions={decs} {done} {onhi} />
-  <div class="graph">
-    {#if answer || S}<IsoStage cls="iso-fleet" {label} floor={S ? undefined : LOD_FLOOR} up="Whole fleet" crumb={crumb || undefined} onUp={crumb ? (S ? leaveFocus : () => go({ [group]: '' })) : undefined} {build} {onPick}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
-    {:else if store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else}<p class="empty">Reading the fleet…</p>{/if}
-    <div class="visually-hidden" aria-live="polite" id="live">{focusLive}</div>
+  <div class="graph" data-tour="fleet-map">
+    {#if !svc}
+      <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} aria-label="Fleet map grouped by {groupBy}. The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      {#if !S}
+        <div class="hud">
+          <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
+          <div class="ladder" role="group" aria-label="Level of detail" id="ladder">{#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}</div>
+        </div>
+        <canvas id="mini" width="168" height="120" hidden={lv === 0} aria-hidden="true" bind:this={mini} onpointerdown={miniDown}></canvas>
+        <button type="button" class="btn sm map-fs" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>
+        <div class="zoom">
+          <button type="button" id="zin" aria-label="Zoom in" onclick={() => zoomBy(1.5)}>+</button>
+          <button type="button" id="zout" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.5)}>&minus;</button>
+          <button type="button" id="zfit" aria-label="Fit the whole fleet" style="--fs:var(--text-xs)" onclick={() => fit(true)}>fit</button>
+        </div>
+        <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
+      {/if}
+    {/if}
+    {#if S}<IsoStage cls="iso-fleet" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}{#if !svc}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/if}{/snippet}</IsoStage>
+    {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty">Reading the fleet…</p>{/if}
+    <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level`)}</div>
   </div>
 </div>

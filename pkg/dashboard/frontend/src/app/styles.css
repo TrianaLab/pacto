@@ -147,6 +147,24 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .mapwrap { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .graph { position: relative; block-size: clamp(420px, calc(100dvh - 300px), 1100px); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); overflow: hidden; }
 body.ov .graph { block-size: clamp(460px, calc(100dvh - 330px), 1100px); }
+#cv { display: block; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; }
+#cv:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.hud { position: absolute; inset-block-start: var(--sp-3); inset-inline-start: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); pointer-events: none; max-inline-size: calc(100% - 220px); }
+.hud > * { pointer-events: auto; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); background: var(--c-surface); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-xs); align-self: flex-start; }
+.crumbs button { border: 0; background: none; padding: 0; color: var(--c-accent); cursor: pointer; font-size: inherit; }
+.crumbs .sep { color: var(--c-text-3); }
+.crumbs bdi { overflow-wrap: anywhere; }
+.ladder { display: inline-flex; align-self: flex-start; border: 1px solid var(--c-border); border-radius: var(--radius-pill); overflow: hidden; background: var(--c-surface); font-size: var(--text-xs); }
+.ladder button { border: 0; background: none; padding: 0 var(--sp-3); color: var(--c-text-3); cursor: pointer; min-height: 26px; }
+.ladder button[aria-current="step"] { color: var(--c-accent); background: var(--c-accent-bg); box-shadow: var(--shadow-inset-0-2px-0-var-c-accent); } /* no weight change: the level switches after first paint and bold text would push its neighbours */
+#mini { position: absolute; inset-block-end: var(--sp-3); inset-inline-start: var(--sp-3); inline-size: 168px; block-size: 120px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); cursor: pointer; }
+#tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 320px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
+#tip b { display: block; color: var(--c-text); font-size: var(--text-sm); overflow-wrap: anywhere; }
+#tip .e { color: var(--c-err); } #tip .w { color: var(--c-warn); }
+.map-fs { position: absolute; inset-block-end: var(--sp-3); inset-inline-end: calc(var(--sp-3) + 46px); z-index: var(--z-float); } .btn.map-fs { border-radius: var(--radius-pill); font-size: var(--text-sm); } /* beside the zoom buttons */
+@media (max-width: 640px) { .map-fs { inset-block-end: calc(var(--sp-3) + 120px); inset-inline-end: var(--sp-3); } .hud { max-inline-size: calc(100% - 60px); } } /* phones: above the zoom buttons */
+body.me-mode #mini { } body.me-mode #mini:not(#\#):not(#\#):not(#\#) { display: none; }
 
 
 .zoom { position: absolute; inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); display: flex; flex-direction: column; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); overflow: hidden; }
@@ -1859,7 +1877,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
   .ph a.tag, .lm-src, .nu-t, .iso-crumb > button { min-block-size: 24px; }
   li > .t1 > a { display: inline-block; min-block-size: 24px; line-height: 24px; }
   .lm-g, .lm-nb { min-inline-size: 24px; min-block-size: 24px; }
-  .skip, .ov-all { min-block-size: 24px; }
+  .skip, .crumbs button, .ov-all { min-block-size: 24px; }
   .show-clear { display: inline-flex; align-items: center; min-block-size: 24px; }
   .sp-x { min-inline-size: 24px; min-block-size: 24px; }
   .home-adv a { display: inline-flex; align-items: center; min-block-size: 24px; }

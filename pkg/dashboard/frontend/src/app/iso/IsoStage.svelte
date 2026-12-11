@@ -16,11 +16,8 @@
     onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
     // more controls of the page the stage stands in, after Models (the fleet view's Full screen)
     tools?: Snippet;
-    // floor: the fewest pixels per SVG unit the fit may draw at (the whole fleet: above lod-far, so its platform names and
-    // model plates read at fit); a larger scene fits its top centre and the rest is a pan or a zoom out away
-    floor?: number;
   };
-  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools, floor }: Props = $props();
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools }: Props = $props();
   const LVN = ['Groups', 'Services', 'Names', 'Details'];
   let gen = $state(0);
   let far = $state(false);
@@ -56,8 +53,7 @@
   };
   const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
-  // a new scene: the SVG starts below the controls, however they wrap, a small scene is not blown up past 1.1x and a
-  // scene with a floor is not shrunk below it
+  // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
   $effect(() => {
     const v = L.vb; vb = v;
     requestAnimationFrame(() => {
@@ -67,7 +63,6 @@
         if (!svgEl) return;
         const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
-        else if (floor && s0 < floor) { const w = sr.width / floor, h = sr.height / floor; vb = [v[0] + v[2] / 2 - w / 2, v[1], w, h]; }
         fit();
       });
     });

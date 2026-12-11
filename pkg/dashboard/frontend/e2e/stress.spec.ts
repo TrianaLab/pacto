@@ -47,7 +47,7 @@ const CATALOG = load(readFileSync(join(process.cwd(), 'e2e-functional', 'use-cas
 const USED = new Set(CATALOG.usecases.flatMap((u) => u.routes ?? []));
 // the isometric neighbourhood at its extremes (#600 M15n2): a fan-in service (api-gateway, the most callers in the story) and
 // a fan-out one (orders-service), each also with one more hop drawn
-// and the one fleet view (#600 M15n3) on every Group by, whole and focused, on Home and on a service page
+// and the fleet view on every Group by (#600 M15t): Home's 2D map, a service focused on Home in 3D and a service page in 3D
 const ISO: RouteEntry[] = [{ id: 'iso-fan-in', dashboard: '#/services/api-gateway' }, { id: 'iso-fan-out', dashboard: '#/services/orders-service' },
   ...['domain', 'team', 'env'].flatMap((g) => [{ id: `fleet-${g}`, dashboard: `#/?show=all&group=${g}` }, { id: `fleet-${g}-focus`, dashboard: `#/?show=all&group=${g}&focus=payments-service` }, { id: `fleet-svc-${g}`, dashboard: `#/services/api-gateway?group=${g}` }])];
 // from x10 the demo generates a fan-in that grows with the level (examples/demo source_scale.go fanin): its hub's neighbourhood
@@ -182,21 +182,6 @@ async function geometryProblems(page: Page, width: number): Promise<string[]> {
   return [...vqa.filter((f) => VQA.has(f.cat)).map((f) => `${width}: ${f.cat} ${f.el}: ${f.msg}`), ...(await listProblems(page)).map((p) => `${width}: ${p}`), ...iso.problems.map((p) => `${width}: isometric ${p}`), ...ws.map((p) => `${width}: whitespace ${p}`)];
 }
 
-// the whole fleet reads at its default fit (#600 M15r item 9): the unfocused fleet view is never drawn at lod-far, and its
-// platform names and model plates are drawn, however many services the fleet holds
-async function fleetReadable(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const w = document.querySelector('main .view.on #mapwrap');
-    const svg = w?.querySelector('.iso-svg');
-    if (!w || !svg || w.getAttribute('data-focus')) return [];
-    const shown = (sel: string) => [...svg.querySelectorAll(sel)].some((e) => getComputedStyle(e).display !== 'none' && (e as SVGGraphicsElement).getBBox().width > 0);
-    const out: string[] = [];
-    if (svg.classList.contains('lod-far')) out.push('the whole fleet fits at lod-far: its names and plates are hidden');
-    if (svg.querySelector('.iso-n') && !shown('.iso-n .pl')) out.push('the whole fleet draws no model plate at its default fit');
-    return out;
-  });
-}
-
 const TIMEOUT: Record<number, number> = { 1: 1_200_000, 10: 1_200_000, 100: 1_800_000, 1000: 3_600_000 };
 
 for (const level of LEVELS) {
@@ -236,7 +221,6 @@ for (const level of LEVELS) {
         const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
-          ...(await fleetReadable(page)),
           ...totals,
           ...readProblems(served),
         ];
@@ -276,51 +260,69 @@ for (const level of LEVELS) {
   });
 }
 
-// The fleet view at real sizes (509-S12, AC12; #600 M11, M15n3): the story grown by N generated services
-// (?scale=services:N) on the full-screen view (#/graph), on every Group by: no refusal, the drawing reads the first page
-// of the groups it draws only (never every node), passes the isometric checks, and its first paint after ready and its
-// p95 layout time stay within their budgets where the spec runs alone; PACTO_LAYOUT_FULL=1 adds 10000. The engine's
-// snapshot build in wasm is logged, never asserted.
+// The fleet map at real sizes (509-S12, AC12; #600 M11, M15t): the story grown by N generated services (?scale=services:N)
+// and the full-screen 2D map (#/graph) draws it: no refusal, the Groups level asks for no node page and the map paints;
+// then the generated fan-in service's 3D neighbourhood (the detail level of one service) passes the isometric checks.
+// The first paint after ready and the p95 frame while zooming are asserted within their budgets where the spec runs
+// alone; PACTO_LAYOUT_FULL=1 adds 10000. The engine's snapshot build in wasm is logged, never asserted.
 const MAP_SIZES = FULL ? [400, 3000, 10000] : [400, 3000];
-// First paint after ready and p95 layout of the whole-fleet drawing, in ms.
-const MAP_BUDGET: Record<number, { paint: number; frame: number }> = { 3000: { paint: 1500, frame: 30 }, 10000: { paint: 3000, frame: 40 } };
+// First paint after ready and p95 frame while zooming, in ms.
+const MAP_BUDGET: Record<number, { paint: number; frame: number }> = { 3000: { paint: 1500, frame: 20 }, 10000: { paint: 3000, frame: 33 } };
 type Stat = { n: number; p50: number; p95: number; max: number } | null;
-type Hooks = { bench: (runs?: number) => { all: Stat } | null };
+type Hooks = { bench: (frames?: number) => { all: Stat; byLevel: Stat[] } | null };
 type MapWin = Win & { __perf?: Hooks };
 
 for (const n of MAP_SIZES) {
-  test(`the fleet view draws the story grown by ${n} generated services`, async ({ page }) => {
+  test(`the map draws the story grown by ${n} generated services`, async ({ page }) => {
     test.setTimeout(900_000);
     await page.addInitScript(recordServed);
     const t0 = Date.now();
     await page.goto(`/index.html?scale=services:${n}#/graph`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const ready = Date.now();
-    const st = page.locator('#mapwrap .graph > .iso-stage');
-    await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached({ timeout: 120_000 });
+    await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });
     const paint = Date.now() - ready;
-    await expect(page.locator('#mapwrap').getByRole('alert'), 'the view never refuses a fleet').toHaveCount(0);
-    const problems: string[] = [];
-    for (const g of ['domain', 'team', 'env']) {
-      await page.evaluate((q) => { location.hash = `#/graph?group=${q}`; }, g);
-      await expect(page.locator('#mapwrap')).toHaveAttribute('data-group', g === 'env' ? 'environment' : g);
-      await quiet(page);
-      problems.push(...(await overlapCheck(page)).problems.map((p) => `${g}: ${p}`));
-      const pages = await page.evaluate(() => (window as unknown as Win).__served!.filter((s) => s.path.startsWith('GET /api/fleet/map/nodes') && /[?&]limit=120\b/.test(s.path)).length);
-      expect(pages, `${g}: the view reads one page of each drawn group`).toBeGreaterThan(0);
+    // Where the first paint went: the engine's answer to the map read, the read and parse in the page, the first draw.
+    const where = await page.evaluate(() => {
+      const w = window as unknown as Win;
+      const m = (name: string) => performance.getEntriesByName(name, 'measure')[0]?.duration ?? -1;
+      const map = w.__served!.find((s) => s.path.startsWith('GET /api/fleet/map?') || s.path === 'GET /api/fleet/map');
+      const before = map ? w.__served!.filter((s) => s.start < map.start && s.end > map.start).map((s) => `${s.path.split('?')[0]} ${Math.round(s.end - s.start)} ms`) : [];
+      return { serve: map ? Math.round(map.end - map.start) : -1, fetch: Math.round(m('fleetmap:fetch')), draw: Math.round(m('fleetmap:first-draw')), queued: before };
+    });
+    const wrap = page.locator('#mapwrap');
+    await expect(wrap.getByRole('alert'), 'the map never refuses a fleet').toHaveCount(0);
+    await expect(wrap.locator('canvas#cv')).toBeVisible();
+    const lvl = async () => Number(await wrap.locator('#ladder [aria-current="step"]').getAttribute('data-l'));
+    const nodePages = () => page.evaluate(() => (window as unknown as Win).__served!.filter((s) => s.path.startsWith('GET /api/fleet/map/nodes')).length);
+    const fit = await lvl();
+    if (n >= 3000) expect(fit, `${n} services fit at the Groups level`).toBe(0);
+    if (fit === 0) expect(await nodePages(), 'the Groups level asks for no node page').toBe(0);
+    // Zoom in about the centre, through Services and Names, the way a reader does.
+    await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
+    const box = (await wrap.locator('canvas#cv').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 24; i++) {
+      await page.mouse.wheel(0, -120);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     }
-    const unbounded = await page.evaluate(() => (window as unknown as Win).__served!.filter((s) => s.path.startsWith('GET /api/fleet/map/nodes') && !/[?&]limit=120\b/.test(s.path)).map((s) => s.path));
-    expect(unbounded, 'no read of every node of a group').toEqual([]);
+    await expect.poll(lvl, { message: 'zooming in leaves the Groups level' }).toBeGreaterThan(0);
+    await expect.poll(nodePages, { message: 'past the Groups level the groups in view load their nodes' }).toBeGreaterThan(0);
     const b = await page.evaluate(() => (window as unknown as MapWin).__perf!.bench(48));
+    // one service's detail level: its 3D neighbourhood, focused from the 2D map, passes the isometric checks
+    await page.evaluate(() => { location.hash = '#/graph?focus=scale-fan-in-hub'; });
+    const st = wrap.locator('.graph > .iso-stage');
+    await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached({ timeout: 120_000 });
+    const iso = (await overlapCheck(page)).problems;
+    expect(iso, iso.join('\n')).toEqual([]);
     const p95 = b?.all?.p95 ?? 0;
-    const timing = `services:${n}: snapshot build and boot ${ready - t0} ms, first fleet view paint ${paint} ms after ready, layout p95 ${p95.toFixed(1)} ms`;
+    const timing = `services:${n}: snapshot build and boot ${ready - t0} ms, first map paint ${paint} ms after ready (map serve ${where.serve} ms, read and parse ${where.fetch} ms, first draw ${where.draw} ms, in flight before it: ${where.queued.join(', ') || 'none'}), zoom p95 frame ${p95.toFixed(1)} ms`;
     console.log(timing);
     test.info().annotations.push({ type: 'timing', description: timing });
-    expect(problems, problems.join('\n')).toEqual([]);
     const budget = MAP_BUDGET[n];
     if (ASSERT && budget) {
-      expect(paint, `first fleet view paint at ${n} services`).toBeLessThanOrEqual(budget.paint);
-      expect(p95, `p95 layout at ${n} services`).toBeLessThanOrEqual(budget.frame);
+      expect(paint, `first map paint at ${n} services`).toBeLessThanOrEqual(budget.paint);
+      expect(p95, `p95 frame while zooming at ${n} services`).toBeLessThanOrEqual(budget.frame);
     }
   });
 }
