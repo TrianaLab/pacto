@@ -859,11 +859,13 @@ export async function readCreatePage(r: Route) {
   // New offering starts from what Pacto found: it reads that, never the whole catalog
   const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
     offer ? soft(readClusters()) : null]);
+  // Where can teams use it? edits the offering's environments on the platform map draft (AvailEdit)
+  const map = offer ? await readMap() : null;
   // the cluster each producer reads, which a found offering's card names: the hub is the control plane
   const where = Object.fromEntries((prov?.providers ?? []).filter((p) => p.cluster).map((p) => [p.name, p.cluster === joins?.hub?.name ? 'control plane' : p.cluster!]));
   // the registry the block publishes to: the one the Audit log reads
   const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
-  return { ...base, cat, releases, teams, registry, where };
+  return { ...base, cat, releases, teams, registry, where, map };
 }
 export async function readRegistryPage(r: Route) {
   const registry = await readRegistry();

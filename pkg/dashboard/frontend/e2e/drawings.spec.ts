@@ -27,7 +27,7 @@ test('every kept drawing renders on its page', async ({ page }) => {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await loaded(page);
     // a drawing kept under a fold draws once the reader opens it
-    if (sel.startsWith('[data-bk-lg]')) await page.locator('main .view.on [data-bk-lg] > summary').click().catch(() => {});
+    if (sel.startsWith('[data-bk-lg]')) await page.locator('main .view.on [data-bk-lg]').evaluate((d) => { (d as HTMLDetailsElement).open = true; }).catch(() => {});
     try { await expect(page.locator(sel.startsWith('.drill') ? sel : sel.split(', ').map((x) => `main .view.on ${x}`).join(', ')).first()).toBeAttached({ timeout: 15_000 }); } catch { missing.push(`${hash}: ${what} (${sel})`); }
   }
   expect(missing, missing.join('\n')).toEqual([]);
