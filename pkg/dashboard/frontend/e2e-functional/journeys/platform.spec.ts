@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pages, unknownEntity } from './lib';
+import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -31,6 +31,14 @@ test.describe('UC-ENVIRONMENTS', () => {
 // The Build journeys (#600 M16 phase 9), counted in clicks on visible navigation from a cold Home.
 test.describe('UC-ENVIRONMENTS: Build journeys', () => {
   const counter = (page: Page) => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
+  // in-page navigation: the demo's engine keeps what was published only while the tab lives, so a reload would lose it
+  const go = async (page: Page, hash: string) => { await page.evaluate((h) => { location.hash = h; }, hash); await settled(page); };
+  const MAIN = 'test>staging>prod';
+  // the published main ladder as a page draws it: its rungs and the checks on the step into prod
+  const ladderReads = async (page: Page, where: string) => {
+    await expect(view(page).locator('.svc-lad [data-rung]'), `${where}: main reads test, staging, prod`).toHaveText([/test/, /staging/, /prod/]);
+    await expect(view(page).locator('.svc-lad [data-checks]').last(), `${where}: 6 platform checks and 1 added by services into prod`).toHaveAttribute('data-checks', '6 +1');
+  };
   test('[UC-ENVIRONMENTS] happy: J2 adds staging between test and prod on the main ladder and publishes it, checks staying into prod', async ({ page }) => {
     await open(page, '#/', { as: 'pat' });
     const c = counter(page);
@@ -49,11 +57,26 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await expect(card.locator('[data-gopen="test>prod|person"]'), 'prod still asks for an approval').toBeVisible();
     await c.click(page.locator('[data-bk-bar] [data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
-    await expect(d).toContainText('Ladder test → prod: test → staging → prod');
+    await expect(d).toContainText('Ladder main: test → staging → prod');
     await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
     await c.click(d.locator('[data-cf-publish]'));
     await expect(page.locator('[data-cf-result]'), 'the publish answers').toBeVisible({ timeout: 15_000 });
     expect(c.n(), 'J2 in 12 clicks or fewer').toBeLessThanOrEqual(12);
+    // what the publish changed, read on every page that draws the ladder
+    await go(page, '#/delivery');
+    const lm = view(page).locator('#lm-host');
+    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"]`).first(), 'Delivery draws main through staging').toBeAttached();
+    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 +1 into prod').toHaveAttribute('data-checks', '6 +1');
+    await lm.locator('[data-mst="prod"]').first().click();
+    await page.locator(`[data-gstep="${MAIN}|staging"]:visible`).first().click();
+    const pop = page.locator('[role=dialog]:visible, dialog[open]').last();
+    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6 +1');
+    await expect(pop.locator(`[data-gopen="${MAIN}|person"]`).locator('xpath=..'), 'the approval names who approves and who owns it').toContainText('Approval: team payments-leads · owned by team platform');
+    await page.keyboard.press('Escape');
+    await go(page, '#/services/payments-service');
+    await ladderReads(page, 'payments-service');
+    await go(page, '#/stages/payments-service/prod');
+    await ladderReads(page, 'its Stage in prod');
   });
   test('[UC-ENVIRONMENTS] happy: add staging and the platform team\'s approval on prod in 12 clicks or fewer', async ({ page }) => {
     await open(page, '#/', { as: 'pat' });
@@ -77,11 +100,27 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d, 'the draft holds the new path and the approval').toContainText('test → staging → prod');
     await expect(d).toContainText(/approval check/);
-    await expect(d, 'no other ladder changes').not.toContainText('Ladder test → prod-eu');
+    await expect(d, 'no other ladder changes').not.toContainText(/Ladder (eu|eu-us|edge):/);
     await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
     await c.click(d.locator('[data-cf-publish]'));
     await expect(page.locator('[data-cf-result]')).toBeVisible({ timeout: 15_000 });
     expect(c.n(), 'in 12 clicks or fewer').toBeLessThanOrEqual(12);
+    // afterwards, on Build and Delivery: main reads test > staging > prod, prod's approval is team platform's, eu unchanged
+    await go(page, '#/build/path');
+    const bv = view(page);
+    await expect(bv.locator(`[data-mgate="${MAIN}:staging>prod"]`), 'Build draws main through staging').toBeVisible();
+    await expect(bv.locator('[data-mgate="test>prod-eu:test>prod-eu"]'), 'eu still goes test to prod-eu').toBeVisible();
+    await bv.locator(`[data-mgate="${MAIN}:staging>prod"]`).click();
+    await expect(bv.locator(`.mt-card [data-geff="${MAIN}|person"]`), 'prod asks team platform').toContainText('team platform');
+    await go(page, '#/delivery');
+    const lm = view(page).locator('#lm-host');
+    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"]`).first(), 'Delivery draws main through staging').toBeAttached();
+    // Delivery shows the ladders the team follows; the read it draws from still has eu as test to prod-eu
+    const env = await api(page, 'GET', '/api/delivery/environments');
+    expect(env.body.ladders.find((l: { name: string }) => l.name === 'eu')?.stations, 'eu is unchanged').toEqual(['test', 'prod-eu']);
+    await lm.locator('[data-mst="prod"]').first().click();
+    await page.locator(`[data-gstep="${MAIN}|staging"]:visible`).first().click();
+    await expect(page.locator('[role=dialog]:visible, dialog[open]').last().locator(`[data-geff="${MAIN}|person"]`), 'Delivery: prod asks team platform').toContainText('team platform');
   });
 });
 
