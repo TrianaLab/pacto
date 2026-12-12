@@ -99,13 +99,14 @@ func Job(cfg Config) *batchv1ac.JobApplyConfiguration {
 	env, mounts, vols := component.RegistryAccess(cfg.Insecure, cfg.RegistrySecret)
 	mounts = append(mounts,
 		corev1ac.VolumeMount().WithName("installation-key").WithMountPath(keyDir).WithReadOnly(true),
-		// The root filesystem is read-only: the OCI cache and /tmp are scratch.
-		corev1ac.VolumeMount().WithName("cache").WithMountPath("/home/pacto/.cache/pacto"),
+		// The root filesystem is read-only: the home (the OCI cache and the
+		// Sigstore TUF cache a keyless verification writes) and /tmp are scratch.
+		corev1ac.VolumeMount().WithName("home").WithMountPath("/home/pacto"),
 		corev1ac.VolumeMount().WithName("tmp").WithMountPath("/tmp"))
 	vols = append(vols,
 		corev1ac.Volume().WithName("installation-key").WithSecret(corev1ac.SecretVolumeSource().
 			WithSecretName(installkey.SecretName(cfg.Deployment)).WithItems(corev1ac.KeyToPath().WithKey(installkey.KeyName).WithPath(installkey.KeyName))),
-		corev1ac.Volume().WithName("cache").WithEmptyDir(corev1ac.EmptyDirVolumeSource()),
+		corev1ac.Volume().WithName("home").WithEmptyDir(corev1ac.EmptyDirVolumeSource()),
 		corev1ac.Volume().WithName("tmp").WithEmptyDir(corev1ac.EmptyDirVolumeSource().WithSizeLimit(resource.MustParse("256Mi"))))
 	if cfg.TrustConfigMap != "" {
 		args = append(args, "--trust-key="+trustDir+"/"+TrustKey)
