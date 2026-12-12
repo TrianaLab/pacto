@@ -315,3 +315,10 @@ func TestSwitchSideNamesThePublisher(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestAdoptionPatchOfAnotherPlan: a plan that is no adoption carries no patch.
+func TestAdoptionPatchOfAnotherPlan(t *testing.T) {
+	if p := adoptionPatch(block.Plan{}); p != "" {
+		t.Fatalf("patch = %q", p)
+	}
+}
