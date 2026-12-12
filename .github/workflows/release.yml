@@ -1548,6 +1548,31 @@ jobs:
           subject-path: |
             dist/pacto_*
             dist/checksums.txt
+      # The GitLab template (integrations/gitlab/pacto.yml) has no gh to fetch
+      # a provenance with: it verifies this bundle, a release asset, with a
+      # pinned cosign. Only a bundle that verifies as release.yml@main over
+      # this source commit is kept, whether this run attested or an earlier
+      # one did. Not an attestation subject: checksums.txt is already final.
+      - name: Keep the provenance bundle of checksums.txt as a release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SRC: ${{ needs.detect.outputs.source_sha }}
+        run: |
+          work="$(mktemp -d)"
+          sums="$PWD/dist/checksums.txt"
+          (cd "$work" && bash "$GITHUB_WORKSPACE/release/scripts/retry.sh" gh attestation download "$sums" --repo "$GITHUB_REPOSITORY" --predicate-type https://slsa.dev/provenance/v1 >/dev/null)
+          while IFS= read -r line; do
+            printf '%s\n' "$line" > "$work/bundle.json"
+            if gh attestation verify "$sums" --bundle "$work/bundle.json" --repo "$GITHUB_REPOSITORY" \
+              --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" \
+              --source-digest "$SRC" --predicate-type https://slsa.dev/provenance/v1 \
+              --deny-self-hosted-runners >/dev/null 2>&1; then
+              cp "$work/bundle.json" dist/checksums.txt.sigstore.json
+              exit 0
+            fi
+          done < <(cat "$work"/*.jsonl)
+          echo "::error::no provenance bundle of checksums.txt verifies as release.yml on main at $SRC"
+          exit 1
       - name: Create the GitHub Release with verified assets (last)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

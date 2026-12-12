@@ -102,23 +102,34 @@ func TestCallerDevBuildPinsTheMajor(t *testing.T) {
 
 func TestCallerGitLabWithinBudget(t *testing.T) {
 	path, content := Caller("gitlab", dev)
-	if path != ".gitlab-ci.yml" || Lines(content) != 2 || content != "include:\n  - remote: "+GitLabIncludeURL()+"\n" {
+	if path != ".gitlab-ci.yml" || Lines(content) != 2 || content != "include:\n  - remote: "+dev.GitLabIncludeURL()+"\n" {
 		t.Fatalf("path %q, %d lines:\n%s", path, Lines(content), content)
+	}
+}
+
+// TestCallerGitLabPinsLikeTheAction: a release build includes the template of
+// its own release commit, any other build the major tag's, in this
+// repository: the archived pacto-actions is never named.
+func TestCallerGitLabPinsLikeTheAction(t *testing.T) {
+	const raw = "https://raw.githubusercontent.com/trianalab/pacto/"
+	for b, want := range map[Build]string{
+		release: raw + release.Commit + "/integrations/gitlab/pacto.yml",
+		dev:     raw + moduleMajor + "/integrations/gitlab/pacto.yml",
+		{Version: "v4.6.1-rc.1", Commit: release.Commit}: raw + moduleMajor + "/integrations/gitlab/pacto.yml",
+	} {
+		_, content := Caller("gitlab", b)
+		if got := b.GitLabIncludeURL(); got != want || content != "include:\n  - remote: "+want+"\n" || strings.Contains(content, "pacto-actions") {
+			t.Errorf("%+v: %q\n%s", b, got, content)
+		}
+	}
+	if _, err := os.Stat(filepath.Join("..", "..", GitLabTemplate)); err != nil {
+		t.Fatalf("the include names %s, which this repository lacks: %v", GitLabTemplate, err)
 	}
 }
 
 func TestCallerUnknownPlatform(t *testing.T) {
 	if path, content := Caller("jenkins", dev); path != "" || content != "" {
 		t.Fatalf("path %q, content %q", path, content)
-	}
-}
-
-func TestGitLabComponentRefIsFullSHA(t *testing.T) {
-	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(GitLabComponentSHA) {
-		t.Fatalf("GitLabComponentSHA %q is not a commit SHA", GitLabComponentSHA)
-	}
-	if !strings.Contains(GitLabIncludeURL(), "/"+GitLabComponentSHA+"/templates/pacto.yml") {
-		t.Fatalf("the include URL does not pin the SHA: %s", GitLabIncludeURL())
 	}
 }
 
@@ -139,6 +150,7 @@ func TestCallerExamplesAreCurrent(t *testing.T) {
 	for platform, file := range map[string]string{"github": "github/pacto.yml", "gitlab": "gitlab/.gitlab-ci.yml"} {
 		_, content := Caller(platform, release)
 		content = strings.ReplaceAll(content, release.Commit+" # "+release.Version, examplePin)
+		content = strings.ReplaceAll(content, release.Commit, "<commit-sha>")
 		golden := filepath.Join("..", "..", "examples", "ci", file)
 		if os.Getenv("PACTO_UPDATE_CI_EXAMPLES") == "1" {
 			if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {

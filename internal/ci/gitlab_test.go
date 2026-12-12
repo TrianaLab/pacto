@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const testURL = "https://raw.githubusercontent.com/TrianaLab/pacto-actions/new/templates/pacto.yml"
+const testURL = "https://raw.githubusercontent.com/trianalab/pacto/new/integrations/gitlab/pacto.yml"
 
 func addInclude(t *testing.T, src string) string {
 	t.Helper()
@@ -46,7 +46,13 @@ func TestAddGitLabIncludeInsertsIntoBlockList(t *testing.T) {
 
 func TestAddGitLabIncludeReplacesExistingPin(t *testing.T) {
 	old := "https://raw.githubusercontent.com/TrianaLab/pacto-actions/0ld/templates/pacto.yml"
+	ours := "https://raw.githubusercontent.com/TrianaLab/pacto/v4/integrations/gitlab/pacto.yml"
+	other := "https://raw.githubusercontent.com/trianalab/pacto/v4/examples/x.yml"
 	for src, want := range map[string]string{
+		// This repository's template at another pin, any case of its owner.
+		"include:\n  - remote: " + ours + "\n": "include:\n  - remote: " + testURL + "\n",
+		// Another file of this repository is the user's own include.
+		"include:\n  - remote: " + other + "\n":                         "include:\n  - remote: " + testURL + "\n  - remote: " + other + "\n",
 		"include:\n  - local: a.yml\n  - remote: " + old + " # pacto\n": "include:\n  - local: a.yml\n  - remote: " + testURL + " # pacto\n",
 		"include:\n  - remote: \"" + old + "\"\n":                       "include:\n  - remote: \"" + testURL + "\"\n",
 		"include:\n  - '" + old + "'\n":                                 "include:\n  - '" + testURL + "'\n",

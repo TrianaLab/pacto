@@ -15,13 +15,16 @@ on:
   pull_request:
     branches:
       - main
+  # The merge queue runs every required check again on the queued merge commit.
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
   group: docs-check-${{ github.ref }}
-  cancel-in-progress: true
+  # Each queued merge commit has its own ref; never cancel one from here.
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   changes:

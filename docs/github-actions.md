@@ -136,7 +136,9 @@ anywhere; without it the job rescans the newest versions only.
 
 ## Move from pacto-actions
 
-`TrianaLab/pacto-actions` is retired; its releases keep working.
+`TrianaLab/pacto-actions` is archived and gets no new release; use
+`trianalab/pacto@v5` on GitHub and the [GitLab template](ci.md#gitlab-cicd)
+on GitLab. Its old releases keep working.
 
 | pacto-actions | `trianalab/pacto` |
 | --- | --- |

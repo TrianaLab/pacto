@@ -64,7 +64,8 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 // fullReason names why this change runs everything, or "".
 func fullReason(changed []string, ev event, m *selectionMap) string {
 	switch {
-	case ev.Name != "pull_request":
+	// A merge_group run is selected from the queue's diff like a pull request.
+	case ev.Name != "pull_request" && ev.Name != "merge_group":
 		return "event " + ev.Name + " runs everything"
 	case strings.HasPrefix(ev.HeadRef, "changeset-release/"):
 		return "the Version PR runs everything"

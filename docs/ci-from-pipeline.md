@@ -45,7 +45,8 @@ its manifests, which `pacto ci --publish` then uses without a build. See
 ## GitLab
 
 Delete the Pacto jobs from `.gitlab-ci.yml` and let `pacto ci init` add the
-component to the `include` list:
+Pacto GitLab template, `integrations/gitlab/pacto.yml` in the
+`trianalab/pacto` repository, to the `include` list:
 
 ```yaml
 --8<-- "examples/ci/gitlab/.gitlab-ci.yml"
@@ -56,8 +57,9 @@ the plan as the `pacto plan` artifact. `pacto-publish` runs in the `deploy`
 stage on the default branch with an ID token for keyless signing; it builds
 with a Docker-in-Docker service, so its runner must allow privileged jobs. The
 `stage-plan` and `stage-publish` inputs name other stages. A self-managed
-instance that blocks `raw.githubusercontent.com` copies `templates/pacto.yml`
-from pacto-actions into a project and includes it from there.
+instance that blocks `raw.githubusercontent.com` copies
+`integrations/gitlab/pacto.yml` from `trianalab/pacto`, at the commit the
+include names, into a project and includes it from there.
 
 ## Any other CI
 
