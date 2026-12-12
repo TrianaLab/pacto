@@ -6,7 +6,11 @@ A golden path for a worker that consumes a durable message queue.
 
 - A skeleton in the language picked with `--language`: `go`, `python`,
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
-  service root and `service.origin.skeleton` records it.
+  service root and `service.origin.skeleton` records it. Each consumes the
+  queue's JetStream stream through the durable consumer `worker`, logs each
+  message's payload and acknowledges it, and ships a `Dockerfile`. A person
+  approves the Dockerfile: `pacto init` asks, or takes
+  `--confirm-sensitive`.
 - The `jobs` configuration on the `queue` interface (a week of retention),
   provisioned in each environment through the offering your platform map
   names for the interface there.
@@ -14,6 +18,14 @@ A golden path for a worker that consumes a durable message queue.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a tested idempotent handler, a dashboard and a runbook. The
   service reads below its minimum until its owner adds evidence.
+
+## What the skeleton reads
+
+Pacto wires the queue into the workload as `JOBS_NATS_URL`,
+`JOBS_NATS_STREAM` and `JOBS_NATS_SUBJECTS`: the configuration name `jobs`
+and each key of the `queue` interface's outputs. Renaming the configuration
+renames the variables. A message is delivered at least once, so the
+skeleton's handler must be idempotent; one it fails is delivered again.
 
 ## The ladder it follows
 

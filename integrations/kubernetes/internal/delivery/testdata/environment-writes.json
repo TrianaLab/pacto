@@ -104,7 +104,7 @@
     "create OCIRepository production/payments-production",
     "create OCIRepository staging/payments-staging"
   ],
-  "TestApplierEnvFromPatchInPlatform": [
+  "TestApplierConnectionPatchInPlatform": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "create *v1.Stage production/payments-production",

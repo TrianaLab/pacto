@@ -80,11 +80,17 @@ func deployLayer(containers ...string) []byte {
 // paymentsSpec is the production Stage of payments.
 var paymentsSpec = delivery.StageSpec{Service: delivery.ServiceRef{Name: "payments"}, Environment: "production"}
 
+// dbConnection is the connection payments' db gives in secret: the key
+// host its producers file declares (wiredBundles), in DB_HOST.
+func dbConnection(secret string) delivery.Connection {
+	return delivery.Connection{Secret: secret, Keys: []delivery.ConnectionKey{{Name: "host", Key: "host", Env: "DB_HOST"}}}
+}
+
 // wantPatch is the connection patch of payments' db in production, on its
 // one container app.
 func wantPatch() map[string]any {
 	p, _ := delivery.ConnectionPatch(paymentsSpec.Service, paymentsSpec.WorkloadOf(), []string{"app"},
-		[]delivery.Connection{{Secret: delivery.ResourceName("", "payments", "db", "production")}})
+		[]delivery.Connection{dbConnection(delivery.ResourceName("", "payments", "db", "production"))})
 	return p
 }
 
@@ -144,11 +150,11 @@ func TestMediationAcceptsOnlyPactoConnectionPatch(t *testing.T) {
 	}
 }
 
-// TestApplierEnvFromPatchInPlatform: once the pointer of a managed Stage
+// TestApplierConnectionPatchInPlatform: once the pointer of a managed Stage
 // names a revision, the Kustomization Pacto created carries exactly its
 // connection patch, follows the next revision, and a hand-written one is
 // never touched.
-func TestApplierEnvFromPatchInPlatform(t *testing.T) {
+func TestApplierConnectionPatchInPlatform(t *testing.T) {
 	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
 	pe.pass(t)
 	s := pe.stage(t, "staging", "payments-staging")
@@ -159,9 +165,9 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest)))
 	patches, _, _ := unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches")
 	secret := delivery.ResourceName(s.Spec.Service.Domain, "payments", "db", "staging")
-	want, _ := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"app"}, []delivery.Connection{{Secret: secret}})
+	want, _ := delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"app"}, []delivery.Connection{dbConnection(secret)})
 	if len(patches) != 1 || !reflect.DeepEqual(patches[0], want) ||
-		!strings.Contains(want["patch"].(string), `"containers":[{"envFrom":[{"secretRef":{"name":"`+secret+`"}}],"name":"app"}]`) {
+		!strings.Contains(want["patch"].(string), `"containers":[{"env":[{"name":"DB_HOST","valueFrom":{"secretKeyRef":{"key":"host","name":"`+secret+`"}}}],"name":"app"}]`) {
 		t.Fatalf("the one container app takes the Secret: patches %v, want %v", patches, want)
 	}
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest))) // the same revision writes nothing new
@@ -169,7 +175,7 @@ func TestApplierEnvFromPatchInPlatform(t *testing.T) {
 	pe.bundles.layers[wiredDigest] = deployLayer("proxy", "payments")
 	must(t, pe.r.wireConnections(t.Context(), s, src(wiredDigest)))
 	patches, _, _ = unstructured.NestedSlice(pe.flux(t, "Kustomization", "staging", "payments-staging").Object, "spec", "patches")
-	if want, _ = delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"payments"}, []delivery.Connection{{Secret: secret}}); len(patches) != 1 ||
+	if want, _ = delivery.ConnectionPatch(s.Spec.Service, s.Spec.WorkloadOf(), []string{"payments"}, []delivery.Connection{dbConnection(secret)}); len(patches) != 1 ||
 		!reflect.DeepEqual(patches[0], want) {
 		t.Fatalf("the container named payments takes the Secret: patches %v, want %v", patches, want)
 	}

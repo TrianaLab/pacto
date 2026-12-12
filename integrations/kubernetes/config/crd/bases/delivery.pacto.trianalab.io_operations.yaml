@@ -1017,8 +1017,15 @@ spec:
                                   items:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      outputs.keys names it, the key of the Secret it is read from and the
+                                      environment variable it lands in.
                                     properties:
+                                      env:
+                                        description: |-
+                                          Env is the environment variable the key lands in: EnvName of the
+                                          configuration and Name. Optional only so an Operation recorded before
+                                          it was named still validates.
+                                        type: string
                                       key:
                                         type: string
                                       name:
@@ -2880,8 +2887,15 @@ spec:
                                   items:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      outputs.keys names it, the key of the Secret it is read from and the
+                                      environment variable it lands in.
                                     properties:
+                                      env:
+                                        description: |-
+                                          Env is the environment variable the key lands in: EnvName of the
+                                          configuration and Name. Optional only so an Operation recorded before
+                                          it was named still validates.
+                                        type: string
                                       key:
                                         type: string
                                       name:

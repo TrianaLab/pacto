@@ -351,7 +351,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -366,7 +366,8 @@
           "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -380,7 +381,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -395,7 +396,8 @@
           "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -409,7 +411,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -424,7 +426,8 @@
           "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -438,7 +441,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -453,7 +456,8 @@
           "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -467,7 +471,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -482,7 +486,8 @@
           "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -496,7 +501,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -511,7 +516,8 @@
           "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -968,7 +974,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -981,7 +987,8 @@
           "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/environment-lib.sh",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -996,7 +1003,7 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack",
+          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
           "tests/acceptance/kind/keylesssign"
         ],
@@ -1009,7 +1016,8 @@
           "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/environment-lib.sh",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/main.go",
+          "tests/acceptance/kind/fullstack/orders/orders.go",
+          "tests/acceptance/kind/fullstack/wire.go.txt",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",

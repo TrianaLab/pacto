@@ -37,7 +37,9 @@ status:
 ---
 apiVersion: v1
 data:
+    host: <generated>
     password: <generated>
+    port: <generated>
 kind: Secret
 metadata:
     annotations:

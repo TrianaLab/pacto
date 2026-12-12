@@ -1,4 +1,5 @@
 == AGENTS.md
+== Dockerfile
 == docs/overview.md
 == environments/production.yaml
 jobs:
@@ -7,6 +8,7 @@ jobs:
 jobs:
   maxMessageKiB: 256
 == go.mod
+== go.sum
 == main.go
 == pacto.yaml
 pactoVersion: "2.6"
@@ -16,7 +18,7 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:8f8f03f661f3beb2eb95765aaa13607a8e1a4071a44e57451e84025138f41e31
+    digest: sha256:f9dea3dc0ce3f119c10190c2d0b8ab4a50c669c9db237d275acf6cf0dd3ceba7
     ref: worker-queue
     skeleton: go
 capabilities:

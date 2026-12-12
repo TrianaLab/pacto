@@ -785,13 +785,15 @@ golden_path_trust() {
 }
 # create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
 # path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature
-# checked with $WORK/paths-trust.yaml; prints the folder.
+# checked with $WORK/paths-trust.yaml; prints the folder. The run plays the
+# person who reviews the skeleton's Dockerfile (TemplateFileSensitive), so it
+# confirms it.
 create() {
   local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
   shift 3
   mkdir -p "$dir"
   out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --language go --owner "$APP_NS" --registry "$REG_HOST/acme" \
-    --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
+    --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" --confirm-sensitive "$@" 2>&1)" \
     || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
   echo "$out" > "$dir/init.log"
   echo "$dir/$name"

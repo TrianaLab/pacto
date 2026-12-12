@@ -16,7 +16,7 @@ interface:
   category: cache
   family: keyValue
   outputs:
-    keys: [password]
+    keys: [host, port, password]
     status:
       - {path: host, required: true}
       - {path: port, required: true}

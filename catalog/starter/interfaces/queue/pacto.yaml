@@ -17,6 +17,7 @@ interface:
   category: messaging
   family: queue
   outputs:
+    keys: [NATS_URL, NATS_STREAM, NATS_SUBJECTS]
     status:
       - {path: configMapName, required: true}
   conditions: [Ready]

@@ -38,13 +38,41 @@ func placed(t *testing.T, to Revision) OperationObject {
 // the Secret they land in, as the postgresql starter does.
 const pgOutputs = "outputs: {keys: [uri, password], secret: '{name}-app'}\n"
 
-// conns are connections read whole from secrets.
+// conns are connections of configurations named like secrets, each giving
+// its Secret's key password.
 func conns(secrets ...string) []Connection {
 	out := make([]Connection, len(secrets))
 	for i, s := range secrets {
-		out[i] = Connection{Secret: s}
+		out[i] = Connection{Secret: s, Keys: []ConnectionKey{{Name: "password", Key: "password", Env: EnvName(s, "password")}}}
 	}
 	return out
+}
+
+// podSpec is the pod spec, as ConnectionPatch encodes it, of container
+// reading conns(secrets...).
+func podSpec(container string, secrets ...string) string {
+	env, volumes := make([]string, len(secrets)), make([]string, len(secrets))
+	for i, s := range secrets {
+		env[i] = `{"name":"` + EnvName(s, "password") + `","valueFrom":{"secretKeyRef":{"key":"password","name":"` + s + `"}}}`
+		volumes[i] = `{"name":"` + s + `","secret":{"items":[{"key":"password","path":"password"}],"secretName":"` + s + `"}}`
+	}
+	return `{"containers":[{"env":[` + strings.Join(env, ",") + `],"name":"` + container + `"}],"volumes":[` + strings.Join(volumes, ",") + `]}`
+}
+
+// TestEnvName: the configuration, then the key, in upper snake case.
+func TestEnvName(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"database", "uri", "DATABASE_URI"},
+		{"backups", "AWS_ENDPOINT_URL", "BACKUPS_AWS_ENDPOINT_URL"},
+		{"jobs", "NATS_URL", "JOBS_NATS_URL"},
+		{"edge-tls", "tls.crt", "EDGE_TLS_TLS_CRT"},
+		{"login", "client-secret", "LOGIN_CLIENT_SECRET"},
+		{"db", "cloudnativepg..arn", "DB_CLOUDNATIVEPG_ARN"},
+	} {
+		if got := EnvName(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("EnvName(%q, %q) = %q, want %q", tc[0], tc[1], got, tc[2])
+		}
+	}
 }
 
 // TestConnectionSecretInServiceNamespace: a claim gives its workload a
@@ -57,7 +85,8 @@ func TestConnectionSecretInServiceNamespace(t *testing.T) {
 	svc := ServiceRef{Name: "invoices"}
 	resource := ResourceName("", "invoices", "database", "staging")
 	rev := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs))
-	want := []Connection{{Secret: resource + "-app"}}
+	want := []Connection{{Secret: resource + "-app", Keys: []ConnectionKey{
+		{Name: "uri", Key: "uri", Env: "DATABASE_URI"}, {Name: "password", Key: "password", Env: "DATABASE_PASSWORD"}}}}
 	if got, unread := Connections(svc, rev, "staging"); !reflect.DeepEqual(got, want) || unread != "" {
 		t.Fatalf("got %v %q, want %v", got, unread, want)
 	}
@@ -82,11 +111,13 @@ func TestConnectionSecretInServiceNamespace(t *testing.T) {
 			t.Errorf("%q: got %v %q", file, got, unread)
 		}
 	}
-	// Two claims give two connections, sorted by Secret.
+	// Two claims give two connections, sorted by Secret; the key password
+	// both give lands in two variables, each prefixed by its configuration.
 	two := withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [password], secret: 'a-{name}'}\n")
 	two.Name = "cache"
 	both := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs), two)
-	if got, _ := Connections(svc, both, "staging"); len(got) != 2 || got[0].Secret != "a-"+ResourceName("", "invoices", "cache", "staging") {
+	if got, _ := Connections(svc, both, "staging"); len(got) != 2 || got[0].Secret != "a-"+ResourceName("", "invoices", "cache", "staging") ||
+		got[0].Keys[0].Env != "CACHE_PASSWORD" || got[1].Keys[1].Env != "DATABASE_PASSWORD" {
 		t.Fatalf("two claims: %+v", got)
 	}
 	if got, unread := Connections(svc, Revision{Digest: c1Digest, Err: "unreadable"}, "staging"); got != nil ||
@@ -103,16 +134,18 @@ func TestConnectionKeyMapRenamesKeys(t *testing.T) {
 	r := withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [uri, password], secret: '{name}-app', keyMap: {uri: connection-string}}\n")
 	got, _ := Connections(svc, consumer(c2, "", r), "staging")
 	secret := ResourceName("", "invoices", "database", "staging") + "-app"
-	want := []Connection{{Secret: secret, Keys: []ConnectionKey{{Name: "uri", Key: "connection-string"}, {Name: "password", Key: "password"}}}}
+	want := []Connection{{Secret: secret, Keys: []ConnectionKey{{Name: "uri", Key: "connection-string", Env: "DATABASE_URI"},
+		{Name: "password", Key: "password", Env: "DATABASE_PASSWORD"}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
 	p, ref := ConnectionPatch(svc, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app"}, append(got, conns("other")...))
 	patch := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":[{` +
-		`"env":[{"name":"uri","valueFrom":{"secretKeyRef":{"key":"connection-string","name":"` + secret + `"}}},` +
-		`{"name":"password","valueFrom":{"secretKeyRef":{"key":"password","name":"` + secret + `"}}}],` +
-		`"envFrom":[{"secretRef":{"name":"other"}}],"name":"app"}],` +
-		`"volumes":[{"name":"` + secret + `","secret":{"items":[{"key":"connection-string","path":"uri"},{"key":"password","path":"password"}],"secretName":"` + secret + `"}}]}}}}`
+		`"env":[{"name":"DATABASE_URI","valueFrom":{"secretKeyRef":{"key":"connection-string","name":"` + secret + `"}}},` +
+		`{"name":"DATABASE_PASSWORD","valueFrom":{"secretKeyRef":{"key":"password","name":"` + secret + `"}}},` +
+		`{"name":"OTHER_PASSWORD","valueFrom":{"secretKeyRef":{"key":"password","name":"other"}}}],"name":"app"}],` +
+		`"volumes":[{"name":"` + secret + `","secret":{"items":[{"key":"connection-string","path":"uri"},{"key":"password","path":"password"}],"secretName":"` + secret + `"}},` +
+		`{"name":"other","secret":{"items":[{"key":"password","path":"password"}],"secretName":"other"}}]}}}}`
 	if ref != nil || p["patch"] != patch {
 		t.Fatalf("got %v %v", p, ref)
 	}
@@ -143,14 +176,12 @@ func TestUndeclaredOutputsNoted(t *testing.T) {
 func TestConnectionPatchExact(t *testing.T) {
 	svc, w := ServiceRef{Name: "invoices"}, WorkloadRef{Kind: "Deployment", Name: "invoices"}
 	p, r := ConnectionPatch(svc, w, []string{"app"}, conns("a", "b"))
-	want := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":` +
-		`[{"envFrom":[{"secretRef":{"name":"a"}},{"secretRef":{"name":"b"}}],"name":"app"}]}}}}`
+	want := `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":` + podSpec("app", "a", "b") + `}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Deployment" || p["target"].(map[string]any)["name"] != "invoices" {
 		t.Fatalf("one container: got %v %v", p, r)
 	}
 	p, r = ConnectionPatch(svc, w, []string{"proxy", "invoices", "log"}, conns("a"))
-	want = `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":{"containers":` +
-		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"invoices"}]}}}}`
+	want = `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"invoices"},"spec":{"template":{"spec":` + podSpec("invoices", "a") + `}}}`
 	if r != nil || p["patch"] != want {
 		t.Fatalf("one of several matches: got %v %v", p, r)
 	}
@@ -159,14 +190,13 @@ func TestConnectionPatchExact(t *testing.T) {
 	}
 	// A Job and a CronJob are patched at their own pod template.
 	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "Job", Name: "migrate"}, []string{"run"}, conns("a"))
-	want = `{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"migrate"},"spec":{"template":{"spec":{"containers":` +
-		`[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}`
+	want = `{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"migrate"},"spec":{"template":{"spec":` + podSpec("run", "a") + `}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["kind"] != "Job" {
 		t.Fatalf("Job: got %v %v", p, r)
 	}
 	p, r = ConnectionPatch(svc, WorkloadRef{Kind: "CronJob", Name: "nightly"}, []string{"run"}, conns("a"))
 	want = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"nightly"},"spec":{"jobTemplate":{"spec":{"template":{"spec":` +
-		`{"containers":[{"envFrom":[{"secretRef":{"name":"a"}}],"name":"run"}]}}}}}}`
+		podSpec("run", "a") + `}}}}}`
 	if r != nil || p["patch"] != want || p["target"].(map[string]any)["name"] != "nightly" {
 		t.Fatalf("CronJob: got %v %v", p, r)
 	}
@@ -346,7 +376,7 @@ func TestIdentityOutputBindsServiceAccount(t *testing.T) {
 // TestBrownfieldAdapterKeyMap: an adapter whose platform Secret says
 // username for the interface's user maps it in the environment it is
 // bound in, reading the Secret its outputs declare; an adapter with no
-// keyMap reads that Secret whole, and one that declares no Secret gives no
+// keyMap reads each of its keys as itself, and one that declares no Secret gives no
 // connection (ConnectionOutputsUndeclared).
 func TestBrownfieldAdapterKeyMap(t *testing.T) {
 	cnpg := cnpgFixture(t)
@@ -356,14 +386,15 @@ func TestBrownfieldAdapterKeyMap(t *testing.T) {
 	to := consumer(c2, "", cnpgByDefault(t, c3, cnpg))
 	svc := ServiceRef{Name: "invoices"}
 	got, unread := Connections(svc, to, "staging")
-	want := []ConnectionKey{{"host", "host"}, {"port", "port"}, {"password", "password"}, {"cloudnativepg.arn", "cloudnativepg.arn"}, {"user", "username"}}
+	want := []ConnectionKey{{"host", "host", "DATABASE_HOST"}, {"port", "port", "DATABASE_PORT"}, {"password", "password", "DATABASE_PASSWORD"},
+		{"cloudnativepg.arn", "cloudnativepg.arn", "DATABASE_CLOUDNATIVEPG_ARN"}, {"user", "username", "DATABASE_USER"}}
 	if unread != "" || len(got) != 1 || got[0].Secret != ResourceName("", "invoices", "database", "staging")+"-app" || !slices.Equal(got[0].Keys, want) {
 		t.Fatalf("staging: %+v %q", got, unread)
 	}
 	whole := cnpgFixture(t)
 	whole.Files["producers.yaml"] = []byte(strings.Replace(string(whole.Files["producers.yaml"]),
 		"outputs: {keys: [host, port, user, password, cloudnativepg.arn]}", "outputs: {keys: [host, port, user, password, cloudnativepg.arn], secret: '{name}-app'}", 1))
-	if got, _ := Connections(svc, consumer(c2, "", cnpgByDefault(t, c3, bundleOf(t, whole.Files))), "staging"); len(got) != 1 || got[0].Keys != nil {
+	if got, _ := Connections(svc, consumer(c2, "", cnpgByDefault(t, c3, bundleOf(t, whole.Files))), "staging"); len(got) != 1 || len(got[0].Keys) != 5 || got[0].Keys[2] != (ConnectionKey{"user", "user", "DATABASE_USER"}) {
 		t.Fatalf("no keyMap: %+v", got)
 	}
 	if got, _ := Connections(svc, consumer(c2, "", cnpgByDefault(t, c3, cnpgFixture(t))), "staging"); got != nil {
