@@ -10,7 +10,7 @@ queries, so an agent and a person asking the same question get the same answer.
 |---|---|---|---|
 | Which services does my team own? | `pacto_fleet_entities` with `kind=owner` for the owner keys, then `pacto_fleet_search` with `owner` or `pacto_fleet_entities` with `owner_key` | `pacto fleet entities --kind owner`, `pacto fleet search --owner` | Owners |
 | Which services depend on payments? | `pacto_fleet_graph` with `direction=dependents`; each node carries `provenance` | `pacto fleet graph payments-service --direction dependents` | Operational graph, in focus on the service |
-| What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Overview, Needs attention list |
+| What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Home, the to-do list (Decide, Fix and Review) |
 | Which services have undocumented dependencies? | `pacto_fleet_attention` with `category=undeclared` | `pacto fleet attention --category undeclared` | The Overview tile "Undeclared runtime dependencies observed" |
 | What changed in this service, and when? | `pacto_fleet_entity` with `kind=service` (its `changes`; `reached: true` on a stdio server adds when each change reached a Stage), `pacto_delivery_history` with `at` for what each Stage ran at a past time | `pacto fleet entity service <key> --reached`, `pacto delivery history --all --at 24h` | The service page's Changes section, Delivery history's As of |
 | Which infrastructure capabilities are available? | `pacto_fleet_entities` with `kind=offering`, `pacto_fleet_entity` with `kind=offering` | `pacto fleet entities --kind offering` | Offerings |

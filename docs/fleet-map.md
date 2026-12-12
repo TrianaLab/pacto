@@ -52,11 +52,14 @@ the map you left.
 ![The service page of orders-service: the services that call it on the left and what it calls on the right](assets/screenshots/dashboard-fleet-map-focus-light.png#only-light)
 ![The service page of orders-service: the services that call it on the left and what it calls on the right](assets/screenshots/dashboard-fleet-map-focus-dark.png#only-dark)
 
-## The attention list and links
+## The to-do list and links
 
-Home lists what needs attention, worst first. An item about a service opens
-its drill with the cause; any other item opens its page. The sidebar's
-attention count sits on **Home**.
+Home lists what needs you in three groups: **Decide** (promotions waiting for a
+person), **Fix** (problems, each saying whether it keeps a release waiting) and
+**Review** (agent drafts, sign-offs and offering requests). Each item leads
+with its action. **Why?** opens the cause and its owner; the primary button
+opens the change. The sidebar shows one count, on **Home**, and it equals the
+sum of the three groups for the team you are showing.
 
 The map keeps its state in the address (grouping, lens and the problems
 shown), so a link opens the same view and the browser's back button restores
