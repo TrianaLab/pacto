@@ -21,7 +21,9 @@ export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'],
 export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
 export const PV0 = 'Hover a chip, gate or environment for a preview; select it for details.';
 
-export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', '); };
+// a target's state in the lexicon's words: a change held at a gate reads waiting (kit/vocab.ts)
+const ST_WORD: Record<string, string> = { held: 'waiting' };
+export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${ST_WORD[k] ?? k}`).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
 export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/frozen/.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };

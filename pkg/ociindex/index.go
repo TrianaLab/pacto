@@ -107,7 +107,7 @@ const (
 	// AnnCluster is the cluster a record is about, when it is about one:
 	// the cluster an outside-plan record was seen on.
 	AnnCluster = "io.pacto.cluster"
-	AnnCreated     = "org.opencontainers.image.created"
+	AnnCreated = "org.opencontainers.image.created"
 )
 
 // Descriptor is one manifest as the registry describes it.
