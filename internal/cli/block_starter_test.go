@@ -31,14 +31,13 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
-// TestBlockStarter: pacto block starter imports a catalog once, does
-// nothing on a rerun, proposes a newer one as one pending draft and
-// imports nothing from a dev build that names none.
-func TestBlockStarter(t *testing.T) {
-	noKube(t)
+// starterFixture is an in-process registry holding a signed queue offering
+// and the catalogs starter-catalog 1.0.0 and 1.1.0 listing it under
+// vendor/, the vendor key's trust file and an installation key file.
+func starterFixture(t *testing.T) (host, trust, key string) {
 	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(true)))
 	t.Cleanup(srv.Close)
-	host := strings.TrimPrefix(srv.URL, "http://")
+	host = strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	ctx := context.Background()
 	reg := publish.NewClient(authn.NewMultiKeychain(), host)
@@ -74,11 +73,20 @@ func TestBlockStarter(t *testing.T) {
 		sign(host+"/vendor/starter-catalog", art.ManifestDesc.Digest.String(), v)
 	}
 	pubPEM, _ := delivery.PublicKeyPEM(pub)
-	trust := writeFile(t, "vendor.pub", pubPEM)
+	trust = writeFile(t, "vendor.pub", pubPEM)
 	_, installPriv, _ := ed25519.GenerateKey(rand.Reader)
 	der, _ := x509.MarshalPKCS8PrivateKey(installPriv)
-	key := writeFile(t, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
+	key = writeFile(t, "key.pem", string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
+	return host, trust, key
+}
 
+// TestBlockStarter: pacto block starter imports a catalog once, does
+// nothing on a rerun, proposes a newer one as one pending draft and
+// imports nothing from a dev build that names none.
+func TestBlockStarter(t *testing.T) {
+	noKube(t)
+	host, trust, key := starterFixture(t)
+	ctx := context.Background()
 	svc := app.NewService(oci.NewClient(authn.NewMultiKeychain(), oci.WithInsecureRegistries(host)), nil)
 	run := func(args ...string) (string, error) {
 		root := newRootCommand(svc, VersionInfo{Version: "dev"}, defaultDeps())
@@ -113,11 +121,16 @@ func TestBlockStarter(t *testing.T) {
 	if !strings.Contains(b2.String(), "waits for a person") {
 		t.Fatal(b2.String())
 	}
-	// A drafts repository that cannot be listed fails the proposal.
+}
+
+// TestProposeStarterUnreadableDrafts: a drafts repository that cannot be
+// listed fails the proposal.
+func TestProposeStarterUnreadableDrafts(t *testing.T) {
+	ctx := context.Background()
 	dead := httptest.NewServer(registry.New())
 	deadHost := strings.TrimPrefix(dead.URL, "http://")
 	dead.Close()
-	t.Setenv("PACTO_INSECURE_REGISTRIES", host+","+deadHost)
+	t.Setenv("PACTO_INSECURE_REGISTRIES", deadHost)
 	cmd := &cobra.Command{}
 	cmd.SetContext(ctx)
 	if _, err := proposeStarter(cmd, deadHost+"/acme", block.Plan{}); err == nil {
