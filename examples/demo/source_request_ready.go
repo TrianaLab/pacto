@@ -10,11 +10,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
-// demoReadyAfter is how long the platform's adapter takes, in the tab, to
-// create what a person's request asked for (#600 M16 phase 12b: the
-// "Request infrastructure" demo watches its request go Creating, then Ready).
-const demoReadyAfter = 4 * time.Second
-
 // requestReady is the adapter's report on what request c added to the
 // published revision rev: each dependency and configuration it added,
 // created and Ready in each environment the revision declares (one report

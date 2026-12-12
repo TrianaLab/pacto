@@ -143,3 +143,98 @@ export async function storyProblems(page: Page): Promise<string[]> {
   }
   return out;
 }
+
+/**
+ * spotProblems is the rule for every step of every demo (#600 M16 phase 12b): the element the story points at
+ * ([data-story-target]) shows, unclipped by any box and inside the window; the topmost element at its centre is it or
+ * inside it; the spotlight outlines it to within 2px; and the coach line never covers it. An element taller than the
+ * room between the top bar and the coach's strip is held to its visible part.
+ */
+export async function spotProblems(page: Page, where: string): Promise<string[]> {
+  return page.evaluate((where) => {
+    const t = document.querySelector('[data-story-target]');
+    const spot = document.querySelector('[data-testid="story-spotlight"]');
+    if (!t || !spot) return [`${where}: ${t ? 'no spotlight' : 'no target'}`];
+    const out: string[] = [];
+    const cs = getComputedStyle(document.documentElement);
+    const top = parseFloat(cs.scrollPaddingTop) || 0, room = innerHeight - (parseFloat(cs.scrollPaddingBottom) || 0);
+    const r = t.getBoundingClientRect(), s = spot.getBoundingClientRect(), PAD = 6;
+    const tall = r.height > room - top;
+    const vis = { top: Math.max(r.top, top), bottom: Math.min(r.bottom, room) };
+    if (!tall && (r.top < 0 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth + 1)) out.push(`${where}: the target (${Math.round(r.top)} to ${Math.round(r.bottom)}px) is outside the ${innerHeight}px window`);
+    for (let p = t.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY === 'visible') continue;
+      const b = p.getBoundingClientRect();
+      if (vis.top < b.top - 1 || vis.bottom > b.bottom + 1) { out.push(`${where}: the target is clipped by ${p.tagName.toLowerCase()}.${p.className}`); break; }
+    }
+    const hit = document.elementsFromPoint(r.left + r.width / 2, (vis.top + vis.bottom) / 2).find((e) => !e.closest('#pacto-story-root, .sx-coach-host'));
+    if (!hit || !(hit === t || t.contains(hit))) out.push(`${where}: <${hit?.tagName.toLowerCase()} class="${hit?.className}"> covers the target`);
+    const want = tall ? { top: vis.top, h: vis.bottom - vis.top } : { top: r.top, h: r.height };
+    if (Math.abs(s.top + PAD - want.top) > 2 || Math.abs(s.left + PAD - r.left) > 2 || Math.abs(s.width - 2 * PAD - r.width) > 2 || Math.abs(s.height - 2 * PAD - want.h) > 2) {
+      out.push(`${where}: the spotlight (${Math.round(s.top + PAD)}+${Math.round(s.height - 2 * PAD)}px) is not on the target (${Math.round(want.top)}+${Math.round(want.h)}px)`);
+    }
+    const c = document.querySelector('[data-testid="story-coach"]')?.getBoundingClientRect();
+    if (c && c.width && c.left < r.right && c.right > r.left && c.top < vis.bottom && c.bottom > vis.top) out.push(`${where}: the coach line covers the target`);
+    return out;
+  }, where);
+}
+
+// What the reader types where a demo's step asks for a name.
+const TYPED: Record<string, string> = { 'request:pick': 'payments-webhooks', 'environment:name': 'staging' };
+
+/**
+ * walkDemo walks one demo the way a reader does: on each step it waits for the spotlight to rest, checks it
+ * (spotProblems), then acts only on what the story points at, clicking a control or typing a name, until the step is
+ * detected; a step that only shows something (a drawing, a sentence) waits. It checks the result the same way, presses
+ * Next and returns the steps it walked, ending on the ending card. Problems are collected, never thrown mid-walk.
+ */
+export async function walkDemo(page: Page, id: string, problems: string[], shots?: string): Promise<string[]> {
+  const T = 90_000;
+  const frame = () => new URL(page.url()).searchParams.get('frame');
+  const coach = page.getByTestId('story-coach');
+  const next = coach.getByRole('button', { name: 'Next' });
+  const spot = page.getByTestId('story-spotlight');
+  await page.goto(id === 'fix' ? '/' : `/?story=${id}`);
+  if (id === 'fix') await page.getByTestId('story-start').click({ timeout: 60_000 });
+  const seen: string[] = [];
+  for (let n = 0; n < 10; n++) {
+    await expect.poll(frame, { timeout: 60_000 }).not.toMatch(/^(open|null)?$/);
+    const f = frame()!;
+    if (f === 'explore') break;
+    seen.push(f);
+    const check = async (phase: string) => {
+      await expect(spot).toBeVisible({ timeout: T });
+      await storyAtRest(page);
+      let out = await spotProblems(page, `${id} ${f} ${phase}`);
+      for (let i = 0; i < 10 && out.length; i++) { await page.waitForTimeout(200); out = await spotProblems(page, `${id} ${f} ${phase}`); }
+      // a click that ended the step (the page moved on, the step is detected) leaves no next control to check
+      if (phase.startsWith('target ') && (await next.isVisible())) return;
+      problems.push(...out);
+      if (shots) await page.screenshot({ path: `${shots}/${id}-${seen.length}-${f}-${phase}.png` });
+    };
+    await check('target');
+    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('a[href], button, summary, [role=option]') ? 'click' : e.matches('input') ? 'type' : 'watch')).catch(() => 'none');
+    for (let i = 0; i < 6 && !(await next.isVisible()); i++) {
+      const tag = await kind();
+      if (tag === 'click') await page.locator('[data-story-target]').click();
+      else if (tag === 'type') await page.locator('[data-story-target]').pressSequentially(TYPED[`${id}:${f}`] ?? '', { delay: 30 });
+      else {
+        // something to watch (a drawing, a sentence): the step is detected, or asks for a control once the page has one
+        await expect.poll(async () => (await next.isVisible()) || (await kind()) === 'click', { timeout: T }).toBe(true);
+        if (!(await next.isVisible())) await check(`target ${i + 2}`);
+        continue;
+      }
+      // the step moves on to its next control, or is detected
+      await page.waitForTimeout(300); // the sampling interval after a click, not a guess at an end
+      await expect.poll(async () => (await next.isVisible()) || (await spot.isVisible()), { timeout: T }).toBe(true);
+      if (!(await next.isVisible())) await check(`target ${i + 2}`);
+    }
+    await expect(next).toBeVisible({ timeout: T });
+    // the result shows once the page has drawn it; a step whose result is gone (a page left behind) shows none
+    if (await spot.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)) await check('result');
+    await next.click();
+    await expect.poll(frame, { timeout: T }).not.toBe(f);
+  }
+  await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
+  return seen;
+}

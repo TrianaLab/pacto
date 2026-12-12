@@ -564,12 +564,6 @@ func (f *demoFolder) publish(r fleet.RawRevision) error {
 	return f.fold()
 }
 
-// provisioned refolds with what the provider reported.
-func (f *demoFolder) provisioned(p ...fleet.RawProvisioning) error {
-	f.ready = append(f.ready, p...)
-	return f.fold()
-}
-
 // demoImpactProvider returns the impact provider the demo wires into the
 // dashboard. It analyzes against the snapshot the dashboard hands it, the SAME
 // published snapshot the Operational Graph serves (so snapshotIds match, section 2.2), resolving the two revisions from the

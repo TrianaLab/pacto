@@ -48,6 +48,29 @@ You act as Alice, a person of team payments and of team payments-leads.
 5. **Audit log.** Open the Audit log from the decision: your approval and your
    publish of 2.2.1 are at the top, each with its signature.
 
+## Show me how
+
+The opening screen lists one short demo for each thing you do with Pacto. The
+first is the long tour above. The others take three to six steps each, with
+the same highlights and the same **Next**:
+
+- **Ship a change through Delivery.** payments-service 2.2.0 waits at the gate
+  into prod. Read why it waits, approve it, watch it reach prod and find your
+  approval in the Audit log.
+- **Offer something to teams.** As Pat of the platform team, open **Build** >
+  **Offer something to teams**, pick s3-bucket, a resource your clusters
+  already build, plan it and sign it. It appears in **Offerings**.
+- **Request infrastructure.** Request PostgreSQL for payments-webhooks, a
+  payments service with no database yet. The request goes from Creating to
+  Ready, and the service then lists PostgreSQL under what it uses.
+- **Add an environment.** As Pat, press **+** between test and prod on the main
+  ladder in **Path to production**, name it staging and publish. Delivery then
+  draws main as test, staging, prod.
+
+**Show me how** on the main page of Home, Delivery, Offerings and Build opens
+the demo for that area. `demo/?story=delivery`, `offer`, `request` or
+`environment` opens one directly.
+
 ## After the story
 
 The last screen lists what you changed and the platform's counts.
@@ -77,8 +100,9 @@ code. Around them, the demo simulates four things:
 - **The signing key.** The tab makes its own key, so nothing outside the tab
   can verify what it signs.
 - **The clock.** The promoter's steps are seconds apart, so a change reaches
-  the gate into prod while you watch.
-- **The sign-in.** You act as Alice. **Switch person**, in the user menu,
+  the gate into prod while you watch, and a requested resource is Ready a few
+  seconds after you request it.
+- **The sign-in.** You act as Alice, or as Pat in the platform demos. **Switch person**, in the user menu,
   shows who may decide what.
 
 The checks on running services use recorded data.

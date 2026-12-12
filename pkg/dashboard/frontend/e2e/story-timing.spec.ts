@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { walkDemo } from './page';
 
 // The demo story's timing budget (#640, P10): from opening the demo to the first frame a
 // visitor can act on, measured from marks the page sets itself and the engine's response.
@@ -231,3 +232,19 @@ test('with reduced motion the spotlight is a still highlight', async ({ page }, 
   expect(Math.max(...cs.t.split(',').map((d) => parseFloat(d)))).toBeLessThan(0.01);
   expect(cs.a).toBe('none');
 });
+
+// Every step of every demo (#600 M16 phase 12b), walked by the reader's own clicks on a laptop and a desktop window:
+// what the story points at shows, unclipped and on top, the spotlight outlines it to within 2px and the coach line never
+// covers it (spotProblems). A target below the fold of a dialog's own scroll box (the Fix's Publish, the story's
+// chapter 2 before 2026-12-12) fails here.
+const DEMOS = ['fix', 'delivery', 'offer', 'request', 'environment'] as const;
+for (const [w, h] of [[1280, 800], [1440, 900]] as const) for (const id of DEMOS) {
+  test(`every step of the ${id} demo shows what it points at, at ${w}x${h}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'the desktop and laptop windows');
+    test.setTimeout(420_000);
+    await page.setViewportSize({ width: w, height: h });
+    const problems: string[] = [];
+    await walkDemo(page, id, problems, SHOTS);
+    expect(problems).toEqual([]);
+  });
+}

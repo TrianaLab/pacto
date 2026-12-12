@@ -134,12 +134,13 @@ export const FRAMES: Frame[] = [
     narration: 'The decision says why 2.2.1 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
     action: 'Approve 2.2.1.', detected: '2.2.1 approved',
     route: () => stay(path().startsWith('/delivery/decisions/'), facts.decision),
-    target: approve,
+    // Approve, then its confirmation
+    target: () => q<HTMLElement>('[data-confirm]') ?? approve(),
     done: approved,
     result: verdict,
     // The reader's own path: the real Approve button and its confirmation.
     async skip() {
-      approve()?.click();
+      if (!q('[data-confirm]')) approve()?.click();
       await until(() => q('[data-confirm]'));
       q<HTMLElement>('[data-confirm]')?.click();
       await until(approved);

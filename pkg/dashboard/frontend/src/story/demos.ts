@@ -184,7 +184,9 @@ const ROFF = 'postgresql';
 const REQ = `#/offerings/${ROFF}/request?for=${RSVC}`;
 const svcInput = () => q<HTMLInputElement>('#app input[name=svc]');
 const option = () => [...document.querySelectorAll<HTMLElement>('[role=listbox] [role=option]')].find((o) => o.textContent?.includes(RSVC) && o.getClientRects().length > 0) ?? null;
-const picked = () => path() === `/offerings/${ROFF}/request` && svcInput()?.value === RSVC && !option();
+const chosen = () => option()?.getAttribute('aria-selected') === 'true';
+// the service is picked: the field names it and the list is closed or marks it chosen
+const picked = () => path() === `/offerings/${ROFF}/request` && svcInput()?.value === RSVC && (!option() || chosen());
 const onResult = () => path() === `/offerings/requests/${RSVC}.${ROFF}`;
 const rqAt = () => q<HTMLElement>('#app [data-rq-at]');
 const usesLink = () => q<HTMLElement>(`#app #svc-infra a[href="#/offerings/${ROFF}"]`);
@@ -215,7 +217,7 @@ export const REQUEST: Story = {
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
       narration: `Type ${RSVC}, a payments service with no database yet, and pick it.`,
       route: () => stay(path() === `/offerings/${ROFF}/request`, `#/offerings/${ROFF}/request`),
-      target: () => option() ?? svcInput(),
+      target: () => (chosen() ? null : option()) ?? svcInput(),
       done: picked,
       result: svcInput,
       // the reader's own moves: type the name, then pick it from the list
@@ -333,7 +335,7 @@ export const ENVIRONMENT: Story = {
     }),
     step({
       id: 'ladder', act: 'ladder', pace: 'hold', action: 'See it in Delivery.', detected: 'main through staging',
-      narration: 'Open Delivery: the main ladder now reads test, staging, prod, and services move through staging.',
+      narration: 'Open Delivery: the main ladder now reads test → staging → prod and services move through staging.',
       route: () => location.hash,
       target: () => q<HTMLElement>('.side a[href="#/delivery"]'),
       done: () => path() === '/delivery' && !!ladder(),

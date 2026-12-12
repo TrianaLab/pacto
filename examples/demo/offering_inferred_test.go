@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io/fs"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -239,5 +240,42 @@ func TestDemoOfferingPlanNamesItsStart(t *testing.T) {
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid || !strings.Contains(r.Message, want) || !strings.Contains(r.Message, "on a live host") {
 			t.Errorf("start %+v: err = %v", st, err)
 		}
+	}
+}
+
+// TestDemoAcceptOfferingFoldsForAPerson: a person who signs s3-bucket with
+// the plan they reviewed publishes its first revision into the fleet the tab
+// reads: the declared list then holds s3-bucket, accepted from its inferred
+// record, so Offerings lists it at once (the "Offer something to teams" demo).
+func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
+	who := "alice@example.com"
+	var claims []fleet.RawRevision
+	h, _ := claimDemo(t, &who, &claims)
+	in := dashboard.OfferingInput{Version: "1.0.0", Owner: "team-storage"}
+	var p dashboard.DeclareAnswer
+	post(t, h, "/api/fleet/declare", dashboard.DeclareInput{ServiceKey: string(demoXBucketKey), OfferingAcceptance: &in}, &p)
+	if p.Plan == nil {
+		t.Fatalf("plan = %+v", p)
+	}
+	var a dashboard.DeclareAcceptAnswer
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "sign", IntentDigest: p.Plan.IntentDigest, OfferingAcceptance: &in}, &a)
+	if a.Refusal != nil || !a.Signed || len(claims) != 1 {
+		t.Fatalf("accept = %+v (%d revisions)", a, len(claims))
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := buildDemoFleet(bundlesFS(t), partners, claims...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	found := false
+	for _, e := range offeringList(t, q, "").Entities {
+		found = found || e.Key == "s3-bucket"
+	}
+	if !found {
+		t.Errorf("the declared list misses s3-bucket after a person signed it: %+v", snap.Limitations)
 	}
 }

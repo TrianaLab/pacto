@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { settle, storyAtRest, storyProblems, touchProblems } from './page';
+import { settle, storyAtRest, storyProblems, touchProblems, walkDemo } from './page';
 
 // The demo story on the built WASM demo (#600 M16 phase 12): one story in five chapters over the rebuilt dashboard.
 // 1 Fix payments-service on Home, 2 publish 2.2.1, 3 watch it reach prod and wait there in place of 2.2.0, 4 approve
@@ -173,12 +173,14 @@ test.describe('the demo story', () => {
     await expect(next(page)).toBeVisible();
   });
 
-  test('the opening offers one Start and no shorter story', async ({ page }) => {
+  test('the opening offers one Show me how menu, one demo per user story and no shorter story', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('story-start')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('story-short')).toHaveCount(0);
     await expect(page.getByText('Shorter story')).toHaveCount(0);
-    for (const line of ['Fix', 'Publish', 'Reach prod', 'Approve', 'Audit log']) await expect(page.getByTestId('story-act-line').filter({ hasText: line }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Show me how' })).toBeVisible();
+    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/]);
+    await expect(page.getByTestId('story-start')).toHaveAttribute('data-story-pick', 'fix');
   });
 
   test('every frame opens from its own link, its spotlight on its one control', async ({ page }) => {
@@ -384,5 +386,69 @@ test.describe('the demo story by touch', () => {
     await at(page, 'publish');
     await swipe(200);
     await at(page, 'fix');
+  });
+});
+
+// One short demo per user story (#600 M16 phase 12b): each completes with only the reader's clicks (and the one name
+// it asks to type), every step checked as story-timing.spec.ts checks it, and leaves what its story promises.
+test.describe('the short demos', () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'the touch walks are above');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+  const api = (page: Page, path: string) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+
+  test('ship a change through Delivery: it waits, the reader approves it, it reaches prod and the Audit log has it', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'delivery', problems)).toEqual(['see', 'why', 'approve', 'move', 'audit']);
+    expect(problems).toEqual([]);
+    const events: { action: string; tags?: string[] }[] = (await api(page, `/api/audit?object=${SERVICE}&action=approved&limit=20`)).events ?? [];
+    expect(events.filter((e) => e.tags?.includes('2.2.0')).length, 'one approval of 2.2.0').toBe(1);
+    const held: { stage: string; namespace: string }[] = (await api(page, '/api/delivery/inbox')).held ?? [];
+    expect(held.filter((x) => x.stage === SERVICE && x.namespace === 'prod'), 'nothing of payments-service waits at prod').toEqual([]);
+  });
+
+  test('offer something to teams: a found resource is planned, signed and listed in Offerings', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'offer', problems)).toEqual(['build', 'new', 'pick', 'plan', 'sign', 'see']);
+    expect(problems).toEqual([]);
+    await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
+    await expect(app(page).locator('[data-ent="off:s3-bucket"]')).toBeVisible({ timeout: T });
+  });
+
+  test('request infrastructure: the request goes Ready and the service uses the offering', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'request', problems)).toEqual(['find', 'pick', 'review', 'ready', 'uses', 'requested']);
+    expect(problems).toEqual([]);
+    await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
+    await page.evaluate(() => { location.hash = '#/offerings/requests/payments-webhooks.postgresql'; });
+    await expect(app(page).locator('[data-rq-at]')).toHaveAttribute('data-rq-at', 'Ready', { timeout: T });
+    await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });
+    await expect(app(page).locator('#svc-infra a[href="#/offerings/postgresql"]')).toBeVisible({ timeout: T });
+  });
+
+  test('add an environment: staging goes between test and prod and Delivery draws the new ladder', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'environment', problems)).toEqual(['insert', 'name', 'publish', 'ladder']);
+    expect(problems).toEqual([]);
+    await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
+    await page.evaluate(() => { location.hash = '#/delivery'; });
+    await expect(app(page).locator('#lm-host [data-mseg^="test>staging>prod|staging>prod"]').first()).toBeAttached({ timeout: T });
+  });
+
+  test("an area's Show me how opens its demo at the first step, and stands aside while a demo runs", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/#/delivery');
+    const show = app(page).locator('[data-show-me]');
+    await expect(show).toHaveText('Show me how', { timeout: T });
+    await show.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('frame'), { timeout: 60_000 }).toBe('see');
+    expect(new URL(page.url()).searchParams.get('story')).toBe('delivery');
+    await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
+    await expect(app(page).locator('[data-show-me]')).toBeHidden();
   });
 });

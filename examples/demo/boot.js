@@ -19,8 +19,11 @@
     return q.has("frame") || q.has("story") || h === "" || h === "#";
   })();
   // A page's "Show me how" (PageHeader.svelte) opens the demo of its user story: the bare address with ?story, which the
-  // story starts at its first step (#600 M16 phase 12b).
-  window.__pactoShowMe = function (id) { window.location.assign(window.location.pathname + "?story=" + encodeURIComponent(id)); };
+  // story starts at its first step (#600 M16 phase 12b). A page opened with live reads paused (?live=0, the functional
+  // suites' fixed capture) offers none, so no control there leaves the page it is checking.
+  if (new URLSearchParams(window.location.search).get("live") !== "0") {
+    window.__pactoShowMe = function (id) { window.location.assign(window.location.pathname + "?story=" + encodeURIComponent(id)); };
+  }
   // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
   window.__pactoStoryMode = storyMode;
 

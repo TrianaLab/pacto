@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/lock"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"gopkg.in/yaml.v3"
 )
 
 // demoDeclareRegistry is the registry the demo's declarations would be
@@ -188,7 +189,7 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 		return d.acceptClaim(d.who(r), id, in)
 	}
 	if w.Offering != "" {
-		return acceptOffering(w, in, person(d.who(r))), nil
+		return d.acceptOffering(w, in, d.who(r))
 	}
 	who := d.who(r)
 	if in.Mode == "withdraw" {
@@ -280,10 +281,66 @@ func declaredRevision(w dashboard.DeclareWorkload, text string, rec *contract.In
 	decl.State, decl.OnBehalfOf = contract.DeclarationDeclared, ""
 	decl.Asker = contract.InferredSigner{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}
 	decl.Accepted, decl.Requested = decl.Requested, nil
-	fsys := fstest.MapFS{"pacto.yaml": {Data: []byte(text)}, contract.InferredRecordFile: {Data: rec.Marshal()}}
+	return revisionOf(w.Name, text, string(rec.Marshal()), who)
+}
+
+// acceptedOffering is the first revision of the offering name a person
+// accepted: the planned contract in the platform domain, the provisioning
+// schema of the resource Pacto found and the inferred record signed by who,
+// as demoDeclaredObjectstore builds objectstore.
+func acceptedOffering(name, text, record, who string) (fleet.RawRevision, error) {
+	i := slices.IndexFunc(demoFoundXRDs(), func(x demoXRD) bool { return x.slug == name })
+	if i < 0 {
+		return fleet.RawRevision{}, fmt.Errorf("no resource %s was found running", name)
+	}
+	if _, err := contract.ParseInferredRecord(askedBy(record, who)); err != nil {
+		return fleet.RawRevision{}, err
+	}
+	var v map[string]any
+	if err := yaml.Unmarshal([]byte(text), &v); err != nil {
+		return fleet.RawRevision{}, err
+	}
+	if svc, ok := v["service"].(map[string]any); ok && svc["domain"] == nil {
+		svc["domain"] = "platform"
+	}
+	raw, err := yaml.Marshal(v)
+	if err != nil {
+		return fleet.RawRevision{}, err
+	}
+	b, doc, h := offeringBundle(fstest.MapFS{"pacto.yaml": {Data: raw}, demoOfferingSchema: {Data: []byte(demoFoundXRDs()[i].schema())},
+		contract.InferredRecordFile: {Data: askedBy(record, who)}})
+	return fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, name, b.Contract.Service.Version),
+		ResolvedRef: demoRegistry + name + "@" + h, Digest: h,
+		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
+			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
+			Source:  "local", CheckedAt: demoNow()}}, nil
+}
+
+// askedBy is the planned inferred record text with who as its asker: the
+// plan names no signer until a person signs it.
+func askedBy(text, who string) []byte {
+	var v map[string]any
+	if yaml.Unmarshal([]byte(text), &v) != nil {
+		return []byte(text)
+	}
+	if d, ok := v["declaration"].(map[string]any); ok {
+		d["asker"] = map[string]any{"subject": who, "issuer": demoSignIssuer, "class": string(contract.SignerClassHuman)}
+	}
+	out, err := yaml.Marshal(v)
+	if err != nil {
+		return []byte(text)
+	}
+	return out
+}
+
+// revisionOf is the revision of name whose contract is text and whose
+// inferred record is record, signed by who, as the fleet reads it from the
+// default registry.
+func revisionOf(name, text, record, who string) (fleet.RawRevision, error) {
+	fsys := fstest.MapFS{"pacto.yaml": {Data: []byte(text)}, contract.InferredRecordFile: {Data: []byte(record)}}
 	ct, doc, err := contract.ParseDocument([]byte(text))
 	if err != nil {
-		return fleet.RawRevision{}, fmt.Errorf("the planned contract of %s does not parse: %w", w.Name, err)
+		return fleet.RawRevision{}, fmt.Errorf("the planned contract of %s does not parse: %w", name, err)
 	}
 	h, err := lock.HashFS(fsys)
 	if err != nil {
@@ -291,7 +348,7 @@ func declaredRevision(w dashboard.DeclareWorkload, text string, rec *contract.In
 	}
 	return fleet.RawRevision{
 		Bundle: &contract.Bundle{Contract: ct, RawYAML: []byte(text), FS: fsys}, Document: doc,
-		RequestedRef: requestedRef(demoRegistry, w.Name, ct.Service.Version), ResolvedRef: demoRegistry + w.Name + "@" + h, Digest: h,
+		RequestedRef: requestedRef(demoRegistry, name, ct.Service.Version), ResolvedRef: demoRegistry + name + "@" + h, Digest: h,
 		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
 			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
 			Source:  "local", CheckedAt: demoNow()},
@@ -299,16 +356,28 @@ func declaredRevision(w dashboard.DeclareWorkload, text string, rec *contract.In
 }
 
 // acceptOffering accepts the inferred offering w: a person signs it with
-// the simulated login; the demo saves no offering draft.
-func acceptOffering(w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, byPerson bool) *dashboard.DeclareAcceptAnswer {
+// the simulated login, and the offering's first revision joins the fleet the
+// tab reads, so Offerings lists it at once; the demo saves no offering draft.
+func (d *demoDeclarer) acceptOffering(w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, who string) (*dashboard.DeclareAcceptAnswer, error) {
 	a := planOffering(w, in.OfferingAcceptance)
 	switch {
 	case a.Refusal != nil:
-		return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}
-	case in.Mode == "sign" && byPerson:
-		return signedAnswer(a.Plan, in.IntentDigest, a.Plan.Version)
+		return &dashboard.DeclareAcceptAnswer{Refusal: a.Refusal}, nil
+	case in.Mode == "sign" && person(who):
+		ans := signedAnswer(a.Plan, in.IntentDigest, a.Plan.Version)
+		if ans.Refusal != nil {
+			return ans, nil
+		}
+		rev, err := acceptedOffering(w.Name, a.Plan.Contract.Text, a.Plan.Record.Text, who)
+		if err != nil {
+			return nil, err
+		}
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.declared[w.Key] = rev
+		return ans, d.refoldLocked()
 	}
-	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}
+	return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.NotAllowed, dashboard.RequestPath, demoOfferingNoDraft).WithCLI(a.Command))}, nil
 }
 
 // signedAnswer is plan published at version, signed by the person's

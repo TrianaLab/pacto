@@ -171,14 +171,7 @@ func main() {
 		js.Global().Get("console").Call("error", "the Audit log did not record the publish: "+err.Error())
 	})}
 	// A person's request from Offerings: the adapter creates what it asked for a few seconds later (source_request_ready.go).
-	tab.onRequest = func(rev fleet.RawRevision, c block.Change) {
-		go func() {
-			time.Sleep(demoReadyAfter)
-			if err := folder.provisioned(requestReady(rev, c)...); err != nil {
-				js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
-			}
-		}()
-	}
+	tab.onRequest = folder.readyLater
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
@@ -227,6 +220,24 @@ func main() {
 	}
 
 	select {} // keep the Go runtime alive so __pactoServe stays callable
+}
+
+// demoReadyAfter is how long the platform's adapter takes, in the tab, to
+// create what a person's request asked for (#600 M16 phase 12b: the
+// "Request infrastructure" demo watches its request go Creating, then Ready).
+const demoReadyAfter = 4 * time.Second
+
+// readyLater is the adapter's turn after a person's request c published
+// rev: demoReadyAfter later it reports what the request added Ready and the
+// tab refolds.
+func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
+	go func() {
+		time.Sleep(demoReadyAfter)
+		f.ready = append(f.ready, requestReady(rev, c)...)
+		if err := f.fold(); err != nil {
+			js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
+		}
+	}()
 }
 
 // wireStory is the story's world over the narrative fleet folder: a claim

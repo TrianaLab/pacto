@@ -516,23 +516,31 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	// a person's request from Offerings, or a Fix of a dependency's range, is the service's next revision, read by every
 	// page at once; the promoter carries a Fix up the service's Stages (the demo story's chapters 2 and 3)
 	if fix := fixesRange(now.Change); w.person(r) && (fix || isRequest(now.Change)) && w.tab != nil && w.tab.onRevision != nil {
-		rev, err := requestRevision(now, w.who(r))
-		if err == nil {
-			err = w.tab.onRevision(rev)
-		}
-		if err == nil && fix && w.tab.onRelease != nil {
-			w.tab.onRelease(rev, w.who(r))
-		}
-		if err == nil && !fix && w.tab.onRequest != nil {
-			w.tab.onRequest(rev, now.Change)
-		}
-		return refOf(rev), false, err
+		return w.nextRevision(now, w.who(r), fix)
 	}
 	if w.person(r) {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
 	}
 	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
 	return ref, true, err
+}
+
+// nextRevision folds the service's next revision, a Fix (fix) or a request
+// from Offerings, published by who: the promoter carries a Fix up the
+// service's Stages and the provider creates what a request asks for.
+func (w demoBlockWriter) nextRevision(now block.Plan, who string, fix bool) (block.Ref, bool, error) {
+	rev, err := requestRevision(now, who)
+	if err == nil {
+		err = w.tab.onRevision(rev)
+	}
+	switch {
+	case err != nil:
+	case fix && w.tab.onRelease != nil:
+		w.tab.onRelease(rev, who)
+	case !fix && w.tab.onRequest != nil:
+		w.tab.onRequest(rev, now.Change)
+	}
+	return refOf(rev), false, err
 }
 
 // PlanPending plans a pending agent draft's change again for the person,
