@@ -222,3 +222,15 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
 export const sourceDel = (id: string, kind = ''): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: sourceBlockName(id, kind), usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: sourceBlockName(id, kind), action: 'delete' },
   uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] });
 export const memberDel = (name: string, envs: string[] = [], cli = ''): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete'), ...(cli ? { cli } : {}) });
+
+// trendOf(): the Metrics verdict on a weekly series where lower is better (time to prod): the mean of the newer half of
+// the weeks that have a value against the older half. Fewer than two such weeks is Can't tell, never Faster.
+export function trendOf(pts: (number | null | undefined)[]): { word: string; pct: number | null; tone: 'ok' | 'warn' | 'unknown' } {
+  const v = pts.filter((x): x is number => x != null);
+  if (v.length < 2) return { word: "Can't tell yet: too few weeks with a promotion to prod", pct: null, tone: 'unknown' };
+  const h = Math.floor(v.length / 2), mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+  const old = mean(v.slice(0, h)), now = mean(v.slice(v.length - h));
+  const pct = old ? Math.round(((now - old) / old) * 100) : 0;
+  if (Math.abs(pct) < 5) return { word: 'About the same', pct, tone: 'ok' };
+  return pct < 0 ? { word: `Faster, down ${-pct}%`, pct, tone: 'ok' } : { word: `Slower, up ${pct}%`, pct, tone: 'warn' };
+}

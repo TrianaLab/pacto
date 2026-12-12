@@ -42,8 +42,8 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/graph(\/.*)?$/, '/'], [/^\/feed\/?$/, '/audit'], [/^\/(welcome|me)\/?$/, '/'], [/^\/glossary\/?$/, '/?glossary=1'],
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=start'],
   [/^\/(interfaces|adapters)\/?$/, '/build/offer'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
-  [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/?fold=repos'], [/^\/registry\/?$/, '/sources'],
-  [/^\/connect\/?$/, '/settings'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
+  [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/sources/repositories'], [/^\/clusters\/?$/, '/sources/clusters'], [/^\/registry\/?$/, '/sources'],
+  [/^\/connect\/?$/, '/settings/agents'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
@@ -53,7 +53,7 @@ export const REDIRECTS: [RegExp, string][] = [
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
-export const pageKey = (path: string) => path.replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/\/$/, '');
+export const pageKey = (path: string) => path.replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/^\/settings\/[a-z]+\/?$/, '/settings').replace(/^\/sources\/(touched|clusters|repositories)\/?$/, '/sources').replace(/\/$/, '');
 // The address without what never changes the page's data (an open drill): the same key reads the same data.
 export const viewKey = (hash = location.hash) => {
   const p = queryOf(hash);

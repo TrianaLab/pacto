@@ -212,7 +212,7 @@ describe('the entity pages', () => {
     const d = { meta, entityStatus: { ...es, services: { ok: 0, warn: 1, err: 0, unknown: 1 } }, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 2, items: [{ kind: 'service', key: 'fraud-service', label: 'fraud-service', status: 'Warning', businessDomain: 'payments' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     flushSync();
-    expect(text('.ph .asof')).toContain('2 services · ✕ 0 ▲ 1');
+    expect(text('.ph .asof')).toContain('2 services · payments');
     expect(document.querySelectorAll('.scard')).toHaveLength(2);
     expect(text('.teamcard')).toContain('membership is unknown');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
@@ -225,12 +225,18 @@ describe('the entity pages', () => {
     expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
   });
 
-  it('owner: Needs attention counts the server total past one page, not the rows the page holds', () => {
+  it('owner: the team page is members, one contact line and one to-do count; the rest sits under More details (#600 M16 phase 11)', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments', label: 'payments' }, owner: { services: { total: 0, items: [] } } };
-    const p = { v: { name: 'fraud-service', team: 'payments' }, pk: 'checks:fraud-service:runtime', text: 'fraud-service drifted', sev: 'err', dim: 'runtime' };
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [p, { ...p, pk: 'checks:fraud-service:deps' }], total: 53 }) } });
+    const team = { members: [{ identity: 'james.wilson', role: 'dri', sources: ['contract-dri'] }, { identity: 'a-very-long-member-name@example.com', role: 'member', sources: ['backstage'], email: 'a@example.com' }], contacts: [{ type: 'docs', value: 'https://docs' }, { type: 'chat', value: '#payments' }], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [{ label: 'No identified owner', dependencies: 2 }, { label: 'Owner unknown', dependencies: 2 }, { owner: 'team:checkout', label: 'checkout', dependencies: 1 }], callees: [], offerings: [] }, pending: [] };
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }) } });
     flushSync();
-    expect(text('#o-needs .more')).toBe('53');
+    expect(text('.tc-contact')).toBe('Chat: #payments');
+    expect(text('[data-role="dri"]')).toBe('leads the team');
+    expect(document.querySelector('.teamcard .provw, .teamcard .role')).toBeNull();
+    expect(document.querySelector('#o-more')?.tagName).toBe('DETAILS');
+    expect(document.querySelector('#o-needs')).toBeNull();
+    // one unknown bucket: the two callers with no owner are one node
+    expect([...document.querySelectorAll('#o-more .fn-l')].map((t) => t.textContent).filter((t) => /Owner unknown|No identified owner/.test(t ?? ''))).toEqual(['Owner unknown']);
   });
 
   it('contract: the version in the header is the revision the body and the Code view read', () => {
@@ -541,17 +547,14 @@ describe('the frame on every entity page', () => {
     expect(text('.aud-mini')).toContain('events about payments-service are unknown');
   });
 
-  it('owner: a held change waits on the team with Approve or Confirm placement and Details; the Audit log counts its services\' events', () => {
+  it('owner: a held change waits on the team in the Delivery fold, which opens each Stage; the Audit log counts its services\' events', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', type: 'delivery.pacto.trianalab.io/trust', decision: 'approve' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', type: 'delivery.pacto.trianalab.io/promote', decision: 'approve' }] };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
     flushSync();
-    const b = btns();
-    for (const a of ['Approve', 'Confirm placement', 'Details']) expect(b).toContain(a);
     // Delivery counts the team's Stages beside what is held, and opens each Stage
     expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 held');
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
-    expect(heads()).toContain('What Pacto did for you last 24 hours');
     expect(heads()).toContain('Audit log 1 event about payments-team');
   });
 

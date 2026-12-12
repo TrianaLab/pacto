@@ -171,5 +171,15 @@ export function contactLink(c: { type?: string; value?: string; purpose?: string
   if (href && PAGE.has(t)) return { href, label: CONTACT[t] };
   return { href, label: [CONTACT[t] ?? c.type ?? 'Contact', c.purpose || (href ? '' : v)].filter(Boolean).join(' ') };
 }
+// contactLine(): a team's one contact line (#600 M16 phase 11), its label and value apart ('Chat: #payments'): chat first,
+// then email, then on-call, then anything else; null when the team declares none
+const LINE: Record<string, string> = { chat: 'Chat', slack: 'Chat', email: 'Email', pagerduty: 'On-call', oncall: 'On-call', 'on-call': 'On-call', docs: 'Docs', url: 'Docs', wiki: 'Docs' };
+export function contactLine(cs: { type?: string; value?: string; purpose?: string }[]): { label: string; value: string; href?: string } | null {
+  const rank = (c: { type?: string; value?: string }) => { const t = (c.type ?? '').toLowerCase(); return t === 'chat' || t === 'slack' ? 0 : t === 'email' || /@/.test(c.value ?? '') ? 1 : LINE[t] === 'On-call' ? 2 : 3; };
+  const c = cs.filter((x) => x.value).sort((a, b) => rank(a) - rank(b))[0];
+  if (!c) return null;
+  const t = (c.type ?? '').toLowerCase(), l = contactLink(c);
+  return { label: LINE[t] ?? (/@/.test(c.value ?? '') ? 'Email' : 'Contact'), value: (c.value ?? '').replace(/^(mailto:|slack:\/\/)/i, ''), href: l.href };
+}
 // an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });

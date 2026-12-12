@@ -159,3 +159,15 @@ export function srcModel(d: SrcData): SrcKind[] {
   return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [], pc: PERCL.includes(id) && !!joined.length }));
 }
 export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.st === 'ok' || x.st === 'partial')).length;
+// The sources that did not answer: an instance Pacto reads and could not reach. Only these put the dot on Data sources;
+// a kind never connected is a gap, never down.
+export const srcDown = (K: SrcKind[]) => K.flatMap((k) => k.I.filter((x) => x.st === 'unknown').map((x) => x.n.replace(/^[a-z-]+:/, '')));
+// srcGap(): the Data sources page's one sentence (#600 M16 phase 11): what you cannot see without the kinds nothing
+// connects, and which sources did not answer, in place of the coverage counts.
+export function srcGap(K: SrcKind[]): string {
+  const and = (l: string[], w = 'and') => (l.length > 1 ? `${l.slice(0, -1).join(', ')} ${w} ${l.at(-1)}` : l[0] ?? '');
+  const miss = K.filter((k) => !k.I.some((x) => x.st === 'ok' || x.st === 'partial')), down = srcDown(K);
+  const a = miss.length ? `Without ${and(miss.map((k) => k.t))} you cannot see ${and(miss.map((k) => k.g), 'or')}` : '';
+  const b = down.length ? `${and(down)} did not answer, so what ${down.length > 1 ? 'they read' : 'it reads'} is unknown` : '';
+  return a || b ? `${[a, b].filter(Boolean).join('; ')}.` : 'Pacto reads every kind of source it knows.';
+}

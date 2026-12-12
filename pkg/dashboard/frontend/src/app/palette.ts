@@ -36,7 +36,7 @@ export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
-// the last 24 hours. ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
+// When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
 // text search, which matches every field.
 const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
 const STOP = new Set(['the', 'in', 'on', 'to', 'at', 'of', 'a', 'an', 'last', 'this', 'did', 'has', 'have', 'was', 'what']);
@@ -47,14 +47,15 @@ export function auditAnswer(input: string): PaletteItem | null {
   const p = new URLSearchParams();
   const rest: string[] = [];
   for (const w of words) {
-    if (w === 'yesterday' || w === 'today') p.set('range', '24h');
+    if (w === 'yesterday') p.set('range', 'yesterday');
+    else if (w === 'today') p.set('range', '24h');
     else if (w === 'week') p.set('range', '7d');
     else if (w === 'month') p.set('range', '30d');
     else if (ENV_WORDS.has(w)) p.set('env', w);
     else if (!STOP.has(w)) rest.push(w);
   }
   if (rest.length) p.set('q', rest.join(' '));
-  const where = [p.get('env') && `Where ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
+  const where = [p.get('env') && `Where ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
   return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: '#/audit' + (p.size ? '?' + p : ''), pin: 2 };
 }
 

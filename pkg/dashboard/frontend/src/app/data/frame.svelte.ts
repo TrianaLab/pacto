@@ -15,7 +15,8 @@ export const frame = $state<{
   level: string;
   portal: { name: string; host: string } | null;
   inbox: number | null;
-  sources: { current: number; total: number } | null;
+  // down: the sources that did not answer, the only thing that puts a dot on Data sources
+  sources: { current: number; total: number; down: number } | null;
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
@@ -56,9 +57,9 @@ export function levelOf(c: Caps | null) {
 export function fromOverview(o: ProductOverview) {
   frame.unreachable = false;
   const sc = o.meta?.sourceCounts;
-  frame.sources = sc && sc.total ? { current: sc.available, total: sc.total } : null;
+  frame.sources = sc && sc.total ? { current: sc.available, total: sc.total, down: sc.total - sc.available } : null;
   // the count the Data sources page draws (kinds connected of every kind), once its read answers: one unit on both
-  void import('./api/ops.ts').then(async (o) => { const K = o.srcModel(await o.readSources()); frame.sources = { current: o.srcConnected(K), total: K.length }; }).catch(() => {});
+  void import('./api/ops.ts').then(async (o) => { const K = o.srcModel(await o.readSources()); frame.sources = { current: o.srcConnected(K), total: K.length, down: o.srcDown(K).length }; }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
 }

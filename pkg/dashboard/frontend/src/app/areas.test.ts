@@ -43,9 +43,9 @@ const TABLE: [hash: string, view: Component<any>][] = [
   ['#/offerings', ViewOfferings], ['#/offerings/postgresql', ViewOffering], ['#/offerings/postgresql/request', ViewRequest], ['#/offerings/requests/gifts.postgresql', ViewRequestResult],
   ['#/golden-paths/http-service', ViewGoldenPath], ['#/golden-paths/http-service/create', ViewCreateService], ['#/interfaces/postgresql', ViewChooser], ['#/adapters/cnpg', ViewChooser],
   ['#/services/payments', EntityPage], ['#/services/payments/contract', EntityPage], ['#/services/payments/v/1.0.0', EntityPage], ['#/targets/eu/payments/web', EntityPage],
-  ['#/externals/stripe', EntityPage], ['#/teams/payments', EntityPage], ['#/people/alice', EntityPage], ['#/domains/pay', EntityPage], ['#/clusters', EntityPage], ['#/clusters/eu', EntityPage],
+  ['#/externals/stripe', EntityPage], ['#/teams/payments', EntityPage], ['#/people/alice', EntityPage], ['#/domains/pay', EntityPage], ['#/clusters/eu', EntityPage],
   ['#/metrics', ViewMetrics], ['#/metrics?lens=cost', ViewMetrics], ['#/metrics/runs', ViewRuns], ['#/audit', ViewAudit],
-  ['#/sources', SrcHub], ['#/sources/touched', SrcHub], ['#/sources/add-cluster', ViewAddCluster], ['#/sources/connect?kind=mesh', ViewConnect], ['#/sources/mesh-a', ViewSource],
+  ['#/sources', SrcHub], ['#/sources/touched', SrcHub], ['#/sources/clusters', SrcHub], ['#/sources/repositories', SrcHub], ['#/sources/add-cluster', ViewAddCluster], ['#/sources/connect?kind=mesh', ViewConnect], ['#/sources/mesh-a', ViewSource],
   ['#/delivery', ViewDelivery], ['#/delivery/history', ViewDelivery], ['#/stages/payments/production', ViewStage],
 ];
 

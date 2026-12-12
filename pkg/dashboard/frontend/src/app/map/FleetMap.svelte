@@ -34,11 +34,12 @@
   // service page's service, the view's focus on arrival (that page draws no 2D map). gaps: Home's Gaps mode. head: what
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet };
+  // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; queue?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
-  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head }: Props = $props();
+  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head, queue = true }: Props = $props();
 
   const p = $derived(q());
   const group = $derived(groupOf(p));
@@ -375,8 +376,8 @@
 </div>{/snippet}
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->
 <!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
-<div class="mapwrap fleet-view" class:has-q={!svc} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
-  {#if !svc}<MeQueueHTML {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />{/if}
+<div class="mapwrap fleet-view" class:has-q={!svc && queue} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
+  {#if !svc && queue}<MeQueueHTML {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}

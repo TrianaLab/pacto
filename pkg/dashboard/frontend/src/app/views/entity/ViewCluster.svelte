@@ -30,7 +30,7 @@
   });
 </script>
 
-<Crumb parts={[['Data sources', '#/sources'], ['Clusters', '#/sources'], [m.name]]} />
+<Crumb parts={[['Data sources', '#/sources'], ['Clusters', '#/sources/clusters'], [m.name]]} />
 <PageHeader title={m.name} asOf={m.meta.asOf || m.asOf} code={m.code} owner={PLATFORM} verdict={m.state === 'pending' ? `${m.name} waits for a person to approve it.` : m.status === 'available' ? problemsSaid(err, warn) : `Pacto has no live channel to ${m.name}, so what runs there may be out of date.`}>{#snippet status()}<St s={tone} label={word} />{/snippet}{#snippet sub()}{m.role}{/snippet}{#snippet actions()}{#if m.join}<MemberActs name={m.name} uid={m.join.uid} keyID={m.join.keyID} repo={m.join.repo} pending={m.state === 'pending'} canApprove={m.join.canApprove} envs={m.environments} />{/if}{#if m.srcs?.length}<EntCause kind="source" keys={m.srcs.map((x) => x.id)} />{/if}{/snippet}</PageHeader>
 
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer="{plural(m.servicesTotal, 'service')} run here."><Focus {spec} />{#if m.environments.length}<p class="more cl-envs">Environments: {#each m.environments as e, i (e)}{#if i}, {/if}<a href={envHref(e)}>{e}</a>{/each}</p>{/if}</Fig></div>

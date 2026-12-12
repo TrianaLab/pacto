@@ -892,7 +892,9 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mrow2:last-child { border-bottom: 0; }
 .mtext { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mline1 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
-.mname { font-weight: var(--weight-semibold); color: var(--c-text); overflow-wrap: anywhere; min-width: 0; text-decoration: none; } .mname:hover { text-decoration: underline; color: var(--c-accent); }
+/* a name never breaks mid-word (#600 M16 phase 11): a long one is cut with an ellipsis and read whole in its title */
+.mname { font-weight: var(--weight-semibold); color: var(--c-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; min-width: 0; text-decoration: none; }
+.tc-contact { margin: var(--sp-2) 0 0; } .mname:hover { text-decoration: underline; color: var(--c-accent); }
 .mline1 .role { margin-left: 0; flex: none; }
 .mline2 { min-width: 0; font-size: var(--text-xs); color: var(--c-text-2); } .mline2 .cp { inline-size: 100%; } .mline2 .cp .mono { font-size: var(--text-2xs); }
 .mline3 { min-width: 0; font-size: var(--text-2xs); color: var(--c-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1600,12 +1602,15 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .sm-lines { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; } .sm-lines line { stroke: var(--c-border-strong); stroke-width: 1.5; stroke-dasharray: 4 4; }
 .src-zoom .srcmap { position: absolute; inset: 0 0 auto 0; margin: 0; } .src-zoom .srcmap .under, .aud-zoom .aud-under .under { visibility: hidden; } .src-zoom .srcmap::after { content: ''; position: absolute; inset: 0; z-index: var(--z-raised); background: color-mix(in srgb, var(--c-bg) 72%, transparent); } .src-zoom .mt-card { z-index: var(--z-float); } /* the diagram stays as context under a scrim */ .src-zoom .mt-zoomc { position: relative; min-block-size: 440px; overflow: hidden; } .src-crumb { margin: var(--sp-2) 0 0; }
 .sm-core { font: inherit; color: var(--c-text); cursor: pointer; } .sm-core:hover, .sm-core.on { border-color: var(--c-accent); background: var(--c-accent-bg); }
-.aud-comp { list-style: none; margin: var(--sp-2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; } .aud-comp li { display: flex; flex-direction: column; gap: 2px; }
+.aud-comp { margin: var(--sp-2) 0; }
 .aud-rs { position: relative; } .aud-strip { display: block; inline-size: 100%; block-size: 120px; } .aud-strip .aud-hit { fill: transparent; }
 .aud-pub { fill: var(--c-accent); background: var(--c-accent); } .aud-ok { fill: var(--c-ok); background: var(--c-ok); } .aud-warn { fill: var(--c-warn); background: var(--c-warn); } .aud-err { fill: var(--c-err); background: var(--c-err); } .aud-neutral { fill: var(--c-neutral); background: var(--c-neutral); }
 .aud-axis { display: flex; justify-content: space-between; margin: 2px 0 0; } .aud-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; font-size: var(--text-xs); color: var(--c-text-2); } .aud-key span { display: inline-flex; align-items: center; gap: 6px; } .aud-sw { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: var(--radius-xs); }
 .aud-f { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: var(--sp-3) 0; } .aud-f .fld { flex: 0 1 12rem; min-width: 0; } .aud-f .aud-q { flex: 1 1 18rem; } .aud-f input { inline-size: 100%; }
-.aud-x { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 var(--sp-3); } .aud-xb { display: inline-flex; align-items: center; gap: 6px; }
+/* the Audit log's Export menu in the header (#600 M16 phase 11) */
+.aud-x { position: relative; } .aud-x > summary { list-style: none; } .aud-x > summary::-webkit-details-marker { display: none; }
+.aud-xm { position: absolute; inset-inline-end: 0; top: calc(100% + var(--sp-1)); z-index: 5; inline-size: min(24rem, 80vw); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); }
+.aud-xb { display: inline-flex; align-items: center; gap: 6px; }
 .aud-list { list-style: none; margin: 0; padding: 0; } .aud-e { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--c-border); cursor: pointer; } .aud-e:hover { background: var(--c-surface-hover); }
 .aud-w { font-size: var(--text-xs); color: var(--c-text-2); } .aud-a { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; } .aud-g { grid-column: 2 / -1; min-width: 0; } .aud-s { grid-column: 3; grid-row: 1; min-width: 0; }
 .aud-dig { font-size: var(--text-xs); overflow-wrap: anywhere; word-break: break-all; }

@@ -6,7 +6,6 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import Sw from '../../kit/Sw.svelte';
   import Timeline from '../../kit/Timeline.svelte';
   import TimelineFilters from '../../kit/TimelineFilters.svelte';
   import AudStrip from './AudStrip.svelte';
@@ -14,13 +13,16 @@
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
   import { fmt, plural, withQ } from '../../kit/kit.ts';
+  import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { AUD_PER, AUD_RANGES, exportAudit, auditQuery } from '../../data/api/ops.ts';
   import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
 
-  let { page, wide, ev, route }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route } = $props();
+  // nearest: when nothing matches, the newest event with the time window (and then the person) dropped, so the empty state
+  // says where the nearest one is ('Nearest: last prod change 3 days ago')
+  let { page, wide, ev, route, nearest = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; nearest?: { e: AuditEvent; what: string } | null } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const sel = (k: string) => (p.get(k) || '').split(',').filter(Boolean);
@@ -89,21 +91,21 @@
   const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
 </script>
 
-{#snippet actions()}<button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
+{#snippet actions()}<details class="aud-x"><summary class="btn">Export</summary><div class="aud-xm"><span class="aud-xb"><b>{unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></div></details><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet stream()}
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${unk.asOf.slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
-    {:else}<p class="empty">No event matches these filters.</p>{/if}
+    {:else}<div class="empty" data-aud-empty="1"><b>No event matches these filters</b><a class="btn" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</div>{/if}
   </section>
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
-<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
-<ul class="aud-comp" aria-label="Completeness by registry">{#each regs as r (r.registry)}<li>{#if r.state === 'read'}<Sw status="ok" word="{r.registry}{r.asOf ? ' · as of ' + r.asOf.slice(11, 16) : ''}" />{:else}<Sw status="unknown" word="{r.registry} · Unknown{r.asOf ? ': unreachable since ' + r.asOf.slice(11, 16) : ''}" />{/if}<span class="more">{r.state === 'read' ? `${fmt(r.events)} events` : 'its events are not counted; missing means unknown'}</span></li>{/each}</ul>
+<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
-<TimelineFilters {page} q={p} events={page.events ?? []} /><div class="aud-f">{#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}</div>
-<div class="aud-x"><span class="aud-xb"><b>Export {unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters above. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></div><nav class="tabs aud-v" aria-label="Show the events as"><a href={wq('#/audit', { view: '', focus: '', cp: '' })} aria-current={chainV ? undefined : 'page'}>Stream</a><a href={wq('#/audit', { view: 'chain', focus: '', ap: '' })} aria-current={chainV ? 'page' : undefined}>Chain</a></nav>{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
+<TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters><div class="aud-f">{#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}</div>
+<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${d.asOf.slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+{#if chainV}<p class="more"><a href={wq('#/audit', { view: '', focus: '', cp: '' })}>Back to the list</a></p>{/if}{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

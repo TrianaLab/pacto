@@ -16,8 +16,8 @@ export type SetDecl = { schema: Schema | null; history: BlockView[]; write: bool
 // The groups over the chart's own keys. A setting whose key the chart does not carry (vulnerability
 // thresholds, registry retention, request limits, log level) has no row: it arrives with the chart key that holds it.
 export const SETG: SetGroup[] = [
-  { k: 'profile', t: 'Level', q: 'How much Pacto writes', items: [
-    { key: 'profile', label: 'Level', help: 'observe reads and checks; govern also gates promotions and checks conformance, and you apply the snippets it writes; platform also applies: Pacto serves offerings and golden paths and installs producers.', options: ['observe', 'govern', 'platform'] },
+  { k: 'profile', t: 'Pacto mode', q: 'How much Pacto does', items: [
+    { key: 'profile', label: 'Pacto mode', help: 'observe reads and checks; govern also gates promotions and checks conformance, and you apply the snippets it writes; platform also applies: Pacto serves offerings and golden paths and installs producers.', options: ['observe', 'govern', 'platform'] },
     { key: 'scope', label: 'Scope', help: 'Whole cluster reads every namespace; One namespace runs with no cluster-wide permissions (what used to be hardened).', labels: { cluster: 'Whole cluster', namespace: 'One namespace' } }] },
   { k: 'oci', t: 'Registries and OCI', q: 'Where state lives and how it is signed', items: [
     { key: 'registry', label: 'Registry', help: 'Every contract, record, block and this settings declaration is an OCI artifact here.' },
@@ -25,9 +25,7 @@ export const SETG: SetGroup[] = [
     { key: 'declare.trustedRoot', label: 'Trusted root', help: 'Which certificate authority and transparency log verify signatures.' }] },
   { k: 'identity', t: 'Identity and trust', q: 'Who signs in and who may approve', items: [
     { key: 'dashboard.auth.oidc.issuerURL', label: 'OIDC issuer', help: 'People and agents sign in through this issuer.' },
-    { key: 'declare.defaultApprovers.bootstrap', label: 'Default approvers', help: 'Who approves when a service names no owner team yet.' },
-    { key: 'delivery.breakGlass.enabled', label: 'Break glass', help: 'Makes the break-glass operation available. It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },
-    { key: 'delivery.breakGlass.windowMinutes', label: 'Break-glass window', help: 'How long one break-glass grant lasts.', unit: 'min' }] },
+    { key: 'declare.defaultApprovers.bootstrap', label: 'Default approvers', help: 'Who approves when a service names no owner team yet.' }] },
   { k: 'delivery', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/path', link: 'Edit them in Build › Path to production' }, items: [
     { key: 'delivery.enabled', label: 'Delivery', help: 'Pacto promotes verified changes through the Stages you declare.' },
     { key: 'delivery.environments.enabled', label: 'Environments', help: 'Pacto reconciles the environments and ladders the platform map declares.' }] },
@@ -35,8 +33,10 @@ export const SETG: SetGroup[] = [
     { key: 'vulnerabilities.severityThreshold', label: 'Vulnerability threshold', help: 'The lowest severity that refuses a promote on every Stage with a vulnerability check.' },
     { key: 'vulnerabilities.scanMaxAge', label: 'Oldest scan', help: 'How old a scan may be before the check waits for a person (ScanTooOld).' },
     { key: 'delivery.admissionPolicies.enabled', label: 'Admission policies', help: 'The cluster refuses a workload change that skips its Stage.' },
-    { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' }] },
-  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed under Agents below.', href: '#/build/new?goal=agent&step=1', link: 'New agent access' }, items: [
+    { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' },
+    { key: 'delivery.breakGlass.enabled', label: 'Emergency access', help: 'Makes emergency access available on a Stage (More > Emergency access). It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },
+    { key: 'delivery.breakGlass.windowMinutes', label: 'Emergency access window', help: 'How long one emergency access grant lasts.', unit: 'min' }] },
+  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '#/build/new?goal=agent&step=1', link: 'Add agent' }, items: [
     { key: 'dashboard.mcp.enabled', label: 'MCP server', help: 'The dashboard serves MCP at /mcp with the same sign-in.' },
     { key: 'delivery.identities.agentGroups', label: 'Agent groups', help: 'The groups whose members Pacto treats as agents: they write drafts and a person signs.' }] },
   // Connecting a system (its endpoint and its credentials) is a data source; these switches only turn Pacto's own reads on

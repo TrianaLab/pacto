@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SIG, sigOf, advIds } from './vocab.ts';
+import { SIG, sigOf, advIds, agentSaid } from './vocab.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { complianceTone, complianceWord, swTone, money } from './kit.ts';
@@ -49,5 +49,14 @@ describe('security vocabulary (M15l)', () => {
   it('reads the advisory ids a gate refusal names, once each', () => {
     expect(advIds('2 vulnerabilities at or above high: CVE-2026-48213, GHSA-abcd-1234-wxyz, CVE-2026-48213')).toEqual(['CVE-2026-48213', 'GHSA-abcd-1234-wxyz']);
     expect(advIds('the revision deploys no image')).toEqual([]);
+  });
+});
+
+describe('agent sentence (M16 phase 11)', () => {
+  it('derives the row from the tools and environments, never a tool name', () => {
+    expect(agentSaid(['pacto_block_list'])).toBe('can read everything');
+    expect(agentSaid(['pacto_block_plan'], ['test'])).toBe('can draft changes in test; a person approves each one');
+    expect(agentSaid(['pacto_block_plan'], ['test', 'staging', 'prod'])).toBe('can draft changes in test, staging and prod; a person approves each one');
+    expect(agentSaid(['pacto_block_plan'])).toBe('can draft changes; a person approves each one');
   });
 });

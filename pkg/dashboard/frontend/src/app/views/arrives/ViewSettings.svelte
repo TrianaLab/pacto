@@ -1,7 +1,6 @@
 <script lang="ts">
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import { W } from '../../kit/words.ts';
-  import { actorWord } from '../../../lib/format.ts';
   import Fold from '../../kit/Fold.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
   // audSection() (#600, build-07) on the settings kind (511-S9): Pacto's chart values in the groups with Find a
@@ -13,20 +12,17 @@
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Pv from '../../kit/Pv.svelte';
-  import Term from '../../kit/Term.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
-  import Sw from '../../kit/Sw.svelte';
-  import Cli from '../../kit/Cli.svelte';
-  import { plural, withQ, navTo, envHref } from '../../kit/kit.ts';
+  import { plural, withQ, navTo, envHref, detailHref } from '../../kit/kit.ts';
   import { copyText, toast } from '../../ui.svelte.ts';
   import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, type BlockPlan, type BlockPublished, type DeliveryBreakGlass } from '../../../lib/api.ts';
+  import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
   import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
   import { readSettingsDecl, installSettingsActs, cfHref } from '../../data/api/arrives.ts';
   installSettingsActs();
@@ -35,15 +31,21 @@
   import type { AuditPage } from '../ops/ops.ts';
   import type { Route } from '../../router.ts';
   import { ageWords, type VGate } from '../../data/api/vulns.ts';
-  import { AGENT_LEVELS, agentLevelOf, draftSaid, DRAFT_HREF } from '../../kit/vocab.ts';
+  import { agentLevelOf, agentSaid, draftSaid, DRAFT_HREF } from '../../kit/vocab.ts';
 
-  type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null; grants?: DeliveryBreakGlass['grants'] | null };
-  let { route, inst = null, audit = null, clusters = null, gates = null, decl = null, grants = null }: Props = $props();
-  const left = (g: { until?: string }) => `${Math.max(0, Math.round((Date.parse(g.until ?? '') - Date.now()) / 60000))} min left`;
+  type Risk = components['schemas']['Fleet.OverviewException'];
+  type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null; risks?: Risk[] | null };
+  let { route, inst = null, audit = null, clusters = null, gates = null, decl = null, risks = null }: Props = $props();
+  // the tabs (#600 M16 phase 11): People and access | Agents | Connections | Safety rules | Advanced, each the settings
+  // groups it holds; an old address with ?open=<part> opens the tab that holds it, and Find searches every tab
+  const TABS = [['people', 'People and access'], ['agents', 'Agents'], ['connections', 'Connections'], ['safety', 'Safety rules'], ['advanced', 'Advanced']] as const;
+  const TAB_G: Record<string, string[]> = { people: ['identity', 'owners'], agents: ['agents'], connections: ['oci', 'integrations'], safety: ['security'], advanced: ['profile', 'delivery', 'advanced'] };
+  const OPEN_TAB: Record<string, string> = { ...Object.fromEntries(Object.entries(TAB_G).flatMap(([t, gs]) => gs.map((g) => [g, t]))), 'set-agents': 'agents', breakglass: 'safety', 'set-security': 'safety', 'set-export': 'advanced', history: 'advanced', all: 'advanced' };
   const q = $derived(route.query);
   const gitops = $derived(q.get('via') === 'argocd');
   const code = $derived(q.get('code') === '1');
   const here = $derived('#/' + route.seg.join('/'));
+  const tab = $derived(TAB_G[route.seg[1] ?? ''] ? route.seg[1] : (OPEN_TAB[q.get('open') ?? ''] ?? 'people'));
 
   // the settings kind: a publish re-reads it in place
   let fresh = $state<SetDecl | null>(null);
@@ -154,7 +156,7 @@
   const editAgent = (g: BlockView) => {
     const v = g.values ?? {};
     try { sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: g.name, edit: g.name, mode: agentLevelOf(v.tools), ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] })); } catch { /* storage off: the form opens with the name alone */ }
-    location.hash = cfHref('agent', 1, { edit: g.name, back: '#/settings?open=set-agents' });
+    location.hash = cfHref('agent', 1, { edit: g.name, back: '#/settings/agents' });
   };
   const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);
   // #/settings#breakglass lands here as ?open=breakglass: the part it names scrolls into view
@@ -172,21 +174,13 @@
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>change it in the code: <span class="mono">pacto block plan settings --values settings.yaml</span></small>{/if}
 {/snippet}
 {#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
-  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}{#if it.key === 'delivery.breakGlass.enabled'}{' '}<a href="#/settings#breakglass">The operation and its open grants</a>{/if}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
+  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
     <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer && !gitops}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
-<PageHeader title="Settings" n="{plural(shownItems.length, 'setting')} · {cur ? `version ${ver}` : 'no version published'}" code={codeSpec}>{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader><p class="purpose">Pacto's chart values: preview, apply, roll back.</p>
+<PageHeader title="Settings" n="Who can do what, and how Pacto connects." code={codeSpec} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}{#snippet actions()}<AgentPrompt {spec} /><DelMenu items={dels} />{/snippet}</PageHeader>
 <PendingDrafts page="#/settings" />
-<p class="more schema-src"><Term k="schema" /> from Pacto's settings schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/installation/" target="_blank" rel="noopener">Reference</a></p>
-<p class="more">{#if cur}Values from settings version {ver}{cur.signer ? `, signed by ${cur.signer}` : ''}{:else}No settings declaration is published yet: values from the installation facts Pacto reads, {Object.keys(host).length} read, every other one unknown{/if}</p>
-<div class="set-ctx">
-  {#if gitops}<p class="callout info">When Argo CD manages this installation (the release carries <span class="mono">app.kubernetes.io/managed-by: argocd</span>), the dashboard does not apply changes here: it gives you the change as code to commit to your Git repository. <a href={withQ(here, { via: '' })}>Back to the Helm installation</a></p>
-  {:else}<p class="more">Helm release <span class="mono">pacto</span> · <span class="mono" title="oci://…/pacto-settings, a signed declaration the operator reconciles">signed to OCI</span> · <a href={withQ(here, { via: 'argocd' })}>With Argo CD</a></p>{/if}
-  {#if !D.write}<p class="callout warn">You can read every setting and its code. Changing them happens on a local dashboard (<span class="mono">pacto dashboard</span>) or with <span class="mono">pacto block plan settings --values settings.yaml</span>.</p>
-  {:else if viewer}<p class="callout warn">You can read every setting and its code. Changing them needs the platform-admin role on this installation. <a href={withQ(here, { as: '' })}>Back to the platform-admin view</a></p>
-  {:else}<p class="more">You can edit (platform-admin). <a href={withQ(here, { as: 'viewer' })}>See the page as a reader</a></p>{/if}
-</div>
+{#if !D.write}<p class="callout warn">You can read every setting and its code. Changing them happens on a local dashboard (<span class="mono">pacto dashboard</span>) or with <span class="mono">pacto block plan settings --values settings.yaml</span>.</p>{/if}
 {#if pending.length && !viewer}
   <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{plural(pending.length, 'setting')} changed</h2><ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
     <div class="actions"><button type="button" class="btn primary" disabled={planning} onclick={preview}>Preview the impact</button><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button></div>
@@ -204,19 +198,29 @@
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}
 {#if published}<p class="callout info" role="status">{#if published.draft}{draftSaid(published.ref)} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published and signed: <span class="mono">{published.ref}</span>{/if}</p>{/if}
-<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />
-<div class="fc-bar"><span class="seg fc-sw" role="group" aria-label={viewer ? 'Show as' : 'Edit as'}><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the settings declaration as YAML' : 'the same values as YAML'}</span></div>
-{#if code}<div class="fc-code"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="settings.yaml">{yaml}</pre><div class="actions"><button type="button" class="btn sm" onclick={() => copyText(yaml, 'settings.yaml copied')}>Copy</button><button type="button" class="btn sm" onclick={dl}>Download</button></div></div>
+{#if tab === 'agents' && !find.trim()}<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">what each agent may do</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1" title={g.ref}><b>{g.name}</b> <span data-aglevel={agentLevelOf(g.values?.tools)}>{agentSaid(g.values?.tools, ev)}</span></span><span class="more">{idsOf(g).map((x) => x.replace(/^agent:/, '')).join(', ') || 'identities unknown'}{g.signer ? ` · signed by ${g.signer}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={revokeOf(g)} /></span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<div class="actions"><a class="btn primary" href="#/build/new?goal=agent&step=1&back=%23%2Fsettings%2Fagents"><span aria-hidden="true">+</span> Add agent</a><button type="button" class="btn" data-connect="1">How to connect an agent</button></div></section>{/if}
+{#if tab === 'advanced'}<div class="fc-bar"><span class="seg fc-sw" role="group" aria-label={viewer ? 'Show as' : 'Edit as'}><button type="button" data-fc="form" aria-pressed={!code} onclick={() => navTo(withQ(here, { code: '' }))}>Form</button><button type="button" data-fc="code" aria-pressed={code} onclick={() => navTo(withQ(here, { code: '1' }))}><span aria-hidden="true">{'{ }'}</span> Code</button></span><span class="more">{code ? 'the settings declaration as YAML' : 'the same values as YAML'}</span></div>{/if}
+{#if code && tab === 'advanced'}<div class="fc-code"><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code" tabindex="0" aria-label="settings.yaml">{yaml}</pre><div class="actions"><button type="button" class="btn sm" onclick={() => copyText(yaml, 'settings.yaml copied')}>Copy</button><button type="button" class="btn sm" onclick={dl}>Download</button></div></div>
 {:else}
-  <div class="set-find"><label class="fld"><span>Find a setting</span><input type="search" id="set-q" bind:value={find} placeholder="e.g. OIDC, replicas, break glass" autocomplete="off" aria-describedby="set-qn"></label><span class="more" id="set-qn" role="status">{find.trim() ? `${plural(matches, 'setting')} match` : `${plural(shownItems.length, 'setting')} in ${plural(SETG.length, 'group')}${restN ? `, ${restN} more under Every chart value` : ''}`}</span></div>
-  {#each SETG as g, gi (g.k)}{@const items = g.items.filter((it) => !D.schema || fields.has(it.key))}{@const any = items.some(hit)}{@const n = pending.filter(([k]) => items.some((it) => it.key === k)).length}
+  <div class="set-find"><label class="fld"><span>Find a setting</span><input type="search" id="set-q" bind:value={find} placeholder="e.g. OIDC, replicas, break glass" autocomplete="off" aria-describedby="set-qn"></label><span class="more" id="set-qn" role="status">{find.trim() ? `${plural(matches, 'setting')} match on every tab` : `${plural(shownItems.length, 'setting')} in ${plural(SETG.length, 'group')}${restN ? `, ${restN} more under Advanced > Every chart value` : ''}`}</span></div>
+  {#each SETG.filter((g) => !!find.trim() || TAB_G[tab].includes(g.k)) as g, gi (g.k)}{@const items = g.items.filter((it) => !D.schema || fields.has(it.key))}{@const any = items.some(hit)}{@const n = pending.filter(([k]) => items.some((it) => it.key === k)).length}
     <details class="fold set-g" data-sg={g.k} open={gi === 0 || n > 0 || q.get('open') === g.k || (!!find.trim() && any)} hidden={!any && !(g.k === 'security' && !find.trim())}><summary><b>{g.t}</b><span class="more">{g.q} · {plural(items.length, 'setting')}{n ? ` · ${n} changed` : ''}</span></summary><div class="fold-b">{#if g.own}<p class="more set-own">{g.own.text} <a href={g.own.href}>{g.own.link}</a></p>{/if}{#each items as it (it.key)}{@render row(it)}{/each}{#if g.k === 'security'}<h3 class="h4" id="set-security">Where the gates sit <span class="more">{gates ? plural(gates.length, 'environment') + ' gated' : 'unknown'}</span></h3>{#if gates}<ul class="rows">{#each gates as vg (vg.into)}<li><a class="t1" href={envHref(vg.into)} data-vg-into={vg.into}>Into {vg.into}</a><span class="r">{vg.min} or above refuses</span><span class="s">scans no older than {ageWords(vg.age)} · {vg.rule}</span></li>{:else}<li><span class="t1">No Stage declares a vulnerability gate</span><span class="s">a promote is not judged on vulnerabilities until a Stage sets gates.vulnerabilities</span></li>{/each}</ul>{:else}<p class="more">Pacto could not read the Stages, so which gates judge vulnerabilities is unknown.</p>{/if}<p class="more">Each Stage sets its own gate in <span class="mono">spec.gates.vulnerabilities</span> (minSeverity, maxScanAge). A scan older than its maxScanAge, 168h when unset, reads Unknown and waits for a person.</p>{/if}</div></details>
   {/each}
-  {#if restN}{@const anyRest = !!find.trim() && rest.some((g) => g.fields.map(item).some(hit))}
+  {#if restN && (tab === 'advanced' || !!find.trim())}{@const anyRest = !!find.trim() && rest.some((g) => g.fields.map(item).some(hit))}
     <details class="fold set-g" data-sg="all" open={anyRest || restOpen} hidden={!!find.trim() && !anyRest} ontoggle={(e) => (restOpen = e.currentTarget.open)}><summary><b>Every chart value</b><span class="more">the rest of values.schema.json · {plural(restN, 'setting')}</span></summary><div class="fold-b">{#if anyRest || restOpen}{#each rest as g (g.key)}{@const its = g.fields.map(item).filter(hit)}{#if its.length}<h3 class="h4">{g.title}</h3>{#each its as it (it.key)}{@render row(it)}{/each}{/if}{/each}{/if}</div></details>
   {/if}
   {#if !D.schema}<p class="more">Pacto could not read the settings kind's schema, so which keys this installation carries beyond these groups is unknown.</p>{/if}
 {/if}
+{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more">{risks ? plural(risks.length, 'exception') : 'unknown'}</span></h2>{#if risks === null}<p class="more">Pacto could not read the exceptions in force, so which vulnerabilities are accepted is unknown.</p>{:else if risks.length}<ul class="rows" aria-label="Accepted risks">{#each risks as x (x.service + x.id)}<li><a class="t1" href={detailHref('svc', x.service)}>{x.service}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {x.signer} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">No vulnerability is accepted as a risk on a running revision.</p>{/if}<p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
+<p class="more" id="breakglass">Emergency access is requested on a Stage (More > Emergency access): a person approves it, it ends on its own and every step lands in the Audit log. The rule above only turns it on or off.</p>{/if}
+{#if tab === 'advanced'}
+<p class="more" id="set-seed">The first-install seed for Path to production is the platform map Pacto starts with: <a href="#/build/path">edit it in Build</a>.</p>
+<div class="set-ctx">
+  {#if gitops}<p class="callout info">When Argo CD manages this installation (the release carries <span class="mono">app.kubernetes.io/managed-by: argocd</span>), the dashboard does not apply changes here: it gives you the change as code to commit to your Git repository. <a href={withQ(here, { via: '' })}>Back to the Helm installation</a></p>
+  {:else}<p class="more">Helm release <span class="mono">pacto</span> · <span class="mono" title="oci://…/pacto-settings, a signed declaration the operator reconciles">signed to OCI</span> · <a href={withQ(here, { via: 'argocd' })}>With Argo CD</a></p>{/if}
+  {#if D.write && viewer}<p class="callout warn">You can read every setting and its code. Changing them needs the platform-admin role on this installation. <a href={withQ(here, { as: '' })}>Back to the platform-admin view</a></p>
+  {:else if D.write}<p class="more">You can edit (platform-admin). <a href={withQ(here, { as: 'viewer' })}>See the page as a reader</a></p>{/if}
+</div>
 <Fold data-sg="history" title="History">{#snippet summary()}{cur ? `version ${ver} is current · ${plural(D.history.length, 'version')}` : 'no settings declaration is published yet'}{/snippet}{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${h.signer}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer && !gitops}<span class="r"><button type="button" class="btn sm" data-act="settings-rollback:{versionOf(h)}">{W.rollBack} to version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <span class="mono">{h.ref.split('@')[1]?.slice(0, 19) ?? h.ref}</span></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</Fold>
 <AgentLine tools={['pacto_block_get', 'pacto_block_plan', 'pacto_block_publish']} note="plan and apply; a person approves sensitive changes" />
 
@@ -229,11 +233,5 @@
   <p class="callout info">Secrets are exported as references, never values: each one becomes a secret store path or a value the installer supplies.</p>
   <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status">The export reads each cluster with your own credentials, so it runs where your kubeconfig reaches them: <span class="mono">{xsaid}</span></p>{/if}
 </section>
-
-<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">agent access, one document per set of agent identities</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1" title={g.ref}><b>{g.name}</b> <span class="more" data-aglevel={agentLevelOf(g.values?.tools)}>{AGENT_LEVELS[agentLevelOf(g.values?.tools)][0]}</span></span><span class="more">{idsOf(g).join(', ') || 'identities unknown'} · {plural(Array.isArray(g.values?.tools) ? (g.values.tools as unknown[]).length : 0, 'tool')} · {ev.length ? `acts in ${ev.join(', ')}` : 'no environment named'} · {g.signer ? `signed by ${g.signer}` : 'signer unknown'}</span><span class="actions"><button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={revokeOf(g)} /></span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<a class="btn" href="#/build/new?goal=agent&step=1"><span aria-hidden="true">+</span> New agent access</a>
-  <section class="card bg" id="breakglass" aria-labelledby="bg-h"><h3 class="h4" id="bg-h">Break-glass <span class="more">elevated cluster access, time-boxed</span></h3><p class="more">Agents operate through Pacto. When nothing else works, request elevated access: a person approves it, it revokes itself and every step lands in the Audit log.</p>
-    <p class="more" data-bg-where="1">A break-glass request is a day-2 operation on the service it is for: open the service, then <b>Ops › Break-glass</b> asks for the window and the reason and proposes it for a person to approve. <a href="#/services">Open a service</a></p>
-    {#if grants}<h4 class="h4">Open grants <span class="more">{grants.length}</span></h4><ul class="rows bg-grants">{#each grants as g (g.namespace + '/' + g.name)}<li><span class="t1" title={g.asker}>{actorWord(g.asker)} <span class="more">{g.role} in {g.in} for {g.minutes} min{g.reason ? ` · ${g.reason}` : ''}</span></span><span class="r">{#if g.state === 'waiting'}<Sw status="wait" word="waits for a person" /> <button type="button" class="btn sm" data-act="approve:{g.namespace}/{g.name}">Approve</button> <button type="button" class="btn sm" data-act="withdraw:{g.namespace}/{g.name}">Withdraw</button>{:else}<Sw status="warn" word="active · {left(g)}" /> <span class="more">revokes itself</span>{/if}</span></li>{:else}<li class="more">None.</li>{/each}</ul>
-    {:else}<h4 class="h4">Open grants <span class="more">unknown</span></h4><p class="more">Pacto could not read the break-glass operations, so whether one is open is unknown.</p>{/if}<Cli s="pacto delivery inbox" mcp="pacto_delivery_inbox" /></section>
-</section>
 <AuditSection page={audit} objs={['pacto-settings']} ref="pacto-settings" label="the installation settings" />
+{/if}

@@ -18,18 +18,20 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import { loadCluster, type Aud } from '../../data/api/entity.ts';
   import Producers from './Producers.svelte';
-  import { frame } from '../../data/frame.svelte.ts';
   import { withQ, detailHref, plural, fmt } from '../../kit/kit.ts';
   import { api } from '../../../lib/api.ts';
   import { reasonWords } from '../../data/api/vulns.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
+  import { srcGap } from '../../data/api/ops.ts';
+  import SrcRepos from './SrcRepos.svelte';
   import type { readSources, readEvidence } from '../../data/api/ops.ts';
   import type { Route } from '../../router.ts';
 
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>> & { evidence?: Awaited<ReturnType<typeof readEvidence>> }; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
-  const lens = $derived(p.get('lens') === 'touched' || route.seg[1] === 'touched' ? 'touched' : 'sources');
+  // the tabs (#600 M16 phase 11): Sources | Clusters | Repositories | Touched by Pacto, by address (#/sources/clusters)
+  const lens = $derived((['touched', 'clusters', 'repositories'] as const).find((t) => p.get('lens') === t || route.seg[1] === t) ?? 'sources');
   const f = $derived((p.get('focus') || '').startsWith('src:') ? p.get('focus')!.slice(4) : '');
   const K = $derived(srcModel(src));
   // the zoom's instance list: six rows, then a search narrows the rest
@@ -104,7 +106,7 @@
   });
 </script>
 
-{#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/snippet}
+{#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a>{/snippet}
 {#snippet node(k: SrcKind)}{@const A = srcAgg(k)}{@const st = A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}><b>{srcTitle(k)}</b><span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
 {#snippet tn(t: TN | null)}{#if t}<span class="more">{fmt(t.m)} managed · {fmt(t.o)} observed</span>{:else if touched}<span class="more">not read by the inventory</span>{/if}{/snippet}
 {#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>{CL.hub.name || 'hub'}</b><span class="more">control plane</span>{#if lens === 'touched'}{@render tn(tnOf(CL.hub.uid, true))}{/if}</button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span>{#if lens === 'touched'}{@render tn(tnOf(c.uid))}{/if}</button>{/each}{/if}{/if}{#if gid === 'ins'}<!-- each federated installation's state; the Pacto installation node above opens them all -->{#each byId.pacto?.I ?? [] as x (x.n)}{@const ok = x.st === 'ok'}{@const nm = fedName(x.n)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-fed{ok ? '' : ' unk'}{f === 'fed:' + nm ? ' on' : ''}" data-srcz="fed:{nm}" onclick={() => !zoomed && go('fed:' + nm)}><b>{nm}</b><span class="src-st">{#if ok}<Sw status="ok" word="read-only, federated" />{:else}<Sw status="unknown" word="Unknown · as of {ago(x.read)}" />{/if}</span></button>{/each}{/if}</div></section>{/snippet}
@@ -142,12 +144,14 @@
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the second action group: What Pacto found at install sits on its own line -->
-<PageHeader title="Data sources" n="{conn} of {plural(K.length, 'kind')} connected{frame.sources ? ` · ${frame.sources.current} of ${frame.sources.total} sources current` : ''}" asOf={src.providers.meta.asOf} {actions} purpose="Where this knowledge comes from.">{#snippet actions2()}<a class="btn" href="#/welcome">What Pacto found at install</a>{/snippet}</PageHeader>
+<PageHeader title="Data sources" asOf={src.providers.meta.asOf} {actions}>{#snippet sub()}<span class="src-gap" data-src-gap="1">{srcGap(K)}</span>{/snippet}</PageHeader>
 <PendingDrafts page="#/sources" />
-<Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
+<Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Clusters', wq('#/sources/clusters', { lens: '', focus: '' }), CL ? members.length + 1 : null, 'clusters'], ['Repositories', wq('#/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
-{#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
+{#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-labelledby="scl-h"><h2 class="h4" id="scl-h">Clusters <span class="more">{CL ? plural(members.length + 1, 'cluster') : 'unknown'}</span></h2>{#if CL}<ul class="rows" aria-label="Clusters"><li><a class="t1" href={detailHref('cl', CL.hub.name || 'hub')}><bdi>{CL.hub.name || 'hub'}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{#each members as c (c.uid)}<li><a class="t1" href={detailHref('cl', clName(c))}><bdi>{clName(c)}</bdi></a><span class="s">{clSub(c)}{(c.environments ?? []).filter((e) => e.name).length ? ` · ${(c.environments ?? []).map((e) => e.name).filter(Boolean).join(', ')}` : ''}</span></li>{/each}</ul>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}<div class="actions"><a class="btn" href="#/sources/add-cluster">Add a cluster</a></div></section>
+{:else if lens === 'repositories'}<SrcRepos hash={route.path + '?' + p.toString()} />
+{:else if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
 {#if lens === 'sources'}{@const ev = src.evidence}{@const n = ev?.revisions ?? 0}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><h3 class="h4" id="sb-h">SBOMs and scans <span class="more">signed evidence attached to each image</span></h3>{#if ev}<ul class="rows"><li><span class="t1">Revisions with a signed SBOM and scan</span><span class="r"><Sw status={ev.unknown ? 'warn' : 'ok'} word="{fmt(ev.scanned)} of {fmt(n)}" /></span><span class="s">read from the referrers of each image</span></li><li><span class="t1">Unknown</span><span class="r"><Sw status="unknown" word={plural(ev.unknown, 'revision')} /></span><span class="s">{#each Object.entries(ev.unknownByReason ?? {}) as [r, k], i (r)}{i ? ', ' : ''}<a href="#/?show=all&lens=security" data-srcunk={r}>{fmt(k)} {reasonWords(r)}</a>{:else}none{/each}: no advisory can be matched, never safe</span></li></ul>{:else}<p class="more">Pacto could not read the vulnerability evidence, so every image is unknown.</p>{/if}</section>{/if}
 {#if lens === 'touched'}<TouchedLens {route} />{/if}
 {#if lens === 'touched'}<Cli s="pacto block list --touched --relation managed,adopted,wrapped,observed" mcp="pacto_block_list" />{:else}<Cli s="pacto fleet status" mcp="pacto_fleet_status" />{/if}

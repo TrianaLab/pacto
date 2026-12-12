@@ -1063,7 +1063,7 @@ crud:
       api: fleet-team
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/owners/<team>", file: views/entity/TeamCard.svelte, marker: "<h3>Contact</h3>"}
+      dashboard: {route: "#/teams/<team>", file: views/entity/TeamCard.svelte, marker: "data-contact=\"1\""}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-ASK-OWNER] edge: message owner gives a real contact route"
     update:
       api: block-plan
@@ -1197,7 +1197,7 @@ crud:
       api: get-audit
       mcp: pacto_fleet_audit
       cli: fleet audit
-      dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "promotions and evidence"}
+      dashboard: {route: "#/audit", file: views/ops/ViewAudit.svelte, marker: "Who changed what, where and when."}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-EVIDENCE] happy: an evidence referrer reads in the Audit log with what it refers to and its signer"
     update:
       na: "immutable: newer evidence for the same subject is sent, never an edit"

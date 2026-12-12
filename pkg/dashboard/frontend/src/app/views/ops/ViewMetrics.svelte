@@ -13,10 +13,11 @@
   import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
-  import { bucketLabels, hours, type Stats } from './ops.ts';
+  import { bucketLabels, hours, trendOf, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
 
-  let { stats, cost = null, route, teams = [] }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[] } = $props();
+  // promoted: the promotions the Audit log counts over the same window (its histogram's total), null when unread
+  let { stats, cost = null, route, teams = [], promoted = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null } = $props();
   const p = $derived(route.query);
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const w = $derived(['7', '30', '90'].includes(p.get('window') || '') ? p.get('window')! : '90');
@@ -58,26 +59,36 @@
   const top = $derived((stats?.services ?? []).filter((s) => s.metrics.breakingCaught.distinct > 0).sort((a, b) => b.metrics.breakingCaught.distinct - a.metrics.breakingCaught.distinct).slice(0, 8));
   const tmax = $derived(Math.max(1, ...top.map((s) => s.metrics.breakingCaught.distinct)));
   const cols: Col<Wk>[] = [{ l: 'Week', w: '9rem', v: (x) => labels[x.i] }, { l: 'Clear', num: true, v: (x) => (x.none ? U : x.c) }, { l: 'Unverified', num: true, v: (x) => (x.none ? U : x.u) }, { l: 'Blocked', num: true, v: (x) => (x.none ? U : x.b) }];
+  // Time to prod first (#600 M16 phase 11): the lead time of the chain-end environments per week and its verdict
+  const ttpG = $derived((stats?.leadTimeGroups ?? []).find((g) => g.key === 'chain-end') ?? (stats?.leadTimeGroups ?? []).find((g) => g.key === 'all'));
+  const ttpPts = $derived((ttpG?.buckets ?? []).map((b) => (b.p50Seconds != null ? hours(b.p50Seconds) : null)));
+  const trend = $derived(trendOf(ttpPts));
+  const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   const WINS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
   // a drill into the run records keeps the page's Showing, so the records are the ones the bar counts
   const runsHref = (o: Record<string, string | number>) => { const u = new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])); const sh = p.get('show'); if (sh) u.set('show', sh); return '#/metrics/runs?' + u; };
 </script>
 
-{#snippet lensBar()}<div class="bar met-lens"><span class="seg" role="group" aria-label="Lens"><a class="segb" href={wq(pathOf(), { lens: '' })} aria-current={lensC ? undefined : 'true'}>Delivery</a><a class="segb" href={wq(pathOf(), { lens: 'cost' })} aria-current={lensC ? 'true' : undefined}>Cost</a></span></div>{/snippet}
 {#snippet winBar()}<div class="bar"><span class="seg" role="group" aria-label="Window">{#each WINS as [v, l] (v)}<a class="segb" href={wq(pathOf(), { window: v })} aria-current={w === v ? 'true' : undefined}>{l}</a>{/each}</span></div>{/snippet}
 {#snippet kpi(l: string, v: string, s?: string)}<div class="kpi"><div class="l">{l}</div><div class="v">{v}</div>{#if s}<div class="s">{s}</div>{/if}</div>{/snippet}
 
 {#if lensC}
   <!-- fleet-cost answers the spend of the teams Showing names (owner=), over the window you pick -->
-  <PageHeader title="Metrics" asOf={cost?.meta?.asOf} purpose="What Pacto caught, over time.">{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
-  <p class="lede">Who spends what, from OpenCost.</p>{@render lensBar()}{@render winBar()}<CostLens {cost} {route} />
+  <PageHeader title="Metrics" n="Who spends what, from OpenCost." asOf={cost?.meta?.asOf} tabs={{ items: TABS, cur: 'cost' }}>{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
+  {@render winBar()}<CostLens {cost} {route} />
 {:else}
-  <PageHeader title="Metrics" asOf={stats?.asOf} purpose="What Pacto caught, over time.">{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
-  <p class="lede">What did your contracts and gates do for your teams?</p>{@render lensBar()}
+  <PageHeader title="Metrics" n="Is shipping getting faster and safer?" asOf={stats?.asOf} tabs={{ items: TABS, cur: 'speed' }}>{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
   {@render winBar()}
   {#if !stats}
     <div class="empty" role="status"><b>Metrics are unknown</b>This Pacto reads no run records repository. Set <span class="mono">--stats-registry</span> and every figure here comes from the records your CI signs.</div>
   {:else}
+    <section class="sec met-ttp" id="m-ttp" aria-labelledby="m-ttp-h"><h2 class="h4" id="m-ttp-h">Time to prod</h2>
+      <p class="lede"><b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.p50Seconds != null}{' · '}typical {hours(ttpG.leadTime.p50Seconds)} h{#if ttpG.leadTime.p90Seconds != null}{' · '}slowest 10% {hours(ttpG.leadTime.p90Seconds)} h{/if}{/if}</p>
+      {#if ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Time to prod', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}</section>
+    <section class="sec met-stop" aria-labelledby="m-stop-h"><h2 class="h4" id="m-stop-h">Changes stopped <span class="more">{T ? `${fmt(T.gates.blocked)}, before they reached ${fmt(T.consumersProtected.count)} consumers` : U}</span></h2>
+      <p class="more" id="m-prom">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b> promotions in the last {w} days, counted in the Audit log. <a href="#/audit?act=promoted&range={w}d">See them in the Audit log</a>{:else}Promotions in the last {w} days are unknown: the Audit log did not answer.{/if}</p>
+      {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}</section>
+    <details class="fold" id="m-more"><summary><b>More details</b><span class="more">what each gate decided, the services with the most breaking changes caught, coverage and lead time per environment</span></summary><div class="fold-b">
     <div class="kpis">
       {@render kpi('Breaking changes caught', T ? fmt(T.breakingCaught.distinct) : U, 'before they reached a consumer')}
       {@render kpi('Consumers protected', T ? fmt(T.consumersProtected.count) : U, T?.consumersProtected.unknown ? `${fmt(T.consumersProtected.unknown)} changes no impact run judged` : undefined)}
@@ -87,7 +98,7 @@
     </div>
     <div class="grid g2 mgrid">
       <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked in the last ${w} days.` : 'No change in this window.'}>
-        <div class="legend2"><span><i class="sw s-ok"></i>✓ Clear</span><span><i class="sw s-unknown"></i>? Unverified</span><span><i class="sw s-err"></i>✕ Blocked</span></div>
+        <div class="legend2" data-legend-total={wsum.t}><span><i class="sw s-ok"></i>✓ Clear <b data-legend-n>{fmt(wk.reduce((n, x) => n + x.c, 0))}</b></span><span><i class="sw s-unknown"></i>? Unverified <b data-legend-n>{fmt(wk.reduce((n, x) => n + x.u, 0))}</b></span><span><i class="sw s-err"></i>✕ Blocked <b data-legend-n>{fmt(wsum.b)}</b></span></div>
         <svg class="fig" viewBox="0 0 {VW} {VH}" role="group" aria-label="Changes per bucket by newest gate verdict, last {w} days; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if x.i % 3 === 0 || x.i === wk.length - 1}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear {l.c}</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified {l.u}</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked {l.b}</text>{/if}</svg>
       </Fig>
       <Fig question="Which services had the most breaking changes caught?" answer="Top 8 in the last {w} days. Select one to follow it.">
@@ -103,6 +114,7 @@
       </Fig>
     </div>
     <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
+    </div></details>
   {/if}
   <Cli s="pacto stats --window {w}d" mcp="pacto_stats" />
 {/if}

@@ -301,3 +301,26 @@ describe('ops paged list', () => {
     expect(document.querySelector('.pager span')?.textContent).toBe('51–100 of 120 items');
   });
 });
+
+describe('time to prod verdict (M16 phase 11)', async () => {
+  const { trendOf } = await import('./ops.ts');
+  it('compares the newer half of the weeks with a value against the older half, lower is faster', () => {
+    expect(trendOf([null, 22, 6, 22, 3, 21, 21, 22, 6, null, 10, 3.7, 3.7]).word).toMatch(/^Faster, down \d+%$/);
+    expect(trendOf([2, 2, 4, 4]).word).toBe('Slower, up 100%');
+    expect(trendOf([3, 3.05]).word).toBe('About the same');
+    expect(trendOf([null, 5, null]).tone).toBe('unknown');
+  });
+});
+
+describe('Data sources gap sentence (M16 phase 11)', async () => {
+  const { srcGap, srcDown } = await import('../../data/api/ops.ts');
+  const k = (t: string, g: string, st: string[]) => ({ id: t, t, g, I: st.map((s, i) => ({ n: `${t.toLowerCase().replace(/ /g, "-")}:${i}`, ep: '', scope: [], st: s as never })) });
+  it('names what you cannot see without the kinds nothing connects, and the sources that did not answer, in one sentence', () => {
+    const K = [k('Flux', 'what a Stage applies', ['ok']), k('Cloud inventory', 'resources no contract declares', ['none']), k('CI publisher trust', 'the CI identity Pacto trusts', []), k('Pacto installation', 'child installations', ['ok', 'unknown'])];
+    expect(srcDown(K)).toEqual(['1']);
+    expect(srcGap(K)).toBe('Without Cloud inventory and CI publisher trust you cannot see resources no contract declares or the CI identity Pacto trusts; 1 did not answer, so what it reads is unknown.');
+    expect(srcGap([k('Flux', 'x', ['ok'])])).toBe('Pacto reads every kind of source it knows.');
+    // a kind never connected is a gap, never down: only an unreachable source puts the dot on Data sources
+    expect(srcDown([k('Cloud inventory', 'x', ['none'])])).toEqual([]);
+  });
+});

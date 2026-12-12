@@ -24,6 +24,12 @@ export const AGENT_LEVELS = { read: ['Read only', 'look up services, impact and 
 export type AgentLevel = keyof typeof AGENT_LEVELS;
 export const AGENT_TOOLS: Record<AgentLevel, string[]> = { read: ['pacto_block_list', 'pacto_block_get', 'pacto_fleet_search'], propose: ['pacto_block_list', 'pacto_block_get', 'pacto_block_plan', 'pacto_fleet_search'] };
 export const agentLevelOf = (tools: unknown): AgentLevel => (Array.isArray(tools) && tools.includes('pacto_block_plan') ? 'propose' : 'read');
+// The Agents screen's sentence row (#600 M16 phase 11): what an agent access lets its agents do, derived from its tools
+// and environments ('can draft changes in test and prod; a person approves each one'), never its tool names.
+export const agentSaid = (tools: unknown, envs: string[] = []): string => {
+  const and = envs.length > 1 ? `${envs.slice(0, -1).join(', ')} and ${envs.at(-1)}` : envs[0] ?? '';
+  return agentLevelOf(tools) === 'propose' ? `can draft changes${and ? ` in ${and}` : ''}; a person approves each one` : 'can read everything';
+};
 // A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
 // unsaved changes. Every "saved as a draft" names where it is recorded.
 export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;

@@ -117,17 +117,17 @@ const DELETED: [from: string, to: string][] = [
   ['#/services/payments/versions/2.2.0', '#/services/payments/v/2.2.0'], ['#/services/payments/diff?from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'],
   ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
-  ['#/externals', '#/?fold=externals'], ['#/repositories', '#/?fold=repos'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
-  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings'],
+  ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
+  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings/agents'],
   ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
   ['#/offerings/postgresql/create?step=1&svc=gifts', '#/offerings/postgresql/request?step=1&svc=gifts'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.
 const LATER: [from: string, phase: number][] = [
-  ['#/services/payments/contract', 7], ['#/externals/stripe/changes', 7], ['#/targets/eu/payments/web', 7], ['#/clusters', 11], ['#/delivery/published', 8], ['#/delivery/stages', 8],
+  ['#/services/payments/contract', 7], ['#/externals/stripe/changes', 7], ['#/targets/eu/payments/web', 7], ['#/delivery/published', 8], ['#/delivery/stages', 8],
   ['#/delivery/autonomy', 8], ['#/build/environments', 9], ['#/build/new?goal=environment', 9], ['#/build/new?goal=gate', 9], ['#/build/new?goal=offer', 9], ['#/build/registry', 9],
-  ['#/metrics/runs', 11], ['#/sources/add-cluster', 11], ['#/sources/touched', 11],
+  ['#/metrics/runs', 11], ['#/sources/add-cluster', 11],
 ];
 
 // Every '#/...' address the views write, as written in their source (a ${...} part read as a name).

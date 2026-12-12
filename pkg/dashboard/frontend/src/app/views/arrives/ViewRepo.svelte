@@ -42,7 +42,7 @@
 {#if !repo || !r || !f}
   <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
-  <Crumb parts={[['Repositories', '#/?fold=repos'], [name]]} />
+  <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
   <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} />{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}

@@ -106,11 +106,12 @@ test.describe('UC-ASK-OWNER', () => {
     await btn(page, 'Explain cause').click();
     await expect(dialog(page).or(view(page).locator('.drill, [data-drill]')).first()).toBeVisible();
   });
-  test('[UC-ASK-OWNER] edge: message owner gives a real contact route, never a dead button', async ({ page }) => {
+  test('[UC-ASK-OWNER] edge: the team page gives one real contact route, label and value apart, never a dead button (#600 M16)', async ({ page }) => {
     await open(page, `#/owners/payments`);
-    const m = btn(page, 'Message owner');
-    await expect(m).toBeVisible({ timeout: 3000 });
-    await expect(m, 'Message owner opens the owning team, not a mail').toHaveAttribute('href', /^#\/teams\//, { timeout: 3000 });
+    const c = view(page).locator('.tc-contact');
+    await expect(c).toBeVisible({ timeout: 3000 });
+    await expect(c).toHaveText(/^(Chat|Email|On-call|Docs|Contact): \S/);
+    await expect(c.locator('a'), 'the contact is a link that reaches the team').toHaveAttribute('href', /^(https:|slack:|mailto:)/);
   });
 });
 

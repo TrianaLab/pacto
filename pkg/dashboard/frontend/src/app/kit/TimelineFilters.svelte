@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
   // registry, signature, object and action folded under More filters. Every filter writes the address, as the server reads
   // it (data/api/ops.ts auditQuery), so a list with the same address reads the same events.
@@ -8,7 +9,8 @@
   import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage } from '../data/api/audit.ts';
   import { AUD_RANGES } from '../data/api/ops.ts';
   // events: the ones read, whose environments Where offers; pageKey: the list's page, reset by a new filter
-  let { page, q, events, pageKey = 'ap' }: { page: AuditPage; q: URLSearchParams; events: AuditEvent[]; pageKey?: string } = $props();
+  // extra: what the page adds under More filters (the Audit log's Chain view link)
+  let { page, q, events, pageKey = 'ap', extra }: { page: AuditPage; q: URLSearchParams; events: AuditEvent[]; pageKey?: string; extra?: Snippet } = $props();
   type Opt = [string, string, string];
   const F = $derived(page.facets);
   const opts = (L: { value: string; count: number }[] | null | undefined, l = (v: string) => v): Opt[] => (L ?? []).map((x) => [x.value, l(x.value), fmt(x.count)]);
@@ -35,4 +37,4 @@
     <Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', opts(F?.kinds, kindWord)]]} />
     <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F?.actions, actWord)]]} />
     <Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', opts(F?.objects)]]} />
-  </div></details></div><LbxChips items={[['actor', 'who'], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />
+  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who'], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />

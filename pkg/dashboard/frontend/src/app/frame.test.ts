@@ -26,7 +26,7 @@ function booted() {
   return canonAll(f);
 }
 
-const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: 0, sources: { current: 11, total: 12 }, overview: true };
+const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: 0, sources: { current: 11, total: 12, down: 1 }, overview: true };
 
 describe('Frame', () => {
   let app: ReturnType<typeof mount> | undefined;

@@ -27,7 +27,7 @@
     attention?: number | null;
     // the scope the attention count is for, in words ('the payments team')
     attLabel?: string;
-    sources?: { current: number; total: number } | null;
+    sources?: { current: number; total: number; down?: number } | null;
     overview?: boolean;
     agents?: () => { tools: AgentTool[]; page?: PromptSpec };
     home?: Snippet;
@@ -250,7 +250,7 @@
     <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={current === 'metrics' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
     </div>
     <div role="group" aria-labelledby="nav-g-admin"><p class="side-h" id="nav-g-admin">Admin</p>
-    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={current === 'sources' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if sources && sources.current < sources.total}<span class="dot" id="nav-src-down" title="{sources.total - sources.current} of {sources.total} data sources did not answer"><span class="visually-hidden">{', a source is down'}</span></span>{/if}</a>
+    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={current === 'sources' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if sources?.down}<span class="dot" id="nav-src-down" title="{sources.down === 1 ? 'A data source' : `${sources.down} data sources`} did not answer"><span class="visually-hidden">{', a source is down'}</span></span>{/if}</a>
     <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={current === 'audit' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
     <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={current === 'settings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
     </div>

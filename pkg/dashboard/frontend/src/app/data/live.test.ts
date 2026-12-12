@@ -39,7 +39,7 @@ describe('live data from the real poll', () => {
   it('fills the frame and the prompts from the overview', async () => {
     overview.mockResolvedValue(answer('s1'));
     await liveTick();
-    expect(frame.sources).toEqual({ current: 11, total: 12 });
+    expect(frame.sources).toEqual({ current: 11, total: 12, down: 1 });
     expect(promptCtx.asOf).toBe('2026-11-30T09:40:00Z');
     expect(promptCtx.completeness).toBe('partial');
     expect(live.asOf).toBe('2026-11-30T09:40:00Z');

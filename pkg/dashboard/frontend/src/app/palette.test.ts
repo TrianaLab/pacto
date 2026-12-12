@@ -66,7 +66,8 @@ describe('palette answers (#600 M16 phase 3)', () => {
   });
   it('answers who changed prod with the Audit log filtered to Where prod', () => {
     expect(auditAnswer('who changed prod')).toMatchObject({ t: 'Audit log: who changed, Where prod', h: '#/audit?env=prod' });
-    expect(auditAnswer('Who approved payments-service yesterday?')?.h).toBe('#/audit?range=24h&q=payments-service');
+    expect(auditAnswer('Who approved payments-service yesterday?')?.h).toBe('#/audit?range=yesterday&q=payments-service');
+    expect(auditAnswer('who changed prod yesterday')).toMatchObject({ t: 'Audit log: who changed, Where prod, yesterday', h: '#/audit?env=prod&range=yesterday' });
     expect(auditAnswer('payments')).toBeNull();
     expect(paletteGroups('who changed prod', PAL_ACTIONS, [], () => []).groups[0].list[0].h).toBe('#/audit?env=prod');
   });

@@ -11,7 +11,8 @@ import ViewConnect from './ViewConnect.svelte';
 import { pageParam } from '../../kit/kit.ts';
 import { page, type Route } from '../../router.ts';
 import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric } from '../../data/api/ops.ts';
-import { readAuditAbout } from '../../data/api/audit.ts';
+import { readAuditAbout, type AuditEvent } from '../../data/api/audit.ts';
+import type { AuditQuery } from '../../../lib/api.ts';
 import { readTeams } from '../../data/api/fleet.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
@@ -21,6 +22,17 @@ import { scope, showTeams } from '../../kit/scope.ts';
 const statsOn = () => frame.caps?.stats !== false;
 
 const at = (a: string, b?: (s: string | undefined) => boolean) => (r: Route) => r.seg[0] === a && (!b || b(r.seg[1]));
+
+// nearestOf(): when no event matches, the newest one with the time window dropped, then also the person, so the empty
+// state names the nearest ('Nearest: last prod change 3 d ago'); none when the filters name nothing to drop
+async function nearestOf(q: AuditQuery): Promise<{ e: AuditEvent; what: string } | null> {
+  const tries = [{ ...q, since: undefined, until: undefined }, { ...q, since: undefined, until: undefined, actor: undefined }].filter((t) => JSON.stringify(t) !== JSON.stringify(q));
+  for (const t of tries) {
+    const e = (await readAudit(t, undefined, 1).catch(() => null))?.events?.[0];
+    if (e) return { e, what: `last ${e.environment ? e.environment + ' ' : ''}change` };
+  }
+  return null;
+}
 
 export const pages = [
   page({
@@ -51,8 +63,10 @@ export const pages = [
         return { stats: null, cost, teams: teams ?? [] };
       }
       if (!statsOn()) return { stats: null };
-      const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams()]);
-      return { stats, teams: teams ?? [] };
+      // the promotions the Audit log counts over the same window, so Metrics and the Audit log histogram say one number
+      const days = { '7d': 7, '30d': 30, '90d': 90 }[windowOf(p.get('window'))] ?? 90;
+      const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: `${days}d` })), undefined, 1).then((a) => a.total, () => null)]);
+      return { stats, teams: teams ?? [], promoted };
     },
   }),
   page({
@@ -65,10 +79,10 @@ export const pages = [
       const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(query) : null]);
       // a zoomed event outside the filtered view is looked up by its digest
       const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
-      return { page, wide, ev };
+      return { page, wide, ev, nearest: page.total ? null : await nearestOf(query) };
     },
   }),
-  page({ match: at('sources', (s) => !s || s === 'touched'), view: SrcHub, load: async () => { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; } }),
+  page({ match: at('sources', (s) => !s || s === 'touched' || s === 'clusters' || s === 'repositories'), view: SrcHub, load: async () => { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; } }),
   page({
     match: at('sources', (s) => s === 'add-cluster'), view: ViewAddCluster,
     load: async () => {

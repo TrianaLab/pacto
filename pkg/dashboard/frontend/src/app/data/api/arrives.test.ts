@@ -229,16 +229,16 @@ describe('the arrives-with routes (M10)', () => {
   it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
     sessionStorage.clear();
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
     expect(JSON.parse(sessionStorage.getItem('pacto-cf-agent')!)).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
     // the address names what is edited and where it returns (#600 M15l P8)
-    expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%3Fopen%3Dset-agents');
-    // the row names the document, its level in the one pair of words, its tools and where it acts (P7, P9)
+    expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%2Fagents');
+    // the row is a sentence derived from its tools and where it acts (#600 M16 phase 11)
     const row = document.body.querySelector('#set-agents .src-i')!;
     expect(row.querySelector('b')!.textContent).toBe('reviewers');
-    expect(row.querySelector('[data-aglevel]')!.textContent).toBe('Propose changes');
-    expect(row.textContent).toContain('2 tools · acts in dev');
+    expect(row.querySelector('[data-aglevel]')!.textContent).toBe('can draft changes in dev; a person approves each one');
+    expect(row.textContent).toContain('sa:agents:reviewer · signed by oidc:alice');
     unmount(app);
     document.body.innerHTML = '';
     api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
@@ -257,44 +257,63 @@ describe('the arrives-with routes (M10)', () => {
 
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
     location.hash = '#/settings';
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings'), inst: null, audit: null, clusters: ['hub'], decl: declOf(false) } }); flushSync();
+    const tab = (t: string, extra = {}) => mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/' + t), inst: null, audit: null, clusters: ['hub'], decl: declOf(false), ...extra } });
     const b = document.body;
-    expect(b.querySelector('.ph .n')!.textContent).toContain('version 2');
-    expect(b.querySelectorAll('.set-g[data-sg]:not([data-sg="all"])')).toHaveLength(SETG.length);
-    expect(b.querySelector('#set-qn')!.textContent).toMatch(new RegExp(`^${SETI.length} settings in ${SETG.length} groups, \\d+ more under Every chart value$`));
+    // the tabs (#600 M16 phase 11): one page, five tabs, each holding its own groups; the version is one chip in the header
+    let app = tab('people'); flushSync();
+    expect([...b.querySelectorAll('nav.tabs a')].map((a) => a.textContent)).toEqual(['People and access', 'Agents', 'Connections', 'Safety rules', 'Advanced']);
+    expect(b.querySelector('.ph .n')!.textContent).toBe('Who can do what, and how Pacto connects.');
+    expect(b.querySelector('.selfm summary')!.textContent).toContain('Version 2');
+    expect([...b.querySelectorAll('.set-g[data-sg]')].map((d) => d.getAttribute('data-sg'))).toEqual(['identity', 'owners']);
+    expect(b.querySelector('#set-qn')!.textContent).toMatch(new RegExp(`^${SETI.length} settings in ${SETG.length} groups, \\d+ more under Advanced > Every chart value$`));
+    // Find searches every tab
+    const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'leader election'; qi.dispatchEvent(new Event('input')); flushSync();
+    expect(b.querySelector('#set-qn')!.textContent).toBe('1 setting match on every tab');
+    expect(b.querySelector<HTMLElement>('[data-skey="leaderElection.enabled"]')!.hidden).toBe(false);
+    qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
+    expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
+    unmount(app);
+    app = tab('advanced'); flushSync();
+    expect([...b.querySelectorAll('.set-g[data-sg]:not([data-sg="all"])')].map((d) => d.getAttribute('data-sg'))).toEqual(['profile', 'delivery', 'advanced']);
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('2');
     expect(b.querySelector('[data-skey="replicaCount"] .set-meta')!.textContent).toContain('declared');
-    expect(b.querySelector('[data-skey="dashboard.mcp.enabled"] .set-meta')!.textContent).toContain('chart default');
     expect(b.querySelector('details[data-sg="profile"] select')).toBeNull();
-    expect(b.querySelector('.set-ctx .callout.warn')!.textContent).toContain('local dashboard');
+    expect(b.querySelector('.callout.warn')!.textContent).toContain('local dashboard');
     const hist = b.querySelector('details[data-sg="history"]')!;
     expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current · 2 versions');
     expect(hist.textContent).toContain('replicaCount: 1 → 2');
     expect(hist.querySelector('button')).toBeNull();
-    const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'leader election'; qi.dispatchEvent(new Event('input')); flushSync();
-    expect(b.querySelector('#set-qn')!.textContent).toBe('1 setting match');
-    expect(b.querySelector<HTMLElement>('[data-skey="registry"]')!.hidden).toBe(true);
-    qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
-    expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
-    // one break-glass request flow: the service's Ops operation; Settings keeps the open grants and says where (P1)
-    expect(b.querySelector('[data-bg-req]')).toBeNull();
-    expect(b.querySelector('[data-bg-where] a')!.getAttribute('href')).toBe('#/services');
-    expect(b.querySelector('#breakglass')!.textContent).toContain('Open grants');
-    // Integrations turns Pacto's reads on and sends the connection itself to Data sources; no Backstage URL or token row (P2)
-    expect(b.querySelector('details[data-sg="integrations"] .set-own a')!.getAttribute('href')).toBe('#/sources');
-    expect(b.querySelector('[data-skey="dashboard.backstage.url"]')).toBeNull();
+    expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
     expect(b.querySelector('#xp-repo-e')!.textContent).toContain('ParameterRequired');
-    expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
     expect(b.querySelector('.selfm')!.textContent).toContain('version 2 is current');
     expect(b.querySelector('.selfm .xu-d > summary')?.textContent).toBe('Expose the dashboard');
     unmount(app);
-    const code = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings?code=1'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
+    app = tab('agents'); flushSync();
+    expect(b.querySelector('[data-skey="dashboard.mcp.enabled"] .set-meta')!.textContent).toContain('chart default');
+    expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
+    unmount(app);
+    // Safety rules: the emergency access rule only; its requests and open grants live on a Stage (More > Emergency access)
+    app = tab('safety', { risks: [{ id: 'CVE-1', service: 'payments-service', version: '2.2.0', signer: 'alice@acme.io', expires: '2026-12-30T00:00:00Z', reason: 'no fix yet' }] }); flushSync();
+    expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
+    expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');
+    expect(b.querySelector('#set-risks li')!.textContent).toContain('accepted by alice@acme.io until 2026-12-30');
+    unmount(app);
+    app = tab('connections'); flushSync();
+    // Integrations turns Pacto's reads on and sends the connection itself to Data sources; no Backstage URL or token row (P2)
+    expect(b.querySelector('details[data-sg="integrations"] .set-own a')!.getAttribute('href')).toBe('#/sources');
+    expect(b.querySelector('[data-skey="dashboard.backstage.url"]')).toBeNull();
+    unmount(app);
+    // an old ?open= address opens the tab that holds it
+    app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings?open=integrations'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
+    expect(b.querySelector('nav.tabs a[aria-current="page"]')!.textContent).toBe('Connections');
+    unmount(app);
+    const code = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced?code=1'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
     expect(b.querySelector('.fc-code pre')!.textContent).toContain('replicaCount: 2');
     unmount(code);
-    const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
-    expect(b.querySelector('.ph .n')!.textContent).toContain('no version published');
+    const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
+    expect(b.querySelector('.selfm summary')!.textContent).toContain('No settings version yet');
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown');
     unmount(none); document.body.innerHTML = '';
   });
@@ -306,7 +325,7 @@ describe('the arrives-with routes (M10)', () => {
     api.blockGet.mockResolvedValue({ inputSchema: SCHEMA });
     api.blockList.mockResolvedValue({ blocks: HIST, hidden: 0, pinned: false });
     api.capabilities.mockResolvedValue({ settingsWrite: true });
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings'), inst: null, audit: null, clusters: null, decl: declOf(true) } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: declOf(true) } }); flushSync();
     const b = document.body;
     expect(b.querySelector('details[data-sg="profile"] select')).not.toBeNull();
     const n = b.querySelector<HTMLInputElement>('[data-skey="replicaCount"] input[type=number]')!;
@@ -335,8 +354,8 @@ describe('the arrives-with routes (M10)', () => {
 
   it('draws each route with the arrives-with block naming its story, and API strings as text', () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
-    expect(draw('#/settings')).toContain('which gates judge vulnerabilities is unknown');
-    expect(draw('#/settings', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
+    expect(draw('#/settings/safety')).toContain('which gates judge vulnerabilities is unknown');
+    expect(draw('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
     expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository named <bdi>github.com/o/r</bdi>');
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
