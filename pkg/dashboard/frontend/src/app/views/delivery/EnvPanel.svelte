@@ -43,7 +43,8 @@
   let own = $state<EdDraft | null>(null);
   $effect.pre(() => { if (M && !draft && !own) own = edLoad(M); });
   const D = $derived(ro ? null : draft ?? own);
-  const G = $derived(M && D ? edGraph(M, D) : null);
+  // read-only, the published map itself (never the tab's draft)
+  const G = $derived(M && D ? edGraph(M, D) : ro && M ? { rungs: M.rungs, ladders: M.ladders } : null);
   // the live part reads Delivery's map; with none, the changes in the environment are unknown, never none
   const L = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, toks: [], flat: false } : null));
   const r = $derived(L?.rungs.find((x) => x.id === id || x.name === id) ?? G?.rungs.find((x) => x.id === id || x.name === id));

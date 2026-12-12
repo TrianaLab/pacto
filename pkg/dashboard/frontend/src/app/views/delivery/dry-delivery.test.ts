@@ -139,7 +139,7 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     expect((mapDoc(edGraph(m, d), d) as { maxLifetime?: string }).maxLifetime).toBe('7d');
     expect(edDiff(m, d)).toContain('Temporary environments run at most 7d');
     expect(src('views/arrives/CfOther.svelte')).not.toMatch(/data-cff="temp"|d\.temp/);
-    expect(src('views/arrives/ViewBuild.svelte')).toContain("h: '#/delivery?focus=env:temporary'");
+    expect(src('views/arrives/ViewBuild.svelte')).toContain("h: '#/build?focus=env:temporary'");
   });
 
   it('P11: an environment has one address, linked from every mention and the palette', () => {

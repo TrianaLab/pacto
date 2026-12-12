@@ -144,8 +144,10 @@ test.describe('CRUD: agent drafts', () => {
     await closes(page);
   });
   test('[UC-AGENT-DRAFTS] happy: a draft row opens its object, which lists it under Pending drafts (M15l)', async ({ page }) => {
-    await open(page, '#/delivery?show=all');
-    const row = view(page).locator('[data-act^="draft-publish:"]').first();
+    // an agent's draft is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
+    await open(page, '#/?show=all');
+    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
+    const row = view(page).locator('#me-queue [data-act^="draft-publish:"]').first();
     const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
     const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
     const d = drafts.find((x: { id: string }) => x.id === id) as { kind: string; name?: string };
@@ -159,8 +161,9 @@ test.describe('CRUD: agent drafts', () => {
     await expect(strip.locator('[data-act^="draft-withdraw:"]').first()).toBeVisible();
   });
   test('[UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it', async ({ page }) => {
-    await open(page, '#/delivery?show=all');
-    const w = view(page).locator('[data-act^="draft-withdraw:"]').first();
+    // the object's Pending drafts strip withdraws it (the s3-bucket offering an agent drafted in the demo)
+    await open(page, '#/offerings/s3-bucket');
+    const w = view(page).locator('.pend-drafts [data-act^="draft-withdraw:"]').first();
     const id = (await w.getAttribute('data-act'))!.slice('draft-withdraw:'.length);
     await w.click();
     const d = dlg(page);
@@ -214,16 +217,18 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   });
 });
 
-// The gate on a step (Delivery's map; Build environments and the ladder drill open the same panel, GateDialog)
-const READINESS = /^Gate into prod: readiness /;
+// The gate on a step, edited on Build's map (#600 M16 phase 8: Delivery opens the same panel read-only): the step's
+// marker opens its gates, and a gate opens with its rule and Edit gate
+const buildGate = async (page: Page, type: string, as = '') => {
+  await open(page, '#/build', { as });
+  await view(page).locator('[data-mgate$=">prod"]').first().click();
+  await view(page).locator(`.mt-card [data-gopen$="|${type}"]`).first().click();
+  const card = view(page).locator('.mt-card');
+  await expect(card, 'the gate opens its panel').toContainText('Set in');
+  return card;
+};
 const openGate = async (page: Page) => {
-  await open(page, '#/delivery');
-  // a step with many gates folds them in its marker; a closed fold hides them from the accessibility tree
-  const fold = view(page).locator('details.mt-gfold').filter({ has: page.getByRole('button', { name: READINESS, includeHidden: true }) }).first();
-  if (await fold.count() && await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
-  await view(page).getByRole('button', { name: READINESS }).first().click();
-  await expect(dlg(page), 'the gate opens its panel').toContainText('Set in');
-  return dlg(page);
+  return buildGate(page, 'readiness');
 };
 // each Continue of a Build flow waits for the next step to draw
 const cont = async (page: Page, n: number) => {
@@ -590,8 +595,9 @@ test.describe('CRUD: environments, placements and environment offerings (Build e
     await expect(view(page).locator('[data-edl="ladder-1"]'), 'the new ladder opens its card').toBeVisible();
   });
   test('[UC-ENVIRONMENTS] edge: Temporary environments have one address that lists them and caps how long they run', async ({ page }) => {
-    await open(page, '#/delivery?focus=env:temporary');
-    const d = page.locator('[role=dialog]:visible').last();
+    // edited on Build's map (#600 M16 phase 8: Delivery shows them read-only)
+    await open(page, '#/build?focus=env:temporary');
+    const d = view(page).locator('.mt-card');
     await expect(d, 'their section of the environment panel opens').toContainText('Temporary environments');
     await expect(d.getByLabel('Longest a temporary environment runs'), 'the platform map caps them').toBeVisible();
   });
@@ -613,7 +619,7 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     const [svc, envs] = [...by].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
     return { svc: svc!, name: [...(envs ?? [])].find((e) => !e.includes('/')) ?? '' };
   };
-  test('[UC-ENVIRONMENTS] happy: Build and Delivery open the same environment panel and plan the same rename', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] happy: Build and Delivery open the same environment panel, and only Build plans the rename', async ({ page }) => {
     await open(page, '#/');
     const { name } = await chosen(page);
     expect(name, 'the demo delivers a service into an environment').toBeTruthy();
@@ -622,12 +628,16 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await expect(b.locator('.envp-def'), 'Build opens its definition first').toHaveAttribute('open', '');
     const f = b.locator('[data-env-name]'); await f.fill(`${name}-e2e`); await f.blur();
     await expect(b.locator('[data-env-review]'), 'the rename is in the draft').toBeVisible();
+    // Delivery opens the same panel read-only, its live state first, and sends the edit to Path to production
     await open(page, `#/delivery?focus=${encodeURIComponent('env:' + name)}`);
     const d = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
     await expect(d.locator('.envp-live'), 'Delivery opens its live state first').toHaveAttribute('open', '');
     await d.locator('.envp-def > summary').click();
-    await expect(d.locator('[data-env-name]'), 'the same panel edits the same draft').toHaveValue(`${name}-e2e`);
-    await d.locator('[data-env-review]').click();
+    await expect(d.locator('[data-env-name]'), 'Delivery edits nothing').toHaveCount(0);
+    await expect(d.getByRole('link', { name: 'Edit in Path to production' })).toBeVisible();
+    await open(page, `#/build?focus=${encodeURIComponent('env:' + name)}`);
+    await expect(b.locator('[data-env-name]'), 'the draft keeps the rename').toHaveValue(`${name}-e2e`);
+    await b.locator('[data-env-review]').click();
     await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
     await expect(view(page), 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
   });
@@ -640,7 +650,7 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
       await view(page).locator('.svc-lad [data-rung-env]').first().click();
       const d = dlg(page);
       await expect(d.locator('.envp-live'), 'a service opens its live state first').toHaveAttribute('open', '');
-      await expect(d.locator('.envp-def [data-env-name]'), 'and the same definition fields').toBeAttached();
+      await expect(d.locator('.envp-def [data-env-name]'), 'read-only: the edit is Build\'s').toHaveCount(0);
       const box = await d.boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the panel fits ${width} px`).toBe(true);
       await closes(page);
@@ -677,15 +687,18 @@ test.describe('CRUD: Stages and autonomy', () => {
 
 test.describe('CRUD: operations (Delivery decisions)', () => {
   // a day-2 request the demo user may withdraw (its actions include cancel): payments-worker's held rollback, whose name
-  // carries a digest of the demo's data, read from the link Delivery draws to it
+  // carries a digest of the demo's data, read from the link Home's Review list draws to it (a sign-off, never a promotion,
+  // so Delivery's To decide does not list it)
   const withdraw = async (page: Page) => {
-    await open(page, '#/delivery');
+    await open(page, '#/');
+    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
     const link = view(page).locator('a[href*="#/delivery/decisions/payments-worker-rollback-"]').first();
-    await expect(link, 'Delivery links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
+    await expect(link, 'Home links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
     const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
     await open(page, `#/delivery/decisions/${MINE}`);
-    // one confirm (M15l services P17): the header button opens the acting kit's dialog directly
-    await view(page).locator('[data-del^="withdraw:"]').click();
+    // one confirm (M15l services P17): More's Withdraw request opens the acting kit's dialog directly
+    await view(page).locator('.ph-more > summary').click();
+    await view(page).locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
     await expect(dlg(page)).toContainText('What will happen');
     await dlg(page).locator('[data-confirm]').click();
@@ -922,13 +935,9 @@ test.describe('CRUD: VEX statements', () => {
 
 // ---- waves: a progressive gate block on a step of the platform map (the demo's rollout on test → prod) ----
 const openWaves = async (page: Page, as = '') => {
-  await open(page, '#/delivery/stages', { as });
-  const name = 'Gate into prod: waves';
-  const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
-  if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
-  await fold.getByRole('button', { name, exact: true }).click();
-  await expect(dlg(page), 'the waves gate names the gate block the platform map sets it with').toContainText('the gate block rollout on the platform map');
-  return dlg(page);
+  const card = await buildGate(page, 'waves', as);
+  await expect(card, 'the waves gate names the gate block the platform map sets it with').toContainText('the gate block rollout on the platform map');
+  return card;
 };
 test.describe('CRUD: waves', () => {
   test('[UC-PROMOTE] happy: a progressive gate plans its waves, their sizes, the wait and the error budget it keeps', async ({ page }) => {
@@ -959,7 +968,7 @@ test.describe('CRUD: waves', () => {
   test('[UC-PROMOTE] edge: Remove from this step on the waves gate takes it off in the draft and Review and publish plans the map without it', async ({ page }) => {
     const d = await openWaves(page, 'pat');
     await d.locator('[data-gremove]').click();
-    await expect(d.locator('[role=status]'), 'the removal stays a draft: nothing publishes from the gate').toContainText('off 1 step in this draft');
+    await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' }), 'the removal stays a draft: nothing publishes from the gate').toContainText('off 1 step in this draft');
     await d.locator('[data-greview]').click();
     await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
     await expect(view(page), 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);

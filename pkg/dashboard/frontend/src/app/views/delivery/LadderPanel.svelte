@@ -29,7 +29,7 @@
   let own = $state<EdDraft | null>(null);
   $effect.pre(() => { if (M && !draft && !own) own = edLoad(M); });
   const D = $derived(ro ? null : draft ?? own);
-  const G = $derived(M && D ? edGraph(M, D) : null);
+  const G = $derived(M && D ? edGraph(M, D) : ro && M ? { rungs: M.rungs, ladders: M.ladders } : null);
   const d = $derived(D?.ladders.find((l) => l.id === id));
   // the drawn ladder: the draft's graph, else Delivery's map
   const l = $derived(G?.ladders.find((x) => x.id === id) ?? X?.ladders.find((x) => x.id === id));

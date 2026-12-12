@@ -126,7 +126,7 @@
   // a gate is named by what it asks, and the integrations are what Pacto detected running.
   const blocks = $derived<Blk[]>(map ? [
     { n: 'Environments', gt: 'Environments', gives: `your environments, in promotion order: ${map.ladders.map((l) => `${l.name}: ${l.path.map(nmOf).join(" → ")}`).join("; ") || "no ladder yet"}`, h: '#/build/environments' },
-    { n: 'Temporary environments', gt: 'Environments', gives: 'per pull request environments that expire on their own', h: '#/delivery?focus=env:temporary' },
+    { n: 'Temporary environments', gt: 'Environments', gives: 'per pull request environments that expire on their own', h: '#/build?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'found running; not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
     ...golden.map((g) => ({ n: g.n, gt: 'Golden paths', gives: g.prov === 'inferred' ? `found in ${g.pub || 'a catalog'}` : 'a template new services start from', h: g.prov === 'inferred' && g.acceptable ? cfAcceptHref('golden-path', g.n) : '#/golden-paths/' + encodeURIComponent(g.n), found: g.prov === 'inferred' })),
     // every other catalog kind has its group too, each opening where it lives (#600 M15l D3)
@@ -213,6 +213,7 @@
           <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
           {#if gseg}{#if gseg.r}<GateDialog place="card" X={{ rungs: M!.rungs, ladders: M!.ladders, toks: [], flat: false }} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {gseg.b}</h3>{/if}<p class="mp-ref" role="status" hidden={!ladErr}>{#if ladErr}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{ladErr.split(' ')[0]}</b> {ladErr.slice(ladErr.indexOf(' ') + 1)}{/if}</p>
           {:else if gb}<GateDialog place="card" draft={d} {onedit} X={{ rungs: M!.rungs, ladders: M!.ladders, toks: [], flat: false }} g={{ type: gb.type, label: gb.label, rule: gb.rule, state: '', stages: 0, ...(f.a.slice(3) !== gb.type ? { block: f.a.slice(3) } : {}) }} />{@render agent()}<AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
+          {:else if f.env === 'temporary'}<EnvPanel id="temporary" card {map} draft={d} {onedit} first="definition" />
           {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />{@render agent()}
           {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />{@render agent()}
           {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
