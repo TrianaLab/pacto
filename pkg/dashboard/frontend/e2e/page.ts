@@ -238,3 +238,39 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
   await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
   return seen;
 }
+
+// The budgets are the reference machine's, where they were measured. As the Go budgets do
+// (internal/testutil/budgetclock.go), each run times a fixed reference workload in the page
+// (string building, hashing, sorting and JSON, the fastest of 15) and widens the boot budgets
+// by how many times slower than REFERENCE_MS this machine runs it, clamped to [1, 4] and
+// logged: a CI runner twice as slow gets twice the boot budget, a faster machine never a
+// tighter one, and a regression of the engine's own boot still fails. The download is the
+// throttled network's, never scaled. REFERENCE_MS: the reference machine, 2026-12-11.
+// Measured on the reference machine on 2026-12-12 (the fastest of 15): desktop Chromium 7.6 ms, the iPhone WebKit 7.0 ms.
+export const REFERENCE_MS = { desktop: 7.6, webkit: 7.0 } as const; // each engine runs the workload at its own speed
+const MAX_FACTOR = 4;
+
+/** How many times slower than the reference machine this one runs the reference workload, in [1, MAX_FACTOR]. */
+export async function machineFactor(page: Page, engine: keyof typeof REFERENCE_MS): Promise<number> {
+  const ref = REFERENCE_MS[engine];
+  const ms = await page.evaluate(() => {
+    let best = Infinity;
+    for (let run = 0; run < 15; run++) {
+      const t = performance.now();
+      const recs: { key: string; hash: number }[] = [];
+      for (let i = 0; i < 20000; i++) {
+        const key = `domain-${i % 97}/service-${i}`;
+        let h = 0x811c9dc5;
+        for (let j = 0; j < key.length; j++) h = Math.imul(h ^ key.charCodeAt(j), 16777619);
+        recs.push({ key, hash: h >>> 0 });
+      }
+      recs.sort((a, b) => a.hash - b.hash || (a.key < b.key ? -1 : 1));
+      if (JSON.parse(JSON.stringify(recs)).length !== recs.length) throw new Error('reference workload');
+      best = Math.min(best, performance.now() - t);
+    }
+    return best;
+  });
+  const factor = ref > 0 ? Math.min(Math.max(ms / ref, 1), MAX_FACTOR) : 1;
+  console.log(`reference workload ${ms.toFixed(1)} ms (reference ${ref} ms): machine factor ${factor.toFixed(2)}`);
+  return factor;
+}

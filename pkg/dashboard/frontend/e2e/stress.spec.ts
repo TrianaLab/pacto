@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error js-yaml ships no type declarations
 import { load } from 'js-yaml';
-import { loaded } from './page';
+import { loaded, machineFactor } from './page';
 import { overlapCheck } from './iso-overlap';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { itemPk } from '../src/app/data/api/findings';
@@ -223,6 +223,8 @@ for (const level of LEVELS) {
     await page.goto(`/index.html?live=0&scale=${level}#/`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const boot = Date.now() - t0;
+    // ROUTE_BUDGET is the reference machine's: a slower runner gets it widened by how much slower it runs (page.ts)
+    const budget = Math.round(ROUTE_BUDGET * (await machineFactor(page, 'desktop')));
     await loaded(page);
     const report: string[] = [`x${level}: snapshot build and boot ${boot} ms`];
     const failures: string[] = [];
@@ -252,7 +254,7 @@ for (const level of LEVELS) {
           ...totals,
           ...readProblems(served),
         ];
-        if (ASSERT && level <= 100 && drawn > ROUTE_BUDGET) problems.push(`drew in ${drawn} ms, budget ${ROUTE_BUDGET} ms`);
+        if (ASSERT && level <= 100 && drawn > budget) problems.push(`drew in ${drawn} ms, budget ${budget} ms (${ROUTE_BUDGET} ms on the reference machine)`);
         const shift = await page.evaluate((at) => (window as unknown as Win).__shifts!.filter((x) => x.t >= at).reduce((n, x) => n + x.v, 0), drawnAt);
         if (shift > SHIFT_BUDGET) problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET}`);
         for (const w of WIDTHS.slice(1)) {
