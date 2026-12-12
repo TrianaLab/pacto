@@ -31,11 +31,12 @@
   const who = $derived(it.entity?.owner || owner);
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
+  const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);
 </script>
 
 <section class="dcause sev-{it.severity}" aria-label="Cause: {it.summary || it.label}">
   <h3>{c.title}</h3>
-  <p class="dc-why">{f0?.message ? sentenceOf(f0.message) : c.sentence}</p>
+  <p class="dc-why" title={why}>{why}</p>
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
   <p class="dc-owner">{who ? `The ${who} team will be asked to fix it.` : 'Its contract names no owner yet, so anyone who may change it can fix it.'}</p>
   {#if c.next}<p class="dc-next"><b>Next step:</b> {c.next}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
