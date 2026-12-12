@@ -179,7 +179,8 @@ test.describe('UC-AUDIT', () => {
     await open(page, '#/audit');
     await expect(view(page)).toContainText('When did things happen, and what kind?');
     await view(page).locator('details.aud-x > summary').click(); // Export, in the header
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }).catch(() => null), btn(page, 'NDJSON').click()]);
+    // an open menu floats on its own layer at the end of the page (kit/ovm.ts), outside the view
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }).catch(() => null), page.getByRole('link', { name: 'NDJSON' }).first().click()]);
     expect(dl, 'NDJSON downloads a file').not.toBeNull();
     const e = await api(page, 'GET', '/api/audit/export');
     expect(e.status).toBe(200);
