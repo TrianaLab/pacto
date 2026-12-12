@@ -78,8 +78,8 @@ The last screen lists what you changed and the platform's counts.
 same data. **Replay the story** starts again, and **Install Pacto** opens the
 [installation](../installation.md) page.
 
-![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
-![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
 ## Open one chapter directly
 

@@ -242,7 +242,7 @@ routes:
       - id: around-every-version
         heading: h2:What is around payments-reconciler, and does every version fit?
       - id: pacto-did
-        heading: h2:What Pacto did for you last hours
+        heading: h2:What Pacto did last hours
       - id: all-findings
         heading: h2:All findings
     actions:
@@ -493,7 +493,7 @@ routes:
         heading: h2:Who relies on payments, and whom does it rely on?
         aboveFold: true
       - id: pacto-did
-        heading: h2:What Pacto did for you last hours
+        heading: h2:What Pacto did last hours
       - id: needs-attention
         heading: h2:Needs attention
       - id: waiting-team

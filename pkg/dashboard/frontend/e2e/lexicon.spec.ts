@@ -26,7 +26,12 @@ function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
     const main = document.querySelector('main')!;
     // a chart's legend and labels are read too, even inside an SVG hidden from assistive technology (its figure carries
     // the same words as text): the lint once missed a legend that said held
-    const vis = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) && !e.closest('[inert], #pacto-signin') && (!e.closest('[aria-hidden=true]') || !!e.closest('svg'));
+    const vis0 = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) && !e.closest('[inert], #pacto-signin') && (!e.closest('[aria-hidden=true]') || !!e.closest('svg'));
+    // a closed fold's body is copy the reader opens (its summary says what is inside), so it is read too, but a Details or
+    // Code fold holds machine strings: the lint once missed a team page's Delivery fold that said held
+    const MACHINE = /^(Details|Code|Show the change|Show the declarations|Advanced|Agent\b)/;
+    const folded = (e: Element): boolean => { const d = e.closest('details:not([open])'); if (!d || e.closest('summary')) return false; const s = d.querySelector(':scope > summary')?.textContent?.trim() ?? ''; return !MACHINE.test(s) && (vis0(d) || (!!d.parentElement && folded(d.parentElement))); };
+    const vis = (e: Element) => vis0(e) || folded(e);
     const text: string[] = [], bare: string[] = [];
     const w = document.createTreeWalker(frame ? document.body : main, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {

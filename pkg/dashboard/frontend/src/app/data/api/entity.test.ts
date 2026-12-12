@@ -513,7 +513,7 @@ describe('the frame on every entity page', () => {
     flushSync();
     // Overview: To do, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     expect(heads().slice(0, 3)).toEqual(['To do', 'Uses 3', 'Is called by 1']);
-    expect(heads()).toEqual(expect.arrayContaining(['What Pacto did for you last 24 hours', 'All findings 1']));
+    expect(heads()).toEqual(expect.arrayContaining(['What Pacto did last 24 hours', 'All findings 1']));
     expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent)).toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio", "fraud-service?Can't tellaccepts ^1.0.0"]);
     // what runs, read from one target, and the Stage history of each environment it is delivered to
     expect(text('#s-rt summary .more')).toBe('no workload declared · Deployment observed');
