@@ -15,7 +15,7 @@ import (
 
 // The pending agent drafts in the browser demo: an agent planned, over the
 // dashboard's /mcp, the acceptance of the inferred s3-bucket offering, so
-// Needs you opens on a draft a person reviews, publishes signed by them or
+// Home's Review list opens on a draft a person reviews, publishes signed by them or
 // withdraws. The store is the tab's: a draft closed stays closed until it
 // reloads.
 

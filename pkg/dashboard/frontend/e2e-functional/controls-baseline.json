@@ -9025,12 +9025,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * #  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -9042,12 +9036,6 @@
   "button:Agent prompt: Prepare the decision: * # > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * # → ": {
    "kind": "button",
@@ -9076,12 +9064,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * # →  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # → *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -9108,12 +9090,6 @@
   "button:Agent prompt: Prepare the decision: * # → * > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # → * > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * → *: ": {
    "kind": "button",
@@ -9142,12 +9118,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * → *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: *: confirm a": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -9174,12 +9144,6 @@
   "button:Agent prompt: Prepare the decision: *: confirm a > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: *: confirm a > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: offering *: ": {
    "kind": "button",
@@ -9208,12 +9172,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: offering *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: perf: confir": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -9241,12 +9199,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: perf: confir > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: receipts: on": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -9273,12 +9225,6 @@
   "button:Agent prompt: Prepare the decision: receipts: on > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: receipts: on > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Approve": {
    "kind": "button",
@@ -9887,12 +9833,6 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why temporary *?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -9917,12 +9857,6 @@
   "button:Why temporary *? > button:Live state": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Why temporary *? > text:Longest a temporary environment runsThe platform": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Withdraw": {
    "kind": "button",
@@ -10435,12 +10369,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * #  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -10452,12 +10380,6 @@
   "button:Agent prompt: Prepare the decision: * # > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * # → ": {
    "kind": "button",
@@ -10486,12 +10408,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * # →  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # → *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -10518,12 +10434,6 @@
   "button:Agent prompt: Prepare the decision: * # → * > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # → * > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * → *: ": {
    "kind": "button",
@@ -10552,12 +10462,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * → *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: *: confirm a": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -10584,12 +10488,6 @@
   "button:Agent prompt: Prepare the decision: *: confirm a > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: *: confirm a > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: offering *: ": {
    "kind": "button",
@@ -10618,12 +10516,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: offering *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: perf: confir": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -10651,12 +10543,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: perf: confir > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: receipts: on": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -10683,12 +10569,6 @@
   "button:Agent prompt: Prepare the decision: receipts: on > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: receipts: on > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Approve": {
    "kind": "button",
@@ -10899,12 +10779,6 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why temporary *?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -10929,12 +10803,6 @@
   "button:Why temporary *? > button:Live state": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Why temporary *? > text:Longest a temporary environment runsThe platform": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Withdraw": {
    "kind": "button",
@@ -11142,12 +11010,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Withdraw request: * > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Confirm placement": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -11295,12 +11157,6 @@
   "button:Agent prompt: Withdraw request: * > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Withdraw request: * > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Confirm placement": {
    "kind": "button",
@@ -12046,12 +11902,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Unblock * # to production w > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Approve": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -12404,12 +12254,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why temporary *?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -12433,12 +12277,6 @@
   "button:Why temporary *? > button:Why?": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Why temporary *? > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:audit": {
    "kind": "button",
@@ -12862,12 +12700,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Unblock * # to production w > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Approve": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -12993,12 +12825,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why temporary *?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -13022,12 +12848,6 @@
   "button:Why temporary *? > button:Why?": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Why temporary *? > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:audit# changes · # target": {
    "kind": "button",
@@ -13211,12 +13031,6 @@
   "button:Agent prompt: Unblock * # to production w > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Unblock * # to production w > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Approve": {
    "kind": "button",
@@ -13574,12 +13388,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why temporary *?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -13603,12 +13411,6 @@
   "button:Why temporary *? > button:Why?": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Why temporary *? > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:audit": {
    "kind": "button",
@@ -14040,12 +13842,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Unblock * # to production w > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Approve": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -14175,12 +13971,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why temporary *?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -14204,12 +13994,6 @@
   "button:Why temporary *? > button:Why?": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Why temporary *? > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:audit# changes · # target": {
    "kind": "button",
@@ -46009,11 +45793,6 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:* → *: from * > select:Add a *": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
   "button:Add placement": {
    "kind": "button",
    "eff": "text"
@@ -46060,12 +45839,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * #  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -46077,12 +45850,6 @@
   "button:Agent prompt: Prepare the decision: * # > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * # → ": {
    "kind": "button",
@@ -46111,12 +45878,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * # →  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # → *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -46143,12 +45904,6 @@
   "button:Agent prompt: Prepare the decision: * # → * > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # → * > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * → *: ": {
    "kind": "button",
@@ -46177,12 +45932,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * → *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: *: confirm a": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -46209,12 +45958,6 @@
   "button:Agent prompt: Prepare the decision: *: confirm a > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: *: confirm a > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: *: on its ow": {
    "kind": "button",
@@ -46243,12 +45986,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: *: on its ow > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: offering *: ": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -46276,12 +46013,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: offering *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: perf: confir": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -46308,12 +46039,6 @@
   "button:Agent prompt: Prepare the decision: perf: confir > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: perf: confir > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Approve": {
    "kind": "button",
@@ -46735,12 +46460,6 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why is * here?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -46790,12 +46509,6 @@
   "button:Why temporary *? > button:Live state": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Why temporary *? > text:Longest a temporary environment runsThe platform": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Withdraw": {
    "kind": "button",
@@ -47095,64 +46808,6 @@
   "link:the chart value delivery.*.ladder": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:Add placement": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:CPU for all services together": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Default CPU per container": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Ingress class": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Memory for all services together": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Name": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Pods": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Runs on": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "toggle:Stop traffic from other namespaces": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   }
  },
  "x-delivery-env@390": {
@@ -47249,11 +46904,6 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:* → *: from * > select:Add a *": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
   "button:Add placement": {
    "kind": "button",
    "eff": "text"
@@ -47300,12 +46950,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * #  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -47317,12 +46961,6 @@
   "button:Agent prompt: Prepare the decision: * # > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * # → ": {
    "kind": "button",
@@ -47351,12 +46989,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * # →  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: * # → *": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -47383,12 +47015,6 @@
   "button:Agent prompt: Prepare the decision: * # → * > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: * # → * > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: * → *: ": {
    "kind": "button",
@@ -47417,12 +47043,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: * → *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: *: confirm a": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -47449,12 +47069,6 @@
   "button:Agent prompt: Prepare the decision: *: confirm a > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: *: confirm a > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Agent prompt: Prepare the decision: *: on its ow": {
    "kind": "button",
@@ -47483,12 +47097,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: *: on its ow > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: offering *: ": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -47516,12 +47124,6 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Prepare the decision: offering *:  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Agent prompt: Prepare the decision: perf: confir": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -47548,12 +47150,6 @@
   "button:Agent prompt: Prepare the decision: perf: confir > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
-  },
-  "button:Agent prompt: Prepare the decision: perf: confir > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Approve": {
    "kind": "button",
@@ -47975,12 +47571,6 @@
    "kind": "button",
    "eff": "error"
   },
-  "button:Temporary > text:Find a target or environment in temporary": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
   "button:Why is * here?": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -48030,12 +47620,6 @@
   "button:Why temporary *? > button:Live state": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Why temporary *? > text:Longest a temporary environment runsThe platform": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
   },
   "button:Withdraw": {
    "kind": "button",
@@ -48335,64 +47919,6 @@
   "link:the chart value delivery.*.ladder": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:Add placement": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:CPU for all services together": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Default CPU per container": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Find a target or environment in *": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Ingress class": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Memory for all services together": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Name": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Pods": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "text:Runs on": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "toggle:Stop traffic from other namespaces": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   }
  },
  "x-env-step1@1440": {
