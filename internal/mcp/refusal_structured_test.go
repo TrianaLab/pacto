@@ -626,3 +626,17 @@ func TestUncataloguedRefusalStaysInSchema(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestCallFailedKeepsAKnownCode: a failure worded "Code: why" with a code
+// from the catalog keeps that code; CallFailed in the prefix stays CallFailed.
+func TestCallFailedKeepsAKnownCode(t *testing.T) {
+	if r := failed("pacto_block_publish", string(refusal.SecretInBlock)+": values.yaml line 3"); r.Code != refusal.SecretInBlock || r.Path != "pacto_block_publish" {
+		t.Fatalf("%+v", r)
+	}
+	if r := failed("pacto_fleet_get", string(refusal.CallFailed)+": down"); r.Code != refusal.CallFailed {
+		t.Fatalf("%+v", r)
+	}
+	if r := failed("pacto_fleet_get", "NotACode: down"); r.Code != refusal.CallFailed {
+		t.Fatalf("%+v", r)
+	}
+}
