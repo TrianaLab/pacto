@@ -20,16 +20,16 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // blockArgs are the flags pacto block plan and pacto block publish share:

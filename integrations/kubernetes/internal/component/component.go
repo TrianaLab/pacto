@@ -29,7 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/trianalab/pacto/v4/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/tick"
 )
 
 // DefaultInterval is the periodic re-sync period when the caller sets none.

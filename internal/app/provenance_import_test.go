@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // attachAcceptance attaches a as an import acceptance of ref.

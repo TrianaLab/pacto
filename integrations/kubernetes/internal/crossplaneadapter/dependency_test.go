@@ -12,8 +12,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // routeDoc names a certificate configuration at the top and inside tls.

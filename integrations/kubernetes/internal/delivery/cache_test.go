@@ -13,7 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // staleCache gives both reconcilers a cache holding objs, which the

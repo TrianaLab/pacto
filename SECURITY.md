@@ -6,7 +6,7 @@ Pacto ships two independently versioned lines:
 
 | Component | Supported |
 | --------- | --------- |
-| Pacto CLI and core library (`v4.x`) | latest release only |
+| Pacto CLI and core library (`v5.x`) | latest release only |
 | Kubernetes operator, Helm chart and Go module (`7.x`) | latest release only |
 
 Only the latest release of each line is actively supported with security updates. `releases/latest` on GitHub tracks the core; the operator version released alongside it is recorded in `release/release-manifest.json`. We recommend always running the most recent version of both. When a new major is pending, this table names it; until it ships, the latest release of the previous major gets the fixes.

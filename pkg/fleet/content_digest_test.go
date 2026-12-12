@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // A revision's fallback content identity must cover the COMPLETE bundle, not just

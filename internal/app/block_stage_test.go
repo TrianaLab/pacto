@@ -11,9 +11,9 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 func stageValues(minSeverity string) map[string]any {

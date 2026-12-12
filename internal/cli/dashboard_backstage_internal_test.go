@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v5/internal/app"
 )
 
 // TestDashboardBackstageFlagAndEnv pins --backstage-url on the dashboard: the

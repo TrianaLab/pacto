@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 )
 
 func usageFixture() (*Service, func(func(*UsageOptions)) UsageOptions) {

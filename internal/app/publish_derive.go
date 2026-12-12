@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/discover"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/internal/discover"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // derivedBundle is b pinned at the version Pacto derives for it, with how it

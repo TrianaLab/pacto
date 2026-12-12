@@ -16,8 +16,8 @@ import (
 
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/metrics"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
 )
 
 // readinessClock is the clock used to derive readiness freshness. It is a

@@ -31,9 +31,9 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	rrregistry "github.com/trianalab/pacto/v5/pkg/runrecord/registry"
 )
 
 const testUID = "0f6c2a1e-5b7d-4c3a-9e2f-1a2b3c4d5e6f"

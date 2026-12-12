@@ -7,8 +7,8 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // linkHrefs makes handler h's answers carry dashboard links: the legacy search,

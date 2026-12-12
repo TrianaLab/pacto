@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/sbom"
-	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/sbom"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // SecuritySummary is one revision's vulnerability state: its packages, open

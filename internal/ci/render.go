@@ -10,8 +10,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/trianalab/pacto/v4/internal/mdsafe"
-	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v5/internal/mdsafe"
+	"github.com/trianalab/pacto/v5/pkg/digest"
 )
 
 // Text writes the plan as the terminal reads it: the detected values, one

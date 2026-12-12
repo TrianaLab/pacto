@@ -26,10 +26,10 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/infrainventory"
 )
 
 // The exit codes: 0 passed, no baseline or skipped; 1 failed by the

@@ -14,8 +14,8 @@ import (
 	"testing/fstest"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/openapi"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/openapi"
 )
 
 // capSpec exercises every toolDesc branch and the write gate.

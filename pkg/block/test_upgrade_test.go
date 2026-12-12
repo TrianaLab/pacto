@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // upgradeBlock is offering pg at version, its one configuration field size

@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
 // The port serves the generator's records, read as a registry read would

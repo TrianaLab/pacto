@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // ── one change: its view and the actions offered on it ─────────────────

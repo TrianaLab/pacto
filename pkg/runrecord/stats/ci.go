@@ -4,8 +4,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // CIRunsOf is the impact and publish runs of set as sc lets the caller see

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const surfaceCatalog = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

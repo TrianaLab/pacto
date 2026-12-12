@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 func refusalCode(t *testing.T, err error) refusal.Code {

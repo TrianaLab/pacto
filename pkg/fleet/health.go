@@ -3,8 +3,8 @@ package fleet
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // categoryHealth is the attention category of an operational target whose own

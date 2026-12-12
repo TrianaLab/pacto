@@ -12,7 +12,7 @@ import (
 
 	"github.com/sigstore/sigstore/pkg/cryptoutils"
 
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // TestCosignVerifiesWhatPactoSigns runs the cosign CLI, when it is installed,

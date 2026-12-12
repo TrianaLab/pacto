@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/backstage"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/backstage"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // templatePage is a by-query answer with one scaffolder Template named name

@@ -1,6 +1,6 @@
 package delivery
 
-import "github.com/trianalab/pacto/v4/pkg/refusal"
+import "github.com/trianalab/pacto/v5/pkg/refusal"
 
 // StepGate is one gate on a promotion step (a ladder segment, the step
 // into a Stage): the gate block's name and its type ("" when unread).

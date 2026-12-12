@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"path"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // AcceptArg is one dependency range a change accepts, as the block tools

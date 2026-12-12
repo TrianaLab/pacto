@@ -17,7 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	pactoapi "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const linkedRef = "ghcr.io/acme/contracts/payments:2.3.0"

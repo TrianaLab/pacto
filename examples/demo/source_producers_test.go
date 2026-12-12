@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // demoInstall is what installing the demo producer at i takes, read through

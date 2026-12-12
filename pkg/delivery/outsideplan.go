@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/predicate"
+	"github.com/trianalab/pacto/v5/pkg/predicate"
 )
 
 // PredicateOutsidePlan is a cluster's signed record of a write that did not

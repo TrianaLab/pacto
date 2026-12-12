@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // Relation is how Pacto touches an object: it manages it (it wrote it),

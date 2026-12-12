@@ -3,9 +3,9 @@ package oci_test
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/orgindex"
 )
 
 // pkg/orgindex may not import pkg/oci, so the writers keep their own constants;

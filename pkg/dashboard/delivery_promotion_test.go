@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // fed is a Stage in env whose candidates come from the Stage upNS/upName.

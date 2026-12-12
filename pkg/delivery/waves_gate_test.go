@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // wavesIn is a promote of dB into prod/payments-c, one of three Stages of

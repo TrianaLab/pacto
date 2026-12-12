@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TierKeyword marks how far a consumer may change a field of an offering's

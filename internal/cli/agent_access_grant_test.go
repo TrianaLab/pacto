@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 )
 
 // TestAgentAccessGrantReadsTheMountedGrant: the grant file the operator

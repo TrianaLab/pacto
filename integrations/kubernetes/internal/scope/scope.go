@@ -20,7 +20,7 @@ import (
 
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
-	"github.com/trianalab/pacto/v4/pkg/flagx"
+	"github.com/trianalab/pacto/v5/pkg/flagx"
 )
 
 // Namespaces merges --watch-namespaces (comma-separated) with the deprecated

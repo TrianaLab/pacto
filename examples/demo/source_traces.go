@@ -3,8 +3,8 @@ package main
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // The demo cluster's live edge sources, as the dashboard builds them over

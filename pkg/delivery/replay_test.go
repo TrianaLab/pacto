@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestSignedRecordBindsSubjectAndEnvironment: a genuine signed decision or

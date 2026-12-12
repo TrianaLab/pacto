@@ -5,9 +5,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	depgraph "github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	depgraph "github.com/trianalab/pacto/v5/pkg/graph"
 )
 
 // TestServiceDetails_EnvironmentsAndStages: the offline view carries how each

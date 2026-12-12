@@ -18,7 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/trianalab/pacto/v4/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/tick"
 )
 
 // The fleet-read token a child installation mints for its parent (KB-S14-4):

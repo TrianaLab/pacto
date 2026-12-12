@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/ignore"
+	"github.com/trianalab/pacto/v5/pkg/ignore"
 )
 
 // maxScanDepth bounds how deep Walk descends below its root.

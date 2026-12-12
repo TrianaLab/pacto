@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 type recordingSink struct {

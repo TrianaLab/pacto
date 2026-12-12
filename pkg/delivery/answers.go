@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // The answers below (history, blame and undo) are pure: the CLI, MCP and the

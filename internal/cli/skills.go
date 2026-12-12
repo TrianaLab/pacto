@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 )
 
 // newSkillsCommand prints the agent context: the text docs/llms.txt holds

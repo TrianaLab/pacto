@@ -33,7 +33,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // tb is the testing.TB testutil.New asks for, outside a test: a fatal error

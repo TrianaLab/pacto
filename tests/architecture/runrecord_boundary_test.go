@@ -17,7 +17,7 @@ import (
 // compliance state or an admission may read them, so these rules are
 // allowlists: a new package fails without anyone having to name it.
 const (
-	modRoot           = "github.com/trianalab/pacto/v4/"
+	modRoot           = "github.com/trianalab/pacto/v5/"
 	runRecordPkg      = modRoot + "pkg/runrecord"
 	runRecordRegistry = modRoot + "pkg/runrecord/registry"
 )

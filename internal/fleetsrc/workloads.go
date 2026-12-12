@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
-	"github.com/trianalab/pacto/v4/pkg/workloadshape"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/workloadshape"
 )
 
 // WorkloadSource is a live [fleet.Source] over the Deployments, StatefulSets,

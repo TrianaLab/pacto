@@ -17,7 +17,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/rest"
 
-	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/logging"
 )
 
 var (

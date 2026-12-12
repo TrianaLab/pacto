@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/lock"
 )
 
 // writeGoldenPathFixture writes a golden path (http-service) that depends on

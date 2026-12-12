@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/netguard"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/netguard"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // GateRuntime is the built-in claim gate: what the running version does

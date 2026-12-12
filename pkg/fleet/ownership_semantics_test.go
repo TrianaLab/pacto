@@ -6,7 +6,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // ONE ownership question, asked the same way everywhere.

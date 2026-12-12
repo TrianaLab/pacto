@@ -3,7 +3,7 @@ package fleet
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestNewestRevision pins the one newest every surface picks (X1): semver

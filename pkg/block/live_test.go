@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestLiveLeg: a live test runs the kernel's Live on an adapter; another

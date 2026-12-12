@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/authn"
 )
 
 // A join verdict is remembered for a minute, an error never is, and a full

@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 // jsonExitRoot is a root with one leaf that writes out and returns err, wrapped

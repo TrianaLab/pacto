@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // authGate fronts the registry with a distribution-style challenge, so a scan

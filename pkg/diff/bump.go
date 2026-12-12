@@ -3,7 +3,7 @@ package diff
 import (
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // Bump is the smallest version change a classification needs.

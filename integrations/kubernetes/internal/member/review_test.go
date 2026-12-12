@@ -29,7 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	"github.com/trianalab/pacto/v4/pkg/memberlink"
+	"github.com/trianalab/pacto/v5/pkg/memberlink"
 )
 
 var now = time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)

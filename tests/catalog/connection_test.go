@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/cmd/gencatalogpack/catalogsrc"
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	producerpkg "github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	producerpkg "github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // composedSecret matches a Composition document that composes a Secret.

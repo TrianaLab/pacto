@@ -210,7 +210,7 @@ the exit status is discarded, so a failed read reads as an empty one.
 
 Go binds a module's version to its import path: a path ending `/vN` carries only
 `vN.y.z`, and an unsuffixed path only v0 and v1. Both Go modules here publish on a
-suffixed path — `github.com/trianalab/pacto/v4` and
+suffixed path — `github.com/trianalab/pacto/v5` and
 `github.com/trianalab/pacto/integrations/kubernetes/v7` — so the major in the path
 and the major in the version are the same number, always.
 
@@ -232,6 +232,11 @@ that, then land the major changeset.** Both may share a pull request; the operat
 `go.sum` gains the new pin only in the Version PR (`apply-release-plan.mjs`, section 8).
 `tests/release/k8s_module_path_test.go` holds the Kubernetes half of the rename to every
 declared coordinate.
+
+- `release/scripts/rename-core-major.sh <from> <to>` does the core half and
+  never runs `go mod tidy`; run it again after an old import merges.
+- The major changeset, `MIGRATION.md` and the support statements are written by
+  hand; `TestSupportPolicy` names each statement that still says the old major.
 
 ## Release C checklist (maintainer)
 

@@ -14,7 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 var promptNames = []string{"pacto_create_infrastructure", "pacto_promote", "pacto_investigate", "fix_problem", "fix_all_in_scope", "prepare_decision"}

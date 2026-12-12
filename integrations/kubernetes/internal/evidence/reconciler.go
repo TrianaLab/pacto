@@ -20,7 +20,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 // Reconciler manages the lifecycle of Evidence Server Kubernetes resources.

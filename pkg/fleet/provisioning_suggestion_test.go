@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // crossplaneRow is a detected crossplane row of cluster (id and name) whose

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
 )
 
 // Owner is the structured, provider-neutral ownership block for a service.

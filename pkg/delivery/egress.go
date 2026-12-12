@@ -3,7 +3,7 @@ package delivery
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // RuntimeLimitations are the target limitations a Pacto's runtime

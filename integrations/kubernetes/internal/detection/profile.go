@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // ParseProfile reads the --profile and --scope values the chart rendered: one

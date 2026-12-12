@@ -16,12 +16,12 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
-	ociregistry "github.com/trianalab/pacto/v4/pkg/ociindex/registry"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	ociregistry "github.com/trianalab/pacto/v5/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
 // OCIPuller pulls Pacto contract bundles from OCI registries.

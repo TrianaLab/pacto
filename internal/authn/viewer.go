@@ -20,9 +20,9 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/trianalab/pacto/v4/internal/boundedmap"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/memberlink"
+	"github.com/trianalab/pacto/v5/internal/boundedmap"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/memberlink"
 )
 
 // Person is who the apiserver authenticates a caller as: the username and

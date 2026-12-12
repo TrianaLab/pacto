@@ -153,7 +153,7 @@ func LoadKey(path string) (*Keypair, error) {
 // noKMSHint names the build to use when a KMS key meets a build without its
 // provider.
 const noKMSHint = "this build has no provider for that key: the default pacto build leaves cloud KMS out; " +
-	"use a build with -tags kms (go install -tags kms github.com/trianalab/pacto/v4/cmd/pacto@<version>) " +
+	"use a build with -tags kms (go install -tags kms github.com/trianalab/pacto/v5/cmd/pacto@<version>) " +
 	"or with -tags kms_aws, kms_gcp, kms_azure or kms_hashivault for one provider"
 
 // KMS is the keypair of a KMS key URI (awskms://, gcpkms://, azurekms://,

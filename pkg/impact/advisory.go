@@ -3,7 +3,7 @@ package impact
 import (
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 )
 
 // InferredAdvisory is a possible break on an inferred interface with the

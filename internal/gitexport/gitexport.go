@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/mdsafe"
-	"github.com/trianalab/pacto/v4/pkg/netguard"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/textcap"
+	"github.com/trianalab/pacto/v5/internal/mdsafe"
+	"github.com/trianalab/pacto/v5/pkg/netguard"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/textcap"
 )
 
 // Kind is a Git host's API.

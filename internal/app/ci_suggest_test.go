@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 const suggestYAML = "service:\n  name: web\ndependencies:\n  - name: payments\n    required: true\nbreaks:\n  - consumers: [checkout]\n    reason: drop v1\n"

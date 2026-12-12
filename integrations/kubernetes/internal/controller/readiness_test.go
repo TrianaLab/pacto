@@ -17,8 +17,8 @@ import (
 	"k8s.io/client-go/tools/record"
 
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
 )
 
 var readinessNow = time.Date(2026, 6, 8, 12, 0, 0, 0, time.UTC)

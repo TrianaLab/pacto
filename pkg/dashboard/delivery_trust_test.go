@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // watching is a Stage of service in ns that watches the registry.

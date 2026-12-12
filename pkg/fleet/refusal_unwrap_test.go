@@ -3,7 +3,7 @@ package fleet
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestQueryErrorsUnwrapToRefusals: every fleet query error is the refusal
