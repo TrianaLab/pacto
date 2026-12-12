@@ -20,7 +20,7 @@ crawler:
   # state's find box is folded; the name field is Name; a ladder adds a step with Add an environment to <ladder>; the
   # gate panel's menu floats outside the view on a desktop (crud.spec.ts UC-ENVIRONMENTS and UC-PROMOTE walk them)
   - { spec: UC-ENVIRONMENTS, asserts: 'Build opens its definition first', match: '^build-envs@(1440|390) button:[^>]+ > text:Find a target or environment in .+$', got: 'missing' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'the same panel edits the same draft', match: '^x-build-(env|ladder)@(1440|390) text:NameLowercase, digits and dashes$', got: 'missing' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'the draft keeps the rename', match: '^x-build-(env|ladder)@(1440|390) text:NameLowercase, digits and dashes$', got: 'missing' }
   - { spec: UC-ENVIRONMENTS, asserts: 'Add an environment to ', match: '^x-build-ladder@(1440|390) select:Add a step$', got: 'missing' }
   - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate@1440 button:More actions$', got: 'nothing happened' }
   # a declared service draws its neighbourhood in isometric; the baseline's second service is one it draws flat, so its Fit
@@ -109,9 +109,10 @@ asymmetry:
   - { spec: UC-GITOPS-GATE, asserts: 'Adopt', match: '^x-sources-touched extra button:(Adopt|Change step|Release)( > .+)?$' }
   # a Stage's History counts the promotions that failed or were refused; a rollback is the version it put back, not a failure
   - { spec: UC-PROMOTE, asserts: 'failed or refused', match: '^stage (missing button:History# promotions up to [*#] · # refused or rolle|extra button:History# change up to [*#] · # failed or refused?|copy button:History# promotions up to [*#] · # refused or rolle => button:History# change up to [*#] · # failed or refused?)$' }
-  - { spec: UC-AUTONOMY, asserts: 'Raise|Lower', match: '^stage extra button:(Raise to on its own|Lower to advise)( > .+)?$' }
-  # a decision waiting for a person links to the Stage it is about, on Home and on Delivery
-  - { spec: UC-PROMOTE, asserts: 'Open the Stage this decision is about', match: '^[a-z0-9-]+ extra link:Open the Stage (this decision is about|<env>)$' }
+  # a Stage's Who approves offers three levels in words (#600 M16 phase 8)
+  - { spec: UC-AUTONOMY, asserts: 'a Stage offers Who approves as three choices', match: '^stage extra button:(A person approves every change|Safe changes go on their own|Everything goes on its own)( > .+)?$' }
+  # a decision waiting for a person links to the Stage it is about, from its decision page
+  - { spec: UC-PROMOTE, asserts: 'Open the Stage ', match: '^[a-z0-9-]+ extra link:Open the Stage (this decision is about|<env>|.+ → .+)$' }
   # an environment opens the one environment panel (#600 M15i): its live state and its definition, in place of the
   # environment's former why dialog
   - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^(build-envs|x-build-env|x-delivery-env|service|x-service-2|delivery|delivery-stages|delivery-autonomy) (missing|extra|copy|effect) .*(Definition|Live state|placement|Name|Runs on|Why|Retire\b|Delete|Rename|Find a target|Edit|Environment \*|Add environment|Build › Environments|Add a cluster|Move <env> earlier|opens-heading:(# target # current|Changes here #|not grouped #|Declared in|By expiry|expire soon #|later #)).*$' }
