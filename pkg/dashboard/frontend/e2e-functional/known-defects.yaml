@@ -40,8 +40,6 @@ crawler:
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
   # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
-  # P1: one break-glass request flow, the service's Ops operation; Settings keeps the open grants and links there
-  - { spec: UC-SETTINGS, asserts: 'data-bg-where', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Agent identity|select:For|text:Reason|button:Request \*|link:Open a service)( > .+)?$' }
   # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources
   - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }
   # P9: one word, agent access, and one pair of levels: the row names its document, Revoke names the agent access
