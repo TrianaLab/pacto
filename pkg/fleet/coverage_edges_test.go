@@ -62,7 +62,9 @@ func TestWorseAdvisoryAndUnknownSeverity(t *testing.T) {
 // TestIssuerAlsoAndSubLabels: an issuer item names each other cluster's source
 // once, and a sub-cluster whose label is its key draws no label.
 func TestIssuerAlsoAndSubLabels(t *testing.T) {
-	cl := func(id, src string) ClusterRecord { return ClusterRecord{Cluster: Cluster{ID: id}, Sources: []string{src}} }
+	cl := func(id, src string) ClusterRecord {
+		return ClusterRecord{Cluster: Cluster{ID: id}, Sources: []string{src}}
+	}
 	it := (&Query{snap: &FleetSnapshot{}}).issuerDiffersItem("https://issuer", []ClusterRecord{cl("a", "s1"), cl("b", "s2"), cl("c", "s2")}, make([]IssuerModel, 3))
 	if len(it.Also) != 1 || it.Also[0].Key != "s2" {
 		t.Fatalf("also = %+v", it.Also)
