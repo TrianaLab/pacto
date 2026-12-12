@@ -115,13 +115,15 @@ configurations:
 YAML
 }
 
-# fs_image DIR — build the service in DIR (the skeleton with the full-stack
-# main.go) for the kind node's architecture and load it into the cluster as
-# FS_IMAGE: a static binary on an empty image, so nothing is pulled.
+# fs_image DIR — build the service in DIR (the Go skeleton with the
+# full-stack extension) for the kind node's architecture with its own go.mod
+# and go.sum, and load it into the cluster as FS_IMAGE: a static binary on an
+# empty image, so nothing is pulled.
 fs_image() {
   local arch
   arch="$(docker version -f '{{.Server.Arch}}')" || sc_fail "docker reports no server architecture"
-  (cd "$1" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o orders .) || sc_fail "the extended skeleton in $1 does not build"
+  (cd "$1" && GOWORK=off GOFLAGS=-mod=readonly CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o orders .) \
+    || sc_fail "the extended skeleton in $1 does not build"
   printf 'FROM scratch\nCOPY orders /orders\nUSER 65532\nENTRYPOINT ["/orders"]\n' > "$1/Dockerfile.e2e"
   FS_IMAGE="localhost:5001/e2e-orders:$(cksum < "$1/orders" | cut -d' ' -f1)"
   infra "build $FS_IMAGE" docker build -q -f "$1/Dockerfile.e2e" -t "$FS_IMAGE" "$1" >/dev/null
@@ -129,15 +131,22 @@ fs_image() {
 }
 
 # fs_create — pacto init orders --from http-postgres --language go with
-# fs_values, the skeleton's main.go replaced by the full-stack one (the team's
-# own handlers), built and loaded; orders 0.1.0 published. Sets FS_DIR.
+# fs_values, extended as a team extends it once it also asks for a cache and a
+# queue: the skeleton's main.go (its /healthz and items on PostgreSQL) stays,
+# and the extension in tests/acceptance/kind/fullstack adds POST /orders
+# (orders/, and wire.go, which stores each order through the skeleton's
+# database pool); built and loaded; orders 0.1.0 published. Sets FS_DIR.
 fs_create() {
   sc_ctx http-postgres "$FS_ENV_KIND" create
   fs_values > "$WORK/orders.yaml"
   FS_DIR="$(sc_create "$FS_SVC" 0.1.0 "$WORK/orders.yaml" http-postgres)"
-  if [ ! -f "$FS_DIR/main.go" ] || ! grep -q '^module ' "$FS_DIR/go.mod"; then sc_fail "pacto init --language go wrote no Go skeleton in $FS_DIR"; fi
+  if [ ! -f "$FS_DIR/main.go" ] || [ ! -f "$FS_DIR/go.sum" ] || ! grep -q '^module example.com/service$' "$FS_DIR/go.mod"; then
+    sc_fail "pacto init --language go wrote no Go skeleton in $FS_DIR"
+  fi
   grep -q 'skeleton: go' "$FS_DIR/pacto.yaml" || sc_fail "the contract records no Go skeleton: $(cat "$FS_DIR/pacto.yaml")"
-  cp "$_PACTO_ROOT/tests/acceptance/kind/fullstack/main.go" "$FS_DIR/main.go"
+  mkdir -p "$FS_DIR/orders"
+  cp "$_PACTO_ROOT/tests/acceptance/kind/fullstack/orders/orders.go" "$FS_DIR/orders/orders.go"
+  cp "$_PACTO_ROOT/tests/acceptance/kind/fullstack/wire.go.txt" "$FS_DIR/wire.go"
   fs_image "$FS_DIR"
   local n
   n="$(awk '/^configurations:/ { c = 1; next } c && /^[a-z]/ { c = 0 } c && /^  - name: / { n++ } END { print n + 0 }' "$FS_DIR/pacto.yaml")"
@@ -148,13 +157,16 @@ fs_create() {
 # fs_manifests VER CONTRACT_REF IMAGE [BARE] — orders' deploy artifact as a
 # tarball, one for every environment: Flux substitutes ENV and NAMESPACE
 # (fs_stage), so the artifact staging verified is the one production runs.
-# The Deployment reads each output by name: the database uri, the cache's
-# address (its status host) and password, the queue's ConfigMap and the
-# collector's OTLP endpoint (the observability status otlpEndpoint). Each
-# reference is optional: Pacto provisions for the revision that runs, so the
-# pod starts before its outputs exist and fs_promoted starts it again once
-# they do. BARE set: the image runs with no output, as a version that asks
-# for nothing.
+# The harness owns the Kustomization, so Pacto patches no connection in: the
+# Deployment reads each output itself, under the very names Pacto's patch
+# gives (delivery.EnvName, <CONFIGURATION>_<KEY>): DATABASE_URI from the
+# database's Secret, CACHE_HOST, CACHE_PORT and CACHE_PASSWORD from the
+# cache's and QUEUE_NATS_URL and QUEUE_NATS_SUBJECTS from the queue's, and
+# the collector's OTLP endpoint (the observability status otlpEndpoint).
+# Each reference is optional: Pacto provisions for the revision that runs, so
+# the pod starts before its outputs exist and fs_promoted starts it again
+# once they do. BARE set: the image runs with no output, as a version that
+# asks for nothing.
 fs_manifests() {
   local tree tgz env=""
   tree="$(mktemp -d)"; tgz="$(mktemp -t orders.XXXXXX)"
@@ -162,11 +174,12 @@ fs_manifests() {
     # shellcheck disable=SC2016  # Flux substitutes ENV and NAMESPACE (postBuild)
     env='
         env:
-          - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: "orders-database-${ENV}-app", key: uri, optional: true}}}
-          - {name: CACHE_ADDR, value: "orders-cache-${ENV}.${NAMESPACE}.svc:6379"}
+          - {name: DATABASE_URI, valueFrom: {secretKeyRef: {name: "orders-database-${ENV}-app", key: uri, optional: true}}}
+          - {name: CACHE_HOST, valueFrom: {secretKeyRef: {name: "orders-cache-${ENV}-valkey-auth", key: host, optional: true}}}
+          - {name: CACHE_PORT, valueFrom: {secretKeyRef: {name: "orders-cache-${ENV}-valkey-auth", key: port, optional: true}}}
           - {name: CACHE_PASSWORD, valueFrom: {secretKeyRef: {name: "orders-cache-${ENV}-valkey-auth", key: password, optional: true}}}
-          - {name: NATS_URL, valueFrom: {configMapKeyRef: {name: "orders-queue-${ENV}-nats", key: NATS_URL, optional: true}}}
-          - {name: NATS_SUBJECTS, valueFrom: {configMapKeyRef: {name: "orders-queue-${ENV}-nats", key: NATS_SUBJECTS, optional: true}}}
+          - {name: QUEUE_NATS_URL, valueFrom: {secretKeyRef: {name: "orders-queue-${ENV}-nats", key: NATS_URL, optional: true}}}
+          - {name: QUEUE_NATS_SUBJECTS, valueFrom: {secretKeyRef: {name: "orders-queue-${ENV}-nats", key: NATS_SUBJECTS, optional: true}}}
           - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://orders-telemetry-${ENV}-collector.${NAMESPACE}.svc:4318"}'
   fi
   cat > "$tree/orders.yaml" <<YAML
@@ -396,6 +409,13 @@ fs_https() {
   answered() { out="$(fs_request "$env" "$port" "$id")"; fs_answers "$env" "$id" <<<"$out"; }
   eventually 100 answered || sc_fail "POST https://$FS_HOST/orders through the gateway in $ns did not prove every piece: $out"
   pass "in $env: HTTPS through the gateway answered $out"
+  # The skeleton's own endpoints, unchanged by the extension: an item stored
+  # with PUT reads back with GET.
+  local at=(--cacert "$KEYS/e2e-ca.crt" --connect-to "$FS_HOST:443:127.0.0.1:$port" --max-time 20)
+  curl -fsS "${at[@]}" -X PUT -H 'Content-Type: text/plain' --data "$id" "https://$FS_HOST/items/$id" >/dev/null \
+    || sc_fail "PUT https://$FS_HOST/items/$id through the gateway in $ns failed"
+  out="$(curl -fsS "${at[@]}" "https://$FS_HOST/items/$id" 2>&1)"
+  [ "$out" = "$id" ] || sc_fail "GET https://$FS_HOST/items/$id through the gateway in $ns answered '$out', want $id"
   sc_ctx postgresql "$FS_ENV_KIND" "row-$env"
   out="$(sc_pod "$ns" "fs-pg-$RANDOM" "$SCD_PG_IMG" "secret:$(sc_xr_name "$FS_SVC" database "$env")-app" \
     "psql \"\$uri\" -tAc \"SELECT count(*) FROM orders WHERE id = '$id'\"")"
@@ -404,7 +424,7 @@ fs_https() {
   local c="fs$RANDOM"
   # A new pull consumer from the stream's first message reads what orders
   # published (the message orders' own request carried), as scd_check_queue reads.
-  out="$(sc_pod "$ns" "fs-nats-$RANDOM" "$SCD_NATSBOX_IMG" "configmap:$(sc_xr_name "$FS_SVC" queue "$env")-nats" \
+  out="$(sc_pod "$ns" "fs-nats-$RANDOM" "$SCD_NATSBOX_IMG" "secret:$(sc_xr_name "$FS_SVC" queue "$env")-nats" \
     "set -e; n() { nats --server \"\$NATS_URL\" \"\$@\"; }
      n consumer add \"\$NATS_STREAM\" $c --pull --deliver=all --ack=explicit --defaults >/dev/null
      n consumer next \"\$NATS_STREAM\" $c --count=100 --ack --raw --timeout=5s 2>/dev/null || true")"

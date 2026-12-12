@@ -17,15 +17,20 @@ Configuration packages of this catalog. No cloud account is needed.
 
 ## What the service reads
 
-The ConfigMap `<resource>-nats` holds `NATS_URL`, `NATS_STREAM` and
-`NATS_SUBJECTS`. The resource status names it in `configMapName`. Publish to
+The connection Secret `<resource>-nats` holds `NATS_URL`, `NATS_STREAM` and
+`NATS_SUBJECTS`, and so does the ConfigMap of the same name, which the
+resource status names in `configMapName`. Publish to
 a subject under `NATS_SUBJECTS` and consume with acknowledgements: delivery
 is at least once and the messages of one subject arrive in order. Only pods
 in the same namespace reach the server.
 
 ## Outputs
 
-Every adapter writes the status `configMapName`.
+Every adapter writes the connection Secret keys `NATS_URL`, `NATS_STREAM`
+and `NATS_SUBJECTS` and the status `configMapName`. Pacto wires each key
+into the workload as an environment variable named by the configuration
+and the key in upper snake case, joined by `_`: a configuration `jobs`
+reads `JOBS_NATS_URL`, `JOBS_NATS_STREAM` and `JOBS_NATS_SUBJECTS`.
 
 ## Guarantees
 

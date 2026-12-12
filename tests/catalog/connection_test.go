@@ -17,14 +17,14 @@ import (
 var composedSecret = regexp.MustCompile(`(?m)^\s*kind: Secret$`)
 
 // TestStarterOutputsNameTheSecretsTheyWrite: the adapters of the starters
-// that give the workload keys (postgresql, oidc-auth, cache, bucket and
-// vcluster) declare, in their producers.yaml, the Secret their Compositions
+// that give the workload keys (postgresql, oidc-auth, cache, bucket, queue
+// and vcluster) declare, in their producers.yaml, the Secret their Compositions
 // write and the keys it holds; an implementing offering declares no outputs
 // (its adapters carry them), and every other adapter declares no Secret, so
 // no connection is wired for it (ConnectionOutputsUndeclared).
 func TestStarterOutputsNameTheSecretsTheyWrite(t *testing.T) {
 	want := map[string]string{"postgresql": "{name}-app", "oidc-auth": "{name}-oidc-client", "cache": "{name}-valkey-auth",
-		"bucket": "{name}-s3", "vcluster": "{name}-kubeconfig"}
+		"bucket": "{name}-s3", "vcluster": "{name}-kubeconfig", "queue": "{name}-nats"}
 	s := source(t)
 	adapters := 0
 	for _, e := range s.Bundles() {

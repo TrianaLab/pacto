@@ -627,23 +627,20 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 
 // printConnectionSnippet prints, for a resource the plan creates whose
 // offering's outputs declare a connection, what the workload adds to read
-// it: an envFrom entry for the Secret, or an env entry per key its keyMap
-// renames. Pacto writes that patch itself only on a Kustomization it
-// created in platform mode; anywhere else the plan prints it.
+// it: an env entry per key, named as delivery.EnvName names it, the same
+// entries delivery.ConnectionPatch writes. Pacto writes that patch itself
+// only on a Kustomization it created in platform mode; anywhere else the
+// plan prints it.
 func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
 	if c.Action != delivery.ProvisionCreate || c.Connection == nil {
 		return
 	}
-	wire := "envFrom: [{secretRef: {name: " + c.Connection.Secret + "}}]"
-	if c.Connection.Keys != nil {
-		env := make([]string, len(c.Connection.Keys))
-		for i, k := range c.Connection.Keys {
-			env[i] = "{name: " + k.Name + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
-		}
-		wire = "env: [" + strings.Join(env, ", ") + "]"
+	env := make([]string, len(c.Connection.Keys))
+	for i, k := range c.Connection.Keys {
+		env[i] = "{name: " + k.Env + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
 	}
-	_, _ = fmt.Fprintf(w, "provision: wire: %s on the workload's container in %s "+
-		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", wire, c.Namespace)
+	_, _ = fmt.Fprintf(w, "provision: wire: env: [%s] on the workload's container in %s "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", strings.Join(env, ", "), c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened

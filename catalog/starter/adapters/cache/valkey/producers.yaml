@@ -10,7 +10,8 @@ creates:
   - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
   - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}
 outputs:
-  keys: [password]
-  # The Secret the Composition generates for the ACL user default; a
-  # consumer's workload reads it (Pacto wires it as a connection).
+  keys: [host, port, password]
+  # The Secret the Composition generates for the ACL user default, with the
+  # server's host and port beside the password; a consumer's workload
+  # reads it (Pacto wires it as a connection).
   secret: "{name}-valkey-auth"

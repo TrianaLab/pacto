@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,7 +17,9 @@ import (
 // a service started from http-postgres with the Go skeleton and extended to
 // also request a cache, a queue, an HTTPS route with its certificate,
 // telemetry and backups validates against the catalog's own interfaces, and
-// the skeleton's main.go the scenario replaces is there to replace.
+// the skeleton with the scenario's extension (orders/ and wire.go, from
+// tests/acceptance/kind/fullstack) passes go vet with the skeleton's own
+// go.mod and go.sum, as fs_image builds it.
 func TestFullStackServiceFromHTTPPostgres(t *testing.T) {
 	s := source(t)
 	dir := filepath.Join(t.TempDir(), "orders")
@@ -37,13 +40,36 @@ func TestFullStackServiceFromHTTPPostgres(t *testing.T) {
 	}}
 	from := filepath.Join(tree, "templates", "http-postgres")
 	if _, err := s.Service().InitFrom(t.Context(), app.InitOptions{Dir: dir, Name: "orders", Owner: "team-a"},
-		app.InitFrom{From: from, Skeleton: "go", Overrides: override.Overrides{Values: []map[string]any{values}}}); err != nil {
+		// A person approves the skeleton's Dockerfile.
+		app.InitFrom{From: from, Skeleton: "go", Overrides: override.Overrides{Values: []map[string]any{values}}, ConfirmSensitive: func([]string) bool { return true }}); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"main.go", "go.mod", "environments/staging.yaml", "environments/production.yaml"} {
+	for _, f := range []string{"main.go", "go.mod", "go.sum", "environments/staging.yaml", "environments/production.yaml"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Errorf("the created service has no %s: %v", f, err)
 		}
+	}
+	extended := filepath.Join(t.TempDir(), "service")
+	if err := os.CopyFS(extended, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	ext := filepath.Join("..", "acceptance", "kind", "fullstack")
+	for from, to := range map[string]string{"orders/orders.go": "orders/orders.go", "wire.go.txt": "wire.go"} {
+		raw, err := os.ReadFile(filepath.Join(ext, from))
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(filepath.Join(extended, to)), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(filepath.Join(extended, to), raw, 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	vet := exec.CommandContext(t.Context(), "go", "vet", "./...")
+	vet.Dir, vet.Env = extended, append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=readonly", "CGO_ENABLED=0")
+	if out, err := vet.CombinedOutput(); err != nil {
+		t.Fatalf("the skeleton with the full-stack extension does not vet: %v\n%s", err, out)
 	}
 	r, err := s.Service().Validate(t.Context(), app.ValidateOptions{Path: dir})
 	if err != nil || !r.Valid {

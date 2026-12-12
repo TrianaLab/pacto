@@ -1,4 +1,5 @@
 == AGENTS.md
+== Dockerfile
 == docs/overview.md
 == environments/production.yaml
 database:
@@ -13,6 +14,7 @@ database:
 backups:
   quotaGi: 10
 == go.mod
+== go.sum
 == interfaces/openapi.yaml
 == main.go
 == pacto.yaml
@@ -23,7 +25,7 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:9e4fa3f4185575aea4892a2931e5c10d7178e6b50db8cead0a9518a2e4161bce
+    digest: sha256:62c3fa9a8fd1b8b07abd39b2eb865bdc43e7538c2efed2edfecca69c71fce56d
     ref: http-postgres
     skeleton: go
 capabilities:

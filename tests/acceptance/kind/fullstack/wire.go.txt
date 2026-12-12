@@ -1,0 +1,29 @@
+// The full-stack scenario's extension of the http-postgres Go skeleton:
+// fs_create copies this file to wire.go in the service and the package
+// tests/acceptance/kind/fullstack/orders to orders/. It registers POST
+// /orders on the skeleton's mux, storing each order through the skeleton's
+// database pool db. (A .txt here: it compiles only beside the skeleton's
+// main.go.)
+package main
+
+import (
+	"context"
+	"net/http"
+	"os"
+
+	"example.com/service/orders"
+)
+
+func init() {
+	http.HandleFunc("POST /orders", orders.Handler(func(ctx context.Context, id string) (int, error) {
+		if _, err := db.Exec(ctx, "CREATE TABLE IF NOT EXISTS orders (id text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now())"); err != nil {
+			return 0, err
+		}
+		if _, err := db.Exec(ctx, "INSERT INTO orders (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", id); err != nil {
+			return 0, err
+		}
+		var n int
+		err := db.QueryRow(ctx, "SELECT count(*) FROM orders WHERE id = $1", id).Scan(&n)
+		return n, err
+	}, os.Getenv))
+}

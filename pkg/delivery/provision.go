@@ -419,7 +419,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
 		}
 		if cur != nil {
-			c.Connection = connectionOf(cur.binding, c.Name)
+			c.Connection = connectionOf(cur.binding, c.Name, name)
 			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
 				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
 				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})

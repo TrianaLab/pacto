@@ -3603,12 +3603,14 @@ export interface components {
             uid: string;
         };
         "Delivery.Connection": {
-            /** @description Each key the workload reads and the Secret key it is read from, when outputs.keyMap renames any; empty reads the Secret whole */
+            /** @description Each key the workload reads, the Secret key it is read from and the environment variable it lands in */
             keys?: components["schemas"]["Delivery.ConnectionKey"][] | null;
             /** @description The Secret, in the Stage's namespace, the offering's outputs declare */
             secret: string;
         };
         "Delivery.ConnectionKey": {
+            /** @description The environment variable the key lands in: the configuration name and the key in upper snake case, joined by _ */
+            env?: string;
             /** @description The key of the Secret it is read from */
             key: string;
             /** @description The key the workload reads, as outputs.keys names it */

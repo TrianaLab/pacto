@@ -7,7 +7,8 @@
 # --default-service-account names no account, so every HelmRelease names its
 # own; the composition composes no RBAC). It composes a generated password in the Secret
 # <name>-valkey-auth (key password) that the chart reads for the ACL user
-# default, and the chart's NetworkPolicy, which admits only pods of the same
+# default, beside the server's host and port a workload reads with it,
+# and the chart's NetworkPolicy, which admits only pods of the same
 # namespace. The chart and the image are pinned by digest; the comments
 # name the release each digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
@@ -64,6 +65,8 @@ spec:
               {{- else }}
               {{ $key }}: {{ randAlphaNum 32 | b64enc }}
               {{- end }}
+              host: {{ printf "%s.%s.svc" $name $ns | b64enc }}
+              port: {{ "6379" | b64enc }}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository

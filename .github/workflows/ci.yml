@@ -1076,6 +1076,29 @@ jobs:
         run: for _ in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
       - run: make ci-gates
 
+  # The golden-path skeletons teams start from: each one's image is built from
+  # its own Dockerfile and run against a real PostgreSQL (http-postgres) or
+  # JetStream server (worker-queue) in Docker, reading the environment Pacto
+  # wires (tests/catalog TestSkeletonSmoke). One leg per skeleton, so a slow
+  # Maven or .NET build never holds the others; the toolchains live in the
+  # images, so the runner needs only Go and Docker.
+  skeleton-smoke:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [http-postgres, worker-queue]
+        language: [go, python, java, node, dotnet]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - run: make test-skeleton-smoke SKELETON=${{ matrix.template }}/${{ matrix.language }}
+
   artifact-drift:
     needs: changes
     if: needs.changes.outputs.release == 'true'
@@ -1129,6 +1152,7 @@ jobs:
       - changes
       - ci-static
       - ci-gates
+      - skeleton-smoke
       - ci-engine
       - ci-dashboard
       # The seven journeys of coherence C4 on the CLI, MCP and the dashboard API.
