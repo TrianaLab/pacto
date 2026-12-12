@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -126,6 +127,8 @@ var (
 	gvrXRDsV1  = schema.GroupVersionResource{Group: "apiextensions.crossplane.io", Version: "v1", Resource: "compositeresourcedefinitions"}
 	gvrSecrets = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 	gvrNS      = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	// gvrSelfReview answers who the caller's credentials authenticate as.
+	gvrSelfReview = schema.GroupVersionResource{Group: "authentication.k8s.io", Version: "v1", Resource: "selfsubjectreviews"}
 )
 
 func (k *kubeLive) Identity(ctx context.Context) (string, error) {
@@ -185,10 +188,34 @@ func (k *kubeLive) resource(apiVersion, kind, namespace string) dynamic.Resource
 	return r.Namespace(namespace)
 }
 
+// Create creates obj; a live test composite carries the caller's own
+// username as AnnotationLiveTester, which admission holds it to, so the
+// object says whose test it is.
 func (k *kubeLive) Create(ctx context.Context, obj map[string]any) error {
 	u := &unstructured.Unstructured{Object: obj}
+	if u.GetLabels()[adapterkit.LabelLiveTest] == "true" {
+		who, err := k.whoami(ctx)
+		if err != nil {
+			return err
+		}
+		u.SetAnnotations(map[string]string{adapterkit.AnnotationLiveTester: who})
+	}
 	_, err := k.resource(u.GetAPIVersion(), u.GetKind(), u.GetNamespace()).Create(ctx, u, metav1.CreateOptions{FieldManager: "pacto-live-test"})
 	return err
+}
+
+// whoami is the username the apiserver authenticates the caller as.
+func (k *kubeLive) whoami(ctx context.Context) (string, error) {
+	review := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "authentication.k8s.io/v1", "kind": "SelfSubjectReview"}}
+	got, err := k.dyn.Resource(gvrSelfReview).Create(ctx, review, metav1.CreateOptions{})
+	if err != nil {
+		return "", err
+	}
+	who, _, _ := unstructured.NestedString(got.Object, "status", "userInfo", "username")
+	if who == "" {
+		return "", errors.New("the cluster did not say who the caller is")
+	}
+	return who, nil
 }
 
 func (k *kubeLive) Get(ctx context.Context, apiVersion, kind, namespace, name string) (map[string]any, error) {

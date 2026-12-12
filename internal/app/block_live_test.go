@@ -5,12 +5,14 @@ import (
 	"slices"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -80,5 +82,39 @@ func TestBlockLiveNeedsACluster(t *testing.T) {
 	var r *refusal.Refusal
 	if !errors.As(err, &r) || r.Code != refusal.LiveTestNeedsLocalCredentials {
 		t.Fatalf("%v", err)
+	}
+}
+
+// TestKubeLiveStampsTheTester: a live test composite is created annotated
+// with the username the apiserver says the caller is, which admission holds
+// it to; a cluster that cannot say creates nothing.
+func TestKubeLiveStampsTheTester(t *testing.T) {
+	gvr := schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1alpha1", Resource: "secretsstores"}
+	who := map[string]any{"userInfo": map[string]any{"username": "dana@acme.com"}}
+	var reviewErr error
+	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: "SecretsStoreList"})
+	dyn.PrependReactor("create", "selfsubjectreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, &unstructured.Unstructured{Object: map[string]any{"status": who}}, reviewErr
+	})
+	k := &kubeLive{dyn: dyn, plurals: map[string]string{"catalog.pacto.trianalab.io/SecretsStore": "secretsstores"}}
+	composite := func() map[string]any {
+		u := liveObj("catalog.pacto.trianalab.io/v1alpha1", "SecretsStore", "team-shop", "pacto-live-default", nil)
+		u.SetLabels(map[string]string{adapterkit.LabelLiveTest: "true"})
+		return u.Object
+	}
+	if err := k.Create(t.Context(), composite()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dyn.Resource(gvr).Namespace("team-shop").Get(t.Context(), "pacto-live-default", metav1.GetOptions{})
+	if err != nil || got.GetAnnotations()[adapterkit.AnnotationLiveTester] != "dana@acme.com" {
+		t.Fatalf("got %v %v", got, err)
+	}
+	who = map[string]any{}
+	if err := k.Create(t.Context(), composite()); err == nil || err.Error() != "the cluster did not say who the caller is" {
+		t.Fatalf("an unnamed caller: %v", err)
+	}
+	reviewErr = errors.New("forbidden")
+	if err := k.Create(t.Context(), composite()); err == nil || err.Error() != "forbidden" {
+		t.Fatalf("a refused review: %v", err)
 	}
 }

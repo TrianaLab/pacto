@@ -285,9 +285,22 @@ bypasses authorization and could remove this policy anyway); the namespace
 controller and the garbage collector delete them. Its status stays
 Crossplane's. Rendered only where the adapter runs: without it, nothing
 would create a composite.
+
+The one other writer is a person running pacto block test --live, in the
+live test scope: a person (no service account, system: user or member of
+delivery.identities.agentGroups) in crossplane.adapter.liveTestGroups
+creates a composite named pacto-live-*, labelled
+pacto.trianalab.io/live-test "true" and pacto.trianalab.io/expires,
+annotated pacto.trianalab.io/live-tester with their own username and
+labelled as no block's output, and deletes only one annotated with their
+own username. Nobody else creates or changes one, so the annotation says
+whose test it is and the audit log holds every write. The adapter deletes
+a live test composite at its expires or an hour after it was created,
+whichever comes first.
 */}}
 {{- if include "pacto-operator.crossplaneAdapter" . }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . | default "crossplane-system" }}
+{{- $liveLabel := "pacto.trianalab.io/live-test" }}
 {{- $writers := list (printf "system:serviceaccount:%s:crossplane" $crossplane) (printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) (include "pacto-operator.delivery.controllerUser" .) }}
 {{- /* The garbage collector finishes an orphan delete (the adapter deletes
 an expired sandbox with its deletion policy) with an update that drops the
@@ -308,13 +321,37 @@ spec:
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
         resources: ["*"]
-  validations:
-    - expression: >-
+  variables:
+    - name: writer
+      expression: >-
         request.userInfo.username in {{ include "pacto-operator.delivery.celList" $writers }} ||
         request.userInfo.groups.exists(g, g in {{ include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }} || g == 'system:masters') ||
         (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) ||
         ({{ $reap }})
+    - name: liveTest
+      expression: >-
+        [object, oldObject].exists(o, o != null && has(o.metadata.labels) && '{{ $liveLabel }}' in o.metadata.labels)
+    - name: liveTester
+      expression: >-
+        !request.userInfo.username.startsWith('system:') &&
+        !request.userInfo.groups.exists(g, g == 'system:unauthenticated' || g in {{ include "pacto-operator.delivery.celList" .Values.delivery.identities.agentGroups }}) &&
+        request.userInfo.groups.exists(g, g in {{ include "pacto-operator.delivery.celList" (dig "adapter" "liveTestGroups" list (.Values.crossplane | default dict)) }})
+    - name: liveScope
+      expression: >-
+        request.operation in ['CREATE', 'DELETE'] &&
+        [request.operation == 'CREATE' ? object : oldObject].all(o,
+        o.metadata.name.startsWith('pacto-live-') &&
+        has(o.metadata.labels) && '{{ $liveLabel }}' in o.metadata.labels && o.metadata.labels['{{ $liveLabel }}'] == 'true' &&
+        'pacto.trianalab.io/expires' in o.metadata.labels && o.metadata.labels['pacto.trianalab.io/expires'].matches('^[0-9]{8}T[0-9]{6}Z$') &&
+        !('pacto.trianalab.io/block' in o.metadata.labels) &&
+        has(o.metadata.annotations) && 'pacto.trianalab.io/live-tester' in o.metadata.annotations &&
+        o.metadata.annotations['pacto.trianalab.io/live-tester'] == request.userInfo.username)
+  validations:
+    - expression: "variables.writer || variables.liveTest"
       message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a composite of the Pacto catalog is created only by the Crossplane provider adapter, from an accepted service revision or offering: add the offering as a dependency of the service and run pacto block plan service/<name>" | quote }}
+      reason: Forbidden
+    - expression: "!variables.liveTest || variables.writer || variables.liveTester && variables.liveScope"
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a live test composite of the Pacto catalog is created, and deleted, only by the person running pacto block test --live, a member of crossplane.adapter.liveTestGroups: named pacto-live-*, labelled pacto.trianalab.io/live-test and pacto.trianalab.io/expires, annotated pacto.trianalab.io/live-tester with their own username, and never changed" | quote }}
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

@@ -16,10 +16,12 @@
 # (AssumeRoleWithWebIdentity) and reads Secrets Manager with what it gets.
 #
 # What it proves for awsSecretsManager (adapters/secrets-store/aws-secrets-manager):
-#   1. live leg: pacto block test --live provisions the adapter's composite
-#      with the interface's core fixture and the platform values of the
-#      organization's binding, reads Ready and the status the interface
-#      requires (secretName) and only the kinds the adapter declares;
+#   1. live leg: pacto block test --live, run by a platform person in
+#      pacto:live-testers without break-glass, provisions the adapter's
+#      composite with the interface's core fixture and the platform values of
+#      the organization's binding, reads Ready and the status the interface
+#      requires (secretName) and only the kinds the adapter declares; a
+#      person in no live test group is refused WrittenOutsideBlock;
 #   2. block path: the organization publishes secrets-store-aws, the starter
 #      secrets-store offering whose producers.yaml binds the adapter in
 #      staging (adapters.staging, region us-east-1); shop from the
@@ -190,17 +192,56 @@ sc_ctx "$OFFERING" staging live
 # fixture.
 reader_sa "$APP_NS" fixture
 ls_put fixture/api-key "$(scd_token)"
-# Only the Crossplane adapter and break-glass write a catalog composite
-# (composite-writes): the platform team runs the live leg under break-glass.
-kubectl config view --raw --minify -o json | jq '.users[0].user.as = "kind-break-glass" | .users[0].user["as-groups"] = ["pacto:break-glass", "system:masters"]' \
-  > "$WORK/break-glass.kubeconfig" || sc_fail "writing the break-glass kubeconfig failed"
-KUBECONFIG="$WORK/break-glass.kubeconfig" reg "$PACTO" block test "$AD_REF" --live --namespace "$APP_NS" --binding "$OFFERING_REF@staging" \
-  --registry "$REG_HOST/acme" -o json > "$WORK/live.json" 2> "$WORK/live.err" || true
+# A platform person runs the live leg, never break-glass: composite-writes
+# admits a catalog composite in the live test scope (pacto-live-*, labelled
+# live-test and expires, annotated with its tester) from a person in
+# crossplane.adapter.liveTestGroups (pacto:live-testers by default). dana is
+# one; erin holds the same RBAC in no such group. The RBAC is what a platform
+# grants a live tester: read the XRDs and Compositions, write SecretsStores
+# and read Secrets in $APP_NS.
+kubectl apply -f - >/dev/null <<YAML || sc_fail "granting the live testers' RBAC failed"
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: live-tester-read}
+rules:
+- {apiGroups: [apiextensions.crossplane.io], resources: [compositeresourcedefinitions, compositions], verbs: [get, list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: live-tester-read}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: live-tester-read}
+subjects:
+- {apiGroup: rbac.authorization.k8s.io, kind: User, name: dana}
+- {apiGroup: rbac.authorization.k8s.io, kind: User, name: erin}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: live-tester, namespace: $APP_NS}
+rules:
+- {apiGroups: [catalog.pacto.trianalab.io], resources: [secretsstores], verbs: [create, get, delete]}
+- {apiGroups: [""], resources: [secrets], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: live-tester, namespace: $APP_NS}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: live-tester}
+subjects:
+- {apiGroup: rbac.authorization.k8s.io, kind: User, name: dana}
+- {apiGroup: rbac.authorization.k8s.io, kind: User, name: erin}
+YAML
+live_as() { # USER GROUP NAME — the live leg as USER in GROUP, into $WORK/NAME.json and .err
+  KUBECONFIG="$(person "$1" "$2")" reg "$PACTO" block test "$AD_REF" --live --namespace "$APP_NS" --binding "$OFFERING_REF@staging" \
+    --registry "$REG_HOST/acme" -o json > "$WORK/$3.json" 2> "$WORK/$3.err" || true
+}
+live_as erin team-shop live-refused
+jq -e '.Live.result == "failed" and ([.Live.refusals[]?.message | contains("WrittenOutsideBlock: a live test composite")] | any)' "$WORK/live-refused.json" >/dev/null 2>&1 \
+  || sc_fail "composite-writes did not refuse erin's live test outside crossplane.adapter.liveTestGroups: $(jq -c '.Live // .' "$WORK/live-refused.json" 2>/dev/null || cat "$WORK/live-refused.json") $(cat "$WORK/live-refused.err")"
+live_as dana pacto:live-testers live
 jq -e '.Live.result == "passed"' "$WORK/live.json" >/dev/null 2>&1 \
-  || sc_fail "the live leg of the awsSecretsManager adapter did not pass: $(jq -c '.Live // .' "$WORK/live.json" 2>/dev/null || cat "$WORK/live.json") $(cat "$WORK/live.err")"
+  || sc_fail "the live leg of the awsSecretsManager adapter did not pass for dana: $(jq -c '.Live // .' "$WORK/live.json" 2>/dev/null || cat "$WORK/live.json") $(cat "$WORK/live.err")"
 gone_live() { sc_xr_absent "$APP_NS" secretsstores pacto-live-default; }
 eventually 60 gone_live || sc_fail "the live leg left its composite $APP_NS/pacto-live-default"
-pass "the live leg provisioned the awsSecretsManager composite with the core fixture, read Ready and secretName, and deleted it"
+pass "dana (pacto:live-testers, no break-glass) ran the live leg: it provisioned the awsSecretsManager composite with the core fixture, read Ready and secretName, and deleted it; erin, in no live test group, was refused WrittenOutsideBlock"
 
 section "STEP 6 (staging): Pacto delivers shop; the composite reads Ready and the data path works"
 sc_ctx "$OFFERING" staging deliver

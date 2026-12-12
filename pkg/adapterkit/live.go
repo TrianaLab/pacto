@@ -54,6 +54,22 @@ type LiveReport struct {
 // liveEcho is the value the live leg asks a status echo to report back.
 const liveEcho = "pacto-live-echo"
 
+// The live test scope: what the chart's composite-writes admission policy
+// admits from a person in crossplane.adapter.liveTestGroups, and what the
+// Crossplane provider adapter sweeps once it expires. A live test composite
+// is named LiveNamePrefix plus its class, labelled LabelLiveTest "true" and
+// LabelExpires (UTC, ExpiresLayout) and annotated AnnotationLiveTester with
+// the person's own username; the adapter deletes it at its expires or
+// LiveTTL after it was created, whichever comes first.
+const (
+	LiveNamePrefix       = "pacto-live-"
+	LabelLiveTest        = "pacto.trianalab.io/live-test"
+	LabelExpires         = "pacto.trianalab.io/expires"
+	AnnotationLiveTester = "pacto.trianalab.io/live-tester"
+	ExpiresLayout        = "20060102T150405Z"
+	LiveTTL              = time.Hour
+)
+
 // Live runs the live leg (D15): for each class the adapter serves, it
 // creates the target composite with the interface's first core-only
 // fixture, the class and the platform values, waits for it to read Ready,
@@ -177,7 +193,7 @@ func (l *live) class(ctx context.Context, class string, values map[string]any) {
 		l.refuse(refusal.AdapterFieldTargetInvalid, at, err.Error())
 		return
 	}
-	name := "pacto-live-" + strings.ToLower(class)
+	name := LiveNamePrefix + strings.ToLower(class)
 	obj := l.composite(name, l.doc.Classes[class], spec)
 	ns, _ := obj["metadata"].(map[string]any)["namespace"].(string)
 	t := l.doc.Target
@@ -196,12 +212,13 @@ func (l *live) class(ctx context.Context, class string, values map[string]any) {
 
 // composite is the target composite named name picking the Composition
 // comp, with spec, in the run's namespace unless the XRD makes it
-// cluster-scoped; the Composition sits where the XRD's API version reads
-// it (spec.crossplane.compositionRef on v2, spec.compositionRef on v1).
+// cluster-scoped, labelled into the live test scope; the Composition sits
+// where the XRD's API version reads it (spec.crossplane.compositionRef on
+// v2, spec.compositionRef on v1).
 func (l *live) composite(name, comp string, spec map[string]any) map[string]any {
 	spec = maps.Clone(spec)
 	ref := map[string]any{"name": comp}
-	meta := map[string]any{"name": name, "labels": map[string]any{"pacto.trianalab.io/live-test": "true"}}
+	meta := map[string]any{"name": name, "labels": map[string]any{LabelLiveTest: "true", LabelExpires: time.Now().Add(LiveTTL).UTC().Format(ExpiresLayout)}}
 	x := xrdShape(l.xrd)
 	if x.legacy {
 		spec["compositionRef"] = ref

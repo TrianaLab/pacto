@@ -1726,6 +1726,15 @@
                 "pattern": "^[a-z0-9]([a-z0-9._:-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$"
               }
             },
+            "liveTestGroups": {
+              "x-pacto-tier": "sensitive-person",
+              "type": "array",
+              "description": "Groups whose people may create and delete their own pacto-live-* composite of the Pacto catalog for pacto block test --live; empty lets only break-glass.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
             "resources": {
               "allOf": [
                 {

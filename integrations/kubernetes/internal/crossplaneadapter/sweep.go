@@ -10,6 +10,7 @@ package crossplaneadapter
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -17,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
@@ -52,10 +54,13 @@ func (r *Runner) sweepExpired(ctx context.Context) {
 // sweep deletes u when the adapter itself wrote its LabelExpires and its
 // deletion policy, the label is not after now and u composes no wrapped
 // workload. Anyone with patch on u can add or change a label; the field
-// manager that owns it is what says the adapter marked u a sandbox.
+// manager that owns it is what says the adapter marked u a sandbox. A live
+// test composite of the Pacto catalog (liveTest) is deleted too, at its
+// expires or adapterkit.LiveTTL after it was created, whichever is first.
 func (r *Runner) sweep(ctx context.Context, ri dynamic.NamespaceableResourceInterface, u *unstructured.Unstructured, now time.Time) {
 	log := r.Log.WithValues("resource", u.GetNamespace()+"/"+u.GetName())
-	if !ownsField(u, "f:labels", "f:"+LabelExpires) || !ownsField(u, "f:annotations", "f:"+AnnotationDeletionPolicy) {
+	live := liveTest(u)
+	if !live && (!ownsField(u, "f:labels", "f:"+LabelExpires) || !ownsField(u, "f:annotations", "f:"+AnnotationDeletionPolicy)) {
 		return // another writer's label or policy: never ours to delete
 	}
 	at, err := time.Parse(expiresLayout, u.GetLabels()[LabelExpires])
@@ -63,13 +68,19 @@ func (r *Runner) sweep(ctx context.Context, ri dynamic.NamespaceableResourceInte
 		log.Info("sandbox instance not deleted: its expires label is unreadable", "expires", u.GetLabels()[LabelExpires])
 		return
 	}
+	if limit := u.GetCreationTimestamp().Add(adapterkit.LiveTTL); live && limit.Before(at) {
+		at = limit // a person's expires never outlives the live test's lifetime
+	}
 	if at.After(now) {
 		return
 	}
-	opts, refuse := DeleteOptions(u, delivery.ProvisionChange{DeletionPolicy: u.GetAnnotations()[AnnotationDeletionPolicy]})
-	if refuse != "" {
-		log.Info("expired sandbox instance not deleted", "why", refuse)
-		return
+	var opts metav1.DeleteOptions
+	if !live {
+		var refuse string
+		if opts, refuse = DeleteOptions(u, delivery.ProvisionChange{DeletionPolicy: u.GetAnnotations()[AnnotationDeletionPolicy]}); refuse != "" {
+			log.Info("expired sandbox instance not deleted", "why", refuse)
+			return
+		}
 	}
 	// A sandbox is never a wrap: a wrapped workload ran before Pacto and
 	// outlives it, so the sweep leaves it alone.
@@ -82,6 +93,16 @@ func (r *Runner) sweep(ctx context.Context, ri dynamic.NamespaceableResourceInte
 		return
 	}
 	log.Info("deleted an expired sandbox instance", "expired", at)
+}
+
+// liveTest reports whether u is the composite of a person's pacto block test
+// --live in the Pacto catalog group: there the composite-writes admission
+// policy lets only a live tester create one, labelled so, and nobody change
+// one, so the labels say what it is. Outside the group anyone may label an
+// object so, and the sweep leaves it to the live leg's own delete.
+func liveTest(u *unstructured.Unstructured) bool {
+	group, _, _ := strings.Cut(u.GetAPIVersion(), "/")
+	return group == pactoInstallationGroup && strings.HasPrefix(u.GetName(), adapterkit.LiveNamePrefix) && u.GetLabels()[adapterkit.LabelLiveTest] == "true"
 }
 
 // ownsField reports whether the adapter's own managedFields entry owns the
