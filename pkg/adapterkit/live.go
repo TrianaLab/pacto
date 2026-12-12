@@ -196,7 +196,8 @@ func (l *live) class(ctx context.Context, class string, values map[string]any) {
 
 // composite is the target composite named name picking the Composition
 // comp, with spec, in the run's namespace unless the XRD makes it
-// cluster-scoped; the Composition sits where the XRD's API version reads
+// cluster-scoped (a Cluster XRD's then labelled LabelNamespace with the
+// run's namespace); the Composition sits where the XRD's API version reads
 // it (spec.crossplane.compositionRef on v2, spec.compositionRef on v1).
 func (l *live) composite(name, comp string, spec map[string]any) map[string]any {
 	spec = maps.Clone(spec)
@@ -208,8 +209,12 @@ func (l *live) composite(name, comp string, spec map[string]any) map[string]any 
 	} else {
 		spec["crossplane"] = map[string]any{"compositionRef": ref}
 	}
-	if x.namespaced(l.doc.Target.Kind) {
+	switch {
+	case x.namespaced(l.doc.Target.Kind):
 		meta["namespace"] = cmp.Or(l.in.Namespace, "default")
+	case x.scope == "Cluster":
+		// The namespace the composite serves, as the adapter labels it.
+		meta["labels"].(map[string]any)[LabelNamespace] = cmp.Or(l.in.Namespace, "default")
 	}
 	return map[string]any{"apiVersion": l.doc.Target.APIVersion, "kind": l.doc.Target.Kind, "metadata": meta, "spec": spec}
 }

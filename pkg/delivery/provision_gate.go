@@ -553,7 +553,10 @@ func provisionImpactGate(in PlanInput, plan ProvisionPlan) Verdict {
 func changeImpact(in PlanInput, c ProvisionChange) []note {
 	object := c.Namespace + "/" + c.Name
 	own, others, stale, owners := false, []string{}, []string{}, []string{}
-	for _, r := range observedReports(in.Snapshot, object) {
+	// The adapter reports the cluster-scoped composite of a cluster-scoped
+	// offering by its own name (ClusterResourceName), with no namespace.
+	reps := append(observedReports(in.Snapshot, object), observedReports(in.Snapshot, ClusterResourceName(c.Namespace, c.Name))...)
+	for _, r := range reps {
 		current := !in.Snapshot.ReportStale(r.ObservedAt)
 		if ownReport(in, r) {
 			// Its own report shows reporting works only while its adapter still reports.

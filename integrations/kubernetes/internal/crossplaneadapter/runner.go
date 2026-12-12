@@ -324,24 +324,31 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
-	gvr, kind, err := Resource(c.Offering, target(ad.bind()), xrds)
+	f, err := formOf(c.Offering, target(ad.bind()), xrds)
 	if err != nil {
 		return r.unresolved(ctx, c, err), nil
 	}
-	ri := r.Dynamic.Resource(gvr).Namespace(c.Namespace)
-	existing, err := ri.Get(ctx, c.Name, metav1.GetOptions{})
+	// The object c names: c's own namespace and name, or a cluster-scoped XR.
+	ns, name := objectAt(f, c.ProvisionChange)
+	ri := r.Dynamic.Resource(f.gvr).Namespace(ns)
+	existing, err := ri.Get(ctx, name, metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
 		existing = nil
 	case err != nil:
 		return outcome{}, err
 	}
-	ref := fleet.ManagedObjectRef(kind, c.Namespace, c.Name)
+	at := objectRef{key: ns + "/" + name, name: name, ref: fleet.ManagedObjectRef(f.kind, ns, name)}
 	if c.Action == delivery.ProvisionDelete {
-		return r.delete(ctx, ri, existing, p, c, ref)
+		return r.delete(ctx, ri, existing, p, c, at)
 	}
-	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+	return r.apply(ctx, ri, existing, p, c, ad, xrds, f.kind, at, wait)
 }
+
+// objectRef is where the object of a change sits: its key in the adapter's
+// tracking (namespace/name, the namespace empty for a cluster-scoped XR),
+// its name and its fleet.ManagedObjectRef.
+type objectRef struct{ key, name, ref string }
 
 // unresolved is the refusal of a change whose kind the adapter cannot find
 // (err), about the revision the object at its name served when the adapter
@@ -361,7 +368,7 @@ func (r *Runner) unresolved(ctx context.Context, c delivery.ProvisionIntentChang
 // its phase.
 func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
 	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ad *adapterSchema,
-	xrds []unstructured.Unstructured, kind, ref string, wait bool) (outcome, error) {
+	xrds []unstructured.Unstructured, kind string, at objectRef, wait bool) (outcome, error) {
 	sch, why, err := r.offering(ctx, c)
 	if why == "" && err == nil && ad != nil {
 		why = ad.implementsOf(sch.implements)
@@ -380,27 +387,23 @@ func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if !wait {
 		return outcome{}, nil
 	}
-	return r.await(ctx, ri, p, c, sch, ad, ref, xrds)
+	return r.await(ctx, ri, p, c, sch, ad, at)
 }
 
 // await waits for the object of c to read Ready or Failed and reports it.
 func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
-	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string, xrds []unstructured.Unstructured) (outcome, error) {
-	obj, err := r.waitReady(ctx, ri, c.Name)
+	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, at objectRef) (outcome, error) {
+	obj, err := r.waitReady(ctx, ri, at.name)
 	if err != nil {
 		return outcome{}, err
 	}
 	expires, unreadExpiry := statusExpiry(obj)
-	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
+	o := outcome{phase: Phase(obj), ref: at.ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	// observeApplied reports it again only once its phase, reason, expiry or
 	// produced cluster changes.
-	key := c.Namespace + "/" + c.Name
+	key := at.key
 	if o.phase == evidence.PhaseReady {
-		composed, err := r.composedBy(ctx, obj, xrds)
-		if err != nil {
-			return outcome{}, err
-		}
-		checked := r.ready(o, c, obj, composed, sch, ad)
+		checked := r.ready(o, c, obj, sch, ad)
 		if checked.why != "" {
 			r.track(key, o)
 			return checked, nil
@@ -507,12 +510,12 @@ func (r *Runner) remember(key string, f form, obj *unstructured.Unstructured, o 
 
 // ready is what the Ready object obj of c comes to: the paths where it
 // differs from the declared values, as the adapter ad lands them, and each
-// kind composed (composed names it: obj, or a Claim's composite) outside the allowlist (the adapter's creates when it
+// composed kind outside the allowlist (the adapter's creates when it
 // renders through one, and its connection Secret) as a resources. path; unknown when what it composed
 // cannot be read. A sensitive path of the offering or of the adapter's
 // extensions is never one.
-func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj, composed *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
-	extra, known := ComposedOutsideAllowlist(composed, c.Creates, c.ConnectionSecret)
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
+	extra, known := ComposedOutsideAllowlist(obj, c.Creates, c.ConnectionSecret)
 	if !known {
 		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
 	}
@@ -529,24 +532,6 @@ func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj, compose
 	slices.Sort(o.mismatches)
 	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
 	return o
-}
-
-// composedBy is the object whose refs name what obj composed: obj itself, or
-// for a Claim the composite it is bound to (ClaimComposite). A composite
-// that is gone leaves obj, whose composed resources then read unknown.
-func (r *Runner) composedBy(ctx context.Context, obj *unstructured.Unstructured, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
-	gvr, name, ok := ClaimComposite(obj, xrds)
-	if !ok {
-		return obj, nil
-	}
-	xr, err := r.Dynamic.Resource(gvr).Get(ctx, name, metav1.GetOptions{})
-	switch {
-	case apierrors.IsNotFound(err):
-		return obj, nil
-	case err != nil:
-		return nil, fmt.Errorf("read the composite %s of %s/%s: %w", name, obj.GetNamespace(), obj.GetName(), err)
-	}
-	return xr, nil
 }
 
 // renderedBy names the object each configuration of p's consumer renders
@@ -639,7 +624,7 @@ func send(ctx context.Context, ri dynamic.ResourceInterface, existing, obj *unst
 	if err := upgradeManager(ctx, ri, existing); err != nil {
 		return "", err
 	}
-	_, err := ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	_, err := ri.Apply(ctx, obj.GetName(), obj, metav1.ApplyOptions{FieldManager: FieldManager})
 	if apierrors.IsConflict(err) {
 		// Another field manager changed what the intent sets: it is not
 		// overwritten, and the API server's message names the manager and
@@ -685,10 +670,10 @@ func existingObject(u *unstructured.Unstructured) map[string]any {
 // delete deletes the object of c when Writable and DeleteOptions allow it.
 // An object already gone is deleted.
 func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
-	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ref string) (outcome, error) {
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, at objectRef) (outcome, error) {
 	if existing == nil {
-		r.forget(ctx, c.Namespace+"/"+c.Name)
-		return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
+		r.forget(ctx, at.key)
+		return outcome{phase: evidence.PhaseDeleting, ref: at.ref}, nil
 	}
 	if why := r.otherStream(existing, p); why != "" {
 		return outcome{why: why}, nil
@@ -708,11 +693,11 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 		orphan := metav1.DeletePropagationOrphan // a wrapped workload ran before Pacto and outlives it
 		opts.PropagationPolicy = &orphan
 	}
-	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
+	if err := ri.Delete(ctx, at.name, opts); err != nil && !apierrors.IsNotFound(err) {
 		return outcome{}, err
 	}
-	r.forget(ctx, c.Namespace+"/"+c.Name)
-	return outcome{phase: evidence.PhaseDeleting, ref: ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
+	r.forget(ctx, at.key)
+	return outcome{phase: evidence.PhaseDeleting, ref: at.ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
 }
 
 // otherStream is why intent p may not update or delete existing: another

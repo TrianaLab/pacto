@@ -9,7 +9,6 @@ package crossplaneadapter
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,8 +18,6 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	dynfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 	"sigs.k8s.io/yaml"
 
@@ -230,91 +227,5 @@ func TestAllowlistSecretShapes(t *testing.T) {
 		if !known || (len(extra) == 0) != c.allowed || !c.allowed && !slices.Equal(extra, []string{"resources.Secret"}) {
 			t.Errorf("%s: %v %v", c.name, extra, known)
 		}
-	}
-}
-
-// TestClaimAllowlistReadsItsComposite: a Claim names no composed resources
-// itself, so the allowlist is judged on the cluster-scoped composite it is
-// bound to (spec.resourceRef, resolved through the XRD), which may compose
-// into another namespace (a Velero Schedule in velero); a v2 XR, an
-// unbound Claim or a composite no XRD defines is read as it is, and a
-// composite that is gone leaves the Claim, whose composed resources are
-// unknown.
-func TestClaimAllowlistReadsItsComposite(t *testing.T) {
-	xrds := []unstructured.Unstructured{xrd(t, "xrd-v2.yaml"), xrd(t, "xrd-legacy.yaml")}
-	claim := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{
-		"resourceRef": map[string]any{"apiVersion": "storage.acme.io/v1", "kind": "XBucket", "name": "orders-x7k2p"}}}}
-	claim.SetNamespace("team-billing")
-	claim.SetName("orders")
-	gvr, name, ok := ClaimComposite(claim, xrds)
-	if !ok || gvr.String() != "storage.acme.io/v1, Resource=xbuckets" || name != "orders-x7k2p" {
-		t.Fatalf("ClaimComposite = %v %q %v", gvr, name, ok)
-	}
-	stranger := claim.DeepCopy()
-	_ = unstructured.SetNestedField(stranger.Object, "XQueue", "spec", "resourceRef", "kind")
-	for what, o := range map[string]*unstructured.Unstructured{"a v2 XR": newXR(), "a composite no XRD defines": stranger,
-		"an unbound Claim": {Object: map[string]any{"spec": map[string]any{}}}} {
-		if _, _, ok := ClaimComposite(o, xrds); ok {
-			t.Errorf("%s reads as a bound Claim", what)
-		}
-	}
-
-	xr := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "storage.acme.io/v1", "kind": "XBucket",
-		"metadata": map[string]any{"name": "orders-x7k2p"}, "spec": map[string]any{"resourceRefs": []any{
-			map[string]any{"apiVersion": "velero.io/v1", "kind": "Schedule", "name": "team-billing-orders", "namespace": "velero"}}}}}
-	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: "XBucketList"}, xr)
-	r := &Runner{Dynamic: dyn}
-	got, err := r.composedBy(t.Context(), claim, xrds)
-	if err != nil || got.GetName() != "orders-x7k2p" {
-		t.Fatalf("composedBy = %v, %v", got, err)
-	}
-	if extra, known := ComposedOutsideAllowlist(got, []string{"velero.io/Schedule", "velero.io/Restore"}, ""); extra != nil || !known {
-		t.Errorf("the composite's Schedule in velero: %v %v", extra, known)
-	}
-	if _, known := ComposedOutsideAllowlist(claim, []string{"velero.io/Schedule"}, ""); known {
-		t.Error("a Claim's own refs read as known")
-	}
-	if got, err := r.composedBy(t.Context(), newXR(), xrds); err != nil || got.GetKind() != "PostgreSQLInstance" {
-		t.Errorf("a v2 XR is not read as it is: %v %v", got, err)
-	}
-
-	gone := claim.DeepCopy()
-	_ = unstructured.SetNestedField(gone.Object, "orders-gone", "spec", "resourceRef", "name")
-	if got, err := r.composedBy(t.Context(), gone, xrds); err != nil || got != gone {
-		t.Errorf("a composite that is gone: %v %v", got, err)
-	}
-	dyn.PrependReactor("get", "xbuckets", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("the API server is down")
-	})
-	if _, err := r.composedBy(t.Context(), claim, xrds); err == nil || !strings.Contains(err.Error(), "orders-x7k2p of team-billing/orders") {
-		t.Errorf("a composite that cannot be read: %v", err)
-	}
-}
-
-// TestAdapterRetriesAClaimWhoseCompositeCannotBeRead: a Ready Claim whose
-// composite read fails reports nothing on that tick, which fails with the
-// read, so the next one reads it again.
-func TestAdapterRetriesAClaimWhoseCompositeCannotBeRead(t *testing.T) {
-	legacy := xrd(t, "xrd-legacy.yaml")
-	legacy.SetAPIVersion("apiextensions.crossplane.io/v2") // as the adapter lists it
-	e := newAdapterEnv(t, &legacy)
-	e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		u, err := e.dyn.Tracker().Get(xrGVR, "team-billing", a.(k8stesting.GetAction).GetName())
-		if err != nil {
-			return true, nil, err
-		}
-		o := u.(*unstructured.Unstructured).DeepCopy()
-		_ = unstructured.SetNestedMap(o.Object, map[string]any{"apiVersion": "storage.acme.io/v1", "kind": "XBucket", "name": "invoices-x1"}, "spec", "resourceRef")
-		return true, o, nil
-	})
-	e.dyn.PrependReactor("get", "xbuckets", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("the API server is down")
-	})
-	e.push(e.key, allowing("rds.aws.upbound.io/Instance"))
-	if err := e.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "read the composite invoices-x1") {
-		t.Fatalf("tick: %v", err)
-	}
-	if r := e.reports(); len(r) != 0 {
-		t.Fatalf("reports %+v", r)
 	}
 }

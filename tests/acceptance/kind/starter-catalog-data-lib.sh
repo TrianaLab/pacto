@@ -19,18 +19,14 @@ scd_k() { "${SCD_K:-kubectl}" "$@"; }
 scd_helm() { "${SCD_HELM:-helm}" "$@"; }
 
 # SCD_ROWS lists each data offering as OFFERING:CONFIGURATION:PLURAL: the
-# configuration name the service gives it and the plural of the object
-# Pacto writes in the service's namespace (backup's is its Backup claim).
+# configuration name the service gives it and the composite's plural
+# (backup's Backup is cluster-scoped: sc_xr_at names it).
 # shellcheck disable=SC2034  # read by the scenario
 SCD_ROWS=(postgresql:database:postgresqls cache:cache:caches queue:jobs:queues bucket:objects:buckets backup:backups:backups secrets-store:secrets:secretsstores)
 # shellcheck disable=SC2034
 SCD_OFFERINGS=(postgresql cache queue bucket backup secrets-store)
 # shellcheck disable=SC2034
 SCD_PLURALS=(postgresqls caches queues buckets backups secretsstores)
-# SCD_XRDS are the XRDs, by plural, that define them: backup's claim Backup
-# is defined by the XRD of its cluster-scoped composite XBackup.
-# shellcheck disable=SC2034
-SCD_XRDS=(postgresqls caches queues buckets xbackups secretsstores)
 
 # The chart versions the platform team installs; each is read once here.
 SCD_ESO_VERSION="${SCD_ESO_VERSION:-2.15.0}"
@@ -257,7 +253,7 @@ scd_outputs() {
       scd_keys "$ns" secret "$got" AWS_ENDPOINT_URL BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ;;
     backup)
       got="$(scd_status "$ns" backups "$xr" schedule)"
-      [ "$got" = "velero/$ns-$xr" ] || sc_fail "the Backup status names the Schedule '$got', want velero/$ns-$xr"
+      [ "$got" = "velero/$xr" ] || sc_fail "the Backup status names the Schedule '$got', want velero/$xr"
       [ "$(scd_status "$ns" backups "$xr" phase)" = Enabled ] || sc_fail "the Backup status reads phase '$(scd_status "$ns" backups "$xr" phase)', want Enabled" ;;
     secrets-store)
       got="$(scd_status "$ns" secretsstores "$xr" secretName)"
@@ -339,18 +335,17 @@ scd_check_secrets() {
   echo "  secrets-store $1/$2: wrote $t through OpenBao and read it from $2-secrets"
 }
 
-# scd_schedule NS XR — the Velero Schedule backup composed for the Backup
-# claim XR, in Velero's namespace, where Velero reads it. The claim's
-# cluster-scoped XBackup composite composes it there; a Schedule found in NS
-# instead was composed by a namespaced composite (Crossplane v2 composes one
-# only into its own namespace), an XRD of an earlier backup package.
+# scd_schedule NS XR — the Velero Schedule backup composed for the
+# cluster-scoped Backup XR of a service in NS, in Velero's namespace, where
+# Velero reads it, named as XR. A Schedule found in NS instead was composed
+# by a namespaced composite (Crossplane v2 composes one only into its own
+# namespace), an XRD of an earlier backup package.
 scd_schedule() {
-  local s="$1-$2" xr
+  local s="$2"
   if ! scd_k -n velero get schedules.velero.io "$s" >/dev/null 2>&1; then
     scd_k -n "$1" get schedules.velero.io "$s" >/dev/null 2>&1 \
       && sc_fail "the Velero Schedule $s landed in $1, not velero, where Velero reads it: the backup XRD is namespaced, so its composite composes only into $1"
-    xr="$(scd_k -n "$1" get "backups.$GROUP" "$2" -o jsonpath='{.spec.resourceRef.name}' 2>/dev/null)"
-    sc_fail "the Backup claim $1/$2 (composite '${xr:-none bound}') composed no Velero Schedule velero/$s: $(scd_k get "xbackups.$GROUP" "${xr:-none}" -o jsonpath='{.status.conditions}' 2>&1)"
+    sc_fail "the Backup $s of $1 composed no Velero Schedule velero/$s: $(scd_k get "backups.$GROUP" "$s" -o jsonpath='{.status.conditions}' 2>&1)"
   fi
   echo "$s"
 }
@@ -417,9 +412,9 @@ YAML
 # its pod are lost; dave proposes the restore of that backup through Pacto
 # (pacto delivery propose --type restore), the restore waits for a person
 # and carol approves it; the provider adapter writes spec.restore on the
-# Backup claim, the Composition's Velero Restore in velero completes, the
-# claim reads Ready again and the pod is back with the file it wrote. Each
-# step fails naming backup, ENV and the step.
+# cluster-scoped Backup XR, the Composition's Velero Restore in velero
+# completes, the Backup reads Ready again and the pod is back with the file
+# it wrote. Each step fails naming backup, ENV and the step.
 scd_check_backup_restore() {
   local ns="$1" xr="$2" stage="$3" env="$4" t b out op r
   sc_ctx backup "$env" backup
@@ -448,9 +443,9 @@ scd_check_backup_restore() {
     || sc_fail "the restore $ns/$op ran with no approval by carol: approvals $(scd_k -n "$ns" get operation "$op" -o jsonpath='{.status.approvals}' 2>&1)"
   sc_ctx backup "$env" restore
   restored() { r="$(scd_status "$ns" backups "$xr" restore)"; [ -n "$r" ] && [ "$(scd_k -n velero get restores.velero.io "${r#velero/}" -o jsonpath='{.status.phase}' 2>/dev/null)" = Completed ]; }
-  eventually 100 restored || sc_fail "the Velero Restore of $b never completed: the Backup claim's status.restore '${r:-}', $(scd_k -n velero get restores.velero.io -o json 2>&1 | jq -c '[.items[] | {n: .metadata.name, phase: .status.phase, errors: .status.errors, warnings: .status.warnings}]')"
-  ready_again() { scd_k -n "$ns" get "backups.$GROUP" "$xr" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
-  eventually 60 ready_again || sc_fail "the Backup claim $ns/$xr never read Ready again after its restore $r: $(scd_k -n "$ns" get "backups.$GROUP" "$xr" -o jsonpath='{.status.conditions}' 2>&1)"
+  eventually 100 restored || sc_fail "the Velero Restore of $b never completed: the Backup's status.restore '${r:-}', $(scd_k -n velero get restores.velero.io -o json 2>&1 | jq -c '[.items[] | {n: .metadata.name, phase: .status.phase, errors: .status.errors, warnings: .status.warnings}]')"
+  ready_again() { scd_k get "backups.$GROUP" "$xr" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
+  eventually 60 ready_again || sc_fail "the Backup $xr of $ns never read Ready again after its restore $r: $(scd_k get "backups.$GROUP" "$xr" -o jsonpath='{.status.conditions}' 2>&1)"
   eventually 60 scd_k -n "$ns" wait --for=condition=Ready pod/e2e-volume --timeout=10s >/dev/null || sc_fail "the restored pod e2e-volume in $ns never read Ready"
   out="$(scd_k -n "$ns" exec e2e-volume -- cat /data/token 2>&1)"
   [ "$out" = "$t" ] || sc_fail "the restored volume e2e-volume holds '$out', want $t"
@@ -481,7 +476,7 @@ scd_ready() {
   local kind="$1" ns="$2" svc="$3" env="$4" row o cfg plural xr
   for row in "${SCD_ROWS[@]}"; do
     IFS=: read -r o cfg plural <<<"$row"
-    xr="$(sc_xr_name "$svc" "$cfg" "$env")"
+    xr="$(sc_xr_at "$ns" "$plural" "$(sc_xr_name "$svc" "$cfg" "$env")")"
     sc_ctx "$o" "$env" ready
     xr_ready_here() { scd_k -n "$ns" get "$plural.$GROUP" "$xr" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
     sc_ready_within "$o" "$kind" xr_ready_here
@@ -498,7 +493,7 @@ scd_data_paths() {
   local ns="$1" svc="$2" env="$3" level="$4" stage="${5:-}" row o cfg plural xr
   for row in "${SCD_ROWS[@]}"; do
     IFS=: read -r o cfg plural <<<"$row"
-    xr="$(sc_xr_name "$svc" "$cfg" "$env")"
+    xr="$(sc_xr_at "$ns" "$plural" "$(sc_xr_name "$svc" "$cfg" "$env")")"
     sc_ctx "$o" "$env" data-path
     if [ "$o" = backup ] && [ "$level" = full ] && [ -n "$stage" ]; then
       scd_check_backup_restore "$ns" "$xr" "$stage" "$env"
@@ -515,7 +510,7 @@ scd_data_paths() {
 # Schedule. Stateful offerings keep their data by design (sc_retired).
 scd_outputs_gone() {
   local s
-  s="$1-$(sc_xr_name "$2" backups "$3")"
+  s="$(sc_cluster_name "$1" "$(sc_xr_name "$2" backups "$3")")"
   gone() { ! scd_k -n "$1" get secret "$(sc_xr_name "$2" secrets "$3")-secrets" >/dev/null 2>&1 \
     && ! scd_k -n velero get schedules.velero.io "$s" >/dev/null 2>&1 && ! scd_k -n "$1" get schedules.velero.io "$s" >/dev/null 2>&1; }
   eventually 60 gone "$@" || sc_fail "the retire of $2 in $3 left the secrets-store Secret or the backup Schedule $s"

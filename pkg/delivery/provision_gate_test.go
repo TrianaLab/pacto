@@ -283,6 +283,12 @@ func TestProvisionImpactNoCoverageIsUnknown(t *testing.T) {
 	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Unknown || !strings.Contains(v.Message, "no current report shows this resource") {
 		t.Fatalf("a report its adapter stopped renewing: got %+v", v)
 	}
+	cluster := reportOf("invoices", "")
+	cluster.ExternalRef = fleet.ManagedObjectRef("Backup", "", ClusterResourceName("team-billing", "invoices-database-staging"))
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{cluster}
+	if v := verdictOf(t, planOf(in), GateImpact); v.Result != Pass {
+		t.Fatalf("own report of a cluster-scoped composite: got %+v", v)
+	}
 	stale := reportOf("invoices", "team-billing/invoices-database-staging")
 	stale.Verified = false
 	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{stale}

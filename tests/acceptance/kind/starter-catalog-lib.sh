@@ -295,6 +295,19 @@ sc_deliver() {
 # sc_xr_name SVC CONFIG ENV — the composite the adapter writes for one
 # configuration in one environment.
 sc_xr_name() { echo "$1-$2-$3"; }
+# sc_cluster_name NS XR — the name of the cluster-scoped composite the Pacto
+# adapter writes for the request XR of a service in NS, as
+# delivery.ClusterResourceName names it: NS-XR cut to 54 characters, and an
+# 8-hex hash of NS/XR.
+sc_cluster_name() {
+  local base="$1-$2"
+  base="${base:0:54}"
+  while [[ "$base" == *- ]]; do base="${base%-}"; done
+  echo "$base-$(printf '%s' "$1/$2" | sha256sum | cut -c1-8)"
+}
+# sc_xr_at NS PLURAL XR — the name of the composite of request XR in NS:
+# XR, or for backup's cluster-scoped backups sc_cluster_name.
+sc_xr_at() { if [ "$2" = backups ]; then sc_cluster_name "$1" "$3"; else echo "$3"; fi; }
 # sc_xr NS PLURAL NAME — the composite as JSON, empty when absent.
 sc_xr() { kubectl -n "$1" get "$2.$GROUP" "$3" -o json 2>/dev/null; }
 sc_xr_ready() { sc_xr "$@" | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
@@ -408,12 +421,11 @@ sc_reconcile_noop() {
   pass "a reconcile of $1/$3 after Ready changed nothing"
 }
 
-# sc_kinds — every starter composite kind the installation serves, and the
-# claim kind of each XRD that offers one (backup's Backup), comma separated,
-# for one kubectl get.
+# sc_kinds — every starter composite kind the installation serves, comma
+# separated, for one kubectl get.
 sc_kinds() {
   kubectl get compositeresourcedefinitions.apiextensions.crossplane.io -o json |
-    jq -r --arg g "$GROUP" '[.items[] | select(.spec.group == $g) | .spec.names.plural, (.spec.claimNames.plural // empty) | "\(.).\($g)"] | join(",")'
+    jq -r --arg g "$GROUP" '[.items[] | select(.spec.group == $g) | "\(.spec.names.plural).\($g)"] | join(",")'
 }
 
 # sc_left NS SVC ENV — what is left of SVC in ENV in NS: composites and every

@@ -45,6 +45,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
@@ -154,8 +155,6 @@ func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfa
 	v2 := xrd(t, "xrd-v2.yaml")
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
 		xrdV2: "CompositeResourceDefinitionList", xrdV1: "CompositeResourceDefinitionList", xrGVR: "PostgreSQLInstanceList",
-		// The claims of testdata/xrd-legacy.yaml, for a test that serves it.
-		{Group: "storage.acme.io", Version: "v1", Resource: "buckets"}: "BucketList",
 	}, append([]runtime.Object{&v2}, objs...)...)
 	fm := xrFieldManager(t)
 	dyn.PrependReactor("create", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -383,6 +382,52 @@ func TestRunnerAppliesVerifiedIntent(t *testing.T) {
 	e.tick()
 	if len(e.reports()) != 1 {
 		t.Fatal("an applied intent ran twice")
+	}
+}
+
+// TestRunnerWritesAClusterScopedXR: for a Cluster XRD the adapter creates,
+// updates, reports, finds gone and deletes the cluster-scoped XR named for
+// the change's namespace and name, and its reports name it with no
+// namespace.
+func TestRunnerWritesAClusterScopedXR(t *testing.T) {
+	e := newAdapterEnv(t)
+	x, err := e.dyn.Resource(xrdV2).Get(t.Context(), "postgresqlinstances.database.acme.io", metav1.GetOptions{})
+	must(t, err)
+	_ = unstructured.SetNestedField(x.Object, "Cluster", "spec", "scope")
+	_, err = e.dyn.Resource(xrdV2).Update(t.Context(), x, metav1.UpdateOptions{})
+	must(t, err)
+	name := delivery.ClusterResourceName("team-billing", change("").Name)
+	get := func() *unstructured.Unstructured {
+		u, err := e.dyn.Resource(xrGVR).Get(t.Context(), name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		must(t, err)
+		return u
+	}
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := get()
+	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); u.GetLabels()[adapterkit.LabelNamespace] != "team-billing" || got != float64(30) {
+		t.Fatalf("object %+v, logs %v", u, e.logs)
+	}
+	ref := "PostgreSQLInstance " + name
+	if p := provisioned(t, e.reports()[1]); p.Phase != evidence.PhaseReady || p.ExternalRef != ref {
+		t.Fatalf("report %+v", p)
+	}
+	must(t, e.dyn.Tracker().Delete(xrGVR, "", name))
+	e.tick()
+	if r := e.reports(); len(r) != 3 || provisioned(t, r[2]).Reason != GoneReason || provisioned(t, r[2]).ExternalRef != ref {
+		t.Fatalf("reports %+v", r)
+	}
+	e.push(e.key, intent(3, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.push(e.key, intent(4, delivery.ProvisionDelete, nil))
+	e.tick()
+	if r := e.reports(); get() != nil || provisioned(t, r[len(r)-1]).Phase != evidence.PhaseDeleting || provisioned(t, r[len(r)-1]).ExternalRef != ref {
+		t.Fatalf("reports %+v, logs %v", r, e.logs)
 	}
 }
 
