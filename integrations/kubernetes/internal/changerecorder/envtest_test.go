@@ -252,9 +252,14 @@ func (w *world) agentEdit() {
 	if applied.Attempted == "" || applied.Actor() != attempted.Actor() || !slices.Equal(applied.Fields, []string{"spec.replicas"}) {
 		t.Fatalf("applied: %+v", applied)
 	}
+	w.agentScale(agent, cur, applied)
+}
 
-	// kubectl scale writes the Deployment's scale subresource: the record
-	// names the Deployment, and the change is read back from it.
+// agentScale: kubectl scale writes the Deployment's scale subresource; the
+// record names the Deployment and its environment, and the change is read
+// back from it.
+func (w *world) agentScale(agent client.Client, cur *appsv1.Deployment, applied delivery.OutsidePlan) {
+	t, ctx := w.t, w.t.Context()
 	scale := &autoscalingv1.Scale{}
 	w.must(agent.SubResource("scale").Get(ctx, cur, scale))
 	scale.Spec.Replicas = 7
@@ -262,7 +267,7 @@ func (w *world) agentEdit() {
 	scaled := w.waitFor("of the agent's kubectl scale applied", func(p delivery.OutsidePlan) bool {
 		return p.Outcome == delivery.OutsidePlanApplied && p.Kind == "Deployment" && p.Name == "api" && p.At != applied.At && p.Attempted != applied.Attempted
 	})
-	if !slices.Equal(scaled.Fields, []string{"spec.replicas"}) || scaled.Group != "apps" {
+	if !slices.Equal(scaled.Fields, []string{"spec.replicas"}) || scaled.Group != "apps" || scaled.Environment != "prod" {
 		t.Fatalf("scaled: %+v", scaled)
 	}
 }

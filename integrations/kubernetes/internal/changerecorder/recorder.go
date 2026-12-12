@@ -273,8 +273,12 @@ func (r *Recorder) outsidePlan(ctx context.Context, c change) delivery.OutsidePl
 	}
 	if req.SubResource == "scale" {
 		// kubectl scale writes the Scale of a workload: the record names
-		// the workload.
+		// the workload, whose labels the Scale does not carry.
 		p.Group, p.Kind = req.Resource.Group, r.kindOf(req.Resource)
+		obj.Labels = r.labelsOf(ctx, req)
+	}
+	if p.Kind == "Namespace" && p.Group == "" {
+		p.Namespace = "" // the apiserver names a Namespace's own namespace after it
 	}
 	p.Environment = cmp.Or(obj.Labels[fleet.TargetEnvironmentLabel], obj.Labels[block.LabelEnvironment], r.environment(ctx, req.Namespace))
 	return p
@@ -297,6 +301,20 @@ func (r *Recorder) checkOf(c change, p delivery.OutsidePlan) *check {
 	}
 	gvr := schema.GroupVersionResource{Group: c.req.Resource.Group, Version: c.req.Resource.Version, Resource: c.req.Resource.Resource}
 	return &check{p: p, gvr: gvr, oldRV: objectMeta(c.req.OldObject.Raw).ResourceVersion, at: c.at, due: c.at.Add(checkAfter)}
+}
+
+// labelsOf are the labels of the object req writes a subresource of, nil
+// when it cannot be read.
+func (r *Recorder) labelsOf(ctx context.Context, req admission.Request) map[string]string {
+	if r.Metadata == nil {
+		return nil
+	}
+	gvr := schema.GroupVersionResource{Group: req.Resource.Group, Version: req.Resource.Version, Resource: req.Resource.Resource}
+	o, err := r.Metadata.Resource(gvr).Namespace(req.Namespace).Get(ctx, req.Name, metav1.GetOptions{})
+	if err != nil {
+		return nil
+	}
+	return o.Labels
 }
 
 // kindOf is the kind the Mapper names for res, else its resource name.

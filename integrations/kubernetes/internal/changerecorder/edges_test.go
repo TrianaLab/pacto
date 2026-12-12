@@ -142,3 +142,46 @@ func TestPushToAnchorsAgainAfterAFailure(t *testing.T) {
 		}
 	}
 }
+
+// TestScaleNamespaceAndRetry: a scale write names the workload and reads
+// its labels when it can; a Namespace names no namespace of its own; an
+// update not shown yet is read again later.
+func TestScaleNamespaceAndRetry(t *testing.T) {
+	sch := runtime.NewScheme()
+	_ = metav1.AddMetaToScheme(sch)
+	gvr := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	md := metadatafake.NewSimpleMetadataClient(sch, &metav1.PartialObjectMetadata{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "api", ResourceVersion: "8"}})
+	r, _ := newTestRecorder(t, &sink{})
+	r.Metadata = md
+	at := func(op admissionv1.Operation, name, oldRV string) check {
+		return check{p: delivery.OutsidePlan{Operation: string(op), Namespace: "shop", Name: name}, gvr: gvr, oldRV: oldRV}
+	}
+	scale := request("bob", admissionv1.Update, "shop", `{"spec":{"replicas":1}}`, `{"spec":{"replicas":2}}`)
+	scale.SubResource = "scale"
+	if r.labelsOf(t.Context(), scale) != nil {
+		t.Fatal("labels of an object with none")
+	}
+	scale.Name = "gone"
+	if r.labelsOf(t.Context(), scale) != nil {
+		t.Fatal("labels of a missing object")
+	}
+	r.Metadata = nil
+	if p := r.outsidePlan(t.Context(), change{req: scale, at: r.Now()}); p.Kind != "deployments" || p.Fields[0] != "spec.replicas" {
+		t.Fatalf("scale with no mapper or reader: %+v", p)
+	}
+	ns := request("bob", admissionv1.Create, "shop", "", `{"metadata":{"name":"shop"}}`)
+	ns.Kind = metav1.GroupVersionKind{Version: "v1", Kind: "Namespace"}
+	if p := r.outsidePlan(t.Context(), change{req: ns, at: r.Now()}); p.Object() != "Namespace api" {
+		t.Fatalf("namespace: %q", p.Object())
+	}
+	r.Metadata = md
+	// An update not shown yet is read again later, until checkFor.
+	c := at(admissionv1.Update, "api", "8")
+	c.at = r.Now()
+	r.checks = []check{c}
+	r.readBack(t.Context())
+	if len(r.checks) != 1 || !r.checks[0].due.After(r.Now()) {
+		t.Fatalf("not shown yet: %+v", r.checks)
+	}
+}
