@@ -1,1 +1,0 @@
-import{Fa as e,Ia as t,Sr as n,Vi as r,_a as i,aa as a,ca as o,oa as s,wa as c}from"./index-CrXPSs_a.js";var l=o(`<dfn class="term" tabindex="0"> </dfn>`);function u(o,u){t(u,!0);var d=l(),f=c(d,!0);i(()=>{r(d,`data-term`,u.k),a(f,u.text||n[u.k][0])}),s(o,d),e()}export{u as t};
