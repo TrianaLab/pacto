@@ -2,12 +2,13 @@
   // #/build/offer, Offer something to teams (#600 M16 phase 9): the offerings your platform publishes as cards, each opening
   // its page (How it is built is edited there); + New offering; Bring in what you already run (what Pacto found running and
   // nobody offers yet, the starter catalog and Import a catalog); and the interfaces and adapters no offering uses yet,
-  // each imported here. ?import=interface|adapter|catalog opens that import at once.
+  // each imported and edited here. ?import=interface|adapter|catalog opens that import at once.
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import ImportCatalog from './ImportCatalog.svelte';
   import ImportCanonical from '../offerings/ImportCanonical.svelte';
   import MapReview from './MapReview.svelte';
+  import CanonEdit from '../offerings/CanonEdit.svelte';
   import { plural } from '../../kit/kit.ts';
   import { cfHref, cfAcceptHref, STARTER, STARTER_SRC, readMap, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -39,7 +40,7 @@
     <details class="md"><summary>Starter catalog <span class="more">{starters.length}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}<li class="more">Every starter is offered already.</li>{/each}</ul></details>
     <div class="actions" data-bk-import="catalog"><ImportCatalog /></div></section>
   <section class="sec" id="unused" aria-labelledby="bk-un"><h2 id="bk-un" class="h4">Not used by any offering yet</h2>
-    <ul class="rows">{#each unused as i (i.key)}<li data-bk-unused={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">interface{i.adapters.length ? ` · ${plural(i.adapters.length, 'adapter')}` : ''}</span><span class="r"><a class="btn sm" href="#/interfaces/{encodeURIComponent(i.n)}">Open</a></span></li>{:else}<li class="more">{ifaces ? 'Every interface is used by an offering.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
+    <ul class="rows">{#each unused as i (i.key)}<li data-bk-unused={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">interface{i.adapters.length ? ` · ${plural(i.adapters.length, 'adapter')}` : ''}</span><span class="r"><CanonEdit kind="interface" name={i.n} /></span></li>{:else}<li class="more">{ifaces ? 'Every interface is used by an offering.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
     <div class="actions"><span data-bk-import="interface"><ImportCanonical kind="interface" /></span><span data-bk-import="adapter"><ImportCanonical kind="adapter" /></span></div></section>
 {/if}
 <MapReview {map} />

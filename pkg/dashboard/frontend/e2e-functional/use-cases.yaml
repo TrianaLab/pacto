@@ -172,7 +172,7 @@ usecases:
     title: Lay out environments, ladders and gates on Path to production, insert, reorder and remove them, read the generated Code in Advanced
     kind: write
     routes: [build, build-path, build-advanced]
-    actions: [Create, test, prod]
+    actions: [Create, test, prod, + New environment, + New ladder]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
     cli: [pacto delivery environments, pacto delivery lifecycle]

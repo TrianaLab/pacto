@@ -1,9 +1,10 @@
-// The catalog area's chunk (#600, phase M7), as the router picks its pages: an interface or adapter page,
+// The catalog area's chunk (#600, phase M7), as the router picks its pages: an interface's or adapter's old address (a
+// chooser of the offerings that use it, M16 phase 9),
 // Offerings and its golden paths tab, Use an offering, an offering's page (with its ?accept=1 drawer), Create service
 // from a golden path and a golden path's page; each page's load reads what it shows before it renders.
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
-import { readInterfaces, readCanonical, readCanonCode } from '../../data/api/canonical.ts';
+import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
 import { readMap } from '../../data/api/arrives.ts';
 import { filteredOfferings, auditOf, catalogWithFacts, pickPage, withEntries, catalogObjects, goldenPath, goldenPathPage, offering, offeringPage } from '../../data/api/offerings.ts';
 
@@ -12,7 +13,7 @@ import ViewOffering from './ViewOffering.svelte';
 import ViewCreateInfra from './ViewCreateInfra.svelte';
 import ViewGoldenPath from './ViewGoldenPath.svelte';
 import ViewCreateService from './ViewCreateService.svelte';
-import ViewCanonical from './ViewCanonical.svelte';
+import ViewChooser from './ViewChooser.svelte';
 
 const name = (r: Route) => r.seg[1] ?? '';
 const sub = (r: Route) => r.seg[2] ?? '';
@@ -21,11 +22,10 @@ const offerings = (r: Route) => r.seg[0] === 'offerings';
 
 export const pages = [
   page({
-    match: canonical, view: ViewCanonical,
+    match: canonical, view: ViewChooser,
     load: async (r) => {
       const kind = r.seg[0] === 'interfaces' ? ('interface' as const) : ('adapter' as const);
-      const [canon, code, audit] = await Promise.all([readCanonical(kind, name(r)), readCanonCode(kind, name(r)), auditOf([name(r)]).catch(() => null)]);
-      return { canon, code, audit, name: name(r), kind };
+      return { canon: await readCanonical(kind, name(r)), name: name(r), kind };
     },
   }),
   page({

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const entities = vi.fn();
 const detail = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key) } }));
-const { readInterfaces, readCanonical, groupsOf, facetsOf, bindingEdit, confOf, servesOf } = await import('./canonical.ts');
+const { readInterfaces, readCanonical, groupsOf, facetsOf, bindingEdit, confOf } = await import('./canonical.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-12-07T09:00:00Z', completeness, limitations: [] });
@@ -66,6 +66,5 @@ describe('interfaces and adapters', () => {
     expect(confOf('conformant')[0]).toBe('ok');
     expect(confOf(undefined)[0]).toBe('unknown');
     expect(confOf('bogus')[0]).toBe('unknown');
-    expect(servesOf({ environment: '', class: 'ha' })).toBe('every environment, class ha');
   });
 });

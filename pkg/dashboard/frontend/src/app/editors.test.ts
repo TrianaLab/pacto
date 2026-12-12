@@ -89,7 +89,7 @@ describe('one surface per catalog action', () => {
     for (const [what, sig, only] of ONE) expect(files.filter((f) => sig.test(f.src) && !only.includes(f.rel)).map((f) => f.rel), what).toEqual([]);
   });
   it('fails a second binding editor', () => {
-    const fake = { rel: 'views/offerings/ViewCanonical.svelte', src: '<input data-bind-ref="prod">' };
+    const fake = { rel: 'views/offerings/ViewSecondBinding.svelte', src: '<input data-bind-ref="prod">' };
     expect([...files, fake].filter((f) => ONE[0][1].test(f.src) && !ONE[0][2].includes(f.rel)).map((f) => f.rel)).toEqual([fake.rel]);
   });
 });

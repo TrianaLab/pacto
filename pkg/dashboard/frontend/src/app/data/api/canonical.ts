@@ -1,5 +1,5 @@
 // Canonical interfaces and their adapters (#600 M15a, CI11): the interfaces the catalog groups by category and family, an
-// interface's or an adapter's page and the conformance of every binding. An interface or an adapter is fleet-entities
+// interface's or an adapter's facts and the conformance of every binding. An interface or an adapter is fleet-entities
 // kinds=interface|adapter (its canonical facts); the bindings and their conformance are on the offerings that implement
 // it (fleet-entity-detail offering, implementation.adapters), read once each. Nothing is seeded: an offering whose detail
 // does not answer leaves its bindings unknown, never none.
@@ -36,8 +36,6 @@ export const CONF: Record<string, [string, string, string]> = {
   conformant: ['ok', '✓', 'conformant'], notConformant: ['err', '✗', 'not conformant'], unknown: ['unknown', '?', 'conformance unknown'],
 };
 export const confOf = (s?: string) => CONF[s ?? ''] ?? CONF.unknown;
-// where a binding serves, in words
-export const servesOf = (b: Pick<Binding, 'environment' | 'class'>) => `${b.environment || 'every environment'}${b.class ? `, class ${b.class}` : ''}`;
 
 // The bindings of the offerings named, keep()-filtered, and the offerings whose detail did not answer.
 export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<{ bindings: CanonicalPage['bindings']; unread: string[] }> {
@@ -70,18 +68,6 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
       bindings, unread, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '', partial: !d || unread.length > 0 || d.meta.completeness === 'partial',
     };
   });
-}
-
-// The published declaration of an interface or adapter for its Code view (#600 M15l D11): its block's newest reference
-// and the code detail of it; null when Pacto could not read either (the page then shows no Code button)
-export type CanonCode = { ref: string; text: string } | null;
-export function readCanonCode(kind: 'interface' | 'adapter', name: string): Promise<CanonCode> {
-  return cached(`canonical:code:${kind}:${name}`, async () => {
-    const b = ((await api.blockList({ kind })).blocks ?? []).find((x) => x.name === name || x.name === name.slice(name.lastIndexOf('/') + 1));
-    if (!b) return null;
-    const d = await api.blockGet({ ref: b.ref, detail: 'code' });
-    return d.declarations ? { ref: b.ref, text: d.declarations } : null;
-  }).catch(() => null);
 }
 
 // The adapters an offering may bind for an interface (#600 M15l D6), as the binding editor offers them: each adapter the

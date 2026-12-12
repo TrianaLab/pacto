@@ -1,11 +1,11 @@
 // Interfaces and adapters (#600 M15a, CI11): an offering's bindings per environment with their conformance and each
-// consumer's portability, the binding edit planned and published through the offering edit paths, an adapter's page
-// and the impact panel's rebinds and portability lines.
+// consumer's portability, the binding edit planned and published through the offering edit paths, an adapter's old
+// address and the impact panel's rebinds and portability lines.
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import Impl from './Impl.svelte';
-import ViewCanonical from './ViewCanonical.svelte';
+import ViewChooser from './ViewChooser.svelte';
 import PortLines from '../changes/PortLines.svelte';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
@@ -55,16 +55,18 @@ it('plans the binding of one environment with its edit path and publishes the re
   expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('Published oci://r/postgresql:17.2.0');
 });
 
-it('shows an adapter\'s page: the interface it implements, what it writes and each binding\'s conformance', () => {
-  const canon = { kind: 'adapter', n: 'postgresql-cloudnativepg', key: 'k', v: '1.0.0', cat: 'database', fam: 'relational', summary: '', asOf: '', partial: false, unread: [],
-    facts: { interface: 'postgresql', target: 'postgresql.cnpg.io/v1/Cluster', adapter: 'cloudnativepg', offerings: ['postgresql'] },
-    bindings: [{ offering: 'postgresql', b: bnd('cloudnativepg', 'staging', 'notConformant', 'drift') }] };
-  const t = at(ViewCanonical as never, { canon, name: 'postgresql-cloudnativepg', kind: 'adapter' });
-  expect(t.querySelector('a[href="#/interfaces/postgresql"]')).not.toBeNull();
-  expect(t.textContent).toContain('postgresql.cnpg.io/v1/Cluster');
-  expect(t.querySelector('[data-bindings] li')!.textContent!.replace(/\s+/g, ' ')).toContain('✗not conformant');
-  const none = at(ViewCanonical as never, { canon: null, name: 'nope', kind: 'interface' });
-  expect(none.textContent).toContain('No interface named nope');
+it('answers an adapter\'s old address with the offerings that bind it, and an unknown one as not found (#600 M16 phase 9)', () => {
+  const canon = { kind: 'adapter', n: 'postgresql-cloudnativepg', key: 'k', v: '1.0.0', cat: 'database', fam: 'relational', summary: '', owner: '', asOf: '', partial: false, unread: [],
+    facts: { interface: 'postgresql', adapter: 'cloudnativepg', offerings: ['postgresql'] }, bindings: [] };
+  const t = at(ViewChooser as never, { canon, name: 'cloudnativepg', kind: 'adapter' });
+  expect(t.querySelector('h1')?.textContent).toBe('postgresql-cloudnativepg');
+  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/postgresql#off-impl']);
+  expect(t.querySelectorAll('button')).toHaveLength(0);
+  const none = at(ViewChooser as never, { canon: { ...canon, facts: { offerings: [] } }, name: 'x', kind: 'interface' });
+  expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/offer#unused');
+  const nf = at(ViewChooser as never, { canon: null, name: 'nope', kind: 'interface' });
+  expect(nf.querySelector('h1')?.textContent).toBe('Interface not found');
+  expect(nf.querySelectorAll('button')).toHaveLength(0);
 });
 
 it('lists the rebinds over live resources and the consumer lines of a change', () => {
@@ -82,10 +84,6 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   at(Impl as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql in prod' });
   await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['the default adapter', 'aws-rds']));
-  // and a binding row on an interface or adapter page opens it there
-  const canon = { kind: 'adapter', n: 'aws-rds', key: 'k', v: '1.0.0', cat: '', fam: '', summary: '', asOf: '', partial: false, unread: [], facts: { interface: 'postgresql', offerings: ['postgresql'] }, bindings: [{ offering: 'postgresql', b: bnd('aws-rds', 'prod', 'unknown') }] };
-  const t = at(ViewCanonical as never, { canon, name: 'aws-rds', kind: 'adapter' });
-  expect(t.querySelector('[data-bind-open]')?.getAttribute('href')).toBe('#/offerings/postgresql?bind=prod');
 });
 
 // The conformance table's form column for the offering author's rows (pkg/block/testdata/conformance.yaml, #600 M15r):

@@ -17,6 +17,7 @@ const { ui } = await import('../../ui.svelte.ts');
 const { pages } = await import('./index.ts');
 const { viewAt } = await import('../../testdata/pages.ts');
 const { route } = await import('../../router.ts');
+const { default: CanonEdit } = await import('./CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
 const { shapeOf, planPreview, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
@@ -79,16 +80,15 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).toContain('Pacto could not read the interfaces');
   });
 
-  it('an interface page edits, retires, deletes and offers to import an adapter (M15b)', () => {
-    const canon = { kind: 'interface', n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', summary: 'SQL', owner: 'platform', facts: { offerings: ['postgresql'], adapters: ['acme/postgresql-cloudnativepg'] }, bindings: [], unread: [], asOf: '', partial: false };
-    show('#/interfaces/postgresql', { canon });
-    expect(document.querySelector('[data-owedit="interface:postgresql"]')).not.toBeNull();
+  it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
+    entities.mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', summary: 'SQL', owner: 'platform', canonical: { version: '1.0.0', offerings: ['postgresql'], adapters: ['acme/postgresql-cloudnativepg'] } }] } as never);
+    detailRead.mockRejectedValue(new Error('unread'));
+    const t = document.createElement('div'); document.body.append(t);
+    app = mount(CanonEdit, { target: t, props: { kind: 'interface', name: 'postgresql' } });
+    await vi.waitFor(() => expect(document.querySelector('[data-owedit="interface:postgresql"]')).not.toBeNull());
     expect([...document.querySelectorAll('[data-del]')].map((b) => b.textContent)).toEqual(['Retire interface', 'Delete interface']);
-    // Import opens Build's one import flow of the kind (D3); the page has the catalog entity layout and its tab crumb (D11)
+    // Import opens Build's one import flow of the kind (D3)
     expect(document.querySelector('[data-cat-import="adapter"]')?.getAttribute('href')).toBe('#/build/new?goal=adapter&step=1&iface=postgresql');
-    expect([...document.querySelectorAll('.crumb a, nav[aria-label] a')].map((a) => a.getAttribute('href'))).toContain('#/offerings?tab=interfaces');
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(expect.arrayContaining(['Audit log about postgresql', 'History and what Pacto writes interface/postgresql']));
-    expect(document.querySelector('.ph + .builtby')).not.toBeNull();
   });
 
   it('lists the golden paths with a linked title, Details and Create a service for a declared one (D8, D12)', () => {

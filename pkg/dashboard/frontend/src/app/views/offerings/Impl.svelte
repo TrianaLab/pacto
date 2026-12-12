@@ -5,7 +5,8 @@
   // its producers file binds per environment and class with that adapter's conformance, and each consumer configuration
   // with a portability mark (portable, or tied to the offering or an adapter, and why). Change adapter plans the binding of
   // one environment through POST /api/block/plan with the offering edit paths (adapters.<env>.ref, or adapter for the
-  // default), the same call pacto block plan --set and pacto_block_plan make, and publishes it signed by the person.
+  // default), the same call pacto block plan --set and pacto_block_plan make, and publishes it signed by the person. The
+  // interface and each adapter carry their own actions here (CanonEdit, #600 M16 phase 9): their old pages are gone.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog, toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -13,6 +14,7 @@
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { untrack } from 'svelte';
+  import CanonEdit from './CanonEdit.svelte';
   import { adapterChoices, bindingEdit, confOf, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
 
   // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
@@ -23,6 +25,7 @@
   const P = $derived(impl.portability);
   // one row per environment: the default binding first, then each environment that overrides it
   const envs = $derived([...new Set(['', ...impl.adapters.map((b) => b.environment ?? '')])]);
+  const adapters = $derived([...new Set(impl.adapters.map((b) => b.adapter ?? '').filter(Boolean))]);
 
   let env = $state(''), ref = $state('');
   let plan = $state<BlockPlan | null>(null);
@@ -65,12 +68,13 @@
 {/snippet}
 
 <div class="folds"><Fold id="off-impl" open title={`Implements ${impl.interface.name}`}>{#snippet summary()}{plural(impl.adapters.length, 'adapter')} · {P.portable} portable, {P.nonPortable} not portable{/snippet}
-  <p class="more">Services that ask for <a href="#/interfaces/{encodeURIComponent(impl.interface.name)}">{impl.interface.name}</a>{impl.interface.version ? ` ${impl.interface.version}` : ''} get the same thing on every platform; an adapter implements it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'}</p>
+  <p class="more">Services that ask for <b>{impl.interface.name}</b>{impl.interface.version ? ` ${impl.interface.version}` : ''} get the same thing on every platform; an adapter implements it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'} <CanonEdit kind="interface" name={impl.interface.name} /></p>
   {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
   <h3 class="h5">Adapters by environment</h3>
   <ul class="rows" data-impl-bindings="1">{#each envs as e (e)}{@const bs = impl.adapters.filter((b) => (b.environment ?? '') === e)}
-    <li><span class="t1">{e || 'every environment'}</span><span class="r">{#each bs as b (b.at + (b.class ?? ''))}{@const c = confOf(b.conformance.state)}<span class="stw" title={b.conformance.reason || c[2]}><span class="g g-{c[0]}" aria-hidden="true">{c[1]}</span>{#if b.adapter}<a href="#/adapters/{encodeURIComponent(b.adapter)}">{b.adapter}</a>{:else}<span class="mono">{b.ref}</span>{/if}{b.class ? ` (${b.class})` : ''}</span>{' '}{:else}<span class="more">{impl.unread ? 'unknown' : 'none: the default applies'}</span>{/each}</span>
+    <li><span class="t1">{e || 'every environment'}</span><span class="r">{#each bs as b (b.at + (b.class ?? ''))}{@const c = confOf(b.conformance.state)}<span class="stw" title={b.conformance.reason || c[2]}><span class="g g-{c[0]}" aria-hidden="true">{c[1]}</span>{#if b.adapter}{b.adapter}{:else}<span class="mono">{b.ref}</span>{/if}{b.class ? ` (${b.class})` : ''}</span>{' '}{:else}<span class="more">{impl.unread ? 'unknown' : 'none: the default applies'}</span>{/each}</span>
       <span class="s"><button type="button" class="linkb" data-bind-edit={e || 'default'} onclick={() => open(e, bs[0])}>Change adapter</button>{#if bs.some((b) => b.conformance.reason)} · <span title="Why Pacto cannot show this adapter conforms: the conformance kit's own words">{bs.map((b) => b.conformance.reason).filter(Boolean).join('; ')}</span>{/if}</span></li>{/each}</ul>
+  {#if adapters.length}<h3 class="h5">Adapters</h3><ul class="rows" data-impl-adapters="1">{#each adapters as a (a)}<li><span class="t1">{a}</span><span class="r"><CanonEdit kind="adapter" name={a} /></span></li>{/each}</ul>{/if}
   <h3 class="h5">Consumers <span class="more">{P.portable} portable, {P.nonPortable} not portable{P.truncated ? `, first ${P.items.length}` : ''}</span></h3>
   {#if P.items.length}<ul class="rows" data-portability="1">{#each P.items as c (c.consumer.key + c.configuration)}<li><a class="t1" href={detailHref('svc', c.consumer.label)}>{c.consumer.label}</a><span class="r">{#if c.keysUnread}<span class="stw" title={c.keysUnread}><span class="g g-unknown" aria-hidden="true">?</span>portability unknown</span>{:else if c.portable}<span class="stw"><span class="g g-ok" aria-hidden="true">✓</span>portable</span>{:else}<span class="stw" title={(c.reasons ?? []).map((r) => `${r.code}: ${r.message}`).join('\n')}><span class="g g-warn" aria-hidden="true">▲</span>tied to {c.adapters?.length ? c.adapters.join(', ') : name}</span>{/if}</span><span class="s">{c.configuration} · asks for {c.via === 'interface' ? `the interface${c.environments?.length ? ` in ${c.environments.join(', ')}` : ''}` : 'the offering'}</span></li>{/each}</ul>
   {:else}<p class="more">No service consumes it yet.</p>{/if}

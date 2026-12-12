@@ -151,9 +151,10 @@ asymmetry:
   - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^source extra button:<data rows>$' }
   # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
   - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) test → prod.*)$' }
-  - { spec: UC-INTERFACES, asserts: 'Import an adapter on an interface page plans the copy', match: '^x-interface extra button:Import an adapter( > .+)?$' }
-  - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^x-(adapter|interface) extra button:Edit( > .+)?$' }
-  - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^x-(adapter|interface) extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
+  # an interface and its adapters are edited in the offering's How it is built (#600 M16 phase 9)
+  - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^offering extra button:Import an adapter( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^offering extra button:Change owner( > .+)?$' }
+  - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^offering extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
   # the List fold's table numbers its pages only past 50 services: the baseline's fleet passes one page, the demo's fits one,
   # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
   - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }

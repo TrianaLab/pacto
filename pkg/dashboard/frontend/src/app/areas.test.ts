@@ -20,7 +20,7 @@ import ViewOffering from './views/offerings/ViewOffering.svelte';
 import ViewCreateInfra from './views/offerings/ViewCreateInfra.svelte';
 import ViewGoldenPath from './views/offerings/ViewGoldenPath.svelte';
 import ViewCreateService from './views/offerings/ViewCreateService.svelte';
-import ViewCanonical from './views/offerings/ViewCanonical.svelte';
+import ViewChooser from './views/offerings/ViewChooser.svelte';
 import EntityPage from './views/entity/EntityPage.svelte';
 import ViewMetrics from './views/ops/ViewMetrics.svelte';
 import ViewRuns from './views/ops/ViewRuns.svelte';
@@ -40,7 +40,7 @@ const TABLE: [hash: string, view: Component<any>][] = [
   ['#/build/registry', ViewRegistry], ['#/settings', ViewSettings],
   ['#/vulnerabilities/CVE-1', ViewVuln], ['#/repositories/github.com/o/r', ViewRepo],
   ['#/offerings', ViewOfferings], ['#/offerings/postgresql', ViewOffering], ['#/offerings/postgresql/create', ViewCreateInfra],
-  ['#/golden-paths/http-service', ViewGoldenPath], ['#/golden-paths/http-service/create', ViewCreateService], ['#/interfaces/postgresql', ViewCanonical], ['#/adapters/cnpg', ViewCanonical],
+  ['#/golden-paths/http-service', ViewGoldenPath], ['#/golden-paths/http-service/create', ViewCreateService], ['#/interfaces/postgresql', ViewChooser], ['#/adapters/cnpg', ViewChooser],
   ['#/services/payments', EntityPage], ['#/services/payments/contract', EntityPage], ['#/services/payments/v/1.0.0', EntityPage], ['#/targets/eu/payments/web', EntityPage],
   ['#/externals/stripe', EntityPage], ['#/teams/payments', EntityPage], ['#/people/alice', EntityPage], ['#/domains/pay', EntityPage], ['#/clusters', EntityPage], ['#/clusters/eu', EntityPage],
   ['#/metrics', ViewMetrics], ['#/metrics?lens=cost', ViewMetrics], ['#/metrics/runs', ViewRuns], ['#/audit', ViewAudit],

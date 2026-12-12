@@ -99,13 +99,14 @@ test.describe('CRUD: interfaces and adapters', () => {
   test('[UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog', async ({ page }) => {
     await imports(page, '#/offerings?tab=interfaces', 'interface');
   });
-  test('[UC-INTERFACES] edge: Import an adapter on an interface page plans the copy and names who signs it', async ({ page }) => {
-    await imports(page, '#/interfaces/postgresql', 'adapter');
+  test('[UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it', async ({ page }) => {
+    await imports(page, '#/offerings/postgresql', 'adapter');
   });
-  for (const [kind, hash] of [['interface', '#/interfaces/postgresql'], ['adapter', '#/adapters/cloudnativepg']] as const) {
+  // an interface and its adapters are edited where an offering implements them, in How it is built (#600 M16 phase 9)
+  for (const [kind, hash] of [['interface', '#/offerings/postgresql'], ['adapter', '#/offerings/postgresql']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash);
-      await view(page).locator(`[data-owedit^="${kind}:"]`).click();
+      await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
       const d = dlg(page);
       await expect(d).toContainText('Change owner');
       await d.locator('[data-owf="summary"]').fill(`An ${kind} edited by e2e`);
@@ -116,7 +117,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
-      await view(page).locator('.ph-actions summary[aria-label="More actions"]').click();
+      await view(page).locator(`[data-canon="${kind}"] summary[aria-label="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Show in Audit log' }).filter({ visible: true })).toHaveCount(1);

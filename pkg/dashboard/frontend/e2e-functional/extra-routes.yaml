@@ -58,7 +58,6 @@ routes:
   # the second contract is the demo's Second, sms-gateway (failing its runtime checks, no readiness, postgresql its one claim, a held major, a provider SPIFFE ID, a vault:// secret ref
   # and the tier metadata)
   - { id: x-contract-2, uc: UC-CONTRACT, dashboard: '#/services/sms-gateway/contract' }
-  # Interfaces and adapters (#600 M15a): the catalog filtered by category, an interface and an adapter page
+  # Interfaces and adapters (#600 M15a): the catalog filtered by category; an interface or adapter is edited in its
+  # offering's How it is built and its old address is a chooser of offerings (M16 phase 9), so neither has a route here
   - { id: x-offerings-cat, uc: UC-INTERFACES, dashboard: '#/offerings?cat=database' }
-  - { id: x-interface, uc: UC-INTERFACES, dashboard: '#/interfaces/postgresql' }
-  - { id: x-adapter, uc: UC-INTERFACES, dashboard: '#/adapters/cloudnativepg' }

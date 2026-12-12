@@ -7,20 +7,20 @@ import { test, expect, open, view, api, unknownEntity, opensDialog } from './lib
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 
 test.describe('UC-INTERFACES', () => {
-  test('[UC-INTERFACES] happy: the catalog groups offerings by interface, an interface lists its bindings with each conformance state and Change adapter plans a binding', async ({ page }) => {
+  test("[UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
     await expect(view(page).locator('.off-grp').first(), 'offerings are grouped by their interface').toContainText('database · relational');
     await expect(view(page).locator('.off-impl').first()).toContainText('implements postgresql');
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
     await expect(view(page).locator('.off-grp'), 'the category filter keeps one group').toHaveCount(1);
-    await open(page, '#/interfaces/postgresql');
-    const b = view(page).locator('[data-bindings]');
-    await expect(b, 'each binding says whether its adapter conforms').toContainText('not conformant');
-    await expect(b).toContainText('conformance unknown');
-    await expect(b.locator('.g-ok').first(), 'and one conforms').toBeVisible();
+    // the interface's own page is gone (#600 M16 phase 9): its bindings are on the offering that implements it
     await open(page, '#/offerings/postgresql');
     const impl = view(page).locator('#off-impl');
     await expect(impl).toContainText('Implements postgresql');
+    const b = impl.locator('[data-impl-bindings]');
+    await expect(b.locator('.g-err').first(), 'each binding says whether its adapter conforms').toBeVisible();
+    await expect(b.locator('.g-unknown').first()).toBeVisible();
+    await expect(b.locator('.g-ok').first(), 'and one conforms').toBeVisible();
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
     await dialog(page).locator('[data-bind-plan]').click();
@@ -33,11 +33,14 @@ test.describe('UC-INTERFACES', () => {
     await expect(port.locator(':scope > summary'), 'the changes page folds the portability of a rebind').toContainText('Portability');
     await expect(port.locator(':scope > summary')).toContainText(/\d+ rebinds? · \d+ consumer lines?/);
   });
-  test('[UC-INTERFACES] edge: an unknown interface is said so; an adapter opens by its adapter key; a filter nothing matches offers to clear it', async ({ page }) => {
+  test("[UC-INTERFACES] edge: an unknown interface is said so; an adapter's old address offers the offerings that bind it; a filter nothing matches offers to clear it", async ({ page }) => {
     await unknownEntity(page, '#/interfaces/no-such-interface-e2e');
     await open(page, '#/adapters/cloudnativepg');
     await expect(view(page).locator('h1')).toHaveText('postgresql-cloudnativepg');
-    await expect(view(page).locator('[data-bindings]')).toContainText('not conformant');
+    const pick = view(page).locator('[data-choose="adapter"] a', { hasText: 'postgresql' });
+    await pick.click();
+    await expect(page).toHaveURL(/#\/offerings\/postgresql/);
+    await expect(view(page).locator('#off-impl')).toContainText('Implements postgresql');
     await open(page, '#/offerings?fam=graph');
     await expect(view(page)).toContainText('No offering implements graph');
     const r = await api(page, 'POST', '/api/block/plan', { kind: 'offering', name: 'postgresql', edit: { adapter: '' } });

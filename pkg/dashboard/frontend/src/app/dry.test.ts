@@ -21,7 +21,7 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
     expect(ed, 'no edit ends at the CLI').not.toMatch(/run pacto publish/);
   });
   it('is reachable from every page that shows an owner: the entity, its contract, its team and a claimed external', () => {
-    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewOwner.svelte', 'views/entity/ViewExternal.svelte', 'views/offerings/ViewOffering.svelte', 'views/offerings/ViewGoldenPath.svelte', 'views/offerings/ViewCanonical.svelte'])
+    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewOwner.svelte', 'views/entity/ViewExternal.svelte', 'views/offerings/ViewOffering.svelte', 'views/offerings/ViewGoldenPath.svelte', 'views/offerings/CanonEdit.svelte'])
       expect(src(f), f).toMatch(/<OwnerEdit\b/);
   });
   it("shows a service's contact routes on its page, read only", () => {
@@ -84,7 +84,7 @@ describe('going back and deciding (P4, P5, P17)', () => {
 
 describe('pending drafts beside their object (P8)', () => {
   it('lists an object\'s drafts on every page a draft row opens', () => {
-    for (const f of ['views/entity/ViewService.svelte', 'views/offerings/ViewOffering.svelte', 'views/offerings/ViewGoldenPath.svelte', 'views/offerings/ViewCanonical.svelte', 'views/arrives/ViewBuild.svelte'])
+    for (const f of ['views/entity/ViewService.svelte', 'views/offerings/ViewOffering.svelte', 'views/offerings/ViewGoldenPath.svelte', 'views/offerings/CanonEdit.svelte', 'views/arrives/ViewBuild.svelte'])
       expect(src(f), f).toMatch(/<PendingDrafts\b/);
   });
 });
