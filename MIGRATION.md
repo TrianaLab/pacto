@@ -518,6 +518,54 @@ changes and migration:
   [`@pacto/k8s-module` changelog](https://pacto.run/latest/changelog/#pactok8s-module).
 - Operator 7.0.0: the CRDs graduate to `v1` and the module path moves to
   `/v7`. See [Operator 7: CRDs at v1](#operator-7-crds-at-v1).
+- Pacto core 5.0.0 (`github.com/trianalab/pacto/v5`): the module path moves
+  to `/v5`, and one building-block tool family replaces the per-kind write
+  commands and MCP tools. See
+  [Core 5: one building-block tool family](#core-5-one-building-block-tool-family).
+
+## Core 5: one building-block tool family
+
+- Core 5.0.0 moves the Go module path to `github.com/trianalab/pacto/v5`.
+- One family writes every building block (a service, an offering, a golden
+  path): `pacto block` on the CLI and `pacto_block_*` over MCP.
+- A plan writes nothing and returns an intent digest. A publish publishes the
+  plan a person reviewed; over MCP it leaves a draft a person signs.
+- The removed commands and tools have no alias.
+
+### Commands
+
+| Core 4 | Core 5 |
+| --- | --- |
+| `pacto declare <workload>` | `pacto block plan service --start workload:<name>`, then `pacto block publish` |
+| `pacto declare` for an external system | `pacto block plan service/<name> --start external:<identity> --owner <team>` |
+| `pacto declare` for an inferred offering | `pacto block plan offering/<name> --start inferred:<ref>` |
+| `pacto accept <service>` | `pacto block plan service/<ref-or-dir>` with `--proposed`, `--accept`, `--break` or `--from-draft`, then `pacto block publish` |
+| `pacto tui` | the dashboard, or `pacto fleet` with `-o table` |
+
+### MCP tools
+
+| Core 4 | Core 5 |
+| --- | --- |
+| `pacto_create` | `pacto_block_plan` with kind `service` and start `scratch` |
+| `pacto_declare` | `pacto_block_plan` with start `workload`, `external` or `inferred`, then `pacto_block_publish` |
+| `pacto_accept` | `pacto_block_plan` with `accept`, then `pacto_block_publish` |
+
+- The [MCP reference](https://pacto.run/latest/mcp-reference/) lists every
+  tool, alias and removed tool.
+- Every refusal carries one code from the `refusal-catalog/v1` catalog, new in
+  core 5. Match on `code` and read `cli` and `mcp` for the next step. The
+  [refusal reference](https://pacto.run/latest/refusal-reference/) lists each
+  code.
+
+### Go library
+
+```bash
+go get github.com/trianalab/pacto/v5@v5.0.0
+git grep -lP 'github\.com/trianalab/pacto/v4(?!\d)' -- '*.go' go.mod \
+  | xargs perl -pi -e 's#github\.com/trianalab/pacto/v4(?!\d)#github.com/trianalab/pacto/v5#g'
+go mod tidy
+go install github.com/trianalab/pacto/v5/cmd/pacto@latest
+```
 
 ## Operator 7: CRDs at v1
 

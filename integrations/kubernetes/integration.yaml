@@ -36,4 +36,4 @@ releaseUnits:
     versionedWith: operator-chart
 group: kubernetes            # fixed release group (module + images + charts + docs bump together)
 compatibility:
-  pactoCore: ">=4.0.0"       # engine module versions this integration supports
+  pactoCore: ">=5.0.0"       # engine module versions this integration supports

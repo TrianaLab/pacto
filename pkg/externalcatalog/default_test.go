@@ -23,7 +23,10 @@ func TestDefaultSignerMatchesReleaseWorkflow(t *testing.T) {
 	}
 	// module github.com/trianalab/pacto/v5: GitHub prints the owner's case.
 	module := strings.Fields(strings.SplitN(string(gomod), "\n", 2)[0])[1]
-	repo := "https://" + strings.TrimSuffix(module, "/v4")
+	if i := strings.LastIndex(module, "/v"); i > 0 && strings.Trim(module[i+2:], "0123456789") == "" {
+		module = module[:i] // drop the major version suffix, whatever it is
+	}
+	repo := "https://" + module
 	if got := strings.TrimSuffix(DefaultSigner, workflow); !strings.EqualFold(got, repo) {
 		t.Fatalf("DefaultSigner repository %q, the module is %q", got, repo)
 	}

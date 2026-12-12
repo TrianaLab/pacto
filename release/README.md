@@ -233,6 +233,11 @@ that, then land the major changeset.** Both may share a pull request; the operat
 `tests/release/k8s_module_path_test.go` holds the Kubernetes half of the rename to every
 declared coordinate.
 
+- `release/scripts/rename-core-major.sh <from> <to>` does the core half and
+  never runs `go mod tidy`; run it again after an old import merges.
+- The major changeset, `MIGRATION.md` and the support statements are written by
+  hand; `TestSupportPolicy` names each statement that still says the old major.
+
 ## Release C checklist (maintainer)
 
 1. Accept the GitHub Marketplace Developer Agreement for the `TrianaLab`

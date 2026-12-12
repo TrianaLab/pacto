@@ -9,7 +9,7 @@
     },
     "core": {
       "artifactKind": "go-module",
-      "coordinate": "github.com/trianalab/pacto/v4",
+      "coordinate": "github.com/trianalab/pacto/v5",
       "tag": "v4.6.1",
       "version": "4.6.1"
     },
