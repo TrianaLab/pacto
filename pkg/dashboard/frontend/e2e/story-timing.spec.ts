@@ -29,7 +29,8 @@ const PAST_DOWNLOAD_MS = FRAME1_MS;
 // logged: a CI runner twice as slow gets twice the boot budget, a faster machine never a
 // tighter one, and a regression of the engine's own boot still fails. The download is the
 // throttled network's, never scaled. REFERENCE_MS: the reference machine, 2026-12-11.
-const REFERENCE_MS = { desktop: 0, webkit: 0 } as const; // each engine runs the workload at its own speed
+// Measured on the reference machine on 2026-12-12 (the fastest of 15): desktop Chromium 7.6 ms, the iPhone WebKit 7.0 ms.
+const REFERENCE_MS = { desktop: 7.6, webkit: 7.0 } as const; // each engine runs the workload at its own speed
 const MAX_FACTOR = 4;
 
 /** How many times slower than the reference machine this one runs the reference workload, in [1, MAX_FACTOR]. */
