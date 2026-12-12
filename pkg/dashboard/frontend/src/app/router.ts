@@ -44,6 +44,8 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/(interfaces|adapters)\/?$/, '/offerings?tab=$1'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
   [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/?fold=repos'], [/^\/registry\/?$/, '/sources'],
   [/^\/connect\/?$/, '/settings'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
+  // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
+  [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
 ];
 
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
@@ -66,9 +68,19 @@ function keepQuery(to: string, q: URLSearchParams): string {
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
 }
 
+const BUILD_GOALS: Record<string, string> = { environment: '#/build/path?focus=new:env', ladder: '#/build/path?new=ladder', gate: '#/build/path', interface: '#/build/offer?import=interface',
+  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=golden-paths' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
+  // #/build/new walks only the goals with four steps; every other goal starts where its kind is edited now, and no goal
+  // (or one Pacto does not know) is Build; the list and the code views are Build > Advanced
+  if (/^\/build\/new\/?$/.test(path)) {
+    const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal') ?? '';
+    if (['offer', 'golden-path', 'agent'].includes(g)) return g === q.get('goal') ? null : '#/build/new?' + new URLSearchParams({ ...Object.fromEntries(q), goal: g });
+    return BUILD_GOALS[g] ?? '#/build';
+  }
+  if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
   if (/^\/changes\/?$/.test(path) && !q.get('offering')) {
     const s = q.get('svc') || q.get('service');
     q.delete('svc'); q.delete('service');

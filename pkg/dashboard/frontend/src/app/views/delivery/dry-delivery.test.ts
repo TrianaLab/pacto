@@ -14,7 +14,7 @@ import { PAL_ACTIONS } from '../../palette.ts';
 import { gateLabel } from '../../data/api/delivery.ts';
 import {
   mapOf, edFrom, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edAddGate, edDropGate,
-  gateEdit, cfGateAt, cfGoalHref, CF_GOALS, type PlatformMap,
+  gateEdit, cfGoalHref, CF_GOALS, type PlatformMap,
 } from '../../data/api/arrives.ts';
 
 const APP = join(__dirname, '../..');
@@ -44,10 +44,8 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
   });
 
   it('P2: Build publishes nothing of its own; the one Review and publish carries the one Publish the platform map', () => {
-    const build = src('views/arrives/ViewBuild.svelte');
-    expect(build).not.toMatch(/flow\.publish\(|Publish the map|data-cvpublish/);
-    expect(build).toContain("'#/build/environments?step=3'");
-    expect(src('views/arrives/BuildEnvironments.svelte')).not.toContain('Publish the ladders');
+    for (const f of ['views/arrives/ViewBuild.svelte', 'views/arrives/BuildPath.svelte']) { const b = src(f); expect(b, f).not.toMatch(/flow\.publish\(|Publish the map|data-cvpublish/); expect(b, f).toContain('<MapReview'); }
+    expect(src('views/arrives/MapReview.svelte')).not.toContain('Publish the ladders');
     expect(MAP_WORDS.publish).toBe('Publish the platform map');
   });
 
@@ -60,7 +58,7 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
     const doc = mapDoc(edGraph(m, d), d) as { environments: Record<string, unknown>[]; maxLifetime?: string };
     expect(doc.environments.find((x) => x.name === 'staging')).toEqual({ name: 'staging', limits: { defaultDeny: false } });
     expect(edAddEnvFrom(d, { name: 'staging', joins: {} })?.[0]).toBe('NameTaken');
-    expect(src('views/arrives/CfOther.svelte')).not.toMatch(/kind: 'ladder'|kind: 'placement'/);
+    expect(src('views/arrives/CfOther.svelte')).not.toMatch(/kind: 'ladder'|kind: 'placement'|edAddEnvFrom/);
   });
 
   it('P4: publishing any change keeps what the draft does not touch, and the panel edits the limits in the draft', () => {
@@ -78,9 +76,9 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
   });
 
   it('P9: removing an offering from an environment edits the draft, as adding one does', () => {
-    const build = src('views/arrives/ViewBuild.svelte');
-    expect(build).not.toMatch(/dm\?\.open\(availDel|planOf\(/);
-    expect(build).toMatch(/const availDel = \(r: Rung, n: string\) => \{/);
+    const build = src('views/arrives/BuildPath.svelte');
+    expect(build).not.toMatch(/dm\?\.open\(|planOf\(/);
+    expect(build).toContain('setAvail(r, n2, false)');
   });
 });
 
@@ -92,7 +90,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
     expect((mapDoc(edGraph({ ...m, blocks: { 'office-hours': 'window' } }, d), d).ladders as { gates: Record<string, string[]> }[])[0].gates['dev>prod']).toContain('office-hours');
     expect(edDropGate(d, 'web', 'dev>prod', 'window', 'office-hours')).toBeNull();
     expect(edDiff(m, d)).toEqual([]);
-    for (const f of ['views/arrives/ViewBuild.svelte', 'views/delivery/LadderPanel.svelte', 'views/delivery/EnvPanel.svelte']) expect(src(f), f).not.toMatch(/\bed(AddGate|DropGate)\(|gateRemoval/);
+    for (const f of ['views/arrives/BuildPath.svelte', 'views/delivery/LadderPanel.svelte', 'views/delivery/EnvPanel.svelte', 'views/delivery/EnvCreate.svelte']) expect(src(f), f).not.toMatch(/\bed(AddGate|DropGate)\(|gateRemoval/);
     expect(src('views/delivery/GateDialog.svelte')).not.toMatch(/api\.block(Plan|Publish)|gateRemoval/);
     expect(src('data/api/settings.ts')).not.toContain("href: '#/build', link: 'The gates on the Build map'");
   });
@@ -105,8 +103,8 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
     // an approval keeps its approvers, never resets them
     expect(gateEdit({ type: 'person', rule: '', block: 'two' }, { type: 'approval', approvers: ['team:sre', 'role:lead'], count: 2 })?.rule).toEqual({ t: 'approval', n: 2, who: 'team:sre, role:lead' });
     expect(gateEdit({ type: 'waves', rule: '', block: 'rollout' }, { type: 'progressive', waves: 3, sizes: ['10%', '50%'], wait: '5m', budget: 20 })?.rule).toEqual({ t: 'progressive', waves: '10,50,100', wait: '5m', budget: 20 });
-    // a vulnerability gate is each Stage's: the form offers no rule a gate block cannot hold
-    expect(src('views/arrives/CfOther.svelte')).not.toMatch(/'vulnerability'\]/);
+    // a vulnerability gate is each Stage's: the step offers it disabled with the reason
+    expect(src('data/api/build.ts')).toContain("kind: 'vulnerability', type: 'vuln'");
     expect(src('views/delivery/GateDialog.svelte')).not.toContain('Edit threshold');
   });
 
@@ -116,19 +114,13 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
     expect(gateName('budget')).toBe(gateName('waves'));
     expect(gateName('approval')).toBe(gateName('person'));
     expect(gateLabel('person', 'one approver')).toBe(GATE_WORDS.person.short);
-    expect(src('views/arrives/ViewBuild.svelte')).not.toMatch(/Who approves what|'Production gate'|GATE_N/);
-    expect(src('views/arrives/CfOther.svelte')).not.toMatch(/\['progressive', 'Progressive'\]/);
+    expect(src('views/arrives/BuildPath.svelte')).not.toMatch(/Who approves what|'Production gate'|GATE_N/);
+    expect(src('views/delivery/GateRule.svelte')).not.toMatch(/\['progressive', 'Progressive'\]/);
     expect(src('views/delivery/ViewStage.svelte')).not.toContain('>Error budget: {S.budget}');
     expect(src('views/delivery/EnvPanel.svelte')).toContain('{MAP_WORDS.retire}');
     expect(MAP_WORDS.retire).toBe('Take off every ladder');
   });
 
-  it('P18: Create a gate on a step opens the form on that ladder\'s step', () => {
-    sessionStorage.clear();
-    expect(cfGateAt('web', 'prod')).toBe('#/build/new?goal=gate&step=1');
-    expect(JSON.parse(sessionStorage.getItem('pacto-cf-gate')!)).toMatchObject({ seg: 'prod', segLad: 'web', edit: '' });
-    expect(src('views/arrives/ViewBuild.svelte')).not.toContain('href="#/build/new?goal=gate&step=1">Create a gate');
-  });
 });
 
 describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17)', () => {
@@ -138,8 +130,8 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     expect(edMaxLifetime(d, '7d')).toBeNull();
     expect((mapDoc(edGraph(m, d), d) as { maxLifetime?: string }).maxLifetime).toBe('7d');
     expect(edDiff(m, d)).toContain('Temporary environments run at most 7d');
-    expect(src('views/arrives/CfOther.svelte')).not.toMatch(/data-cff="temp"|d\.temp/);
-    expect(src('views/arrives/ViewBuild.svelte')).toContain("h: '#/build?focus=env:temporary'");
+    expect(src('views/delivery/EnvCreate.svelte')).not.toMatch(/data-cff="temp"|d\.temp/);
+    expect(src('views/arrives/BuildAdvanced.svelte')).toContain("h: '#/build/path?focus=env:temporary'");
   });
 
   it('P11: an environment has one address, linked from every mention and the palette', () => {
@@ -147,16 +139,14 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     expect(src('views/home/MapList.svelte')).toContain('href={envHref(nm(g))}');
     expect(src('views/entity/ViewCluster.svelte')).toContain('href={envHref(e)}');
     expect(src('views/ops/SrcHub.svelte')).toContain('href={envHref(e.name!)}');
-    expect(PAL_ACTIONS.map((a) => a.h)).toEqual(expect.arrayContaining(['#/build/new?goal=environment&step=1', NEW_LADDER]));
+    expect(PAL_ACTIONS.map((a) => a.h)).toEqual(expect.arrayContaining(['#/build/path?focus=new:env', NEW_LADDER]));
   });
 
-  it('P13: one New ladder action, on the Build map, the Create menu, the chooser and the palette', () => {
+  it('P13: one New ladder action, on Path to production, the Create menu and the palette', () => {
     expect(CF_GOALS.some(([g]) => g === 'ladder')).toBe(true);
     expect(cfGoalHref('ladder')).toBe(NEW_LADDER);
-    const build = src('views/arrives/ViewBuild.svelte');
-    expect(build).toContain("['ladder', NEW_LADDER]");
-    expect(build).not.toMatch(/edNewLadder|'#\/build\/environments\?step=2'/);
-    expect(src('views/arrives/BuildEnvironments.svelte')).toContain("route.query.get('new') === 'ladder'");
+    expect(NEW_LADDER).toBe('#/build/path?new=ladder');
+    expect(src('views/arrives/BuildPath.svelte')).toContain("if (n === 'ladder') untrack(newLadder)");
   });
 
   it('P10: one member lifecycle on the cluster page and the Data sources zoom, with the same signed flow and labels', () => {
@@ -171,7 +161,7 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
   });
 
   it('P15: no link leads to a Stages list that does not exist', () => {
-    for (const f of ['views/delivery/ViewStage.svelte', 'views/arrives/ViewBuild.svelte']) expect(src(f), f).not.toContain("'#/delivery/stages'");
+    for (const f of ['views/delivery/ViewStage.svelte', 'views/arrives/ViewBuild.svelte', 'views/arrives/BuildPath.svelte']) expect(src(f), f).not.toContain("'#/delivery/stages'");
   });
 
   it('P17: the Why dialog leads to where an inferred placement is confirmed, never to an address that ignores it', () => {
@@ -205,6 +195,6 @@ describe('the environment panel (P1, P4, P16)', () => {
     const d = JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!);
     expect(d.envs.find((e: { id: string }) => e.id === 'prod')).toMatchObject({ place: [{ name: 'prod-hub', cluster: 'hub', ns: 'prod' }], doc: { limits: { resourceQuota: { hard: { 'requests.cpu': '8', pods: '50' } } } } });
     expect(plan).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-env-review]')?.getAttribute('href')).toBe('#/build/environments?step=3');
+    expect(host.querySelector('[data-env-review]')).toBeNull();
   });
 });

@@ -80,9 +80,9 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   ["a golden path's lifecycle (its page only, never the Create a service wizard)", /gpDel\(/, ['views/offerings/ViewGoldenPath.svelte']],
   // only accepted offerings are made available: a starter is imported through the create flow first (D13)
   ["a starter made available in an environment before it is imported", /role: 'starter catalog'/, []],
-  // one Import of each catalog kind: Build's create flow (D3); every other page links to it
-  ['an Import an interface or adapter dialog outside the create flow', /<ImportCanonical\b/, ['views/arrives/CfView.svelte']],
-  ['an Import a catalog dialog outside the create flow', /<ImportCatalog\b/, ['views/arrives/CfView.svelte']],
+  // one Import of each catalog kind: Build > Offer something (D3, #600 M16 phase 9); every other page links to it
+  ['an Import an interface or adapter dialog outside Offer something', /<ImportCanonical\b/, ['views/arrives/BuildOffer.svelte']],
+  ['an Import a catalog dialog outside Offer something', /<ImportCatalog\b/, ['views/arrives/BuildOffer.svelte']],
 ];
 describe('one surface per catalog action', () => {
   it('lets only its one component carry each control', () => {

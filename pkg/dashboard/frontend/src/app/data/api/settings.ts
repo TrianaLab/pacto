@@ -28,7 +28,7 @@ export const SETG: SetGroup[] = [
     { key: 'declare.defaultApprovers.bootstrap', label: 'Default approvers', help: 'Who approves when a service names no owner team yet.' },
     { key: 'delivery.breakGlass.enabled', label: 'Break glass', help: 'Makes the break-glass operation available. It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },
     { key: 'delivery.breakGlass.windowMinutes', label: 'Break-glass window', help: 'How long one break-glass grant lasts.', unit: 'min' }] },
-  { k: 'delivery', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/environments', link: 'Edit them in Build › Environments' }, items: [
+  { k: 'delivery', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/path', link: 'Edit them in Build › Path to production' }, items: [
     { key: 'delivery.enabled', label: 'Delivery', help: 'Pacto promotes verified changes through the Stages you declare.' },
     { key: 'delivery.environments.enabled', label: 'Environments', help: 'Pacto reconciles the environments and ladders the platform map declares.' }] },
   { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage turns on its own vulnerability check (spec.gates.vulnerabilities) and may only tighten the threshold and scan age set here.', href: '#/delivery', link: 'The gates on the Delivery map' }, items: [

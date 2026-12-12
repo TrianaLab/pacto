@@ -6,10 +6,12 @@ import ViewHome from './views/home/ViewHome.svelte';
 import ViewExtChanges from './views/changes/ViewExtChanges.svelte';
 import SvcChanges from './views/changes/SvcChanges.svelte';
 import ViewBuild from './views/arrives/ViewBuild.svelte';
-import CfChooser from './views/arrives/CfChooser.svelte';
+import BuildPath from './views/arrives/BuildPath.svelte';
+import BuildOffer from './views/arrives/BuildOffer.svelte';
+import BuildGolden from './views/arrives/BuildGolden.svelte';
+import BuildAdvanced from './views/arrives/BuildAdvanced.svelte';
 import CfView from './views/arrives/CfView.svelte';
 import ViewRegistry from './views/arrives/ViewRegistry.svelte';
-import BuildEnvironments from './views/arrives/BuildEnvironments.svelte';
 import ViewSettings from './views/arrives/ViewSettings.svelte';
 import ViewVuln from './views/arrives/ViewVuln.svelte';
 import ViewRepo from './views/arrives/ViewRepo.svelte';
@@ -34,8 +36,8 @@ import ViewStage from './views/delivery/ViewStage.svelte';
 const TABLE: [hash: string, view: Component<any>][] = [
   ['#/', ViewHome], ['#/?full=1', ViewHome],
   ['#/changes?offering=pg', SvcChanges], ['#/services/payments/changes', SvcChanges], ['#/externals/stripe/changes', ViewExtChanges],
-  ['#/build', ViewBuild], ['#/build/new', CfChooser], ['#/build/new?goal=nope', CfChooser], ['#/build/new?goal=offer&step=2', CfView], ['#/build/new?goal=gate', CfView],
-  ['#/build/registry', ViewRegistry], ['#/build/environments?step=3', BuildEnvironments], ['#/settings', ViewSettings],
+  ['#/build', ViewBuild], ['#/build/path', BuildPath], ['#/build/offer', BuildOffer], ['#/build/golden-paths', BuildGolden], ['#/build/advanced', BuildAdvanced], ['#/build/new?goal=offer&step=2', CfView], ['#/build/new?goal=agent', CfView],
+  ['#/build/registry', ViewRegistry], ['#/settings', ViewSettings],
   ['#/vulnerabilities/CVE-1', ViewVuln], ['#/repositories/github.com/o/r', ViewRepo],
   ['#/offerings', ViewOfferings], ['#/offerings/postgresql', ViewOffering], ['#/offerings/postgresql/create', ViewCreateInfra],
   ['#/golden-paths/http-service', ViewGoldenPath], ['#/golden-paths/http-service/create', ViewCreateService], ['#/interfaces/postgresql', ViewCanonical], ['#/adapters/cnpg', ViewCanonical],

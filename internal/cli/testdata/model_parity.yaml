@@ -388,16 +388,16 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Add an environment on a vcluster plans the ladder and the placement that pins its environment offering by digest
-      # the create form adds the environment to the shared ladder draft with its environment offering; Review and publish plans its placement
-      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "off: d.envOff.trim()"}
+      # the environment panel's create mode adds the environment to the shared ladder draft with its environment offering
+      # pinned by digest; the unsaved changes bar plans its placement (#600 M16 phase 9)
+      dashboard: {route: "#/build/path?focus=new:env", file: views/delivery/EnvCreate.svelte, marker: "off: off.trim()"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering"
     read:
       api: block-list
       mcp: pacto_block_list
       cli: block list
-      # Build environments names each environment's offering from its published placement (block list --kind placement)
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "data-led-off={off ? r.id : undefined}"}
+      # Path to production names each environment's offering from its published placement (block list --kind placement)
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "data-led-off={off ? r.id : undefined}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest"
     update:
       api: block-plan
@@ -405,7 +405,7 @@ crud:
       cli: block plan
       # a new environment offering in the environment panel's Runs on goes into the draft; Review and publish plans the
       # placement named after it again with that target
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edRunsOn(x, r.id"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "edRunsOn(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing an environment"
     delete:
       api: block-plan
@@ -413,7 +413,7 @@ crud:
       cli: block plan
       # Delete in the environment panel; Review and publish names the environment offering its placement releases, planned
       # as the placement's delete once the ladders publish
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering"
 
   environment:
@@ -424,7 +424,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # the guided form of the shared ladder draft: the one Review and publish plans the new environment (#600 M15l)
-      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "edAddEnvFrom(x"}
+      dashboard: {route: "#/build/path?focus=new:env", file: views/delivery/EnvCreate.svelte, marker: "edAddEnvFrom(x"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
     read:
       api: delivery-environments
@@ -436,13 +436,13 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edRenameEnv(x, r.id"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "edRenameEnv(x, r.id"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "edDeleteEnv(x, r.id)"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-ENVIRONMENTS] edge: environments reorder, add, remove"
 
   ladder:
@@ -452,7 +452,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "function newLadder"}
+      dashboard: {route: "#/build/path", file: views/arrives/BuildPath.svelte, marker: "function newLadder"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['a ladder', async"
     read:
       api: delivery-environments
@@ -464,13 +464,13 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/delivery/LadderPanel.svelte, marker: "edLadderPath(x, id"}
+      dashboard: {route: "#/build/path", file: views/delivery/LadderPanel.svelte, marker: "edLadderPath(x, id"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ENVIRONMENTS] edge: reordering an environment changes the ladder"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments", file: views/delivery/LadderPanel.svelte, marker: "edDeleteLadder(x, id"}
+      dashboard: {route: "#/build/path", file: views/delivery/LadderPanel.svelte, marker: "edDeleteLadder(x, id"}
       journey: "e2e-functional/journeys/gaps.spec.ts: Delete ladder"
 
   gate:
@@ -480,7 +480,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/new?goal=gate&step=1", file: views/arrives/CfOther.svelte, marker: "kind: 'policy'"}
+      dashboard: {route: "#/build/path", file: views/delivery/GateDialog.svelte, marker: "edCheck(full!"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['a gate', async"
     read:
       api: delivery-environments
@@ -492,8 +492,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # the gate panel (Delivery map, ladder drill, Build environments) opens the create-a-gate form prefilled with the
-      # gate block and its rule; it replans that block and lists the keys it changes
+      # the gate panel on Path to production edits the gate block's rule in place, prefilled from the block, into the
+      # shared draft the unsaved changes bar plans and publishes
       dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: ">Edit gate</button>"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: Edit gate opens the gate form prefilled, a new threshold plans and names the keys it changes"
     delete:
@@ -692,7 +692,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/new?goal=environment&step=1", file: views/arrives/CfOther.svelte, marker: "cluster: d.cluster"}
+      dashboard: {route: "#/build/path?focus=new:env", file: views/delivery/EnvCreate.svelte, marker: "{ cluster, ns: ns.trim()"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
     read:
       api: block-list
@@ -700,14 +700,14 @@ crud:
       cli: block list
       # Build environments reads each environment's published placement (block list --kind placement); Delivery's map
       # names a target's placement in its why panel when the read carries one
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "readEnvOfferings().then((o) => (offs = o))"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Add placement goes into the shared ladder draft; the one Review and publish plans the placement (#600 M15l)
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edPlace(x, r.id"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "edPlace(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches"
     delete:
       api: block-plan
@@ -716,7 +716,7 @@ crud:
       # Remove this placement in the environment panel; and a placement is kept while the platform map lists its
       # environment (EnvironmentInUse), so once the ladders publish without it, Review and publish plans each placement
       # Pacto writes for the environment as a delete
-      dashboard: {route: "#/build/environments", file: views/delivery/EnvPanel.svelte, marker: "edUnplace(x, r.id"}
+      dashboard: {route: "#/build/path", file: views/delivery/EnvPanel.svelte, marker: "edUnplace(x, r.id"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish"
 
   catalog:
@@ -727,7 +727,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Import a catalog plans the catalog block (name, ref, identity, issuer); the plan reads the catalog and its signature
-      dashboard: {route: "#/build/new?goal=catalog&step=1", file: views/arrives/ImportCatalog.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/build/offer?import=catalog", file: views/arrives/ImportCatalog.svelte, marker: api.blockPublish}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest"
     read:
       api: block-list
@@ -740,7 +740,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Change opens an imported catalog's newest declaration and plans the next one
-      dashboard: {route: "#/build/new?goal=catalog&step=1", file: views/arrives/ImportCatalog.svelte, marker: data-catedit}
+      dashboard: {route: "#/build/offer?import=catalog", file: views/arrives/ImportCatalog.svelte, marker: data-catedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference"
     delete:
       api: block-plan
@@ -841,7 +841,7 @@ crud:
       mcp: pacto_block_publish
       cli: block plan
       # Import copies another installation's published interface into your registry by digest (start import)
-      dashboard: {route: "#/build/new?goal=interface&step=1", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      dashboard: {route: "#/build/offer?import=interface", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog"
     read:
       api: fleet-entity-detail
@@ -872,7 +872,7 @@ crud:
       mcp: pacto_block_publish
       cli: block plan
       # Import copies another installation's published adapter into your registry by digest (start import)
-      dashboard: {route: "#/build/new?goal=adapter&step=1", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      dashboard: {route: "#/build/offer?import=adapter", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Import an adapter on an interface page plans the copy and names who signs it"
     read:
       api: fleet-entity-detail
@@ -996,8 +996,8 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      # Build > new gate > Progressive: the waves typed as cumulative percentages, the wait and the error budget kept
-      dashboard: {route: "#/build/new?goal=gate&step=1", file: views/arrives/CfOther.svelte, marker: "case 'progressive': return { type: 'progressive'"}
+      # a step's Add a check > Progressive rollout: the waves typed as cumulative percentages, the wait and the error budget kept
+      dashboard: {route: "#/build/path", file: views/delivery/GateRule.svelte, marker: "{:else if r.t === 'progressive'}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: a progressive gate plans its waves, their sizes, the wait and the error budget it keeps"
     read:
       api: delivery-environments
@@ -1028,7 +1028,7 @@ crud:
       api: delivery-decide
       mcp: "n/a: a person confirms the installation ladder; agents never approve (#452)"
       cli: delivery ladder confirm
-      dashboard: {route: "#/build/environments", file: views/arrives/BuildEnvironments.svelte, marker: "ladder.proposal"}
+      dashboard: {route: "#/build/path", file: views/arrives/BuildPath.svelte, marker: "ladder.proposal"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUTONOMY] happy: the proposed installation ladder opens its decision, which confirms it"
     read:
       api: delivery-autonomy
@@ -1047,7 +1047,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/environments?step=3", file: views/arrives/BuildEnvironments.svelte, marker: "Retires ${plural(x.stages, 'Stage')}"}
+      dashboard: {route: "#/build/path", file: views/arrives/MapReview.svelte, marker: "Retires ${plural(x.stages, 'Stage')}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires"
 
   notification-route:

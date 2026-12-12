@@ -27,7 +27,7 @@ export const envSummary = (envs: { st: string }[]) => { const c: Record<string, 
 export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/frozen/.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
 
 // Where the ladders, environments and gates are edited (#600 M16 phase 8): Delivery only reads them
-export const PATH_HREF = '#/build/environments';
+export const PATH_HREF = '#/build/path';
 // movesOn: what a stopped change on the map waits for, in one sentence, and the one link that moves it on. A frozen Stage
 // says who froze it and offers Unfreeze (on its Stage page); a failing readiness check says the score it needs.
 export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill'>): { text: string; act?: [label: string, href: string] } {
@@ -75,7 +75,7 @@ export const tgPref = () => { try { return localStorage.getItem(TG_KEY) ?? ''; }
 // a ladder's and an environment's one address: the Delivery map zoomed on it, which opens its panel (#600 M15l)
 export const ladderHref = (id: string) => withQ('#/delivery', { focus: 'ladder:' + id });
 export { envHref };
-// grouped as the reader chose in Build › Environments: by where each runs (cluster or namespace), by a cluster label (a
+// grouped as the reader chose: by where each runs (cluster or namespace), by a cluster label (a
 // target whose labels Pacto did not read groups under unknown, never under a guessed value), or in one group
 export const targetGroups = (ts: Target[]) => {
   const p = tgPref(); if (p === '') return [['not grouped', ts]] as [string, Target[]][];

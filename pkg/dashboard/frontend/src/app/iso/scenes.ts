@@ -63,8 +63,8 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
     const st: St = viaT ? TC[lr.comp] ?? 'unknown' : rows.some((r) => r.unknown) ? 'unknown' : rows.some((r) => r.held) ? 'attention' : 'ok';
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
-        : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/environments', kl: 'environment' },
-      gate: gs.length ? { kind: 'policy', name: gs.length > 1 ? `${gs[0].label} +${gs.length - 1}` : gs[0].label, state: gateSt(gs), sub: `gate before ${env}`, href: '#/build/environments', act: 'Select to open the gates of this ladder', kl: 'policy' } : null,
+        : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
+      gate: gs.length ? { kind: 'policy', name: gs.length > 1 ? `${gs[0].label} +${gs.length - 1}` : gs[0].label, state: gateSt(gs), sub: `gate before ${env}`, href: '#/build/path', act: 'Select to open the gates of this ladder', kl: 'policy' } : null,
       stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: a change waits here' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: [...new Set(rows.map((r) => r.cluster))].map(clNode), targets: [], moreHref: lr.href || undefined,
     };
@@ -228,9 +228,9 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
   const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
     return { env: { kind: 'environment', name: r?.name || env, state: st(r), kl: 'environment', sub: r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
-      gate: gs.length ? { kind: 'policy', name: gs.length > 1 ? `${gs[0].label} +${gs.length - 1}` : gs[0].label, state: gateSt(gs), kl: 'policy', sub: `gate before ${env}`, href: '#/build/environments', act: 'Select to open the gates of this ladder' } : null,
+      gate: gs.length ? { kind: 'policy', name: gs.length > 1 ? `${gs[0].label} +${gs.length - 1}` : gs[0].label, state: gateSt(gs), kl: 'policy', sub: `gate before ${env}`, href: '#/build/path', act: 'Select to open the gates of this ladder' } : null,
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
-  ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${lad.services.toLocaleString('en-US')} services follow it`, sub: `${lad.path.length} steps`, href: '#/build/environments', act: 'Select to edit this ladder' } });
+  ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${lad.services.toLocaleString('en-US')} services follow it`, sub: `${lad.path.length} steps`, href: '#/build/path', act: 'Select to edit this ladder' } });
   const offered = offerings.filter((o) => o.prov !== 'inferred');
   if (offered.length) {
     const offs = offered.map((o) => add({ kind: kindOfOffering(o.n), name: o.n, state: o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok', kl: 'offering', sub: `${o.v || 'no version'} · ${o.life || 'active'}`, href: detailHref('off', o.n), act: 'Select to open the offering' }));

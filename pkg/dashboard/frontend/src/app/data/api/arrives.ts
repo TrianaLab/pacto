@@ -3,7 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER } from '../../kit/vocab.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER, gateName } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -42,12 +42,14 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
-// The goals whose first step is Import (#600 M15l D3, D13): the import dialog of the kind, the one way to add one
-export const CF_IMPORTS = ['interface', 'adapter', 'catalog'];
-// Where a goal's flow starts: a service starts from a golden path (its picker is the golden paths tab, then Create a
-// service), a ladder in Build > Environments (New ladder), connecting a data source and installing a producer in Data
-// sources; every other goal is the four steps
-export const cfGoalHref = (k: string) => (k === 'service' ? '#/offerings?tab=golden-paths' : k === 'ladder' ? NEW_LADDER : k === 'source' ? '#/sources/connect?step=1' : k === 'producer' ? '#/sources?focus=src:crossplane&install=1' : cfHref(k, 1));
+// Where a goal starts (#600 M16 phase 9): a service from a golden path (the golden paths tab, then Create a service), an
+// environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
+// adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
+// offering, a golden path and agent access walk the four steps (CF_FLOWS)
+const GOAL_HOME: Record<string, string> = { service: '#/offerings?tab=golden-paths', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
+  source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
+export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
+export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
@@ -60,7 +62,7 @@ export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T
 // Accept what Pacto found (#600 M15l D1): one flow, the create flow's Found pick with the item picked, then its version,
 // owner and review; every Accept button (offering and golden path cards and pages, the Build list, Welcome) opens it
 export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => cfHref(goal, 1) + '&use=' + encodeURIComponent(name);
-export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && g[0] !== 'service');
+export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && CF_FLOWS.includes(g[0]));
 export { NEW_LADDER };
 // the step a create route shows: 1 to 4, anything else is the first
 export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.get('step')) || 1));
@@ -434,8 +436,10 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 // until the panel changes it. place are the placements the draft adds (a cluster and its namespace, named as Pacto names
 // them) and unplace the published placements it removes, each planned with the ladders by the one Review and publish.
 // maxLifetime is the platform map's cap on every temporary environment ('' takes it off).
+// pol are the gate blocks (kind policy) the draft writes, by name: a check added on a step or edited in its panel, planned
+// and published before the platform map that names them (#600 M16 phase 9).
 export type EdPlace = { name: string; cluster: string; ns?: string };
-export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: string; doc?: Record<string, unknown>; place?: EdPlace[]; unplace?: string[] }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]>; maxLifetime?: string };
+export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: string; doc?: Record<string, unknown>; place?: EdPlace[]; unplace?: string[] }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]>; maxLifetime?: string; pol?: Record<string, Record<string, unknown>> };
 export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => { const doc = docEnv(m, r.name); return { id: r.id, name: r.name, ...(doc ? { doc } : {}) }; }), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
@@ -451,14 +455,14 @@ export function edNewLadder(x: EdDraft): string {
   x.ladders.push({ id, name: id, path: x.ladders[0]?.path.slice(0, 2) ?? x.envs.slice(0, 2).map((e) => e.id), rule: { k: 'domain', v: '' } });
   return id;
 }
-// A form edit replaces a hand-edited Code view of the draft: the YAML typed on the Build map or in Build › Environments
+// A form edit replaces a hand-edited Code view of the draft: the YAML typed in Build > Advanced
 // (edCode) is the draft's own text until the next form edit, and the one Review and publish plans it.
 const CODE_KEY = 'pacto-ladder-code';
 export const edSave = (d: EdDraft | null) => { try { if (d) sessionStorage.setItem(ED_KEY, JSON.stringify(d)); else sessionStorage.removeItem(ED_KEY); sessionStorage.removeItem(CODE_KEY); } catch { /* storage off: the draft lives for this page */ } };
 export const edCode = (): string | null => { try { return sessionStorage.getItem(CODE_KEY); } catch { return null; } };
 export const edSaveCode = (v: string | null) => { try { if (v == null) sessionStorage.removeItem(CODE_KEY); else sessionStorage.setItem(CODE_KEY, v); } catch { /* storage off: the text lives for this page */ } };
 // One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
-// station Add, the offering page and the create flow's step 3 all edit it through here, and Build > Environments reviews
+// station Add, the offering page and the create flow's step 3 all edit it through here, and the Build unsaved changes bar reviews
 // and publishes it with the rest of the draft. have is what the environment offers now; null (unknown) changes nothing,
 // so an offering Pacto could not see is never dropped. Returns whether the draft changed.
 export function edAvail(x: EdDraft, id: string, have: string[] | null, name: string, on: boolean): boolean {
@@ -601,7 +605,7 @@ export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null
   return null;
 }
 // One ladder's edits in the draft (#600 M15i), the only ones the dashboard makes: the ladder panel calls them from Build,
-// Build › Environments and Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
+// Path to production and Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
 export function edRenameLadder(x: EdDraft, lid: string, v: string): EdErr | null {
   v = v.trim();
   if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
@@ -688,11 +692,6 @@ export function gateLift(g: { type: string; rule: string; block?: string }, to: 
   if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: Number(g.rule.match(/At least (\d+)%/)?.[1] ?? 20) } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };
 }
-// Create a gate on a step (#600 M15l): the create form opens on that ladder's step, as Edit gate hands its gate over
-export function cfGateAt(lid: string, to: string): string {
-  try { const k = 'pacto-cf-gate'; const was = JSON.parse(sessionStorage.getItem(k) || '{}'); sessionStorage.setItem(k, JSON.stringify({ ...(was.edit ? {} : was), edit: '', seg: to, segLad: lid })); } catch { /* storage off: the form opens on its default step */ }
-  return cfHref('gate', 1);
-}
 // A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
 // follows the kernel's rule.
 export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
@@ -732,6 +731,7 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Remove gate ${t} from ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
+  Object.entries(d.pol ?? {}).forEach(([n, v]) => out.push(`${m.blocks?.[n] ? 'Change' : 'Set'} the ${gateName(String(v.type ?? n)).toLowerCase()} check ${n}`));
   return out;
 }
 // The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,
@@ -750,7 +750,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => [m.blocks?.[b] ?? b, b] as const); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });
@@ -835,7 +835,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
   return d?.entity.kind === 'repository' ? (d as RepositoryEntityDetail) : null;
 }
 
-// Each page's read (the area's pages in views/arrives/index.ts): Build, Create, the registry, Build environments,
+// Each page's read (the area's pages in views/arrives/index.ts): Build and its pages, Create, the registry,
 // Welcome, Settings, an advisory and a repository.
 export async function readBuildPage() {
   const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
@@ -853,8 +853,7 @@ export async function readBuildPage() {
 }
 export async function readCreatePage(r: Route) {
   const goal = goalOf(r.query)!, base = { goal, step: stepOf(r.query), use: r.query.get('use') || '' };
-  if (CF_IMPORTS.includes(goal[0]) || goal[0] === 'producer') return { ...base, iface: r.query.get('iface') || '' };
-  if (!CF_KINDS.includes(goal[0])) { const [map, clusters] = await Promise.all([readMap(), readClusterNames()]); return { ...base, map, clusters }; }
+  if (!CF_KINDS.includes(goal[0])) return { ...base, map: await readMap() };
   const offer = goal[0] === 'offer';
   // New offering starts from what Pacto found: it reads that, never the whole catalog
   const [cat, releases, teams, reg, prov, joins] = await Promise.all([offer ? foundOfferings() : readCatalog(), offer ? readReleases() : null, readTeams(), readRegistry(), offer ? soft(api.fleetProviders()) : null,
@@ -875,7 +874,6 @@ export async function readRegistryPage(r: Route) {
   const [events, refs, runs, catalogs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), soft(cached('arr:catalogs', async () => ((await api.blockList({ kind: 'catalog' }))?.blocks ?? []).map((x) => x.name)))]);
   return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
 }
-export async function readEnvironmentsPage() { const [map, inbox] = await Promise.all([readMap(), soft(api.deliveryInbox({}))]); return { map, ladder: inbox?.ladder ?? null }; }
 export async function readSettingsPage() { const [inst, audit, clusters, gates, decl, grants] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.deliveryBreakGlass().then((g) => g.grants ?? [], () => null)]); return { inst, audit, clusters, gates, decl, grants }; }
 // audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {

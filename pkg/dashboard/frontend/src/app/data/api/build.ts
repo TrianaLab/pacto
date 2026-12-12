@@ -1,0 +1,148 @@
+// Build's Path to production edits (#600 M16 phase 9): the live name check of a new environment, the '+' insert on a
+// ladder with its one checks question, the check kinds a step can take (each one it cannot take named with the reason), a
+// check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
+// plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
+import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
+import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
+import type { Gate } from './delivery.ts';
+
+const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
+const bare = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+// two names a person would mix up: the same letters, one inside the other, or at most two edits apart
+function alike(a: string, b: string): boolean {
+  const x = bare(a), y = bare(b);
+  if (!x || !y) return false;
+  if (x === y || (Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x)))) return true;
+  if (Math.abs(x.length - y.length) > 2 || Math.min(x.length, y.length) < 4) return false;
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) { const cur = [i]; for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[y.length] <= 2;
+}
+
+// The live name check of a new environment: err is the refusal shown at the field (and counted), like the environment it
+// would duplicate, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
+export type NameCheck = { err?: EdErr; like?: { id: string; name: string; on: string[] } };
+export function envNameCheck(x: EdDraft, v: string): NameCheck {
+  v = v.trim();
+  if (!v) return {};
+  const on = (id: string) => x.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
+  const same = x.envs.find((e) => e.name === v);
+  if (same) { const o = on(same.id); return { err: ['NameTaken', `${v} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } }; }
+  const near = x.envs.find((e) => alike(e.name, v));
+  const like = near ? { id: near.id, name: near.name, on: on(near.id) } : undefined;
+  if (!ENV_NAME.test(v)) return { err: ['NameInvalid', 'Lowercase letters, digits and dashes, at most 63.'], like };
+  return like ? { like } : {};
+}
+
+// The '+' on a ladder: env goes into the ladder's path at position at (0 is before the first step, path.length after the
+// last). A check guards the way into its environment, so inserting between two steps keeps the checks on the step into
+// the old target by default (inserting never weakens prod); move puts the checks the platform map sets there on the step
+// into the new environment instead. A check a Stage sets is that Stage's and always stays.
+export function edInsertStep(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, at: number, env: string, move = false): EdErr | null {
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+  if (at < 0 || at > l.path.length) return ['ParameterOutOfRange', `No position ${at} on ${l.name}.`];
+  const prev = l.path[at - 1], next = l.path[at];
+  const moving = move && prev && next ? (edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[`${prev}>${next}`] ?? []).filter((g) => !!g.block || g.state.startsWith('draft')) : [];
+  const bad = edLadderPath(x, lid, [...l.path.slice(0, at), env, ...l.path.slice(at)]); if (bad) return bad;
+  for (const g of moving) {
+    const b = g.block ?? blockFor(m, g.type);
+    edDropGate(x, lid, `${prev}>${next}`, g.type, g.block);
+    l.gates = { ...(l.gates ?? {}), [`${prev}>${env}`]: [...(l.gates?.[`${prev}>${env}`] ?? []), b] };
+  }
+  return null;
+}
+
+// The check kinds a gate block takes (policy.schema.json), drawn as the gate types a step shows. A kind the step cannot take
+// says why in words: one of each kind per step, and the vulnerability check and the contract check are no gate block.
+export const CHECK_KINDS = ['approval', 'readiness', 'impact', 'window', 'progressive', 'runtime', 'policy', 'external'];
+export type CheckKind = { kind: string; type: string; label: string; why: string };
+export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state'>[]): CheckKind[] {
+  const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')));
+  return [
+    ...CHECK_KINDS.map((k) => { const t = DRAWN_AS[k] ?? k; return { kind: k, type: t, label: gateName(k), why: mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
+    { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
+    { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
+  ];
+}
+
+// The value a check takes on this step, in a few words: what its gate block sets when Pacto read it, else what its rule
+// says, else on (a check with nothing to set). Unknown is said, never guessed.
+export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block'>, v?: Record<string, unknown>): string {
+  const num = (s: string) => s.match(/\d+/)?.[0];
+  switch (g.type) {
+    case 'readiness': { const n = typeof v?.minScore === 'number' ? String(v.minScore) : num(g.rule); return n ?? 'unknown'; }
+    case 'person': { const who = approversOf(g, v); return who.length ? who.join(', ') : 'any person'; }
+    case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : Number(g.rule.match(/(\d+) waves/)?.[1] ?? NaN); return Number.isNaN(n) ? 'unknown' : `${n} waves`; }
+    case 'budget': { const n = num(g.rule); return n ? `${n}% left` : 'unknown'; }
+    case 'soak': return g.rule.match(/\d+\s*\w+/)?.[0] ?? 'unknown';
+    default: return 'on';
+  }
+}
+
+// The approvers an approval check starts from when it is opened: the gate block's approvers when Pacto read them, else
+// the teams its rule names (team <name>), so a published approval never opens empty and fails ParameterRequired.
+export function approversOf(g: Pick<Gate, 'rule' | 'block'>, v?: Record<string, unknown>): string[] {
+  if (Array.isArray(v?.approvers)) return (v.approvers as unknown[]).map(String).filter(Boolean);
+  return [...new Set([...(g.rule ?? '').matchAll(/\bteam[: ]([a-z0-9][a-z0-9-]*)/g)].map((m) => `team:${m[1]}`))];
+}
+
+// Who follows each ladder: one default ladder (everything else) and exceptions by domain, team or label. ladderFor answers
+// the ladder a service follows, exceptions first; followsLine says it for one ladder, naming the exceptions the default
+// gives way to. An unset rule keeps the published one, which Pacto did not read: unknown, never a guess.
+export type Follower = { domain?: string; team?: string; labels?: Record<string, string> };
+export function ladderFor(s: Follower, ls: readonly { id: string; rule?: EdRule }[]): string | null {
+  const hit = ls.find((l) => { const r = l.rule; if (!r || r.k === 'default' || !r.v) return false;
+    if (r.k === 'label') { const [k, val] = r.v.split('='); return s.labels?.[k] === val; } return s[r.k] === r.v; });
+  return hit?.id ?? ls.find((l) => l.rule?.k === 'default')?.id ?? null;
+}
+const ruleWords = (r: EdRule) => (r.k === 'label' ? `label ${r.v ?? ''}` : `${r.k} ${r.v ?? ''}`);
+export function followsLine(lid: string, ls: readonly { id: string; name: string; rule?: EdRule }[]): string {
+  const l = ls.find((x) => x.id === lid); if (!l?.rule) return 'Who follows it is as published.';
+  if (l.rule.k !== 'default') return `Services with ${ruleWords(l.rule)}.`;
+  const ex = ls.filter((x) => x.id !== lid && x.rule && x.rule.k !== 'default');
+  return ex.length ? `Every service no other ladder takes. Except ${ex.map((x) => `${ruleWords(x.rule!)} (${x.name})`).join(', ')}.` : 'Every service.';
+}
+
+// The gate block a new check plans, named after the step it guards so two steps never share one by accident
+export const checkBlockName = (kind: string, to: string) => slugName(`${kind}-into-${to}`);
+
+// A check's rule as the gate block it plans (policy.schema.json): one kind with its own values. ruleErr is what a rule
+// needs before it can be planned; its values are judged by the plan's document check, never here.
+const wavesOf = (r: EditRule) => (r.waves ?? '').split(/[\s,]+/).filter((x) => /^\d+$/.test(x)).map(Number);
+export function ruleErr(r: EditRule): string {
+  const w = wavesOf(r);
+  return r.t === 'approval' && !(r.who ?? '').trim() ? 'Pick who approves.'
+    : r.t === 'policy' && !(r.bundle ?? '').trim() ? 'Name the policy bundle.'
+    : r.t === 'external' && !(r.prov ?? '').trim() ? 'Name the provider that signs the verdict.'
+    : r.t === 'progressive' && !(w.length > 0 && w.length <= 20 && w.at(-1) === 100 && w.every((x, i) => x >= 1 && (!i || x > w[i - 1]))) ? 'Waves are rising percentages that end at 100, such as 10,50,100.' : '';
+}
+export function ruleValues(r: EditRule, tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'): Record<string, unknown> {
+  const w = wavesOf(r);
+  switch (r.t) {
+    case 'approval': return { type: 'approval', approvers: (r.who ?? '').split(/[\s,]+/).filter(Boolean), count: r.n ?? 1 };
+    case 'readiness': return { type: 'readiness', minScore: r.min ?? 70 };
+    case 'impact': return { type: 'impact', unknown: 'hold' };
+    case 'window': return { type: 'window', timezone: tz, ...(r.days?.length ? { days: r.days } : {}), ...(r.hours ? { hours: r.hours } : {}) };
+    case 'policy': return { type: 'policy', bundle: r.bundle };
+    case 'progressive': return { type: 'progressive', waves: w.length, ...(w.length > 1 ? { sizes: w.slice(0, -1).map((x) => `${x}%`) } : {}), ...(r.wait ? { wait: r.wait } : {}), ...(r.budget != null ? { budget: r.budget } : {}) };
+    case 'external': return { type: 'external', provider: r.prov };
+    default: return { type: r.t };
+  }
+}
+export const NEW_RULE: Record<string, EditRule> = { approval: { t: 'approval', n: 1, who: '' }, readiness: { t: 'readiness', min: 70 }, window: { t: 'window', days: [], hours: '' }, policy: { t: 'policy', bundle: '' }, progressive: { t: 'progressive', waves: '10,50,100', wait: '', budget: null }, external: { t: 'external', prov: '' }, impact: { t: 'impact' }, runtime: { t: 'runtime' } };
+
+// A check set on a step in the draft: its gate block's values go into the draft (planned with the platform map by the
+// one Review and publish) and a new block is put on the step. name is the block a published check already is.
+export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, seg: string, r: EditRule, name?: string): EdErr | null {
+  const bad = ruleErr(r); if (bad) return ['ParameterRequired', bad];
+  const to = seg.split('>')[1];
+  const block = name ?? checkBlockName(r.t, x.envs.find((e) => e.id === to)?.name ?? to);
+  if (!name) {
+    const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+    const t = DRAWN_AS[r.t] ?? r.t;
+    if ((edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[seg] ?? []).some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')))) return ['GateAlreadyOnStep', `${gateName(r.t)} is already on this step: one of each kind per step.`];
+    l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), block] };
+  }
+  x.pol = { ...(x.pol ?? {}), [block]: ruleValues(r) };
+  return null;
+}

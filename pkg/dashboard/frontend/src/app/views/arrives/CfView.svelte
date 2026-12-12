@@ -3,7 +3,7 @@
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter or a
   // reference you point to (what Pacto inferred, an offering or a template, opens the one Declare dialog), and Review and publish plans the draft through POST /api/block/plan and publishes the plan
-  // you reviewed through POST /api/block/publish. Environments, gates and agent access walk the same four steps in CfOther and plan as their own kinds.
+  // you reviewed through POST /api/block/publish. Agent access walks the same four steps in CfOther; environments and gates are edited in Build > Path to production.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -11,23 +11,17 @@
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
   import AvailEdit from './AvailEdit.svelte';
-  import ImportCanonical from '../offerings/ImportCanonical.svelte';
-  import ImportCatalog from './ImportCatalog.svelte';
   import Declare from '../../kit/Declare.svelte';
   import { plural, fmt } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, CF_IMPORTS, cfGoalHref, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap, NEW_LADDER } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
 
-  type Props = { goal: [string, string, string, string]; step: number; use?: string; iface?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; clusters?: string[] | null; registry?: string; where?: Record<string, string> };
-  let { goal, step, use = '', iface = '', cat = null, releases = null, teams = null, map = null, clusters: joins = null, registry = '', where = {} }: Props = $props();
+  type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; registry?: string; where?: Record<string, string> };
+  let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
-  // a ladder has no four steps: its one action adds it on Build › Environments
-  $effect(() => { if (k === 'ladder') location.replace(NEW_LADDER); });
   const builds = $derived(CF_KINDS.includes(k));
-  // an interface, an adapter or a catalog starts by importing it, a producer by installing it (#600 M15l D3)
-  const imports = $derived(CF_IMPORTS.includes(k) || k === 'producer');
 
   // the draft lives in the session, one goal at a time, so a reload or a step back keeps every choice
   // svelte-ignore state_referenced_locally
@@ -146,14 +140,10 @@
     <div class="cf-done"><section><h3 class="h4">Recreate this with an agent</h3><p class="more">The whole draft and the next tool call, for any agent with the Pacto tools.</p><AgentPrompt {spec} /></section><section><h3 class="h4">CLI</h3><pre class="code cf-cli">pacto block publish {kind}/{nm} --intent {plan?.intentDigest}</pre></section><section><h3 class="h4">Code</h3><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{cfYaml(d, plan?.declarations)}</pre></section></div>
     <div class="actions">{#if k === 'offer'}<a class="btn primary" href="#/offerings">See it in the catalog</a>{:else}<a class="btn primary" href="#/build">Back to your platform</a>{/if}<button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div></section>
 {:else}
-  {#if !imports}<CfStepper goal={k} step={at} />{/if}
+  <CfStepper goal={k} step={at} />
   {#if gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
-  {#if imports}
-    <!-- an interface, an adapter or a catalog starts by importing it, a producer by installing it (#600 M15l D3): the one entry of each kind -->
-    <h2 id="cf-h" tabindex="-1">{label}</h2><p class="more">{#if k === 'catalog'}Pacto reads another installation's signed catalog beside the starter catalog it ships, and judges every entry by the publishers you trust.{:else if k === 'producer'}Producers are installed on the clusters Pacto reads, with their own cloud identity, from Data sources.{:else}Pacto copies another installation's published {k} into your registry exactly as published, after it checks who signed it.{/if}</p>
-    <div class="actions">{#if k === 'catalog'}<ImportCatalog /><a class="btn" href="{cfHref('offer', 1)}" data-cfstarters="1">Start from the starter catalog</a>{:else if k === 'producer'}<a class="btn primary" href={cfGoalHref('producer')}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} {iface} />{/if}</div>
-  {:else if !builds}
-    <CfOther goal={k as 'environment' | 'gate' | 'agent'} {kind} step={at} {map} clusters={joins} bind:rail={other} />
+  {#if !builds}
+    <CfOther goal="agent" {kind} step={at} {map} bind:rail={other} />
   {:else if at === 1}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What do you want to offer?' : 'What should a new service start from?'}</h2><p class="more">{k === 'offer' ? 'Pick what Pacto found running, a starter or point to your own.' : 'Pick a template Pacto found, a starter or point to your own.'}</p>
     {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
@@ -178,7 +168,7 @@
         {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
         {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more">{items.length}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
-        <p class="more">Starters come from the catalog Pacto ships. <a href={cfHref('catalog', 1)} data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
+        <p class="more">Starters come from the catalog Pacto ships. <a href="#/build/offer?import=catalog" data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto found no offering running that is not in the catalog yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}

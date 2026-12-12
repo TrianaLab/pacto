@@ -20,7 +20,7 @@ it('adds the offering to an environment in the shared draft, and leaves an unkno
   expect(st.getAttribute('aria-pressed')).toBe('true');
   // the Build map reads the same draft, and Build > Environments reviews and publishes it
   expect(edLoad(map).avail).toEqual({ staging: ['redis', 'postgresql'] });
-  expect(document.querySelector('[data-avail-review]')?.getAttribute('href')).toBe('#/build/environments?step=3');
+  expect(document.querySelector('[data-avail-review]')?.getAttribute('href')).toBe('#/build/path');
   st.click(); flushSync();
   expect(edLoad(map).avail).toEqual({ staging: ['redis'] });
 });

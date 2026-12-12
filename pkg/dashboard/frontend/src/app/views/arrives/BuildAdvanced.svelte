@@ -1,0 +1,67 @@
+<script lang="ts">
+  // #/build/advanced (#600 M16 phase 9): every block on one list, each row opening its kind's editor; the platform map as
+  // declarations to edit as code, checked as you type through POST /api/block/plan; and the same work for an agent.
+  // Typed code is the draft's own text until the next form edit, and the unsaved changes bar publishes it.
+  import { untrack } from 'svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import Crumb from '../../kit/Crumb.svelte';
+  import HlYaml from './HlYaml.svelte';
+  import AgentLine from './AgentLine.svelte';
+  import MapReview from './MapReview.svelte';
+  import { fcSize } from './arrives.ts';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { plural, withQ, pathOf } from '../../kit/kit.ts';
+  import { promptOf } from '../../kit/prompts.ts';
+  import { gateName } from '../../kit/vocab.ts';
+  import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import type { Catalog } from '../../data/api/offerings.ts';
+  import type { Route } from '../../router.ts';
+
+  let { route, map = null, cat = null, ints = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: { name: string; usedFor: string[] }[] | null } = $props();
+  let d = $state<EdDraft>({ envs: [], ladders: [] });
+  $effect.pre(() => { if (map) d = edLoad(map); });
+  const M = $derived(map ? edGraph(map, d) : null);
+  const nmOf = (id: string) => M?.rungs.find((r) => r.id === id)?.name ?? id;
+
+  // every block with its kind and what it gives; a row opens where that kind is edited
+  type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
+  const golden = $derived(cat?.golden ?? []);
+  const blocks = $derived<Blk[]>(map ? [
+    { n: 'Path to production', gt: 'Environments and ladders', gives: map.ladders.map((l) => `${l.name}: ${l.path.map(nmOf).join(' → ')}`).join('; ') || 'no ladder yet', h: '#/build/path' },
+    ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
+    { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
+    ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
+    ...golden.map((g) => ({ n: g.n, gt: 'Golden paths', gives: g.prov === 'inferred' ? `found in ${g.pub || 'a catalog'}` : 'a template new services start from', h: g.prov === 'inferred' && g.acceptable ? cfAcceptHref('golden-path', g.n) : '#/golden-paths/' + encodeURIComponent(g.n), found: g.prov === 'inferred' })),
+    { n: 'Interfaces and adapters', gt: 'Interfaces and adapters', gives: 'what services ask for and how this platform builds it', h: '#/build/offer#unused' },
+    { n: 'Producers', gt: 'Producers', gives: 'the packages that create the resources behind offerings', h: '#/sources?focus=src:crossplane' },
+    { n: 'Imported catalogs', gt: 'Catalogs', gives: "other installations' signed catalogs of offerings and golden paths", h: cfGoalHref('catalog') },
+    ...map.gates.map((g) => ({ n: gateName(g.type), gt: 'Gates', gives: `on ${plural(g.steps, 'step')}`, h: '#/build/path?' + new URLSearchParams({ focus: 'gb:' + g.type }) })),
+    { n: 'Agent access', gt: 'Agent access', gives: 'which agent identities may read or propose changes', h: '#/settings?open=set-agents' },
+    ...(ints ?? []).map((x) => ({ n: x.name, gt: 'Integrations', gives: x.usedFor.join(', ') || 'detected at install', h: '#/sources' })),
+  ] : []);
+  let lq = $state(untrack(() => route.query.get('lq') ?? ''));
+  const listed = $derived(blocks.filter((b) => !lq.trim() || `${b.n} ${b.gt} ${b.gives}`.toLowerCase().includes(lq.trim().toLowerCase())));
+
+  // the platform map as declarations: typed text is the draft's own until the next form edit, checked a moment after a key
+  let draft = $state<string | null>(edCode());
+  const src = $derived(draft ?? (M ? mapYaml(M, d) : ''));
+  const flow = createBlockFlow(() => { const c = M ? ladderChange(M, d, src) : null; return !c ? { code: 'NotFound', message: 'Pacto could not read the platform map.' } : 'code' in c ? c : [c]; });
+  let checkT: ReturnType<typeof setTimeout> | undefined;
+  const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
+    steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
+</script>
+
+<Crumb parts={[['Build', '#/build?home=1'], ['Advanced']]} />
+<PageHeader title="Advanced">{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
+<p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
+<section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks <span class="more">{map ? plural(blocks.length, 'block') : 'unknown: Pacto could not read the environments'}</span></h2>
+  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p>
+  <ul class="rows">{#each listed as b, i (i)}<li class:inf={b.found}><span class="t1"><a href={b.h}>{b.n}</a>{#if b.found} <span class="more">not offered yet</span>{/if}</span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/each}</ul></section>
+<section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code <span class="more">the platform map as declarations</span></h2>
+  {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => void flow.preview(), 600); }}></textarea></div>
+    <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each flow.errs as e (e.code + e.message)}<li><span class="g g-err" aria-hidden="true">✕</span> {e.message} <span class="mono">{e.code}</span></li>{:else}{#if flow.plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{flow.busy ? 'Checking…' : 'Not checked yet: edit the declarations to check them.'}</li>{/if}{/each}</ul>
+  {:else}<p class="more">Pacto could not read the platform map: its declarations are unknown.</p>{/if}</section>
+<AgentLine tools={['pacto_block_list', 'pacto_block_plan', 'pacto_block_publish']} note="the same builder over MCP; publishing needs agent access that proposes changes" />
+<p class="more bk-how">How it works: <a href="#/build/registry">where your platform lives, from GitOps to OCIOps</a></p>
+<MapReview {map} draft={d} onedit={(x) => (d = x)} code={draft} />

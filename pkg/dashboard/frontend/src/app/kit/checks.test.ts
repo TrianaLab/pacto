@@ -41,11 +41,10 @@ describe('the check count rule', () => {
   it('the strip, its popover and Build\'s diamond count through the same rule', () => {
     // the Delivery strip's step chip and its fold (the popover) and Build's diamond draw checkCount's text, never a length
     const lm = readFileSync(join(__dirname, '../views/delivery/LmMap.svelte'), 'utf8');
-    const build = readFileSync(join(__dirname, '../views/arrives/ViewBuild.svelte'), 'utf8');
+    const build = readFileSync(join(__dirname, '../views/arrives/BuildPath.svelte'), 'utf8');
     expect(lm).toMatch(/fold\(checkCount\(gs\)/);
     expect(lm).toMatch(/@const cc = checkCount\(own\.flatMap/);
     expect(build).toMatch(/◆ \{cc\.text\}/);
-    expect(build).toMatch(/◆ \{tc\.text\}/);
     expect(lm + build).not.toMatch(/\$\{n\} gates|◆\{gs\.length|◆\{tg\}/);
   });
 });

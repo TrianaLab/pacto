@@ -46,9 +46,9 @@ export const GATE_WORDS: Record<string, { short: string; name: string }> = {
 // the type a step draws for a gate block type (policy.schema.json): the same table the server's gateBlockTypes holds
 export const DRAWN_AS: Record<string, string> = { approval: 'person', vulnerability: 'vuln', vulnerabilities: 'vuln', progressive: 'waves' };
 export const gateName = (t: string) => GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? t;
-// New ladder, the one action every page offers (#600 M15l): Build › Environments adds a ladder to the shared draft and
-// opens its card there, so the Build map, the Create menu, the chooser and the palette all link here
-export const NEW_LADDER = '#/build/environments?new=ladder';
+// New ladder, the one action every page offers (#600 M15l): Path to production adds a ladder to the shared draft and
+// opens its panel there, so the Create menu and the palette link here
+export const NEW_LADDER = '#/build/path?new=ladder';
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
 

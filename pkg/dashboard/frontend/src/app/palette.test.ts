@@ -40,7 +40,7 @@ describe('catalog kinds (#600 M15l D15)', () => {
     const adp = paletteItem({ kind: 'adapter', key: 'acme/aws-rds', label: 'aws-rds', href: '/fleet/adapters/aws-rds' } as never);
     expect([gp, ifc, adp].map((x) => [x.k, x.h])).toEqual([['Golden path', '#/golden-paths/http-service'], ['Interface', '#/interfaces/postgresql'], ['Adapter', '#/adapters/aws-rds']]);
     expect(paletteGroups('p', [gp, ifc, adp], [], () => []).groups[0].list.map((r) => r.k)).toEqual(['Interface', 'Golden path']);
-    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/new?goal=interface&step=1', '#/build/new?goal=adapter&step=1', '#/sources?focus=src:crossplane&install=1', '#/build/new?goal=catalog&step=1']);
+    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/offer?import=interface', '#/build/offer?import=adapter', '#/sources?focus=src:crossplane&install=1', '#/build/offer?import=catalog']);
     expect(PAL_ACTIONS.find((a) => a.t === 'Request an offering for a service')?.h).toBe('#/offerings/-/create?step=0');
   });
 });
@@ -55,7 +55,7 @@ describe('palette commands', async () => {
   const { paletteGroups: pg, PAL_ACTIONS } = await import('./palette.ts');
   const first = (q: string) => { const v = pg(q, PAL_ACTIONS, [], () => []); return [...(q ? v.groups[0]?.list ?? [] : v.groups.find((g) => g.g === 'Actions')?.list ?? []), ...v.more].map((r) => r.h); };
   it('lists actions on an empty query', () => expect(first('').length).toBe(6));
-  it.each([['settings', '#/settings'], ['approve', '#/delivery'], ['theme', 'theme'], ['create', '#/build/new?step=1'], ['agents', 'ap:agents'], ['metrics', '#/metrics'], ['connect', '#/sources/connect?step=1'], ['add a cluster', '#/sources/add-cluster'], ['agent access', '#/build/new?goal=agent&step=1']])('answers %s', (q, h) => expect(first(q)).toContain(h));
+  it.each([['settings', '#/settings'], ['approve', '#/delivery'], ['theme', 'theme'], ['create', '#/build/new?goal=offer&step=1'], ['agents', 'ap:agents'], ['metrics', '#/metrics'], ['connect', '#/sources/connect?step=1'], ['add a cluster', '#/sources/add-cluster'], ['agent access', '#/build/new?goal=agent&step=1']])('answers %s', (q, h) => expect(first(q)).toContain(h));
 });
 
 // #600 M16 phase 3: search answers glossary words, audit questions and people by email or handle
