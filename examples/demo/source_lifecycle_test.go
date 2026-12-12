@@ -131,20 +131,9 @@ func TestDemoContractEdits(t *testing.T) {
 // environment's values in its file; asking again for an offering it already
 // uses is refused, and a person's publish folds the next revision in.
 func TestDemoRequest(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := fleet.NewQuery(snap)
-	var folded []fleet.RawRevision
-	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q }), who: func(*http.Request) string { return "alice@acme.io" },
-		tab: &tabPublished{onRevision: func(r fleet.RawRevision) error { folded = append(folded, r); return nil }}}
+	w, folded := newDemoRequestWriter(t)
 	set := map[string]any{
-		"add_dependencies":       []any{map[string]any{"name": "postgresql", "ref": "oci://ghcr.io/trianalab/pacto/postgresql", "required": true, "compatibility": "^17.0.0"}},
+		"add_dependencies":       demoRequestPostgres,
 		"add_configuration_refs": []any{map[string]any{"name": "database", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:17.1.0", "required": true, "values": map[string]any{"size": "medium"}}},
 		"add_environments":       []any{map[string]any{"name": "test", "file": "environments/test.yaml"}},
 		"set_environment_values": []any{map[string]any{"environment": "test", "configuration": "database", "values": map[string]any{"size": "small"}}},
@@ -158,10 +147,36 @@ func TestDemoRequest(t *testing.T) {
 		t.Fatalf("test values: %q", got)
 	}
 	ref, draft, err := w.Publish(nil, nil, p)
-	if err != nil || draft || len(folded) != 1 || folded[0].Bundle.Contract.Service.Version != "4.3.0" || ref.Version != "4.3.0" {
-		t.Fatalf("publish: %v %v %v %d", ref, draft, err, len(folded))
+	if err != nil || draft || len(*folded) != 1 || (*folded)[0].Bundle.Contract.Service.Version != "4.3.0" || ref.Version != "4.3.0" {
+		t.Fatalf("publish: %v %v %v %d", ref, draft, err, len(*folded))
 	}
-	again := block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"add_dependencies": set["add_dependencies"]}}}
+}
+
+var demoRequestPostgres = []any{map[string]any{"name": "postgresql", "ref": "oci://ghcr.io/trianalab/pacto/postgresql", "required": true, "compatibility": "^17.0.0"}}
+
+// newDemoRequestWriter builds the tab's block writer over the demo fleet and
+// returns it with the revisions a publish folds in.
+func newDemoRequestWriter(t *testing.T) (demoBlockWriter, *[]fleet.RawRevision) {
+	t.Helper()
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	folded := &[]fleet.RawRevision{}
+	return demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q }), who: func(*http.Request) string { return "alice@acme.io" },
+		tab: &tabPublished{onRevision: func(r fleet.RawRevision) error { *folded = append(*folded, r); return nil }}}, folded
+}
+
+// TestDemoRequestRefusesSecond: asking again for an offering the service
+// already uses is refused with a pointer to its settings.
+func TestDemoRequestRefusesSecond(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	again := block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"add_dependencies": demoRequestPostgres}}}
 	if _, _, err := w.Plan(nil, nil, again); err == nil || !strings.Contains(err.Error(), "change its settings") {
 		t.Fatalf("a second postgresql planned: %v", err)
 	}
