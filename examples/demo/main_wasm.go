@@ -152,8 +152,9 @@ func main() {
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
 	declarer.seedDrafts()
 	opts.Declare = declarer
-	// The story's world (source_story.go) over the narrative fleet: the
-	// agent's requests run when the story reaches them (__pactoStory(k)).
+	// The agent's world (source_story.go) over the narrative fleet: its
+	// requests run at boot, or, in the demo story, once the reader leaves it
+	// (__pactoStory(k)), so the story's first chapter waits on none of them.
 	folder := &demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}
 	world := wireStory(folder, audit, d, declarer)
 	js.Global().Set("__pactoStory", js.FuncOf(storyFunc(world)))
@@ -163,7 +164,14 @@ func main() {
 	// plans in the tab; a publish is refused, nobody signs.
 	// A person's publish of the platform map or a gate block is kept in the tab and the promoter turns the map into
 	// Stages (applyMap, source_delivery_map.go), so every page after it reads the new map.
-	tab := &tabPublished{onMap: d.applyMap, onRevision: folder.publish}
+	// A person's Fix of a dependency's range is the service's next revision: the Audit log records the publish and the
+	// promoter carries it up the service's Stages (the demo story, chapters 2 and 3).
+	tab := &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: func(rev fleet.RawRevision, who string) {
+		if err := world.personPublished(who, rev); err != nil {
+			js.Global().Get("console").Call("error", "the Audit log did not record the publish: "+err.Error())
+		}
+		d.release(rev, who)
+	}}
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
@@ -216,9 +224,9 @@ func main() {
 
 // wireStory is the story's world over the narrative fleet folder: a claim
 // and a story publish refold it together. A boot runs all three requests
-// unless the page starts the story earlier (engine.js hands its ?story=k
-// over as __pactoStoryStart), so every link into the dashboard shows the
-// whole world. A generated fleet (no ref index) has no story: nil.
+// unless the page opens the demo story (engine.js hands its ?story=k over as
+// __pactoStoryStart), so every link into the dashboard shows the whole
+// world. A generated fleet (no ref index) has no story: nil.
 func wireStory(folder *demoFolder, audit *demoAuditStore, d *demoDelivery, declarer *demoDeclarer) *storyWorld {
 	if folder.byRef == nil {
 		return nil
@@ -239,7 +247,7 @@ func wireStory(folder *demoFolder, audit *demoAuditStore, d *demoDelivery, decla
 	return world
 }
 
-// storyFunc is __pactoStory(k): it runs the story's requests up to k and
+// storyFunc is __pactoStory(k): it runs the agent's requests up to k and
 // answers "" or what failed.
 func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
 	return func(_ js.Value, args []js.Value) any {

@@ -17,8 +17,10 @@
 
   interface Props {
     frames: Frame[];
-    // Runs the agent's requests 1..k that have not run yet (P4); idempotent.
+    // Brings the engine to what a frame needs (Frame.world); idempotent.
     world: (k: number) => Promise<unknown>;
+    // Brings the engine to the whole world, for the full dashboard after the story; idempotent.
+    whole?: () => Promise<unknown>;
     // Resolves once the engine in the worker answers.
     ready: Promise<unknown>;
     downloadBytes?: number | null;
@@ -28,7 +30,7 @@
     onreplay?: () => void;
   }
   let {
-    frames, world, ready, downloadBytes = null, storage = sessionStorage,
+    frames, world, whole = async () => {}, ready, downloadBytes = null, storage = sessionStorage,
     changes = () => Promise.reject(new Error('no reader')), tickMs = 200,
     onreplay = () => location.assign(location.pathname),
   }: Props = $props();
@@ -58,6 +60,9 @@
   // the spotlight has come to rest on this frame's element: the story moves the window no more for it
   let lit = false;
   let instant = $state(false);
+  // a dialog of the dashboard is open: the coach line and the spotlight go over the dialog,
+  // so the reader can act in it and still reach Next
+  let raised = $state(false);
   const FIRST_READY = 'pacto:frame1-ready';
   const frameOf = (id: string) => frames.find((f) => f.id === id)!;
   const story = boot();
@@ -107,7 +112,7 @@
   async function left() {
     announce = '';
     history.replaceState(history.state, '', `${location.pathname}${location.hash}`);
-    await world(3);
+    await whole();
     if (!location.hash || location.hash === '#') location.hash = '#/';
   }
 
@@ -143,6 +148,7 @@
   function measure(fromScroll = false) {
     const f = frame;
     const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : ((view.detected ? f.result() : null) ?? f.target());
+    raised = !!el && !!document.querySelector('#dlg-root .dlg');
     if (coachHost) place(coachHost, phone?.matches ? el : null);
     // The first frame's control is on screen and its detector armed (the timing budget).
     if (el && f === story.frames.find((x) => x.act !== 'open') && !view!.detected && !performance.getEntriesByName(FIRST_READY).length) performance.mark(FIRST_READY);
@@ -294,9 +300,12 @@
   });
 
   // The opening and the ending cover the app: keep it out of the tab order meanwhile.
+  // Only then: the dashboard's own dialogs make it inert too, and a frame change never undoes that.
   $effect(() => {
     const app = document.getElementById('shell-wrap');
-    if (app) app.inert = !!view && view.phase !== 'done' && (frame?.act === 'open' || frame?.act === 'end');
+    if (!app || !view || view.phase === 'done' || (frame?.act !== 'open' && frame?.act !== 'end')) return;
+    app.inert = true;
+    return () => { app.inert = false; };
   });
 
   // The coach host moves into the page on a phone: take it out with the frame.
@@ -343,8 +352,8 @@
     {#if frame.act === 'end'}
       <Ending narration={frame.narration} {changes} onexplore={() => story.leave()} onreplay={replay} />
     {:else}
-      <Spotlight {rect} {reduced} {instant} />
-      <div class="sx-dock" bind:this={dock}>
+      <Spotlight {rect} {reduced} {instant} {raised} />
+      <div class="sx-dock" class:raised data-over-dialog={raised ? '' : undefined} bind:this={dock}>
         <div class="sx-coach-host" bind:this={coachHost}>
           <Coach
             narration={frame.narration} detected={view.detected ? frame.detected : null} {canSkip} {canNext}
@@ -359,6 +368,7 @@
 
 <style>
   .sx-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-topbar); display: grid; padding: 0 var(--sp-4) var(--sp-4); pointer-events: none; }
+  .sx-dock.raised { z-index: var(--z-skip); }
   .sx-dock > :global(*) { pointer-events: auto; width: 100%; max-width: 72rem; justify-self: center; }
   :global(.sx-coach-host[data-inline='true']) { margin: var(--sp-3) 0; }
   .sx-replay { display: flex; justify-content: flex-end; padding: var(--sp-1) var(--sp-4); background: var(--c-bg); }

@@ -26,6 +26,22 @@ type tabPublished struct {
 	// onRevision folds a service's next revision a person published (a
 	// request from Offerings) into the fleet the tab reads
 	onRevision func(fleet.RawRevision) error
+	// onRelease is the promoter's turn after a person published a change of
+	// a published service: it carries the new revision up the service's
+	// Stages (demoDelivery.release); nil carries nothing.
+	onRelease func(rev fleet.RawRevision, who string)
+	// taken are the versions of a service already on their way, published
+	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
+	// knows none.
+	taken func(service string) []string
+}
+
+// takenBy is t's taken, nil-safe.
+func (t *tabPublished) takenBy(service string) []string {
+	if t == nil || t.taken == nil {
+		return nil
+	}
+	return t.taken(service)
 }
 
 // tabStored are the kinds the tab keeps once a person publishes them; every

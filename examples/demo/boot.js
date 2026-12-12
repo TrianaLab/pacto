@@ -8,10 +8,11 @@
   "use strict";
 
   // Story mode: a bare URL (the opening, or the frame a story the tab started was
-  // at) or a ?frame deep link opens the demo story (story.js mounts it), which boots
-  // the engine at the agent's first request and runs the rest as the story reaches
-  // them. Any hash route is a deep link into the full dashboard and keeps its
-  // behaviour, even mid-story: the whole world, no story chrome, the default person.
+  // at) or a ?frame deep link opens the demo story (story.js mounts it) as alice.
+  // Its engine boots before the agent's requests and runs them once the reader
+  // leaves the story. Any hash route is a deep link into the full dashboard and
+  // keeps its behaviour, even mid-story: the whole world, no story chrome, the
+  // default person.
   var storyMode = (function () {
     var h = window.location.hash;
     return new URLSearchParams(window.location.search).has("frame") || h === "" || h === "#";
@@ -47,8 +48,8 @@
   if (org) { engineURL.searchParams.set("org", org); }
   var scale = new URLSearchParams(window.location.search).get("scale"); // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
-  // The story boots the engine at the agent's first request (engine.js, __pactoStoryStart).
-  if (storyMode) { engineURL.searchParams.set("story", "1"); }
+  // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart).
+  if (storyMode) { engineURL.searchParams.set("story", "0"); }
   var worker;
   var down = false;
   var calls = {};
@@ -97,15 +98,15 @@
         // contentType }. A test may wrap it; the fetch shim reads it at call time.
         window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
         // __pactoStoryWorld(k) runs the agent's requests 1..k the engine has not run
-        // (story.js calls it as the story reaches them); it resolves to "" or an error.
+        // (story.js calls it when the reader leaves the story); it resolves to "" or an error.
         window.__pactoStoryWorld = function (k) { return call("story", [k]); };
         // The story's timing budget (e2e/story-timing.spec.ts) reads this mark.
         if (window.performance && performance.mark) { performance.mark("pacto:engine-ready"); }
         // The dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
         // chip is never the demo default (?as=pay-agent or carol picks another persona). In story mode the visitor
-        // is alice@acme.io, the person the story's agent works for.
+        // is alice too: she fixes payments-service and approves it into prod as a person of payments-leads.
         if (m.persona) {
-          var as = storyMode ? "acme-alice" : new URLSearchParams(window.location.search).get("as") || "alice";
+          var as = storyMode ? "alice" : new URLSearchParams(window.location.search).get("as") || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
           window.__pactoAs = as;
@@ -120,8 +121,7 @@
             ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
             ["carol", "Carol", "team orders; asked when a change breaks orders"],
             ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters"],
-            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
-            ["acme-alice", "alice@acme.io", "team payments-ops; the person the story's agent works for"]
+            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"]
           ];
           // The User menu lists them under Switch person, so switching is one click from the menu.
           window.__pactoPeople = PEOPLE;

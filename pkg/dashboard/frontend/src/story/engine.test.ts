@@ -12,13 +12,13 @@ function table(): StoryFrame[] & { flags: Record<string, boolean>; skipped: stri
   });
   const frames = [
     f('open', 'open', 'button'),
-    f('proposal', 'see', 'settle'),
-    f('callers', 'see', 'hold'),
-    f('refused', 'gate', 'hold'),
-    f('why', 'gate', 'hold'),
-    f('published', 'gate', 'hold'),
-    f('request', 'deliver', 'hold'),
-    f('approve', 'deliver', 'hold'),
+    f('proposal', 'fix', 'settle'),
+    f('callers', 'fix', 'hold'),
+    f('refused', 'prod', 'hold'),
+    f('why', 'prod', 'hold'),
+    f('published', 'prod', 'hold'),
+    f('request', 'approve', 'hold'),
+    f('approve', 'approve', 'hold'),
     f('explore', 'end', 'button'),
   ];
   return Object.assign(frames, { flags, skipped });
@@ -130,21 +130,36 @@ describe('story engine', () => {
     expect(o.state.frame).toBe('open');
   });
 
+  it('a Skip that ends after the reader went on never detects the next frame', async () => {
+    const frames = table();
+    let finish = () => {};
+    frames[2] = { ...frames[2], skip: () => new Promise<void>((r) => { finish = r; }) };
+    const s = createStory({ frames, frame: 'callers' });
+    const skipping = s.skip();
+    frames.flags.callers = true;
+    s.tick();
+    s.next();
+    expect(s.state.frame).toBe('refused');
+    finish();
+    await skipping;
+    expect(s.state).toMatchObject({ frame: 'refused', detected: false });
+  });
+
   it('TestOneStoryKeepsEveryFrame', () => {
     const s = createStory({ frames: table(), frame: 'published' });
     expect(s.frames.map((f) => f.id)).toContain('why');
     const p = progress(s.state, s.frames);
     expect(p.total).toBe(8);
     expect(p.acts.map((a) => [a.act, a.total, a.done, a.current])).toEqual([
-      ['see', 2, 2, false], ['gate', 3, 2, true], ['deliver', 2, 0, false],
+      ['fix', 2, 2, false], ['publish', 0, 0, false], ['prod', 3, 2, true], ['approve', 2, 0, false], ['audit', 0, 0, false],
     ]);
-    expect(ACTS).toEqual(['see', 'gate', 'deliver']);
+    expect(ACTS).toEqual(['fix', 'publish', 'prod', 'approve', 'audit']);
     expect(createStory({ frames: table(), frame: 'why' }).state.frame).toBe('why');
   });
 
   it('TestJumpToActFirstFrame', () => {
     const s = createStory({ frames: table(), frame: 'approve' });
-    s.jumpToAct('gate');
+    s.jumpToAct('prod');
     expect(s.state).toMatchObject({ frame: 'refused', phase: 'acting' });
     s.start();
     expect(s.state.frame).toBe('proposal');

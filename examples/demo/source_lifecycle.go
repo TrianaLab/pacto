@@ -27,6 +27,8 @@ import (
 type demoServicePlanner struct {
 	q     func() *fleet.Query
 	byRef map[string]*contract.Bundle
+	// tab names the versions already on their way (tabPublished.taken); nil names none
+	tab *tabPublished
 }
 
 func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -47,7 +49,45 @@ func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan,
 	if raw == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to change")
 	}
-	return block.LifecycleDraft(raw, c, demoNow())
+	pl, err := block.LifecycleDraft(raw, c, demoNow())
+	if err != nil {
+		return pl, err
+	}
+	return p.untaken(pl, c)
+}
+
+// untaken is the lifecycle draft pl of the service c names as the tab
+// publishes it: every file of its current bundle with the drafted contract,
+// at a version no release took. A version already on its way (payments-
+// service 2.2.0 waits at prod and was never published) gives way to the next
+// patch after the newest taken one, as a person raises it by hand.
+func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, error) {
+	ct, _, err := contract.ParseDocument(pl.Declarations)
+	if err != nil {
+		return pl, err
+	}
+	next, err := semver.NewVersion(ct.Service.Version)
+	if err != nil {
+		return pl, err
+	}
+	var top *semver.Version
+	for _, s := range p.tab.takenBy(c.Name) {
+		if v, err := semver.NewVersion(s); err == nil && (top == nil || v.GreaterThan(top)) {
+			top = v
+		}
+	}
+	files := map[string][]byte{}
+	if b := p.bundle(c); b != nil && b.FS != nil {
+		files = adapterkit.FilesOf(b.FS)
+	}
+	files[contractFile] = pl.Declarations
+	if top != nil && !next.GreaterThan(top) {
+		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncPatch().String()); err != nil {
+			return pl, err
+		}
+	}
+	pl.Declarations, pl.Files, pl.IntentDigest = files[contractFile], files, filesDigest(files)
+	return pl, nil
 }
 
 // current is the contract text of the current revision of the service c

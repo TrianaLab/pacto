@@ -1,69 +1,74 @@
-// The demo story's frames: the opening, seven frames over the real dashboard and the
-// ending. Each frame opens a route built from what the engine answers (readFacts), detects
-// its one action from the address and the dashboard's own landmarks, and Skip performs that
-// same action. Where the dashboard states a fact in its own words, the dashboard wins.
-import { api } from '../lib/api.ts';
+// The demo story's frames (#600 M16 phase 12): the opening, one frame per chapter over the rebuilt dashboard and the
+// ending. 1 Fix payments-service on Home, 2 publish 2.2.1, 3 watch it reach prod and wait there in place of 2.2.0,
+// 4 approve it, 5 find both in the Audit log. Each frame opens a route, spotlights one control, detects its one action
+// from the address and the dashboard's own landmarks, and Skip performs that same action. Where the dashboard states a
+// fact in its own words, the dashboard wins.
+import { api, type BlockChangeBody } from '../lib/api.ts';
 import type { Frame } from './frames.types.ts';
 
-const SERVICE = 'payments-api';
-const CALLERS = ['checkout-api', 'support-portal', 'ledger-sync'];
-const CONSUMER = 'checkout-api';
-const WORKER = 'refunds-worker';
-const OFFERING = 'postgresql';
+const SERVICE = 'payments-service';
+// The Fix Home offers on payments-service: it accepts postgresql ^16.0.0, which excludes the platform's 17.0.0.
+const FIX = `checks:${SERVICE}:lifecycle`;
+const FIXED: BlockChangeBody = { kind: 'service', name: SERVICE, edit: { 'dependencies.postgresql.compatibility': '^16.0.0 || ^17.0.0' } };
+const HOME = `#/?focus=${SERVICE}`;
+const SVC = `#/services/${SERVICE}`;
+// The reader's records are the ones after the page loaded; the seeded history is older.
+const LOADED = new Date(Date.now() - 5_000).toISOString();
 
-// What the routes name, read from the engine as the world grows: the agent's proposal (a
-// reference no fleet source names yet), the version the agent published and the production
-// decision the agent could not make.
-interface StoryFacts { proposal: string; published: string; decision: string }
-const facts: StoryFacts = { proposal: '', published: '', decision: '' };
+// What the routes name, read from the engine as the reader acts: the version the reader published and the decision its
+// promote into prod waits on.
+export interface StoryFacts { published: string; decision: string }
+export const facts: StoryFacts = { published: '', decision: '' };
 
 export async function readFacts(f: StoryFacts = facts): Promise<void> {
-  const [page, history] = await Promise.all([
-    api.audit({ object: [SERVICE], action: ['proposed', 'published'], limit: 10 }),
-    api.deliveryHistory('production', WORKER).catch(() => null),
+  const [page, inbox] = await Promise.all([
+    api.audit({ object: [SERVICE], action: ['published'], since: LOADED, limit: 5 }),
+    api.deliveryInbox().catch(() => null),
   ]);
-  const events = page.events ?? [];
-  const p = events.find((e) => e.action === 'proposed' && !e.subject);
-  if (p) f.proposal = `oci://${p.registry}/${p.repository}@${p.digest}`;
-  const pub = events.find((e) => e.action === 'published' && !e.subject);
-  f.published = pub?.tags?.find((t) => /^\d/.test(t)) ?? '';
-  const op = (history?.histories ?? []).flatMap((h) => h.entries ?? []).find((e) => /provision/.test(e.type ?? ''));
-  f.decision = op ? `#/delivery/decisions/${encodeURIComponent(op.operation)}` : '';
+  f.published = (page.events ?? [])[0]?.tags?.find((t) => /^\d/.test(t)) ?? '';
+  const op = (inbox?.held ?? []).find((h) => h.stage === SERVICE && h.namespace === 'prod' && !!f.published && h.toVersion === f.published);
+  f.decision = op ? `#/delivery/decisions/${encodeURIComponent(op.name)}` : '';
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// world(k) brings the engine to what frame k needs (Frame.world): a frame opened from its own link performs the Fix the
+// reader would have published, through the same plan and publish, then waits for its promote into prod. Idempotent.
+export async function reach(k: number, f: StoryFacts = facts): Promise<void> {
+  await readFacts(f);
+  if (k < 2) return;
+  if (!f.published) {
+    const plan = await api.blockPlan(FIXED);
+    await api.blockPublish({ ...FIXED, intentDigest: plan.intentDigest! });
+    await readFacts(f);
+  }
+  // ponytail: 30 reads 500 ms apart; the demo's promoter takes about 5 s to put the version at prod
+  for (let i = 0; k >= 3 && !f.decision && i < 30; i++) {
+    await pause(500);
+    await readFacts(f);
+  }
 }
 
 const path = () => decodeURIComponent(location.hash.replace(/^#/, '').split('?')[0]);
-const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '');
 const q = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
-const svcHref = (name: string) => `#/services/${encodeURIComponent(name)}`;
-const onService = (names: string[]) => names.some((n) => path() === `/services/${n}`);
-const changesOf = `/services/${SERVICE}/changes`;
-const proposalUrl = () => `#${changesOf}?proposal=${encodeURIComponent(facts.proposal)}`;
-const onProposal = () => path() === changesOf && !!facts.proposal && query().get('proposal') === facts.proposal;
-// The route a frame opens, unless the visitor already stands on it (a reload of the same
-// answer would replay its drawing).
+const onService = () => path() === `/services/${SERVICE}`;
+const onDecision = () => !!facts.decision && location.hash === facts.decision;
+// The route a frame opens, unless the reader already stands on it (a reload of the same answer would replay its drawing).
 const stay = (here: boolean, url: string) => (here ? location.hash : url);
-// Skip clicks the frame's own control when it is on screen, else goes where that click goes. A
-// model of the isometric drawing is an SVG element, which has no click(): it gets the event.
-const perform = (el: Element | null, url: string) => async () => {
-  if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-  else location.hash = url;
-};
+const until = async (ok: () => unknown) => { for (let i = 0; i < 50 && !ok(); i++) await pause(100); };
 
-// A node of a page's drawing that links an entity's page: the isometric model when the page
-// draws one, else the flat drawing's link.
-// A model's name reads "<kind> <name>, <state>".
-const node = (name: string) => q<HTMLElement>(`#app figure svg.iso-svg [role="link"][aria-label*=" ${name},"]`)
-  ?? q<HTMLElement>(`#app figure a[href="${svcHref(name)}"]`);
-const changed = () => [...document.querySelectorAll<HTMLDetailsElement>('#app figure details.md')].find((d) => /^What changed/.test(d.querySelector('summary')?.textContent ?? '')) ?? null;
-const proposalRow = () => q<HTMLElement>('#app .aud-mini a[href*="proposal="]');
-const lane = (name: string) => q<HTMLElement>(`#app .vlane.vl-err a.chipl[data-ent="svc:${name}"]`);
-// the service page's Changes tab (#600 M16 phase 7) asks what the next version breaks
-const impactAsk = () => q<HTMLElement>(`#app nav.tabs a[href="#${changesOf}"], #app .ph-actions a[href="#${changesOf}"], #app a.btn[href="#${changesOf}"]`);
-const onPublished = () => path() === changesOf && !query().get('proposal') && !query().get('event') && !!facts.published && (q('.chg-f')?.getAttribute('data-from') ?? '') !== '' && !!q(`#app figure h2.fq`)?.textContent?.includes(`${facts.published} break`);
-const claim = () => q<HTMLElement>(`#svc-infra a[href="#/offerings/${OFFERING}"]`);
-const approve = () => q<HTMLElement>('#app .actions button[data-act^="approve"]');
-// The decision reads approved by the visitor (signed once the undo window ends), then done.
-const signed = () => /Approved by you|Done at/.test(q('#app .headline')?.textContent ?? '');
+const fixBtn = () => q<HTMLElement>(`#me-queue [data-fix="${FIX}"]`);
+const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]');
+const published = () => q<HTMLElement>('[data-cf-result="Published"]');
+// what the change asks for next: Publish once it is reviewed, Review and publish before, Fix before the dialog opens
+const publishStep = () => q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
+const verdict = () => q<HTMLElement>('#app .ph-verdict');
+const waits = () => !!facts.published && !!verdict()?.textContent?.includes(`${facts.published} is waiting`);
+const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
+const where = () => q<HTMLElement>('#app section.svc-lad');
+const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
+const approved = () => /^(Approved by|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
+const auditLink = () => q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`);
 
 const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
   ...f, detected: '', pace: 'button', route: () => f.route,
@@ -72,84 +77,79 @@ const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'>
 
 export const FRAMES: Frame[] = [
   bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.',
-    narration: 'An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.' }),
+    narration: 'payments-service cannot take the platform\'s new PostgreSQL. Fix it, publish it, approve it into prod and find the record.' }),
   {
-    id: 'proposal', act: 'see', world: 1, pace: 'hold',
-    narration: 'An agent proposed payments-api 5.0.0 for alice@acme.io. Open what it changes.',
-    action: 'Open What changed: it removes /v1/refunds.', detected: 'change opened',
-    route: () => stay(onProposal(), proposalUrl()),
-    target: () => changed()?.querySelector<HTMLElement>('summary') ?? null,
-    done: () => !!changed()?.open,
-    result: changed,
-    skip: async () => { const d = changed(); if (d && !d.open) d.querySelector<HTMLElement>('summary')?.click(); },
+    id: 'fix', act: 'fix', world: 1, pace: 'hold',
+    narration: 'Home lists what your team has to do. payments-service accepts only postgresql 16, so it cannot take the platform\'s 17. Open its Fix.',
+    action: 'Open Fix on payments-service.', detected: 'Fix opened',
+    route: () => stay(location.hash === HOME || fixOpen(), HOME),
+    target: fixBtn,
+    done: fixOpen,
+    result: () => q<HTMLElement>('[data-fix-line]'),
+    async skip() { if (!fixOpen()) { fixBtn()?.click(); await until(fixOpen); } },
   },
   {
-    id: 'callers', act: 'see', world: 1, pace: 'hold',
-    narration: 'Two services call payments-api in production and Pacto cannot see a third. Unknown stays unknown; it never counts as safe.',
-    action: 'Select a caller in the drawing.', detected: 'caller selected',
-    route: () => stay(onService([SERVICE]), svcHref(SERVICE)),
-    target: () => node(CONSUMER),
-    done: () => onService(CALLERS),
-    result: () => q('#app h1'),
-    skip: async () => perform(node(CONSUMER), svcHref(CONSUMER))(),
-  },
-  {
-    id: 'refused', act: 'gate', world: 1, pace: 'hold',
-    narration: "Pacto refused the agent's change with one code, named the services that would break in production and gave the next command.",
-    action: 'Open the proposal from the Audit log on payments-api.', detected: 'proposal opened',
-    // the Audit log about a service is its History tab
-    route: () => stay(onService([SERVICE]) && query().get('tab') === 'history', `${svcHref(SERVICE)}?tab=history`),
-    target: proposalRow,
-    done: onProposal,
-    result: () => q('#app .chg-ref') ?? q('#app .gate'),
-    skip: async () => perform(proposalRow(), proposalUrl())(),
-  },
-  {
-    id: 'why', act: 'gate', world: 1, pace: 'hold',
-    narration: 'Every refusal names its origin: the range checkout-api accepts and the calls Pacto saw in production.',
-    action: 'Select checkout-api among the incompatible.', detected: 'checkout-api selected',
-    route: () => stay(onProposal(), proposalUrl()),
-    target: () => lane(CONSUMER),
-    done: () => onService([CONSUMER]),
-    result: () => q('#app h1'),
-    skip: async () => perform(lane(CONSUMER), svcHref(CONSUMER))(),
-  },
-  {
-    id: 'published', act: 'gate', world: 2, pace: 'hold',
-    narration: 'The agent followed the next command and published 4.3.0, which deprecates the operation and keeps it. Check who it breaks.',
-    action: 'Check the impact of the next version.', detected: 'impact checked',
-    // its History tab shows the agent's publish arriving, and its Changes tab what it breaks
-    route: () => stay(onService([SERVICE]) && query().get('tab') === 'history', `${svcHref(SERVICE)}?tab=history`),
-    target: impactAsk,
-    done: onPublished,
-    result: () => q('#app .gate'),
-    skip: async () => perform(impactAsk(), `#${changesOf}`)(),
-  },
-  {
-    id: 'request', act: 'deliver', world: 3, pace: 'hold',
-    narration: "The agent asked for a database for refunds-worker through the platform's postgresql offering. It could set only what the offering exposes.",
-    action: 'Open the offering refunds-worker claims.', detected: 'offering opened',
-    route: () => stay(onService([WORKER]), svcHref(WORKER)),
-    target: claim,
-    done: () => path() === `/offerings/${OFFERING}`,
-    result: () => [...document.querySelectorAll<HTMLElement>('#app .folds details')].find((d) => /What a consumer may set/.test(d.querySelector('summary')?.textContent ?? '')) ?? null,
-    skip: async () => perform(claim(), `#/offerings/${OFFERING}`)(),
-  },
-  {
-    id: 'approve', act: 'deliver', world: 3, pace: 'hold',
-    narration: 'Dev and staging applied on their own. An agent tried to approve production and Pacto refused it with AgentsMayNotApprove: a person decides. Approve as alice@acme.io.',
-    action: 'Approve as alice@acme.io.', detected: 'production approved', thumb: 'Approve as alice@acme.io',
-    route: () => facts.decision,
-    target: approve,
-    done: signed,
-    result: () => q('#app .headline'),
-    // The visitor's own path: the real Approve button and its confirmation.
+    id: 'publish', act: 'publish', world: 1, pace: 'hold',
+    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1 as yourself.',
+    action: 'Review and publish.', detected: '2.2.1 published',
+    route: () => stay(fixOpen() || !!published(), HOME),
+    target: publishStep,
+    done: () => !!published(),
+    result: published,
     async skip() {
-      approve()?.click();
-      for (let i = 0; i < 50 && !q('[data-confirm]'); i++) await new Promise((r) => setTimeout(r, 100));
-      q<HTMLElement>('[data-confirm]')?.click();
+      for (const step of [fixBtn, () => q<HTMLElement>('[data-cf-review]'), () => q<HTMLElement>('[data-cf-publish]')]) {
+        if (published()) return;
+        step()?.click();
+        await until(() => published() || (step === fixBtn ? q('[data-cf-review]') : q('[data-cf-publish]')));
+      }
+      await until(published);
     },
   },
-  bookend({ id: 'explore', act: 'end', world: 3, route: '#/', action: 'Explore freely.',
-    narration: "You followed an agent's changes through Pacto. The whole dashboard is yours now, with the same data." }),
+  {
+    id: 'prod', act: 'prod', world: 2, pace: 'hold',
+    narration: 'The promoter takes 2.2.1 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Open the decision once it waits.',
+    action: 'Open the decision.', detected: 'decision opened',
+    route: () => stay(onService(), SVC),
+    target: () => review() ?? where(),
+    done: () => path().startsWith('/delivery/decisions/') && !!facts.published && !!q('#app h1')?.textContent?.includes(facts.published),
+    result: verdict,
+    async skip() {
+      await until(() => review() || facts.decision);
+      const r = review();
+      if (r) r.click();
+      else if (facts.decision) location.hash = facts.decision;
+    },
+  },
+  {
+    id: 'approve', act: 'approve', world: 3, pace: 'hold', thumb: 'Approve 2.2.1',
+    narration: 'The decision says why 2.2.1 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
+    action: 'Approve 2.2.1.', detected: '2.2.1 approved',
+    route: () => stay(path().startsWith('/delivery/decisions/'), facts.decision),
+    target: approve,
+    done: approved,
+    result: verdict,
+    // The reader's own path: the real Approve button and its confirmation.
+    async skip() {
+      approve()?.click();
+      await until(() => q('[data-confirm]'));
+      q<HTMLElement>('[data-confirm]')?.click();
+      await until(approved);
+    },
+  },
+  {
+    id: 'audit', act: 'audit', world: 3, pace: 'hold',
+    narration: 'Every change leaves a signed record. Open the Audit log: your publish and your approval are at the top.',
+    action: 'See it in the Audit log.', detected: 'Audit log opened',
+    route: () => stay(path().startsWith('/delivery/decisions/') || path() === '/audit', facts.decision),
+    target: auditLink,
+    done: () => path() === '/audit',
+    result: () => q<HTMLElement>('#app .aud-e'),
+    async skip() {
+      const a = auditLink();
+      if (a) a.click();
+      else location.hash = `#/audit?q=${SERVICE}`;
+    },
+  },
+  bookend({ id: 'explore', act: 'end', world: 1, route: '#/', action: 'Explore freely.',
+    narration: 'You fixed a service, published it, approved it into prod and found the record. The whole dashboard is yours now, with the same data.' }),
 ];

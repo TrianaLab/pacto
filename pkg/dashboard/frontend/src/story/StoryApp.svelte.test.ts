@@ -10,8 +10,8 @@ import ThumbBar from './ThumbBar.svelte';
 
 const flags: Record<string, boolean> = {};
 function fixture(): Frame[] {
-  const f = (id: Frame['id'], act: Frame['act'], pace: Frame['pace']): Frame => ({
-    id, act, pace, world: 1,
+  const f = (id: string, act: Frame['act'], pace: Frame['pace']): Frame => ({
+    id: id as Frame['id'], act, pace, world: 1,
     route: () => (act === 'open' ? '' : `#/fixture/${id}`),
     narration: `Narration of ${id}.`,
     action: `Action of ${id}.`,
@@ -23,13 +23,13 @@ function fixture(): Frame[] {
   });
   return [
     f('open', 'open', 'button'),
-    f('proposal', 'see', 'settle'),
-    f('callers', 'see', 'hold'),
-    f('refused', 'gate', 'hold'),
-    f('why', 'gate', 'hold'),
-    f('published', 'gate', 'hold'),
-    f('request', 'deliver', 'hold'),
-    f('approve', 'deliver', 'hold'),
+    f('proposal', 'fix', 'settle'),
+    f('callers', 'fix', 'hold'),
+    f('refused', 'prod', 'hold'),
+    f('why', 'prod', 'hold'),
+    f('published', 'prod', 'hold'),
+    f('request', 'approve', 'hold'),
+    f('approve', 'approve', 'hold'),
     f('explore', 'end', 'button'),
   ];
 }
@@ -72,12 +72,12 @@ describe('story chrome', () => {
     open({ downloadBytes: 7_100_000 });
     expect(q('h1')?.textContent).toBe('Let agents change your platform safely.');
     const text = document.body.textContent ?? '';
-    expect(text).toContain('An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.');
+    expect(text).toContain("payments-service cannot take the platform's new PostgreSQL. Fix it, publish it, approve it into prod and find the record, one step at a time.");
     expect(text).toContain('Downloads about 7 MB, then runs in your browser. Nothing leaves this page.');
     expect(byText('Start the demo')).toBeTruthy();
     expect(byText('Shorter story')).toBeFalsy();
     expect(byText('Open the dashboard without the story')).toBeTruthy();
-    for (const line of ['Seewho owns it and who calls it', 'Gatewhat breaks and what passes', 'Deliverinfrastructure through an offering']) {
+    for (const line of ['Fixa service from what Home asks of your team', 'Publishthe change as yourself', 'Reach prodwatch it climb and wait for a person', 'Approveas the person prod asks for', 'Audit logthe signed record of both']) {
       expect([...document.querySelectorAll('[data-testid="story-act-line"]')].map((e) => e.textContent?.replace(/\s+/g, ''))).toContain(line.replace(/\s+/g, ''));
     }
   });
@@ -88,7 +88,7 @@ describe('story chrome', () => {
     expect(document.body.textContent).toContain('then runs in your browser. Nothing leaves this page.');
   });
 
-  it('starts at the first frame of See once the engine is ready', async () => {
+  it('starts at the first frame of Fix once the engine is ready', async () => {
     const world = vi.fn(async () => {});
     open({ world });
     byText('Start the demo')!.click();
@@ -105,7 +105,7 @@ describe('story chrome', () => {
     q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal');
-    expect(q('[data-act="gate"]')?.querySelectorAll('.sx-dot').length).toBe(3);
+    expect(q('[data-act="prod"]')?.querySelectorAll('.sx-dot').length).toBe(3);
   });
 
   it('TestNextHiddenWhileActingOnHoldFrames', async () => {
@@ -126,17 +126,17 @@ describe('story chrome', () => {
     history.replaceState(null, '', '/demo/?frame=refused');
     open();
     const dots = (act: string) => q(`[data-act="${act}"]`)!.querySelectorAll('.sx-dot');
-    expect([dots('see').length, dots('gate').length, dots('deliver').length]).toEqual([2, 3, 2]);
-    expect(q('[data-act="see"]')!.querySelectorAll('.sx-dot.sx-done').length).toBe(2);
-    expect(q('[data-act="gate"]')!.querySelectorAll('.sx-dot.sx-current').length).toBe(1);
-    expect(q('[data-act="gate"]')!.getAttribute('aria-current')).toBe('step');
-    expect(q('[data-testid="story-compact"]')?.textContent?.trim()).toBe('Pacto · Gate · 3 of 8');
+    expect([dots('fix').length, dots('prod').length, dots('approve').length]).toEqual([2, 3, 2]);
+    expect(q('[data-act="fix"]')!.querySelectorAll('.sx-dot.sx-done').length).toBe(2);
+    expect(q('[data-act="prod"]')!.querySelectorAll('.sx-dot.sx-current').length).toBe(1);
+    expect(q('[data-act="prod"]')!.getAttribute('aria-current')).toBe('step');
+    expect(q('[data-testid="story-compact"]')?.textContent?.trim()).toBe('Pacto · Reach prod · 3 of 8');
   });
 
   it('TestActNameJumps', async () => {
     history.replaceState(null, '', '/demo/?frame=callers');
     open();
-    q('[data-act="deliver"]')!.click();
+    q('[data-act="approve"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=request');
     expect(q('[data-testid="story-narration"]')?.textContent).toBe('Narration of request.');
@@ -238,12 +238,14 @@ describe('story chrome', () => {
 
   it('Escape leaves the story for the full dashboard', async () => {
     const world = vi.fn(async () => {});
+    const whole = vi.fn(async () => {});
     history.replaceState(null, '', '/demo/?frame=callers');
-    open({ world });
+    open({ world, whole });
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('');
-    expect(world).toHaveBeenLastCalledWith(3);
+    expect(whole, 'the full dashboard gets the whole world').toHaveBeenCalled();
+    expect(world, 'leaving performs nothing the reader did not').not.toHaveBeenCalledWith(3);
     expect(storage.data.has(STORAGE_KEY)).toBe(false);
     expect(q('[data-testid="story-bar"]')).toBeNull();
     expect(byText('Replay the story')).toBeTruthy();
@@ -253,21 +255,21 @@ describe('story chrome', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 'published', short: true }));
     open();
     expect(q('[data-testid="story-narration"]')?.textContent).toBe('Narration of published.');
-    expect(q('[data-act="gate"]')!.querySelectorAll('.sx-dot').length).toBe(3);
+    expect(q('[data-act="prod"]')!.querySelectorAll('.sx-dot').length).toBe(3);
   });
 
   it('the ending lists what changed and the platform, then Explore freely leaves', async () => {
     history.replaceState(null, '', '/demo/?frame=explore');
     const changes = vi.fn(async () => ({
-      changed: [{ action: 'refused', what: 'payments-api 5.0.0' }, { action: 'published', what: 'payments-api 4.3.0' }],
+      changed: [{ action: 'published', what: 'payments-service 2.2.1' }, { action: 'approved', what: 'payments-service 2.2.1' }],
       services: 92, domains: 18,
     }));
     open({ changes });
     await vi.advanceTimersByTimeAsync(0);
     const card = q('[data-testid="story-ending"]')!;
-    expect(card.querySelector('h2')?.textContent).toBe('See, Gate and Deliver');
+    expect(card.querySelector('h2')?.textContent).toBe('Fix, publish and approve');
     expect(card.textContent).toContain('Narration of explore.');
-    expect(card.textContent).toContain('refused payments-api 5.0.0');
+    expect(card.textContent).toContain('approved payments-service 2.2.1');
     expect(card.textContent).toContain('92 services in 18 domains');
     expect(byText('Install Pacto')?.getAttribute('href')).toBe('../installation/');
     expect(q('[data-testid="story-bar"]')?.textContent).toContain('Story complete');

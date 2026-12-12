@@ -52,7 +52,7 @@ var personas = map[string]story.Persona{
 }
 
 // displayNames are the names the simulated identity provider gives.
-var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", storyAlice.Name: storyPerson}
+var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", storyAlice.Name: "Alice"}
 
 type stream struct {
 	recs       []delivery.StoredRecord

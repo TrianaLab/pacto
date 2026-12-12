@@ -7,11 +7,12 @@ search:
 
 # Live dashboard demo
 
-The live demo follows one change an AI agent makes to a platform. You watch
-Pacto refuse the change that breaks production, let the safe change through and
-hand a database request to a person for production. It runs the Pacto dashboard
-and the real Pacto engine, compiled to WebAssembly, in your browser. The demo
-needs no server, and nothing you do leaves the tab.
+The live demo follows one change from Home to production. You fix a service
+that cannot take the platform's new PostgreSQL, publish the fix, watch it
+reach the gate into production and approve it there, then find the signed
+record in the Audit log. It runs the Pacto dashboard and the real Pacto engine,
+compiled to WebAssembly, in your browser. The demo needs no server, and nothing
+you do leaves the tab.
 
 <a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
 <a href="../../demo/#/" class="md-button">Open the dashboard without the story</a>
@@ -21,56 +22,35 @@ size the build measured, and the browser keeps a copy afterwards.
 
 ## How the story works
 
-Each screen asks for one action, such as opening a section or selecting a
-service. The demo detects the action, confirms it and waits for you to press
-**Next** when the result is worth reading. **Skip** performs the action for you.
-**Back** and **Next**, the arrow keys and, on a phone, a swipe move between
-screens. **Esc** leaves the story. The demo bar shows which act you are in.
+The story has five chapters. Each one scrolls a control into view, highlights
+it and asks for one action. The demo detects the action, confirms it and waits
+for you to press **Next**: you decide when to go on. **Skip** performs the
+action for you. **Back** and **Next**, the arrow keys and, on a phone, a swipe
+move between chapters. **Esc** leaves the story. The demo bar names the
+chapter you are in.
 
-The agent works for `alice@acme.io`. It has no chat window or panel: you see it
-the way you would see it on your own platform, in the Audit log, where each
-entry reads `agent:refunds-agent on behalf of alice@acme.io`.
+You act as Alice, a person of team payments and of team payments-leads.
 
-## Act 1: See
+## The five chapters
 
-1. **The proposal.** The agent proposed payments-api 5.0.0. The service's
-   Changes page compares it with 4.2.0, the version that runs, and marks it
-   proposed, not published. Open **What changed**: 5.0.0 removes
-   `/v1/refunds`.
-2. **The callers.** The service page draws who calls payments-api.
-   checkout-api accepts `^4.0` and support-portal accepts `^4.1`, and both
-   called it in production. ledger-sync stays unknown because the source that
-   reads its traffic did not answer. Unknown never counts as safe. Select a
-   caller.
-
-## Act 2: Gate
-
-1. **The refusal.** Open the proposal from the Audit log on payments-api.
-   Changes refuses it with one code, `DependencyRangeBroken`, names the
-   services that would break, gives the next command and states that nothing
-   was applied. The Audit log lists the proposal and the refusal with its code.
-2. **Why it was refused.** Select checkout-api among the incompatible
-   consumers. Its page shows the range it accepts, where it runs and who owns
+1. **Fix.** Home lists what your team has to do. payments-service accepts
+   postgresql `^16.0.0`, which excludes the platform's 17.0.0. Open its
+   **Fix**: it shows the one contract line it changes and the range that fixes
    it.
-3. **The safe change.** The agent follows the next command and publishes
-   payments-api 4.3.0, which marks the operation deprecated and keeps it. Press
-   **Check impact of the next version**: 4.3.0 is clear and breaks nobody.
-
-## Act 3: Deliver
-
-1. **The request.** The agent asks for a database for refunds-worker through
-   the platform's postgresql offering. The refunds-worker page lists the claim
-   under Infrastructure, and its Audit log records the request and the agent's
-   own approval, refused with `AgentsMayNotApprove`. Open the offering: **What
-   a consumer may set** lists the only fields the agent could choose.
-2. **The approval.** Dev and staging applied on their own. Production waits
-   for a person, and the decision page shows that the agent tried to approve
-   and was refused with `AgentsMayNotApprove`. Approve as `alice@acme.io`. You have 10 seconds to undo
-   before the decision is signed, and the Audit log records your approval.
+2. **Publish.** Review the change in plain words, then publish
+   payments-service 2.2.1, signed as you.
+3. **Reach prod.** The promoter takes 2.2.1 through test and stops at the
+   gate into prod, where a person of team payments-leads approves. 2.2.1
+   replaces 2.2.0, which waited there before. The service page says when it
+   waits; open the decision.
+4. **Approve.** The decision says why it waits and lists the gates it passed.
+   Approve it. You have 10 seconds to undo before the decision is signed.
+5. **Audit log.** Open the Audit log from the decision: your approval and your
+   publish of 2.2.1 are at the top, each with its signature.
 
 ## After the story
 
-The last screen lists the changes the story made and the platform's counts.
+The last screen lists what you changed and the platform's counts.
 **Explore freely** removes the story and leaves the full dashboard with the
 same data. **Replay the story** starts again, and **Install Pacto** opens the
 [installation](../installation.md) page.
@@ -78,14 +58,14 @@ same data. **Replay the story** starts again, and **Install Pacto** opens the
 ![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did for you, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
-## Open one screen directly
+## Open one chapter directly
 
-Add `?frame=` to the demo address with a screen's name: `proposal`,
-`callers`, `refused`, `why`, `published`, `request`, `approve` or `explore`.
-For example, `demo/?frame=refused` opens the refusal. A reload reopens the
-screen you were on. Any address with a
-dashboard route, such as `demo/#/`, opens the dashboard with the whole story
-already played and no story controls.
+Add `?frame=` to the demo address with a chapter's name: `fix`, `publish`,
+`prod`, `approve`, `audit` or `explore`. For example, `demo/?frame=approve`
+opens the decision. A chapter that needs the fix publishes it first, as you
+would have. A reload reopens the chapter you were on. Any address with a
+dashboard route, such as `demo/#/`, opens the dashboard with no story
+controls.
 
 ## What is simulated
 
@@ -96,10 +76,10 @@ code. Around them, the demo simulates four things:
   in the tab. A reload rebuilds them, so it loses an approval you made.
 - **The signing key.** The tab makes its own key, so nothing outside the tab
   can verify what it signs.
-- **The clock.** The agent's first change is stamped a minute before you open
-  the demo. The others are stamped when the story reaches them.
-- **The sign-in.** You act as `alice@acme.io`. **Switch person**, at the foot
-  of the sidebar, shows who may decide what.
+- **The clock.** The promoter's steps are seconds apart, so a change reaches
+  the gate into prod while you watch.
+- **The sign-in.** You act as Alice. **Switch person**, in the user menu,
+  shows who may decide what.
 
 The checks on running services use recorded data.
 

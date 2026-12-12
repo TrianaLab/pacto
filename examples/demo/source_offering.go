@@ -458,6 +458,20 @@ func (w demoBlockWriter) mayRemove(r *http.Request, c block.Change) error {
 	return refusal.New(refusal.NotAllowed, "kind", "only the platform team removes a "+string(c.Kind)+": ask for this change, and a person on team platform publishes it")
 }
 
+// fixesRange says c sets only dependency ranges of a published service:
+// what Fix on Home publishes (dependencies.<name>.compatibility).
+func fixesRange(c block.Change) bool {
+	if c.Kind != block.KindService || c.Start != nil || (c.Action != "" && c.Action != block.ActionEdit) || c.Edit == nil || len(c.Edit.Set) == 0 {
+		return false
+	}
+	for k, v := range c.Edit.Set {
+		if _, isString := v.(string); !isString || !strings.HasPrefix(k, "dependencies.") || !strings.HasSuffix(k, ".compatibility") {
+			return false
+		}
+	}
+	return true
+}
+
 func (w demoBlockWriter) person(r *http.Request) bool { return w.who != nil && person(w.who(r)) }
 
 // WritesSettings implements dashboard.SettingsWriter: every identified
@@ -499,11 +513,15 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	if w.person(r) && w.tab.stores(now) {
 		return w.tab.publish(now, w.who(r)), false, nil
 	}
-	// a person's request from Offerings is the service's next revision, read by every page at once
-	if w.person(r) && isRequest(now.Change) && w.tab != nil && w.tab.onRevision != nil {
+	// a person's request from Offerings, or a Fix of a dependency's range, is the service's next revision, read by every
+	// page at once; the promoter carries a Fix up the service's Stages (the demo story's chapters 2 and 3)
+	if fix := fixesRange(now.Change); w.person(r) && (fix || isRequest(now.Change)) && w.tab != nil && w.tab.onRevision != nil {
 		rev, err := requestRevision(now, w.who(r))
 		if err == nil {
 			err = w.tab.onRevision(rev)
+		}
+		if err == nil && fix && w.tab.onRelease != nil {
+			w.tab.onRelease(rev, w.who(r))
 		}
 		return refOf(rev), false, err
 	}

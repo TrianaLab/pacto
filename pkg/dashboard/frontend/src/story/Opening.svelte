@@ -13,10 +13,13 @@
   let { downloadBytes, waiting, onstart, onleave }: Props = $props();
   // Measured by the demo build (plan #640, Decision 17); no number when it is absent.
   const size = $derived(downloadBytes ? `Downloads about ${Math.round(downloadBytes / 1e6)} MB` : 'Downloads the engine');
+  // the five chapters (#600 M16 phase 12)
   const ACTS = [
-    ['See', 'who owns it and who calls it'],
-    ['Gate', 'what breaks and what passes'],
-    ['Deliver', 'infrastructure through an offering'],
+    ['Fix', 'a service from what Home asks of your team'],
+    ['Publish', 'the change as yourself'],
+    ['Reach prod', 'watch it climb and wait for a person'],
+    ['Approve', 'as the person prod asks for'],
+    ['Audit log', 'the signed record of both'],
   ];
 </script>
 
@@ -25,7 +28,7 @@
   <div class="sx-body">
     <span class="sx-mark"><Logo /></span>
     <h1>Let agents change your platform safely.</h1>
-    <p class="sx-lead">An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.</p>
+    <p class="sx-lead">payments-service cannot take the platform's new PostgreSQL. Fix it, publish it, approve it into prod and find the record, one step at a time.</p>
     <div class="sx-actions">
       <button type="button" class="btn primary" onclick={onstart} aria-busy={waiting !== null} data-testid="story-start">
         {waiting === null ? 'Start the demo' : `Starting the engine, ${waiting} s`}

@@ -8,8 +8,10 @@
     rect: { top: number; left: number; width: number; height: number } | null;
     reduced: boolean;
     instant?: boolean;
+    // a dialog covers the dashboard: the spotlight goes over it, as what it points at is in the dialog
+    raised?: boolean;
   }
-  let { rect, reduced, instant = false }: Props = $props();
+  let { rect, reduced, instant = false, raised = false }: Props = $props();
   const PAD = 6;
 </script>
 
@@ -17,6 +19,7 @@
   <div
     class="sx-spot"
     class:still={reduced}
+    class:raised
     aria-hidden="true"
     data-testid="story-spotlight"
     style:top="{rect.top - PAD}px"
@@ -39,6 +42,7 @@
     animation: sx-in 450ms ease-out;
   }
   .sx-spot.still { animation: none; }
+  .sx-spot.raised { z-index: var(--z-tooltip); }
   /* a phone keeps the coach line in the page, under what it points at: the outline alone, no veil over it */
   @media (max-width: 640px) { .sx-spot { box-shadow: none; } }
   @keyframes sx-in { from { opacity: 0; } }

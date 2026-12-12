@@ -8,7 +8,7 @@ type Phase = 'acting' | 'settling' | 'holding' | 'done';
 export interface State { frame: string; phase: Phase; detected: boolean }
 export interface StoryStorage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
-export const ACTS = ['see', 'gate', 'deliver'] as const satisfies readonly Act[];
+export const ACTS = ['fix', 'publish', 'prod', 'approve', 'audit'] as const satisfies readonly Act[];
 export const STORAGE_KEY = 'pacto-demo-story';
 export const SETTLE_MS = 2000;
 
@@ -89,18 +89,19 @@ export function createStory({ frames, frame = null, now = Date.now, storage, onC
     canNext,
     next,
     leave,
-    start: () => jumpToAct('see'),
+    start: () => jumpToAct(ACTS[0]),
     back: () => { if (state.phase !== 'done') enter(Math.max(0, index - 1)); },
     jumpToAct,
     // Any key, pointer or wheel input restarts the settle quiet.
     inputAt: (t = now()) => { quietFrom = Math.max(detectedAt, t); },
     // Skip performs the frame's own action, then honours the frame's pace.
     async skip() {
-      const f = frames[index];
+      const f = frames[index], at = index;
       if (state.phase === 'done') return;
       if (f.pace === 'button') return next();
       await f.skip();
-      if (!state.detected) detect();
+      // the reader may have gone on while the action ran (it was detected, then Next): that frame is not detected by it
+      if (index === at && (state.phase as Phase) !== 'done' && !state.detected) detect(); // the await may have left it
     },
     tick() {
       const f = frames[index];

@@ -2,14 +2,15 @@ import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { settle, storyAtRest, storyProblems, touchProblems } from './page';
 
-// The demo story on the built WASM demo: one story in three acts (See, Gate and Deliver) over the real dashboard. Each
-// frame asks for one action, the story detects it and holds until Next; Skip performs the
-// same action. Times are the engine's clock, so they are never pinned. The walks run on desktop Chromium, then by touch
-// on the iPhone and the iPad (WebKit); axe runs on every frame in both themes.
+// The demo story on the built WASM demo (#600 M16 phase 12): one story in five chapters over the rebuilt dashboard.
+// 1 Fix payments-service on Home, 2 publish 2.2.1, 3 watch it reach prod and wait there in place of 2.2.0, 4 approve
+// it, 5 see it in the Audit log. Each chapter spotlights one control and holds until the reader presses Next; Skip
+// performs the same action. Times are the engine's clock, so they are never pinned. The walks run on desktop Chromium,
+// then by touch on the iPhone and the iPad (WebKit); axe runs on every frame in both themes.
 
 const T = 30_000;
-const FRAMES = ['open', 'proposal', 'callers', 'refused', 'why', 'published', 'request', 'approve', 'explore'];
-const AGENT = 'agent:refunds-agent';
+const FRAMES = ['open', 'fix', 'publish', 'prod', 'approve', 'audit', 'explore'];
+const SERVICE = 'payments-service';
 // The story's own chrome, which keeps 44px touch targets; the dashboard under it keeps its own rule.
 const STORY = '#pacto-story-root';
 
@@ -20,20 +21,18 @@ const narration = (page: Page) => page.getByTestId('story-narration');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const next = (page: Page) => coach(page).getByRole('button', { name: 'Next' });
 const app = (page: Page) => page.locator('#app');
-// A model of a page's isometric drawing that links an entity's page; its name reads "<kind> <name>, <state>".
-const model = (page: Page, name: string) => app(page).locator(`figure svg.iso-svg [role="link"][aria-label*=" ${name},"]`);
 
 async function start(page: Page) {
   await page.goto('/');
   await page.getByTestId('story-start').click({ timeout: T });
-  await expect.poll(() => frameOf(page), { timeout: T }).toBe('proposal');
+  await expect.poll(() => frameOf(page), { timeout: T }).toBe('fix');
 }
 
 async function at(page: Page, id: string) {
   await expect.poll(() => frameOf(page), { timeout: T }).toBe(id);
 }
 
-/** Holds: the detection is confirmed, then Next moves on. */
+/** Holds: the detection is confirmed, the story stays until the reader presses Next, then moves on. */
 async function held(page: Page, id: string, then: string) {
   await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
   await expect.poll(() => frameOf(page)).toBe(id);
@@ -43,27 +42,50 @@ async function held(page: Page, id: string, then: string) {
 
 /** Skip performs the frame's action; a holding frame then waits for Next. */
 async function skip(page: Page) {
-  const id = frameOf(page)!;
   await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
   await expect(next(page)).toBeVisible({ timeout: T });
   await next(page).click();
 }
 
-/** Approve on the decision page, through its confirmation. */
-async function approve(page: Page) {
-  await app(page).locator('.actions button[data-act^="approve"]').click({ timeout: T });
-  await page.locator('[data-confirm]').click({ timeout: T });
-}
-
 /** What a frame opened from its link shows first: the opening, the ending or the spotlit control. */
 async function opened(page: Page, id: string) {
   const first = id === 'open' ? 'story-opening' : id === 'explore' ? 'story-ending' : 'story-spotlight';
-  await expect(page.getByTestId(first)).toBeVisible({ timeout: T });
+  await expect(page.getByTestId(first)).toBeVisible({ timeout: 60_000 });
 }
 
-/** The newest Audit log events about an object, as the dashboard reads them. */
-async function auditOf(page: Page, object: string): Promise<{ action: string; actor: string; code?: string }[]> {
-  return page.evaluate(async (o) => (await (await fetch(`/api/audit?object=${o}&limit=20`)).json()).events ?? [], object);
+/** The newest Audit log events about payments-service, as the dashboard reads them. */
+async function auditOf(page: Page): Promise<{ action: string; actor: string; tags?: string[] }[]> {
+  return page.evaluate(async (o) => (await (await fetch(`/api/audit?object=${o}&limit=20`)).json()).events ?? [], SERVICE);
+}
+
+/** The phase 1 invariants once the story is over: Home's badge is its headline is Decide + Fix + Review, nothing about
+ *  payments-service still waits to be decided, 2.2.0 left every list and the Audit log holds one publish and one
+ *  approval of 2.2.1 by the reader. */
+async function invariantsHold(page: Page) {
+  await page.evaluate(() => { location.hash = '#/'; });
+  const sum = page.locator('#mq-sum');
+  await expect(sum).toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+/, { timeout: T });
+  const [, d, f, r, t] = (await sum.innerText()).match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!.map(Number);
+  expect(d + f + r, 'Decide + Fix + Review is the total').toBe(t);
+  await expect(page.locator('#home-n'), 'the headline is the total').toHaveText(String(t));
+  await expect(page.locator('a[data-route="home"]'), 'the badge is the total').toHaveAttribute('aria-label', new RegExp(`^Home, ${t} things? to do for `));
+  await expect(page.locator('#me-queue')).not.toContainText(`Approve ${SERVICE} 2.2.0`);
+  // the approval is recorded once it is signed, when its 10 s undo window ends
+  const mineOf = async () => (await auditOf(page)).filter((e) => e.tags?.includes('2.2.1'));
+  await expect.poll(async () => (await mineOf()).filter((e) => e.action === 'approved').length, { message: 'one approval of 2.2.1', timeout: T }).toBe(1);
+  const mine = await mineOf();
+  expect(mine.filter((e) => e.action === 'published').length, 'one publish of 2.2.1').toBe(1);
+  expect(new Set(mine.map((e) => e.actor)).size, 'both by the reader').toBe(1);
+  const inbox = await page.evaluate(async () => (await (await fetch('/api/delivery/inbox')).json()).held ?? []);
+  expect(inbox.filter((h: { stage: string }) => h.stage === 'payments-service'), 'nothing of payments-service waits').toEqual([]);
+  // the Audit log's histogram adds up to what it counts, the story's records included
+  await page.evaluate(() => { location.hash = '#/audit'; });
+  const key = app(page).locator('.aud-key');
+  await expect(key).toBeVisible({ timeout: T });
+  const num = (x: string | null) => +((x ?? '').match(/[\d,]+/)?.[0] ?? 'NaN').replace(/,/g, '');
+  const drawn = (await key.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
+  expect(drawn, 'the legend adds up to its total').toBe(num(await key.getAttribute('data-legend-total')));
+  expect(drawn, 'and to what the Audit log counts').toBe(num(await app(page).locator('#aud-h').textContent()));
 }
 
 test.describe('the demo story', () => {
@@ -81,64 +103,55 @@ test.describe('the demo story', () => {
     await expect.poll(() => new URL(page.url()).hash, { timeout: T }).toBe('#/');
     await expect(page.locator('.view.on h1').first()).toContainText('Home', { timeout: T });
     // a hash route is the full dashboard, with no story chrome
-    await page.goto('/#/services/payments-api');
-    await expect(app(page).locator('h1').first()).toHaveText('payments-api', { timeout: T });
+    await page.goto(`/#/services/${SERVICE}`);
+    await expect(app(page).locator('h1').first()).toHaveText(SERVICE, { timeout: T });
     await expect(page.getByTestId('story-bar')).toHaveCount(0);
   });
 
-  test('walks frames 0 to 8 by performing each action', async ({ page }) => {
+  test('walks the five chapters by performing each action, and the counts and the Audit log still agree', async ({ page }) => {
     test.setTimeout(300_000);
     await start(page);
-    // 1: what the proposal changes; the reader reads it, then presses Next.
-    const changed = app(page).locator('figure details.md', { has: page.locator('summary', { hasText: /^What changed/ }) });
-    await changed.locator('summary').click({ timeout: T });
-    await expect(changed).toContainText('/v1/refunds');
-    await held(page, 'proposal', 'callers');
-    // 2: a caller in the drawing.
-    await model(page, 'checkout-api').click({ timeout: T });
-    await held(page, 'callers', 'refused');
-    // 3: open the proposal from payments-api's Audit log: the agent's actor line, then the refusal and its code.
-    const proposed = app(page).locator('.aud-mini li', { hasText: 'proposed' }).first();
-    await expect(proposed).toContainText(AGENT, { timeout: T });
-    await expect(proposed).toContainText('on behalf of alice@acme.io');
-    await expect(app(page).locator('.aud-mini li', { hasText: 'refused' }).first()).toContainText('DependencyRangeBroken');
-    await proposed.locator('a[href*="proposal="]').click();
-    const refusal = app(page).locator('.chg-ref');
-    await expect(refusal.locator('.t1').first()).toHaveText('DependencyRangeBroken', { timeout: T });
-    await expect(refusal).toContainText('Refused: payments-api 5.0.0. Nothing applied.');
-    await expect(app(page).locator('.chg-prop')).toContainText('4.2.0 → 5.0.0 proposed, not published');
-    await expect(app(page).locator('.gate .stamp')).toHaveText('Blocked');
-    await held(page, 'refused', 'why');
-    // 4: checkout-api among the incompatible.
-    await app(page).locator('.vlane.vl-err a.chipl[data-ent="svc:checkout-api"]').click({ timeout: T });
-    await held(page, 'why', 'published');
-    // 5: the agent's publish arrives once the frame is entered, and breaks nobody.
-    // on payments-api's History tab, then its Changes tab (#600 M16 phase 7)
-    await expect(app(page).locator('.aud-mini li', { hasText: 'published' }).first()).toContainText('published payments-api 4.3.0', { timeout: T });
-    await app(page).locator('nav.tabs a[href="#/services/payments-api/changes"]').click({ timeout: T });
-    await expect(app(page).locator('.gate .stamp')).toHaveText('Clear', { timeout: T });
-    await held(page, 'published', 'request');
-    // 6: the offering refunds-worker claims, and what a consumer may set on it.
-    await app(page).locator('#svc-infra a[href="#/offerings/postgresql"]').click({ timeout: T });
-    await expect(app(page).locator('.folds summary', { hasText: 'What a consumer may set' })).toBeVisible({ timeout: T });
-    await held(page, 'request', 'approve');
-    // 7: alice approves production, which the agent could not.
-    expect((await auditOf(page, 'refunds-worker')).some((e) => e.action === 'refused' && e.code === 'AgentsMayNotApprove' && e.actor.startsWith(AGENT))).toBe(true);
-    // the decision itself says the agent tried to approve, who and when, not only the service's Audit log
-    await expect(app(page).locator('[data-refused]')).toContainText(/tried to approve.*AgentsMayNotApprove/, { timeout: T });
-    await approve(page);
-    await held(page, 'approve', 'explore');
-    await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
-    await expect(page.getByTestId('story-ending')).toContainText('approved');
+    // 1: Home lists the Fix of payments-service; it opens on the contract line it changes.
+    const fix = page.locator('#me-queue [data-fix="checks:payments-service:lifecycle"]');
+    await fix.click({ timeout: T });
+    await expect(page.locator('[data-fix-line]')).toContainText('compatibility: ^16.0.0');
+    await held(page, 'fix', 'publish');
+    // 2: review, then publish 2.2.1 as the reader.
+    await page.locator('[data-cf-review]').click({ timeout: T });
+    await page.locator('[data-cf-publish]').click({ timeout: T });
+    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE}:2.2.1`, { timeout: T });
+    await held(page, 'publish', 'prod');
+    // 3: the service reads 2.2.1 waiting at prod once the promoter brings it there; 2.2.0 waits no more.
+    await expect(app(page).locator('.ph-verdict')).toHaveText('2.2.1 is waiting for you at prod.', { timeout: T });
+    await app(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
+    await expect(app(page).locator('h1')).toHaveText(`${SERVICE} 2.2.1 to prod`, { timeout: T });
+    await expect(app(page).locator('.ph-verdict')).toHaveText('Waiting for you because prod needs a person from team payments-leads to approve.');
+    await held(page, 'prod', 'approve');
+    // 4: the reader approves, through the confirm step.
+    await app(page).locator('.ph [data-act^="approve:"]').click({ timeout: T });
+    await page.locator('[data-confirm]').click({ timeout: T });
+    await expect(app(page).locator('.ph-verdict')).toHaveText(/^Approved by .+, starting in 10 s\.$/, { timeout: T });
+    await held(page, 'approve', 'audit');
+    // 5: the Audit log about payments-service, the reader's approval and publish at the top.
+    await app(page).locator(`a[href^="#/audit?q=${SERVICE}"]`).first().click({ timeout: T });
+    await expect.poll(() => new URL(page.url()).hash, { timeout: T }).toMatch(/^#\/audit\?/);
+    await expect(app(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.1[\s\S]*prod/, { timeout: T });
+    await held(page, 'audit', 'explore');
+    const end = page.getByTestId('story-ending');
+    await expect(end).toContainText('published payments-service 2.2.1', { timeout: T });
+    await expect(end).toContainText('approved payments-service 2.2.1');
+    await end.getByRole('button', { name: 'Explore freely' }).click();
+    await expect(page.getByTestId('story-bar')).toHaveCount(0);
+    await invariantsHold(page);
   });
 
-  test('walks them again with Skip only', async ({ page }) => {
+  test('walks them again with Skip only, and the invariants hold after it', async ({ page }) => {
     test.setTimeout(300_000);
     await start(page);
     const seen: string[] = [];
     while (frameOf(page) !== 'explore') {
       seen.push(frameOf(page)!);
-      // The coach line never covers what the frame points at.
+      // Every chapter's spotlight has its target, and the coach line never covers it.
       await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
       expect(await storyProblems(page), seen[seen.length - 1]).toEqual([]);
       await skip(page);
@@ -146,6 +159,18 @@ test.describe('the demo story', () => {
     }
     expect(seen).toEqual(FRAMES.slice(1, -1));
     await expect(page.getByTestId('story-ending')).toBeVisible({ timeout: T });
+    await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
+    await invariantsHold(page);
+  });
+
+  test('the reader decides when to go on: a detected chapter waits for Next', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    await page.locator('#me-queue [data-fix="checks:payments-service:lifecycle"]').click({ timeout: T });
+    await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
+    await page.waitForTimeout(5_000); // a story that moves on by itself would have by now
+    expect(frameOf(page)).toBe('fix');
+    await expect(next(page)).toBeVisible();
   });
 
   test('the opening offers one Start and no shorter story', async ({ page }) => {
@@ -153,14 +178,10 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-start')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('story-short')).toHaveCount(0);
     await expect(page.getByText('Shorter story')).toHaveCount(0);
-    // an old link's short=1 opens the one story, frame 4 included
-    await page.goto('/?frame=refused&short=1');
-    await expect(narration(page)).toHaveText(/^Pacto refused the agent's change/, { timeout: T });
-    await expect.poll(() => new URL(page.url()).searchParams.get('short'), { timeout: T }).toBeNull();
-    expect(frameOf(page)).toBe('refused');
+    for (const line of ['Fix', 'Publish', 'Reach prod', 'Approve', 'Audit log']) await expect(page.getByTestId('story-act-line').filter({ hasText: line }).first()).toBeVisible();
   });
 
-  test('every frame opens from its own link', async ({ page }) => {
+  test('every frame opens from its own link, its spotlight on its one control', async ({ page }) => {
     test.setTimeout(300_000);
     for (const id of FRAMES) {
       await page.goto(`/?frame=${id}`);
@@ -174,46 +195,28 @@ test.describe('the demo story', () => {
     test.setTimeout(120_000);
     await start(page);
     await skip(page);
-    await at(page, 'callers');
+    await at(page, 'publish');
     await page.reload();
-    await expect(narration(page)).toContainText('Two services call payments-api', { timeout: T });
-    expect(frameOf(page)).toBe('callers');
+    await expect(narration(page)).toContainText('publish payments-service 2.2.1', { timeout: T });
+    expect(frameOf(page)).toBe('publish');
   });
 
   test('a keyboard alone walks a frame: the target, Enter, then the right arrow', async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto('/?frame=callers');
-    const node = model(page, 'checkout-api');
-    await node.focus({ timeout: T });
+    await page.goto('/?frame=fix');
+    const fix = page.locator('#me-queue [data-fix="checks:payments-service:lifecycle"]');
+    await fix.focus({ timeout: T });
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
+    await page.keyboard.press('Escape'); // closes the Fix dialog, never the story
+    await expect(page.getByTestId('story-bar')).toBeVisible();
+    await narration(page).focus();
     await page.keyboard.press('ArrowRight');
-    await at(page, 'refused');
+    await at(page, 'publish');
     await page.keyboard.press('ArrowLeft');
-    await at(page, 'callers');
+    await at(page, 'fix');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('story-bar')).toHaveCount(0);
-  });
-
-  test('frame 7: Approve as alice@acme.io records one approved entry by her', async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.goto('/?frame=approve');
-    await approve(page);
-    await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
-    await expect(app(page).locator('.headline')).toContainText('Done at', { timeout: T });
-    await expect.poll(async () => (await auditOf(page, 'refunds-worker')).filter((e) => e.action === 'approved' && e.actor === 'alice@acme.io').length, { timeout: T }).toBe(1);
-  });
-
-  test('Explore freely removes the bar and keeps the results in the Audit log', async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.goto('/?frame=approve');
-    await approve(page);
-    await held(page, 'approve', 'explore');
-    await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
-    await expect(page.getByTestId('story-bar')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Replay the story' })).toBeVisible();
-    await page.goto('/#/services/refunds-worker?tab=history');
-    await expect(app(page).locator('.aud-mini li', { hasText: 'approved' }).first()).toContainText('alice@acme.io', { timeout: T });
   });
 });
 
@@ -225,14 +228,14 @@ test.describe('the demo story, for every reader', () => {
 
   test('focus lands on the narration after each move', async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto('/?frame=callers');
+    await page.goto('/?frame=fix');
     await expect(narration(page)).toBeFocused({ timeout: T });
     await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
     await next(page).click({ timeout: T });
-    await at(page, 'refused');
+    await at(page, 'publish');
     await expect(narration(page)).toBeFocused();
     await page.getByTestId('story-bar').getByRole('button', { name: 'Back' }).click();
-    await at(page, 'callers');
+    await at(page, 'fix');
     await expect(narration(page)).toBeFocused();
   });
 
@@ -248,19 +251,19 @@ test.describe('the demo story, for every reader', () => {
         prev = t;
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
-    await page.goto('/?frame=callers');
+    await page.goto('/?frame=fix');
     await expect(narration(page)).toBeVisible({ timeout: T });
     await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
     await next(page).click({ timeout: T });
-    await at(page, 'refused');
+    await at(page, 'publish');
     await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
     await expect(next(page)).toBeVisible({ timeout: T });
     await page.waitForTimeout(1000); // a second announcement would land by now
     expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([
-      'Two services call payments-api in production and Pacto cannot see a third. Unknown stays unknown; it never counts as safe.',
-      'Detected: caller selected ✓',
-      "Pacto refused the agent's change with one code, named the services that would break in production and gave the next command.",
-      'Detected: proposal opened ✓',
+      "Home lists what your team has to do. payments-service accepts only postgresql 16, so it cannot take the platform's 17. Open its Fix.",
+      'Detected: Fix opened ✓',
+      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1 as yourself.',
+      'Detected: 2.2.1 published ✓',
     ]);
   });
 
@@ -271,7 +274,7 @@ test.describe('the demo story, for every reader', () => {
       await expect(spot).toBeVisible({ timeout: T });
       return spot.evaluate((e) => getComputedStyle(e).transitionDuration.split(',').map((d) => parseFloat(d)));
     };
-    await page.goto('/?frame=callers');
+    await page.goto('/?frame=fix');
     expect(Math.max(...await durations()), 'the spotlight moves by default').toBeGreaterThan(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.reload();
@@ -280,24 +283,24 @@ test.describe('the demo story, for every reader', () => {
 
   test('arrow keys inside the palette and the drawing leave the story where it is', async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto('/?frame=callers');
+    await page.goto('/?frame=prod');
     await coach(page).getByRole('button', { name: 'Skip' }).click({ timeout: T });
     await expect(next(page)).toBeVisible({ timeout: T });
     // The palette: arrows move its options and Escape closes it, never the story.
     await page.locator('#top-search').click();
-    const box = page.locator('input[role="combobox"]').last();
+    const box = page.locator('#search input[role="combobox"]');
     await expect(box).toBeVisible();
     await box.fill('payments');
     for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'Escape']) await page.keyboard.press(k);
     await expect(box).toHaveCount(0);
-    expect(frameOf(page)).toBe('callers');
+    expect(frameOf(page)).toBe('prod');
     await expect(page.getByTestId('story-bar')).toBeVisible();
     // The isometric drawing pans on the arrows.
-    await page.evaluate(() => { location.hash = '#/services/payments-api'; });
+    await page.evaluate(() => { location.hash = '#/services/payments-service'; });
     const stage = app(page).locator('.iso-stage').first();
     await stage.focus({ timeout: T });
     for (const k of ['ArrowRight', 'ArrowLeft']) await page.keyboard.press(k);
-    expect(frameOf(page)).toBe('callers');
+    expect(frameOf(page)).toBe('prod');
     await expect(page.getByTestId('story-bar')).toBeVisible();
   });
 });
@@ -346,14 +349,14 @@ test.describe('the demo story by touch', () => {
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
     expect(await touchProblems(page, 44, STORY), 'opening: touch targets').toEqual([]);
     await page.getByTestId('story-start').tap({ timeout: T });
-    await at(page, 'proposal');
+    await at(page, 'fix');
     const seen: string[] = [];
     while (frameOf(page) !== 'explore') {
       const id = frameOf(page)!;
       seen.push(id);
       await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
       await fits(page, id);
-      await bar.getByRole('button', { name: phone && id === 'approve' ? 'Approve as alice@acme.io' : 'Skip' }).tap({ timeout: T });
+      await bar.getByRole('button', { name: phone && id === 'approve' ? 'Approve 2.2.1' : 'Skip' }).tap({ timeout: T });
       const nx = bar.getByRole('button', { name: 'Next' });
       await expect(nx).toBeVisible({ timeout: T });
       await fits(page, `${id}, detected`);
@@ -373,13 +376,13 @@ test.describe('the demo story by touch', () => {
       at('pointerdown', 195 - d / 2);
       at('pointerup', 195 + d / 2);
     }, dx);
-    await page.goto('/?frame=callers');
+    await page.goto('/?frame=fix');
     const thumb = page.getByTestId('story-thumb');
     await thumb.getByRole('button', { name: 'Skip' }).tap({ timeout: T });
     await expect(thumb.getByRole('button', { name: 'Next' })).toBeVisible({ timeout: T });
     await swipe(-200);
-    await at(page, 'refused');
+    await at(page, 'publish');
     await swipe(200);
-    await at(page, 'callers');
+    await at(page, 'fix');
   });
 });

@@ -3,14 +3,14 @@
 import { mount } from 'svelte';
 import { api } from '../lib/api.ts';
 import type { StoryChanges } from './frames.types.ts';
-import { FRAMES, readFacts } from './frames.ts';
+import { FRAMES, reach } from './frames.ts';
 import StoryApp from './StoryApp.svelte';
 
 declare global {
   interface Window {
     // boot.js: resolves once the engine in the worker answers.
     __pactoReady?: Promise<unknown>;
-    // boot.js: runs the agent's requests 1..k in the engine.
+    // boot.js: runs the agent's requests 1..k in the engine (the story boots before them).
     __pactoStoryWorld?: (k: number) => unknown;
     // boot.js: whether the page opened the story (a bare address or ?frame), read before
     // the dashboard lands a bare address on #/.
@@ -20,14 +20,16 @@ declare global {
 
 const ROOT = 'pacto-story-root';
 const ready = window.__pactoReady ?? Promise.resolve();
-// Each world step re-reads what the frames' routes name: a request adds what they open.
-const world = (k: number) => ready.then(() => window.__pactoStoryWorld?.(k)).then(() => readFacts());
-// Request 1 is stamped at boot minus 60 s; the ending reads everything after that.
-const since = new Date(Date.now() - 120_000).toISOString();
+// Each frame's world (Frame.world): what the engine must hold before the frame opens, read again on every step.
+const world = (k: number) => ready.then(() => reach(k));
+// Leaving the story opens the full dashboard over the whole world: the agent's three requests run then.
+const whole = () => ready.then(() => window.__pactoStoryWorld?.(3));
+// The reader's records are the ones after the page loaded.
+const since = new Date(Date.now() - 5_000).toISOString();
 
 async function changes(): Promise<StoryChanges> {
   const [page, overview] = await Promise.all([
-    api.audit({ since, action: ['refused', 'published', 'approved'], limit: 10 }),
+    api.audit({ object: ['payments-service'], since, action: ['published', 'approved'], limit: 10 }),
     api.fleetOverview(),
   ]);
   return {
@@ -58,7 +60,7 @@ if (story) {
   fetch(new URL('version.json', document.baseURI))
     .then((r) => r.json()).then((v) => (typeof v?.gzipBytes === 'number' ? v.gzipBytes : null)).catch(() => null)
     .then((downloadBytes) => {
-      mount(StoryApp, { target: root, props: { frames: FRAMES, world, ready, changes, downloadBytes } });
+      mount(StoryApp, { target: root, props: { frames: FRAMES, world, whole, ready, changes, downloadBytes } });
       // The chrome is interactive, with no engine needed (e2e/story-timing.spec.ts).
       performance.mark('pacto:open-ready');
     });

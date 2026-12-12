@@ -3,7 +3,7 @@
   // targets. A swipe left is Next and a swipe right is Back, through pointer events.
 
   interface Props {
-    // The frame's one action, named (frame 7: "Approve as alice@acme.io"). It is Skip
+    // The frame's one action, named (chapter 4: "Approve 2.2.1"). It is Skip
     // under its own name: the same real click, so the bar never shows both.
     action?: string | null;
     canSkip: boolean;

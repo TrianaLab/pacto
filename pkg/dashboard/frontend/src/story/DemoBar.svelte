@@ -1,7 +1,7 @@
 <script lang="ts">
   // The demo bar: in the page flow above the app, never floating. Act names with
   // their dots (a name jumps to the act's first frame), Leave, Back and Next. On a
-  // phone it folds to "Pacto · Gate · 3 of 8".
+  // phone it folds to "Pacto · Approve · 4 of 6".
   import Logo from './Logo.svelte';
   import type { Act } from './frames.types.ts';
 
@@ -19,12 +19,12 @@
     onreplay: () => void;
   }
   let { acts, act, at, total, ended, canNext, onjump, onleave, onback, onnext, onreplay }: Props = $props();
-  const NAME: Record<Act, string> = { open: 'Opening', see: 'See', gate: 'Gate', deliver: 'Deliver', end: 'Explore' };
+  const NAME: Record<Act, string> = { open: 'Opening', fix: 'Fix', publish: 'Publish', prod: 'Reach prod', approve: 'Approve', audit: 'Audit log', end: 'Explore' };
 </script>
 
 <div class="sx-bar" role="region" aria-label="Pacto demo" data-testid="story-bar">
   <span class="sx-brand"><Logo /> Pacto demo</span>
-  <nav class="sx-acts" aria-label="Story acts">
+  <nav class="sx-acts" aria-label="Story chapters">
     {#each acts as a (a.act)}
       <button type="button" class="sx-act" data-act={a.act} aria-current={a.current ? 'step' : undefined} onclick={() => onjump(a.act)}>
         {NAME[a.act]}

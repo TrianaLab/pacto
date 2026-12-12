@@ -419,12 +419,12 @@ check("the delete of pr-301 waits for a person with EnvironmentDeleteNeedsPerson
   check("the engine still answers after every read", !exited && health === 200, exited || `health=${health}`);
 }
 
-// ── The story's world (source_story.go): a boot with no ?story=k runs all
+// ── The agent's world (source_story.go): every boot runs all
 // three of the agent's requests, so every link into the dashboard shows them ──
 // The story's own events: the seeded history of the same services reads alongside them.
-const STORY_ACTOR = "agent:refunds-agent on behalf of alice@acme.io";
+const STORY_ACTOR = "agent:refunds-agent on behalf of alice@example.com";
 const storyEv = (json(call("GET", "/api/audit?object=payments-api,refunds-worker&limit=50")).events || []).slice().reverse().filter((e) => e.actor === STORY_ACTOR);
-check("the default boot runs the story to k=3",
+check("every boot runs the agent's three requests",
   JSON.stringify(storyEv.map((e) => `${e.object} ${e.action}`)) === JSON.stringify(["payments-api proposed", "payments-api refused", "payments-api published", "payments-api signed",
     "refunds-worker published", "refunds-worker signed", "refunds-worker requested", "refunds-worker refused"]),
   storyEv.map((e) => `${e.object} ${e.action}`).join(","));

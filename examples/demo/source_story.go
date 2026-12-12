@@ -56,18 +56,19 @@ import (
 
 // The story's people (Decision 8). The agent runs as a service account, so
 // the delivery policy classifies it as an agent; the Audit log names it the
-// way an agent's records do.
+// way an agent's records do. The person it works for is the demo's Alice
+// (story.Alice.User): one person, one name in every row and in the user chip.
 const (
-	storyPerson     = "alice@acme.io"
+	storyPerson     = "alice@example.com"
 	storyTeam       = "team-payments-ops"
 	storyAgentUser  = "system:serviceaccount:agents:refunds-agent"
 	storyAgentOf    = "agent:refunds-agent on behalf of "
 	storyAgentActor = storyAgentOf + storyPerson
 )
 
-// storyAlice is the person the story's agent works for, as the visitor acts
-// in story mode: team payments-ops, which owns payments-api and
-// refunds-worker, with update rights in the story's Stages.
+// storyAlice is Alice as the agent's world signs her in: team payments-ops,
+// which owns payments-api and refunds-worker, with update rights in the
+// agent's Stages.
 var storyAlice = story.Persona{Name: "acme-alice", User: storyPerson, Groups: []string{storyTeam}}
 
 // storyAuditRegistry is the registry host the Audit log reads the story's
@@ -161,8 +162,8 @@ func (w *storyWorld) stamp(t time.Time) time.Time {
 	return t
 }
 
-// storyStart is how far a boot runs the story: the page's ?story=k when it
-// names a request, else all of them.
+// storyStart is how far a boot runs the agent's requests: the page's
+// ?story=k when it names a request, else all of them.
 func storyStart(param string) int {
 	if k, err := strconv.Atoi(param); err == nil && k >= 0 && k <= 3 {
 		return k
@@ -197,6 +198,20 @@ func (w *storyWorld) recordAs(actor, service, tag, kind, action, subject, code s
 		d.Annotations[ociindex.AnnCode] = code
 	}
 	return d, w.audit.append(storyAuditRegistry+service, tag, d, verdict)
+}
+
+// personPublished records who's publish of rev in the Audit log: "alice
+// published payments-service 2.2.1", by the digest the dashboard's See in
+// Audit log asks for. A world with no story (a generated fleet) records
+// nothing.
+func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
+	if w == nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
+		return nil
+	}
+	svc, v := rev.Bundle.Contract.Service.Name, rev.Bundle.Contract.Service.Version
+	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(time.Now()))
+	d.Digest = rev.Digest
+	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's

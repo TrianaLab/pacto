@@ -306,7 +306,7 @@ func TestStoryAuditActorsAndActions(t *testing.T) {
 	for _, e := range storyEvents(t, w) {
 		got = append(got, e.Object+" "+e.Action+" "+e.Actor)
 	}
-	agent := "agent:refunds-agent on behalf of alice@acme.io"
+	agent := storyAgentActor
 	want := []string{
 		"payments-api proposed " + agent,
 		"payments-api refused " + agent,
@@ -341,7 +341,7 @@ func TestStoryFactsFromEngine(t *testing.T) {
 	}
 }
 
-// TestStoryStart: a boot runs the whole story unless the page names how far.
+// TestStoryStart: a boot runs the agent's requests unless the page names how far.
 func TestStoryStart(t *testing.T) {
 	for param, want := range map[string]int{"": 3, "1": 1, "0": 0, "3": 3, "4": 3, "-1": 3, "x": 3} {
 		if got := storyStart(param); got != want {

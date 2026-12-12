@@ -135,7 +135,7 @@ test('iPhone WebKit: frame 1 soon after the download', async ({ page }, info) =>
 // the outline reads against the dimmed page (an accent line on a ring of the page's background, 3:1 at least); and
 // nothing moves faster than 400 ms. Set STORY_SHOTS to a folder to keep a screenshot of every step.
 const SHOTS = process.env.STORY_SHOTS;
-const STEPS = ['proposal', 'callers', 'refused', 'why', 'published', 'request', 'approve'];
+const STEPS = ['fix', 'publish', 'prod', 'approve', 'audit'];
 
 /** The spotlight's rules on the frame shown now; an empty list passes. */
 async function guided(page: Page): Promise<string[]> {
@@ -224,7 +224,7 @@ test('with reduced motion the spotlight is a still highlight', async ({ page }, 
   test.skip(info.project.name !== 'desktop', 'desktop only');
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?frame=callers');
+  await page.goto('/?frame=fix');
   const spot = page.getByTestId('story-spotlight');
   await expect(spot).toBeVisible({ timeout: 60_000 });
   const cs = await spot.evaluate((e) => { const s = getComputedStyle(e); return { t: s.transitionDuration, a: s.animationName }; });

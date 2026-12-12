@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Frame 8 (storyboard "Explore freely"): what the story changed, read from the Audit
+  // The ending ("Explore freely"): what the story changed, read from the Audit
   // log, the platform from the overview, then the way out.
   import type { StoryChanges } from './frames.types.ts';
 
@@ -13,24 +13,26 @@
   let heading = $state<HTMLElement | null>(null);
   $effect(() => heading?.focus());
   const ACTS = [
-    ['see', 'See', 'who owns a service and who calls it'],
-    ['gate', 'Gate', 'refused a break and let a deprecation through'],
-    ['deliver', 'Deliver', 'a database through an offering, approved by you'],
+    ['fix', 'Fix', 'payments-service accepts postgresql 17'],
+    ['publish', 'Publish', '2.2.1, signed as you'],
+    ['prod', 'Reach prod', '2.2.1 replaced 2.2.0 at the gate into prod'],
+    ['approve', 'Approve', 'by you, the person prod asks for'],
+    ['audit', 'Audit log', 'a signed record of each'],
   ];
 </script>
 
 <div class="sx-scrim" data-overlay>
   <div class="sx-card" role="dialog" aria-labelledby="story-ending-title" data-testid="story-ending">
-    <h2 id="story-ending-title" tabindex="-1" bind:this={heading}>See, Gate and Deliver</h2>
+    <h2 id="story-ending-title" tabindex="-1" bind:this={heading}>Fix, publish and approve</h2>
     <p>{narration}</p>
     <ul class="sx-acts">
-      {#each ACTS as [key, name, line] (key)}<li><span class="sx-act-{key}">{name}</span> {line}</li>{/each}
+      {#each ACTS as [key, name, line] (key)}<li><span class="sx-act">{name}</span> {line}</li>{/each}
     </ul>
     {#await changes() then c}
       {#if c.changed.length}
         <h3>What changed</h3>
         <ul class="sx-changed">
-          {#each c.changed as e, i (i)}<li><span aria-hidden="true" class:sx-refused={e.action === 'refused'}>{e.action === 'refused' ? '✗' : '✓'}</span> {e.action} {e.what}</li>{/each}
+          {#each c.changed as e, i (i)}<li><span aria-hidden="true">✓</span> {e.action} {e.what}</li>{/each}
         </ul>
       {/if}
       <p class="sx-fine">Your platform: {c.services} services in {c.domains} domains</p>
@@ -53,11 +55,8 @@
   h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   p { margin: 0; color: var(--c-text-2); font-size: var(--text-sm); }
   ul { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
-  .sx-act-see { color: var(--c-accent); }
-  .sx-act-gate { color: var(--c-err); }
-  .sx-act-deliver { color: var(--c-ok); }
+  .sx-act { color: var(--c-accent); }
   .sx-changed span { color: var(--c-ok); }
-  .sx-changed span.sx-refused { color: var(--c-err); }
   .sx-fine { color: var(--c-text-3); font-size: var(--text-xs); }
   .sx-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 </style>

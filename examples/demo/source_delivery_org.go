@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
 // The organization's delivery (source_org.go): the generated services that
@@ -196,39 +197,132 @@ func (d *demoDelivery) flagshipWaits(cur delivery.Revision, now time.Time) {
 	const svc = "payments-service"
 	c := *cur.Bundle.Contract
 	c.Service.Version = flagshipNextVersion
-	// 2.2.0 finishes the readiness claims 2.1.3 left open, so it waits for a person only, never on readiness
-	if c.Readiness != nil {
-		r := *c.Readiness
-		r.Claims = slices.Clone(r.Claims)
-		for i := range r.Claims {
-			if r.Claims[i].Status != contract.StatusDone && r.Claims[i].Status != contract.StatusDeferred {
-				r.Claims[i].Status = contract.StatusDone
-			}
-		}
-		c.Readiness = &r
-	}
 	b := *cur.Bundle
 	b.Contract = &c
 	dg := recordID("artifact " + svc + " " + flagshipNextVersion)
-	next := delivery.Revision{Digest: dg, ContractRef: demoRegistry + svc + "@" + dg, Bundle: &b}
+	next := finished(delivery.Revision{Digest: dg, ContractRef: demoRegistry + svc + "@" + dg, Bundle: &b})
 	d.locked[dg] = next
 	test := d.stage(story.Test, svc)
 	test.Status.Pointer, test.Status.Verified, test.Status.Offered = dg, []string{cur.Digest, dg}, []string{cur.Digest, dg}
+	d.flagshipHeld(cur.Digest, next, now.Add(-25*time.Minute), now)
+}
+
+// finished is r with the readiness claims its contract left open done: the
+// flagship's next version finishes them, so it waits at prod for a person
+// only, never on readiness.
+func finished(r delivery.Revision) delivery.Revision {
+	c := *r.Bundle.Contract
+	if c.Readiness != nil {
+		rd := *c.Readiness
+		rd.Claims = slices.Clone(rd.Claims)
+		for i := range rd.Claims {
+			if rd.Claims[i].Status != contract.StatusDone && rd.Claims[i].Status != contract.StatusDeferred {
+				rd.Claims[i].Status = contract.StatusDone
+			}
+		}
+		c.Readiness = &rd
+	}
+	b := *r.Bundle
+	b.Contract = &c
+	r.Bundle = &b
+	return r
+}
+
+// flagshipHeld is the promoter's promote of payments-service from the
+// digest from to next into prod, admitted at at and judged at now, waiting
+// for a person of flagshipApprovers. The caller holds the lock.
+func (d *demoDelivery) flagshipHeld(from string, next delivery.Revision, at, now time.Time) *delivery.OperationObject {
+	const svc = "payments-service"
+	c, v, dg := next.Bundle.Contract, next.Bundle.Contract.Service.Version, next.Digest
 	prod := d.stage(story.Prod, svc)
 	typ, _ := delivery.TypeByID(delivery.TypePromote)
-	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Params: delivery.Params{From: cur.Digest, To: dg}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Params: delivery.Params{From: from, To: dg}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, prod.Spec)
-	at := now.Add(-25 * time.Minute)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Prod, Name: svc + "-" + path.Base(typ.ID) + "-" + dg[7:17], UID: "op-flagship-" + dg[7:23], CreationTimestamp: stamp(at)}, Spec: spec}
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Prod, Name: svc + "-" + path.Base(typ.ID) + "-" + strings.TrimPrefix(dg, "sha256:")[:10], UID: "op-flagship-" + strings.TrimPrefix(dg, "sha256:")[:16], CreationTimestamp: stamp(at)}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + flagshipNextVersion},
-		delivery.ReadinessVerdict(&c, now)}
-	q := svc + " " + flagshipNextVersion + " passed test and every caller accepts it. Promote it to prod?"
+	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v},
+		delivery.ReadinessVerdict(c, now)}
+	q := svc + " " + v + " passed test and every caller accepts it. Promote it to prod?"
 	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest, Verdicts: o.Status.Verdicts,
 		Floor: delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{flagshipApprovers}}}
 	o.Status.Plan, o.Status.Phase, o.Status.Question = &p, delivery.PhaseHeld, q
 	o.Status.Times.Admitted, o.Status.Times.Held = stamp(at), stamp(at)
 	d.ops = append(d.ops, o)
+	return o
+}
+
+// release is the promoter carrying r, the next revision of payments-service
+// a person published in the tab (the demo story's Fix), up its Stages: test
+// takes it at once and verifies it a few promoter steps later, then the
+// promote into prod that waited there gives way to r's, which waits for a
+// person of flagshipApprovers as the one it replaces did. A service with no
+// Stage of the flagship moves nowhere.
+// ponytail: the flagship's two Stages only; walk the service's ladder when a second service with Stages takes a Fix
+func (d *demoDelivery) release(r fleet.RawRevision, who string) {
+	const svc = "payments-service"
+	if r.Bundle == nil || r.Bundle.Contract == nil || r.Bundle.Contract.Service.Name != svc {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	defer d.changed()
+	test, prod := d.stage(story.Test, svc), d.stage(story.Prod, svc)
+	if test == nil || prod == nil {
+		return
+	}
+	next := finished(delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle})
+	if d.locked == nil {
+		d.locked = map[string]delivery.Revision{}
+	}
+	d.locked[next.Digest] = next
+	v := r.Bundle.Contract.Service.Version
+	typ, _ := delivery.TypeByID(delivery.TypePromote)
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Reason: svc + " " + v + " was published by " + who,
+		Params: delivery.Params{From: test.Status.Pointer, To: next.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, test.Spec)
+	d.n++
+	t := stamp(d.clock())
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, UID: fmt.Sprintf("op-%d", d.n),
+		Name: fmt.Sprintf("%s-%s-%d", svc, path.Base(typ.ID), d.n), CreationTimestamp: t}, Spec: spec}
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
+	o.Status.Times.Admitted, o.Status.Phase, o.Status.Times.Started = t, delivery.PhaseRunning, t
+	d.ops = append(d.ops, o)
+	test.Status.Published = append(test.Status.Published, next.Digest)
+	d.step(func() {
+		o.Status.Pointer = delivery.PointerChange{Before: test.Status.Pointer, After: next.Digest}
+		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
+		test.Status.Pointer, test.Status.LastOp = next.Digest, o.Metadata.UID
+		d.steps(2, func() {
+			d.conclude(o, delivery.Succeeded, delivery.Verified)
+			for _, l := range []*[]string{&test.Status.Verified, &test.Status.Offered} {
+				if !slices.Contains(*l, next.Digest) {
+					*l = append(*l, next.Digest)
+				}
+			}
+			for _, w := range d.ops {
+				if w.Metadata.Namespace == story.Prod && w.Spec.Stage == svc && w.Spec.Type == delivery.TypePromote && w.Status.Phase == delivery.PhaseHeld {
+					w.Status.Reason, w.Status.Message = string(delivery.Superseded), svc+" "+v+" replaces it"
+					d.conclude(w, delivery.Superseded, "")
+				}
+			}
+			at := d.clock()
+			d.flagshipHeld(prod.Status.Pointer, next, at, at)
+		})
+	})
+}
+
+// versionsOf are the versions of service the promoter knows, published or
+// not: what a draft must not take.
+func (d *demoDelivery) versionsOf(service string) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for _, r := range d.locked {
+		if r.Bundle != nil && r.Bundle.Contract != nil && r.Bundle.Contract.Service.Name == service {
+			out = append(out, r.Bundle.Contract.Service.Version)
+		}
+	}
+	return out
 }
 
 // flagshipBudgetLeft is the percent of payments-service's error budget left,
