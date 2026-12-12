@@ -105,7 +105,7 @@ spec:
   names: {kind: SecretsStore, plural: secretsstores, singular: secretsstore, listKind: SecretsStoreList}
   scope: Namespaced
   versions:
-  - {name: v1alpha1, served: true, storage: true, subresources: {status: {}}, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+  - {name: v1, served: true, storage: true, subresources: {status: {}}, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
 ---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition

@@ -208,7 +208,7 @@ func TestExpiredSandboxDeletedOnStart(t *testing.T) {
 // outside the catalog group (where anyone may label an object so) and one
 // not named pacto-live-* are kept.
 func TestAdapterSweepsLiveTestComposites(t *testing.T) {
-	gvr := schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1alpha1", Resource: "secretsstores"}
+	gvr := schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "secretsstores"}
 	liveXR := func(apiVersion, name string, created time.Time, expires string) *unstructured.Unstructured {
 		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": apiVersion, "kind": "SecretsStore"}}
 		u.SetNamespace("team-shop")
@@ -217,7 +217,7 @@ func TestAdapterSweepsLiveTestComposites(t *testing.T) {
 		u.SetLabels(map[string]string{adapterkit.LabelLiveTest: "true", LabelExpires: expires})
 		return u
 	}
-	const catalog = "catalog.pacto.trianalab.io/v1alpha1"
+	const catalog = "catalog.pacto.trianalab.io/v1"
 	objs := []*unstructured.Unstructured{
 		liveXR(catalog, "pacto-live-capped", sweepNow.Add(-adapterkit.LiveTTL), "20990101T000000Z"),
 		liveXR(catalog, "pacto-live-expired", sweepNow.Add(-time.Minute), "20261129T115959Z"),

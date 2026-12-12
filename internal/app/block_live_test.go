@@ -89,7 +89,7 @@ func TestBlockLiveNeedsACluster(t *testing.T) {
 // with the username the apiserver says the caller is, which admission holds
 // it to; a cluster that cannot say creates nothing.
 func TestKubeLiveStampsTheTester(t *testing.T) {
-	gvr := schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1alpha1", Resource: "secretsstores"}
+	gvr := schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "secretsstores"}
 	who := map[string]any{"userInfo": map[string]any{"username": "dana@acme.com"}}
 	var reviewErr error
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: "SecretsStoreList"})
@@ -98,7 +98,7 @@ func TestKubeLiveStampsTheTester(t *testing.T) {
 	})
 	k := &kubeLive{dyn: dyn, plurals: map[string]string{"catalog.pacto.trianalab.io/SecretsStore": "secretsstores"}}
 	composite := func() map[string]any {
-		u := liveObj("catalog.pacto.trianalab.io/v1alpha1", "SecretsStore", "team-shop", "pacto-live-default", nil)
+		u := liveObj("catalog.pacto.trianalab.io/v1", "SecretsStore", "team-shop", "pacto-live-default", nil)
 		u.SetLabels(map[string]string{adapterkit.LabelLiveTest: "true"})
 		return u.Object
 	}

@@ -475,7 +475,7 @@ func TestBlockCompositeOutsideTheCatalogGroup(t *testing.T) {
 // catalogComposite is a SecretsStore of the Pacto catalog group named name,
 // with labels and annotations.
 func catalogComposite(name string, labels, annotations map[string]string) *unstructured.Unstructured {
-	u := object("catalog.pacto.trianalab.io/v1alpha1", "SecretsStore", free, name,
+	u := object("catalog.pacto.trianalab.io/v1", "SecretsStore", free, name,
 		map[string]any{"crossplane": map[string]any{"compositionRef": map[string]any{"name": "aws-secrets-manager"}}})
 	u.SetLabels(labels)
 	u.SetAnnotations(annotations)
