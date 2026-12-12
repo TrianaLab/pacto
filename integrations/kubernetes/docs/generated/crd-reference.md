@@ -272,6 +272,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection` | `object` | no |  |  | Connection is what the change gives the consumer's workload: the Secret its offering's outputs declare and the keys read from it; nil when they declare none, for a delete and for a restore. |
 | `status.plan.provision.changes[].connection.keys` | `[]object` | no |  |  |  |
+| `status.plan.provision.changes[].connection.keys[].env` | `string` | no |  |  | Env is the environment variable the key lands in: EnvName of the configuration and Name. Optional only so an Operation recorded before it was named still validates. |
 | `status.plan.provision.changes[].connection.keys[].key` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection.keys[].name` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].connection.secret` | `string` | yes |  |  |  |
