@@ -207,12 +207,13 @@ ORG_KEY="key:$(openssl pkey -in "$KEYS/org.key" -pubout -outform DER | openssl d
 # Each read is one fresh pacto process whose signature checks share a 20s
 # budget; on a cluster busy starting the catalog's functions it runs out and
 # every row reads "not checked" (signature unknown, checked again on the next
-# read). Wait for a read that checked the copy before judging its publisher.
-copy_checked() { local l; l="$(declared_label postgresql)" && [ -n "$l" ] && [[ "$l" != *"not checked"* ]]; }
+# read). Wait for a read that checked the copy and judge that same read: a
+# second read may run out of budget again and read "not checked".
+copy_checked() { COPY_LABEL="$(declared_label postgresql)" && [ -n "$COPY_LABEL" ] && [[ "$COPY_LABEL" != *"not checked"* ]]; }
+COPY_LABEL=""
 eventually 60 copy_checked || fail "the copied postgresql's publisher was never checked: $(offerings | jq -c '[.offerings[] | select(.label == "postgresql") | {label, publishers, signature}]')"
-COPY_LABEL="$(declared_label postgresql)"
 [[ "$COPY_LABEL" == *"$ORG_KEY"* ]] \
-  || fail "the copied postgresql is not listed with the organization's key $ORG_KEY as publisher: $(offerings | jq -c '[.offerings[] | {label, publishers}]')"
+  || fail "the copied postgresql is listed with publisher $COPY_LABEL, not the organization's key $ORG_KEY: $(offerings | jq -c '[.offerings[] | {label, publishers}]')"
 pass "the catalog is copied and its $CFGS Configurations are Healthy; the rewritten copies read publisher $COPY_LABEL"
 cp -R "$FIX/ledger-db" "$WORK/ledger-open"
 jq '.additionalProperties = true' "$FIX/ledger-db/configuration/provisioning.schema.json" > "$WORK/ledger-open/configuration/provisioning.schema.json"
