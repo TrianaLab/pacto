@@ -76,7 +76,24 @@ type RenderReport struct {
 // runner that answers ErrRendererUnavailable stops the leg with no result
 // and that error.
 func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRunner) (RenderReport, error) {
-	rep := RenderReport{Seed: seed, Result: ResultPassed}
+	rep, err := render(ctx, iface, adapter, func() []Fixture { return Fixtures(iface, adapter, seed) }, run)
+	rep.Seed = seed
+	return rep, err
+}
+
+// RenderFixtures is the render leg over fixtures instead of the leg's own
+// (Fixtures), with the same platform values, required objects and
+// assertions, its report carrying no seed. A fixture of a class the
+// adapter does not serve is skipped, so a caller compares its Rendered
+// with fixtures.
+func RenderFixtures(ctx context.Context, iface, adapter Bundle, fixtures []Fixture, run RenderRunner) (RenderReport, error) {
+	return render(ctx, iface, adapter, func() []Fixture { return fixtures }, run)
+}
+
+// render is the render leg over the fixtures fixtures answers, called only
+// once the interface and the adapter read.
+func render(ctx context.Context, iface, adapter Bundle, fixtures func() []Fixture, run RenderRunner) (RenderReport, error) {
+	rep := RenderReport{Result: ResultPassed}
 	refuse := func(code refusal.Code, at, msg string) {
 		rep.Refusals = append(rep.Refusals, *refusal.New(code, at, msg))
 		rep.Result = ResultFailed
@@ -99,7 +116,7 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 	}
 	rep.Platform = hashOf(platform)
 	comps := compositionsOf(adapter.Files)
-	for _, f := range Fixtures(iface, adapter, seed) {
+	for _, f := range fixtures() {
 		comp := doc.Composition(stringOf(f.Values[schemax.ClassProperty]))
 		if comp == "" {
 			continue // a class the adapter does not serve: partial coverage, the static leg's note
@@ -121,7 +138,7 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 			}
 		}
 		if errors.Is(err, ErrRendererUnavailable) {
-			return RenderReport{Seed: seed, Platform: rep.Platform}, err
+			return RenderReport{Platform: rep.Platform}, err
 		}
 		code, why := renderFailure(f.Name)
 		refuse(code, f.Name, f.Name+" does not render through "+comp+" ("+why+"): "+err.Error())
