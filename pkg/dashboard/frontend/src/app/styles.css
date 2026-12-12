@@ -130,7 +130,8 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .chk { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
 .chk input { accent-color: var(--c-accent); inline-size: 16px; block-size: 16px; }
 /* layout-complete on any element it lands on (button, a, summary, label): the label sits centred in its box */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; vertical-align: middle; line-height: 1.25; list-style: none; text-align: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer; }
+:root { --btn-gap: 6px; --btn-lh: 1.25; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--btn-gap); box-sizing: border-box; vertical-align: middle; line-height: var(--btn-lh); list-style: none; text-align: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer; }
 .btn::-webkit-details-marker { display: none; } .btn::marker { content: ''; }
 .btn:hover { background: var(--c-surface-hover); }
 .btn.primary { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
@@ -672,7 +673,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .fold { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); }
 .fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 48px; padding: 10px var(--sp-4); }
 .fold > summary::before { content: '▸'; color: var(--c-accent); } .fold[open] > summary::before { content: '▾'; }
-.fold > summary b { font: italic 600 var(--text-md) var(--font-display); color: var(--c-text); } .fold > summary .more { font-size: var(--text-sm); }
+.fold > summary b { font: italic 600 var(--text-md) var(--font-display); color: var(--c-text); } .fold > summary .more { font-size: var(--text-sm); min-inline-size: 0; overflow-wrap: anywhere; }
 .fold > .fold-b { padding: 0 var(--sp-4) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 .folds { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* Drill canvas */

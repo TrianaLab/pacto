@@ -11,6 +11,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
+  import LgMap from '../delivery/LgMap.svelte';
   import EnvPanel from '../delivery/EnvPanel.svelte';
   import EnvCreate from '../delivery/EnvCreate.svelte';
   import LadderPanel from '../delivery/LadderPanel.svelte';
@@ -57,6 +58,11 @@
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Change the path to production with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
   const X = $derived(M ? { rungs: M.rungs, ladders: M.ladders, toks: [], flat: false } : null);
+  // the layered graph (LgMap) opens the same panels as the metro drawing: an environment, or a step's checks on the
+  // first ladder that takes that step
+  let lgOpen = $state(false);
+  const lgEnv = (id: string) => { location.hash = mFHref('env:' + id); };
+  const lgGate = (_g: unknown, r: Rung, from: string) => { const l = M?.ladders.find((x) => x.path.some((y, i) => i && x.path[i - 1] === from && y === r.id)); if (l) location.hash = mFHref(`env:${r.id}/gate:${l.id}:${from}>${r.id}`); };
 </script>
 
 {#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
@@ -87,5 +93,6 @@
   <h2 class="visually-hidden">Environments and ladders</h2>
   <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} legendMeta={(l) => plural(l.services, 'service')} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />
   <p class="more bk-leg">'+' inserts an environment there. ◆ N is the number of gates on that step. Open a ladder to reorder its steps.</p>
+  {#if M.ladders.length}<details class="card lm-card" data-bk-lg="1" ontoggle={(e) => (lgOpen = e.currentTarget.open)}><summary class="h4">Every ladder as one graph <span class="more">{plural(M.ladders.length, 'ladder')} · {plural(M.rungs.length, 'environment')}</span></summary>{#if lgOpen}<div class="lm"><LgMap X={X!} lad={null} ladder="" ongate={lgGate} ontok={() => {}} onenv={lgEnv} /></div>{/if}</details>{/if}
 {/if}
 <MapReview {map} draft={d} {onedit} />

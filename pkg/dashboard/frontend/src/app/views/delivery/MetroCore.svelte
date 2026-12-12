@@ -24,8 +24,9 @@
   const mh = $state<Record<string, number>>({});
   let hov = $state<string | null>(null);
   // a map whose columns cannot each hold a station side by side is read as the list instead (as on a phone): stations never
-  // overlap, however many environments deep the ladders run
-  const MT_COL = 184;
+  // overlap, however many environments deep the ladders run, and neither do the markers between them: each column also holds
+  // a gate marker beside its station, as two stations side by side leave no room for one
+  const MT_COL = 260;
   let ww = $state(0);
   let host: HTMLDivElement;
   const Y = $derived(mLayout(G));

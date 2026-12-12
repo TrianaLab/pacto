@@ -264,7 +264,7 @@ export function drillItems(key: string, items: AttItem[]): DrillMatch | null {
 // page's scope. A runtime drill lists each non-compliant target's findings ("<code> in <env>")
 // drill does; a target Pacto cannot read adds none.
 // drillEntAttention: the findings of an entity that is no service, read by its kind and key (fleet-attention kind/key)
-export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
+export { drillEntAttention } from './entity.ts';
 export async function drillAttention(svc: string) {
   // a service in a domain is keyed <domain>/<name>: the name resolves to its key first
   const r = await resolve('service', svc).catch(() => null);

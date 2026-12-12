@@ -6,14 +6,22 @@ An empty area always says why it is empty.
 
 ## What the page answers
 
-The facts at the top name the service's domain, its owner, the contract it runs,
-its capabilities and the sources that saw it. The operational summary shows
-compliance, how certainly each target is matched to a revision, how recently it
-was observed and how the declared dependencies compare with observed traffic.
-The sections below list findings, observed traffic, resources, operational targets,
-environments, delivery, revisions, expected dependencies, dependents, signatures, policies,
-configuration, recent evidence and the limitations that make any of it
-uncertain.
+The page header names the service, its owner and one sentence that says whether
+it is OK, with the one action that fixes the most urgent problem. The page has
+four tabs:
+
+- **Overview** lists what to do about the service (its part of the team's to-do
+  list), **Where it runs** with one box per environment that opens its Stage,
+  the service's neighbourhood as an isometric drawing, **Uses** (the services
+  and offerings it depends on) and **Is called by**.
+- **Changes** shows the revision running now, the next draft, older versions and
+  **What would my next change break?**, which counts the real callers of the
+  draft.
+- **History** lists what happened to the service, newest first.
+- **Cost** shows what the service costs where Pacto can read it.
+
+**More** in the header holds Change owner, Request a resource, View file,
+Retire version and Deprecate. An empty area always says why it is empty.
 
 ## Owner and contract
 

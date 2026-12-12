@@ -10,4 +10,5 @@ export const readTeams = (): Promise<string[] | null> => soft(ask('fleetEntities
 export const readClusters = () => ask('fleetClusters');
 // readEnvironments is Delivery's environments for a query (a service, a scope, nothing for every one); it rejects when
 // they cannot be read.
-export const readEnvironments = (q: Parameters<typeof api.deliveryEnvironments>[0] = {}) => ask('deliveryEnvironments', q);
+// one cache key per query, however it is spelled: readRaw (Delivery's model) and every page share the answer
+export const readEnvironments = (q: Parameters<typeof api.deliveryEnvironments>[0] = {}) => ask('deliveryEnvironments', Object.fromEntries(Object.entries(q ?? {}).filter(([, v]) => v !== undefined && v !== '')) as typeof q);

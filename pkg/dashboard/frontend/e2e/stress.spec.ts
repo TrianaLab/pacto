@@ -66,7 +66,8 @@ test('every route of the use-case catalog has an address to open', () => {
 });
 
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
-const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh']);
+// pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
+const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
 type Served = { path: string; start: number; end: number; total?: number };
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
@@ -84,7 +85,7 @@ function recordServed() {
   type Serve = (...a: unknown[]) => Promise<Res>;
   let real: Serve | null = null;
   w.__served = [];
-  window.addEventListener('pacto:refresh', () => { const at = performance.now(); w.__served!.push({ path: 'EVENT pacto:refresh', start: at, end: at }); });
+  for (const ev of ['pacto:refresh', 'pacto:moved']) window.addEventListener(ev, () => { const at = performance.now(); w.__served!.push({ path: `EVENT ${ev}`, start: at, end: at }); });
   Object.defineProperty(window, '__pactoServe', {
     configurable: true,
     get() {
@@ -138,7 +139,8 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
   const { labels, served } = await page.evaluate(({ m, sel }) => {
     const shown = (el: Element) => (el as HTMLElement).offsetParent !== null || el.closest('details') !== null;
     const out: string[] = [];
-    for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push((el as HTMLElement).innerText ?? el.textContent ?? '');
+    // Chromium lays a closed fold's body out of view, so its innerText is empty: a fold's body is read as its text
+    for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push((el.closest('details:not([open])') ? el.textContent : (el as HTMLElement).innerText) ?? '');
     // a hidden element's label states nothing to anyone: only a shown element's aria-label counts
     for (const el of document.querySelectorAll('[aria-label]')) if (shown(el)) out.push(el.getAttribute('aria-label') ?? '');
     return { labels: out, served: (window as unknown as Win).__served!.slice(m) };
@@ -181,6 +183,18 @@ function readProblems(served: Served[]): string[] {
     seen.add(p);
   }
   return [...out];
+}
+
+/** relaid waits until a resize has finished laying the page out: what measures its own width (bind:clientWidth, a
+ *  ResizeObserver) lays out again a frame or more later, so the page height holds for three samples first. */
+async function relaid(page: Page): Promise<void> {
+  let last = -1;
+  for (let same = 0, i = 0; same < 3 && i < 40; i++) {
+    const h = await page.evaluate(() => new Promise<number>((r) => requestAnimationFrame(() => r(document.documentElement.scrollHeight))));
+    same = h === last ? same + 1 : 0;
+    last = h;
+    await page.waitForTimeout(50); // the sampling interval, not a guess at an end
+  }
 }
 
 /** geometryProblems: the detectors' cardinality families, the list bound and the isometric overlap check, at the
@@ -243,6 +257,7 @@ for (const level of LEVELS) {
         if (shift > SHIFT_BUDGET) problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET}`);
         for (const w of WIDTHS.slice(1)) {
           await page.setViewportSize(w);
+          await relaid(page);
           problems.push(...(await geometryProblems(page, w.width)));
         }
         await page.setViewportSize(WIDTHS[0]);
@@ -297,7 +312,8 @@ for (const n of MAP_SIZES) {
     test.setTimeout(900_000);
     await page.addInitScript(recordServed);
     const t0 = Date.now();
-    await page.goto(`/index.html?scale=services:${n}#/?full=1`);
+    // show=all: Home otherwise shows the Showing team only (#600 M16), never the generated fleet
+    await page.goto(`/index.html?scale=services:${n}#/?show=all&full=1`);
     await page.evaluate(() => (window as unknown as Win).__pactoReady);
     const ready = Date.now();
     await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });
@@ -330,7 +346,7 @@ for (const n of MAP_SIZES) {
     await expect.poll(nodePages, { message: 'past the Groups level the groups in view load their nodes' }).toBeGreaterThan(0);
     const b = await page.evaluate(() => (window as unknown as MapWin).__perf!.bench(48));
     // one service's detail level: its 3D neighbourhood, focused from the 2D map, passes the isometric checks
-    await page.evaluate(() => { location.hash = '#/?full=1&focus=api-gateway'; });
+    await page.evaluate(() => { location.hash = '#/?show=all&full=1&focus=api-gateway'; });
     const st = wrap.locator('.graph > .iso-stage');
     await expect(st.locator('svg.iso-svg .iso-n').first()).toBeAttached({ timeout: 120_000 });
     const iso = (await overlapCheck(page)).problems;
