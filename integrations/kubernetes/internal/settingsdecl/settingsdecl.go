@@ -81,6 +81,12 @@ func Open(ctx context.Context, read func(context.Context) (core.ClassPolicy, err
 // Verified opens bundle as the declaration of kind ("" for the settings)
 // once a signer of policy signed it as an approver the policy names.
 func Verified(bundle []byte, kind string, policy core.ClassPolicy) (core.SettingsDeclaration, error) {
+	d, _, err := VerifiedBy(bundle, kind, policy)
+	return d, err
+}
+
+// VerifiedBy is Verified, also returning the approver who signed.
+func VerifiedBy(bundle []byte, kind string, policy core.ClassPolicy) (core.SettingsDeclaration, string, error) {
 	var who core.PublisherIdentity
 	d, err := core.OpenDeclaration(bundle, kind, func(b []byte) error {
 		var errs []error
@@ -101,7 +107,7 @@ func Verified(bundle []byte, kind string, policy core.ClassPolicy) (core.Setting
 	if err == nil && source != core.ClassByUser {
 		err = errors.New(who.Subject + " is no approver the policy names")
 	}
-	return d, err
+	return d, who.Subject, err
 }
 
 // Newest reads the newest settings-<n> declaration of repo: its bundle and

@@ -25,8 +25,10 @@ tests:
           path: spec.template.spec.containers[0].args[*]
           pattern: ^--(recorder-trust-file|member-streams-repository)
         template: templates/deployment.yaml
-      - notExists:
-          path: spec.template.spec.volumes
+      # Only the change recorder's serving certificate is mounted.
+      - equal:
+          path: spec.template.spec.volumes[*].name
+          value: change-recorder
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/member-recorder-key.yaml

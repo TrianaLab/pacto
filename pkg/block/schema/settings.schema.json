@@ -1006,6 +1006,17 @@
       },
       "type": "object"
     },
+    "changeRecorder": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Install the record-only change recorder webhook, which records each write made outside a plan; needs registry.",
+          "type": "boolean",
+          "x-pacto-tier": "sensitive-person"
+        }
+      },
+      "type": "object"
+    },
     "clusterInventory": {
       "additionalProperties": false,
       "properties": {

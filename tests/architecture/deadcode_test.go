@@ -48,6 +48,9 @@ var deadCodeAllowlist = map[string]string{
 	"pkg/signing.GetPublicKeyPem":     sigstoreKeypair,
 	"pkg/signing.GetSigningAlgorithm": sigstoreKeypair,
 
+	"integrations/kubernetes/internal/changerecorder.NeedLeaderElection": "controller-runtime's manager.LeaderElectionRunnable: " +
+		"the manager asks every Runnable it is given through that interface, never by name, and runs the change recorder on every replica",
+
 	"pkg/dashboard.GetStatus": "huma's StatusError: huma reads the HTTP status of a refusal a handler returns " +
 		"through that interface, never by name",
 

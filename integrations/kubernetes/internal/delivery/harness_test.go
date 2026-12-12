@@ -170,11 +170,14 @@ func (f *fakeHealth) Check(_ context.Context, in delivery.GateInput, _ map[strin
 		Citation: map[string]string{"query": `{"signal":"traces"}`}}
 }
 
+// gvkXEnvironment is the composite an environment offering's adapter writes.
+var gvkXEnvironment = schema.GroupVersionKind{Group: "platform.acme.io", Version: "v1alpha1", Kind: "XEnvironment"}
+
 func newScheme() *runtime.Scheme {
 	s := runtime.NewScheme()
 	_ = clientgoscheme.AddToScheme(s)
 	_ = dv1.AddToScheme(s)
-	for _, gvk := range []schema.GroupVersionKind{gvkOCI, gvkKs, gvkPacto, gvkApplication, gvkHelmRelease, gvkGitRepository} {
+	for _, gvk := range []schema.GroupVersionKind{gvkOCI, gvkKs, gvkPacto, gvkApplication, gvkHelmRelease, gvkGitRepository, gvkXEnvironment} {
 		s.AddKnownTypeWithName(gvk, &unstructured.Unstructured{})
 		s.AddKnownTypeWithName(gvk.GroupVersion().WithKind(gvk.Kind+"List"), &unstructured.UnstructuredList{})
 	}

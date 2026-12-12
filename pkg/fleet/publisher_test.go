@@ -143,4 +143,7 @@ func TestOfferingImportedFields(t *testing.T) {
 	if strings.Join(r.ImportedFrom, ",") != "a.example/blocks/pg-ha@sha256:1,acme-platform" {
 		t.Errorf("row importedFrom = %v", r.ImportedFrom)
 	}
+	if got := q.ImportedFrom("acme-platform"); len(got) != 2 {
+		t.Errorf("services imported from acme-platform = %v", got)
+	}
 }
