@@ -10,9 +10,11 @@ for (const [id, word, kind] of [['sbomAttached', 'SBOM attached', 'SBOM'], ['sca
   test(`the Audit log names ${id} as ${word}`, async ({ page }) => {
     const errs = await openPort(page, `#/audit?act=${id}&range=90d`);
     const row = view(page).locator('.aud-e').first();
-    await expect(row.locator('.tag').first()).toHaveText(word);
-    await expect(row).toContainText(`${kind} · ghcr.io/acme/`);
-    await expect(view(page).locator('.aud-e .tag', { hasText: new RegExp(`^${id}$`) })).toHaveCount(0);
+    // a Timeline row (#600 M16): the action in words, the kind under it and where it is stored under Details
+    await expect(row.locator('.aud-act').first()).toHaveText(word);
+    await expect(row.locator('.aud-a > .more').first()).toHaveText(kind);
+    await expect(row.locator('.aud-g')).toContainText('ghcr.io/acme/');
+    await expect(view(page).locator('.aud-e .aud-act', { hasText: new RegExp(`^${id}$`) })).toHaveCount(0);
     noErrors(errs);
   });
 }
