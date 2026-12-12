@@ -2,7 +2,7 @@
 // guiding motion as the long tour (frames.ts). Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action.
 //   delivery     ship a change through Delivery: see it wait at prod, read why, approve it, watch it move, find the record
-//   offer        offer something to teams: Build > Offer something > a found resource > plan, sign > it is in Offerings
+//   offer        offer something to teams: Build > Offer something > + New offering > a starter > the steps > Publish > Offerings
 //   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Uses and Requested by
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 import { api } from '../lib/api.ts';
@@ -13,8 +13,6 @@ type Step = Omit<Frame, 'world' | 'route' | 'result' | 'skip'> & { route: () => 
 // a step of a short demo: its world is the demo's own, its result its target unless it names one
 const step = (s: Step): Frame => ({ world: 1, result: s.target, skip: async () => click(s.target()), ...s });
 const click = (el: Element | null | undefined) => (el as HTMLElement | null | undefined)?.click();
-const dialog = () => q<HTMLElement>('#dlg-root .dlg, [role="dialog"]');
-const closeBtn = () => [...(dialog()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.trim() === 'Close') ?? null;
 
 // ---- Ship a change through Delivery ----
 const DSVC = 'payments-service';
@@ -95,23 +93,26 @@ export const DELIVERY: Story = {
 };
 
 // ---- Offer something to teams ----
-const FOUND = 's3-bucket';
-const pick = () => q<HTMLElement>(`[data-cfpick="found|${FOUND}"]`);
-const planBtn = () => q<HTMLElement>('[data-declare-plan]');
+const STARTER = 'queue'; // a starter offering the demo's platform does not offer yet
+const starterTab = () => q<HTMLElement>('#app [data-cftab="starter"]');
+const starterCard = () => q<HTMLElement>(`#app [data-cfpick="starter|${STARTER}"]`);
+const pickedStarter = () => !!q(`#app .cf-card.on [data-cfpick="starter|${STARTER}"]`);
+const cfStep = () => q<HTMLElement>('#app [data-cfstep]')?.dataset.cfstep ?? '';
+const nextBtn = () => q<HTMLElement>('#app [data-cfnext]');
 const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
-const signBtn = () => signin() ?? q<HTMLElement>('[data-declare-go]');
-const declared = () => q<HTMLElement>('[data-declare-done]');
-const offCard = () => q<HTMLElement>(`#app [data-ent="off:${FOUND}"]`);
-const offNav = () => q<HTMLElement>('.side a[href="#/offerings"]');
+const publishBtn = () => q<HTMLButtonElement>('#app [data-cfpublish]');
+const toCatalog = () => q<HTMLElement>('#app .peak a[href="#/offerings"]');
+const offCard = () => q<HTMLElement>(`#app [data-ent="off:${STARTER}"]`);
+const onNew = () => path() === '/build/new';
 
 export const OFFER: Story = {
-  id: 'offer', title: 'Offer something to teams', line: 'Turn a resource your clusters already build into an offering teams can request.',
-  acts: { build: 'Build', pick: 'Pick', plan: 'Plan', sign: 'Publish', see: 'Offerings' },
+  id: 'offer', title: 'Offer something to teams', line: 'Build a new offering from the starter catalog and publish it for every team.',
+  acts: { build: 'Build', pick: 'Start', steps: 'Steps', publish: 'Publish', see: 'Offerings' },
   recap: [
-    ['Build', 'Offer something to teams'],
-    ['Pick', `${FOUND}, a Crossplane resource found in your clusters`],
-    ['Plan', 'what publishing writes, before anything is signed'],
-    ['Publish', `${FOUND} 1.0.0, signed as you`],
+    ['Build', 'Offer something to teams > + New offering'],
+    ['Start', `${STARTER}, from the starter catalog Pacto ships`],
+    ['Steps', 'what teams choose, where they can use it and who owns it'],
+    ['Publish', `${STARTER} 0.1.0, signed as you`],
     ['Offerings', 'teams can request it now'],
   ],
   world: async () => { await actAs('pat'); },
@@ -119,62 +120,64 @@ export const OFFER: Story = {
     bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Offer something to teams.' }),
     step({
       id: 'build', act: 'build', pace: 'hold', action: 'Open Offer something to teams.', detected: 'Offer something opened',
-      narration: 'You are Pat, of the platform team. Build is where the platform team shapes what teams get. Open Offer something to teams.',
+      narration: 'You are Pat, of the platform team. Build is where the platform team builds what teams get. Open Offer something to teams.',
       route: () => stay(path() === '/build/offer', '#/build?home=1'),
       target: () => q<HTMLElement>('#app [data-bk-job="offer"]'),
-      done: () => path() === '/build/offer' || path() === '/build/new',
+      done: () => path() === '/build/offer' || onNew(),
       result: () => q<HTMLElement>('#app [data-bk-newo]'),
     }),
     step({
       id: 'new', act: 'build', pace: 'hold', action: 'Start a new offering.', detected: 'New offering opened',
       narration: 'It lists what teams can request today. Start a new offering.',
-      route: () => stay(path() === '/build/offer' || path() === '/build/new', '#/build/offer'),
+      route: () => stay(path() === '/build/offer' || onNew(), '#/build/offer'),
       target: () => q<HTMLElement>('#app [data-bk-newo]'),
-      done: () => path() === '/build/new',
+      done: onNew,
       result: () => q<HTMLElement>('#app #cf-h'),
     }),
     step({
-      id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${FOUND}.`, detected: `${FOUND} picked`,
-      narration: `Pacto lists what your clusters can already create. ${FOUND} is a Crossplane resource with an adapter in every environment. Pick it.`,
-      route: () => stay(path() === '/build/new', '#/build/new?goal=offer&step=1'),
-      target: pick,
-      done: () => !!planBtn() || !!signBtn() || !!declared(),
-      result: dialog,
+      id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${STARTER} under Starters.`, detected: `${STARTER} picked`,
+      narration: `An offering starts from what Pacto found running, a starter or your own chart. Open Starters and pick ${STARTER}: Pacto ships it with an adapter for every environment.`,
+      route: () => stay(onNew(), '#/build/new?goal=offer&step=1'),
+      target: () => (starterTab()?.getAttribute('aria-selected') === 'true' ? starterCard() : starterTab()),
+      done: pickedStarter,
+      result: () => q<HTMLElement>('#app [data-cfnext]'),
+      async skip() { click(starterTab()); await until(starterCard); click(starterCard()); await until(pickedStarter); },
     }),
     step({
-      id: 'plan', act: 'plan', pace: 'hold', action: 'Plan it.', detected: 'planned',
-      narration: 'Pacto proposes its version and owner. Plan it: Pacto says what publishing writes before anything is signed.',
-      route: () => location.hash,
-      target: planBtn,
-      done: () => !!q('[data-declare-go]') || !!declared(),
-      result: dialog,
-      async skip() { click(planBtn()); await until(() => q('[data-declare-go]')); },
+      id: 'steps', act: 'steps', pace: 'hold', action: 'Continue to Review and publish.', detected: 'ready to publish',
+      narration: 'Continue through the steps: what teams can choose, where they can use it and who owns it. Pacto fills in your team.',
+      route: () => stay(onNew(), '#/build/new?goal=offer&step=1'),
+      target: nextBtn,
+      done: () => cfStep() === '4',
+      result: publishBtn,
+      async skip() { for (let i = 0; i < 3 && cfStep() !== '4'; i++) { const s = cfStep(); click(nextBtn()); await until(() => cfStep() !== s); } },
     }),
     step({
-      id: 'sign', act: 'sign', pace: 'hold', action: 'Declare and sign.', detected: `${FOUND} published`,
-      narration: 'Declare and sign it. Pacto asks you to sign in again, then publishes it as you.',
+      id: 'publish', act: 'publish', pace: 'hold', action: `Publish ${STARTER}.`, detected: `${STARTER} published`,
+      narration: 'Pacto planned it and found nothing to refuse. Publish it: Pacto asks you to sign in again, then publishes it as you.',
       route: () => location.hash,
-      target: signBtn,
-      done: () => !!declared(),
-      result: declared,
+      target: () => signin() ?? publishBtn(),
+      done: () => cfStep() === '5',
+      result: toCatalog,
       async skip() {
-        click(q('[data-declare-go]'));
-        await until(() => signin() || declared());
+        await until(() => publishBtn() && !publishBtn()!.disabled);
+        click(publishBtn());
+        await until(() => signin() || cfStep() === '5');
         click(signin());
-        await until(declared);
+        await until(() => cfStep() === '5');
       },
     }),
     step({
-      id: 'see', act: 'see', pace: 'hold', action: 'Open Offerings.', detected: `${FOUND} in Offerings`,
-      narration: `Close the dialog and open Offerings: ${FOUND} is there for every team to request.`,
+      id: 'see', act: 'see', pace: 'hold', action: 'See it in Offerings.', detected: `${STARTER} in Offerings`,
+      narration: `Open Offerings, the catalog teams read: ${STARTER} is there for every team to request.`,
       route: () => location.hash,
-      target: () => closeBtn() ?? offNav(),
+      target: () => toCatalog() ?? q<HTMLElement>('.side a[href="#/offerings"]'),
       done: () => path() === '/offerings' && !!offCard(),
       result: offCard,
-      async skip() { click(closeBtn()); await until(() => !dialog()); location.hash = '#/offerings'; await until(offCard); },
+      async skip() { location.hash = '#/offerings'; await until(offCard); },
     }),
     bookend({ id: 'explore', act: 'end', world: 1, route: '#/offerings', action: 'Explore freely.',
-      narration: `You offered ${FOUND} to every team: planned, signed and listed in Offerings. Build is yours now, with the same data.` }),
+      narration: `You built ${STARTER} in Build and published it: teams find it in Offerings. Build is yours now, with the same data.` }),
   ],
 };
 

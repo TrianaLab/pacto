@@ -14,6 +14,7 @@
   import Declare from '../../kit/Declare.svelte';
   import { plural, fmt } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
+  import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { isDeclared, type FoundCatalog } from '../../data/api/offerings.ts';
   import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, starterGroups, cfOwnPick, cfChartPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/api/arrives.ts';
@@ -59,6 +60,8 @@
   const errs = $derived(builds ? cfErrs(d, taken === false, taken === true) : []);
   const shows = (e: { f: string; step: number }) => touched[e.f] || tried[e.step];
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
+  // Where and who starts with your team as the owner: team platform when you are on it, else your one team
+  $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.includes(PLATFORM) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
 
   let query = $state('');
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));

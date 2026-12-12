@@ -299,6 +299,9 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	if c.Start == nil && block.LifecycleChange(c) {
 		return o.life.Plan(ctx, c)
 	}
+	if startsFromStarter(c) {
+		return planStarter(c)
+	}
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
@@ -354,13 +357,11 @@ func inferredStart(c block.Change) string {
 
 // noInferredStart is why the tab plans no offering from c's start, in words
 // about the start the reader picked: the tab reads no running release's
-// values and copies no starter catalog, so a live host plans those.
+// values, so a live host plans wrapping one.
 func noInferredStart(c block.Change) string {
 	switch {
 	case c.Start != nil && c.Start.Wrap != nil:
 		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
-	case c.Start != nil && c.Start.Catalog != nil:
-		return "the tab copies no starter catalog into a registry, so it plans a starter on a live host only: pacto block plan offering/" + c.Name + " --start catalog with the catalog's reference there"
 	}
 	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
 }
@@ -517,6 +518,17 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	// page at once; the promoter carries a Fix up the service's Stages (the demo story's chapters 2 and 3)
 	if fix := fixesRange(now.Change); w.person(r) && (fix || isRequest(now.Change)) && w.tab != nil && w.tab.onRevision != nil {
 		return w.nextRevision(now, w.who(r), fix)
+	}
+	// a person's new offering from the starter catalog is listed in Offerings at once (the "Offer something to teams" demo)
+	if w.person(r) && startsFromStarter(now.Change) && w.tab != nil && w.tab.onRevision != nil {
+		rev, err := starterRevision(now, w.who(r))
+		if err == nil {
+			err = w.tab.onRevision(rev)
+		}
+		if err != nil {
+			return block.Ref{}, false, err
+		}
+		return refOf(rev), false, nil
 	}
 	if w.person(r) {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
