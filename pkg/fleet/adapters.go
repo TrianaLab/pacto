@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // OfferingAdapter is one program that reports provisioning for an offering's

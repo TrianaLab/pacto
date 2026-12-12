@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // ordersSpec is an OpenAPI file whose GET /orders response requires total.

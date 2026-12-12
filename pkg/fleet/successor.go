@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // LimitationSuccessorUnresolved is raised for each provider whose declared

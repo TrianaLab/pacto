@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // The closed documents of the installation's own kinds. settings is the

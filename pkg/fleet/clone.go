@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/lock"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
 )
 
 // This file makes snapshot immutability real rather than advisory: Build owns

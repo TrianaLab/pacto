@@ -38,12 +38,12 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	core "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 // The ConfigMap's keys and the Deployment's pod template annotation.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // Signature statuses of a revision's bundle digest. Only a signature that was

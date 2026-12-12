@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 )
 
 const (

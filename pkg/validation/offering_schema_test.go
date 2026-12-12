@@ -6,10 +6,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // deepSchema is a closed schema whose subschemas nest depth deep, its leaf

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestDemoEnvironmentFixture: pr-482 is an environment entity declared by

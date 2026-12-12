@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // declarationStage keeps a declaration's record and pacto.yaml in step: every

@@ -26,14 +26,14 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/authn"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/authn"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 const parityState = "state:\n  type: stateless\n  persistence:\n    scope: local\n    durability: ephemeral\n  dataCriticality: low\n"

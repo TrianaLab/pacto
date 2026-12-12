@@ -12,9 +12,9 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // An environment change (Produces cluster) renders like any other: in its

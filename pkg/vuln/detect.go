@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/sbom"
+	"github.com/trianalab/pacto/v5/pkg/sbom"
 )
 
 // ErrUnknownFormat reports a document Parse cannot place.

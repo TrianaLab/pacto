@@ -16,12 +16,12 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 func key(t *testing.T) (publish.Signer, publish.BundleVerifier) {

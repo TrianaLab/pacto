@@ -22,7 +22,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // tarOf is a tar stream of the regular files files, name then body.

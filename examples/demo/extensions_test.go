@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestDemoExtensionChecks: payments-service 2.0.1's dispute extension reads

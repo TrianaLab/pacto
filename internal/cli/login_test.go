@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 func TestLoginCommand_ReadPasswordError(t *testing.T) {

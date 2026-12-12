@@ -80,8 +80,8 @@ func TestUnscopedOpensFindsAMissingScope(t *testing.T) {
 	src := `package x
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	rr "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	rr "github.com/trianalab/pacto/v5/pkg/runrecord/registry"
 )
 
 func open() {
@@ -98,8 +98,8 @@ func open() {
 	pub := `package x
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 func f() {
@@ -166,7 +166,7 @@ func unscopedOpens(t *testing.T, rel, src string, used map[string]bool) []string
 // run-record registry.Open with no scope or a publish client with no
 // guarded transport; empty when it does not.
 func unscopedCall(c *ast.CallExpr, names map[string]string) string {
-	if isCall(c, names["github.com/trianalab/pacto/v4/pkg/runrecord/registry"], "Open") && (len(c.Args) != 4 || isNil(c.Args[3])) {
+	if isCall(c, names["github.com/trianalab/pacto/v5/pkg/runrecord/registry"], "Open") && (len(c.Args) != 4 || isNil(c.Args[3])) {
 		return "registry.Open passes no scope"
 	}
 	if unguardedPublishClient(c, names) {
@@ -178,7 +178,7 @@ func unscopedCall(c *ast.CallExpr, names map[string]string) string {
 // unguardedPublishClient reports a publish.NewClient call, which takes no
 // scope, or a publish.NewScopedClient call with a nil scope.
 func unguardedPublishClient(c *ast.CallExpr, names map[string]string) bool {
-	pub := names["github.com/trianalab/pacto/v4/pkg/publish"]
+	pub := names["github.com/trianalab/pacto/v5/pkg/publish"]
 	return isCall(c, pub, "NewClient") || (isCall(c, pub, "NewScopedClient") && len(c.Args) > 1 && isNil(c.Args[1]))
 }
 
@@ -200,8 +200,8 @@ func isOptionsType(e ast.Expr, pkg string, names map[string]string) bool {
 	if id, ok := e.(*ast.Ident); ok {
 		return pkg == "evidenceoci" && id.Name == "RepositoryOptions"
 	}
-	return isSelector(e, names["github.com/trianalab/pacto/v4/pkg/ocireferrer"], "Options") ||
-		isSelector(e, names["github.com/trianalab/pacto/v4/internal/evidenceoci"], "RepositoryOptions")
+	return isSelector(e, names["github.com/trianalab/pacto/v5/pkg/ocireferrer"], "Options") ||
+		isSelector(e, names["github.com/trianalab/pacto/v5/internal/evidenceoci"], "RepositoryOptions")
 }
 
 func isSelector(e ast.Expr, pkg, sel string) bool {

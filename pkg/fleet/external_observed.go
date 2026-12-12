@@ -1,8 +1,8 @@
 package fleet
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v4/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalid"
 )
 
 // ObservedExternal names the external system a raw observed callee names, by

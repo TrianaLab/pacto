@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // ManagedUpgradeHint is the hint of a managed-resources row that names a

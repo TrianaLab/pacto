@@ -19,14 +19,14 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/fleetsrc"
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/internal/fleetsrc"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // sampleEvidenceSet returns a minimal, structurally valid EvidenceSet.

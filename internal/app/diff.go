@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/graph"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/override"
-	"github.com/trianalab/pacto/v4/pkg/sbom"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/override"
+	"github.com/trianalab/pacto/v5/pkg/sbom"
 )
 
 // DiffOptions holds options for the diff command.

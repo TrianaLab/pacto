@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/cmd/gencatalogpack/catalogsrc"
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	kit "github.com/trianalab/pacto/v4/tests/adapterkit"
+	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	kit "github.com/trianalab/pacto/v5/tests/adapterkit"
 )
 
 // TestStarterAdaptersPassTheKit: every starter adapter passes the static

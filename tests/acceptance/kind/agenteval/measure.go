@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // mcpLine is one /mcp audit line a dashboard pod logged: the always-on JSON

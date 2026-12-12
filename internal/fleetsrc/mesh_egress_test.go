@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // egressSeries is one Istio series from src in shop to an unknown

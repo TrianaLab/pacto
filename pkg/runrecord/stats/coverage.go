@@ -3,8 +3,8 @@ package stats
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // CoverageOf is the coverage of q's snapshot: the one derivation the coverage

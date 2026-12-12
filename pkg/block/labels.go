@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // The labelling contract: the keys every object Pacto writes carries, so

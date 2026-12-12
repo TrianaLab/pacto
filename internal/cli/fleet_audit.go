@@ -14,17 +14,17 @@ import (
 	"github.com/spf13/viper"
 	"oras.land/oras-go/v2/errdef"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/auditlog"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
-	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // auditSource is the Audit log over a set of repositories: the registry

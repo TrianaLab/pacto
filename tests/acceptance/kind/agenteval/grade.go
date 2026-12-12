@@ -24,11 +24,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/infrainventory"
 )
 
 // The results a task ends with. ok, waits and refused are a success only

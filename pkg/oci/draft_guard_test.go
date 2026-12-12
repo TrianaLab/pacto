@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // draftTags is a bundle repository after `pacto block publish --draft` ran twice:

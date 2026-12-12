@@ -3,9 +3,9 @@ package app
 import (
 	"path"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // rowFixes sets the row's refusals from its impact answer res (nil when

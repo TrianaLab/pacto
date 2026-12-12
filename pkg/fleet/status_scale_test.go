@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/fleetgen"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/fleetgen"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // partCodes names the part each attention code speaks for: an item with one

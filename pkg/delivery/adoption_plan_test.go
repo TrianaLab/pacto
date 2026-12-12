@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 var adoptNow = time.Date(2026, 11, 24, 10, 7, 12, 0, time.UTC)

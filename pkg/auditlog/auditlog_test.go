@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
 // fakeRegistry holds tagged manifests per path; every manifest is listed by

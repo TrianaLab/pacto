@@ -16,11 +16,11 @@ import (
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/content/memory"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // subjectDescOf is the descriptor a registry returns when the contract revision

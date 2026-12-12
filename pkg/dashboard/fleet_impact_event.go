@@ -8,12 +8,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	pdigest "github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/externalid"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	pdigest "github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // fleetImpactEvent answers what happens if b.ServiceKey becomes unavailable,

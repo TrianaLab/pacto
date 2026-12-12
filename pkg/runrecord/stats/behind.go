@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // MetricNames is the closed list of numbers Behind can list the records of:

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
-	"github.com/trianalab/pacto/v4/pkg/semver"
-	"github.com/trianalab/pacto/v4/pkg/textcap"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/textcap"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There

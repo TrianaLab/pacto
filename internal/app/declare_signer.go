@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -17,9 +17,9 @@ import (
 	"golang.org/x/oauth2"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/internal/authn"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // The Sigstore login `pacto block publish` runs by default: public-good Sigstore's

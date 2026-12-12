@@ -8,8 +8,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/trianalab/pacto/v4/pkg/auditlog"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 func (s *Server) registerAuditOperations(api huma.API) {

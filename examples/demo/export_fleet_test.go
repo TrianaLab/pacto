@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestOrgFleetNamesTheNarrative: the constants orgfleet carries for the

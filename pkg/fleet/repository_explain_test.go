@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // explainRepoFleet: invoices names github.com/acme/invoices with no CI (a

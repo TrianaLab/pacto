@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v4/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalid"
 )
 
 // kindConnectionSecret is the [InferredSource] kind of a use joined through

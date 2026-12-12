@@ -3,8 +3,8 @@ package delivery
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // HistoryAnswer is a Stage's history with the derived revision key of each

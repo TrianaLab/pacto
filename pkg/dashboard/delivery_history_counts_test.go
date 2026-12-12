@@ -3,7 +3,7 @@ package dashboard
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // TestHistoryCountsBucketEveryOutcome counts each Operation outcome the way the

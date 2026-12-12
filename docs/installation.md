@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pa
 ## Via Go
 
 ```bash
-go install github.com/trianalab/pacto/v4/cmd/pacto@latest
+go install github.com/trianalab/pacto/v5/cmd/pacto@latest
 ```
 
 Requires [Go 1.27.5](https://go.dev/dl/) or later. The binary is placed in `$GOBIN` (typically `~/go/bin`).
@@ -69,7 +69,7 @@ Pacto uses three version numbers:
 | Version | What it versions | Current major |
 |---|---|---|
 | `pactoVersion` | The contract format, set in each `pacto.yaml` | `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`, `"2.5"` and `"2.6"` |
-| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v4` | 4.x |
+| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v5` | 4.x |
 | Kubernetes integration | The operator, its Helm chart and delivery | 7.x |
 
 The version selector at the top of these docs follows Pacto core.
@@ -113,7 +113,7 @@ pacto update              # latest release
 pacto update v4.0.0       # a specific version
 ```
 
-This verifies the new binary's SHA-256 before replacing the current one. A `go install` build cannot use it; re-run `go install github.com/trianalab/pacto/v4/cmd/pacto@latest` instead.
+This verifies the new binary's SHA-256 before replacing the current one. A `go install` build cannot use it; re-run `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` instead.
 
 ## Uninstall
 

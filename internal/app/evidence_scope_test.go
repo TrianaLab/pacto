@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/evidenceoci"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/internal/evidenceoci"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
 // The store the Evidence Server opens writes referrers on its subjects and,

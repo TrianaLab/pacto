@@ -3,7 +3,7 @@ package fleet_test
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestServiceStates: every service's sole owner key and the worst part of

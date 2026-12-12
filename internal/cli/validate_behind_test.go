@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/cli"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // A contract behind the current pactoVersion is told so as INFO, and the run

@@ -1,6 +1,6 @@
 package dashboard
 
-import "github.com/trianalab/pacto/v4/pkg/dashboard/productview"
+import "github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 
 // The product-transport DTOs and their route builder live in the leaf package
 // pkg/dashboard/productview so the MCP server can decorate its fleet answers with

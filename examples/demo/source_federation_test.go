@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestDemoFederation: the demo's parent lists the retail child with its

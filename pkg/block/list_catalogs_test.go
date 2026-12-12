@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // fakeCatalogs serves catalogs by name, or the error a name maps to, and

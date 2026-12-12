@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // The service entity route returns the field provenance the query builds.

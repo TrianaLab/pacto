@@ -8,7 +8,7 @@ package mdsafe
 import (
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/textcap"
+	"github.com/trianalab/pacto/v5/pkg/textcap"
 )
 
 // Code is s as one inline code span that nothing in s can close: the fence

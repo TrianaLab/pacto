@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 )
 
 // The demo's <meta> policy is the dashboard's, plus 'wasm-unsafe-eval' for the

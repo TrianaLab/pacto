@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
 // The Audit log fixture of amendment 26j: 10,000 objects across three

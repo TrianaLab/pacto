@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/boundio"
+	"github.com/trianalab/pacto/v5/pkg/boundio"
 )
 
 // The installation repositories: fixed names under the one registry a platform

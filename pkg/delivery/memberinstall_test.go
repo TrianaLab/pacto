@@ -15,7 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 var updateInstall = flag.Bool("update-install", false, "rewrite testdata/memberinstall-*.golden.yaml")

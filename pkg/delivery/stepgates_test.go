@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestGateTypeOncePerStep: a promotion step holds one gate of each type; a

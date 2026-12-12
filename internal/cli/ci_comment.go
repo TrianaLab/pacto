@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
+	"github.com/trianalab/pacto/v5/internal/ci"
 )
 
 // capabilitiesClient asks the dashboard what it serves; a dashboard the run

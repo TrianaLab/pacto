@@ -3,8 +3,8 @@ package fleet
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
 )
 
 // The readiness attention codes. They are the strings the delivery

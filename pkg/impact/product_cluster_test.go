@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // clusterSnapshot runs web on eu (seen) and us (unseen), api on eu only, db on

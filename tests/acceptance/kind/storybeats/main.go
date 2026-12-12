@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v5/examples/story"
 )
 
 func main() {

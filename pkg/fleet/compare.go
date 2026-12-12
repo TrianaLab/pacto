@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 )
 
 // RevisionCompare is the engine diff from revision A to revision B of one

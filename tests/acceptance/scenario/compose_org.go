@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
-	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
+	"github.com/trianalab/pacto/v5/examples/story"
 )
 
 // ComposeOrgFile is the organization around the narrative (examples/demo/orgfleet),

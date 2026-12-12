@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 )
 
 // loadContributionTrust loads a trust config whose one key, of producer

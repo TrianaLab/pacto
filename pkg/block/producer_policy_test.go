@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 const rdsCreates = "creates:\n  - {group: rds.aws.upbound.io, version: v1beta1, kind: Instance}\n"

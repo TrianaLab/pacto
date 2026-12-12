@@ -3,8 +3,8 @@ package main
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // applyMap is the promoter reading the platform map a person just published

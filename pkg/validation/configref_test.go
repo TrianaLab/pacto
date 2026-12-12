@@ -7,7 +7,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const pgSchema = `{"type":"object","properties":{"size":{"enum":["small","large"]},"storageGi":{"type":"integer"}},"required":["size"]}`

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // DefaultAuthor is the login a GITHUB_TOKEN posts as: the only author whose

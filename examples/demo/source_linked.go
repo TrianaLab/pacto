@@ -3,7 +3,7 @@ package main
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // This file holds what the demo cluster's operator linked with no Pacto. It

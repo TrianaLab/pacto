@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // A draft of newsletter requests notification-worker ^2.0.0, a range that

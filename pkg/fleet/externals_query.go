@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 // Reason codes an external system is explained with.

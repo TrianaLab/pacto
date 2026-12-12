@@ -3,7 +3,7 @@ package productview
 import (
 	"net/url"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // This file is the SINGLE canonical dashboard route builder. Route emission is a

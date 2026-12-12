@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // defaultScanPath finds the SBOM generators and scanners on PATH; tests

@@ -12,7 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/workloadshape"
+	"github.com/trianalab/pacto/v5/pkg/workloadshape"
 )
 
 // The Kargo promotion gate: one ClusterAnalysisTemplate a platform applies

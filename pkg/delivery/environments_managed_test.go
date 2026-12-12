@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 var managedPayments = ServiceRef{Domain: "ghcr.io/acme", Name: "payments"}

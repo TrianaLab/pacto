@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 var hinted = Entry{Kind: "registry", Value: "ghcr.io/acme", Hint: "oci://ghcr.io/acme/<service>:<version>"}

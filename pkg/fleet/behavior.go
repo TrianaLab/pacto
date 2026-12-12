@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // Guarantee statuses of a declared dependency (see [DependencyBehavior]).

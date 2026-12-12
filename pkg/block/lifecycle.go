@@ -11,7 +11,7 @@ import (
 	mmsemver "github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // LifecycleFromFolder is why a lifecycle change is not published by the

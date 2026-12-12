@@ -3,8 +3,8 @@ package main
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // This file holds the demo's trace edges and inferred external uses. It has no

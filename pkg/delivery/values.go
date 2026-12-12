@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/anypath"
+	"github.com/trianalab/pacto/v5/pkg/anypath"
 )
 
 // The forms an applier selects an environment's values in.

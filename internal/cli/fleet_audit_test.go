@@ -15,11 +15,11 @@ import (
 	"github.com/spf13/viper"
 	"oras.land/oras-go/v2/errdef"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/auditlog"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
-	"github.com/trianalab/pacto/v4/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ociindex/registry"
 )
 
 // auditFake lists every manifest of a path by tag; a path in down fails.

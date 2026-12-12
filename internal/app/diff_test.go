@@ -2,14 +2,14 @@ package app
 
 import (
 	"context"
-	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/graph"
 )
 
 func TestDiff_LocalFiles(t *testing.T) {

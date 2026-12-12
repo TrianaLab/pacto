@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/lock"
-	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/override"
 )
 
 // LockOptions configures the lock command.

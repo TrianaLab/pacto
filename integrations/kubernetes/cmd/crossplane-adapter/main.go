@@ -33,11 +33,11 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
-	core "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/flagx"
-	"github.com/trianalab/pacto/v4/pkg/kubecluster"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/flagx"
+	"github.com/trianalab/pacto/v5/pkg/kubecluster"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
 var version = "dev"

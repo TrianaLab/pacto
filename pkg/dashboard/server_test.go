@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -16,8 +16,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/logging"
 )
 
 // startServer runs srv on an ephemeral port and returns its base URL. The server

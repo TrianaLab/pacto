@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // Listing is how complete a list of delivery objects is: what could not be

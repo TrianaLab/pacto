@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestDemoHistoryIsDatedAndSigned: the contract pages' version history draws

@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // The demo answers the critical advisory with every status: the

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/secretshape"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/secretshape"
 )
 
 // RefreshDeadlineFloor is the shortest time a refresh build may run before it

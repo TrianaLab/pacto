@@ -11,8 +11,8 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	pactosemver "github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	pactosemver "github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // MaxHistoryBins bounds HistoryWindow.Bins.

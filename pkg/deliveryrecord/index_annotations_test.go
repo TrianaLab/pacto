@@ -4,8 +4,8 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
 // TestIndexAnnotations (coherence C6, ociindex x audit log x cost): an

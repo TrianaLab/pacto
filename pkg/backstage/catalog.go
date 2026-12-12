@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // SourceKind is the kind, and the default id, of the source that reads a

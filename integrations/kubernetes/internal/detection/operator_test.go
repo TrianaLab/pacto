@@ -11,7 +11,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/kubecluster"
+	"github.com/trianalab/pacto/v5/pkg/kubecluster"
 )
 
 func TestForOperatorNilWithoutDeploymentName(t *testing.T) {

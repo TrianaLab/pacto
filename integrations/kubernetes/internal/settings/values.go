@@ -16,8 +16,8 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
-	core "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
 // The values artifact: one gzipped tar layer holding values.yaml, the layer

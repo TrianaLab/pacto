@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/impact"
 )
 
 // usersSpec is an OpenAPI file whose GET /users response requires email.

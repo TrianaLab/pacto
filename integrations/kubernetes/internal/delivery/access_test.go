@@ -16,7 +16,7 @@ import (
 	"k8s.io/client-go/tools/record"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // carol is a person no test operation names as its asker.

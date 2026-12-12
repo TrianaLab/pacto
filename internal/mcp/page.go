@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // pageArgs are the paging arguments of a list tool: an opaque cursor from the

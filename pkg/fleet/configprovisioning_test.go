@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // ConfigurationsProvisioned reads a revision's configuration exactly as the

@@ -3,7 +3,7 @@ package detect
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // FluxInstallHint is the one proposal an Applier row carries: it names a

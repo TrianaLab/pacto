@@ -16,7 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 
-	"github.com/trianalab/pacto/v4/pkg/managedres"
+	"github.com/trianalab/pacto/v5/pkg/managedres"
 )
 
 // OAuth scopes and the Blob API version of the state reads.

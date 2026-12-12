@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestDashboardCanonicalEntities: category alone lists the interfaces,

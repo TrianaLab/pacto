@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // The gate types a gate block of the platform map shows as that no Stage

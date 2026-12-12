@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 func secRevision(t *testing.T, q *Query, service, version string) *ContractRevision {

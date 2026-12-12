@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // inflightShown is how many moves and decisions the in-flight read names:

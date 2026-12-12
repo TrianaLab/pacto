@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"time"
 
-	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // The demo's vulnerability evidence, the advisories the dashboard draws:

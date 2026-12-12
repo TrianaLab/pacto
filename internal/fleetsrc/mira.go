@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/otelobserver"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/otelobserver"
 )
 
 // ponytail: 15m, 200000 spans and 10s are fixed; add flags when an operator

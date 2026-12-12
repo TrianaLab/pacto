@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
+	"github.com/trianalab/pacto/v5/internal/ci"
 )
 
 // rekorNote is what a GitHub caller's keyless publish writes to a public log.

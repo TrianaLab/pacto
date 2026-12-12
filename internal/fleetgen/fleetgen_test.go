@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
-	"github.com/trianalab/pacto/v4/pkg/sbom"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/sbom"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 var genNow = time.Date(2026, 11, 20, 9, 40, 0, 0, time.UTC)

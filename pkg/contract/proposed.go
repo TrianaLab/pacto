@@ -3,7 +3,7 @@ package contract
 import (
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // ProposedRange is ^MAJOR.MINOR.0 of the lowest strict-semver version, ""

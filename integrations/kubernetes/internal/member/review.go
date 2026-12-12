@@ -23,7 +23,7 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/v4/pkg/memberlink"
+	"github.com/trianalab/pacto/v5/pkg/memberlink"
 )
 
 // maxMappedGroups bounds the groups of a mapped identity.

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/discover"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/internal/discover"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // completeFixture copies discover's completion fixture (DB_PASSWORD=hunter2

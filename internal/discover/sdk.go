@@ -16,8 +16,8 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 // Why a dependency manifest is not read, each the end of a fixed message.

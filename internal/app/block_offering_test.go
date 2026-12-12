@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestOfferingRetireIsPublishedFromItsFolder: a retire of an offering is a

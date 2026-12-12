@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // consumedService is a generated service with at least two consumers.

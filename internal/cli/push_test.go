@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v5/internal/app"
 )
 
 // printedPush prints result as pacto push does and returns stdout and stderr.

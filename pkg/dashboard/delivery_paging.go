@@ -3,7 +3,7 @@ package dashboard
 import (
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // ── one way to page a long delivery list ───────────────────────────────

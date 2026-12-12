@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // hiddenUnresolvedRef is a declared, unresolved reference of a service a

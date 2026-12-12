@@ -3,7 +3,7 @@ package block
 import (
 	"context"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // RenderFunc renders block b's fixture values with the adapter of its kind

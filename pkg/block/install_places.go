@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // ClaimPlace is where one claim on an offering a producer makes renders:

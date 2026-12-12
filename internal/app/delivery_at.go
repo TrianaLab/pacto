@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // HistoryAt says which artifact each Stage ran at t, from its signed records

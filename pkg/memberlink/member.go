@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 )
 
 // Reconnect backoff: doubling from backoffBase up to backoffMax, each wait

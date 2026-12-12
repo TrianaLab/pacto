@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v5/examples/story"
 )
 
 // This binary is meant to be built for the browser (GOOS=js GOARCH=wasm). The

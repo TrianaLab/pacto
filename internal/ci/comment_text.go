@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/mdsafe"
+	"github.com/trianalab/pacto/v5/internal/mdsafe"
 )
 
 var (

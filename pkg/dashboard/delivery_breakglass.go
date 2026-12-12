@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // BreakGlassGrant is one open break-glass elevation: waiting for a person, or

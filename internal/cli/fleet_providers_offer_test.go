@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 func argoProvider() fleet.Provider {

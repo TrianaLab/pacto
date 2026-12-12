@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/mdsafe"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/mdsafe"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // fixItem is one thing the author of a row must act on, as an agent step

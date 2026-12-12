@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/digest"
 )
 
 // SuiteDigest is the sha256 of the suite a check ships: every file in the

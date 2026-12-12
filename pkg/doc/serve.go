@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/netguard"
+	"github.com/trianalab/pacto/v5/pkg/netguard"
 )
 
 // ServeStatic starts a local HTTP server that serves the given in-memory static

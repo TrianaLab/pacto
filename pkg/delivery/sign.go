@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/strictjson"
 )
 
 // Signing format: a DSSE envelope over the Statement, in a Sigstore bundle.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const deliveryNote = "removed delivery (it left pactoVersion 2.5 before its release; the Stage's spec.applyRef names the applier)"

@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
 // Verdicts: what the trust verifier said of an event's signatures. Dangling

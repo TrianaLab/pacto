@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // A person's day-2 operation, freeze and restore on an organization Stage plan on the Stage as it stands and are

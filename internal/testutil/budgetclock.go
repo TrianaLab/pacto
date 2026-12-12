@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // MaxMachineFactor is the most a machine's speed widens a time budget: a

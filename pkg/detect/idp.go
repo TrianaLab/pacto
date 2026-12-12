@@ -1,8 +1,8 @@
 package detect
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // EvidencePiece is the profile platform Evidence Server row: state (on, off or

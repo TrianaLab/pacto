@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // TestUpgradeOriginEndToEnd runs the golden path upgrade through the CLI

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // CANONICAL OWNER IDENTITY vs FREE-TEXT OWNER SEARCH.

@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // PredicatePublishRefusal is a signed publish refusal: pacto publish refused

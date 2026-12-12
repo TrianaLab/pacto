@@ -8,7 +8,7 @@
 // the same rendering serves both the live dashboard and `pacto doc`, which writes
 // a standalone offline page with no server to link.
 //
-// [github.com/trianalab/pacto/v4/pkg/dashboard] aliases these types so a v3
+// [github.com/trianalab/pacto/v5/pkg/dashboard] aliases these types so a v3
 // importer and the generated TypeScript SDK keep working. New code should import
 // this package directly.
 package contractview
@@ -17,11 +17,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/sbom"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/sbom"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ContractStatus represents the contract compliance status of a service.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // Bounds of a fleet map answer.

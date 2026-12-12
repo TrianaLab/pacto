@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // TestOverviewSecurityNamesTheOpenAdvisories: the overview names each open

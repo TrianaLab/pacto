@@ -3,7 +3,7 @@ package mcp
 import (
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // AgentState is what every server of one process shares with the agents it
