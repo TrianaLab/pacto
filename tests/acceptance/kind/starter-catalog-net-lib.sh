@@ -2,8 +2,9 @@
 # Data-path helpers of the starter-catalog kind e2e for the network and
 # runtime offerings: certificate, dns-record, http-route, oidc-auth,
 # observability, agent-sandbox, model and pacto. Source it after lib.sh,
-# delivery-lib.sh, idp-catalog-lib.sh and agent-lib.sh, once
-# idp_starter_install and idp_starter_platform ran.
+# delivery-lib.sh, idp-catalog-lib.sh, agent-lib.sh and starter-catalog-lib.sh,
+# once idp_starter_install and idp_starter_platform ran: the service, its
+# Stages, deliveries, budgets and retire come from starter-catalog-lib.sh.
 #
 # What a platform team adds for these offerings, each pinned:
 #   net_dns_zone        an in-cluster DNS zone for apps.e2e.test: etcd, a
@@ -89,27 +90,19 @@ rules:
 YAML
 }
 
-# net_allow NS... — the installation lists what these offerings need, in a
-# helm upgrade of the run's install: the model granite-3-1-8b, Dex allowed
-# in every NS (each environment's namespace), Dex's client sent back to
-# every environment's host and the composition installer (the pacto
-# offering's HelmRelease) in every NS.
-net_allow() {
-  local ns idps redirects ci
-  ns="$(printf '%s\n' "$@" | jq -R . | jq -sc .)"
-  idps="$(jq -nc --arg i "$DEX_ISSUER" --argjson ns "$ns" \
-    '[{name: "dex", issuer: $i, clientID: "invoices", clientSecret: {name: "pacto-dashboard-oidc", key: "client-secret"}, namespaces: $ns}]')"
-  redirects="$(printf 'https://%s/oauth2/callback\n' "$HOST" "net-test.$DOMAIN" "net-prod.$DOMAIN" | jq -R . | jq -sc .)"
+# net_platform_values — sc_platform_values with what these offerings add:
+# the model granite-3-1-8b allowed and Dex's client sent back to every
+# environment's host.
+net_platform_values() {
+  local redirects ci
+  redirects="$(printf 'https://%s/oauth2/callback\n' "$HOST" "net-staging.$DOMAIN" "net-production.$DOMAIN" | jq -R . | jq -sc .)"
   ci="$(jq -nc --argjson r "$redirects" \
     '[{id: "pacto-dashboard", name: "Pacto dashboard", secretEnv: "PACTO_DASHBOARD_CLIENT_SECRET", redirectURIs: ["http://localhost:3000/auth/callback"]},
       {id: "invoices", name: "invoices", secretEnv: "PACTO_DASHBOARD_CLIENT_SECRET", redirectURIs: $r}]')"
-  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-    --set-json "platform.allowed.identityProviders=$idps" --set-json 'platform.allowed.models=["granite-3-1-8b"]' \
-    --set-json "platform.compositionInstaller.namespaces=$ns" --set-json "dex.config.staticClients=$ci" \
-    --wait --timeout 300s >/dev/null || fail "helm upgrade with the network offerings' lists did not roll out"
+  sc_platform_values --set-json 'platform.allowed.models=["granite-3-1-8b"]' --set-json "dex.config.staticClients=$ci"
   allowed_now() { kubectl -n "$NS" get configmap pacto-operator-idp-allowed -o json | jq -e '.data.models | contains("granite-3-1-8b")' >/dev/null; }
-  eventually 40 allowed_now || fail "pacto-operator-idp-allowed never listed the model granite-3-1-8b"
-  wait_ready pacto-dex 180s >/dev/null || fail "Dex did not roll out with the environments' redirect URIs"
+  eventually 40 allowed_now || sc_fail "pacto-operator-idp-allowed never listed the model granite-3-1-8b"
+  wait_ready pacto-dex 180s >/dev/null || sc_fail "Dex did not roll out with the environments' redirect URIs"
 }
 
 # net_dns_zone — the zone apps.e2e.test, served in $NET_DNSNS from etcd by
@@ -227,7 +220,7 @@ net_sandbox_runtime() {
         plugin='io.containerd.grpc.v1.cri'
       fi
       grep -q 'runtimes.runsc' /etc/containerd/config.toml || printf '\n[plugins.\"%s\".containerd.runtimes.runsc]\n  runtime_type = \"io.containerd.runsc.v1\"\n' \"\$plugin\" >> /etc/containerd/config.toml
-      systemctl restart containerd" || fail "installing gVisor $GVISOR_RELEASE in $node failed"
+      systemctl restart containerd" || sc_fail "installing gVisor $GVISOR_RELEASE in $node failed"
   done
   kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: node.k8s.io/v1
@@ -238,7 +231,7 @@ YAML
   infra "install the agent-sandbox controller" kubectl apply --server-side \
     -f "https://github.com/kubernetes-sigs/agent-sandbox/releases/download/$AGENT_SANDBOX_VERSION/sandbox-with-extensions.yaml" >/dev/null
   infra "roll out the agent-sandbox controller" kubectl -n agent-sandbox-system rollout status deploy/agent-sandbox-controller --timeout=300s
-  kubectl get runtimeclass kata >/dev/null 2>&1 && fail "the kind cluster has a RuntimeClass kata: the kata refusal would prove nothing"
+  kubectl get runtimeclass kata >/dev/null 2>&1 && sc_fail "the kind cluster has a RuntimeClass kata: the kata refusal would prove nothing"
   pass "gVisor $GVISOR_RELEASE runs in every node (RuntimeClass gvisor) and the agent-sandbox controller $AGENT_SANDBOX_VERSION runs; there is no RuntimeClass kata"
 }
 
@@ -272,7 +265,7 @@ YAML
     helm install aieg oci://docker.io/envoyproxy/ai-gateway-helm --version $AI_GATEWAY_VERSION -n $NET_AINS --wait --timeout 300s >/dev/null"
   local cfg
   cfg="$(kubectl -n "$GWNS" get configmap envoy-gateway-config -o jsonpath='{.data.envoy-gateway\.yaml}')"
-  [ -n "$cfg" ] || fail "Envoy Gateway has no envoy-gateway-config to extend"
+  [ -n "$cfg" ] || sc_fail "Envoy Gateway has no envoy-gateway-config to extend"
   cfg="$(printf '%s\n' "$cfg" | yq -o yaml '
     .extensionApis.enableBackend = true | .extensionApis.enableEnvoyPatchPolicy = true |
     .rateLimit = {"backend": {"type": "Redis", "redis": {"url": "redis.'"$NET_AINS"'.svc.cluster.local:6379"}}, "failClosed": true} |
@@ -280,7 +273,7 @@ YAML
       "service": {"fqdn": {"hostname": "ai-gateway-controller.'"$NET_AINS"'.svc.cluster.local", "port": 1063}}}')"
   kubectl -n "$GWNS" create configmap envoy-gateway-config --from-literal=envoy-gateway.yaml="$cfg" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$GWNS" rollout restart deploy/envoy-gateway >/dev/null
-  kubectl -n "$GWNS" rollout status deploy/envoy-gateway --timeout=180s >/dev/null || fail "Envoy Gateway did not roll out with its rate limit and extension server"
+  kubectl -n "$GWNS" rollout status deploy/envoy-gateway --timeout=180s >/dev/null || sc_fail "Envoy Gateway did not roll out with its rate limit and extension server"
   infra "install KServe's CRDs" helm install kserve-crd "https://github.com/kserve/kserve/releases/download/$KSERVE_VERSION/helm-chart-kserve-crd-minimal-$KSERVE_VERSION.tgz" -n "$NET_AINS" --wait
   pass "Envoy Gateway limits on Redis (failing closed) and calls Envoy AI Gateway $AI_GATEWAY_VERSION; KServe $KSERVE_VERSION's CRDs are served"
 }
@@ -293,8 +286,8 @@ net_child_cluster() {
     --set "controlPlane.proxy.extraSANs[0]=child-$1.$2.svc" \
     --set "exportKubeConfig.additionalSecrets[0].name=child-$1-kubeconfig" \
     --set "exportKubeConfig.additionalSecrets[0].server=https://child-$1.$2.svc:443" \
-    --wait --timeout 600s >/dev/null || fail "the child cluster child-$1 in $2 did not come up"
-  eventually 60 kubectl -n "$2" get secret "child-$1-kubeconfig" >/dev/null 2>&1 || fail "the child cluster child-$1 exported no kubeconfig Secret"
+    --wait --timeout 600s >/dev/null || sc_fail "the child cluster child-$1 in $2 did not come up"
+  eventually 60 kubectl -n "$2" get secret "child-$1-kubeconfig" >/dev/null 2>&1 || sc_fail "the child cluster child-$1 exported no kubeconfig Secret"
 }
 
 # net_child ENV ENS LPORT ARGS... — kubectl against the child cluster of ENV
@@ -312,7 +305,7 @@ net_child() {
 # installer account to cluster-admin, as the pacto adapter's setup steps
 # ask: helm-controller impersonates it in the child.
 net_child_admin() {
-  net_child "$1" "$2" "$3" apply -f - >/dev/null <<YAML || fail "binding the composition installer in child-$1 failed"
+  net_child "$1" "$2" "$3" apply -f - >/dev/null <<YAML || sc_fail "binding the composition installer in child-$1 failed"
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata: {name: pacto-composition-installer}
@@ -327,7 +320,7 @@ YAML
 # kata offering, model, pacto).
 net_values() {
   local host="net-$1.$DOMAIN" target
-  [ "$1" = test ] && target=192.0.2.10 || target=192.0.2.20
+  [ "$1" = staging ] && target=192.0.2.10 || target=192.0.2.20
   echo "configurations:"
   case "$2" in
     edge)
@@ -343,7 +336,7 @@ net_values() {
       echo "  - {name: llm, ref: \"$(ref model)\", configuration: provisioning, required: true, values: {class: granite-3-1-8b, maxContextTokens: 1024}}"
       echo "  - {name: child, ref: \"$(ref pacto)\", configuration: provisioning, required: true, values: {profile: default, registry: \"$REG_HOST/child-$1\", cluster: {kubeconfigRef: child-$1-kubeconfig, kubeconfigEntry: config}}}"
       ;;
-    *) fail "no family $2: edge or runtime" ;;
+    *) sc_fail "no family $2: edge or runtime" ;;
   esac
 }
 
@@ -354,11 +347,11 @@ net_kata_offering() {
   local v dir
   v="$(entry_version offering agent-sandbox)"
   dir="$WORK/agent-sandbox-kata"
-  reg "$PACTO" pull "oci://$REG_HOST/acme/agent-sandbox:$v" -o "$dir" >/dev/null || fail "pacto pull acme/agent-sandbox:$v failed"
+  reg "$PACTO" pull "oci://$REG_HOST/acme/agent-sandbox:$v" -o "$dir" >/dev/null || sc_fail "pacto pull acme/agent-sandbox:$v failed"
   perl -pi -e 's|^(  name:) agent-sandbox$|$1 agent-sandbox-kata|; s|^(  offering:) agent-sandbox$|$1 agent-sandbox-kata|; s|(^adapter: .*/adapters/agent-sandbox/)gvisor:|${1}kata:|' "$dir/pacto.yaml"
-  grep -q '^adapter: .*/adapters/agent-sandbox/kata:' "$dir/pacto.yaml" || fail "the copied agent-sandbox offering binds no adapter the run could move to kata: $(grep '^adapter' "$dir/pacto.yaml")"
+  grep -q '^adapter: .*/adapters/agent-sandbox/kata:' "$dir/pacto.yaml" || sc_fail "the copied agent-sandbox offering binds no adapter the run could move to kata: $(grep '^adapter' "$dir/pacto.yaml")"
   reg "$PACTO" push "oci://$REG_HOST/acme/agent-sandbox-kata:$v" -p "$dir" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
-    || fail "pushing agent-sandbox-kata signed with the organization's key failed"
+    || sc_fail "pushing agent-sandbox-kata signed with the organization's key failed"
   KATA_REF="oci://$REG_HOST/acme/agent-sandbox-kata:$v@$(digest_at acme/agent-sandbox-kata "$v")"
 }
 
@@ -405,117 +398,38 @@ YAML
   echo "$tgz"
 }
 
-# net_artifact ENV VERSION CONTRACT_REF — push the deploy artifact of
-# $NET_SVC VERSION for ENV to acme/apps/$NET_SVC-ENV:held-VERSION; prints its digest.
+# net_artifact ENV VERSION — push $NET_SVC VERSION's deploy artifact for
+# ENV where sc_artifact would (acme/apps/$NET_SVC-ENV:held-VERSION) and record
+# it in SC_D, so sc_deliver releases it: sc_manifests runs one image with no
+# arguments and no Service, and the route needs an HTTP backend.
 net_artifact() {
-  local tgz digest
-  tgz="$(net_manifests "$1" "$3")"
+  local tgz digest c
+  c="$(sc_c "$NET_SVC" "$2")"
+  [ -n "$c" ] || sc_fail "no contract of $NET_SVC $2 was published before its $1 artifact"
+  tgz="$(net_manifests "$1" "$c")"
   digest="$(oras push --plain-http --disable-path-validation --format go-template='{{.digest}}' \
-    --annotation "delivery.pacto.trianalab.io/contract=$3" --annotation "org.opencontainers.image.source=$SOURCE" \
-    "$LREG/acme/apps/$NET_SVC-$1:held-$2" "$tgz:$FLUX_LAYER_TYPE")"
-  [ -n "$digest" ] || fail "pushing the deploy artifact of $NET_SVC $2 for $1 resolved no digest"
-  echo "$digest"
+    --annotation "delivery.pacto.trianalab.io/contract=$c" --annotation "org.opencontainers.image.source=$SOURCE" \
+    "$LREG/$(sc_repo "$NET_SVC" "$1"):held-$2" "$tgz:$FLUX_LAYER_TYPE")"
+  [ -n "$digest" ] || sc_fail "pushing the $1 deploy artifact of $NET_SVC $2 resolved no digest"
+  # shellcheck disable=SC2034,SC2004  # SC_D is starter-catalog-lib.sh's associative array
+  SC_D[$NET_SVC:$1:$2]="$digest"
 }
 
-# net_stage ENV ENS — the deployer account, the delivery pointer and the
-# Kustomization of $NET_SVC in ENS and its Stage $NET_SVC-ENV for
-# environment ENV, as idp-catalog-lib.sh's flux writes them for staging.
-net_stage() {
-  local bg st="$NET_SVC-$1"
-  mapfile -t bg < <(break_glass)
-  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer of $st under break-glass was refused"
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-  name: $st
-  namespace: $2
-  labels: {delivery.pacto.trianalab.io/apply-ref: $st}
-spec:
-  interval: 1m
-  url: oci://$REG_HOST/acme/apps/$st
-  insecure: true
-  ref: {tag: unreleased}
-YAML
-  kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
-apiVersion: v1
-kind: ServiceAccount
-metadata: {name: $st-deployer, namespace: $2}
----
+# net_deployer_services ENS — the deployer account sc_stage writes may also
+# apply the Service of the artifact net_artifact pushes.
+net_deployer_services() {
+  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML || sc_fail "granting $NET_SVC-deployer Services in $1 failed"
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
-metadata: {name: $st-deployer, namespace: $2}
-rules:
-  - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
-  - {apiGroups: [""], resources: [services], verbs: ["*"]}
-  - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
-  - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
-  - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+metadata: {name: $NET_SVC-deployer-services}
+rules: [{apiGroups: [""], resources: [services], verbs: ["*"]}]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
-metadata: {name: $st-deployer, namespace: $2}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $st-deployer}
-subjects: [{kind: ServiceAccount, name: $st-deployer}]
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata: {name: $st, namespace: $2}
-spec:
-  interval: 10m
-  sourceRef: {kind: OCIRepository, name: $st}
-  path: ./
-  prune: true
-  targetNamespace: $2
-  serviceAccountName: $st-deployer
-  wait: true
-  timeout: 3m
----
-apiVersion: delivery.pacto.trianalab.io/v1
-kind: Stage
-metadata: {name: $st, namespace: $2}
-spec:
-  service: {name: $NET_SVC}
-  environment: $1
-  applyRef: {kind: OCIRepository, name: $st}
-  workload: {kind: Deployment, name: $NET_SVC}
-  candidates: {registry: {repository: "$REG_HOST/acme/apps/$st"}}
-  startLevel: auto-nonbreaking
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+metadata: {name: $NET_SVC-deployer-services}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $NET_SVC-deployer-services}
+subjects: [{kind: ServiceAccount, name: $NET_SVC-deployer}]
 YAML
-}
-
-# net_deliver ENV VERSION DIGEST — release the deploy artifact DIGEST of
-# VERSION to $NET_SVC-ENV and wait for its promote to conclude Succeeded,
-# carol approving each hold ($APP_NS is the environment's namespace).
-net_deliver() {
-  local st="$NET_SVC-$1" op
-  oras tag --plain-http "$LREG/acme/apps/$st@$3" "$2" >/dev/null || fail "tagging $st $2 failed"
-  eventually 90 published_in "$APP_NS" "$st" "$3" || fail "$st $2 never reached status.published"
-  op="$(wait_op "$APP_NS" "$st" "$3")"
-  settle "$op" || fail "the promote of $st $2 never concluded: $(field "$APP_NS" "$op" phase) $(field "$APP_NS" "$op" reason)"
-  [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] || fail "the promote of $st $2 concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" reason)"
-  runs "$APP_NS" "$st" "$3" || fail "$st points at $(pointer "$APP_NS" "$st"), want $3"
-}
-
-# net_provisioned ENV CONTRACT_REF — the provision Operation of $NET_SVC-ENV
-# to CONTRACT_REF concludes Succeeded/Unverified (handed to the adapter);
-# prints it.
-net_provisioned() {
-  local p
-  p="$(wait_prov "$NET_SVC-$1" "$2")"
-  settle "$p" >&2 || true
-  wait_concluded "$APP_NS" "$p" Succeeded/Unverified >&2
-  echo "$p"
-}
-
-# net_ready_within ENV KIND CFG BUDGET — the composite of CFG reads Ready
-# within BUDGET seconds of now; reports its time to Ready.
-net_ready_within() {
-  local xr t0=$SECONDS rounds=$(( $4 / 3 ))
-  xr="$(net_xr "$1" "$3")"
-  eventually "$rounds" xr_ready "$2" "$xr" \
-    || fail "[$3 in $1] the $2 composite $xr never read Ready within ${4}s: $(xr "$2" "$xr" | jq -c '.status.conditions')"
-  echo "  time-to-Ready $3 $1: $((SECONDS - t0))s"
 }
 
 # net_https ENV PATH [CURL_ARGS...] — curl https://net-ENV.$DOMAIN/PATH through
@@ -533,21 +447,22 @@ net_https() {
 # environment's host and is the one the gateway serves for it.
 net_check_certificate() {
   local env="$1" host="net-$1.$DOMAIN" secret issued served
+  sc_ctx certificate "$env" data_path
   secret="$(net_xr "$env" tls)-tls"
   kubectl -n "$APP_NS" get secret "$secret" -o jsonpath='{.data.tls\.crt}' | base64 -d > "$WORK/$env-issued.crt" \
-    || fail "[certificate in $env] no Secret $secret holds the issued certificate"
+    || sc_fail "no Secret $secret holds the issued certificate"
   openssl verify -CAfile "$KEYS/e2e-ca.crt" "$WORK/$env-issued.crt" >/dev/null 2>&1 \
-    || fail "[certificate in $env] the certificate in $secret does not verify against e2e-ca"
+    || sc_fail "the certificate in $secret does not verify against e2e-ca"
   openssl x509 -in "$WORK/$env-issued.crt" -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:$host" \
-    || fail "[certificate in $env] the issued certificate does not name $host: $(openssl x509 -in "$WORK/$env-issued.crt" -noout -ext subjectAltName 2>&1)"
+    || sc_fail "the issued certificate does not name $host: $(openssl x509 -in "$WORK/$env-issued.crt" -noout -ext subjectAltName 2>&1)"
   issued="$(openssl x509 -in "$WORK/$env-issued.crt" -noout -serial)"
   served_serial() {
     served="$(openssl s_client -connect "127.0.0.1:$NET_PUB_PORT" -servername "$host" -CAfile "$KEYS/e2e-ca.crt" -verify_return_error </dev/null 2>/dev/null \
       | openssl x509 -noout -serial 2>/dev/null)"
     [ "$served" = "$issued" ]
   }
-  eventually 40 served_serial || fail "[certificate in $env] the gateway serves ${served:-no verified certificate} for $host, want the issued $issued"
-  pass "[certificate in $env] e2e-ca issued $host ($issued) and the gateway serves exactly that certificate"
+  eventually 40 served_serial || sc_fail "the gateway serves ${served:-no verified certificate} for $host, want the issued $issued"
+  pass "certificate in $env: e2e-ca issued $host ($issued) and the gateway serves exactly that certificate"
 }
 
 # net_check_route ENV — HTTPS through the gateway reaches the route's
@@ -555,9 +470,10 @@ net_check_certificate() {
 # TLS and its policy are programmed (the oidc-auth check follows it in).
 net_check_route() {
   local env="$1" r
+  sc_ctx http-route "$env" data_path
   to_dex() { r="$(net_https "$env" / -o /dev/null -w '%{http_code} %{redirect_url}' 2>/dev/null || true)"; [[ "$r" == "302 $DEX_ISSUER/"* ]]; }
-  eventually 100 to_dex || fail "[http-route in $env] GET https://net-$env.$DOMAIN/ through the public gateway answered ${r:-nothing}, want a redirect to Dex"
-  pass "[http-route in $env] HTTPS to net-$env.$DOMAIN is served and sent to Dex: ${r:0:100}"
+  eventually 100 to_dex || sc_fail "GET https://net-$env.$DOMAIN/ through the public gateway answered ${r:-nothing}, want a redirect to Dex"
+  pass "http-route in $env: HTTPS to net-$env.$DOMAIN is served and sent to Dex: ${r:0:100}"
 }
 
 # net_check_oidc ENV — a login round trip: GET the route, follow it to Dex,
@@ -566,33 +482,35 @@ net_check_route() {
 # with the session cookie; agnhost answers /hostname with its pod's name.
 net_check_oidc() {
   local env="$1" jar="$WORK/$1-cookies" login form pw body
+  sc_ctx oidc-auth "$env" data_path
   pw="$(kubectl -n "$IDP_NS" get secret pacto-dashboard-oidc -o jsonpath='{.data.admin-password}' | base64 -d)"
-  [ -n "$pw" ] || fail "[oidc-auth in $env] the chart generated no Dex admin password in pacto-dashboard-oidc"
+  [ -n "$pw" ] || sc_fail "the chart generated no Dex admin password in pacto-dashboard-oidc"
   rm -f "$jar"
   # Dex with only its password database sends the browser straight to its
   # login form; the form posts back to the URL it was served from.
   login="$(net_https "$env" /hostname -L -c "$jar" -b "$jar" -o "$WORK/$env-login.html" -w '%{url_effective}' 2>/dev/null || true)"
-  [[ "$login" == "$DEX_ISSUER/auth/local"* ]] || fail "[oidc-auth in $env] the route did not lead to Dex's login form: ${login:-nothing}"
+  [[ "$login" == "$DEX_ISSUER/auth/local"* ]] || sc_fail "the route did not lead to Dex's login form: ${login:-nothing}"
   form="$(sed -n 's/.*<form[^>]*action="\([^"]*\)".*/\1/p' "$WORK/$env-login.html" | head -1 | sed 's/&amp;/\&/g')"
   case "$form" in http*) ;; /*) form="https://pacto-dex.$IDP_NS.svc:5554$form" ;; *) form="$login" ;; esac
   body="$(curl -sS --max-time 20 --cacert "$KEYS/e2e-ca.crt" -L -c "$jar" -b "$jar" \
     --connect-to "net-$env.$DOMAIN:443:127.0.0.1:$NET_PUB_PORT" \
     --connect-to "pacto-dex.$IDP_NS.svc:5554:127.0.0.1:$NET_DEX_PORT" \
     --data-urlencode "login=admin@example.com" --data-urlencode "password=$pw" "$form" 2>&1 || true)"
-  grep -q "^$NET_SVC-" <<<"$body" || fail "[oidc-auth in $env] the login round trip did not land on the backend: ${body:0:300}"
+  grep -q "^$NET_SVC-" <<<"$body" || sc_fail "the login round trip did not land on the backend: ${body:0:300}"
   net_https "$env" /hostname -o /dev/null -w '%{http_code}' -b "$jar" 2>/dev/null | grep -qx 200 \
-    || fail "[oidc-auth in $env] the session cookie does not let a second request through"
-  pass "[oidc-auth in $env] admin logs in at Dex and reaches $body through net-$env.$DOMAIN with the session the gateway set"
+    || sc_fail "the session cookie does not let a second request through"
+  pass "oidc-auth in $env: admin logs in at Dex and reaches $body through net-$env.$DOMAIN with the session the gateway set"
 }
 
 # net_check_dns ENV — the DNSEndpoint is published in the zone and the
 # name resolves to the record's target.
 net_check_dns() {
   local env="$1" host="net-$1.$DOMAIN" want got
-  [ "$env" = test ] && want=192.0.2.10 || want=192.0.2.20
+  sc_ctx dns-record "$env" data_path
+  [ "$env" = staging ] && want=192.0.2.10 || want=192.0.2.20
   resolves() { got="$(net_resolve "$host")"; [ "$got" = "$want" ]; }
-  eventually 60 resolves || fail "[dns-record in $env] $host resolves to '${got:-nothing}' in the zone, want $want"
-  pass "[dns-record in $env] external-dns published $host A $want and the zone resolves it"
+  eventually 60 resolves || sc_fail "$host resolves to '${got:-nothing}' in the zone, want $want"
+  pass "dns-record in $env: external-dns published $host A $want and the zone resolves it"
 }
 
 # net_check_observability ENV — an OTLP span and a metric posted to the
@@ -600,9 +518,10 @@ net_check_dns() {
 # counts them as received.
 net_check_observability() {
   local env="$1" xr port span metric got
+  sc_ctx observability "$env" data_path
   xr="$(net_xr "$env" otel)"
   port="$NET_OTLP_PORT"
-  kubectl -n "$APP_NS" get svc "$xr-collector" >/dev/null 2>&1 || fail "[observability in $env] no collector Service $xr-collector"
+  kubectl -n "$APP_NS" get svc "$xr-collector" >/dev/null 2>&1 || sc_fail "no collector Service $xr-collector"
   local pid
   pid="$(pf_tcp "$APP_NS" "svc/$xr-collector" "$port" 4318)"
   span="$(jq -nc --arg t "$(date +%s)000000000" '{resourceSpans: [{resource: {attributes: [{key: "service.name", value: {stringValue: "e2e"}}]},
@@ -611,7 +530,7 @@ net_check_observability() {
     scopeMetrics: [{metrics: [{name: "e2e.requests", sum: {aggregationTemporality: 2, isMonotonic: true, dataPoints: [{asInt: "1", timeUnixNano: $t}]}}]}]}]}')"
   for kv in "traces:$span" "metrics:$metric"; do
     got="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "${kv#*:}" "http://127.0.0.1:$port/v1/${kv%%:*}" 2>/dev/null || true)"
-    [ "$got" = 200 ] || { kill "$pid" 2>/dev/null || true; fail "[observability in $env] the collector answered ${got:-nothing} to an OTLP ${kv%%:*} post, want 200"; }
+    [ "$got" = 200 ] || { kill "$pid" 2>/dev/null || true; sc_fail "the collector answered ${got:-nothing} to an OTLP ${kv%%:*} post, want 200"; }
   done
   kill "$pid" 2>/dev/null || true
   # The collector's own telemetry, on the monitoring Service the operator
@@ -623,31 +542,32 @@ net_check_observability() {
   }
   if ! eventually 20 counted; then
     kill "$pid" 2>/dev/null || true
-    fail "[observability in $env] the collector's telemetry counts no accepted OTLP span and metric point"
+    sc_fail "the collector's telemetry counts no accepted OTLP span and metric point"
   fi
   kill "$pid" 2>/dev/null || true
-  pass "[observability in $env] a span and a metric reached the collector $xr-collector, which counts them as accepted"
+  pass "observability in $env: a span and a metric reached the collector $xr-collector, which counts them as accepted"
 }
 
 # net_check_sandbox ENV — the warm pool's sandbox runs under gVisor: its pod
 # names RuntimeClass gvisor and its kernel is gVisor's, not the node's.
 net_check_sandbox() {
   local env="$1" xr pod kernel node_kernel
+  sc_ctx agent-sandbox "$env" data_path
   xr="$(net_xr "$env" sandbox)"
   running() {
     pod="$(kubectl -n "$APP_NS" get pods -l "agents.x-k8s.io/sandbox-template=$xr" -o json \
       | jq -r '[.items[] | select(.status.phase == "Running")][0].metadata.name // empty')"
     [ -n "$pod" ]
   }
-  eventually 100 running || fail "[agent-sandbox in $env] no sandbox of $xr runs: $(kubectl -n "$APP_NS" get pods -l "agents.x-k8s.io/sandbox-template=$xr" -o wide 2>&1)"
-  [ "$(kubectl -n "$APP_NS" get pod "$pod" -o jsonpath='{.spec.runtimeClassName}')" = gvisor ] || fail "[agent-sandbox in $env] $pod does not run under RuntimeClass gvisor"
+  eventually 100 running || sc_fail "no sandbox of $xr runs: $(kubectl -n "$APP_NS" get pods -l "agents.x-k8s.io/sandbox-template=$xr" -o wide 2>&1)"
+  [ "$(kubectl -n "$APP_NS" get pod "$pod" -o jsonpath='{.spec.runtimeClassName}')" = gvisor ] || sc_fail "$pod does not run under RuntimeClass gvisor"
   kernel="$(kubectl -n "$APP_NS" exec "$pod" -- cat /proc/version 2>&1 || true)"
   node_kernel="$(docker exec "$CLUSTER-control-plane" cat /proc/version)"
   # gVisor's Sentry answers for the kernel: it never reports the host's.
   if [ -z "$kernel" ] || [ "$kernel" = "$node_kernel" ] || ! grep -q '^Linux version 4\.4\.0' <<<"$kernel"; then
-    fail "[agent-sandbox in $env] $pod does not run in gVisor's kernel: '$kernel' (the node runs '$node_kernel')"
+    sc_fail "$pod does not run in gVisor's kernel: '$kernel' (the node runs '$node_kernel')"
   fi
-  pass "[agent-sandbox in $env] $pod runs under RuntimeClass gvisor in gVisor's kernel ($(cut -c1-40 <<<"$kernel"))"
+  pass "agent-sandbox in $env: $pod runs under RuntimeClass gvisor in gVisor's kernel ($(cut -c1-40 <<<"$kernel"))"
 }
 
 # net_check_kata_refused ENV — the kata adapter refuses on a cluster with
@@ -655,13 +575,14 @@ net_check_sandbox() {
 # RuntimeClassNotFound and not Ready, and nothing was composed.
 net_check_kata_refused() {
   local env="$1" xr c
+  sc_ctx agent-sandbox-kata "$env" data_path
   xr="$(net_xr "$env" kata)"
   refused() { c="$(xr agentsandboxes "$xr" | jq -c '[.status.conditions[]? | select(.type == "Composed" or .type == "Ready") | {type, status, reason}] | sort_by(.type)')"; \
     jq -e 'any(.[]; .type == "Composed" and .status == "False" and .reason == "RuntimeClassNotFound") and any(.[]; .type == "Ready" and .status == "False")' <<<"$c" >/dev/null; }
-  eventually 60 refused || fail "[agent-sandbox kata in $env] the composite $xr was not refused RuntimeClassNotFound: ${c:-no composite}"
+  eventually 60 refused || sc_fail "the composite $xr was not refused RuntimeClassNotFound: ${c:-no composite}"
   always 5 sh -c "! kubectl -n $APP_NS get sandboxtemplates.extensions.agents.x-k8s.io/$xr sandboxwarmpools.extensions.agents.x-k8s.io/$xr networkpolicies.networking.k8s.io/$xr-egress >/dev/null 2>&1" \
-    || fail "[agent-sandbox kata in $env] the refused composite $xr composed a template, a warm pool or a NetworkPolicy"
-  pass "[agent-sandbox kata in $env] the kata adapter refuses RuntimeClassNotFound and composes nothing"
+    || sc_fail "the refused composite $xr composed a template, a warm pool or a NetworkPolicy"
+  pass "agent-sandbox kata in $env: the kata adapter refuses RuntimeClassNotFound and composes nothing"
 }
 
 # net_inference_stub ENV — KServe's part on a cluster with no GPU: an
@@ -670,6 +591,7 @@ net_check_kata_refused() {
 # ponytail: the stub stands in for KServe's controller and vLLM; a cluster
 # with GPUs runs the real ones and this function is not called.
 net_inference_stub() {
+  sc_ctx model "$1" inference_stub
   local xr
   xr="$(net_xr "$1" llm)"
   kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
@@ -703,12 +625,12 @@ kind: Service
 metadata: {name: $xr-predictor}
 spec: {selector: {app: $xr-predictor}, ports: [{port: 80, targetPort: 8080}]}
 YAML
-  kubectl -n "$APP_NS" rollout status "deploy/$xr-predictor" --timeout=180s >/dev/null || fail "[model in $1] the inference stub did not start"
+  kubectl -n "$APP_NS" rollout status "deploy/$xr-predictor" --timeout=180s >/dev/null || sc_fail "the inference stub did not start"
   isvc() { kubectl -n "$APP_NS" get inferenceservices.serving.kserve.io "$xr" >/dev/null 2>&1; }
-  eventually 100 isvc || fail "[model in $1] the model composed no InferenceService $xr"
+  eventually 100 isvc || sc_fail "the model composed no InferenceService $xr"
   kubectl -n "$APP_NS" patch inferenceservices.serving.kserve.io "$xr" --subresource=status --type=merge \
     -p '{"status":{"conditions":[{"type":"Ready","status":"True","lastTransitionTime":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}]}}' >/dev/null \
-    || fail "[model in $1] marking the InferenceService $xr served failed"
+    || sc_fail "marking the InferenceService $xr served failed"
 }
 
 # net_check_model ENV — a chat completion from a workload of the
@@ -717,10 +639,11 @@ YAML
 # inference stub answers.
 net_check_model() {
   local env="$1" xr endpoint model token out unauthenticated
+  sc_ctx model "$env" data_path
   xr="$(net_xr "$env" llm)"
   endpoint="$(xr models "$xr" | jq -r '.status.endpoint // empty')"
   model="$(xr models "$xr" | jq -r '.status.model // empty')"
-  [ -n "$endpoint" ] && [ -n "$model" ] || fail "[model in $env] the composite $xr reports no endpoint or model: $(xr models "$xr" | jq -c .status)"
+  [ -n "$endpoint" ] && [ -n "$model" ] || sc_fail "the composite $xr reports no endpoint or model: $(xr models "$xr" | jq -c .status)"
   token="$(kubectl -n "$APP_NS" create token default --audience "$xr" --duration 10m)"
   ask() {
     out="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
@@ -728,12 +651,12 @@ net_check_model() {
       -d "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"ping\"}]}" "$endpoint/chat/completions" 2>&1 || true)"
     jq -e '.choices[0].message.content == "pong from the inference stub"' <<<"$out" >/dev/null 2>&1
   }
-  eventually 40 ask || fail "[model in $env] $endpoint/chat/completions did not answer through the gateway: ${out:0:300}"
+  eventually 40 ask || sc_fail "$endpoint/chat/completions did not answer through the gateway: ${out:0:300}"
   unauthenticated="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
     curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
     -d '{"messages": []}' "$endpoint/chat/completions" 2>&1 || true)"
-  [ "$unauthenticated" = 401 ] || fail "[model in $env] a call with no workload token answered '$unauthenticated', want 401"
-  pass "[model in $env] $endpoint serves $model to a workload token (the inference stub answers) and refuses a call without one (401)"
+  [ "$unauthenticated" = 401 ] || sc_fail "a call with no workload token answered '$unauthenticated', want 401"
+  pass "model in $env: $endpoint serves $model to a workload token (the inference stub answers) and refuses a call without one (401)"
 }
 
 # net_check_pacto ENV — the child installation comes up in its cluster and
@@ -742,27 +665,42 @@ net_check_model() {
 # composite names the child's endpoint.
 net_check_pacto() {
   local env="$1" xr port="$NET_CHILD_PORT" code
+  sc_ctx pacto "$env" data_path
   xr="$(net_xr "$env" child)"
   available() { [ "$(net_child "$env" "$APP_NS" "$port" -n pacto-operator-system get deploy pacto-operator -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" = True ]; }
-  eventually 200 available || fail "[pacto in $env] the child operator never read Available in child-$env: $(net_child "$env" "$APP_NS" "$port" -n pacto-operator-system get deploy,pods 2>&1 | tail -10)"
+  eventually 200 available || sc_fail "the child operator never read Available in child-$env: $(net_child "$env" "$APP_NS" "$port" -n pacto-operator-system get deploy,pods 2>&1 | tail -10)"
   answers() {
     code="$(net_child "$env" "$APP_NS" "$port" get --raw "/api/v1/namespaces/pacto-operator-system/services/pacto-operator-dashboard:http/proxy/" 2>/dev/null | head -c 200 || true)"
     [ -n "$code" ]
   }
-  eventually 100 answers || fail "[pacto in $env] the child's dashboard Service pacto-operator-dashboard does not answer"
+  eventually 100 answers || sc_fail "the child's dashboard Service pacto-operator-dashboard does not answer"
   suspended() { [ "$(kubectl -n "$APP_NS" get helmreleases.helm.toolkit.fluxcd.io "$xr-pacto" -o jsonpath='{.spec.suspend}')" = true ]; }
-  eventually 60 suspended || fail "[pacto in $env] the HelmRelease $xr-pacto was not suspended once the child was Ready"
+  eventually 60 suspended || sc_fail "the HelmRelease $xr-pacto was not suspended once the child was Ready"
   [ "$(xr pactoinstallations "$xr" | jq -r .status.endpoint)" = "http://pacto-operator-dashboard.pacto-operator-system.svc:3000" ] \
-    || fail "[pacto in $env] the composite $xr reports another endpoint: $(xr pactoinstallations "$xr" | jq -c .status)"
-  pass "[pacto in $env] the child Pacto runs in child-$env, its dashboard answers and the parent let go of its release"
+    || sc_fail "the composite $xr reports another endpoint: $(xr pactoinstallations "$xr" | jq -c .status)"
+  pass "pacto in $env: the child Pacto runs in child-$env, its dashboard answers and the parent let go of its release"
 }
 
-# net_retired ENV FAMILY — after the retire, nothing the family composed in
-# ENV is left: composites, composed objects, Secrets, DNS records and
-# sandboxes. The child Pacto keeps running in its cluster, as the pacto
-# adapter promises (the parent never deletes a child).
+# net_child_kept ENV — retiring the pacto configuration left the child
+# installation running in its cluster: it governs itself, as the pacto
+# adapter promises. Its pods, synced into the environment's namespace, carry
+# shop's labels, so the run removes the child cluster before sc_retired.
+net_child_kept() {
+  sc_ctx pacto "$1" retire
+  net_child "$1" "$APP_NS" "$NET_CHILD_PORT" -n pacto-operator-system get deploy pacto-operator >/dev/null 2>&1 \
+    || sc_fail "retiring the pacto configuration removed the child installation, which governs itself"
+  helm uninstall "child-$1" -n "$APP_NS" --wait >/dev/null || sc_fail "removing the child cluster child-$1 failed"
+  pass "pacto in $1: the child installation outlived its retire and the run removed its cluster"
+}
+
+# net_retired ENV FAMILY — beside sc_retired, which reads the labelling
+# contract: nothing named after a configuration of the family in ENV is left
+# either (the kinds sc_left does not list, such as sandbox templates, AI
+# gateway routes and inference services), no DNS record resolves and no
+# sandbox pod runs.
 net_retired() {
   local env="$1" leftover kinds
+  sc_ctx "$2" "$env" retire
   case "$2" in
     edge)
       kinds="tlscertificates.$GROUP,routes.$GROUP,oidcauths.$GROUP,dnsrecords.$GROUP,certificates.cert-manager.io,gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,dnsendpoints.externaldns.k8s.io"
@@ -780,18 +718,16 @@ net_retired() {
         or ($n | startswith("pacto-installer-" + $p))) | "\(.kind)/\($n)"] | join(" ")')"
     [ -z "$leftover" ] && [ -z "$(kubectl -n "$APP_NS" get secrets -o name | grep -E "/$NET_SVC-[a-z]+-$env" || true)" ]
   }
-  eventually 120 gone || fail "[retire in $env] left behind: $leftover $(kubectl -n "$APP_NS" get secrets -o name | grep -E "/$NET_SVC-[a-z]+-$env" || true)"
+  eventually 120 gone || sc_fail "left behind: $leftover $(kubectl -n "$APP_NS" get secrets -o name | grep -E "/$NET_SVC-[a-z]+-$env" || true)"
   case "$2" in
     edge)
       local got
       no_record() { got="$(net_resolve "net-$env.$DOMAIN")"; [ -z "$got" ]; }
-      eventually 60 no_record || fail "[retire in $env] net-$env.$DOMAIN still resolves to $got"
+      eventually 60 no_record || sc_fail "net-$env.$DOMAIN still resolves to $got"
       ;;
     runtime)
-      [ -z "$(kubectl -n "$APP_NS" get pods -l agents.x-k8s.io/sandbox-template -o name)" ] || fail "[retire in $env] a sandbox pod is left"
-      net_child "$env" "$APP_NS" "$NET_CHILD_PORT" -n pacto-operator-system get deploy pacto-operator >/dev/null 2>&1 \
-        || fail "[retire in $env] retiring the pacto configuration removed the child installation, which governs itself"
+      [ -z "$(kubectl -n "$APP_NS" get pods -l agents.x-k8s.io/sandbox-template -o name)" ] || sc_fail "a sandbox pod is left"
       ;;
   esac
-  pass "[retire in $env] nothing the $2 family composed in $env is left"
+  pass "retire in $env: nothing the $2 family composed in $env is left"
 }
