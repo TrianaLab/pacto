@@ -1,6 +1,0 @@
----
-"@pacto/core": minor
-"@pacto/operator-chart": minor
----
-
-A person's retire of an environment created with `lifetime: temporary` now also deletes its namespace `pacto-env-<environment>`, which Pacto created, once the adapter reports the composite deleting. That removes the volume claims the vcluster compositions retain (`retentionPolicy: Retain`). Before the person approves, the plan names the namespace and the volume claims in it, or says they could not be read, and keeps the change destructive; a provision change that deletes a namespace carries `deletesNamespace: true`. The promoter deletes only the namespace whose UID its private state records, and a namespace still terminating ten minutes after its delete is reported on every pass as a `NamespaceNotRetired` Warning event. An expiry, and a retire of an environment created `persistent` or with no lifetime, never delete the namespace. Where the promoter provisions environments, the operator chart grants it `delete` on namespaces and `list` on persistent volume claims, and the new `<release>-delivery-promoter-namespace-delete` ValidatingAdmissionPolicy refuses any namespace delete by the promoter but one named `pacto-env-*` and labelled `delivery.pacto.trianalab.io/managed-by=pacto` (`ControllerOutOfBounds`).
