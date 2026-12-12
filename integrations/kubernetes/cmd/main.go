@@ -190,8 +190,13 @@ type options struct {
 	nodeAgentResources       component.Resources
 
 	registry string
-	profile  string
-	scope    string
+	// starter is the starter catalog import (--starter-catalog-*).
+	starter struct {
+		enabled             bool
+		ref, trustConfigMap string
+	}
+	profile string
+	scope   string
 	// profiles is --profile and --scope parsed once in main.
 	profiles  []string
 	hubURL    string

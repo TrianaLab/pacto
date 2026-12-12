@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -94,6 +95,7 @@ type catalogInstallDoc struct {
 type catalogDraft struct {
 	pack     catalogpack.Pack
 	registry string
+	signedBy string
 	rows     []catalogRow
 	// landed is the digest each entry landed at, by path, as the publish
 	// writes them: a rewritten entry's differs from the pack's.
@@ -129,7 +131,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if refused := pl.importEntries(ctx, pack, registry); len(refused) > 0 {
 		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
 	}
-	d := catalogDraft{pack: pack, registry: registry}
+	d := catalogDraft{pack: pack, registry: registry, signedBy: signedBy}
 	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: packDigest, SignedBy: signedBy,
 		Publishers: catalogPublishers(BlockCallerOf(ctx).RunTrust)}
 	var copied []catalogpack.Entry
@@ -317,7 +319,7 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 	switch {
 	case err != nil:
 		return row, refusal.New(refusal.RegistryUnreadable, target, "listing "+target+": "+err.Error())
-	case slices.Contains(tags, e.Version):
+	case slices.Contains(tags, e.Version), len(tags) > 0 && BlockCallerOf(ctx).StarterImport:
 		row.Action, row.Reason = catalogKeep, "exists (yours): never overwritten"
 	case rewrite:
 		row.Action, row.Reason = catalogRewrite, "references rewritten to "+registry+": signed by you on publish"
@@ -484,7 +486,7 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	}
 	var signer *signing.Signer
 	for _, r := range d.rows {
-		if r.Action == catalogRewrite && signer == nil {
+		if (r.Action == catalogRewrite || BlockCallerOf(ctx).StarterImport) && signer == nil {
 			if signer, err = pl.signer(ctx, a); err != nil {
 				return block.Ref{}, err
 			}
@@ -502,9 +504,31 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 			return block.Ref{}, err
 		}
 		_, d.landed[e.Path()], _ = strings.Cut(done.Target, "@")
+		if err := pl.recordCopy(ctx, d, e, done, signer); err != nil {
+			return block.Ref{}, err
+		}
 		got.Catalog = append(got.Catalog, done)
 	}
 	return block.Ref{}, nil
+}
+
+// recordCopy attaches, on the installation's starter import, to the bundle
+// the publish wrote for e (copied or rewritten, never a package) an import
+// record naming the catalog it came from, so the fleet lists the Pacto
+// starter catalog as its publisher. Signed by the installation key; shown,
+// never used. A person's catalog copy records none: its offerings read as
+// whoever signed them.
+func (pl catalogPlanner) recordCopy(ctx context.Context, d catalogDraft, e catalogpack.Entry, done CatalogPublished, signer *signing.Signer) error {
+	if !BlockCallerOf(ctx).StarterImport || e.Kind == catalogpack.KindPackage || (done.Action != catalogCopy && done.Action != catalogRewrite) {
+		return nil
+	}
+	target, digest, _ := strings.Cut(done.Target, "@")
+	repo, _, _ := contract.SplitOCIRef(target)
+	acc := importAcceptance{Source: e.Ref, Catalog: d.pack.Name, Target: done.Target, SignedBy: d.signedBy, TrustedBy: trustedByRun,
+		State: importCopied, AcceptedAt: pl.s.env().now().UTC().Format("2006-01-02T15:04:05.000000000Z")}
+	body, _ := json.Marshal(acc) // plain data
+	_, err := attachSigned(ctx, pl.s.env().publishRegistry(), signer, blockAcceptanceType, body, repo, digest)
+	return err
 }
 
 // referencedFirst is the indexes of pack's entries in pack order, but each

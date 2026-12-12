@@ -651,6 +651,18 @@
     "2m0s",
     "The stabilization window duration for compliance assertions before they trigger a false condition. Assertions must remain unsatisfied for this entire window before being considered a failure."
   ],
+  "starter-catalog-import": [
+    "false",
+    "Import the starter catalog into --registry once per Pacto version: a Job runs pacto block starter from the dashboard image, signed with the installation key; after an upgrade the newer catalog waits as a pending draft a person publishes"
+  ],
+  "starter-catalog-ref": [
+    "",
+    "The catalog pack the import copies, as \u003crepository\u003e:\u003cversion\u003e, such as a mirror. Empty: the Pacto starter catalog of the bundled version"
+  ],
+  "starter-catalog-trust-configmap": [
+    "",
+    "ConfigMap in the operator namespace whose trust.pem is the PEM public key the catalog at --starter-catalog-ref is signed with. Empty: the Pacto release workflow's signature"
+  ],
   "terraform-state": [
     "",
     "A remote Terraform or OpenTofu state to read managed resources from (repeatable), written s3://\u003cbucket\u003e/\u003ckey\u003e?region=\u003cregion\u003e, gs://\u003cbucket\u003e/\u003cobject\u003e or azurerm://\u003caccount\u003e/\u003ccontainer\u003e/\u003ckey\u003e. Read through the operator's workload identity; only resource types, ids, regions and engines are kept."

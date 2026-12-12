@@ -233,7 +233,7 @@ func (q *Query) offeringPublishers(providers []*ServiceRecord) ([]string, int, s
 			continue
 		}
 		sig := revisionSignature(r)
-		if l := PublisherLabel(sig); !slices.Contains(labels, l) {
+		if l := revisionPublisher(r, sig); !slices.Contains(labels, l) {
 			labels = append(labels, l)
 		}
 		if worst == "" || signatureRank[sig.Status] > signatureRank[worst] {

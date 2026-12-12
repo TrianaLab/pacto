@@ -300,6 +300,26 @@ sources:
   # most 64.
   allowedHosts: []
 
+starterCatalog:
+  # -- Import the starter catalog of this Pacto version into `registry` on
+  # first install: its canonical interfaces, adapters, offerings (postgresql,
+  # bucket, queue, cache and the rest) and golden paths. The operator runs a
+  # Job that copies them by digest, signed with the installation key, keeps
+  # every offering your platform already published under the same name and
+  # records "Pacto imported the starter catalog <version>" in the Audit log.
+  # After an upgrade the newer catalog waits as a pending change a person
+  # publishes; it is never applied by itself. Needs `registry`; the Job pushes
+  # with `dashboard.declare.registryCredentials` when set. Off under profile
+  # observe.
+  import: true
+  # -- The catalog pack to import, as `<repository>:<version>`, for a mirror.
+  # Empty imports `ghcr.io/trianalab/pacto/starter-catalog` at this Pacto
+  # version.
+  ref: ""
+  # -- PEM public key a mirror at `ref` is signed with. Empty verifies the
+  # Pacto release workflow's signature, which a mirror copied by digest keeps.
+  trustKey: ""
+
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods
 # use (helm upgrade notes and Data sources) and never uses it until you name it

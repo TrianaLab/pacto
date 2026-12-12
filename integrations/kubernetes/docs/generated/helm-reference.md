@@ -326,6 +326,9 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `serviceAccount.create` | `true` | Create a ServiceAccount for the controller |
 | `serviceAccount.name` | `""` | Name override (defaults to fullname) |
 | `sources.allowedHosts` | `[]` | Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage, a Terraform state backend, a child Pacto installation): a host or `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with the building-block trust list from the ConfigMap `<fullname>-blocks`. At most 64. |
+| `starterCatalog.import` | `true` | Import the starter catalog of this Pacto version into `registry` on first install: its canonical interfaces, adapters, offerings (postgresql, bucket, queue, cache and the rest) and golden paths. The operator runs a Job that copies them by digest, signed with the installation key, keeps every offering your platform already published under the same name and records "Pacto imported the starter catalog &lt;version&gt;" in the Audit log. After an upgrade the newer catalog waits as a pending change a person publishes; it is never applied by itself. Needs `registry`; the Job pushes with `dashboard.declare.registryCredentials` when set. Off under profile observe. |
+| `starterCatalog.ref` | `""` | The catalog pack to import, as `<repository>:<version>`, for a mirror. Empty imports `ghcr.io/trianalab/pacto/starter-catalog` at this Pacto version. |
+| `starterCatalog.trustKey` | `""` | PEM public key a mirror at `ref` is signed with. Empty verifies the Pacto release workflow's signature, which a mirror copied by digest keeps. |
 | `tolerations` | `[]` | Tolerations for the controller pod |
 | `vulnerabilities.scanMaxAge` | `168h` | How old a scan may be before it reads `ScanTooOld`, a Go duration such as `168h` |
 | `vulnerabilities.severityThreshold` | `critical` | The lowest severity that refuses a promote: `critical`, `high`, `medium` or `low` |

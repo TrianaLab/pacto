@@ -39,7 +39,8 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/linker/linker.go":        "the linker's ConfigMap",
 	"integrations/kubernetes/internal/settings/reconciler.go":  "the settings ConfigMap the signed settings declaration is applied to",
 	// Built from the operator's own build version and fixed names.
-	"integrations/kubernetes/internal/selfobserve/selfobserve.go": "the Pactos of the operator's own components in its namespace",
+	"integrations/kubernetes/internal/selfobserve/selfobserve.go":     "the Pactos of the operator's own components in its namespace",
+	"integrations/kubernetes/internal/starterimport/starterimport.go": "the Job that imports the starter catalog, from the dashboard image the build bakes in",
 	// Built from the chart's digest-pinned flags: a version carries none of it.
 	"integrations/kubernetes/internal/idpinstalls/installs.go": "the Envoy Gateway and cert-manager Flux objects and the GatewayClasses pacto and pacto-internal under profile platform",
 	"internal/runtimewatch/kubesink/kubesink.go":               "the node's NodeRuntimeObservation and its Lease",

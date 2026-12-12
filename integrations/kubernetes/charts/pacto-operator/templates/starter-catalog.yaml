@@ -1,0 +1,17 @@
+{{- /*
+The PEM public key a mirrored starter catalog (starterCatalog.ref) is signed
+with, which the operator's import Job verifies it with. Without it the Job
+verifies the Pacto release workflow's signature.
+*/}}
+{{- if and (include "pacto-operator.starterImport" .) .Values.starterCatalog.trustKey }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-starter-catalog
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+data:
+  trust.pem: |
+    {{- .Values.starterCatalog.trustKey | nindent 4 }}
+{{- end }}

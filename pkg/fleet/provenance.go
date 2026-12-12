@@ -273,6 +273,25 @@ const publisherNotChecked = "not checked"
 // signs with: https://github.com/<owner>/<repo>/.github/workflows/...
 const githubSignerPrefix = "https://github.com/"
 
+// StarterCatalog is the name of the catalog pack Pacto's release publishes
+// (ghcr.io/trianalab/pacto/starter-catalog), and PublisherStarterCatalog
+// the publisher a revision copied from it reads as.
+const (
+	StarterCatalog          = "starter-catalog"
+	PublisherStarterCatalog = "Pacto starter catalog"
+)
+
+// revisionPublisher is rev's publisher label: PublisherStarterCatalog for a
+// copy of the starter catalog, else its signer's [PublisherLabel].
+// ponytail: the copy's import record is shown, never judged (fleetImport); a
+// planted record renames the publisher shown and accepts nothing.
+func revisionPublisher(rev *ContractRevision, sig BundleSignature) string {
+	if p := rev.Provenance; p != nil && p.Import != nil && p.Import.Catalog == StarterCatalog {
+		return PublisherStarterCatalog
+	}
+	return PublisherLabel(sig)
+}
+
 // PublisherLabel is who signed, in one short label: the lowercased GitHub
 // owner of a workflow identity, an email or any other identity as it is,
 // key:<first 12 hex> for a public key a verified signature names, unsigned,
