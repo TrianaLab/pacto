@@ -1220,7 +1220,8 @@ isolated() {
   grep -qiE 'unauthorized|forbidden|must be logged in' <<<"$out" || fail "the neighbour $xr2 refused the credentials of $XR for another reason: $out"
   kill "$pid" 2>/dev/null || true
   for sa in $(kubectl -n "$VCNS" get serviceaccounts -o name | sed 's|.*/||'); do
-    [ "$(kubectl auth can-i get secrets -n "$ns2" --as "system:serviceaccount:$VCNS:$sa" 2>/dev/null || true)" = no ] \
+    [ "$(kubectl auth can-i get secrets -n "$ns2" --as "system:serviceaccount:$VCNS:$sa" --as-group system:serviceaccounts \
+      --as-group "system:serviceaccounts:$VCNS" --as-group system:authenticated 2>/dev/null || true)" = no ] \
       || fail "the host account $VCNS/$sa of $XR may read the Secrets of the neighbour in $ns2"
   done
   pass "$XR is isolated from $xr2: no hub or neighbour namespace inside, its pod only in $VCNS, its credentials refused there ($(head -1 <<<"$out")), no account of $VCNS reads $ns2's Secrets"
