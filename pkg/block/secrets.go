@@ -93,7 +93,7 @@ var secretDetectors = []secretDetector{
 	{name: "github-token", group: 1, re: regexp.MustCompile(`\b((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b`)},
 	{name: "gitlab-token", group: 1, re: regexp.MustCompile(`\b(glpat-[A-Za-z0-9_-]{20,})`)},
 	{name: "slack-token", group: 1, re: regexp.MustCompile(`\b(xox[abposr]-[0-9A-Za-z-]{10,})`)},
-	{name: "slack-webhook", group: 1, re: regexp.MustCompile(`https://hooks\.slack\.com/services/(T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{20,})`)},
+	{name: "slack-webhook", group: 1, re: regexp.MustCompile(`/services/(T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{20,})`)}, // a Slack webhook path, on any host that relays it
 	{name: "jwt", group: 1, re: regexp.MustCompile(`\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,})`)},
 	{name: "bearer-token", group: 1, entropy: 3.5, re: regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/-]{20,}=*)`)},
 	{name: "kubeconfig-credential", group: 1, kubeconfig: true,
