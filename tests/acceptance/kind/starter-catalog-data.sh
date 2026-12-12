@@ -83,6 +83,7 @@ fi
 dump_data() {
   echo "--- [$SC_CTX] data composites and what they composed ---"
   "${SCD_K:-kubectl}" get "$(IFS=,; echo "${SCD_PLURALS[*]/%/.$GROUP}")" -A -o yaml 2>/dev/null | tail -200 || true
+  "${SCD_K:-kubectl}" get "xbackups.$GROUP" -o yaml 2>/dev/null | tail -80 || true # backup's cluster-scoped composites
   "${SCD_K:-kubectl}" get pods,pvc,helmreleases.helm.toolkit.fluxcd.io,externalsecrets.external-secrets.io,secretstores.external-secrets.io -A -o wide 2>/dev/null || true
   echo "--- Velero: locations, schedules, backups, restores ---"
   "${SCD_K:-kubectl}" get backupstoragelocations.velero.io,schedules.velero.io,backups.velero.io,restores.velero.io,podvolumebackups.velero.io -A -o wide 2>/dev/null || true
@@ -104,7 +105,7 @@ phase_hub() {
   # shellcheck disable=SC2119  # the platform values need no extra helm arguments here
   sc_platform_values
   starter_catalog_import
-  sc_xrd_established "${SCD_PLURALS[@]}"
+  sc_xrd_established "${SCD_XRDS[@]}"
 
   section "HUB (platform): what the data offerings' adapters run on"
   sc_ctx data hub platform

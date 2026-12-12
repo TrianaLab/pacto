@@ -229,8 +229,48 @@ func TestRandomFixtureKeepsWhatItCannotDraw(t *testing.T) {
 	if f[0].Values["storageGi"] != 10 {
 		t.Errorf("the random leg changed the core-only fixture: %v", f[0].Values)
 	}
-	xr, err := composite(producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "PostgreSQL"}, "c", map[string]any{})
+	xr, err := composite(producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "PostgreSQL"}, "c", map[string]any{}, nil)
 	if err != nil || !strings.Contains(string(xr), "pacto.trianalab.io/service: fixture") {
 		t.Errorf("composite %s carries no service label: %v", xr, err)
+	}
+}
+
+// TestRenderLegacyCompositeIsBoundToItsClaim: the render leg's composite of
+// a LegacyCluster XRD (found among the bundles' files by its composite or
+// claim kind) is cluster-scoped, names its Composition at spec.compositionRef
+// and is bound to the claim fixture in the namespace fixture, as Crossplane
+// binds the composite of the claim the adapter writes.
+func TestRenderLegacyCompositeIsBoundToItsClaim(t *testing.T) {
+	const def = "apiVersion: apiextensions.crossplane.io/v1\nkind: CompositeResourceDefinition\nmetadata: {name: xbackups.catalog.pacto.trianalab.io}\n" +
+		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: XBackup, plural: xbackups}\n  claimNames: {kind: Backup, plural: backups}\n" +
+		"  versions: [{name: v1, served: true, referenceable: true}]\n"
+	b := Bundle{Files: map[string][]byte{"configuration/x.schema.json": []byte("{}"), "crossplane/xrd.yaml": []byte(def)}}
+	target := producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "XBackup"}
+	xrd := xrdDefining(target, Bundle{}, b)
+	if xrd == nil || xrdDefining(producer.AdapterTarget{APIVersion: target.APIVersion, Kind: "Backup"}, b) == nil {
+		t.Fatal("the XRD defining XBackup and its claim Backup is not found")
+	}
+	if xrdDefining(producer.AdapterTarget{APIVersion: target.APIVersion, Kind: "Bucket"}, b) != nil {
+		t.Fatal("an XRD of another kind is found")
+	}
+	raw, err := composite(target, "backup-velero", map[string]any{"schedule": "0 2 * * *"}, xrd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var xr map[string]any
+	if err := yaml.Unmarshal(raw, &xr); err != nil {
+		t.Fatal(err)
+	}
+	meta, spec := xr["metadata"].(map[string]any), xr["spec"].(map[string]any)
+	claim := map[string]any{"apiVersion": target.APIVersion, "kind": "Backup", "name": "fixture", "namespace": "fixture"}
+	switch {
+	case meta["namespace"] != nil:
+		t.Errorf("the legacy composite sits in namespace %v", meta["namespace"])
+	case spec["crossplane"] != nil || spec["compositionRef"].(map[string]any)["name"] != "backup-velero":
+		t.Errorf("the Composition is not at spec.compositionRef: %v", spec)
+	case fmt.Sprint(spec["claimRef"]) != fmt.Sprint(claim):
+		t.Errorf("claimRef %v, want %v", spec["claimRef"], claim)
+	case meta["labels"].(map[string]any)["crossplane.io/claim-namespace"] != "fixture":
+		t.Errorf("labels %v carry no claim namespace", meta["labels"])
 	}
 }

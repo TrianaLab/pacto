@@ -1,15 +1,15 @@
 ---
 apiVersion: catalog.pacto.trianalab.io/v1
-kind: Backup
+kind: XBackup
 metadata:
     name: fixture
-    namespace: fixture
 spec:
     crossplane:
         resourceRefs:
             - apiVersion: velero.io/v1
               kind: Schedule
               name: fixture-fixture
+              namespace: velero
 status:
     conditions:
         - lastTransitionTime: "2024-01-01T00:00:00Z"
@@ -34,17 +34,19 @@ metadata:
     annotations:
         crossplane.io/composition-resource-name: schedule
     labels:
+        crossplane.io/claim-name: fixture
+        crossplane.io/claim-namespace: fixture
         crossplane.io/composite: fixture
         pacto.trianalab.io/service: fixture
     name: fixture-fixture
-    namespace: fixture
+    namespace: velero
     ownerReferences:
         - apiVersion: catalog.pacto.trianalab.io/v1
           blockOwnerDeletion: true
           controller: true
-          kind: Backup
+          kind: XBackup
           name: fixture
-          uid: dc20bbe1-71a3-5400-86ba-3bf942e12830
+          uid: b067c980-7f65-56a0-ba2f-142b8cea9bc6
 spec:
     schedule: 0 2 * * *
     template:

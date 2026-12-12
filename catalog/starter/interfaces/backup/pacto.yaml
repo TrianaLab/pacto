@@ -12,7 +12,7 @@ service:
     team: platform
 interface:
   apiVersion: catalog.pacto.trianalab.io/v1
-  kind: Backup
+  kind: XBackup
   xrd: crossplane/xrd.yaml
   category: storage
   family: backup

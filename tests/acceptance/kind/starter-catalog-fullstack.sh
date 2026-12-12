@@ -61,7 +61,7 @@ idp_starter_install
 idp_starter_platform
 sc_platform_values
 starter_catalog_import
-sc_xrd_established postgresqls buckets caches queues routes tlscertificates observabilities backups
+sc_xrd_established postgresqls buckets caches queues routes tlscertificates observabilities xbackups
 
 fs_run
 timing_end

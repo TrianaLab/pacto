@@ -233,10 +233,8 @@ func BindIdentity(values map[string]any, field, serviceAccount string) (map[stri
 // rule of producer.ComposedSecretAllowed that producer.Allowed and the
 // conformance kit apply too. With no allowlist nothing is compared. known is false
 // when obj carries no composed resource refs Pacto reads: a Claim, whose
-// refs sit on its composite, or an XR that names none.
-//
-// ponytail: a Claim's composite is not followed; read it through
-// spec.resourceRef when the allowlist must hold for legacy XRDs too.
+// refs sit on its composite (ClaimComposite names it, and the caller passes
+// that composite as obj), or an XR that names none.
 func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string, connection string) (extra []string, known bool) {
 	if len(creates) == 0 {
 		return nil, true
@@ -264,6 +262,31 @@ func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string, 
 	}
 	slices.Sort(extra)
 	return slices.Compact(extra), true
+}
+
+// ClaimComposite is the resource and name of the composite the Claim obj is
+// bound to (its spec.resourceRef), the resource read from the XRD of xrds
+// that defines the composite's kind; ok is false when obj is bound to none
+// (a v2 XR, or a Claim Crossplane has not bound yet) or no XRD defines it.
+// The composite is cluster-scoped, and its spec.resourceRefs name what it
+// composed.
+func ClaimComposite(obj *unstructured.Unstructured, xrds []unstructured.Unstructured) (gvr schema.GroupVersionResource, name string, ok bool) {
+	apiVersion, _, _ := unstructured.NestedString(obj.Object, "spec", "resourceRef", "apiVersion")
+	kind, _, _ := unstructured.NestedString(obj.Object, "spec", "resourceRef", "kind")
+	name, _, _ = unstructured.NestedString(obj.Object, "spec", "resourceRef", "name")
+	gv, err := schema.ParseGroupVersion(apiVersion)
+	if err != nil || kind == "" || name == "" {
+		return schema.GroupVersionResource{}, "", false
+	}
+	for i := range xrds {
+		group, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "group")
+		k, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "names", "kind")
+		plural, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "names", "plural")
+		if group == gv.Group && k == kind && plural != "" {
+			return gv.WithResource(plural), name, true
+		}
+	}
+	return schema.GroupVersionResource{}, "", false
 }
 
 // Resource is the API resource and kind of the object Render writes for
