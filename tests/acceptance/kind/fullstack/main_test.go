@@ -75,7 +75,9 @@ func (f *fakePostgres) handle(c net.Conn) {
 	if _, err := io.CopyN(io.Discard, r, int64(binary.BigEndian.Uint32(head[:])-4)); err != nil {
 		return
 	}
-	auth := func(code uint32, data string) { _ = pgSend(c, 'R', append(binary.BigEndian.AppendUint32(nil, code), data...)) }
+	auth := func(code uint32, data string) {
+		_ = pgSend(c, 'R', append(binary.BigEndian.AppendUint32(nil, code), data...))
+	}
 	auth(10, "SCRAM-SHA-256\x00\x00")
 	_, body, _ := pgRead(r)
 	clientFirst := string(body[len("SCRAM-SHA-256\x00")+4:])
