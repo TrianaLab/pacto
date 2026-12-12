@@ -22,9 +22,11 @@ const mountIt = (adopted: boolean) => {
 it('plans adopting an observed object at the gate', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'adoption', declarations: 'pacto.trianalab.io/gate: impact\n', refusals: [] } as never);
   mountIt(false).querySelector<HTMLButtonElement>('[data-adopt="Kustomization/pay"]')!.click(); await settle();
-  q<HTMLButtonElement>('[data-adplan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'adoption', name: 'pay', values: { kind: 'Kustomization', namespace: 'flux-system', step: 'gate' } });
   expect(q('pre.code').textContent).toContain('gate: impact');
+  expect(q('[data-cf-who]').textContent, 'it ends in Git').toContain('Pacto publishes no adoption');
+  expect(document.querySelector('[role=dialog] [data-cf-publish]'), 'nothing publishes').toBeNull();
 });
 
 it('changes the step of an adopted object and hands off its release', async () => {
@@ -32,7 +34,7 @@ it('changes the step of an adopted object and hands off its release', async () =
   const g = mountIt(true);
   g.querySelector<HTMLButtonElement>('[data-adedit]')!.click(); await settle();
   const sel = q<HTMLSelectElement>('[data-adstep]'); sel.value = 'oci'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-  q<HTMLButtonElement>('[data-adplan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'adoption', name: 'pay', values: { kind: 'Kustomization', namespace: 'flux-system', step: 'oci' } });
   ui.dialog = null; flushSync();
   g.querySelector<HTMLButtonElement>('[data-adrelease]')!.click(); await settle();

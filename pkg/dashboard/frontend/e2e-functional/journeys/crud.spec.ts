@@ -444,7 +444,7 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
     await res.locator('[data-adopt]').first().click();
     const d = dlg(page);
     await expect(d).toContainText('Adopt');
-    await d.locator('[data-adplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'pacto.trianalab.io/gate: impact');
     await expect(d, 'Pacto publishes no adoption').toContainText('Pacto publishes no adoption');
     await closes(page);
@@ -455,7 +455,7 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
     const d = dlg(page);
     await expect(d).toContainText('Change the adoption step');
     await pick(page, d, 'Step', /^revert/);
-    await d.locator('[data-adplan]').click();
+    await d.locator('[data-cf-review]').click();
     await expect(d.locator('[role=alert]')).toHaveCount(0, { timeout: 15_000 });
     await expect(d.locator('pre.code').first(), 'the step back removes the annotations').toBeVisible({ timeout: 15_000 });
     await closes(page);
