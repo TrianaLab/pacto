@@ -26,15 +26,32 @@ func TestStoryFixReachesProd(t *testing.T) {
 	w := testStoryWorld(t)
 	d := w.delivery
 	d.flagship(w.src, time.Now())
+	rev := publishStoryFix(t, w)
+	assertProdWaitsFor(t, d, "2.2.1")
+	if got := d.stage(story.Test, "payments-service").Status.Pointer; got != rev.Digest {
+		t.Errorf("test runs %s, want 2.2.1 (%s)", got, rev.Digest)
+	}
+	pg, err := w.audit.reader.Read(auditlog.Filter{Repositories: []string{"payments-service"}, Limit: 5}, nil)
+	if err != nil || len(pg.Events) == 0 || pg.Events[0].Action != "published" || pg.Events[0].Actor != story.Alice.User || pg.Events[0].Digest != rev.Digest {
+		t.Fatalf("the Audit log reads %+v (%v), want alice's publish of 2.2.1 first", pg.Events, err)
+	}
+	// a person's other changes of a service stay what they were: an owner change is no Fix
+	owner := block.Change{Kind: block.KindService, Name: "payments-service", Edit: &block.Edit{Set: map[string]any{"service.owner.team": "payments"}}}
+	if fixesRange(owner) {
+		t.Error("an owner change counts as a Fix")
+	}
+}
+
+// publishStoryFix is alice's Fix of payments-service's postgresql range,
+// planned and published through the tab as main_wasm.go wires it; it
+// answers the one revision the fleet folded.
+func publishStoryFix(t *testing.T, w *storyWorld) fleet.RawRevision {
+	t.Helper()
+	d := w.delivery
 	var folded []fleet.RawRevision
 	tab := &tabPublished{taken: d.versionsOf,
 		onRevision: func(r fleet.RawRevision) error { folded = append(folded, r); return nil },
-		onRelease: func(r fleet.RawRevision, who string) {
-			if err := w.personPublished(who, r); err != nil {
-				t.Error(err)
-			}
-			d.release(r, who)
-		}}
+		onRelease:  w.releaseTo(d, func(err error) { t.Error(err) })}
 	wr := demoBlockWriter{k: demoTabKernel(w.fold.byRef, w.fold.cur.Load, tab), who: func(*http.Request) string { return story.Alice.User }, tab: tab}
 
 	fix := block.Change{Kind: block.KindService, Name: "payments-service", Edit: &block.Edit{Set: map[string]any{"dependencies.postgresql.compatibility": "^16.0.0 || ^17.0.0"}}}
@@ -49,28 +66,24 @@ func TestStoryFixReachesProd(t *testing.T) {
 	if err != nil || draft || ref.Version != "2.2.1" || len(folded) != 1 {
 		t.Fatalf("publish: %+v %v %v, %d folded", ref, draft, err, len(folded))
 	}
+	return folded[0]
+}
+
+// assertProdWaitsFor checks that payments-service's only held promote into
+// prod is version's, waiting for payments-leads.
+func assertProdWaitsFor(t *testing.T, d *demoDelivery, version string) {
+	t.Helper()
 	var waits []string
 	for _, o := range d.ops {
-		if o.Spec.Stage == "payments-service" && o.Metadata.Namespace == story.Prod && o.Status.Phase == delivery.PhaseHeld {
-			waits = append(waits, d.Describe(t.Context(), d.stage(story.Prod, "payments-service"), o.Spec.Params.To).Bundle.Contract.Service.Version)
-			if o.Status.Plan == nil || len(o.Status.Plan.Floor.Owners) != 1 || o.Status.Plan.Floor.Owners[0] != flagshipApprovers {
-				t.Errorf("2.2.1 waits for %+v", o.Status.Plan)
-			}
+		if o.Spec.Stage != "payments-service" || o.Metadata.Namespace != story.Prod || o.Status.Phase != delivery.PhaseHeld {
+			continue
+		}
+		waits = append(waits, d.Describe(t.Context(), d.stage(story.Prod, "payments-service"), o.Spec.Params.To).Bundle.Contract.Service.Version)
+		if o.Status.Plan == nil || len(o.Status.Plan.Floor.Owners) != 1 || o.Status.Plan.Floor.Owners[0] != flagshipApprovers {
+			t.Errorf("%s waits for %+v", version, o.Status.Plan)
 		}
 	}
-	if len(waits) != 1 || waits[0] != "2.2.1" {
-		t.Fatalf("prod waits for %v, want only 2.2.1", waits)
-	}
-	if got := d.stage(story.Test, "payments-service").Status.Pointer; got != folded[0].Digest {
-		t.Errorf("test runs %s, want 2.2.1 (%s)", got, folded[0].Digest)
-	}
-	pg, err := w.audit.reader.Read(auditlog.Filter{Repositories: []string{"payments-service"}, Limit: 5}, nil)
-	if err != nil || len(pg.Events) == 0 || pg.Events[0].Action != "published" || pg.Events[0].Actor != story.Alice.User || pg.Events[0].Digest != folded[0].Digest {
-		t.Fatalf("the Audit log reads %+v (%v), want alice's publish of 2.2.1 first", pg.Events, err)
-	}
-	// a person's other changes of a service stay what they were: an owner change is no Fix
-	owner := block.Change{Kind: block.KindService, Name: "payments-service", Edit: &block.Edit{Set: map[string]any{"service.owner.team": "payments"}}}
-	if fixesRange(owner) {
-		t.Error("an owner change counts as a Fix")
+	if len(waits) != 1 || waits[0] != version {
+		t.Fatalf("prod waits for %v, want only %s", waits, version)
 	}
 }
