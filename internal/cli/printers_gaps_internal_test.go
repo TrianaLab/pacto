@@ -14,8 +14,8 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestPlanPrintsBudgetAndLongWaves: a plan's error budget gets its line,

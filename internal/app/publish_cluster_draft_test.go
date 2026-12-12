@@ -12,11 +12,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	"github.com/trianalab/pacto/v4/internal/pactify"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch/kubesink"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch/kubesink"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/override"
 )
 
 // TestPublishClusterDraftHoldsNoLiteral: the bundle pacto publish packs from

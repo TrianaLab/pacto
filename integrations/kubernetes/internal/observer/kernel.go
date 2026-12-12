@@ -28,9 +28,9 @@ import (
 
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/nodeagent"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 // Kernel merge (spec section 4). The node agent publishes one NodeRuntimeObservation per node; the operator

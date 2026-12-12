@@ -17,9 +17,9 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 var detectedNow = time.Date(2026, 11, 16, 9, 1, 0, 0, time.UTC)

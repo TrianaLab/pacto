@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/catalog"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/catalog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // ContractAnnotation is the artifact annotation naming the digest-pinned

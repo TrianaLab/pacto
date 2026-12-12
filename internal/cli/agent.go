@@ -14,13 +14,13 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch/evalsink"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch/kubesink"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
-	"github.com/trianalab/pacto/v4/pkg/probe"
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch/evalsink"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch/kubesink"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/probe"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 var sinkKinds = []string{"kubernetes", "stdout", "local", "evidence"}

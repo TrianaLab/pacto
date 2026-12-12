@@ -11,7 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // DeleteOptions are how to delete obj for change, or why the adapter refuses

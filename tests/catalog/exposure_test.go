@@ -15,12 +15,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/cmd/gencatalogpack/catalogsrc"
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // TestRouteRuleRefusesPublicWithoutTLS: the declared http-route schema

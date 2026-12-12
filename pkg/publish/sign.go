@@ -11,11 +11,11 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 )
 
 // The signature publish attaches, as cosign 3 writes it and Flux verifies it:

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // allowed is a review that lets its subject update the workload.

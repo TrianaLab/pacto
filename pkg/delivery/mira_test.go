@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // fakeMira answers /api/v1/query like Mira: `rows` and a `next` cursor while

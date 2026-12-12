@@ -11,15 +11,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // ContractEditor edits, in place, the bundle folder dir of a published

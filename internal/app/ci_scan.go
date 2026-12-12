@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/internal/discover"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/internal/discover"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // DefaultMaxScanAge is how old a scan pacto ci scan keeps: a day, so a daily

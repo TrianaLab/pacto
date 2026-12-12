@@ -8,8 +8,8 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/rest"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 )
 
 // subscribes reports whether a server over m declares resource subscriptions.

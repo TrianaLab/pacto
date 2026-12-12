@@ -21,12 +21,12 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/boundio"
-	"github.com/trianalab/pacto/v4/pkg/netguard"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/boundio"
+	"github.com/trianalab/pacto/v5/pkg/netguard"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // What a Helm https import reads at most, charged before the bytes are

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // producerSchema is the schema of the producer block t pins, at the exact

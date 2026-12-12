@@ -16,15 +16,15 @@ import (
 	"k8s.io/client-go/rest"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contractview"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/doc"
-	"github.com/trianalab/pacto/v4/pkg/graph"
-	"github.com/trianalab/pacto/v4/pkg/lock"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contractview"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/doc"
+	"github.com/trianalab/pacto/v5/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // Service is the application service container. It holds injected dependencies

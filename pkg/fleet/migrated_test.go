@@ -3,7 +3,7 @@ package fleet
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // migratedOpts is newsletter published at contract.Current(), its record

@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
-	"github.com/trianalab/pacto/v4/pkg/predicate"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/predicate"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and

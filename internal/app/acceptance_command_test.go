@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 
-	"github.com/trianalab/pacto/v4/internal/discover"
+	"github.com/trianalab/pacto/v5/internal/discover"
 )
 
 // intentOf is the --intent value a command names.

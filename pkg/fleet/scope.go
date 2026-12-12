@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // NamespaceScopeLimitation says which namespaces source watches and that the

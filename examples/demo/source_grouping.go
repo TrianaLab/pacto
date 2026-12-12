@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 // demoGroupingProviders are the Argo CD, Flux and Helm rows the demo's

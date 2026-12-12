@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 // owned is a running pod in ns owned by a controller of kind and name.

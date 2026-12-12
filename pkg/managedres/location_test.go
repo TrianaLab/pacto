@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 func TestParseLocation(t *testing.T) {

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/registry"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
 // TestKindTopologyMatchesHarness: the Stages this command seeds history for

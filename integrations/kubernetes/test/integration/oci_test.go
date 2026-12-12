@@ -24,8 +24,8 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"

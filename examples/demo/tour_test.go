@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestTourStepsAreOneSentence keeps every tour step to one plain sentence. The

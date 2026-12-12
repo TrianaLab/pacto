@@ -6,7 +6,7 @@
 // Experimental: not covered by semantic versioning.
 package stats
 
-import "github.com/trianalab/pacto/v4/pkg/runrecord"
+import "github.com/trianalab/pacto/v5/pkg/runrecord"
 
 // Skipped counts the listed records a read could not count.
 type Skipped struct {

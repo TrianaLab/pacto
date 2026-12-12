@@ -7,8 +7,8 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // OwnerRightInput is a published bundle's owner change: where it lives, the

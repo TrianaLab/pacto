@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 const hostedSrc = "reg.example/platform/producers/team-queue@sha256:aa"

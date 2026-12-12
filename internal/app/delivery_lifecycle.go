@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // Lifecycle follows one artifact of a service through its Stages the caller

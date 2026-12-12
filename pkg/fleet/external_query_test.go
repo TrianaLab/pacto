@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 func listExternals(t *testing.T, q *Query, f EntityFilter) *EntityList {

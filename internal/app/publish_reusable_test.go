@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 const (

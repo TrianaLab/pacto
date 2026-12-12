@@ -3,7 +3,7 @@ package gitexport
 import (
 	"net/url"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // kindsHint names every kind --git-host takes.

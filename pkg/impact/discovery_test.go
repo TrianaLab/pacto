@@ -7,8 +7,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 const catalogInfo = "apiVersion: backstage.io/v1alpha1\nkind: Component\nmetadata:\n  name: newsletter\nspec:\n  owner: group:default/team-x\n  dependsOn:\n    - component:notification-worker\n"

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // TestEveryKindIsAnAuditedBlock is the Lane G guard over the kernel's

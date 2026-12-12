@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/secretshape"
+	"github.com/trianalab/pacto/v5/pkg/secretshape"
 )
 
 // Record format: an in-toto Statement v1 whose predicate is one concluded

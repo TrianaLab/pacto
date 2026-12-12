@@ -4,8 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // BundleRefs are the OCI references a bundle names, which a pack build

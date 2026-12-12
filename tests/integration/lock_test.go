@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/lock"
 )
 
 // readLock parses the pacto.lock written next to a local contract dir.

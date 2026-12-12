@@ -28,7 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	pdelivery "github.com/trianalab/pacto/v4/pkg/delivery"
+	pdelivery "github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // baselineReconciler is the adapter on, with the member baseline set and

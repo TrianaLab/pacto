@@ -15,8 +15,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 const usage = "usage: genexternalcatalog check [-f file] [--digest-only] | push oci://<repository>:<tag>"

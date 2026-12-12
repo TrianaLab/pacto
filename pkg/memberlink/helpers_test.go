@@ -20,7 +20,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 )
 
 var quiet = slog.New(slog.DiscardHandler)

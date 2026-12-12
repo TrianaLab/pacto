@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 func pactoAt(name, contractDigest, status string, gen int64) PactoView {

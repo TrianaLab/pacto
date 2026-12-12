@@ -34,7 +34,7 @@ func pathsFilter(t *testing.T, name string) []string {
 // every kind shard, or the operator's unit tests, coverage gate and envtest,
 // and the `required` gate counts a skipped job as passing.
 func TestPathFiltersCoverTheOperatorImports(t *testing.T) {
-	const core = "github.com/trianalab/pacto/v4/"
+	const core = "github.com/trianalab/pacto/v5/"
 	imports := deps(t, "github.com/trianalab/pacto/integrations/kubernetes/v7/...")
 	for _, name := range []string{"e2e", "kubernetes"} {
 		globs := pathsFilter(t, name)

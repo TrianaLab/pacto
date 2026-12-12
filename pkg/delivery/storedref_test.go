@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/digest"
 )
 
 // TestEveryStoredReferenceIsADigest walks every GitOps source object Pacto

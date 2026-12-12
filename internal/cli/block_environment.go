@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // environmentActions name what an environment change does, as the plan

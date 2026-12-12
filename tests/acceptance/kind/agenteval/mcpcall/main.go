@@ -39,8 +39,8 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/agenteval/transcript"
 )
 
 // clientName is the clientInfo name the eval connects with, the SDK

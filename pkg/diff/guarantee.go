@@ -3,7 +3,7 @@ package diff
 import (
 	"encoding/json"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // diffGuarantees compares what one interface guarantees before and after. A

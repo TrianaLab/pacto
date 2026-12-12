@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
 )
 
 // providerConfigs reads the ProviderConfigs the targets of the environment

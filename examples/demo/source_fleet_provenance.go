@@ -3,7 +3,7 @@ package main
 import (
 	"github.com/Masterminds/semver/v3"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // provenanced are the services whose newest revision the demo registry

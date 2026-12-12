@@ -21,7 +21,7 @@ import (
 	"testing/fstest"
 	"testing/iotest"
 
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 // mapProc is an in-memory /proc: files and directories from a MapFS, symlinks

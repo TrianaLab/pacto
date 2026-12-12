@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // ProviderVersion is one contract revision of an offering provider: its

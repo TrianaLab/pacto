@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 )
 
 func TestNewHubRequiresHost(t *testing.T) {

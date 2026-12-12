@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 func TestNewMemberLinkSourceMapsHubLinks(t *testing.T) {

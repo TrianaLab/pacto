@@ -7,7 +7,7 @@ See LICENSE file in the project root for full license text.
 
 package v1
 
-import "github.com/trianalab/pacto/v4/pkg/finding"
+import "github.com/trianalab/pacto/v5/pkg/finding"
 
 const (
 	// LabelPactoName is the label key used on PactoRevision resources to link them to their parent Pacto.

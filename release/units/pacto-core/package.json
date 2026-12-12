@@ -5,6 +5,6 @@
   "pacto": {
     "releaseUnit": "core",
     "kind": "go-module",
-    "coordinate": "github.com/trianalab/pacto/v4"
+    "coordinate": "github.com/trianalab/pacto/v5"
   }
 }

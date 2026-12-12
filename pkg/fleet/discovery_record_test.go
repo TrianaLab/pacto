@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // ownerFileField is the owner discovery reads from a catalog-info.yaml, as

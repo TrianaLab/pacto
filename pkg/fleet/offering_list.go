@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // Provider lifecycle values on an offering row and the Lifecycle filter (see

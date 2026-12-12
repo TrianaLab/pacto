@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	pdelivery "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/memberlink"
+	pdelivery "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/memberlink"
 )
 
 // MemberLink is one member cluster's live link, as the hub holds it.

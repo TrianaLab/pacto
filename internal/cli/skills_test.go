@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/internal/pactify"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/pactify"
 )
 
 type failWriter struct{}

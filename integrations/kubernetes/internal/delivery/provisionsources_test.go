@@ -14,8 +14,8 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // TestPublishersOfferingsJudgeTheRule: an offering a rule signer signed

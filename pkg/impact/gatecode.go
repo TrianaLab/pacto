@@ -1,6 +1,6 @@
 package impact
 
-import "github.com/trianalab/pacto/v4/pkg/fleet"
+import "github.com/trianalab/pacto/v5/pkg/fleet"
 
 // Gate reason codes: a stable code for why the gate holds, one per gate()
 // branch. Each appears under exactly one verdict.

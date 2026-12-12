@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/runtimewatch"
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 func TestLoaderStatus(t *testing.T) {

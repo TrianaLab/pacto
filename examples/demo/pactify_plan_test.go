@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/pactify"
+	"github.com/trianalab/pacto/v5/internal/pactify"
 )
 
 // TestPactifyPlanIsCurrent: the plan the browser demo shows in its pactify

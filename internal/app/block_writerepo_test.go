@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // TestWriteRepo: the one repository each publish writes, which a shared

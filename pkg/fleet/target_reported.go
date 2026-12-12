@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/digest"
 )
 
 // Line says who contributed the service, from where and how old the record

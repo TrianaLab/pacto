@@ -29,7 +29,7 @@ import (
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/sigstore/sigstore/pkg/signature/kms"
 
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 const statement = `{"_type":"https://in-toto.io/Statement/v1","subject":[{"digest":{"sha256":"` +

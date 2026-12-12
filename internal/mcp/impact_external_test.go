@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/impact"
 )
 
 // TestImpactExternalEvent: external reaches the provider as Event.External.

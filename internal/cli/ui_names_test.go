@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/mcp"
 )
 
 // uiSources maps each dashboard source file a person reads (tests and the

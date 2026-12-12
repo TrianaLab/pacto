@@ -1,10 +1,10 @@
 package dashboard
 
-import "github.com/trianalab/pacto/v4/pkg/contractview"
+import "github.com/trianalab/pacto/v5/pkg/contractview"
 
 // The contract-view half of this package — the DTOs that describe ONE service's
 // contract, and the pure functions that build them from a bundle — now lives in
-// [github.com/trianalab/pacto/v4/pkg/contractview], a leaf with no HTTP, no Huma
+// [github.com/trianalab/pacto/v5/pkg/contractview], a leaf with no HTTP, no Huma
 // and no fleet in it. That is what lets `pacto doc` render an offline page
 // without linking a server.
 //

@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // FromBundle is the bundle of contract c and files (by path) as the kernel

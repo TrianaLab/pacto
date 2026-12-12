@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	depgraph "github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	depgraph "github.com/trianalab/pacto/v5/pkg/graph"
 )
 
 // DependentInfo describes a service that depends on another service.

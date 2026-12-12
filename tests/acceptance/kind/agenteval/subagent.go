@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/agenteval/transcript"
 )
 
 // The subagent path (README.md): a Claude Code subagent per task is the

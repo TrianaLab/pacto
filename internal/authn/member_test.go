@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	pdelivery "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/memberlink"
+	pdelivery "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/memberlink"
 )
 
 const (
