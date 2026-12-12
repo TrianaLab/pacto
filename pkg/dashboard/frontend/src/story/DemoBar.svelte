@@ -6,6 +6,8 @@
   import type { Act } from './frames.types.ts';
 
   interface Props {
+    // the story's name of each act
+    names: Record<Act, string>;
     acts: { act: Act; total: number; done: number; current: boolean }[];
     act: Act;
     at: number;
@@ -18,8 +20,8 @@
     onnext: () => void;
     onreplay: () => void;
   }
-  let { acts, act, at, total, ended, canNext, onjump, onleave, onback, onnext, onreplay }: Props = $props();
-  const NAME: Record<Act, string> = { open: 'Opening', fix: 'Fix', publish: 'Publish', prod: 'Reach prod', approve: 'Approve', audit: 'Audit log', end: 'Explore' };
+  let { names, acts, act, at, total, ended, canNext, onjump, onleave, onback, onnext, onreplay }: Props = $props();
+  const NAME = $derived<Record<Act, string>>({ open: 'Opening', end: 'Explore', ...names });
 </script>
 
 <div class="sx-bar" role="region" aria-label="Pacto demo" data-testid="story-bar">

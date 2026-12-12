@@ -3,7 +3,7 @@
 // real browser (P9); here the rules: what shows when, what is announced, where focus goes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { Frame } from './frames.types.ts';
+import type { Frame, Story } from './frames.types.ts';
 import { STORAGE_KEY } from './engine.ts';
 import StoryApp from './StoryApp.svelte';
 import ThumbBar from './ThumbBar.svelte';
@@ -39,13 +39,26 @@ function memStorage() {
   return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
 }
 
+// the fixture's demos: the tour over the frames above, and a second demo the opening's menu offers
+const tour = (world: Story['world']): Story => ({
+  id: 'fix', title: 'Fix a problem', line: 'The fixture tour.', frames: fixture(), world,
+  acts: { fix: 'Fix', prod: 'Reach prod', approve: 'Approve' },
+  recap: [['Fix', 'a fixed service'], ['Approve', 'by you']],
+});
+const other = (world: Story['world']): Story => ({
+  id: 'delivery', title: 'Ship a change through Delivery', line: 'The fixture demo.', world,
+  frames: [fixture()[0], { ...fixture()[2], id: 'see', act: 'see' }, fixture()[8]],
+  acts: { see: 'Waiting' }, recap: [['Waiting', 'a change']],
+});
+
 let app: ReturnType<typeof mount> | null = null;
 let storage: ReturnType<typeof memStorage>;
 function open(props: Record<string, unknown> = {}) {
   const target = document.createElement('div');
   target.id = 'pacto-story-root';
   document.body.appendChild(target);
-  app = mount(StoryApp, { target, props: { frames: fixture(), storage, world: vi.fn(async () => {}), ready: Promise.resolve(), tickMs: 100, ...props } });
+  const { world = vi.fn(async () => {}), ...rest } = props as { world?: Story['world'] };
+  app = mount(StoryApp, { target, props: { stories: [tour(world), other(world)], storage, ready: Promise.resolve(), tickMs: 100, ...rest } });
   flushSync();
   return target;
 }
@@ -58,6 +71,9 @@ beforeEach(() => {
   storage = memStorage();
   for (const k of Object.keys(flags)) delete flags[k];
   document.body.innerHTML = '<button id="t-callers">checkout-api</button><div id="r-callers">detail</div>';
+  // jsdom lays nothing out: the target gets a box, and nothing covers it
+  document.getElementById('t-callers')!.getBoundingClientRect = () => new DOMRect(10, 100, 100, 30);
+  delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
   history.replaceState(null, '', '/demo/');
 });
 afterEach(() => {
@@ -72,14 +88,14 @@ describe('story chrome', () => {
     open({ downloadBytes: 7_100_000 });
     expect(q('h1')?.textContent).toBe('Let agents change your platform safely.');
     const text = document.body.textContent ?? '';
-    expect(text).toContain("payments-service cannot take the platform's new PostgreSQL. Fix it, publish it, approve it into prod and find the record, one step at a time.");
+    expect(text).toContain('Pick what you want to see.');
     expect(text).toContain('Downloads about 7 MB, then runs in your browser. Nothing leaves this page.');
-    expect(byText('Start the demo')).toBeTruthy();
+    expect(q('#sx-menu-h')?.textContent).toBe('Show me how');
     expect(byText('Shorter story')).toBeFalsy();
     expect(byText('Open the dashboard without the story')).toBeTruthy();
-    for (const line of ['Fixa service from what Home asks of your team', 'Publishthe change as yourself', 'Reach prodwatch it climb and wait for a person', 'Approveas the person prod asks for', 'Audit logthe signed record of both']) {
-      expect([...document.querySelectorAll('[data-testid="story-act-line"]')].map((e) => e.textContent?.replace(/\s+/g, ''))).toContain(line.replace(/\s+/g, ''));
-    }
+    // one menu, one demo per user story: the tour first, as the Start
+    expect([...document.querySelectorAll('[data-story-pick]')].map((e) => e.getAttribute('data-story-pick'))).toEqual(['fix', 'delivery']);
+    expect(q('[data-testid="story-start"]')?.getAttribute('data-story-pick')).toBe('fix');
   });
 
   it('states no size the build did not measure', () => {
@@ -91,7 +107,7 @@ describe('story chrome', () => {
   it('starts at the first frame of Fix once the engine is ready', async () => {
     const world = vi.fn(async () => {});
     open({ world });
-    byText('Start the demo')!.click();
+    q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal');
     expect(location.hash).toBe('#/fixture/proposal');
@@ -267,7 +283,8 @@ describe('story chrome', () => {
     open({ changes });
     await vi.advanceTimersByTimeAsync(0);
     const card = q('[data-testid="story-ending"]')!;
-    expect(card.querySelector('h2')?.textContent).toBe('Fix, publish and approve');
+    expect(card.querySelector('h2')?.textContent).toBe('Fix a problem');
+    expect(card.textContent).toContain('Fix a fixed service');
     expect(card.textContent).toContain('Narration of explore.');
     expect(card.textContent).toContain('approved payments-service 2.2.1');
     expect(card.textContent).toContain('92 services in 18 domains');
@@ -278,5 +295,69 @@ describe('story chrome', () => {
     expect(q('[data-testid="story-ending"]')).toBeNull();
     expect(q('[data-testid="story-bar"]')).toBeNull();
     expect(byText('Replay the story')).toBeTruthy();
+  });
+});
+
+describe('the demos', () => {
+  it('a demo picked from the menu starts at its first step, its name in the address', async () => {
+    open();
+    q('[data-story-pick="delivery"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(location.search).toBe('?story=delivery&frame=see');
+    expect(q('[data-act="see"]')?.textContent).toContain('Waiting');
+    expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toEqual({ story: 'delivery', frame: 'see' });
+  });
+
+  it('?story with no frame (a page\'s Show me how) starts that demo at once', async () => {
+    history.replaceState(null, '', '/demo/?story=delivery');
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(location.search).toBe('?story=delivery&frame=see');
+    expect(q('[data-testid="story-opening"]')).toBeNull();
+  });
+
+  it('a reload resumes the demo the tab was in', () => {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ story: 'delivery', frame: 'see' }));
+    open();
+    expect(q('[data-act="see"]')).not.toBeNull();
+  });
+});
+
+describe('the spotlight shows only what the reader can see', () => {
+  const rect = (el: Element, top: number, h = 30) => { el.getBoundingClientRect = () => new DOMRect(10, top, 100, h); };
+  it('never on a covered target, and says it waits for it', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    const t = q('#t-callers')!;
+    rect(t, 100);
+    const cover = document.createElement('div');
+    document.body.appendChild(cover);
+    document.elementsFromPoint = () => [cover];
+    open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q('[data-testid="story-spotlight"]'), 'covered: no spotlight').toBeNull();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(q('[data-testid="story-waiting"]')?.textContent).toBe('Waiting for the page to show it.');
+    document.elementsFromPoint = () => [t];
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q('[data-testid="story-spotlight"]'), 'uncovered: the spotlight').not.toBeNull();
+    expect(t.hasAttribute('data-story-target')).toBe(true);
+    expect(q('[data-testid="story-waiting"]')).toBeNull();
+  });
+
+  it('scrolls the box that hides the target before it points at it', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    document.body.innerHTML = '<div id="box" style="overflow-y:auto"><button id="t-callers">checkout-api</button></div>';
+    const box = q('#box')!, t = q('#t-callers')!;
+    rect(box, 100, 200);
+    Object.defineProperties(box, { scrollHeight: { value: 600 }, clientHeight: { value: 200 } });
+    let top = 500;
+    t.getBoundingClientRect = () => new DOMRect(10, top, 100, 30);
+    box.scrollBy = ((o: ScrollToOptions) => { top -= o.top ?? 0; box.scrollTop += o.top ?? 0; }) as typeof box.scrollBy;
+    document.elementsFromPoint = () => [t];
+    open();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(top, 'the target is inside the box').toBeLessThanOrEqual(300 - 30);
+    expect(top).toBeGreaterThanOrEqual(100);
+    expect(q('[data-testid="story-spotlight"]')).not.toBeNull();
   });
 });

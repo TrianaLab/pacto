@@ -8,15 +8,19 @@
   "use strict";
 
   // Story mode: a bare URL (the opening, or the frame a story the tab started was
-  // at) or a ?frame deep link opens the demo story (story.js mounts it) as alice.
+  // at), a ?frame deep link or a ?story demo opens the demo story (story.js mounts it) as alice.
   // Its engine boots before the agent's requests and runs them once the reader
   // leaves the story. Any hash route is a deep link into the full dashboard and
   // keeps its behaviour, even mid-story: the whole world, no story chrome, the
   // default person.
   var storyMode = (function () {
     var h = window.location.hash;
-    return new URLSearchParams(window.location.search).has("frame") || h === "" || h === "#";
+    var q = new URLSearchParams(window.location.search);
+    return q.has("frame") || q.has("story") || h === "" || h === "#";
   })();
+  // A page's "Show me how" (PageHeader.svelte) opens the demo of its user story: the bare address with ?story, which the
+  // story starts at its first step (#600 M16 phase 12b).
+  window.__pactoShowMe = function (id) { window.location.assign(window.location.pathname + "?story=" + encodeURIComponent(id)); };
   // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
   window.__pactoStoryMode = storyMode;
 

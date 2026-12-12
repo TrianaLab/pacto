@@ -94,6 +94,12 @@ func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.Insta
 // claims are the revisions a visitor claimed external systems with in this
 // tab (source_declare.go): they join the default registry, never published.
 func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
+	return buildDemoFleetWith(src, partnersSrc, nil, claims...)
+}
+
+// buildDemoFleetWith is buildDemoFleet with what providers reported in the
+// tab since it loaded (ready): the resources a person's request created.
+func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
@@ -214,7 +220,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)),
+		Provisioning: append(append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)), ready...),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),

@@ -4,7 +4,7 @@
 // from the address and the dashboard's own landmarks, and Skip performs that same action. Where the dashboard states a
 // fact in its own words, the dashboard wins.
 import { api, type BlockChangeBody } from '../lib/api.ts';
-import type { Frame } from './frames.types.ts';
+import type { Frame, Story } from './frames.types.ts';
 
 const SERVICE = 'payments-service';
 // The Fix Home offers on payments-service: it accepts postgresql ^16.0.0, which excludes the platform's 17.0.0.
@@ -30,7 +30,15 @@ export async function readFacts(f: StoryFacts = facts): Promise<void> {
   f.decision = op ? `#/delivery/decisions/${encodeURIComponent(op.name)}` : '';
 }
 
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Who the tab acts as (boot.js: __pactoAs, __pactoSetPersona): each demo acts as its own person, alice of the payments
+// team or pat of the platform team.
+type Personas = { __pactoAs?: string; __pactoSetPersona?: (who: string, fresh?: boolean) => Promise<string> };
+export async function actAs(who: string): Promise<void> {
+  const w = window as unknown as Personas;
+  if (w.__pactoAs !== who) await w.__pactoSetPersona?.(who);
+}
+
+export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // world(k) brings the engine to what frame k needs (Frame.world): a frame opened from its own link performs the Fix the
 // reader would have published, through the same plan and publish, then waits for its promote into prod. Idempotent.
@@ -49,28 +57,29 @@ export async function reach(k: number, f: StoryFacts = facts): Promise<void> {
   }
 }
 
-const path = () => decodeURIComponent(location.hash.replace(/^#/, '').split('?')[0]);
-const q = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
+export const path = () => decodeURIComponent(location.hash.replace(/^#/, '').split('?')[0]);
+export const q = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
 const onService = () => path() === `/services/${SERVICE}`;
 const onDecision = () => !!facts.decision && location.hash === facts.decision;
 // The route a frame opens, unless the reader already stands on it (a reload of the same answer would replay its drawing).
-const stay = (here: boolean, url: string) => (here ? location.hash : url);
-const until = async (ok: () => unknown) => { for (let i = 0; i < 50 && !ok(); i++) await pause(100); };
+export const stay = (here: boolean, url: string) => (here ? location.hash : url);
+// waits until ok() holds, 100 ms apart, for at most tries reads (5 s by default)
+export const until = async (ok: () => unknown, tries = 50) => { for (let i = 0; i < tries && !ok(); i++) await pause(100); };
 
 const fixBtn = () => q<HTMLElement>(`#me-queue [data-fix="${FIX}"]`);
 const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]');
 const published = () => q<HTMLElement>('[data-cf-result="Published"]');
 // what the change asks for next: Publish once it is reviewed, Review and publish before, Fix before the dialog opens
 const publishStep = () => q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
-const verdict = () => q<HTMLElement>('#app .ph-verdict');
+export const verdict = () => q<HTMLElement>('#app .ph-verdict');
 const waits = () => !!facts.published && !!verdict()?.textContent?.includes(`${facts.published} is waiting`);
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
 const where = () => q<HTMLElement>('#app section.svc-lad');
-const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
-const approved = () => /^(Approved by|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
+export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
+export const approved = () => /^(Approved by|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
 const auditLink = () => q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`);
 
-const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
+export const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
   ...f, detected: '', pace: 'button', route: () => f.route,
   target: () => null, result: () => null, done: () => false, skip: async () => {},
 });
@@ -153,3 +162,18 @@ export const FRAMES: Frame[] = [
   bookend({ id: 'explore', act: 'end', world: 1, route: '#/', action: 'Explore freely.',
     narration: 'You fixed a service, published it, approved it into prod and found the record. The whole dashboard is yours now, with the same data.' }),
 ];
+
+// The long tour (#600 M16 phase 12): the first of the demos, the one a bare address opens.
+export const FIX_STORY: Story = {
+  id: 'fix', title: 'Fix a problem', line: 'Fix a service Home flags, publish it, approve it into prod and find the record.',
+  acts: { fix: 'Fix', publish: 'Publish', prod: 'Reach prod', approve: 'Approve', audit: 'Audit log' },
+  recap: [
+    ['Fix', 'payments-service accepts postgresql 17'],
+    ['Publish', '2.2.1, signed as you'],
+    ['Reach prod', '2.2.1 replaced 2.2.0 at the gate into prod'],
+    ['Approve', 'by you, the person prod asks for'],
+    ['Audit log', 'a signed record of each'],
+  ],
+  frames: FRAMES,
+  world: async (k) => { await actAs('alice'); await reach(k); },
+};

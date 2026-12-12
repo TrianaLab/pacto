@@ -15,6 +15,7 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -169,6 +170,15 @@ func main() {
 	tab := &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: world.releaseTo(d, func(err error) {
 		js.Global().Get("console").Call("error", "the Audit log did not record the publish: "+err.Error())
 	})}
+	// A person's request from Offerings: the adapter creates what it asked for a few seconds later (source_request_ready.go).
+	tab.onRequest = func(rev fleet.RawRevision, c block.Change) {
+		go func() {
+			time.Sleep(demoReadyAfter)
+			if err := folder.provisioned(requestReady(rev, c)...); err != nil {
+				js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
+			}
+		}()
+	}
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer

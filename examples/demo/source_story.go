@@ -536,10 +536,13 @@ type demoFolder struct {
 	cur           *atomic.Pointer[fleet.Query]
 	refresh       func()
 	claims, story []fleet.RawRevision
+	// ready is what the provider reported since the tab loaded: the
+	// resources a person's request created (provisioned)
+	ready []fleet.RawProvisioning
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleet(f.src, f.partners, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -558,6 +561,12 @@ func (f *demoFolder) claimed(claims []fleet.RawRevision) error {
 // publish refolds with one more published revision.
 func (f *demoFolder) publish(r fleet.RawRevision) error {
 	f.story = append(f.story, r)
+	return f.fold()
+}
+
+// provisioned refolds with what the provider reported.
+func (f *demoFolder) provisioned(p ...fleet.RawProvisioning) error {
+	f.ready = append(f.ready, p...)
 	return f.fold()
 }
 

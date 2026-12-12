@@ -3,7 +3,8 @@
 import { mount } from 'svelte';
 import { api } from '../lib/api.ts';
 import type { StoryChanges } from './frames.types.ts';
-import { FRAMES, reach } from './frames.ts';
+import { FIX_STORY } from './frames.ts';
+import { DELIVERY, ENVIRONMENT, OFFER, REQUEST } from './demos.ts';
 import StoryApp from './StoryApp.svelte';
 
 declare global {
@@ -20,8 +21,8 @@ declare global {
 
 const ROOT = 'pacto-story-root';
 const ready = window.__pactoReady ?? Promise.resolve();
-// Each frame's world (Frame.world): what the engine must hold before the frame opens, read again on every step.
-const world = (k: number) => ready.then(() => reach(k));
+// One demo per user story (#600 M16 phase 12b), the long tour first; each brings the engine to what its frames need.
+const STORIES = [FIX_STORY, DELIVERY, OFFER, REQUEST, ENVIRONMENT];
 // Leaving the story opens the full dashboard over the whole world: the agent's three requests run then.
 const whole = () => ready.then(() => window.__pactoStoryWorld?.(3));
 // The reader's records are the ones after the page loaded.
@@ -29,7 +30,7 @@ const since = new Date(Date.now() - 5_000).toISOString();
 
 async function changes(): Promise<StoryChanges> {
   const [page, overview] = await Promise.all([
-    api.audit({ object: ['payments-service'], since, action: ['published', 'approved'], limit: 10 }),
+    api.audit({ since, action: ['published', 'approved'], limit: 10 }),
     api.fleetOverview(),
   ]);
   return {
@@ -60,7 +61,7 @@ if (story) {
   fetch(new URL('version.json', document.baseURI))
     .then((r) => r.json()).then((v) => (typeof v?.gzipBytes === 'number' ? v.gzipBytes : null)).catch(() => null)
     .then((downloadBytes) => {
-      mount(StoryApp, { target: root, props: { frames: FRAMES, world, whole, ready, changes, downloadBytes } });
+      mount(StoryApp, { target: root, props: { stories: STORIES, whole, ready, changes, downloadBytes } });
       // The chrome is interactive, with no engine needed (e2e/story-timing.spec.ts).
       performance.mark('pacto:open-ready');
     });

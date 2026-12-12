@@ -215,6 +215,7 @@ a { color: var(--c-accent); }
 .ph-actions { margin-left: auto; display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; } /* a tall primary must not stretch its neighbours */
 .ph-actions > a.btn:not(.primary) { display: inline-block; max-inline-size: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 30px; } /* a long owner or repository name stays one line; titleTruncated adds the full value */
 body.fs .side, body.fs .ph-actions { display: none; } body.fs .shell { grid-template-columns: minmax(0,1fr); }
+html[data-story] .ph-showme { display: none; } /* a running demo stands the page's Show me how aside */
 body.fs .graph { block-size: calc(100dvh - 230px); }
 #mock-bar { position: fixed; inset-inline-start: 10px; inset-block-end: 10px; z-index: var(--z-mock); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--c-raw-h1e1b4b); color: var(--c-raw-he0e7ff); padding: 6px 10px; border-radius: var(--radius-md); font: 12px system-ui; box-shadow: var(--shadow-0-4px-16px-rgba-0-0-0-3); max-inline-size: calc(100vw - 20px); }
 #mock-bar button { border: 1px solid var(--c-raw-h4338ca); background: none; color: var(--c-raw-hc7d2fe); border-radius: var(--radius-sm); padding: 1px 7px; cursor: pointer; font: inherit; }

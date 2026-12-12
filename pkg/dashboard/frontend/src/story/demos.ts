@@ -1,0 +1,346 @@
+// The short demos (#600 M16 phase 12b): one per user story, 3 to 6 steps each, over the same engine and the same
+// guiding motion as the long tour (frames.ts). Each frame opens a route, spotlights one control, detects its one action
+// from the address and the dashboard's own landmarks, and Skip performs that same action.
+//   delivery     ship a change through Delivery: see it wait at prod, read why, approve it, watch it move, find the record
+//   offer        offer something to teams: Build > Offer something > a found resource > plan, sign > it is in Offerings
+//   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Uses and Requested by
+//   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
+import { api } from '../lib/api.ts';
+import type { Frame, Story } from './frames.types.ts';
+import { actAs, approve, approved, bookend, path, q, stay, until, verdict } from './frames.ts';
+
+type Step = Omit<Frame, 'world' | 'route' | 'result' | 'skip'> & { route: () => string; result?: () => Element | null; skip?: () => Promise<void> };
+// a step of a short demo: its world is the demo's own, its result its target unless it names one
+const step = (s: Step): Frame => ({ world: 1, result: s.target, skip: async () => click(s.target()), ...s });
+const click = (el: Element | null | undefined) => (el as HTMLElement | null | undefined)?.click();
+const dialog = () => q<HTMLElement>('#dlg-root .dlg, [role="dialog"]');
+const closeBtn = () => [...(dialog()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.trim() === 'Close') ?? null;
+
+// ---- Ship a change through Delivery ----
+const DSVC = 'payments-service';
+// the decision payments-service 2.2.0 waits on at prod, read from the inbox once
+let decision = '';
+async function readDecision() {
+  if (decision) return;
+  const inbox = await api.deliveryInbox().catch(() => null);
+  const op = (inbox?.held ?? []).find((h) => h.stage === DSVC && h.namespace === 'prod');
+  if (op) decision = `#/delivery/decisions/${encodeURIComponent(op.name)}`;
+}
+const onDecision = () => !!decision && location.hash.split('?')[0] === decision;
+const where = () => q<HTMLElement>('#app figure:has(.flow .stn)');
+const dAudit = () => q<HTMLElement>(`#app a[href^="#/audit?q=${DSVC}"]`);
+
+export const DELIVERY: Story = {
+  id: 'delivery', title: 'Ship a change through Delivery', line: 'See a change wait at prod, read why, approve it and watch it move on.',
+  acts: { see: 'Waiting', why: 'Why', approve: 'Approve', move: 'Moves on', audit: 'Audit log' },
+  recap: [
+    ['Waiting', 'payments-service 2.2.0 waited at the gate into prod'],
+    ['Why', 'prod asks a person of team payments-leads'],
+    ['Approve', 'by you, signed'],
+    ['Moves on', 'the promoter took 2.2.0 into prod'],
+    ['Audit log', 'the signed record of your approval'],
+  ],
+  world: async () => { await actAs('alice'); await readDecision(); },
+  frames: [
+    bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Ship a change through Delivery.' }),
+    step({
+      id: 'see', act: 'see', pace: 'hold', action: 'Open the change waiting at prod.', detected: 'decision opened',
+      narration: 'Delivery shows what is moving to production and what waits for you. payments-service 2.2.0 waits at the gate into prod. Open it.',
+      route: () => stay(path() === '/delivery' || onDecision(), '#/delivery'),
+      target: () => (decision ? q<HTMLElement>(`#app a[href="${decision}"]`) : null),
+      done: onDecision,
+      result: verdict,
+      async skip() { location.hash = decision; await until(onDecision); },
+    }),
+    step({
+      id: 'why', act: 'why', pace: 'button', action: 'Read why it waits.', detected: '',
+      narration: 'The decision says in one line why it waits: prod needs a person from team payments-leads, and you are on that team. The gates it passed are listed under it.',
+      route: () => stay(onDecision(), decision),
+      target: verdict, done: () => false,
+    }),
+    step({
+      id: 'approve', act: 'approve', pace: 'hold', thumb: 'Approve 2.2.0', action: 'Approve 2.2.0.', detected: '2.2.0 approved',
+      narration: 'Approve it. Pacto asks you to confirm, then signs the approval as you.',
+      route: () => stay(onDecision(), decision),
+      target: () => q<HTMLElement>('[data-confirm]') ?? approve(),
+      done: approved,
+      result: verdict,
+      async skip() {
+        if (!q('[data-confirm]')) { click(approve()); await until(() => q('[data-confirm]')); }
+        click(q('[data-confirm]'));
+        await until(approved);
+      },
+    }),
+    step({
+      id: 'move', act: 'move', pace: 'hold', action: 'Watch it reach prod.', detected: '2.2.0 in prod',
+      narration: 'After a 10 s window to undo, the promoter takes 2.2.0 into prod and checks it there. Watch Where is it now? reach prod.',
+      route: () => stay(onDecision(), decision),
+      target: where,
+      done: () => /^Done\b/.test(verdict()?.textContent?.trim() ?? ''),
+      // ponytail: waits up to 60 s; the demo's promoter takes about 15 s
+      async skip() { await until(() => /^Done\b/.test(verdict()?.textContent?.trim() ?? ''), 600); },
+    }),
+    step({
+      id: 'audit', act: 'audit', pace: 'hold', action: 'See it in the Audit log.', detected: 'Audit log opened',
+      narration: 'Your approval is a signed record. Open the Audit log about payments-service.',
+      route: () => stay(onDecision() || path() === '/audit', decision),
+      target: dAudit,
+      done: () => path() === '/audit',
+      result: () => q<HTMLElement>('#app .aud-e'),
+      async skip() { const a = dAudit(); if (a) a.click(); else location.hash = `#/audit?q=${DSVC}`; },
+    }),
+    bookend({ id: 'explore', act: 'end', world: 1, route: '#/delivery', action: 'Explore freely.',
+      narration: 'You found a change waiting at prod, read why, approved it and watched it move on. Delivery is yours now, with the same data.' }),
+  ],
+};
+
+// ---- Offer something to teams ----
+const FOUND = 's3-bucket';
+const pick = () => q<HTMLElement>(`[data-cfpick="found|${FOUND}"]`);
+const planBtn = () => q<HTMLElement>('[data-declare-plan]');
+const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
+const signBtn = () => signin() ?? q<HTMLElement>('[data-declare-go]');
+const declared = () => q<HTMLElement>('[data-declare-done]');
+const offCard = () => q<HTMLElement>(`#app [data-ent="off:${FOUND}"]`);
+const offNav = () => q<HTMLElement>('.side a[href="#/offerings"]');
+
+export const OFFER: Story = {
+  id: 'offer', title: 'Offer something to teams', line: 'Turn a resource your clusters already build into an offering teams can request.',
+  acts: { build: 'Build', pick: 'Pick', plan: 'Plan', sign: 'Publish', see: 'Offerings' },
+  recap: [
+    ['Build', 'Offer something to teams'],
+    ['Pick', `${FOUND}, a Crossplane resource found in your clusters`],
+    ['Plan', 'what publishing writes, before anything is signed'],
+    ['Publish', `${FOUND} 1.0.0, signed as you`],
+    ['Offerings', 'teams can request it now'],
+  ],
+  world: async () => { await actAs('pat'); },
+  frames: [
+    bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Offer something to teams.' }),
+    step({
+      id: 'build', act: 'build', pace: 'hold', action: 'Open Offer something to teams.', detected: 'Offer something opened',
+      narration: 'You are Pat, of the platform team. Build is where the platform team shapes what teams get. Open Offer something to teams.',
+      route: () => stay(path() === '/build/offer', '#/build?home=1'),
+      target: () => q<HTMLElement>('#app [data-bk-job="offer"]'),
+      done: () => path() === '/build/offer' || path() === '/build/new',
+      result: () => q<HTMLElement>('#app [data-bk-newo]'),
+    }),
+    step({
+      id: 'new', act: 'build', pace: 'hold', action: 'Start a new offering.', detected: 'New offering opened',
+      narration: 'It lists what teams can request today. Start a new offering.',
+      route: () => stay(path() === '/build/offer' || path() === '/build/new', '#/build/offer'),
+      target: () => q<HTMLElement>('#app [data-bk-newo]'),
+      done: () => path() === '/build/new',
+      result: () => q<HTMLElement>('#app #cf-h'),
+    }),
+    step({
+      id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${FOUND}.`, detected: `${FOUND} picked`,
+      narration: `Pacto lists what your clusters can already create. ${FOUND} is a Crossplane resource with an adapter in every environment. Pick it.`,
+      route: () => stay(path() === '/build/new', '#/build/new?goal=offer&step=1'),
+      target: pick,
+      done: () => !!planBtn() || !!signBtn() || !!declared(),
+      result: dialog,
+    }),
+    step({
+      id: 'plan', act: 'plan', pace: 'hold', action: 'Plan it.', detected: 'planned',
+      narration: 'Pacto proposes its version and owner. Plan it: Pacto says what publishing writes before anything is signed.',
+      route: () => location.hash,
+      target: planBtn,
+      done: () => !!q('[data-declare-go]') || !!declared(),
+      result: dialog,
+      async skip() { click(planBtn()); await until(() => q('[data-declare-go]')); },
+    }),
+    step({
+      id: 'sign', act: 'sign', pace: 'hold', action: 'Declare and sign.', detected: `${FOUND} published`,
+      narration: 'Declare and sign it. Pacto asks you to sign in again, then publishes it as you.',
+      route: () => location.hash,
+      target: signBtn,
+      done: () => !!declared(),
+      result: declared,
+      async skip() {
+        click(q('[data-declare-go]'));
+        await until(() => signin() || declared());
+        click(signin());
+        await until(declared);
+      },
+    }),
+    step({
+      id: 'see', act: 'see', pace: 'hold', action: 'Open Offerings.', detected: `${FOUND} in Offerings`,
+      narration: `Close the dialog and open Offerings: ${FOUND} is there for every team to request.`,
+      route: () => location.hash,
+      target: () => closeBtn() ?? offNav(),
+      done: () => path() === '/offerings' && !!offCard(),
+      result: offCard,
+      async skip() { click(closeBtn()); await until(() => !dialog()); location.hash = '#/offerings'; await until(offCard); },
+    }),
+    bookend({ id: 'explore', act: 'end', world: 1, route: '#/offerings', action: 'Explore freely.',
+      narration: `You offered ${FOUND} to every team: planned, signed and listed in Offerings. Build is yours now, with the same data.` }),
+  ],
+};
+
+// ---- Request infrastructure ----
+const RSVC = 'payments-webhooks'; // the payments service with no database yet (the seed spec)
+const ROFF = 'postgresql';
+const REQ = `#/offerings/${ROFF}/request?for=${RSVC}`;
+const svcInput = () => q<HTMLInputElement>('#app input[name=svc]');
+const option = () => [...document.querySelectorAll<HTMLElement>('[role=listbox] [role=option]')].find((o) => o.textContent?.includes(RSVC) && o.getClientRects().length > 0) ?? null;
+const picked = () => path() === `/offerings/${ROFF}/request` && svcInput()?.value === RSVC && !option();
+const onResult = () => path() === `/offerings/requests/${RSVC}.${ROFF}`;
+const rqAt = () => q<HTMLElement>('#app [data-rq-at]');
+const usesLink = () => q<HTMLElement>(`#app #svc-infra a[href="#/offerings/${ROFF}"]`);
+const onOffering = () => path() === `/offerings/${ROFF}`;
+
+export const REQUEST: Story = {
+  id: 'request', title: 'Request infrastructure', line: 'Ask for a database for your service and watch the platform create it.',
+  acts: { find: 'Offerings', pick: 'For', review: 'Request', ready: 'Ready', uses: 'Uses' },
+  recap: [
+    ['Offerings', `${ROFF}, a database your platform offers`],
+    ['For', `${RSVC}, a payments service with no database yet`],
+    ['Request', `a new version of ${RSVC}'s contract, signed as you`],
+    ['Ready', 'the platform created it and named its Secret'],
+    ['Uses', `${RSVC} uses ${ROFF}, and ${ROFF} lists ${RSVC}`],
+  ],
+  world: async () => { await actAs('alice'); },
+  frames: [
+    bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Request infrastructure.' }),
+    step({
+      id: 'find', act: 'find', pace: 'hold', action: `Request ${ROFF}.`, detected: 'request opened',
+      narration: `Offerings lists what your platform offers. Request ${ROFF}, the database.`,
+      route: () => stay(path() === '/offerings' || path().startsWith(`/offerings/${ROFF}/request`), '#/offerings'),
+      target: () => q<HTMLElement>(`#app [data-request="${ROFF}"]`),
+      done: () => path() === `/offerings/${ROFF}/request`,
+      result: svcInput,
+    }),
+    step({
+      id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
+      narration: `Type ${RSVC}, a payments service with no database yet, and pick it.`,
+      route: () => stay(path() === `/offerings/${ROFF}/request`, `#/offerings/${ROFF}/request`),
+      target: () => option() ?? svcInput(),
+      done: picked,
+      result: svcInput,
+      // the reader's own moves: type the name, then pick it from the list
+      async skip() {
+        const i = svcInput();
+        if (i && !option()) { i.focus(); i.value = RSVC; i.dispatchEvent(new Event('input', { bubbles: true })); }
+        await until(option);
+        click(option());
+        await until(picked);
+      },
+    }),
+    step({
+      id: 'review', act: 'review', pace: 'hold', action: 'Review and request.', detected: 'requested',
+      narration: `Review it: Pacto says in one sentence what ${RSVC} gets. Then request it.`,
+      route: () => stay(path() === `/offerings/${ROFF}/request` || onResult(), REQ),
+      target: () => q<HTMLElement>('#app [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
+      done: onResult,
+      result: rqAt,
+      async skip() {
+        if (!q('#app [data-cf-publish]')) { click(q('#app [data-cf-review]')); await until(() => q<HTMLButtonElement>('#app [data-cf-publish]:not([disabled])'), 150); }
+        click(q('#app [data-cf-publish]'));
+        await until(onResult, 150);
+      },
+    }),
+    step({
+      id: 'ready', act: 'ready', pace: 'hold', action: 'Watch it become Ready.', detected: 'Ready',
+      narration: `The request is a new version of ${RSVC}'s contract. Watch it go Creating, then Ready once the platform's adapter creates the database.`,
+      route: () => location.hash,
+      target: rqAt,
+      done: () => rqAt()?.dataset.rqAt === 'Ready',
+      result: () => q<HTMLElement>('#app .rq-facts'),
+      async skip() { await until(() => rqAt()?.dataset.rqAt === 'Ready', 300); },
+    }),
+    step({
+      id: 'uses', act: 'uses', pace: 'hold', action: `Open ${RSVC}.`, detected: `${RSVC} uses ${ROFF}`,
+      narration: `Open ${RSVC}: ${ROFF} shows under what it uses.`,
+      route: () => location.hash,
+      target: () => q<HTMLElement>('#app [data-rq-open]'),
+      done: () => path() === `/services/${RSVC}` && !!usesLink(),
+      result: usesLink,
+      async skip() { click(q('#app [data-rq-open]')); await until(usesLink); },
+    }),
+    step({
+      id: 'requested', act: 'uses', pace: 'hold', action: `Open ${ROFF}.`, detected: `${ROFF} opened`,
+      narration: `Open ${ROFF}: ${RSVC} now counts among the services that request it, in its drawing and its table view.`,
+      route: () => location.hash,
+      target: usesLink,
+      done: onOffering,
+      result: () => q<HTMLElement>('#app figure.fig2 figcaption'),
+      async skip() { click(usesLink()); await until(onOffering); },
+    }),
+    bookend({ id: 'explore', act: 'end', world: 1, route: '#/offerings', action: 'Explore freely.',
+      narration: `You requested ${ROFF} for ${RSVC} and watched the platform create it. Offerings is yours now, with the same data.` }),
+  ],
+};
+
+// ---- Add an environment ----
+const INS = '[data-mins="test>prod|1"]';
+const nameIn = () => q<HTMLInputElement>('#app [data-envc-name]');
+const useStaging = () => q<HTMLElement>('#app [data-envc-use="staging"]');
+const chips = () => [...document.querySelectorAll('#app .ladp .ed-chip .t1')].map((e) => e.textContent?.trim()).join('>');
+const NEW = 'test>staging>prod';
+const pubBtn = () => q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('[data-bk-bar] [data-cf-review]');
+const result = () => q<HTMLElement>('[data-cf-result]');
+const ladder = () => q<HTMLElement>(`#app #lm-host [data-mseg="${NEW}"]`) ?? q<HTMLElement>(`#app [data-mhl="${NEW}"]`);
+
+export const ENVIRONMENT: Story = {
+  id: 'environment', title: 'Add an environment', line: 'Put staging between test and prod on the main ladder and publish it.',
+  acts: { insert: 'Insert', name: 'Name', publish: 'Publish', ladder: 'Ladder' },
+  recap: [
+    ['Insert', "'+' between test and prod on the main ladder"],
+    ['Name', 'staging, the environment that exists'],
+    ['Publish', 'the platform map, signed as you'],
+    ['Ladder', 'main reads test, staging, prod everywhere'],
+  ],
+  world: async () => { await actAs('pat'); },
+  frames: [
+    bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Add an environment.' }),
+    step({
+      id: 'insert', act: 'insert', pace: 'hold', action: 'Add an environment between test and prod.', detected: 'insert opened',
+      narration: "You are Pat, of the platform team. Path to production draws every ladder: the order a change moves through environments. Press '+' between test and prod on main.",
+      route: () => stay(path() === '/build/path', '#/build/path'),
+      target: () => q<HTMLElement>(`#app ${INS}`),
+      done: () => !!nameIn() || chips() === NEW,
+      result: nameIn,
+    }),
+    step({
+      id: 'name', act: 'name', pace: 'hold', action: 'Name it staging.', detected: 'staging added',
+      narration: 'Type staging. Pacto checks the name as you type and offers the staging that already exists: use it.',
+      route: () => location.hash,
+      target: () => useStaging() ?? nameIn(),
+      done: () => chips() === NEW,
+      // the step strip: test, staging, prod
+      result: () => q<HTMLElement>('#app .ladp .ed-chip')?.parentElement ?? null,
+      async skip() {
+        const i = nameIn();
+        if (i) { i.value = 'staging'; i.dispatchEvent(new Event('input', { bubbles: true })); }
+        await until(useStaging);
+        click(useStaging());
+        await until(() => chips() === NEW);
+      },
+    }),
+    step({
+      id: 'publish', act: 'publish', pace: 'hold', action: 'Review and publish.', detected: 'published',
+      narration: 'Review the change, then publish the platform map. The checks into prod stay on the step into prod.',
+      route: () => location.hash,
+      target: pubBtn,
+      done: () => !!result(),
+      result,
+      async skip() {
+        if (!q('[data-cf-drawer] [data-cf-publish]')) { click(q('[data-bk-bar] [data-cf-review]')); await until(() => q('[data-cf-drawer] [data-cf-publish]:not([disabled])'), 150); }
+        click(q('[data-cf-drawer] [data-cf-publish]'));
+        await until(result, 150);
+      },
+    }),
+    step({
+      id: 'ladder', act: 'ladder', pace: 'hold', action: 'See it in Delivery.', detected: 'main through staging',
+      narration: 'Open Delivery: the main ladder now reads test, staging, prod, and services move through staging.',
+      route: () => location.hash,
+      target: () => q<HTMLElement>('.side a[href="#/delivery"]'),
+      done: () => path() === '/delivery' && !!ladder(),
+      result: ladder,
+      async skip() { location.hash = '#/delivery'; await until(ladder); },
+    }),
+    bookend({ id: 'explore', act: 'end', world: 1, route: '#/build/path', action: 'Explore freely.',
+      narration: 'You put staging between test and prod and published it; every page reads the new ladder. Path to production is yours now, with the same data.' }),
+  ],
+};

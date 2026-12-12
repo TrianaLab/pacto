@@ -523,6 +523,9 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 		if err == nil && fix && w.tab.onRelease != nil {
 			w.tab.onRelease(rev, w.who(r))
 		}
+		if err == nil && !fix && w.tab.onRequest != nil {
+			w.tab.onRequest(rev, now.Change)
+		}
 		return refOf(rev), false, err
 	}
 	if w.person(r) {

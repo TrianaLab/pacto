@@ -30,6 +30,10 @@ type tabPublished struct {
 	// a published service: it carries the new revision up the service's
 	// Stages (demoDelivery.release); nil carries nothing.
 	onRelease func(rev fleet.RawRevision, who string)
+	// onRequest is the provider's turn after a person published a request
+	// from Offerings: it reports the resources the request added; nil
+	// reports none.
+	onRequest func(rev fleet.RawRevision, c block.Change)
 	// taken are the versions of a service already on their way, published
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.

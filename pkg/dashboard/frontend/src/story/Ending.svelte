@@ -4,29 +4,25 @@
   import type { StoryChanges } from './frames.types.ts';
 
   interface Props {
+    title: string;
+    // each act and what it left
+    recap: [string, string][];
     narration: string;
     changes: () => Promise<StoryChanges>;
     onexplore: () => void;
     onreplay: () => void;
   }
-  let { narration, changes, onexplore, onreplay }: Props = $props();
+  let { title, recap, narration, changes, onexplore, onreplay }: Props = $props();
   let heading = $state<HTMLElement | null>(null);
   $effect(() => heading?.focus());
-  const ACTS = [
-    ['fix', 'Fix', 'payments-service accepts postgresql 17'],
-    ['publish', 'Publish', '2.2.1, signed as you'],
-    ['prod', 'Reach prod', '2.2.1 replaced 2.2.0 at the gate into prod'],
-    ['approve', 'Approve', 'by you, the person prod asks for'],
-    ['audit', 'Audit log', 'a signed record of each'],
-  ];
 </script>
 
 <div class="sx-scrim" data-overlay>
   <div class="sx-card" role="dialog" aria-labelledby="story-ending-title" data-testid="story-ending">
-    <h2 id="story-ending-title" tabindex="-1" bind:this={heading}>Fix, publish and approve</h2>
+    <h2 id="story-ending-title" tabindex="-1" bind:this={heading}>{title}</h2>
     <p>{narration}</p>
     <ul class="sx-acts">
-      {#each ACTS as [key, name, line] (key)}<li><span class="sx-act">{name}</span> {line}</li>{/each}
+      {#each recap as [name, line] (name)}<li><span class="sx-act">{name}</span> {line}</li>{/each}
     </ul>
     {#await changes() then c}
       {#if c.changed.length}

@@ -8,26 +8,27 @@ type Phase = 'acting' | 'settling' | 'holding' | 'done';
 export interface State { frame: string; phase: Phase; detected: boolean }
 export interface StoryStorage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
-export const ACTS = ['fix', 'publish', 'prod', 'approve', 'audit'] as const satisfies readonly Act[];
 export const STORAGE_KEY = 'pacto-demo-story';
 export const SETTLE_MS = 2000;
 
-export function parseDeepLink(search: string): { frame: string | null } {
-  return { frame: new URLSearchParams(search).get('frame') };
+// ?story names one of the demos (none: the first, the long tour); ?frame a frame of it.
+export function parseDeepLink(search: string): { story: string | null; frame: string | null } {
+  const q = new URLSearchParams(search);
+  return { story: q.get('story'), frame: q.get('frame') };
 }
 
-function persist(storage: StoryStorage, s: State): void {
-  storage.setItem(STORAGE_KEY, JSON.stringify({ frame: s.frame }));
-}
-
-export function resume(storage: StoryStorage): { frame: string } | null {
+export function resume(storage: StoryStorage): { story?: string; frame: string } | null {
   try {
     const v = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null');
-    return typeof v?.frame === 'string' ? { frame: v.frame } : null;
+    if (typeof v?.frame !== 'string') return null;
+    return typeof v.story === 'string' ? { story: v.story, frame: v.frame } : { frame: v.frame };
   } catch {
     return null;
   }
 }
+
+// The story's acts, in the order its frames take them (the opening and the ending are no act).
+export const actsOf = (frames: StoryFrame[]): Act[] => [...new Set(frames.map((f) => f.act).filter((a) => a !== 'open' && a !== 'end'))];
 
 // Dots by act: how many frames each act has, how many are behind the reader and
 // whether the reader is in it. total counts every frame after the opening.
@@ -35,7 +36,7 @@ export function progress(s: State, frames: StoryFrame[]) {
   const at = frames.findIndex((f) => f.id === s.frame);
   return {
     total: frames.filter((f) => f.act !== 'open').length,
-    acts: ACTS.map((act) => {
+    acts: actsOf(frames).map((act) => {
       const idx = frames.flatMap((f, i) => (f.act === act ? [i] : []));
       return { act, total: idx.length, done: idx.filter((i) => i < at).length, current: idx.includes(at) };
     }),
@@ -43,6 +44,8 @@ export function progress(s: State, frames: StoryFrame[]) {
 }
 
 interface StoryOptions {
+  // which demo this is, kept with the frame so a reload resumes it
+  story?: string;
   frames: StoryFrame[];
   frame?: string | null;
   now?: () => number;
@@ -50,15 +53,15 @@ interface StoryOptions {
   onChange?: (s: State) => void;
 }
 
-export function createStory({ frames, frame = null, now = Date.now, storage, onChange }: StoryOptions) {
-  // One story: an unknown id opens the opening.
+export function createStory({ story, frames, frame = null, now = Date.now, storage, onChange }: StoryOptions) {
+  // An unknown id opens the opening.
   let index = Math.max(0, frames.findIndex((f) => f.id === frame));
   let detectedAt = 0;
   let quietFrom = 0;
   const state: State = { frame: frames[index].id, phase: 'acting', detected: false };
 
   const emit = () => {
-    if (storage) state.phase === 'done' ? storage.removeItem(STORAGE_KEY) : persist(storage, state);
+    if (storage) state.phase === 'done' ? storage.removeItem(STORAGE_KEY) : storage.setItem(STORAGE_KEY, JSON.stringify(story ? { story, frame: state.frame } : { frame: state.frame }));
     onChange?.({ ...state });
   };
   const enter = (i: number) => {
@@ -89,7 +92,7 @@ export function createStory({ frames, frame = null, now = Date.now, storage, onC
     canNext,
     next,
     leave,
-    start: () => jumpToAct(ACTS[0]),
+    start: () => { const i = frames.findIndex((f) => f.act !== 'open'); if (i >= 0 && state.phase !== 'done') enter(i); },
     back: () => { if (state.phase !== 'done') enter(Math.max(0, index - 1)); },
     jumpToAct,
     // Any key, pointer or wheel input restarts the settle quiet.

@@ -16,7 +16,8 @@
   const at = $derived(requestAt(draft, !!ref && !draft, st));
   const failed = $derived(st?.provisioning.find((p) => p.phase === 'Failed'));
   const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] ?? '');
-  const rows = $derived(st?.provisioning.length ? st.provisioning : [null]);
+  // one row per resource: a service that both depends on the offering and configures it reads the same resource twice
+  const rows = $derived(st?.provisioning.length ? st.provisioning.filter((p, i, all) => all.findIndex((q) => q.environment === p.environment && (q.externalRef ?? '') === (p.externalRef ?? '') && q.phase === p.phase) === i) : [null]);
 </script>
 
 {#if !svc || !offering}
