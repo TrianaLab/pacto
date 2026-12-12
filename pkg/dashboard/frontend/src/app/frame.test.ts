@@ -1,6 +1,6 @@
 // The frame is the shell, character for character apart from Svelte syntax: Frame.svelte, mounted with
 // its own figures, serialises to the same DOM as frame.fixture.html after the boot script ran on it.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixture from './frame.fixture.html?raw';
 import Frame from './Frame.svelte';
@@ -190,10 +190,13 @@ describe('Frame', () => {
     expect(ui.palette).toBe(false);
   });
 
-  it('escapes API strings in the Code view', () => {
+  it('escapes API strings in the Code view', async () => {
+    // the Code view loads with the dialog, outside the first-load budget: load it first so the dialog draws at once
+    await import('./CodeDialog.svelte');
     app = mount(Frame, { target: document.body, props });
     openDialog({ kind: 'code', code: { title: '<img src=x data-taint>', ref: 'oci://r/x:1', cmd: 'pacto fleet get x', mcp: 'pacto_fleet_get', files: [{ name: 'a.yaml', kind: 'contract', text: 'name: "<img src=x data-taint>"' }] } });
     flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
     expect(document.querySelector('[data-taint]')).toBeNull();
     expect(document.querySelector('.codeview')!.textContent).toBe('name: "<img src=x data-taint>"');
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Code: <img src=x data-taint>');

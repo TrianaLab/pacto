@@ -11,7 +11,6 @@
   import ConnectDialog from './ConnectDialog.svelte';
   import AgentsDialog from './AgentsDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
-  import CodeDialog from './CodeDialog.svelte';
   import ActionConfirm from './kit/ActionConfirm.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
@@ -272,7 +271,7 @@
   {:else if d.kind === 'glossary'}<GlossaryDialog term={d.term} />
   {:else if d.kind === 'agents'}<AgentsDialog tools={d.tools} page={d.page} />
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
-  {:else if d.kind === 'code'}<CodeDialog code={d.code} file={d.file ?? 0} />
+  {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
   {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}</div><div id="search">{#if ui.palette}<Palette />{/if}</div>
