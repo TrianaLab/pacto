@@ -102,6 +102,10 @@ type Profile struct {
 	// domain to the longest the schema and Kubernetes accept (63, 63 and
 	// 254).
 	LongNames bool
+	// Members, when above 0, gives every service a DRI of its own, one of
+	// that many people per team (team.member-0001@example.com and on), so a
+	// team page lists up to that many members.
+	Members int
 	// ClusterPrefix starts every cluster's display name, so a fleet added
 	// beside another never reuses its cluster names.
 	ClusterPrefix string
@@ -530,6 +534,9 @@ func (g *gen) contractYAML(i int, version string, major int, deps []int) ([]byte
 // one. The DRI is the team's member the team and person pages name.
 func (g *gen) ownerYAML(b *strings.Builder, i int) {
 	dri := g.team(i) + ".lead@example.com"
+	if g.p.Members > 0 {
+		dri = fmt.Sprintf("%s.member-%04d@example.com", g.team(i), i%g.p.Members+1)
+	}
 	if g.long(i) {
 		dri = longEmail(i)
 	}

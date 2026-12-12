@@ -33,7 +33,9 @@ import (
 // to it), ladders and envs (Delivery chains of that many, over that many
 // environments, each Stage running every gate type), audit (Audit log events
 // over the generated services), drafts (drafts on legacy-billing), sources
-// (data sources), members (clusters asking to join the hub), and, read by a
+// (data sources), members (clusters asking to join the hub), people (a DRI
+// of its own per generated service, up to that many per team, so a team
+// page lists its members at scale), and, read by a
 // source of their own (scaleCatalog): offerings (a platform service each),
 // goldenPaths, targets (of those services), findings (on those targets),
 // vex (statements on those services' images) and fanin (services that all
@@ -45,14 +47,14 @@ type demoScale map[string]int
 // what one page draws; it is also the count at x1000.
 var scaleCaps = map[string]int{
 	"services": 10000, "clusters": 200, "versions": 400, "names": 120, "ladders": 40, "envs": 30,
-	"audit": 100000, "drafts": 500, "sources": 60, "members": 100,
+	"audit": 100000, "drafts": 500, "sources": 60, "members": 100, "people": 5000,
 	"offerings": 300, "goldenPaths": 200, "vex": 500, "targets": 2000, "findings": 5000, "fanin": 400,
 }
 
 // scaleBase is each collection's count at x1; a level n asks n times it.
 var scaleBase = map[string]int{
 	"services": 80, "clusters": 3, "versions": 10, "ladders": 4, "envs": 6,
-	"audit": 100, "drafts": 3, "sources": 6, "members": 3,
+	"audit": 100, "drafts": 3, "sources": 6, "members": 3, "people": 5,
 	"offerings": 3, "goldenPaths": 2, "vex": 5, "targets": 20, "findings": 50, "fanin": 4,
 }
 
@@ -107,6 +109,7 @@ func (s demoScale) sources() []fleet.Source {
 		if v := s["versions"]; v > 0 {
 			p.HistoryDeep = []int{v}
 		}
+		p.Members = s["people"]
 		if l := s["names"]; l > 0 {
 			p.LongNames = true
 			p.ClusterPrefix = longPrefix(l - len("production-00"))

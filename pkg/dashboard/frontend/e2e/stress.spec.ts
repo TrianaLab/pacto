@@ -9,8 +9,8 @@ import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { itemPk } from '../src/app/data/api/findings';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
-// (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1440 and
-// 390, on the WASM demo grown by its one multiplier (?scale=, examples/demo/source_scale.go) at x1, x10, x100 and x1000.
+// (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1280x800,
+// 1440 and 390, on the WASM demo grown by its one multiplier (?scale=, examples/demo/source_scale.go) at x1, x10, x100 and x1000.
 // Per route and width:
 //   - nothing overlaps, no text is clipped without an ellipsis and its full value on hover or focus, and the page never
 //     scrolls sideways: the detector suite's own detectors (e2e-functional/vqa-detect.js), their
@@ -20,6 +20,7 @@ import { itemPk } from '../src/app/data/api/findings';
 //     read and an answer that holds its whole collection are not paged);
 //   - the route draws within ROUTE_BUDGET at x100 and below where the spec runs alone (the scale leg on CI);
 //   - no console error and no page error;
+//   - nothing moves once the route reports drawn at 1280x800 (cumulative layout shift within SHIFT_BUDGET, #600 M16);
 //   - every isometric stage on the route (#600 M15e) passes the isometric overlap check: no label, conduit label,
 //     platform name or control overlaps another or is clipped (e2e/iso-overlap.ts);
 //   - no fitted drawing or open drill is mostly empty space, and a drill that names findings opens with its cause and
@@ -31,7 +32,11 @@ import { itemPk } from '../src/app/data/api/findings';
 const FULL = !!process.env.PACTO_LAYOUT_FULL;
 const ASSERT = FULL || process.env.PW_LEG === 'scale';
 const LEVELS = (process.env.STRESS_LEVELS || '1,10,100,1000').split(',').map(Number);
-const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+// 1280x800 first: the route draws there and its layout shift is measured there (#600 M16 phase 13); 1440x900 and 390
+// hold the same geometry checks once it has drawn.
+const WIDTHS = [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 390, height: 844 }];
+// The most a route's content may move after it reports drawn, as the browser's cumulative layout shift score.
+const SHIFT_BUDGET = 0.05;
 // First meaningful paint after a route change, in ms, asserted at x100 and below.
 const ROUTE_BUDGET = 2500;
 // The largest list a page may draw at once; past it, it pages, groups or virtualises.
@@ -63,10 +68,16 @@ test('every route of the use-case catalog has an address to open', () => {
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh']);
 type Served = { path: string; start: number; end: number; total?: number };
-type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
+type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
 /** Records every API path the app asks where boot.js routes it (Playwright never sees a wasm-served fetch), with the
  *  total a paged read states. */
+// recordShifts keeps every layout shift no input caused, with its time, so a route's shift after it drew can be summed.
+function recordShifts() {
+  const w = window as unknown as Win; w.__shifts = [];
+  new PerformanceObserver((l) => { for (const e of l.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) w.__shifts!.push({ t: e.startTime, v: e.value }); }).observe({ type: 'layout-shift', buffered: true });
+}
+
 function recordServed() {
   const w = window as unknown as Win & { __pactoServe?: unknown };
   type Res = { status: number; body: string };
@@ -192,6 +203,7 @@ for (const level of LEVELS) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize(WIDTHS[0]);
     await page.addInitScript(recordServed);
+    await page.addInitScript(recordShifts);
     await page.addInitScript(DETECT);
     const t0 = Date.now();
     await page.goto(`/index.html?live=0&scale=${level}#/`);
@@ -210,9 +222,11 @@ for (const level of LEVELS) {
         const start = Date.now();
         await page.evaluate((h) => { location.hash = h; }, e.dashboard);
         let drawn = -1;
+        let drawnAt = Infinity;
         try {
           await loaded(page);
           drawn = Date.now() - start;
+          drawnAt = await page.evaluate(() => performance.now());
         } catch {
           failures.push(`${e.id} (${e.dashboard}): never finished drawing`);
         }
@@ -225,8 +239,12 @@ for (const level of LEVELS) {
           ...readProblems(served),
         ];
         if (ASSERT && level <= 100 && drawn > ROUTE_BUDGET) problems.push(`drew in ${drawn} ms, budget ${ROUTE_BUDGET} ms`);
-        await page.setViewportSize(WIDTHS[1]);
-        problems.push(...(await geometryProblems(page, WIDTHS[1].width)));
+        const shift = await page.evaluate((at) => (window as unknown as Win).__shifts!.filter((x) => x.t >= at).reduce((n, x) => n + x.v, 0), drawnAt);
+        if (shift > SHIFT_BUDGET) problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET}`);
+        for (const w of WIDTHS.slice(1)) {
+          await page.setViewportSize(w);
+          problems.push(...(await geometryProblems(page, w.width)));
+        }
         await page.setViewportSize(WIDTHS[0]);
         // one more hop, where the drawing offers it, holds the same checks
         const far = page.locator('main .view.on .iso-stage [data-iso-far]').first();
@@ -246,8 +264,10 @@ for (const level of LEVELS) {
         try { await expect(page.locator('.drill .lede').first()).toBeVisible({ timeout: 15_000 }); } catch { failures.push(`drill ${key}: never opened`); continue; }
         await quiet(page);
         const problems = [...(await geometryProblems(page, WIDTHS[0].width))];
-        await page.setViewportSize(WIDTHS[1]);
-        problems.push(...(await geometryProblems(page, WIDTHS[1].width)));
+        for (const w of WIDTHS.slice(1)) {
+          await page.setViewportSize(w);
+          problems.push(...(await geometryProblems(page, w.width)));
+        }
         await page.setViewportSize(WIDTHS[0]);
         for (const p of problems) failures.push(`drill ${key}: ${p}`);
       }

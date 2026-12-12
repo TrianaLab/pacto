@@ -24,7 +24,9 @@ const KNOWN: Record<string, string[]> = JSON.parse(fs.readFileSync(KNOWN_FILE, '
 function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
   return page.evaluate((frame) => {
     const main = document.querySelector('main')!;
-    const vis = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) && !e.closest('[aria-hidden=true], [inert], #pacto-signin');
+    // a chart's legend and labels are read too, even inside an SVG hidden from assistive technology (its figure carries
+    // the same words as text): the lint once missed a legend that said held
+    const vis = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) && !e.closest('[inert], #pacto-signin') && (!e.closest('[aria-hidden=true]') || !!e.closest('svg'));
     const text: string[] = [], bare: string[] = [];
     const w = document.createTreeWalker(frame ? document.body : main, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {

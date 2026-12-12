@@ -533,3 +533,33 @@ func TestFleetgenRepositories(t *testing.T) {
 		t.Errorf("%d inferred records unread", c[fleet.LimitationInferredRecordUnreadable])
 	}
 }
+
+// TestMembersPerTeam: with Members set, a team's services name that many
+// DRIs, so a team page lists its members at scale; unset, one lead each.
+func TestMembersPerTeam(t *testing.T) {
+	people := func(members int) map[string]map[string]bool {
+		p := ProfileFor(400)
+		p.Members = members
+		out := map[string]map[string]bool{}
+		for _, c := range running(CollectionWith(p, 1, genNow)) {
+			o := c.Service.Owner
+			if out[o.Team] == nil {
+				out[o.Team] = map[string]bool{}
+			}
+			out[o.Team][o.DRI] = true
+		}
+		return out
+	}
+	most := func(m map[string]map[string]bool) (n int) {
+		for _, dris := range m {
+			n = max(n, len(dris))
+		}
+		return n
+	}
+	if n := most(people(0)); n > 2 {
+		t.Fatalf("no members asked: %d DRIs on one team", n)
+	}
+	if n := most(people(5)); n < 5 || n > 6 { // the wide fixture's DRI may join a team's five
+		t.Fatalf("5 members asked: %d DRIs on the largest team", n)
+	}
+}
