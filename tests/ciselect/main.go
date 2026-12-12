@@ -50,6 +50,11 @@ func main() {
 		}
 	}
 	r := selectJobs(changed, ev, idx, m)
+	// KIND_ONLY (a workflow_dispatch input) keeps only the kind groups whose
+	// name starts with it: the repeatability gate reruns one matrix on one SHA.
+	if only := os.Getenv("KIND_ONLY"); only != "" {
+		r.KindGroups = slices.DeleteFunc(r.KindGroups, func(g group) bool { return !strings.HasPrefix(g.Name, only) })
+	}
 	var b strings.Builder
 	writeOutputs(&b, r)
 	if p := os.Getenv("GITHUB_OUTPUT"); p != "" {

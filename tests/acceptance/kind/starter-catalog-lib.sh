@@ -62,6 +62,7 @@ SC_PROD_NS=team-prod
 # SC_PROD_NS (the cache and pacto compositions' HelmReleases run as it),
 # Dex may be claimed from both and HELM_ARGS add what a family needs (such
 # as platform.allowed.models).
+# shellcheck disable=SC2120  # HELM_ARGS are optional
 sc_platform_values() {
   kubectl create namespace "$SC_PROD_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   cat > "$WORK/sc-values.yaml" <<YAML

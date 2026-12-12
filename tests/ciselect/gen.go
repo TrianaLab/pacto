@@ -55,6 +55,10 @@ var kindGroups = []group{
 	// on its own cluster.
 	{"idp-starter", []string{"idp-starter"}},
 	{"idp-starter-extend", []string{"idp-starter-extend"}},
+	// The starter catalog end to end (#452 Lane J): each family installs
+	// profile platform with the catalog and its own operators, so each runs
+	// on its own runner and cluster.
+	{"starter-catalog-recovery", []string{"starter-catalog-recovery"}},
 	{"agent-infra", []string{"agent-infra"}},
 	{"agent-infra-refusals", []string{"agent-infra-refusals"}},
 	{"producers", []string{"producer-install", "producer-member"}},
