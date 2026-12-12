@@ -165,6 +165,9 @@ type askDrafts struct {
 }
 
 func (a *askDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
+	if a.err != nil {
+		return blockdraft.Draft{}, a.err
+	}
 	d.ID = "ask-1"
 	a.put = append(a.put, d)
 	return d, nil
@@ -195,4 +198,37 @@ func TestBlockDraftAsk(t *testing.T) {
 	var v BlockDraftView
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}, http.StatusOK, &v)
 	expect(t, v.ID == "ask-1" && v.Author == "ana" && v.ActorClass == "person" && v.IntentDigest == "sha256:ask" && len(st.put) == 1, "ask = %+v", v)
+}
+
+// TestBlockDraftAskEdges: an ask nobody signed in for, a view that cannot be
+// read, a delete the kernel refuses and a store that fails store nothing; a
+// local dashboard asks as local and a service account asks as an agent.
+func TestBlockDraftAskEdges(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	o.Blocks = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})
+	seen := BlockChangeInput{Kind: "service", Name: "seen", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}
+	ask := func(o Options, in BlockChangeInput, want int) BlockDraftView {
+		t.Helper()
+		var v BlockDraftView
+		postJSON(t, serveOptions(t, o)+"/api/block/drafts/ask", in, want, map[bool]any{true: &v, false: nil}[want == http.StatusOK])
+		return v
+	}
+	o.Drafts = &askDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}
+	anonymous := o
+	anonymous.Auth = viewerAuth(false, AuthState{})
+	ask(anonymous, seen, http.StatusForbidden)
+	refused := BlockChangeInput{Kind: "service", Name: "seen", Action: "delete", Registry: "reg.io/acme"}
+	ask(o, refused, http.StatusUnprocessableEntity)
+	agent := o
+	agent.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "system:serviceaccount:pacto:pay-agent"})
+	expect(t, ask(agent, seen, http.StatusOK).ActorClass == "agent", "a service account asks as an agent")
+	broken := o
+	broken.View = func(context.Context, *fleet.Query) (*fleet.Query, error) { return nil, errors.New("view down") }
+	ask(broken, seen, http.StatusServiceUnavailable)
+	failing := o
+	failing.Drafts = &askDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}, err: errors.New("store down")}}
+	ask(failing, seen, http.StatusServiceUnavailable)
+	local := o
+	local.Auth, local.View = viewerAuth(true, AuthState{}), nil
+	expect(t, ask(local, seen, http.StatusOK).Author == "local", "a local dashboard asks as local")
 }

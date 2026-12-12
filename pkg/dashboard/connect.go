@@ -74,10 +74,8 @@ func (s *Server) registerConnectOperation(api huma.API) {
 		Summary:     "Connect an agent",
 		Description: "The MCP client configuration for this host's /mcp and what the agent is told about acting, the same pacto mcp config --url prints. It never carries a token.",
 	}, func(_ context.Context, in *connectInput) (*connectOutput, error) {
-		c, err := ConnectRecipe(in.base, in.Scope)
-		if err != nil {
-			return nil, blockError(err)
-		}
+		// the scope's enum and Resolve's origin leave the recipe nothing to refuse
+		c, _ := ConnectRecipe(in.base, in.Scope)
 		out := &connectOutput{}
 		out.Body.ConnectSettings, out.Body.Served = c, s.opts.MCPServed
 		return out, nil

@@ -139,3 +139,22 @@ func TestWithMapGatesNamesARunningWavesGate(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 }
+
+// TestWideSegmentAndBlockRuleEdges: a step is the named ladder's, else the
+// first ladder's that takes it, else none; a gate block with no values says no
+// rule.
+func TestWideSegmentAndBlockRuleEdges(t *testing.T) {
+	wide := []DeliveryLadder{{ID: "a", Segments: []LadderSegment{{From: "test", To: "prod", Stages: 1}}}, {ID: "b", Segments: []LadderSegment{{From: "test", To: "prod", Stages: 2}}}}
+	if s := wideSegment(wide, "b", "test", "prod"); s == nil || s.Stages != 2 {
+		t.Fatalf("the named ladder's step: %+v", s)
+	}
+	if s := wideSegment(wide, "z", "test", "prod"); s == nil || s.Stages != 1 {
+		t.Fatalf("the first ladder's step: %+v", s)
+	}
+	if s := wideSegment(wide, "a", "dev", "test"); s != nil {
+		t.Fatalf("no ladder takes dev to test: %+v", s)
+	}
+	if r := blockRule(GateTypeWaves, nil); r != "" {
+		t.Fatalf("no values, no rule: %q", r)
+	}
+}
