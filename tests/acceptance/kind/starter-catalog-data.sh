@@ -97,8 +97,8 @@ dump_data() {
   "${SCD_K:-kubectl}" get backupstoragelocations.velero.io,schedules.velero.io,backups.velero.io,restores.velero.io,podvolumebackups.velero.io -A -o wide 2>/dev/null || true
   "${SCD_K:-kubectl}" -n velero logs deploy/velero --tail=100 2>/dev/null || true
 }
-# shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 teardown() { delete_cluster; joined_teardown; }
+# shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]"; dump_diag "$NS"; dump_starter; dump_data; joined_diag; [ -z "${VC_KUBECONFIG:-}" ] || VC_NO_WAIT=1 SCD_K=vc dump_data; }; [ -z "${VC_PF_LOOP:-}" ] || kill "$VC_PF_LOOP" 2>/dev/null; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
 
 # --- the hub's environments ----------------------------------------------------

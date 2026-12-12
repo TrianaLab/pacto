@@ -26,8 +26,8 @@
 #
 # Source it after lib.sh, delivery-lib.sh, idp-catalog-lib.sh,
 # member-request-lib.sh and starter-catalog-lib.sh. A scenario sets CLUSTER,
-# NS (IDP_NS), LOCAL_VC_PORT for a produced environment, and SVC and ENV for
-# member_apply.
+# NS (IDP_NS), FIX and LOCAL_VC_PORT for a produced environment, and SVC and
+# ENV for member_apply.
 
 # The waits name local predicates eventually and always run (SC2329).
 # shellcheck disable=SC2329
@@ -37,7 +37,6 @@ VCXRD="vclusters.$GROUP"
 ENVNS=pacto-environments # the organization's shared member Secrets
 ENV_LABEL=pacto.trianalab.io/environment
 OP_LABEL=delivery.pacto.trianalab.io/environment
-ENV_FIX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures/environments"
 # envns ENV — the environment's own namespace its composite and vcluster live
 # in (delivery.EnvironmentNamespaceOf, for a short name).
 envns() { echo "pacto-env-$1"; }
@@ -275,10 +274,11 @@ member_catalog() {
 # pinned as the member chart (MEMBER_CHART, MEMBER_DIGEST), VCLUSTER_REF, the
 # publish key ($WORK/sign.pem) and the repository a service is published
 # from (REPO). The cluster has a worker beside the control plane: room for a
-# whole member.
+# whole member. FIX is the scenario's fixtures/environments (the scenario
+# names it, so only a scenario that produces an environment reads it).
 env_setup() {
   section "ENV (install): the hub, the starter catalog and the member chart"
-  IDP_KIND_CONFIG="${IDP_KIND_CONFIG:-$ENV_FIX/kind.yaml}"
+  IDP_KIND_CONFIG="${IDP_KIND_CONFIG:-$FIX/kind.yaml}"
   # shellcheck disable=SC2034  # read by lib.sh timing
   TIMING_PHASE=install
   idp_starter_install
@@ -286,7 +286,7 @@ env_setup() {
   TIMING_PHASE=platform_ready
   idp_starter_platform
   starter_catalog_import
-  kubectl apply -f "$ENV_FIX/crossplane-compose-vcluster.yaml" >/dev/null
+  kubectl apply -f "$FIX/crossplane-compose-vcluster.yaml" >/dev/null
   sc_xrd_established vclusters
   local tgz pushed
   tgz="$(package_chart "$PACTO_CHART")"

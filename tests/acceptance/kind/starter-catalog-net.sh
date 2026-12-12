@@ -122,8 +122,8 @@ dump_net() {
   kubectl -n "$NET_DNSNS" logs deploy/external-dns --tail=100 2>/dev/null || true
   kubectl -n "$NET_AINS" logs deploy/ai-gateway-controller --tail=100 2>/dev/null || true
 }
-# shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 teardown() { delete_cluster; joined_teardown; }
+# shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_net; joined_diag; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
 
 section "STEP 1 (install): the cluster, one helm install with profile platform and the $FAMILY platform pieces"

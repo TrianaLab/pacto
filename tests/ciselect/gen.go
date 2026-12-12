@@ -71,6 +71,7 @@ var kindGroups = []group{
 	{"starter-catalog-net-edge-member", []string{"starter-catalog-net-edge-member"}},
 	{"starter-catalog-net-runtime-member", []string{"starter-catalog-net-runtime-member"}},
 	{"starter-catalog-fullstack-member", []string{"starter-catalog-fullstack-member"}},
+	{"starter-catalog-cloud", []string{"starter-catalog-cloud"}},
 	// The environment offering's own lifecycle and the full stack inside a
 	// vcluster environment each create environments of their own.
 	{"starter-catalog-env-lifecycle", []string{"environment-offerings-lifecycle"}},
