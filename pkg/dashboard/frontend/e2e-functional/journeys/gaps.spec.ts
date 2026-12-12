@@ -110,8 +110,8 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 });
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] edge: a runtime problem offers Message owner, which opens the owning team', async ({ page }) => {
-    await open(page, '#/owners/payments');
-    await expect(view(page)).toContainText('Needs attention');
+    // the team's problems sit under More details (the team page is its members, contact and to-do count, #600 M16 phase 11)
+    await open(page, '#/owners/payments?more=1');
     const m = view(page).getByRole('link', { name: 'Message owner' }).first();
     await expect(m, 'a runtime problem line offers Message owner').toBeVisible({ timeout: 3000 });
     await expect(m).toHaveAttribute('href', /#\/teams\//, { timeout: 3000 });
@@ -188,7 +188,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
   ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
-  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments'],
+  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments?more=1'],
   ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
 ];
@@ -307,13 +307,13 @@ test.describe('UC-SEARCH-SUGGEST', () => {
 // ---- Settings and its overlays (#/settings) ----
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, and switches Form, Code and History', async ({ page }) => {
-    await open(page, '#/settings', { as: 'pat' });
+    await open(page, '#/settings/advanced', { as: 'pat' });
     await expect(title(page)).toContainText('Settings');
     await expect(view(page)).toContainText('Pacto governs itself');
     const find = fld(view(page), 'Find a setting'); await edits(find, 'scope'); await expect(view(page)).toContainText(/Whole cluster|One namespace/); await find.fill('');
     await expect(view(page), 'the settings come in groups with their counts').toContainText(/\d+ settings in \d+ groups/, { timeout: 3000 });
     const level = view(page).locator('[data-sg=profile]');
-    await selects(level.getByRole('combobox', { name: /^Level$/ }));
+    await selects(level.getByRole('combobox', { name: /^Pacto mode$/ }));
     await selects(level.getByRole('combobox', { name: /^Scope$/ }));
     // the switch is Form and Code ("Edit as"); the schema is read from the chart, named in the line above it
     const sw = view(page).getByRole('group', { name: /^(Edit|Show) as$/ });
@@ -327,22 +327,24 @@ test.describe('UC-SETTINGS', () => {
     await view(page).locator('.selfm > summary').click({ timeout: 3000 });
     await view(page).locator('summary', { hasText: 'Expose the dashboard' }).click({ timeout: 3000 });
     await toggles(view(page).getByRole('checkbox', { name: /^Expose the UI/ })); await expect(view(page).locator('[data-xu]')).toContainText(/login/i);
-    await open(page, '#/settings', { as: 'pat' });
+    await open(page, '#/settings/advanced', { as: 'pat' });
     // the chart is read from every cluster with the caller's own kubeconfig, so Download gives the command that writes it
     await btn(view(page), 'Download the chart').click({ timeout: 3000 }); await expect(view(page).locator('#set-export')).toContainText('pacto export helm -o pacto-installation');
+    await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
+    await open(page, '#/settings/agents', { as: 'pat' });
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
-    await open(page, '#/settings');
-    await navigates(page, () => view(page).getByRole('link', { name: /New .* access/ }).click({ timeout: 3000 }));
-    await open(page, '#/settings');
+    await open(page, '#/settings/agents');
+    await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
+    await open(page, '#/settings/safety');
     const bg = view(page).locator('#breakglass');
-    // one break-glass request flow: the service's Ops operation; Settings keeps the open grants and links there (#600 M15l P1)
-    await expect(bg.getByRole('button', { name: /^Request break-glass/ }), 'no second request form').toHaveCount(0);
-    await expect(bg.locator('[data-bg-where] a')).toHaveAttribute('href', '#/services');
-    // connecting a system is a data source; Settings › Integrations only turns Pacto's reads on and links there (P2)
+    await expect(bg.getByRole('button', { name: /^Request/ }), 'no second request form').toHaveCount(0);
+    await expect(bg).toContainText('More > Emergency access');
+    await expect(view(page).locator('[data-skey="delivery.breakGlass.enabled"]')).toHaveCount(1);
+    // connecting a system is a data source; Settings > Connections only turns Pacto's reads on and links there (P2)
+    await open(page, '#/settings/connections');
     await expect(view(page).locator('details[data-sg="integrations"] .set-own a')).toHaveAttribute('href', '#/sources');
     await expect(view(page).locator('[data-skey="dashboard.backstage.url"]')).toHaveCount(0);
-    await expect(view(page), 'open grants are listed').toContainText(/Open grants\s*\d+/, { timeout: 3000 });
-    await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
   });
 });
 

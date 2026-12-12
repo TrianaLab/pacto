@@ -273,7 +273,7 @@ test.describe('CRUD: gates', () => {
 
 test.describe('CRUD: settings rows', () => {
   test('[UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version', async ({ page }) => {
-    await open(page, '#/settings');
+    await open(page, '#/settings/agents');
     await view(page).locator('[data-agedit="read-only"]').click();
     await expect(page).toHaveURL(/goal=agent/);
     await expect(view(page), 'the form edits the published agent access').toContainText('Editing');
@@ -285,7 +285,7 @@ test.describe('CRUD: settings rows', () => {
     await view(page).locator('[data-cfstopedit]').click();
   });
   test('[UC-AGENT] edge: Revoke on an agent access plans it and asks a person to confirm (D-202)', async ({ page }) => {
-    await open(page, '#/settings', { as: 'pat' });
+    await open(page, '#/settings/agents', { as: 'pat' });
     await view(page).locator('[data-del="agent-scope:authoring"]').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg.locator('.callout.err'), 'the kernel plans a revocation: nothing uses a grant').toHaveCount(0);
@@ -293,7 +293,7 @@ test.describe('CRUD: settings rows', () => {
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
-    await open(page, '#/settings', { as: 'pat' });
+    await open(page, '#/settings/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('summary[aria-label="More actions"]').click();
     await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
@@ -815,13 +815,14 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
 // ---- vulnerability exceptions: a person who owns the service accepts one advisory until a day, at most 30 days ahead ----
 const EXC = '#/vulnerabilities/CVE-2026-39120?do=exception';
 const excDrawer = (page: Page) => page.locator('.drawer[role=dialog]');
-// excPublished: the drawer plans the record, shows it and publishes it by intent digest (a draft in the demo)
+// excPublished: the drawer's ChangeFlow plans the record, shows it in Review and publish and publishes it by intent digest
+// (a draft in the demo) (#600 M16 phase 11)
 const excPublished = async (page: Page, text: string | RegExp) => {
   const d = excDrawer(page);
-  await d.locator('[data-excplan]').click();
+  await d.locator('[data-cf-review]').click();
   await planShows(d, text);
-  await d.locator('[data-excpub]').click();
-  await expect(d.locator('[role=status]').filter({ hasText: /Saved .* as a draft|Published/ }), 'the record is published or saved as a draft its owner accepts').toBeVisible({ timeout: 15_000 });
+  await d.locator('[data-cf-publish]').click();
+  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|Published/, { timeout: 15_000 });
 };
 test.describe('CRUD: vulnerability exceptions', () => {
   test('[UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest', async ({ page }) => {

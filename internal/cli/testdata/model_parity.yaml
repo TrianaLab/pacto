@@ -904,7 +904,7 @@ crud:
       cli: block plan
       # Add an exception plans the acceptance record (acceptVulnerability {id, until, reason}) and publishes it by its
       # intent digest: signed by a person who owns the service, else a draft that person accepts
-      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: "<ChangeFlow {flow} kind=\"service\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest"
     read:
       api: fleet-affected
@@ -1064,7 +1064,7 @@ crud:
       mcp: pacto_fleet_get
       cli: fleet get
       dashboard: {route: "#/teams/<team>", file: views/entity/TeamCard.svelte, marker: "data-contact=\"1\""}
-      journey: "e2e-functional/journeys/entity.spec.ts: [UC-ASK-OWNER] edge: message owner gives a real contact route"
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-ASK-OWNER] edge: the team page gives one real contact route"
     update:
       api: block-plan
       mcp: pacto_block_plan

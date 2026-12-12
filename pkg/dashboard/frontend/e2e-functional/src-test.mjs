@@ -5,7 +5,7 @@ const { open, ok, done } = await pageKit();
 for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 844]]) {
   const p = await open(w, h, theme); const T = `${w} ${theme}`;
   await p.go('#/sources');
-  ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).isVisible() && await p.locator('#app .ph a', { hasText: 'Add a cluster' }).isVisible(), `${T} #/sources: Connect a data source (primary) and Add a cluster`);
+  ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).isVisible() && /\S/.test(await p.textContent('#app [data-src-gap]')), `${T} #/sources: Connect a data source (primary) and the one-sentence gap summary`);
   ok((await p.locator('#src-cards .src-c').count()) === 12, `${T} one card per kind of source (${await p.locator('#src-cards .src-c').count()})`);
   ok(await p.locator('#src-cards .src-c.src-none').count() > 0 && /connected/.test(await p.textContent('#src-cards')), `${T} cards say connected or not connected, never invented`);
   if (await p.locator('.src-sug a').count()) ok(await p.locator('.src-sug a', { hasText: 'Connect it' }).first().isVisible(), `${T} a cluster Pacto found is offered to connect`);

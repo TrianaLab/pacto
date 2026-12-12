@@ -252,7 +252,7 @@ test.describe('UC-PROMOTE', () => {
 // ---- Metrics: a percentage agrees with its fraction ----
 test.describe('UC-METRICS', () => {
   test('[UC-METRICS] edge: every percentage agrees with the fraction beside it (metrics-07)', async ({ page }) => {
-    await open(page, '#/metrics');
+    await open(page, '#/metrics?more=1'); // the tiles sit under More details (#600 M16 phase 11)
     const t = await view(page).innerText();
     // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
     const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
@@ -377,7 +377,7 @@ test.describe('UC-METRICS', () => {
     expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height);
   });
   test('[UC-METRICS] edge: the publish-to-promotion chart has an axis (metrics-12)', async ({ page }) => {
-    await open(page, '#/metrics');
+    await open(page, '#/metrics?more=1');
     const sec = view(page).locator('section, .card').filter({ has: page.getByText('How long from publish to promotion?', { exact: true }) }).last();
     await expect(sec).toBeVisible();
     expect(await sec.locator('svg text, .axis b, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2);
@@ -390,13 +390,13 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const pacto = await page.locator('main').innerText();
     await open(page, '#/sources?focus=src%3Acloud');
     const cloud = await page.locator('main').innerText();
-    const kinds = (await view(page).innerText()).match(/(\d+) of (\d+) kinds connected/);
-    expect(kinds, 'the page counts the kinds it connects').toBeTruthy();
+    // the header says what you cannot see in one sentence, in place of the coverage counts (#600 M16 phase 11)
+    await expect(view(page).locator('[data-src-gap]'), 'the page says what you cannot see').toHaveText(/\S/);
     expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
     expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
     // the sidebar counts nothing: its dot shows only when a source the page names did not answer (#600 M16)
-    const cur = (await view(page).innerText()).match(/(\d+) of (\d+) sources current/);
-    if (cur) await expect(page.locator('#nav-src-down'), 'the dot follows the sources the page counts').toHaveCount(+cur[1] < +cur[2] ? 1 : 0);
+    const down = /did not answer/.test((await view(page).locator('[data-src-gap]').textContent()) ?? '');
+    await expect(page.locator('#nav-src-down'), 'the dot shows only when a source the page names did not answer').toHaveCount(down ? 1 : 0);
     await expect(page.locator('#side a[data-route="sources"]'), 'no count beside Data sources').not.toContainText(/\d+ of \d+/);
   });
 });

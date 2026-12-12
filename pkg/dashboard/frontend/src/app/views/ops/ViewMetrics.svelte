@@ -88,7 +88,7 @@
     <section class="sec met-stop" aria-labelledby="m-stop-h"><h2 class="h4" id="m-stop-h">Changes stopped <span class="more">{T ? `${fmt(T.gates.blocked)}, before they reached ${fmt(T.consumersProtected.count)} consumers` : U}</span></h2>
       <p class="more" id="m-prom">{#if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b> promotions in the last {w} days, counted in the Audit log. <a href="#/audit?act=promoted&range={w}d">See them in the Audit log</a>{:else}Promotions in the last {w} days are unknown: the Audit log did not answer.{/if}</p>
       {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}</section>
-    <details class="fold" id="m-more"><summary><b>More details</b><span class="more">what each gate decided, the services with the most breaking changes caught, coverage and lead time per environment</span></summary><div class="fold-b">
+    <details class="fold" id="m-more" open={p.get('more') === '1'}><summary><b>More details</b><span class="more">what each gate decided, the services with the most breaking changes caught, coverage and lead time per environment</span></summary><div class="fold-b">
     <div class="kpis">
       {@render kpi('Breaking changes caught', T ? fmt(T.breakingCaught.distinct) : U, 'before they reached a consumer')}
       {@render kpi('Consumers protected', T ? fmt(T.consumersProtected.count) : U, T?.consumersProtected.unknown ? `${fmt(T.consumersProtected.unknown)} changes no impact run judged` : undefined)}

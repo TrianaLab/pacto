@@ -15,7 +15,7 @@ if (probs) {
   await p.keyboard.press('Escape'); await p.settle(); ok(!/focus=/.test(await p.hash()) && /problems=1/.test(await p.hash()), 'Esc zooms out and keeps Only problems');
 } else ok(/no|0/i.test(await p.textContent('.ch')), 'no problem in the log: the Chain view says so');
 await p.go('#/audit?sig=invalid');
-const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="csv"]')]); ok(/signature-invalid/.test(dl.suggestedFilename()), `export file name carries the signature filter (${dl.suggestedFilename()})`);
+await p.click('details.aud-x > summary'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="csv"]')]); ok(/signature-invalid/.test(dl.suggestedFilename()), `export file name carries the signature filter (${dl.suggestedFilename()})`);
 ok(/--verdict invalid/.test(await p.textContent('#app .agentline')), 'the CLI line carries the signature filter');
 await p.go('#/sources/connect?kind=argocd&step=2&ep=ftp%3A%2F%2Fx'); ok(/ParameterOutOfRange/.test(await p.textContent('#app')), 'connect: an endpoint Pacto cannot read is refused with its code');
 await p.go('#/sources/connect?kind=ci&step=2&as=static'); const cf = await p.textContent('#app');

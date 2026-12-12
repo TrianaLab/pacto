@@ -202,13 +202,13 @@ test.describe('UC-MAP', () => {
 
 test.describe('UC-METRICS', () => {
   test('[UC-METRICS] edge: the coverage chart is not empty while its tiles show the series (metrics-11)', async ({ page }) => {
-    await open(page, '#/metrics');
+    await open(page, '#/metrics?more=1');
     const t = await text(page);
     expect(t, 'the tiles show match and completeness').toMatch(/Declared ↔ observed match\n\d+%[^]*Contract completeness\n\d+%/);
     expect(between(t, 'Is the fleet getting easier to check?', 'How long'), 'the chart has the records its tiles read').not.toMatch(/No coverage record/);
   });
   test('[UC-METRICS] edge: the table view covers every change the chart counts (metrics-15)', async ({ page }) => {
-    await open(page, '#/metrics');
+    await open(page, '#/metrics?more=1');
     const n = +((await text(page)).match(/\d+ of (\d+) changes/)?.[1] ?? NaN);
     expect(n, 'the chart names its change count').toBeGreaterThan(0);
     await view(page).getByText('Search / table view').first().click();

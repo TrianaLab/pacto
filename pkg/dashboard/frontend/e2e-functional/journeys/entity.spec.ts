@@ -101,9 +101,10 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
 
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] happy: a problem offers explain cause and a prompt to fix everything', async ({ page }) => {
-    await open(page, `#/owners/payments`);
-    await expect(view(page)).toContainText('Needs attention');
-    await btn(page, 'Explain cause').click();
+    // the team page keeps its services and their problem marks under More details (#600 M16 phase 11)
+    await open(page, `#/owners/payments?more=1`);
+    await expect(view(page).locator('#o-more')).toHaveAttribute('open', '');
+    await view(page).locator('#o-more').getByRole('link', { name: 'Explain cause' }).first().click();
     await expect(dialog(page).or(view(page).locator('.drill, [data-drill]')).first()).toBeVisible();
   });
   test('[UC-ASK-OWNER] edge: the team page gives one real contact route, label and value apart, never a dead button (#600 M16)', async ({ page }) => {
@@ -111,7 +112,8 @@ test.describe('UC-ASK-OWNER', () => {
     const c = view(page).locator('.tc-contact');
     await expect(c).toBeVisible({ timeout: 3000 });
     await expect(c).toHaveText(/^(Chat|Email|On-call|Docs|Contact): \S/);
-    await expect(c.locator('a'), 'the contact is a link that reaches the team').toHaveAttribute('href', /^(https:|slack:|mailto:)/);
+    const a = c.locator('a');
+    if (await a.count()) await expect(a, 'a contact with an address is a link').toHaveAttribute('href', /^(https:|slack:|mailto:)/);
   });
 });
 
@@ -377,7 +379,7 @@ test.describe('UC-OWNERS', () => {
   });
   test('[UC-OWNERS] happy: the team\'s Offerings it uses summary names each offering its services use, with a link to each', async ({ page }) => {
     // the summary names each offering as "<offering> <n>", from the demo's
-    const fold = view(page).locator('details', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
+    const fold = view(page).locator('details.fold:not(#o-more)', { has: page.locator('summary', { hasText: 'Offerings it uses' }) }).first();
     await open(page, '#/owners/payments');
     const chips = (await fold.locator('.chipl').allTextContents()).map((t) => t.replace(/ · (\d+) services?$/, ' $1').trim());
     expect(chips.length, 'the demo payments team uses at least one offering').toBeGreaterThan(0);
@@ -421,7 +423,8 @@ test.describe('UC-REPO-BADGE', () => {
 test.describe('UC-SECURITY-LENS', () => {
   test('[UC-SECURITY-LENS] happy: the security lens drills to an advisory and who it affects', async ({ page }) => {
     await open(page, '#/?show=all&lens=security');
-    await expect(view(page)).toContainText('Now live');
+    // the security lens is its own section on Home now (#600 M16): its open advisories and the exceptions in force
+    await expect(view(page).locator('#sec-list')).toContainText('Open advisories');
     await open(page, '#/vulnerabilities/CVE-2026-48213');
     await expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
     await expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 });

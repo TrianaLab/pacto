@@ -149,7 +149,7 @@ test.describe('UC-WELCOME', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: Add a cluster gives the install command for a member', async ({ page }) => {
-    await open(page, '#/sources');
+    await open(page, '#/sources/clusters');
     await expect(view(page)).toContainText('Clusters');
     await btn(page, 'Add a cluster').click();
     await expect(page.locator('main .view.on, [role=dialog]:visible').last()).toContainText(/helm|pacto cluster|install/i);
@@ -178,6 +178,7 @@ test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] happy: the audit log reads newest first and exports NDJSON', async ({ page }) => {
     await open(page, '#/audit');
     await expect(view(page)).toContainText('When did things happen, and what kind?');
+    await view(page).locator('details.aud-x > summary').click(); // Export, in the header
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }).catch(() => null), btn(page, 'NDJSON').click()]);
     expect(dl, 'NDJSON downloads a file').not.toBeNull();
     const e = await api(page, 'GET', '/api/audit/export');
@@ -205,7 +206,7 @@ test.describe('UC-AUDIT', () => {
 
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
-    await open(page, '#/settings');
+    await open(page, '#/settings/advanced');
     await expect(view(page)).toContainText('Pacto governs itself');
     const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
     await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
@@ -226,7 +227,7 @@ test.describe('UC-INSTALL', () => {
     const h = await api(page, 'GET', '/health'); expect(h.status).toBe(200);
   });
   test('[UC-INSTALL] edge: the settings page shows the Helm release and its revision', async ({ page }) => {
-    await open(page, '#/settings');
+    await open(page, '#/settings/advanced');
     await expect(view(page)).toContainText(/Installation|Helm release/);
   });
 });
@@ -279,10 +280,11 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
 // settings), each row's value from it with where it comes from; the demo's writer plans settings for its caller
 // (settingsWrite), so the page edits as a platform admin and links the reader's view
 test('[UC-SETTINGS] happy: Settings draws its header, Security group, version and rows', async ({ page }) => {
-  await open(page, '#/settings');
+  await open(page, '#/settings/safety');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
-  await expect(page.locator('.ph .n')).toContainText(/version 3/);
+  await open(page, '#/settings/advanced');
+  await expect(page.locator('.ph .selfm > summary')).toContainText(/Version 3/);
   await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
   await expect(view(page).locator('.set-ctx')).toContainText('You can edit (platform-admin)');
@@ -297,7 +299,138 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await page.keyboard.press('Escape');
   // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
+  await open(page, '#/settings/connections');
   await view(page).locator('details[data-sg="integrations"] summary').click();
   await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();
   await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);
+});
+
+// Audit log, Settings, Data sources, Metrics and the team page (#600 M16 phase 11). Click budgets count visible
+// navigation only; typing in search does not count.
+const num = (s: string | null) => +((s ?? '').match(/[\d,]+/)?.[0] ?? 'NaN').replace(/,/g, '');
+test.describe('M16 phase 11', () => {
+  test('[UC-AUDIT] happy: "Who changed prod yesterday?" takes 3 clicks or fewer: search, then the Audit log answer', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click(); // 1
+    await page.locator('#sq').fill('who changed prod yesterday');
+    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, Where prod, yesterday' }).first().click(); // 2
+    await settled(page);
+    expect(page.url()).toMatch(/#\/audit\?env=prod&range=yesterday/);
+    await expect(view(page).locator('[data-lbx="af-env"]')).toContainText('prod');
+    await expect(view(page).locator('[data-lbx="af-time"]')).toContainText('Yesterday');
+    // the answer is the rows, or, when nothing matches, Clear filters and the nearest change
+    const rows = await view(page).locator('.aud-e').count();
+    if (!rows) { await expect(view(page).locator('[data-aud-clear]')).toBeVisible(); await expect(view(page).locator('[data-aud-nearest]')).toContainText(/Nearest: last \S+ change/); }
+  });
+  test('[UC-AUDIT] edge: nothing matching says so with Clear filters, and each row keeps its signature chain', async ({ page }) => {
+    await open(page, '#/audit?q=no-such-object-e2e');
+    await expect(view(page).locator('[data-aud-empty]')).toContainText('No event matches these filters');
+    await view(page).locator('[data-aud-clear]').click();
+    await settled(page);
+    await expect(view(page).locator('.aud-e').first()).toBeVisible();
+    await view(page).locator('.aud-e details.aud-g summary').first().click();
+    await expect(view(page).locator('.aud-e a.aud-z').first()).toHaveText('Show signature chain');
+    // the Chain view sits under More filters, for auditors, never a tab beside the list
+    await expect(view(page).locator('nav.aud-v')).toHaveCount(0);
+    await view(page).locator('details.tl-more > summary').click();
+    await view(page).locator('[data-aud-chain]').click();
+    await settled(page);
+    expect(page.url()).toMatch(/view=chain/);
+  });
+  test('[UC-METRICS] happy: "Is delivery getting faster?" takes 1 click: Metrics opens on time to prod and its verdict', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#side a[data-route="metrics"]').click(); // 1
+    await settled(page);
+    await expect(view(page).locator('nav.tabs a[aria-current="page"]')).toHaveText('Speed and safety');
+    const v = view(page).locator('#m-ttp [data-trend]');
+    await expect(v).toHaveText(/^(Faster, down \d+%|Slower, up \d+%|About the same|Can't tell yet.*)$/);
+    const box = await v.boundingBox();
+    expect(box && box.y + box.height <= 900, 'the verdict is above the fold').toBe(true);
+  });
+  test('[UC-METRICS] edge: the Audit log histogram counts the promotions Metrics counts, and every legend total equals its subtitle', async ({ page }) => {
+    await open(page, '#/metrics');
+    const n = num(await view(page).locator('[data-promoted]').getAttribute('data-promoted'));
+    expect(n, 'Metrics counts the promotions').toBeGreaterThan(0);
+    // the verdict chart: Clear + Unverified + Blocked is the T of 'B of T changes blocked'
+    await view(page).locator('#m-more > summary').click();
+    const lg = view(page).locator('.legend2[data-legend-total]').first();
+    const legend = (await lg.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
+    expect(legend).toBe(num(await lg.getAttribute('data-legend-total')));
+    const ans = (await view(page).locator('figure:has(.legend2[data-legend-total])').first().locator('.fa').first().textContent()) ?? '';
+    if (/ of /.test(ans)) expect(num(ans.split(' of ')[1])).toBe(legend);
+    await view(page).getByRole('link', { name: 'See them in the Audit log' }).click();
+    await settled(page);
+    expect(page.url()).toMatch(/#\/audit\?act=promoted&range=90d/);
+    expect(num(await view(page).locator('#aud-h').textContent()), 'the Audit log counts the same promotions').toBe(n);
+    // the histogram's legend sums to the events it draws
+    await open(page, '#/audit');
+    const key = view(page).locator('.aud-key');
+    const sum = (await key.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
+    expect(sum).toBe(num(await key.getAttribute('data-legend-total')));
+    expect(sum).toBe(num(await view(page).locator('#aud-h').textContent()));
+  });
+  test('[UC-AGENT] happy: "Let an agent propose but not publish" takes 5 clicks or fewer: Settings, Agents, Let it propose, Publish', async ({ page }) => {
+    test.skip(!!process.env.BASE_URL, 'the demo personas sign in by ?as=');
+    await open(page, '#/', { as: 'pat' });
+    await page.locator('#side a[data-route="settings"]').click(); // 1
+    await settled(page);
+    await view(page).locator('nav.tabs a', { hasText: 'Agents' }).click(); // 2
+    await settled(page);
+    const row = view(page).locator('#set-agents .src-i').filter({ has: page.locator('[data-agpropose]') }).first();
+    await expect(row).toContainText('can read everything');
+    await row.locator('[data-agpropose]').click(); // 3
+    await settled(page);
+    await expect(view(page)).toContainText(/draft and propose changes; a person approves each one/);
+    const pub = view(page).getByRole('button', { name: /^(Publish|Send for approval|Request approval|Approve and publish)$/ }).first();
+    await expect(pub).toBeEnabled({ timeout: 20_000 });
+    await pub.click(); // 4
+    await expect(view(page)).toContainText(/Published|Sent for approval|approval|draft/i, { timeout: 20_000 });
+  });
+  test('[UC-AGENT-DRAFTS] happy: "Review pay-agent\'s draft and approve it" takes 2 clicks or fewer from Home', async ({ page }) => {
+    await open(page, '#/?show=all');
+    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click(); // unfolding a list counts no navigation
+    const item = view(page).locator('#me-queue [data-mqdraft]').filter({ hasText: /pay-agent/ }).first();
+    await expect(item, 'the Review list holds pay-agent\'s draft').toBeVisible();
+    await item.locator('[data-act^="draft-publish:"]').click(); // 1
+    const d = dialog(page);
+    await expect(d).toContainText(/→|->/);
+    await d.getByRole('button', { name: /^(Approve and publish|Publish)$/ }).first().click(); // 2
+    await expect(page.locator('body')).toContainText(/Published|published|signed/i, { timeout: 20_000 });
+  });
+  test('[UC-OWNERS] happy: "Who leads the payments team?" takes 2 clicks or fewer: search, then the team', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click(); // 1
+    await page.locator('#sq').fill('payments');
+    await page.locator('#sres [role=option][data-h^="#/teams/"]').first().click(); // 2
+    await settled(page);
+    await expect(view(page).locator('.teamcard [data-role="dri"]').first()).toHaveText('leads the team');
+    // names never break mid-word: a member name is one line, cut with its full text in the title
+    const wraps = await view(page).locator('.teamcard .mname').evaluateAll((as) => as.filter((a) => (a as HTMLElement).getClientRects().length > 1).length);
+    expect(wraps).toBe(0);
+  });
+  test('[UC-OWNERS] edge: the team page counts the to do Home counts for the team, and each grouping has at most one unknown bucket', async ({ page }) => {
+    await open(page, '#/teams/payments');
+    const todo = view(page).locator('#o-todo b');
+    await expect(todo).toBeVisible({ timeout: 20_000 });
+    const n = num(await todo.textContent());
+    await open(page, '#/?show=payments');
+    await expect(view(page).locator('#mq-sum')).toContainText(`= ${n} for`);
+    await open(page, '#/teams/payments');
+    await view(page).locator('#o-more > summary').click();
+    const unk = await view(page).locator('#o-more .fn-l').evaluateAll((ts) => ts.filter((t) => /owner unknown|no identified owner/i.test(t.textContent ?? '')).length);
+    expect(unk, 'one Owner unknown node, never two').toBeLessThanOrEqual(1);
+    const groups = await view(page).locator('#o-more .sgroup h3').evaluateAll((hs) => hs.filter((h) => /no domain|unknown/i.test(h.textContent ?? '')).length);
+    expect(groups).toBeLessThanOrEqual(1);
+  });
+  test('[UC-CONNECT-SOURCE] edge: Data sources says what you cannot see in one sentence and lists clusters and repositories', async ({ page }) => {
+    await open(page, '#/sources');
+    await expect(view(page).locator('[data-src-gap]')).toHaveText(/^(Without .+ you cannot see .+|.+ did not answer, so what .+ is unknown|Pacto reads every kind of source it knows)\.?/);
+    await expect(view(page).locator('.ph')).not.toContainText(/\d+ of \d+ (kinds|sources)/);
+    await view(page).locator('nav.tabs a', { hasText: 'Clusters' }).click();
+    await settled(page);
+    await expect(view(page).locator('#src-clusters a[href^="#/clusters/"]').first()).toBeVisible();
+    await view(page).locator('nav.tabs a', { hasText: 'Repositories' }).click();
+    await settled(page);
+    await expect(view(page).locator('#src-repos a[href^="#/repositories/"]').first()).toBeVisible();
+  });
 });
