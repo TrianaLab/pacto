@@ -1,6 +1,7 @@
 package deliveryrecord
 
 import (
+	"cmp"
 	"context"
 
 	"oras.land/oras-go/v2/registry/remote"
@@ -23,10 +24,7 @@ const (
 // statement stays the truth. A value p does not carry is left out.
 func OutsidePlanAnnotations(p delivery.OutsidePlan) map[string]string {
 	a := map[string]string{ociindex.AnnAction: p.Action(), ociindex.AnnActor: p.Actor(), ociindex.AnnObject: p.Object(),
-		AnnAt: p.At, AnnEnvironment: p.Environment, AnnCluster: p.ClusterName}
-	if p.ClusterName == "" {
-		a[AnnCluster] = p.Cluster
-	}
+		AnnAt: p.At, AnnEnvironment: p.Environment, AnnCluster: cmp.Or(p.ClusterName, p.Cluster)}
 	for k, v := range a {
 		if v == "" {
 			delete(a, k)

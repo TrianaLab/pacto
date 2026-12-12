@@ -90,3 +90,13 @@ func openOutsidePlan(bundle []byte, verify func([]byte) error) (delivery.Outside
 	}
 	return st.Predicate, st.Predicate.Check()
 }
+
+// TestOutsidePlanAnnotationsLeaveOutWhatIsUnknown: a record that names no
+// environment carries no environment annotation, and one with no display
+// name names its cluster by id.
+func TestOutsidePlanAnnotationsLeaveOutWhatIsUnknown(t *testing.T) {
+	a := OutsidePlanAnnotations(delivery.OutsidePlan{Cluster: "9f1c", Outcome: delivery.OutsidePlanDelayed, Count: 1, At: "2026-12-11T10:00:00Z"})
+	if _, ok := a[AnnEnvironment]; ok || a[AnnCluster] != "9f1c" || a[ociindex.AnnObject] != "cluster 9f1c" {
+		t.Fatalf("%v", a)
+	}
+}
