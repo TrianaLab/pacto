@@ -66,87 +66,11 @@ net_platform_values() {
   wait_ready pacto-dex 180s >/dev/null || sc_fail "Dex did not roll out with the environments' redirect URIs"
 }
 
-# net_dns_zone — the zone apps.e2e.test, served in $NET_DNSNS from etcd by
-# CoreDNS, and external-dns writing DNSEndpoints into it. Sets NET_DNS_IP.
-net_dns_zone() {
-  kubectl create namespace "$NET_DNSNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$NET_DNSNS" apply -f - >/dev/null <<YAML
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: etcd}
-spec:
-  selector: {matchLabels: {app: etcd}}
-  template:
-    metadata: {labels: {app: etcd}}
-    spec:
-      containers:
-        - name: etcd
-          image: registry.k8s.io/etcd:3.5.21-0
-          command: [etcd, --data-dir=/tmp/etcd, --listen-client-urls=http://0.0.0.0:2379, --advertise-client-urls=http://etcd.$NET_DNSNS.svc:2379]
-          ports: [{containerPort: 2379}]
----
-apiVersion: v1
-kind: Service
-metadata: {name: etcd}
-spec: {selector: {app: etcd}, ports: [{port: 2379}]}
----
-apiVersion: v1
-kind: ConfigMap
-metadata: {name: zone}
-data:
-  Corefile: |
-    $DOMAIN:53 {
-      etcd $DOMAIN {
-        path /skydns
-        endpoint http://etcd.$NET_DNSNS.svc:2379
-      }
-      errors
-      log
-    }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: zone}
-spec:
-  selector: {matchLabels: {app: zone}}
-  template:
-    metadata: {labels: {app: zone}}
-    spec:
-      containers:
-        - name: coredns
-          image: registry.k8s.io/coredns/coredns:v1.12.1
-          args: [-conf, /etc/coredns/Corefile]
-          ports: [{containerPort: 53, protocol: UDP}, {containerPort: 53, protocol: TCP}]
-          volumeMounts: [{name: zone, mountPath: /etc/coredns}]
-      volumes: [{name: zone, configMap: {name: zone}}]
----
-apiVersion: v1
-kind: Service
-metadata: {name: zone}
-spec:
-  selector: {app: zone}
-  ports: [{name: dns, port: 53, protocol: UDP}, {name: dns-tcp, port: 53, protocol: TCP}]
-YAML
-  infra "roll out etcd and the zone's CoreDNS" kubectl -n "$NET_DNSNS" rollout status deploy/etcd deploy/zone --timeout=300s
-  # The operator chart's own external-dns, its provider coredns reading the
-  # zone's etcd from its environment.
-  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-    --set platform.externalDNS.install=true --set platform.externalDNS.provider=coredns \
-    --set 'platform.externalDNS.env[0].name=ETCD_URLS' --set "platform.externalDNS.env[0].value=http://etcd.$NET_DNSNS.svc:2379" \
-    --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.externalDNS (provider coredns) did not roll out"
-  eventually 200 hr_ready pacto-operator-external-dns \
-    || sc_fail "the HelmRelease pacto-operator-external-dns never read Ready: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
-  kubectl -n external-dns rollout status deploy/external-dns --timeout=180s >/dev/null || sc_fail "the chart's external-dns is not Ready"
-  NET_DNS_IP="$(kubectl -n "$NET_DNSNS" get svc zone -o jsonpath='{.spec.clusterIP}')"
-  pass "the zone $DOMAIN is served at $NET_DNS_IP from etcd, the chart's external-dns (provider coredns) writes DNSEndpoints into it"
-}
+# net_dns_zone and net_resolve are the shared DNS publisher
+# (sc_dns_platform, sc_dns_resolve in starter-catalog-lib.sh).
+net_dns_zone() { sc_dns_platform; }
+net_resolve() { sc_dns_resolve "$@"; }
 
-# net_resolve NAME — the A records of NAME in the zone, one per line, as a
-# pod of the cluster resolves them; empty when NAME does not resolve.
-net_resolve() {
-  kubectl -n "$NET_DNSNS" run "dnsq-$RANDOM" --rm -i --restart=Never --quiet --image="$BUSYBOX_IMG" --command -- \
-    nslookup -type=A "$1" "$NET_DNS_IP" 2>/dev/null | awk -v n="$1" '$1 == "Name:" && $2 == n { f = 1; next } f && $1 == "Address:" { print $2 }' || true
-}
 
 # net_otel_operator — the OpenTelemetry Operator (cert-manager issues its
 # webhook certificate).

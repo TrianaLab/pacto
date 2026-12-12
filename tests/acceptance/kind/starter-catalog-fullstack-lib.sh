@@ -82,10 +82,7 @@ YAML
   fi
   eventually 60 issuer_ready || sc_fail "the ClusterIssuer e2e-ca is not Ready"
   starter_compose_rbac | kubectl apply -f - >/dev/null
-  # ponytail: the DNS publisher is the dns-record family's (external-dns with
-  # an in-cluster provider); fs_platform asks for it by name until the
-  # integrator moves it into the shared lib.
-  declare -F sc_dns_platform >/dev/null || sc_fail "the DNS publisher is missing: source the shared lib that defines sc_dns_platform and sc_dns_resolves (dns-record family)"
+  # The test DNS publisher, shared with the dns-record family.
   sc_dns_platform
   local n
   for n in "$FS_STAGING_NS" "$FS_PROD_NS"; do
