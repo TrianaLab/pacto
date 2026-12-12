@@ -749,6 +749,26 @@
           "tests/acceptance/kind/security-attacks.sh"
         ]
       },
+      "starter-catalog-recovery": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "integrations/kubernetes/Dockerfile",
+          "release/mirror/push.sh",
+          "tests/acceptance/kind/agent-lib.sh",
+          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/fixtures/starter-catalog/**",
+          "tests/acceptance/kind/idp-catalog-lib.sh",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/starter-catalog-lib.sh",
+          "tests/acceptance/kind/starter-catalog-recovery.sh"
+        ]
+      },
       "upgrade": {
         "paths": [
           "integrations/kubernetes/Dockerfile",
@@ -800,6 +820,12 @@
         "name": "idp-starter-extend",
         "scenarios": [
           "idp-starter-extend"
+        ]
+      },
+      {
+        "name": "starter-catalog-recovery",
+        "scenarios": [
+          "starter-catalog-recovery"
         ]
       },
       {
