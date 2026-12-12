@@ -1,10 +1,14 @@
 // The Audit log vocabulary is one table (frontend-01): every kind Pacto stores reads as one word and links one page, the
 // way the Audit log page says it; the catalog's copy got settings and data-source events wrong.
 import { describe, it, expect } from 'vitest';
-import { kindWord, audObjHref, audWhen, proposalHref } from './audit.ts';
+import { kindWord, audObjHref, audWhen, proposalHref, audVer } from './audit.ts';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
 describe('the Audit log vocabulary', () => {
+  it('names the version an event is about, never the action a record appends to its tag', () => {
+    expect(['0.2.0-refused', '0.2.0-approved-prod', '1.4.0-signed', '2.1.3-today', '1.0.0-rc.1', '2.2.1', undefined].map((t) => audVer({ tags: t ? [t] : [] })))
+      .toEqual(['0.2.0', '0.2.0', '1.4.0', '2.1.3', '1.0.0-rc.1', '2.2.1', '']);
+  });
   it('words and links every kind Pacto stores', () => {
     const rows: [string, string, string][] = [
       ['application/vnd.pacto.bundle.v1+tar', 'contract', '#/services/x/contract'],

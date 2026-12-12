@@ -14,8 +14,12 @@ export type AuditEvent = components['schemas']['Auditlog.Event'];
 const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX statement'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
 // The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
-const ACT_WORDS: Record<string, string> = { sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded' };
+const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded' };
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? a : 'stored');
+// The version an event names: its first tag, without the action a record of the same version may append to keep its tag
+// apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
+const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;
+export const audVer = (e: { tags?: string[] | null }) => (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1');
 // When, on the reader's clock with its zone (D6).
 export const audWhen = (t: string) => stamp(t, 'long');
 export const actorShort = (a?: string) => actorWord((a || 'unknown').replace(/ on behalf of .*/, ''));

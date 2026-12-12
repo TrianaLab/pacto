@@ -5,7 +5,7 @@
   // A referrer whose subject is not in the events read is drawn as a ghost: dangling (the server found no subject), else
   // hidden by the filters, or outside the view when the read stopped before the oldest events (window).
   import { plural, withQ } from './kit.ts';
-  import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord } from '../data/api/audit.ts';
+  import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord, audVer } from '../data/api/audit.ts';
   // mini: inside an entity's Audit log section, as audSection turns every data-ev into data-aev there, a block
   // or referrer opens its zoom card in the chain view, as one in the Chain view does
   // filtered: the read is narrowed by a filter (an entity's Audit log by its object), so a missing subject is first hidden
@@ -14,7 +14,7 @@
   const outside = $derived(window && !filtered);
   const ROW = 4;
   const short = (d?: string) => (d || '').replace('sha256:', '').slice(0, 12);
-  const ver = (x: AuditEvent) => x.tags?.[0] ?? short(x.digest);
+  const ver = (x: AuditEvent) => audVer(x) || short(x.digest);
   const of = (r: AuditEvent) => (r.dangling ? null : o.subj.find((x) => x.digest === r.subject) ?? null);
   // every click on an event opens its zoom card, from a chain in the chain view (#600 M15l): a section's mini chain too
   const zoom = (e: AuditEvent) => withQ('#/audit', { view: 'chain', focus: e.digest });

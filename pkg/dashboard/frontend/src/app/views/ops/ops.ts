@@ -28,12 +28,12 @@ export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocke
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
-export { kindWord, actWord, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
+export { kindWord, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
 import { actWord } from '../../data/api/audit.ts';
 // The AUD_ACTS colour groups for the volume strip.
-const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', held: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
+const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
-export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'held'], ['err', 'refused'], ['neutral', 'retired or deleted']];
+export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export { AUD_SIGS } from '../../data/api/audit.ts';
 export const audIso = (d: Date) => d.toISOString().slice(0, 16);
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,

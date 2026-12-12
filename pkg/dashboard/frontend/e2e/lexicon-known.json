@@ -1,22 +1,16 @@
 {
-  "audit": ["cli", "first-line", "hold"],
-  "audit-chain": ["cli", "first-line", "hold"],
   "build-registry": ["hold", "tool"],
   "compare": ["hold"],
   "contract": ["hold"],
   "external": ["explain-cause"],
   "home-drill": ["no-h1"],
-  "offering": ["hold"],
   "offering-accept": ["no-h1"],
-  "owner": ["confirm-placement", "did-for-you", "explain-cause", "hold", "needs-you", "successor"],
   "revision": ["hold"],
   "service-changes": ["cli", "code"],
-  "settings": ["break-glass", "hold", "tool"],
   "target": ["code"],
   "x-agent-step1": ["tool"],
   "x-contract-2": ["hold"],
   "x-contract-dep": ["hold"],
   "x-request-step4": ["cli"],
-  "x-settings-breakglass": ["break-glass", "hold", "tool"],
   "x-sources-crossplane": ["hold"]
 }

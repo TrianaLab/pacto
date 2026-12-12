@@ -5,9 +5,9 @@
   import Term from '../../kit/Term.svelte';
   import { withQ } from '../../kit/kit.ts';
   import { verifyAudit } from '../../data/api/ops.ts';
-  import { audWhen, actorShort, kindWord, audObjHref, audSigOf, audRetireOf, audSupersededBy, type AuditEvent, actWord } from './ops.ts';
+  import { audWhen, actorShort, kindWord, audObjHref, audSigOf, audRetireOf, audSupersededBy, type AuditEvent, actWord, audVer } from './ops.ts';
   let { e, wide, chainZ }: { e: AuditEvent; wide: AuditEvent[]; chainZ: boolean } = $props();
-  const ver = (x: AuditEvent) => x.tags?.[0] ?? x.digest.slice(7, 19);
+  const ver = (x: AuditEvent) => audVer(x) || x.digest.slice(7, 19);
   const name = (x: AuditEvent) => x.object || x.repository;
   const refs = $derived(wide.filter((x) => x.subject === e.digest));
   const subj = $derived(e.subject ? wide.find((x) => x.digest === e.subject) : undefined);

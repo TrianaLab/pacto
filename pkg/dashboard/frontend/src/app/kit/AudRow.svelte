@@ -6,13 +6,13 @@
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
   import { withQ } from './kit.ts';
-  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord } from '../data/api/audit.ts';
+  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer } from '../data/api/audit.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
   // prev: the event before this one on the same object, for before and after
   let { e, mini = false, home = '', prev = null }: { e: AuditEvent; mini?: boolean; home?: string; prev?: AuditEvent | null } = $props();
   const sig = $derived(audSigOf(e));
-  const ver = $derived(e.tags?.[0] ?? '');
-  const was = $derived(prev?.tags?.[0] ?? '');
+  const ver = $derived(audVer(e));
+  const was = $derived(prev ? audVer(prev) : '');
   // the object's page, unless it is the page this row is on (an entity's own Audit log section): then the event itself,
   // in the Audit log, so the link never points at the page it is on (D-168); a proposal opens its impact against what runs
   const obj = $derived(proposalHref(e) || home || audObjHref(e));

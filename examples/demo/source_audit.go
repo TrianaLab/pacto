@@ -193,7 +193,7 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
 	objects := auditDemoObjects(services, versions, extra)
-	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
+	actors := []string{story.Alice.User, "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
 	// each object starts on its own day and every later revision is newer, so a revision timeline reads in date order
 	// (catalog-11): at most 1+11+16 = 28 days back, for at most five revisions
