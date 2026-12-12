@@ -68,7 +68,10 @@ type demoDelivery struct {
 	// clock every demo plan judges by, for what a live change verifies.
 	shift time.Duration
 
-	org     string // the organization profile (source_delivery_org.go)
+	org string // the organization profile (source_delivery_org.go)
+	// mapPath is the default ladder's path of the platform map a person
+	// published in the tab (applyMap); nil keeps the chart's ladder.
+	mapPath []string
 	persona string
 	authAt  map[string]time.Time
 

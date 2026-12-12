@@ -882,6 +882,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	if err != nil {
 		return nil, err
 	}
+	all := stages
 	stages, ops, sh, err := s.showing(ctx, in.ShowingInput, stages, ops)
 	if err != nil {
 		return nil, err
@@ -905,6 +906,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	byEnv := countByEnvironment(stages, held, paused)
 	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
 	out.Body.GateBlocksRead = s.namedGates(ctx, out.Body.Ladders)
+	s.markSteps(out.Body.Ladders, all, len(stages)+len(self) < len(all), inst.view)
 	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)
@@ -951,6 +953,18 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 			cmp.Compare(a.Cluster, b.Cluster))
 	})
 	return out, nil
+}
+
+// markSteps counts the checks of each step of ladders over every Stage the
+// caller may read (all, but Pacto's own): ladders' own Stages when the read
+// was not narrowed to a team or a service (markPlatform).
+func (s *Server) markSteps(ladders []DeliveryLadder, all []delivery.StageObject, narrowed bool, v *delivery.EnvironmentsView) {
+	wide := ladders
+	if narrowed {
+		_, rest := s.selfApart(&environmentsInput{}, all)
+		wide, _ = deliveryLadders(rest, nil, v, nil)
+	}
+	markPlatform(ladders, wide)
 }
 
 // selfApart splits stages into Pacto's own (those in the namespace Pacto

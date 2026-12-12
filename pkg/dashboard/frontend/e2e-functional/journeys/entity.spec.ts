@@ -161,7 +161,7 @@ test.describe('UC-SERVICE', () => {
     await open(page, '#/build/path?focus=ladder:test%3Eprod');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the ladder stands in isometric').toBeVisible();
-    await expect(st.locator('[aria-label^="Platform map (environments in promotion order) test → prod"]'), 'the ladder model is named as the platform map').toHaveCount(1);
+    await expect(st.locator('[aria-label^="Platform map (environments in promotion order) main"]'), 'the ladder model is named as the platform map').toHaveCount(1);
     const svg = st.locator('svg.iso-svg .vp');
     const t0 = await svg.getAttribute('transform');
     await st.getByRole('button', { name: 'Zoom in' }).click();

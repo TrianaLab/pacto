@@ -28,7 +28,8 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 
 // One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string };
+// platform: the read counted it the platform's over the whole step (splitChecks); absent on a gate the read did not mark
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
@@ -119,7 +120,7 @@ function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
 export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, ...(g.block ? { block: g.block } : {}) }))])),
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}) }))])),
     held: (env.moving ?? []).filter((m) => m.ladder === l.id && m.state === 'waiting').reduce<Record<string, number>>((o, m) => { const i = (l.stations ?? []).indexOf(m.environment); if (i > 0) { const k = `${l.stations![i - 1]}>${m.environment}`; o[k] = (o[k] ?? 0) + 1; } return o; }, {}),
   }));
   const ids: string[] = [];

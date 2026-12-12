@@ -55,7 +55,7 @@ const (
 // DeliveryLadder is one chain of environments services are promoted along.
 type DeliveryLadder struct {
 	ID         string          `json:"id" doc:"Stable id: the stations joined by >"`
-	Name       string          `json:"name" doc:"The ladder's name: its stations in promotion order"`
+	Name       string          `json:"name" doc:"The ladder's name: the name the published platform map gives the ladder of the same stations, else its stations in promotion order"`
 	Colour     int             `json:"colour" minimum:"0" maximum:"5" doc:"The line style key, 0 to 5, in the order the ladders are listed: the map draws each with its own colour and dash"`
 	Stations   []string        `json:"stations" doc:"The environments in promotion order"`
 	Provenance string          `json:"provenance" enum:"declared,confirmed,inferred" doc:"declared: the installation ladder the chart declares or the upstream links the Stages declare; confirmed: the installation ladder includes a rung a person confirmed; inferred: Pacto inferred it and nobody confirmed it"`
@@ -79,6 +79,9 @@ type SegmentGate struct {
 	State  string `json:"state" enum:"clear,holding,unknown" doc:"holding: a change on this step is held by this gate now; unknown: a change's verdict on it is Unknown, never counted as passed; clear: nothing on this step waits on it"`
 	Stages int    `json:"stages" doc:"How many of the step's Stages run this gate"`
 	Block  string `json:"block,omitempty" doc:"The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set"`
+	// Platform is counted over the whole step, so a read narrowed to one
+	// service or team says the same count as the fleet's (one count rule).
+	Platform bool `json:"platform" doc:"The platform's check on this step: the platform map names its gate block, or every Stage the caller may read on this step runs it, whatever service or team the read narrows to; false is a check only some services added"`
 }
 
 // MovingChange is one change that has not concluded, where it is on its ladder.
@@ -300,6 +303,52 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 		out[i].Colour = i % 6
 	}
 	return out, onLadder
+}
+
+// markPlatform sets Platform on every gate of ladders: a gate the platform
+// map names, or one every Stage on the step runs, counted on wide, the same
+// step over every Stage the caller may read (the step of the ladder of the
+// same id, else of any ladder; ladders' own when wide has neither). A gate
+// of the wide step that no Stage the read kept runs is listed too, with no
+// Stage and clear (nothing the read kept waits on it), so a read narrowed to
+// a team or a service lists and counts the step's checks as the fleet's does.
+func markPlatform(ladders, wide []DeliveryLadder) {
+	for i := range ladders {
+		for k := range ladders[i].Segments {
+			seg := &ladders[i].Segments[k]
+			w := cmp.Or(wideSegment(wide, ladders[i].ID, seg.From, seg.To), seg)
+			for _, wg := range w.Gates {
+				if w != seg && !slices.ContainsFunc(seg.Gates, func(x SegmentGate) bool { return x.Type == wg.Type }) {
+					seg.Gates = append(seg.Gates, SegmentGate{Type: wg.Type, Rule: wg.Rule + " (on other Stages of this step)", State: GateClear, Block: wg.Block})
+				}
+			}
+			slices.SortStableFunc(seg.Gates, func(a, b SegmentGate) int {
+				return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
+			})
+			for g := range seg.Gates {
+				gate := &seg.Gates[g]
+				j := slices.IndexFunc(w.Gates, func(x SegmentGate) bool { return x.Type == gate.Type })
+				gate.Platform = gate.Block != "" || (j >= 0 && w.Stages > 0 && w.Gates[j].Stages >= w.Stages)
+			}
+		}
+	}
+}
+
+// wideSegment is the step from > to of the ladder id in wide, else of the
+// first ladder that takes it; nil when none does.
+func wideSegment(wide []DeliveryLadder, id, from, to string) *LadderSegment {
+	var first *LadderSegment
+	for i := range wide {
+		for k := range wide[i].Segments {
+			if s := &wide[i].Segments[k]; s.From == from && s.To == to {
+				if wide[i].ID == id {
+					return s
+				}
+				first = cmp.Or(first, s)
+			}
+		}
+	}
+	return first
 }
 
 // rankOf puts the installation ladder before the ladders only Stages declare.

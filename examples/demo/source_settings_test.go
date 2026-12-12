@@ -45,7 +45,7 @@ func TestDemoDocumentPlanner(t *testing.T) {
 	if d := p.Detail.(demoDocDetail); len(d.Changed) == 0 || d.Changed[0] == "" {
 		t.Fatalf("changed keys = %+v", d)
 	}
-	was := demoDocumentPlanner{block.KindSettings}.was("")
+	was := demoDocumentPlanner{kind: block.KindSettings}.was("")
 	was["replicaCount"] = float64(3)
 	p, _ = k.PlanChange(context.Background(), block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: was}})
 	if d := p.Detail.(demoDocDetail); len(d.Changed) != 1 || d.Changed[0] != "replicaCount" {

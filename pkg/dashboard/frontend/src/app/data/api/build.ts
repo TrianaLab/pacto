@@ -71,7 +71,7 @@ export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block'>, v?: Record
   const num = (s: string) => s.match(/\d+/)?.[0];
   switch (g.type) {
     case 'readiness': { const n = typeof v?.minScore === 'number' ? String(v.minScore) : num(g.rule); return n ?? 'unknown'; }
-    case 'person': { const who = approversOf(g, v); return who.length ? who.join(', ') : 'any person'; }
+    case 'person': { const who = approversOf(g, v); return who.length ? who.map((w) => w.replace(/^(team|role|user):/, '$1 ')).join(', ') : 'any person'; }
     case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : Number(g.rule.match(/(\d+) waves/)?.[1] ?? NaN); return Number.isNaN(n) ? 'unknown' : `${n} waves`; }
     case 'budget': { const n = num(g.rule); return n ? `${n}% left` : 'unknown'; }
     case 'soak': return g.rule.match(/\d+\s*\w+/)?.[0] ?? 'unknown';

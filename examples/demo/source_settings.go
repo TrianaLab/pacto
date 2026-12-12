@@ -119,12 +119,20 @@ const demoRolloutTag = "rollout-1"
 // and holds it while less than 20% of the error budget remains. The Delivery
 // map draws it as the waves gate the map sets, which Edit gate and Remove
 // gate change.
+// The approval gate block person asks a person of team payments-leads, as
+// the payments-service decision waiting at prod does (flagshipApprovers).
 func demoGateBlocks() []block.Block {
 	doc := "type: progressive\nwaves: 3\nsizes: [\"10%\", \"50%\"]\nwait: 10m\nbudget: 20\n"
-	return []block.Block{{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.GatesRepository, Version: demoRolloutTag, Digest: makerDigest("gate " + demoRolloutTag)},
-		Kind: block.KindPolicy, Name: "rollout", Version: demoRolloutTag, Files: map[string][]byte{"policy.yaml": []byte(doc)},
-		Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}}
+	gate := func(name, tag, doc string) block.Block {
+		return block.Block{Ref: block.Ref{Repo: demoProducerRegistry + "/" + oci.GatesRepository, Version: tag, Digest: makerDigest("gate " + tag)},
+			Kind: block.KindPolicy, Name: name, Version: tag, Files: map[string][]byte{"policy.yaml": []byte(doc)},
+			Provenance: block.Provenance{Signer: "oidc:alice@northwind.example"}}
+	}
+	return []block.Block{gate("rollout", demoRolloutTag, doc), gate("person", demoApprovalTag, "type: approval\napprovers: [\"team:"+flagshipApprovers+"\"]\n")}
 }
+
+// demoApprovalTag is the approval gate block's version.
+const demoApprovalTag = "person-1"
 
 const demoPlatformMapDoc = `environments:
 - name: test
@@ -172,7 +180,11 @@ const demoDocumentNoPublish = "the demo publishes the installation's own documen
 // own checks, the keys it changes against the newest one in the tab's
 // history and those only a person changes (SettingNeedsPerson); a removal
 // the kernel lets through plans the empty declaration. The tab signs nothing.
-type demoDocumentPlanner struct{ kind block.Kind }
+// tab holds what a person published in the tab, the newest of each name.
+type demoDocumentPlanner struct {
+	kind block.Kind
+	tab  *tabPublished
+}
 
 // demoDocDetail is the plan detail the dashboard reads by its JSON shape.
 type demoDocDetail struct {
@@ -227,7 +239,7 @@ func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
 // was is the newest document of the kind named name in the tab's history.
 func (p demoDocumentPlanner) was(name string) map[string]any {
 	var out map[string]any
-	for _, b := range append(append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoGateBlocks()...), demoCatalogBlocks()...), demoPlatformMap()) {
+	for _, b := range append(p.tab.newest(), append(append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoGateBlocks()...), demoCatalogBlocks()...), demoPlatformMap())...) {
 		if b.Kind == p.kind && (p.kind == block.KindSettings || b.Name == name) {
 			// decoded as the values a plan carries (JSON numbers), so an unchanged number is not a change
 			var doc map[string]any

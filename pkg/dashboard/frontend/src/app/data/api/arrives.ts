@@ -282,8 +282,20 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
 export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>> } | null;
-export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable<PlatformMap> {
+// doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
+// (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
+// one; blocks types its gate blocks (gateBlocksOf).
+export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record<string, unknown>, blocks: Record<string, string> = {}): NonNullable<PlatformMap> {
   const { rungs, ladders } = graphOf(env, null, hub);
+  const idOf = (n: string) => rungs.find((r) => slugName(r.name) === n)?.id;
+  for (const e of (doc?.environments ?? []) as { name?: unknown }[]) if (typeof e?.name === 'string' && !idOf(e.name)) rungs.push({ id: e.name, name: e.name, source: 'declared', prov: 'declared on the platform map, no Stage yet', ups: [], envs: [], ladders: [] });
+  for (const l of (doc?.ladders ?? []) as { name?: unknown; path?: unknown; gates?: Record<string, unknown> }[]) {
+    if (typeof l?.name !== 'string' || !Array.isArray(l.path)) continue;
+    const path = (l.path as unknown[]).map((x) => idOf(String(x)) ?? String(x));
+    if (ladders.some((x) => x.path.join('>') === path.join('>'))) continue;
+    const gates = Object.fromEntries(Object.entries(l.gates ?? {}).map(([k, v]) => [k.split('>').map((x) => idOf(x) ?? x).join('>'), (Array.isArray(v) ? v : []).map(String).map((b) => { const t = blocks[b] ?? b; return { type: t, label: t, state: 'clear', rule: `Set by the gate block ${b} (the platform map's; no Stage runs it yet)`, stages: 0, block: b, platform: true }; })]));
+    ladders.push({ id: path.join('>'), name: l.name, colour: ladders.length % 6, path, gates, services: 0, provenance: 'declared', source: 'the platform map', gatesRead: true });
+  }
   const gates = new Map<string, MapGate>();
   for (const l of ladders) for (const gs of Object.values(l.gates)) for (const g of gs) {
     const m = gates.get(g.type) ?? { type: g.type, label: g.label, steps: 0, rule: g.rule };
@@ -294,7 +306,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = ''): NonNullable
 }
 const readEnv = () => readEnvironments({});
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); return { ...mapOf(env, j?.hub?.name ?? ''), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), doc: pm?.blocks?.find((b) => b.name === 'platform-map')?.values, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).map((b) => [b.name, b.values!])) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); const doc = pm?.blocks?.find((b) => b.name === 'platform-map')?.values; return { ...mapOf(env, j?.hub?.name ?? '', doc, gateBlocksOf(pol?.blocks ?? null)), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), doc, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).reverse().map((b) => [b.name, b.values!])) }; }));
 // The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
 // or a label), by ladder name; undefined when none was read
 // The ladder a new service follows, in words, from the published platform map's assignments: the default ladder and how
@@ -308,7 +320,8 @@ export function followsWords(m: PlatformMap): string | null {
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
 export function gateBlocksOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string> {
-  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').map((b) => [b.name, DRAWN_AS[b.values!.type as string] ?? (b.values!.type as string)]));
+  // the list is newest first: the newest of each name wins
+  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').reverse().map((b) => [b.name, DRAWN_AS[b.values!.type as string] ?? (b.values!.type as string)]));
 }
 export function rulesOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, EdRule> | undefined {
   const as = blocks?.find((b) => b.name === 'platform-map')?.values?.assignments;
@@ -738,7 +751,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, platform: true, ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });

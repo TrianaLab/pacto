@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -35,7 +36,45 @@ func TestWithMapGates(t *testing.T) {
 	if g := ladders[1].Segments[0].Gates[0]; g.Block != "" {
 		t.Fatalf("another path names no block: %+v", g)
 	}
+	if ladders[0].Name != "test-prod" || ladders[1].Name != "" {
+		t.Fatalf("the map names its ladder, never another: %q %q", ladders[0].Name, ladders[1].Name)
+	}
 	withMapGates(ladders, nil, nil) // no map read: nothing changes
+}
+
+// An approval gate block says who approves, in words.
+func TestWithMapGatesSaysWhoApproves(t *testing.T) {
+	seg := LadderSegment{}
+	nameGate(&seg, "person", map[string]any{"type": "approval", "approvers": []any{"team:payments-leads"}})
+	if g := seg.Gates[0]; g.Type != GateTypePerson || !strings.HasPrefix(g.Rule, "A person of team payments-leads approves") {
+		t.Fatalf("%+v", g)
+	}
+}
+
+// A read narrowed to one service counts each step over every Stage: a check
+// every Stage runs is the platform's, one only some run is a service's, and
+// a check only Stages the read left out run is listed with no Stage.
+func TestMarkPlatformCountsTheWholeStep(t *testing.T) {
+	step := func(stages int, gs ...SegmentGate) []DeliveryLadder {
+		return []DeliveryLadder{{ID: "test>prod", Segments: []LadderSegment{{From: "test", To: "prod", Stages: stages, Gates: gs}}}}
+	}
+	wide := step(3, SegmentGate{Type: GateTypeCheck, Stages: 3}, SegmentGate{Type: GateTypeBudget, Stages: 1}, SegmentGate{Type: GateTypeSoak, Stages: 3})
+	one := step(1, SegmentGate{Type: GateTypeCheck, Stages: 1}, SegmentGate{Type: GateTypeSoak, Stages: 1}, SegmentGate{Type: GateTypePerson, Block: "person"})
+	markPlatform(one, wide)
+	got := map[string]SegmentGate{}
+	for _, g := range one[0].Segments[0].Gates {
+		got[g.Type] = g
+	}
+	if !got[GateTypeCheck].Platform || !got[GateTypeSoak].Platform || !got[GateTypePerson].Platform {
+		t.Errorf("platform checks: %+v", got)
+	}
+	if b, ok := got[GateTypeBudget]; !ok || b.Platform || b.Stages != 0 || b.State != GateClear {
+		t.Errorf("the budget only another Stage runs: %+v", b)
+	}
+	markPlatform(wide, wide)
+	if g := wide[0].Segments[0].Gates; len(g) != 3 || g[1].Platform {
+		t.Errorf("unnarrowed: %+v", g)
+	}
 }
 
 // kindBlocks is testBlocks whose List of kind fails with err.

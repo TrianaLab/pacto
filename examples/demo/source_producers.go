@@ -119,8 +119,15 @@ func (producerBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
 // registry, with the members' producer inventory: the hub holds both
 // producers' packages, eu-prod none.
 func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *block.Kernel {
+	return demoTabKernel(byRef, q, nil)
+}
+
+// demoTabKernel is demoBlockKernel over tab, what a person published in the
+// tab (nil keeps nothing): its registry lists them first, the ladder and
+// gate planners plan against them and the kernel reads the newest map.
+func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab *tabPublished) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := tabBlocks{own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(demoGateBlocks(), demoCatalogBlocks()...), demoPlatformMap())...)...)}
+	reg := tabBlocks{tab: tab, own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(demoGateBlocks(), demoCatalogBlocks()...), demoPlatformMap())...)...)}
 	if byRef != nil {
 		reg.fleet = embedBlocks(byRef)
 	}
@@ -130,25 +137,29 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 	inventory := map[string][]block.InstalledProducer{demoHubName: {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
 	svc := demoServicePlanner{q, byRef}
 	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{}, block.KindProducer: demoProducerPlanner{},
-		block.KindSettings: demoDocumentPlanner{block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{block.KindAgentAccess},
-		block.KindLadder: demoDocumentPlanner{block.KindLadder}, block.KindPolicy: demoDocumentPlanner{block.KindPolicy}, block.KindPlacement: demoDocumentPlanner{block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{block.KindCatalog},
+		block.KindSettings: demoDocumentPlanner{kind: block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{kind: block.KindAgentAccess},
+		block.KindLadder: demoDocumentPlanner{kind: block.KindLadder, tab: tab}, block.KindPolicy: demoDocumentPlanner{kind: block.KindPolicy, tab: tab}, block.KindPlacement: demoDocumentPlanner{kind: block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{kind: block.KindCatalog},
 		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{},
 		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
 		Inventory: demoInventory{},
 		Uses:      demoUses(q),
 		Facts: func(context.Context) block.Facts {
-			return block.Facts{Read: true, Producers: inventory, Map: demoPlatformMapFacts()}
+			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})
 }
 
-// tabBlocks reads the producer registry first, then the fleet's bundles by
-// their pinned reference.
+// tabBlocks reads what a person published in the tab first, then the
+// producer registry, then the fleet's bundles by their pinned reference.
 type tabBlocks struct {
+	tab   *tabPublished
 	own   producerBlocks
 	fleet embedBlocks
 }
 
 func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, error) {
+	if b, ok := r.tab.resolve(ctx, ref); ok {
+		return b, nil
+	}
 	b, err := r.own.Resolve(ctx, ref)
 	if errors.Is(err, block.ErrNotFound) && r.fleet != nil {
 		return r.fleet.Resolve(ctx, ref)
@@ -157,10 +168,17 @@ func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, err
 }
 
 func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
-	return r.own.List(ctx, q)
+	page, err := r.own.List(ctx, q)
+	page.Blocks = append(r.tab.list(q), page.Blocks...)
+	return page, err
 }
 
 func (r tabBlocks) Head(ctx context.Context, repo string) (string, error) {
+	for _, b := range r.tab.newest() {
+		if b.Ref.Repo == repo {
+			return b.Ref.Digest, nil
+		}
+	}
 	return r.own.Head(ctx, repo)
 }
 

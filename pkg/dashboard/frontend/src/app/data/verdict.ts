@@ -107,14 +107,19 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
 // One count rule for the release checks on a step (#600 M16 phase 5): the ladder strip, its popover, Build's diamond, the
 // Stage and the service all say it through this. A check is the platform's when the platform map names its gate block or
 // every Stage on the step runs it (the floor every service gets); a check only some of the step's Stages run is one their
-// services added. The step's Stage count is the most any of its checks runs on (the contract check runs on every Stage).
+// services added. The read counts that over the whole step (Gate.platform), so a page narrowed to one service or team says
+// the step's count; a gate the read did not mark (a draft's) falls back to the Stages here, the most any of its checks runs
+// on (the contract check runs on every Stage). Soak and verify judge a release after it lands, so they are no release
+// check: they are listed apart (after) and never counted.
 export type CheckCount = { platform: number; services: number; text: string; said: string };
-export function splitChecks<G extends { block?: string; stages?: number }>(gs: readonly G[]): { platform: G[]; services: G[] } {
-  const all = Math.max(0, ...gs.map((g) => g.stages ?? 0));
-  const svc = (g: G) => !g.block && (g.stages ?? 0) < all;
-  return { platform: gs.filter((g) => !svc(g)), services: gs.filter(svc) };
+export const AFTER_RELEASE = ['soak', 'verify'];
+export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[] } {
+  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? ''));
+  const all = Math.max(0, ...pre.map((g) => g.stages ?? 0));
+  const svc = (g: G) => (g.platform === undefined ? !g.block && (g.stages ?? 0) < all : !g.platform);
+  return { platform: pre.filter((g) => !svc(g)), services: pre.filter(svc), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')) };
 }
-export function checkCount(gs: readonly { block?: string; stages?: number }[]): CheckCount {
+export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
   const sp = splitChecks(gs);
   const services = sp.services.length, platform = sp.platform.length;
   return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,

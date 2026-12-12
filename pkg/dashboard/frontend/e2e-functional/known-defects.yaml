@@ -150,7 +150,7 @@ asymmetry:
   # an entity's Audit log draws its newest object's chain: the demo's mesh source has one, its referrers named by their signer
   - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^source extra button:<data rows>$' }
   # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
-  - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) test → prod.*)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) main.*)$' }
   # an interface and its adapters are edited in the offering's How it is built (#600 M16 phase 9)
   - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^offering extra button:Import an adapter( > .+)?$' }
   - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^offering extra button:Change owner( > .+)?$' }

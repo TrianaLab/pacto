@@ -436,6 +436,9 @@ type demoBlockWriter struct {
 	who func(*http.Request) string
 	// groups are the caller's groups; nil checks no team (a test's writer).
 	groups func(*http.Request) []string
+	// tab keeps what a person publishes of the platform map and its gate
+	// blocks; nil keeps nothing (a test's writer).
+	tab *tabPublished
 }
 
 // demoPlatformTeam is the group whose people remove platform objects.
@@ -492,6 +495,9 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	}
 	if now.IntentDigest != p.IntentDigest {
 		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
+	}
+	if w.person(r) && w.tab.stores(now) {
+		return w.tab.publish(now, w.who(r)), false, nil
 	}
 	if w.person(r) {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil

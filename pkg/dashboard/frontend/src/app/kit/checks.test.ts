@@ -5,14 +5,15 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkCount } from '../data/verdict.ts';
+import { checkCount, splitChecks } from '../data/verdict.ts';
 import { ladderRows } from '../iso/scenes.ts';
 import SvcLadder from '../views/entity/SvcLadder.svelte';
 import Checklist from './Checklist.svelte';
 
 const g = (type: string, stages: number, block?: string) => ({ type, label: type, state: 'clear', rule: type, stages, ...(block ? { block } : {}) });
-// six checks every Stage on the step runs (two named by the platform map), and one only one of the step's three Stages adds
-const STEP = [g('check', 3), g('impact', 3), g('readiness', 3, 'readiness-prod'), g('vuln', 3), g('budget', 3), g('person', 3, 'approval-prod'), g('soak', 1)];
+// six checks every Stage on the step runs (two named by the platform map), one only one of the step's three Stages adds,
+// and the soak window every Stage runs, which judges a release after it lands and is no release check
+const STEP = [g('check', 3), g('impact', 3), g('readiness', 3, 'readiness-prod'), g('vuln', 3), g('person', 3, 'approval-prod'), g('waves', 3), g('budget', 1), g('soak', 3)];
 const svc = { name: 'payments-service', version: '2.2.0', targets: [], dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates: { 'test>prod': STEP } }, rows: [{ env: 'test', cluster: 'c1', held: false, unknown: false, ver: '2.2.0' }, { env: 'prod', cluster: 'c2', held: true, unknown: false, ver: '2.1.3' }], from: 'stages' as const, why: '' } };
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -26,6 +27,13 @@ describe('the check count rule', () => {
     expect(checkCount([])).toMatchObject({ text: '0', services: 0 });
     // a check the platform map names is the platform's even where only some Stages run it
     expect(checkCount([g('check', 3), g('window', 0, 'freeze-window')]).services).toBe(0);
+    // soak and verify judge a release after it lands: listed apart, never counted
+    expect(splitChecks(STEP).after.map((x) => x.type)).toEqual(['soak']);
+    expect(checkCount([g('check', 1), g('soak', 1), g('verify', 1)]).text).toBe('1');
+    // the read's mark counts over the whole step: a page narrowed to one service (every gate on its one Stage) says the
+    // step's count, never its own
+    const one = [g('check', 1), g('impact', 1), g('budget', 1)].map((x) => ({ ...x, platform: x.type !== 'budget' }));
+    expect(checkCount(one).text).toBe('2 +1');
   });
 
   it('the service, the Stage and the checklist say the same count for the step', () => {

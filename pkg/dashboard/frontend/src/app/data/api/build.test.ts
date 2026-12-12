@@ -76,7 +76,7 @@ describe('the checks on a step', () => {
   it('says the effective value of each check on the step', () => {
     expect(effectiveOf({ type: 'readiness', rule: 'Declared readiness at least 80' })).toBe('80');
     expect(effectiveOf({ type: 'readiness', rule: 'x', block: 'r' }, { type: 'readiness', minScore: 70 })).toBe('70');
-    expect(effectiveOf({ type: 'person', rule: '', block: 'a' }, { approvers: ['team:payments-leads'] })).toBe('team:payments-leads');
+    expect(effectiveOf({ type: 'person', rule: '', block: 'a' }, { approvers: ['team:payments-leads'] })).toBe('team payments-leads');
     expect(effectiveOf({ type: 'waves', rule: 'Moves in 3 waves of 10%, 50%, 100%' })).toBe('3 waves');
     expect(effectiveOf({ type: 'check', rule: 'The contract check passes' })).toBe('on');
     expect(effectiveOf({ type: 'readiness', rule: 'no number' })).toBe('unknown');

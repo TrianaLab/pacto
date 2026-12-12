@@ -174,6 +174,12 @@ func (d *demoDelivery) flagship(src *EmbedSource, now time.Time) {
 		st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 		st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
 		st.Status.Pointer, st.Status.Verified, st.Status.Offered = rev.Digest, []string{rev.Digest}, []string{rev.Digest}
+		if env == story.Prod { // the payments team adds an error budget gate of its own on the way into prod, which passes
+			left := flagshipBudgetLeft
+			st.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: budgetMin}
+			st.Status.ErrorBudget = &delivery.ErrorBudget{Remaining: &left, Completeness: "complete", Provenance: "observed", Source: "prometheus", SourceType: "prometheus",
+				Query: `slo:error_budget_remaining:ratio{service="` + svc + `"}`, AsOf: stamp(now.Add(-3 * time.Minute))}
+		}
 		d.stages = append(d.stages, st)
 	}
 	d.flagshipWaits(rev, now)
@@ -224,6 +230,10 @@ func (d *demoDelivery) flagshipWaits(cur delivery.Revision, now time.Time) {
 	o.Status.Times.Admitted, o.Status.Times.Held = stamp(at), stamp(at)
 	d.ops = append(d.ops, o)
 }
+
+// flagshipBudgetLeft is the percent of payments-service's error budget left,
+// above the budgetMin its prod Stage asks for.
+const flagshipBudgetLeft = 64
 
 // flagshipApprovers is the team whose person approves payments-service into prod.
 const flagshipApprovers = "payments-leads"
@@ -447,9 +457,16 @@ func (d *demoDelivery) useOrg(org string) {
 
 // orgLadderRungs is the installation ladder the chart declares in the
 // current profile.
+// Once a person publishes a platform map in the tab, the map is the one
+// store of the ladders, as on an installation: its default ladder's path.
 func (d *demoDelivery) orgLadderRungs() []delivery.LadderRung {
-	const source = "the chart value delivery.environments.ladder"
+	source := "the chart value delivery.environments.ladder"
 	names := []string{story.Test, story.Prod}
+	d.mu.Lock()
+	if d.mapPath != nil && d.org == "" {
+		source, names = "the platform map platform-map", d.mapPath
+	}
+	d.mu.Unlock()
 	if d.org == orgLarge {
 		names = globexLadder
 	}

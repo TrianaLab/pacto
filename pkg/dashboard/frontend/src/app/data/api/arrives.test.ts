@@ -61,6 +61,15 @@ describe('the arrives-with routes (M10)', () => {
     expect(mapYaml(m)).toContain('    path:\n      - dev\n      - prod\n');
   });
 
+  it('draws a ladder and an environment the published map declares and no Stage follows yet, so a publish keeps them', () => {
+    const doc = { environments: [{ name: 'dev' }, { name: 'prod' }, { name: 'staging' }], ladders: [{ name: 'web', path: ['dev', 'prod'] }, { name: 'edge', path: ['staging', 'prod'], gates: { 'staging>prod': ['person'] } }] };
+    const m = mapOf({ ...ENV, ...meta } as never, '', doc, { person: 'person' });
+    expect(m.rungs.map((r) => r.id)).toEqual(['dev', 'prod', 'staging']);
+    expect(m.ladders.map((l) => [l.name, l.path.join('>')])).toEqual([['web', 'dev>prod'], ['edge', 'staging>prod']]);
+    expect(m.ladders[1].gates['staging>prod']).toMatchObject([{ type: 'person', block: 'person', platform: true, stages: 0 }]);
+    expect((mapDoc(m).ladders as { name: string }[]).map((l) => l.name)).toEqual(['web', 'edge']);
+  });
+
   it('plans an edited Code view as the YAML it shows, and refuses a line it cannot read at that line', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
     api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });

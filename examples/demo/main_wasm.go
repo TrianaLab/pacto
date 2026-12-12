@@ -160,8 +160,11 @@ func main() {
 	// an in-tab registry of two producers, one missing on eu-prod where
 	// postgresql's prod needs it (source_producers.go): the offering kind
 	// plans in the tab; a publish is refused, nobody signs.
-	opts.Blocks = demoBlockKernel(byRef, cur.Load)
-	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }}
+	// A person's publish of the platform map or a gate block is kept in the tab and the promoter turns the map into
+	// Stages (applyMap, source_delivery_map.go), so every page after it reads the new map.
+	tab := &tabPublished{onMap: d.applyMap}
+	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
+	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
 	opts.Drafts = newDemoDrafts(writer)
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo

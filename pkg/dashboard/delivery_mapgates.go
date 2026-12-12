@@ -81,6 +81,7 @@ func (s *Server) namedGates(ctx context.Context, ladders []DeliveryLadder) bool 
 // map m lists for the ladder of the same path: a gate the Stages already run
 // takes the block's name, and a block no Stage runs is added, said so. A
 // gate with no Block is a Stage's own (its delivery declaration sets it).
+// The ladder takes the map's name for it (main), never its station list.
 func withMapGates(ladders []DeliveryLadder, m *block.PlatformMap, gates map[string]map[string]any) {
 	if m == nil {
 		return
@@ -91,6 +92,7 @@ func withMapGates(ladders []DeliveryLadder, m *block.PlatformMap, gates map[stri
 		if j < 0 {
 			continue
 		}
+		l.Name = m.Ladders[j].Name
 		for k := range l.Segments {
 			seg := &l.Segments[k]
 			for _, name := range m.Ladders[j].Gates[seg.From+">"+seg.To] {
@@ -117,17 +119,35 @@ func nameGate(seg *LadderSegment, name string, values map[string]any) {
 	if i := slices.IndexFunc(seg.Gates, func(g SegmentGate) bool { return g.Type == t }); i >= 0 {
 		if seg.Gates[i].Block == "" {
 			seg.Gates[i].Block = name
-			if t == GateTypeWaves && values != nil {
-				seg.Gates[i].Rule = wavesRule(values) + "; " + seg.Gates[i].Rule
+			if r := blockRule(t, values); r != "" {
+				seg.Gates[i].Rule = r + "; " + seg.Gates[i].Rule
 			}
 		}
 		return
 	}
-	rule := "Set by the gate block " + name
-	if t == GateTypeWaves && values != nil {
-		rule = wavesRule(values)
-	}
+	rule := cmp.Or(blockRule(t, values), "Set by the gate block "+name)
 	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name})
+}
+
+// blockRule is the rule a gate block's values say in words, for the gate
+// types whose block carries one (waves, an approval); "" otherwise.
+func blockRule(t string, v map[string]any) string {
+	switch {
+	case v == nil:
+		return ""
+	case t == GateTypeWaves:
+		return wavesRule(v)
+	case t == GateTypePerson:
+		who, _ := v["approvers"].([]any)
+		words := make([]string, 0, len(who))
+		for _, w := range who {
+			words = append(words, strings.Replace(fmt.Sprint(w), ":", " ", 1))
+		}
+		if len(words) > 0 {
+			return "A person of " + strings.Join(words, " or ") + " approves"
+		}
+	}
+	return ""
 }
 
 // wavesRule is a progressive gate block's rule in words: its waves, the

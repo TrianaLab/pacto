@@ -5327,7 +5327,7 @@ export interface components {
             colour: number;
             /** @description Stable id: the stations joined by > */
             id: string;
-            /** @description The ladder's name: its stations in promotion order */
+            /** @description The ladder's name: the name the published platform map gives the ladder of the same stations, else its stations in promotion order */
             name: string;
             /**
              * @description declared: the installation ladder the chart declares or the upstream links the Stages declare; confirmed: the installation ladder includes a rung a person confirmed; inferred: Pacto inferred it and nobody confirmed it
@@ -13858,6 +13858,8 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /** @description The platform's check on this step: the platform map names its gate block, or every Stage the caller may read on this step runs it, whatever service or team the read narrows to; false is a check only some services added */
+            platform: boolean;
             /** @description The rule, in words */
             rule: string;
             /**
