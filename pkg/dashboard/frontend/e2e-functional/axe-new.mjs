@@ -4,7 +4,7 @@ const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, n
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const { default: AxeBuilder } = await import(NM + '@axe-core/playwright/dist/index.mjs').catch(async () => import(NM + '@axe-core/playwright/dist/index.js'));
-const routes0 = ['#/build/environments', '#/build/environments?x=1&org=large', '#/services/invoices/changes', '#/externals/stripe/changes', '#/offerings/dns-record', '#/offerings/dns-record/create?step=1', '#/build/new?block=certificate&step=2', '#/?ctx=cl%3Aeu-prod', '#/', '#/build', '#/services/invoices'];
+const routes0 = ['#/build/path', '#/build/path?x=1&org=large', '#/build/advanced', '#/services/invoices/changes', '#/externals/stripe/changes', '#/offerings/dns-record', '#/offerings/dns-record/create?step=1', '#/build/new?block=certificate&step=2', '#/?ctx=cl%3Aeu-prod', '#/', '#/build', '#/services/invoices'];
 // the real build opens the demo's names (names.mjs) and the goal flow's step for the old block wizard
 const { real } = await import('./names.mjs');
 const routes = ENV.REAL ? routes0.map((r) => (r.startsWith('#/build/new?block=') ? '#/build/new?goal=offer&step=1' : real(r))) : routes0;

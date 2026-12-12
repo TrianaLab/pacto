@@ -80,4 +80,15 @@ test.describe('permissions', () => {
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string }) => d.actorClass === 'person' && d.kind === 'golden-path'), JSON.stringify(l.body)).toBe(true);
   });
+  test('[UC-AGENT] happy: as alice, Path to production drafts a new environment and Ask for this change keeps it in the platform team\'s Review', async ({ page }) => {
+    await open(page, '#/build/path?focus=new:env');
+    await view(page).locator('[data-envc-name]').fill('perf-e2e');
+    await view(page).locator('[data-envc-add]').click();
+    const bar = page.locator('.bk-bar');
+    await expect(bar.locator('[data-cf-publish], [data-cf-review]')).toHaveCount(0);
+    await bar.locator('button[data-ask]').click();
+    await expect(page.locator('[data-bk-asked]')).toHaveText("Asked. It waits in the platform team's Review.", { timeout: 15_000 });
+    const l = await api(page, 'GET', '/api/block/drafts');
+    expect(l.body.drafts.some((d: { actorClass: string; kind: string; name: string }) => d.actorClass === 'person' && d.kind === 'ladder' && d.name === 'platform-map'), JSON.stringify(l.body)).toBe(true);
+  });
 });

@@ -245,14 +245,14 @@ kinds:
       - flat "after X" position over the first rungs of one list (ignores ladders)
       - ResourceQuota fields on a vcluster target (its schema is the vcluster offering's)
     checks:
-      - {type: cf_offers, goal: environment, step: 1, relation: target_kind, expect: one}
+      # #600 M16 phase 9: an environment is created in the environment panel's create mode on Path to production
+      - {type: env_target_one}
       - {type: cf_namespace_pairs_cluster}
       - {type: cf_cluster_from_members}
       - {type: cf_vcluster_names_offering}
-      - {type: cf_offers, goal: environment, step: 3, patch: {where: namespace, name: perf}, relation: ladder_membership, expect: many}
+      - {type: env_ladder_membership, expect: many}
       - {type: cf_env_position_from_graph}
-      - {type: yaml_kind, goal: environment, patch: {where: namespace, name: perf}, expect: Ladder}
-      - {type: yaml_forbids, goal: environment, patch: {where: namespace, name: perf}, patterns: ['requesters:']}
+      - {type: env_stored_in_map, expect: Ladder, forbids: ['requesters:']}
       - {type: member_envs_exist}
 
   placement:
@@ -278,7 +278,7 @@ kinds:
     must_not_offer: ["a namespace without its cluster", "a cluster outside inventory.members", "vcluster without naming the environment offering", "placement for offering/gate/golden-path/agent-access"]
     note: "ClusterJoin advertised environments and PlacementRule are PROPOSALS that become Placements on acceptance, never a second store (decision D1)"
     checks:
-      - {type: placement_targets, route: '/build?focus=env:production'}
+      - {type: placement_targets, route: '/build/path?focus=new:env'}
 
   ladder:
     id: ladder
@@ -293,7 +293,7 @@ kinds:
       assigned_to: {to: "service", card: "0..N", dir: "out", stored_in: "Ladder.spec.assignment", chosen_in: ["ladder zoom rule", "golden path (origin rule)"], options_from: "directory (domain, team, label), catalog.golden_paths"}
     must_not_offer: ["free-text gate descriptions in place of gate refs"]
     checks:
-      - {type: page_code, route: /build/environments, file: ladder.yaml, gate_values_are_refs: true, why: "27b: ladder steps reference gate blocks"}
+      - {type: page_code, route: /build/advanced, file: ladder.yaml, gate_values_are_refs: true, why: "27b: ladder steps reference gate blocks"}
 
   gate:
     id: policy
@@ -325,13 +325,13 @@ kinds:
     rules: ["one gate per type on each promotion step (the segment into a Stage): a second gate or rule of a type already on the step is refused with GateAlreadyOnStep, and the picker disables that type and links the gate already there (maintainer 2026-11-29, binding)"]
     must_not_offer: ["sizes", "requesters", "environment chips", "a segment that is not an edge of a named ladder", "a URL for an external check", "a gate type already on the step (GateAlreadyOnStep)"]
     checks:
+      # #600 M16 phase 9: a check is added on a step of Path to production (the gate panel), never through a create flow
       - {type: cf_segments_are_ladder_edges}
-      - {type: cf_offers, goal: gate, step: 2, patch: {name: g1, s1: true, rules: [{t: approval, n: 2, who: ['role:release-manager']}]}, relation: environment, expect: none}
-      - {type: yaml_forbids, goal: gate, patch: {name: g1, s1: true, rules: [{t: approval, n: 2, who: ['role:release-manager']}]}, patterns: ['^\s{2}target:', 'requesters:'], why: "the segment is stored in the Ladder document; a gate has no requesters"}
-      - {type: code_kind_consistent, goal: gate, zoom: '/build?focus=gb:prod-approval', expect: Policy}
+      - {type: gate_offers_no_environment}
+      - {type: page_code, route: /build/advanced, file: ladder.yaml, forbids: ['requesters:'], why: "the segment is stored in the Ladder document; a gate has no requesters"}
+      - {type: code_kind_consistent, expect: Policy}
       - {type: page_code, route: '/vulnerabilities/CVE-2026-48213', file: gate.yaml, requires: ['^kind: Policy', 'type: vulnerability', 'severity: fromSettings', 'unknown: hold'], forbids: ['severity: (critical|high|medium)', 'teams:'], why: "#639: the vulnerability gate reads its threshold from Settings (one store) and is placed on a Stage, never by team"}
       - {type: page_text, route: '/build?focus=env:production/gate:regulated:audit>production', selector: '.mt-card', requires: ['One gate per type on each step', 'already here'], why: "maintainer 2026-11-29: a gate type appears at most once per promotion step; the picker says which types are already there"}
-      - {type: page_code, route: '/build/new?goal=gate&step=1', requires: ['GateAlreadyOnStep'], why: "the gate Code states the one-type-per-step rule"}
       - {type: page_text, route: '/build?focus=gb:no-critical-vulns', selector: '.mt-card', requires: ['vulnerability check', 'on the way into production in ladder regulated', 'Unknown'], why: "#639: the opt-in gate sits on a Stage (the regulated ladder's segment into production), drawn on the line; Unknown waits for a person"}
 
   # ───────────────────────────── platform configuration (signed declarations) ─────────────────────────────
@@ -585,8 +585,7 @@ global_checks:
   - {type: enum-shape, route: '*', pattern: '^[a-z][a-zA-Z0-9.-]*$', allow_upstream: true, why: "maintainer 2026-11-28: YAML values are lowerCamelCase identifiers; human wording goes in a label"}
   - {type: vocab, route: '*', forbids: ['IDP', 'IDPs', 'IDP mode'], case_sensitive: true, why: "maintainer 2026-11-28: say platform; IdP (identity provider) is allowed"}
   - {type: vocab, route: /build, forbids: ['gate or policy'], why: "the user-facing word is gate (KB-S9-1)"}
-  - {type: vocab, route: /build/environments, forbids: ['ladder block'], why: "D6: ladder is one path; the document is the platform map"}
-  - {type: vocab, route: /build/environments, selector: 'ol.pipe, .pipe, nav ol', forbids: ['Preview the impact'], why: "the four create steps (What, Choices, Where and who, Review and publish) are the only step vocabulary"}
+  - {type: vocab, route: /build/path, forbids: ['ladder block'], why: "D6: ladder is one path; the document is the platform map"}
   - {type: vocab, route: '/sources/connect?step=1', selector: 'ol.pipe, .pipe, nav ol', forbids: ['Preview the impact'], why: "same step vocabulary for data sources"}
 
 decisions:

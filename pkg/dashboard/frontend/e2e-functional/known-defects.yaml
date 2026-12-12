@@ -19,7 +19,6 @@ crawler:
   # the one environment, ladder and gate panels (#600 M15i): Build opens an environment's definition first, so its live
   # state's find box is folded; the name field is Name; a ladder adds a step with Add an environment to <ladder>; the
   # gate panel's menu floats outside the view on a desktop (crud.spec.ts UC-ENVIRONMENTS and UC-PROMOTE walk them)
-  - { spec: UC-ENVIRONMENTS, asserts: 'Build opens its definition first', match: '^build-envs@(1440|390) button:[^>]+ > text:Find a target or environment in .+$', got: 'missing' }
   - { spec: UC-ENVIRONMENTS, asserts: 'the draft keeps the rename', match: '^x-build-(env|ladder)@(1440|390) text:NameLowercase, digits and dashes$', got: 'missing' }
   - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate@1440 button:More actions$', got: 'nothing happened' }
   # a declared service draws its neighbourhood in isometric; the baseline's second service is one it draws flat, so its Fit
@@ -51,7 +50,6 @@ asymmetry:
   # P11, P12: who may show a badge is dashboard.badges, linked from the fold; CI publisher trust is linked by its name
   - { spec: UC-REPO-BADGE, asserts: 'data-badgeset', match: '^repository (missing|copy|extra) (link:Turn \* \*|link:Change who may show badges|button:Badges.*)( > .+)?$' }
   # P13: connecting a source is named one way, Connect a data source, in the create chooser as on Data sources
-  - { spec: UC-CONNECT-SOURCE, asserts: 'Connect a data source', match: '^build-new (missing|copy|extra) link:(Connect a tool|Connect a data source).*$' }
   - { spec: UC-REPO-BADGE, asserts: 'Connect CI publisher trust', match: '^repository (missing|copy|extra) (link:Connect CI publisher trust|button:CI connection.*)$' }
   # ---- M15l (services P4, P5, P17): going back is Roll back everywhere (Settings history, a done decision), an operation is
   # proposed after the acting kit's undo window, and a withdraw is the acting kit's one confirm ----
@@ -69,12 +67,12 @@ asymmetry:
   # ---- #600 M15l (the product DRY audit, delivery group): one flow per edit of the platform map, one step view for the gates,
   # one member lifecycle, one name per gate type, one New ladder action; each is a control the journeys walk ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env (missing|copy) (button:\* > .+|button:<data rows> > .+|button:(Pause delivery|Resume delivery|Restart|Restore|Roll back|Rotate secret|Scale|Promote|Break-glass|claim)( > .+)?)$' }
-  - { spec: UC-PROMOTE, asserts: 'Remove from this step', match: '^(delivery|delivery-stages|build-envs|x-delivery-env) (extra|missing) button:Gate into <env>: (approval|person|waves)( > button:(Remove from this step|Close))?$' }
-  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^(build-envs|x-delivery-env) extra button:(Gates on the way in|<env> > button:[^>]+: from \w+|<env> > button:Gate into <env>: approval|\* → \*: from \*)( > (button|select):.+)?$' }
+  - { spec: UC-PROMOTE, asserts: 'Remove from this step', match: '^(delivery|delivery-stages|x-delivery-env) (extra|missing) button:Gate into <env>: (approval|person|waves)( > button:(Remove from this step|Close))?$' }
+  - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-delivery-env extra button:(Gates on the way in|<env> > button:[^>]+: from \w+|<env> > button:Gate into <env>: approval|\* → \*: from \*)( > (button|select):.+)?$' }
   - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-delivery-env extra button:<gate markers>$' }
   - { spec: UC-PROMOTE, asserts: 'data-grm', match: '^x-build-gate (extra button:Remove from <env> in <env>|missing link:on the way into .+)$' }
   - { spec: UC-PROMOTE, asserts: 'opens its environment on the Delivery map', match: '^stage missing link:Stages$' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^(build-envs|x-build-env|x-delivery-env) extra (button:(<env> > )?button:(Limits none|Nothing .+)|button:Limits none|button:Nothing .+|text:(CPU for all services together|Default CPU per container|Ingress class|Memory for all services together|Pods)|toggle:Stop traffic from other namespaces)$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^(x-build-env|x-delivery-env) extra (button:(<env> > )?button:(Limits none|Nothing .+)|button:Limits none|button:Nothing .+|text:(CPU for all services together|Default CPU per container|Ingress class|Memory for all services together|Pods)|toggle:Stop traffic from other namespaces)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^x-build-env missing button:Remove <offering> from <block> > opens$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
@@ -113,7 +111,7 @@ asymmetry:
   - { spec: UC-PROMOTE, asserts: 'Open the Stage ', match: '^[a-z0-9-]+ extra link:Open the Stage (this decision is about|<env>|.+ → .+)$' }
   # an environment opens the one environment panel (#600 M15i): its live state and its definition, in place of the
   # environment's former why dialog
-  - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^(build-envs|x-build-env|x-delivery-env|service|x-service-2|delivery|delivery-stages|delivery-autonomy) (missing|extra|copy|effect) .*(Definition|Live state|placement|Name|Runs on|Why|Retire\b|Delete|Rename|Find a target|Edit|Environment \*|Add environment|Build › Environments|Add a cluster|Move <env> earlier|opens-heading:(# target # current|Changes here #|not grouped #|Declared in|By expiry|expire soon #|later #)).*$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Delivery opens its live state first', match: '^(x-build-env|x-delivery-env|service|x-service-2|delivery|delivery-stages|delivery-autonomy) (missing|extra|copy|effect) .*(Definition|Live state|placement|Name|Runs on|Why|Retire\b|Delete|Rename|Find a target|Edit|Environment \*|Add environment|Build › Environments|Add a cluster|Move <env> earlier|opens-heading:(# target # current|Changes here #|not grouped #|Declared in|By expiry|expire soon #|later #)).*$' }
   # one ladder panel on Build (#600 M15i): its steps, then its definition (Name, Services that follow it, Retire, Delete)
   # one gate panel (#600 M15i): Remove from a step and Delete gate fold into its menu
   - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^x-build-gate (missing|extra) button:(More actions|Delete|Remove from <env>)( > .+)?$' }
@@ -128,12 +126,12 @@ asymmetry:
   # the summary names the demo's offerings where the baseline names its seeded ones; UC-OWNERS asserts it matches the chips
   - { spec: UC-OWNERS, asserts: 'Offerings it uses', match: '^owner extra button:Offerings it uses' }
   - { spec: UC-SECURITY-LENS, asserts: 'Notify \d+ owners?', match: '^vulnerability copy button:Notify # owners => button:Notify # owner$' }
-  - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
+  - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
   # the demo's waves Stages belong to logistics-team, so Delivery's Now page, which shows the reader's team (payments), draws no
   # waves gate where the baseline's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
   - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
   # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
-  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-stages|delivery-autonomy|build-envs|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
+  - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
   # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
   # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
   # (gaps.spec.ts UC-EXPLAIN-CAUSE)

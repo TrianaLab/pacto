@@ -199,15 +199,9 @@ jobs:
   - job: dlv-prov
     file: dlv-prov.mjs
     class: data-bound
-    checks: 'provenance and the ladder editor (Build, Environments): Why? panels, gate rules per edge, refusals at the field'
+    checks: 'provenance on the Delivery map at org=large: Why? panels, gate rules per edge, target reasons'
     routes:
-      - build
       - delivery
-    arrives:
-      - owner: Build, with the building-block API (510-S10)
-        checks: >-
-          the ladder block's published count, ladder names, per-member placement rules, gates that differ per ladder on
-          one step, the ladder editor
   - job: dlv-ladder
     file: dlv-ladder.mjs
     class: data-bound
@@ -286,10 +280,10 @@ jobs:
     class: data-bound
     checks: >-
       each environment one station with its counts, each ladder one line with one pattern and its legend chip
-      highlighting it; a station, a gate and a ladder zoom with the focus in the address and every way out (corner
-      button, Esc, breadcrumb, Back, Enter from the keyboard); List searches the blocks; Code marks the focused
-      environment or ladder and refuses a step into itself (EnvironmentSelfUpstream) and a step twice (LadderCycle); axe
-      and detectors at 1440, 1024 and 390 in both themes
+      highlighting it on Path to production; a station, a gate and a ladder zoom with the focus in the address and every
+      way out (corner button, Esc, breadcrumb, Back, Enter from the keyboard); Build > Advanced searches the blocks and its
+      Code refuses a step into itself (EnvironmentSelfUpstream) and a step twice (LadderCycle); axe and detectors at
+      1440, 1024 and 390 in both themes
     routes:
       - build
   - job: nav-test
@@ -304,7 +298,7 @@ jobs:
     checks: >-
       the create flow's sources (a Composition found, a running release, a starter) show at step 2 the change the plan
       sends with the version typed, highlighted, focusable and copied exactly, and refuse an invalid version at its
-      field; Environments' Form | Code: the form's edit is in the Code, the edited YAML is planned as written and an
+      field; Path to production's edit is in Build > Advanced's Code, the edited YAML is planned as written and an
       unreadable line is refused at that line; Settings' Code with Copy
     routes:
       - build
@@ -422,8 +416,8 @@ jobs:
     file: gates-test.mjs
     class: data-bound
     checks: >-
-      gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt,
-      mGet)
+      gates: one closed type per step on the Delivery map, a rule refused and accepted in the gate panel of a step on Path
+      to production, reuse on several ladders, BlockInUse on delete, the gate's events in its Audit log section
     routes:
       - audit
       - build
@@ -487,8 +481,8 @@ jobs:
     class: data-bound
     checks: >-
       the create-flow acceptance checks the real flow carries: one menu of goals, an offering Pacto found in six
-      decisions through the Declare dialog, scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, a gate
-      of two rules, the mobile sheet
+      decisions through the Declare dialog, scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, two
+      checks on a step of Path to production, the mobile sheet
     routes:
       - build
   - job: cost-test

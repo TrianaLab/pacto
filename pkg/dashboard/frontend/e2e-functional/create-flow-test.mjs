@@ -3,8 +3,8 @@
 // dialog, with one version from the dialog to its plan; Continue resets scroll and
 // focus and says the step; the whole-draft prompt is the same on every step; a step holds at most 12 controls with its
 // first field and the summary rail in view; no jargon outside a fold; four steps on every goal; no refusal before
-// input and a refusal is a sentence then its code; an unknown goal opens the chooser with a notice; a gate with two rules
-// plans one gate block per rule on its step; the summary is a modal sheet at 390; one primary button per step.
+// input and a refusal is a sentence then its code; an unknown goal opens Build; two checks on a step of Path to production
+// are two changes of its draft; the summary is a modal sheet at 390; one primary button per step.
 import * as ENV from './env.mjs';
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
@@ -21,11 +21,10 @@ const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAl
 const prompt = () => p.locator('.cf-rail [data-ap-prev]').first().getAttribute('aria-label').catch(() => '');
 
 // oneMenuOfGoals
-await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(200);
+await fresh('#/build?home=1'); await p.click('[data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
-await p.go('#/build/new'); const cards = await p.$$eval('.cf-goal', (L) => L.map((a) => [a.querySelector('b').textContent.trim(), a.querySelector('.more').textContent.trim()]));
-ok(cards.length === 12 && JSON.stringify(menu.slice(0, 12)) === JSON.stringify(cards) && sep >= 1 && menu.slice(0, 12).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect|Install|Import) /.test(l)), `oneMenuOfGoals: the Create menu and the goal cards list the same 12 verb goals, a service and a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);
+ok(menu.length >= 12 && sep >= 1 && menu.slice(0, 12).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect|Install|Import) /.test(l)) && menu.some(([l]) => l === 'Add an environment') && menu.some(([l]) => l === 'Add a ladder'), `oneMenuOfGoals: the Create menu lists the verb goals, a service, an environment and a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person
@@ -47,14 +46,15 @@ await D(() => p.locator('[data-cfpick^="found|"]').first().click());
 const budgets = [], rails = [], firsts = [], jargon = [], prompts = [];
 const checks = async (n) => { budgets.push(await budget()); rails.push(await railIn()); firsts.push(await firstIn()); prompts.push(await prompt()); const m = ((await visible('.cf-form')) + '\n' + (await visible('.cf-rail'))).match(JARGON); if (m) jargon.push(`step ${n}: ${m[0]}`); };
 await fresh('#/build/new?goal=offer&step=1'); await p.waitForSelector('[data-cfpick^="run|"]', { timeout: 15000 }).catch(() => {}); await checks(1);
-const pickId = (await p.locator('[data-cfpick^="run|"]').first().getAttribute('data-cfpick') || '').split('|')[1];
-await p.locator('[data-cfpick^="run|"]').first().click(); await p.waitForTimeout(250);
-await p.evaluate(() => scrollTo(0, 400)); await p.click('[data-cfnext="1"]'); await step(2);
+// the first running release whose name the catalog does not hold already (one it holds is refused with NameTaken)
+let pickId = ''; for (const id of await p.locator('[data-cfpick^="run|"]').evaluateAll((E) => E.map((e) => e.dataset.cfpick))) {
+  await p.locator(`[data-cfpick="${id}"]`).first().click(); await p.waitForTimeout(250); await p.evaluate(() => scrollTo(0, 400)); await p.click('[data-cfnext="1"]'); await step(2);
+  if (/step=2/.test(await p.evaluate(() => location.hash))) { pickId = id.split('|')[1]; break; } }
 const s2 = await p.evaluate(() => [scrollY, document.activeElement?.id, document.getElementById('cf-live')?.textContent]);
 ok(s2[0] === 0 && s2[1] === 'cf-h' && /Step 2 of 4/.test(s2[2] || ''), `nextResetsScrollAndFocus: scrollY ${s2[0]}, focus ${s2[1]}, live "${s2[2]}"`);
 await checks(2); await p.click('[data-cfnext="2"]'); await step(3); await checks(3);
 await p.waitForSelector('.cf-form[data-cfdeclared]', { timeout: 10000 }).catch(() => {});
-if (await p.locator('[data-cff="owner"]').count()) await p.fill('[data-cff="owner"]', 'payments');
+if (await p.locator('[data-cff="owner"]').count()) { await p.fill('[data-cff="owner"]', 'payments'); await p.keyboard.press('Escape'); }
 await p.click('[data-cfnext="3"]'); await step(4);
 await p.waitForFunction(() => !document.querySelector('[data-cfpublish]')?.disabled || document.querySelector('.cf-block'), null, { timeout: 20000 }).catch(() => {}); await checks(4);
 ok(prompts.slice(1).every((x) => x === prompts[1]) && new RegExp(`Create the offering ${pickId}`).test(prompts[1] || ''), `onePromptPerCreation: the whole-draft prompt on every step (${prompts[1]})`);
@@ -65,7 +65,7 @@ ok(!jargon.length, `noUnexplainedJargon: ${jargon.join('; ') || 'none'}`);
 
 // four steps on every goal, no refusal before input, one primary per step
 const four = [], pre = [], prim = [];
-for (const g of ['offer', 'environment', 'gate', 'golden-path', 'agent']) for (const s of [1, 2, 3]) {
+for (const g of ['offer', 'golden-path', 'agent']) for (const s of [1, 2, 3]) {
   await fresh(`#/build/new?goal=${g}&step=${s}`);
   const labs = await p.$$eval('.cf-steps li .cf-lab', (L) => L.map((x) => x.textContent.trim())); if (JSON.stringify(labs) !== JSON.stringify(LABELS)) four.push(`${g}${s}`);
   if (await p.locator('.cf-form .cf-err:not([hidden])').count()) pre.push(`${g}${s}`);
@@ -77,21 +77,23 @@ ok(prim.every((n) => n <= 1), `one primary button per step (${prim.join('')})`);
 await fresh('#/build/new?goal=golden-path&step=3'); await p.waitForSelector('.cf-gatenote', { timeout: 10000 }).catch(() => {}); ok(/step=1/.test(await p.evaluate(() => location.hash)) && (await p.locator('.cf-gatenote').count()) === 1, 'a later step with nothing picked opens step 1 and says why');
 
 // refusalSentenceFirst
-await fresh('#/build/new?goal=environment&step=1'); await p.fill('[data-cff="name"]', 'Bad Name'); await p.click('[data-cfnext="1"]'); await p.waitForTimeout(250);
+await fresh('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]').catch(() => {}); await p.locator('[data-cfpick$="|postgresql"]').first().click(); await p.waitForTimeout(150);
+await p.fill('[data-cff="name"]', 'Bad Name'); await p.click('[data-cfnext="1"]'); await p.waitForTimeout(250);
 const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && e.lastElementChild?.classList.contains('cf-code'); });
 ok(rf, 'refusalSentenceFirst: a plain sentence, then the code, at the field');
 
-// unknownKindNotFallback
-await p.go('#/build/new?goal=nope'); const uk = await p.locator('#app').innerText();
-ok(/nothing called "nope"/.test(uk) && (await p.locator('.cf-goal').count()) === 7, 'unknownKindNotFallback: the goal chooser with a notice');
+// an unknown goal, or one whose kind is edited on its own page now, opens Build (#600 M16 phase 9)
+await p.go('#/build/new?goal=nope'); ok(/^#\/build(\/path)?$/.test(await p.hash()), `unknownKindNotFallback: an unknown goal opens Build (${await p.hash()})`);
+await p.go('#/build/new?goal=environment'); ok((await p.hash()) === '#/build/path?focus=new:env', `an environment goal opens Path to production's create mode (${await p.hash()})`);
 
-// p3: one gate, two rules, on its step
-await fresh('#/build/new?goal=gate&step=1'); await p.click('[data-cfnext="1"]'); await step(2);
-const free = await p.$$eval('[data-cfaddrule]:not([disabled])', (B) => B.map((b) => b.dataset.cfaddrule).filter((t) => ['readiness', 'impact', 'window', 'approval'].includes(t)).slice(0, 2));
-for (const t of free) { await p.click(`[data-cfaddrule="${t}"]`); await p.waitForTimeout(150); }
-if (free.includes('approval')) await p.fill('.cf-rule input[aria-label="Who approves"]', 'role:release-manager');
-const total = await p.locator('.cf-total').innerText(); await p.click('main .code-btn'); await p.waitForSelector('pre.codeview'); const code = await p.locator('pre.codeview').innerText(); await p.keyboard.press('Escape');
-ok(free.length === 2 && /2 rules/.test(total) && (code.match(/^kind: policy/gm) || []).length === 2 && !/^kind: ladder/m.test(code) && /GateAlreadyOnStep/.test(code), `p3OneGateTwoRules: ${free.join(' + ')}, "${total}", one gate block per rule; the step goes into the shared platform map draft once they publish (#600 M15l)`);
+// p3: two checks on one step go into the shared platform map draft, one sentence each
+await fresh('#/build/path'); const seg = await p.locator('[data-mgate]').first().getAttribute('data-mgate'); const to = seg.slice(seg.lastIndexOf(':') + 1).split('>')[1];
+await p.go('#/build/path?focus=' + encodeURIComponent(`env:${to}/gate:${seg}`));
+const free = await p.$$eval('.mt-card [data-gsel] option:not([disabled])', (O) => O.map((o) => o.value).filter((t) => ['runtime', 'window', 'impact', 'readiness'].includes(t)).slice(0, 2));
+for (const t of free) { await p.locator('.mt-card [data-gsel]').first().evaluate((e, x) => { e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, t); await p.locator('.mt-card [data-gadd]').first().click(); await p.waitForTimeout(200); if (await p.locator('.mt-card [data-grmin]').count()) await p.fill('.mt-card [data-grmin]', '70'); if (await p.locator('.mt-card [data-gr-save]').count()) await p.locator('.mt-card [data-gr-save]').click(); await p.waitForTimeout(300); }
+const bar = Number(await p.locator('.bk-bar').getAttribute('data-bk-bar').catch(() => 0)); const on = await p.locator('.mt-card [data-gopen]').evaluateAll((E) => E.map((e) => e.dataset.gopen.split('|').pop()));
+ok(free.length === 2 && free.every((t) => on.includes(t)) && bar >= 2, `p3TwoChecksOnAStep: ${free.join(' + ')} on ${seg}, both listed on the step, ${bar} unsaved changes`);
+await p.evaluate(() => sessionStorage.clear());
 
 // railSheetOnMobile and the first field at 390
 const m = await open(390, 844);

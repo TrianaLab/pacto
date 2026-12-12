@@ -711,24 +711,21 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: pacto-dashboard
-        heading: h2:Pacto dashboard
-        aboveFold: true
     actions:
-      - Create
+      - Create…
   - id: build-path
     dashboard: '#/build/path'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: pacto-dashboard
-        heading: h2:Pacto dashboard
+      - id: map
+        heading: h2:Environments and ladders
         aboveFold: true
     actions:
+      - + New environment
+      - + New ladder
       - 'Agent prompt: …'
-      - test
-      - prod
   - id: build-offer
     dashboard: '#/build/offer'
     landmarks:
@@ -748,6 +745,9 @@ routes:
     landmarks:
       - id: title
         heading: h1
+        aboveFold: true
+      - id: not-offered
+        heading: h2:Not offered yet
         aboveFold: true
   - id: build-advanced
     dashboard: '#/build/advanced'

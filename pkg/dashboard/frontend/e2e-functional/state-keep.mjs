@@ -19,8 +19,7 @@ const C = [ // route, label, control, URL must match, URL must keep, prep (open 
   ['#/offerings', 'Offerings tab Golden paths', { link: '#app .tabs a', text: 'Golden paths' }, /tab=golden-paths/, /offerings/, null, null],
   ['#/metrics?window=7', 'Metrics window 90 days', { link: 'a.segb', text: 'Last 90 days' }, /window=90/, /metrics/, '#app details.tv > summary', '#app details.tv'],
   ['#/metrics?window=30&show=all', 'Metrics Showing cleared', '.show-clear', /window=30/, /window=30/, '#app details.tv > summary', '#app details.tv'],
-  ['#/build', 'Build Visual to Code', '[data-vc="code"]', /mode=code/, /build/, '#app details.xu-d > summary', '#app details.xu-d'],
-  ['#/build?mode=code&cv=impact', 'Build Code to Visual keeps the impact panel', '[data-vc="visual"]', /cv=impact/, /cv=impact/, '#app details.xu-d > summary', '#app details.xu-d'],
+  ['#/build/advanced', 'Build Advanced Find a block', { fill: '#app input[data-mlq]', text: 'prod' }, /lq=prod/, /build\/advanced/, null, null],
 ];
 const b = await chromium.launch(); const out = []; const errs = [];
 await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widths in parallel */

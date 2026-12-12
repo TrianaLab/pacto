@@ -85,8 +85,9 @@ test.describe('CRUD: interfaces and adapters', () => {
     // Build's Create holds the one Import of each kind (#600 M15l D3); the catalog tab and the interface page link to it
     await open(page, hash);
     await view(page).locator(`[data-cat-import="${kind}"]`).first().click();
-    await view(page).locator(`[data-icopen="${kind}"]`).first().click();
+    // the link lands on Build > Offer something with ?import=<kind>, which opens the Import dialog itself (#600 M16 phase 9)
     const d = dlg(page);
+    await expect(d).toContainText(`Import an ${kind}`);
     await expect(d).toContainText(`Import an ${kind}`);
     await expect(d.locator('[data-icplan]'), 'nothing to plan before a reference').toBeDisabled();
     await d.locator('[data-icref]').fill(`ghcr.io/acme/e2e/${kind}s/postgresql@sha256:${'a'.repeat(64)}`);
@@ -219,7 +220,7 @@ test.describe('CRUD: a service owner and its contact routes', () => {
 
 // The gate on a step, edited on Path to production (#600 M16 phase 9: Delivery opens the same panel read-only): the
 // step's diamond opens its checks, a check opens with its rule and Edit gate edits it in place, into the shared draft
-const buildGate = async (page: Page, type: string, as = '') => {
+const buildGate = async (page: Page, type: string, as = 'pat') => { // the platform team plans the map; alice only asks (MapReview)
   await open(page, '#/build/path', { as });
   await view(page).locator('[data-mgate$=">prod"]').first().click();
   await view(page).locator(`.mt-card [data-gopen$="|${type}"]`).first().click();
@@ -493,7 +494,7 @@ test.describe('CRUD: clusters and members', () => {
 
 test.describe('CRUD: environments, placements and environment offerings (Path to production)', () => {
   // an environment is edited in its one panel (#600 M15i): Path to production's station opens it, its definition first
-  const env = async (page: Page, name: string, as = '') => { await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`, { as }); const d = view(page).locator('.mt-card'); await expect(d.locator('.envp-def')).toHaveAttribute('open', ''); return d; };
+  const env = async (page: Page, name: string, as = 'pat') => { await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`, { as }); const d = view(page).locator('.mt-card'); await expect(d.locator('.envp-def')).toHaveAttribute('open', ''); return d; };
   const STAGING = 'edge-cluster/staging';
   test('[UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest', async ({ page }) => {
     await expect((await env(page, STAGING)).locator('[data-led-off]'), 'the offering its placement pins').toHaveValue(/offerings\/vcluster@sha256:[a-f0-9]{64}$/);
@@ -547,7 +548,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
   test('[UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering', async ({ page }) => {
     await open(page, '#/build/path?focus=new:env', { as: 'pat' });
     await view(page).locator('[data-envc-name]').fill('preview-e2e');
-    await view(page).locator('.envc summary').click();
+    await view(page).locator('.envcr summary').click();
     await view(page).locator('[data-envc-off]').fill(`demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
     // the create mode is the guided form of the shared draft: Add to draft, then the one Review and publish (#600 M16 phase 9)
     await view(page).locator('[data-envc-add]').click();
@@ -610,7 +611,7 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await open(page, '#/');
     const { name } = await chosen(page);
     expect(name, 'the demo delivers a service into an environment').toBeTruthy();
-    await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`);
+    await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`, { as: 'pat' });
     const b = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
     await expect(b.locator('.envp-def'), 'Build opens its definition first').toHaveAttribute('open', '');
     const f = b.locator('[data-env-name]'); await f.fill(`${name}-e2e`); await f.blur();
@@ -622,7 +623,7 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await d.locator('.envp-def > summary').click();
     await expect(d.locator('[data-env-name]'), 'Delivery edits nothing').toHaveCount(0);
     await expect(d.getByRole('link', { name: 'Edit in Path to production' })).toBeVisible();
-    await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`);
+    await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`, { as: 'pat' });
     await expect(b.locator('[data-env-name]'), 'the draft keeps the rename').toHaveValue(`${name}-e2e`);
     const r = await review(page);
     await expect(r, 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
@@ -921,7 +922,7 @@ test.describe('CRUD: VEX statements', () => {
 });
 
 // ---- waves: a progressive gate block on a step of the platform map (the demo's rollout on test → prod) ----
-const openWaves = async (page: Page, as = '') => {
+const openWaves = async (page: Page, as = 'pat') => {
   const card = await buildGate(page, 'waves', as);
   await expect(card, 'the waves gate names the gate block the platform map sets it with').toContainText('the gate block rollout on the platform map');
   return card;

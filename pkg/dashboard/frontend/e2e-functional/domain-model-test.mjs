@@ -34,13 +34,13 @@ const text = (sel = '#app') => p.evaluate((s) => [...document.querySelectorAll(s
 let G0 = null;
 async function graph() {
   if (G0) return G0;
-  if (!(await p.evaluate(() => location.hash))) await go('/build/environments');
-  await go('/build/environments');
+  if (!(await p.evaluate(() => location.hash))) await go('/build/path');
+  await go('/build/path');
   G0 = await p.evaluate(async () => {
     const m = (await window.platformMap()) || { rungs: [], ladders: [], avail: {} }; const cl = await (await fetch('/api/fleet/clusters')).json();
     const pm = await (await fetch('/api/block/list?kind=ladder&pageSize=10')).json(); const v = pm.blocks?.[0]?.values || {};
     const nm = (id) => (m.rungs.find((r) => r.id === id) || {}).name || id;
-    return { envs: m.rungs.map((r) => r.name), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path.map(nm), gates: l.gates })), avail: m.avail || {},
+    return { envs: m.rungs.map((r) => r.name), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path.map(nm), ids: l.path, gates: l.gates })), avail: m.avail || {},
       gates: (v.ladders || []).flatMap((l) => Object.values(l.gates || {}).flat()),
       members: [cl.hub?.name, ...(cl.clusters || []).filter((c) => c.state === 'approved').map((c) => c.name)].filter(Boolean),
       memberEnvs: (cl.clusters || []).filter((c) => c.state === 'approved').flatMap((c) => (c.environments || []).map((e) => e.name)) };
@@ -81,7 +81,7 @@ const sameKind = (a, b) => String(a || '').toLowerCase().replace(/-/g, '') === S
 // form writes it, then the step is opened.
 const KIND_OF = { offer: 'pacto-cf', 'golden-path': 'pacto-cf' };
 async function at(goal, step, patch = {}) {
-  await go('/build/environments');
+  await go('/build/path');
   const pt = { ...patch }; delete pt.s1; delete pt.pick; delete pt.pickItem; delete pt.nsScope;
   if (pt.rules) pt.rules = pt.rules.map((r) => ({ ...r, who: [].concat(r.who || []).join(', ') }));
   if (KIND_OF[goal]) {
@@ -103,6 +103,10 @@ async function at(goal, step, patch = {}) {
   return String(got) === String(step) ? null : `the flow opened step ${got}`;
 }
 const cfYaml = async () => ((await codeFiles()) || []).map((f) => f.body).join('\n---\n');
+// The platform map as declarations (Build > Advanced > Code), with what the shared draft holds
+const mapCode = async () => { await go('/build/advanced'); return p.inputValue('#cv-src').catch(() => ''); };
+// Path to production's create mode for an environment (+ New environment), from an empty draft
+const envCreate = async () => { await go('/build/path'); await p.evaluate(() => sessionStorage.clear()); await go('/build/path?focus=new:env'); return (await p.locator('.mt-card [data-envc-name]').count()) ? null : 'no create mode for an environment on Path to production'; };
 
 // What a step offers for one relation: the controls in the form that set it, and whether they choose one or many.
 const DET = {
@@ -124,16 +128,17 @@ const CHECK = {
     // offering's Add to... lists every environment), never one environment on the create flow
     if (c.goal === 'offer' && c.relation === 'environment') {
       const r = await at('offer', c.step); if (r) return [false, r]; const own = await offers('environment');
-      const G = await graph(); await go('/build'); await p.click('[data-cvadd="off:postgresql"]').catch(() => {}); await p.waitForTimeout(300);
-      const s = await p.evaluate(() => { const t = document.querySelector('#cv-ins')?.innerText || ''; const m = /Available in ([^.]+)\./.exec(t); return { avail: m ? m[1].split(/,\s*/) : [], add: document.querySelectorAll('#cv-ins [data-maddto^="env:"]').length }; });
-      const n = s.avail.length + s.add; const got = own.n ? 'one' : n > 1 ? 'many' : n === 1 ? 'one' : 'none';
-      return [got === c.expect && s.avail.every((e) => G.envs.includes(e)), `offer step ${c.step} sets no environment (${own.n} controls); its environments are the platform map's availability, chosen per environment on Your platform (available in ${s.avail.length}, Add to... ${s.add}, of ${G.envs.length} environments): ${got}, model says ${c.expect}`];
+      const G = await graph(); const env = G.envs[0]; await go(`/build/path?focus=env:${env}`);
+      const s = await p.evaluate(() => ({ avail: !!document.querySelector('.mt-card .pe-chips'), add: document.querySelectorAll('.mt-card .mp-addto').length }));
+      const per = s.avail && s.add === 1; const n = per ? G.envs.length : 0; const got = own.n ? 'one' : n > 1 ? 'many' : n === 1 ? 'one' : 'none';
+      return [got === c.expect, `offer step ${c.step} sets no environment (${own.n} controls); its environments are the platform map's availability, chosen per environment in each environment's panel on Path to production (Available here ${s.avail ? 'shown' : 'missing'}, Add… ${s.add}, ${G.envs.length} environments): ${got}, model says ${c.expect}`];
     }
     // a golden path's ladder: one assignment in the platform map (the ladder its services follow), never environments
     if (c.goal === 'golden-path' && c.relation === 'ladder_pick_one') {
-      const r = await at('golden-path', c.step); if (r) return [false, r]; const own = await offers('environment'); await go('/build/environments'); const F = (await codeFiles()) || []; const doc = F.map((f) => f.body).join('\n');
-      const one = /^\s*assignments:/m.test(doc) && /^\s*-?\s*ladder:\s*\S/m.test(doc);
-      return [one && !own.n, `golden path step ${c.step} picks no environment; the ladder its services follow is one assignment in the platform map (${one ? 'ladder.yaml assigns one ladder per rule' : 'no assignment in the platform map Code'})`];
+      const r = await at('golden-path', c.step); if (r) return [false, r]; const own = await offers('environment');
+      const as = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=ladder&pageSize=10')).json()).blocks || []).find((b) => b.name === 'platform-map')?.values?.assignments || []);
+      const one = as.length > 0 && as.every((x) => typeof x.ladder === 'string' && x.ladder);
+      return [one && !own.n, `golden path step ${c.step} picks no environment; the ladder its services follow is one assignment in the platform map (${one ? 'the published platform map assigns one ladder per rule' : 'no assignment in the published platform map'})`];
     }
     if (c.goal === 'golden-path' && c.relation === 'skeleton') {
       const r = await at('golden-path', c.step); if (r) return [false, r]; const t = await text('.cf-form');
@@ -146,7 +151,7 @@ const CHECK = {
   // sizes are never invented: step 2 lists exactly the choices the picked item carries, as Pacto read them
   async cf_sizes_iff_sizing() {
     const bad = []; let n = 0;
-    for (const tab of ['starter', 'found']) {
+    for (const tab of ['starter']) { // what Pacto found opens the Declare dialog, which takes the item as it runs
       // go first: the first check of a part starts on a blank page, whose sessionStorage is not the app's
       await go('/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await p.click(`[data-cftab="${tab}"]`).catch(() => {});
       const ids = await p.$$eval('[data-cfpick]', (E) => E.map((e) => e.dataset.cfpick));
@@ -154,8 +159,9 @@ const CHECK = {
         const s = await p.evaluate(() => ({ sizes: !!document.querySelector('.cf-form .cf-sizes'), choose: [...document.querySelectorAll('.cf-form .cf-res li')].map((l) => l.textContent.trim()) }));
         if (s.sizes) bad.push(`${id}: a sizes preset the item does not carry`); }
     }
-    for (const g of ['environment', 'gate', 'agent']) { const r = await at(g, 2, { name: 'x1' }); if (!r && await p.$('.cf-form .cf-sizes')) bad.push(`${g}: sizes shown on a kind with no sizing`); }
-    return [!bad.length && n > 0, bad.length ? bad.join('; ') : `${n} offer items and 3 other kinds: no size Pacto did not read from the item`];
+    { const r = await at('agent', 2, { name: 'x1' }); if (!r && await p.$('.cf-form .cf-sizes')) bad.push('agent: sizes shown on a kind with no sizing'); }
+    if (!(await envCreate()) && await p.$('.mt-card .cf-sizes')) bad.push('environment: sizes shown on a kind with no sizing');
+    return [!bad.length && n > 0, bad.length ? bad.join('; ') : `${n} offer items, agent access and an environment: no size Pacto did not read from the item`];
   },
 
   async cf_no_placement_for_offering() { const r = await at('offer', 1); if (r) return [false, r]; const n = await p.$$eval('.cf-form .plc, .cf-form [data-plc-in], .cf-form [data-cff="cluster"]', (L) => L.length); return [n === 0, n ? 'the offering create flow places it' : 'no placement on an offering']; },
@@ -165,12 +171,13 @@ const CHECK = {
   async yaml_kind(k, c) { const r = await at(c.goal, 1, c.patch); if (r) return [false, r]; const ks = docKinds(await cfYaml()); return [sameKind(ks[0], c.expect), `create-flow Code prints kind ${ks.join(' + ')}; model says ${c.expect}`]; },
 
   async page_code(k, c) {
-    await go(c.route); const F = await codeFiles(); if (!F) return [false, `no Code for ${c.route}`];
+    const F = c.route === '/build/advanced' ? [{ name: 'ladder.yaml', body: await mapCode() }] : (await go(c.route), await codeFiles()); if (!F) return [false, `no Code for ${c.route}`];
     const f = (c.file && (F.find((x) => x.name === c.file) || F.find((x) => x.name.endsWith(c.file.split('/').pop())))) || F[0]; const bad = [];
     for (const re of c.requires || []) if (!new RegExp(re, 'm').test(f.body)) bad.push(`missing /${re}/`);
     for (const re of c.forbids || []) if (new RegExp(re, 'm').test(f.body)) bad.push(`has /${re}/`);
     if (c.gate_values_are_refs) { const G = await graph();
-      for (const g of [...new Set(G.gates)]) { await go(`/build?focus=gb:${g}`); const t = await text('.mt-card'); if (!/gate/.test(t) || /Nothing called/.test(t)) bad.push(`"${g}" is text, not a gate block Your platform opens`); } }
+      const pol = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=policy&pageSize=50')).json()).blocks || []).map((x) => x.name));
+      for (const g of [...new Set(G.gates)]) { if (pol.includes(g)) continue; /* a policy block (gate blocks are kind policy) */ await go(`/build/path?focus=gb:${g}`); const t = await text('.mt-card'); if (!/gate/.test(t) || /Nothing called/.test(t)) bad.push(`"${g}" is text, not a gate block Your platform opens`); } }
     return [!bad.length, `${c.route} ${f.name}: ${bad.join('; ') || 'ok'}${bad.length && c.why ? ' — ' + c.why : ''}`];
   },
 
@@ -196,34 +203,57 @@ const CHECK = {
     if (!s.opts) return [!s.free, `Use ${off}: no environment list on the request (${s.free ? 'free text' : 'the request takes the service\'s own environments'}); available in [${want}]`];
     return [s.opts.length > 0 && !s.free, `Use ${off}: the environments of the service are a list [${s.opts}] (the platform map offers ${off} in [${want}]); never free text`]; },
 
-  async cf_segments_are_ladder_edges() { const r = await at('gate', 1, { name: 'g1' }); if (r) return [false, r]; const G = await graph(); const realE = new Set(G.ladders.flatMap((l) => l.path.slice(1).map((e, i) => `${l.id}:${l.path[i]}>${e}`)));
-    const offered = await p.$$eval('.cf-form [data-cff="seg"]', (E) => E.map((e) => `${e.dataset.seglad}:${(e.closest('label').querySelector('.more')?.textContent || '').replace(/^from\s+/, '')}>${e.value}`));
+  // a check goes on a step of a named ladder: every diamond on Path to production is one ladder edge, and every edge has one
+  async cf_segments_are_ladder_edges() { const G = await graph(); const realE = new Set(G.ladders.flatMap((l) => l.ids.slice(1).map((e, i) => `${l.id}:${l.ids[i]}>${e}`)));
+    await go('/build/path'); const offered = await p.$$eval('[data-mgate]', (E) => E.map((e) => e.dataset.mgate));
     const fake = offered.filter((x) => !realE.has(x)); const miss = [...realE].filter((x) => !offered.includes(x));
-    return [!fake.length && !miss.length, `segments on no ladder: [${fake.join(', ') || '-'}]; ladder segments not offered: [${miss.join(', ') || '-'}]`]; },
+    return [!fake.length && !miss.length, `steps on no ladder: [${fake.join(', ') || '-'}]; ladder steps with no checks marker: [${miss.join(', ') || '-'}]`]; },
 
-  async cf_cluster_from_members() { const r = await at('environment', 1, { where: 'namespace', name: 'perf' }); if (r) return [false, r]; const G = await graph();
-    const s = await p.evaluate(() => { const e = document.querySelector('.cf-form [data-cff="cluster"]'); return e && { tag: e.tagName, opts: e.tagName === 'SELECT' ? [...e.options].map((o) => o.value) : [] }; });
-    if (!s) return [false, 'no cluster control for a namespace target']; const extra = s.opts.filter((o) => !G.members.includes(o));
+  // the gate panel adds a check to one step: no environment to pick, the step is where it opened
+  async gate_offers_no_environment() { const G = await graph(); const l = G.ladders.find((x) => x.path.length > 1); await go(`/build/path?focus=${encodeURIComponent(`env:${l.ids[1]}/gate:${l.id}:${l.ids[0]}>${l.ids[1]}`)}`);
+    const n = await p.$$eval('.mt-card [data-cfenv], .mt-card [data-cff="env"], .mt-card [data-cff="envs"]', (E) => E.length); const add = await p.locator('.mt-card [data-gsel]').count();
+    return [!n && add > 0, `the checks on ${l.path[0]} → ${l.path[1]}: ${add} Add a check, ${n} environment controls`]; },
+
+  // where an environment runs: one cluster or one environment offering, never both
+  async env_target_one() { const r = await envCreate(); if (r) return [false, r]; const cl = p.locator('.mt-card [data-envc-cluster]'); const tag = await cl.evaluate((e) => (e.tagName === 'SELECT' && !e.multiple ? 'select' : e.tagName));
+    await cl.evaluate((e) => { const o = [...e.options].map((x) => x.value).find(Boolean); if (o) { e.value = o; e.dispatchEvent(new Event('change', { bubbles: true })); } });
+    const offOff = await p.locator('.mt-card [data-envc-off]').isDisabled();
+    return [tag === 'select' && offOff, `where it runs: a ${tag} of clusters; choosing one ${offOff ? 'turns off' : 'leaves on'} the environment offering`]; },
+
+  // an environment joins a ladder where a '+' sits on it: every ladder offers it
+  async env_ladder_membership(k, c) { const G = await graph(); await go('/build/path'); const lads = await p.$$eval('[data-mins]', (E) => [...new Set(E.map((e) => e.dataset.mins.split('|')[0]))]);
+    const got = lads.length > 1 ? 'many' : lads.length ? 'one' : 'none';
+    return [got === c.expect && lads.length === G.ladders.filter((l) => l.path.length > 1).length, `'+' on ${lads.length} of ${G.ladders.length} ladders: ${got}, model says ${c.expect}`]; },
+
+  // an environment is stored in the platform map (kind Ladder), with no requesters
+  async env_stored_in_map(k, c) { const r = await envCreate(); if (r) return [false, r]; await p.fill('.mt-card [data-envc-name]', 'perf'); await p.click('.mt-card [data-envc-add]'); await p.waitForTimeout(300);
+    const y = await mapCode(); const kinds = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=ladder&pageSize=10')).json()).blocks || []).map((b) => b.kind));
+    const hits = (c.forbids || []).filter((re) => new RegExp(re, 'm').test(y)); await p.evaluate(() => sessionStorage.clear());
+    return [/\n {2}- name: perf\n/.test(y) && sameKind(kinds[0], c.expect) && !hits.length, `the new environment is in the platform map (${/- name: perf/.test(y) ? 'yes' : 'no'}), whose kind is ${kinds[0]}${hits.length ? `; it has ${hits.join(', ')}` : ''}; model says ${c.expect}`]; },
+
+  async cf_cluster_from_members() { const r = await envCreate(); if (r) return [false, r]; const G = await graph();
+    const s = await p.evaluate(() => { const e = document.querySelector('.mt-card [data-envc-cluster]'); return e && { tag: e.tagName, opts: [...e.options].map((o) => o.value).filter(Boolean) }; });
+    if (!s) return [false, 'no cluster control for a new environment']; const extra = s.opts.filter((o) => !G.members.includes(o));
     return [!extra.length && s.tag === 'SELECT' && s.opts.length > 0, `cluster control is ${s.tag}; options [${s.opts}] vs joined members [${G.members}]`]; },
 
-  async cf_namespace_pairs_cluster() { const bad = []; for (const where of ['namespace', 'cluster', 'vcluster']) { const r = await at('environment', 1, { where, name: 'perf' }); if (r) { bad.push(`${where}: ${r}`); continue; }
-      const s = await p.evaluate(() => ({ ns: !!document.querySelector('.cf-form [data-cff="ns"]'), cl: !!document.querySelector('.cf-form [data-cff="cluster"]') })); const y = await cfYaml();
-      if (s.ns && !s.cl) bad.push(`${where}: namespace without cluster`); const pl = y.split(/kind:\s*placement/i)[1] || ''; if (/namespace:/.test(pl) && !/cluster:\s*\S/.test(pl)) bad.push(`${where}: placement has a namespace and no cluster`); }
-    return [!bad.length, bad.join('; ') || 'a namespace always comes with its cluster (form and placement)']; },
+  async cf_namespace_pairs_cluster() { const r = await envCreate(); if (r) return [false, r];
+    const off = await p.locator('.mt-card [data-envc-ns]').isDisabled(); const cl = p.locator('.mt-card [data-envc-cluster]'); await cl.evaluate((e) => { const o = [...e.options].map((x) => x.value).find(Boolean); if (o) { e.value = o; e.dispatchEvent(new Event('change', { bubbles: true })); } }); const on = !(await p.locator('.mt-card [data-envc-ns]').isDisabled());
+    return [off && on, off && on ? 'a namespace always comes with its cluster: the field waits for a cluster' : `namespace field ${off ? '' : 'open '}without a cluster, ${on ? '' : 'closed '}with one`]; },
 
-  async cf_vcluster_names_offering() { await at('environment', 1, { where: 'vcluster', name: 'pv' }); const off = !!(await p.$('.cf-form [data-cff="envOff"]')); await at('environment', 2, { where: 'vcluster', name: 'pv' }); const quota = !!(await p.$('.cf-form [data-cff="cpu"]'));
-    const bad = []; if (!off) bad.push('step 1 names no environment offering'); if (quota) bad.push('step 2 shows ResourceQuota limits for a vcluster');
-    return [!bad.length, bad.join('; ') || 'a vcluster names its environment offering and takes its schema']; },
+  async cf_vcluster_names_offering() { const r = await envCreate(); if (r) return [false, r]; const off = !!(await p.$('.mt-card [data-envc-off]')); const quota = !!(await p.$('.mt-card [data-cff="cpu"], .mt-card [data-env-lim]'));
+    const bad = []; if (!off) bad.push('the create mode names no environment offering'); if (quota) bad.push('the create mode shows ResourceQuota limits');
+    return [!bad.length, bad.join('; ') || 'a new cluster per request names its environment offering and takes its schema']; },
 
-  async cf_env_position_from_graph() { const r = await at('environment', 3, { where: 'namespace', name: 'perf' }); if (r) return [false, r]; const G = await graph();
-    const opts = await p.$$eval('.cf-form [data-cfladpos]', (S) => S.map((s) => ({ l: s.dataset.cfladpos, o: [...s.options].map((o) => o.textContent.replace(/^After\s+/, '').split(',')[0].trim()) })));
-    const miss = G.ladders.filter((l) => { const x = opts.find((o) => o.l === l.id || o.l === l.name); return !x || JSON.stringify(x.o) !== JSON.stringify(l.path); }).map((l) => l.name);
-    return [!miss.length && opts.length === G.ladders.length, `a position per ladder from the platform map (${opts.length} of ${G.ladders.length} ladders)${miss.length ? '; wrong or missing: ' + miss.join(', ') : ''}`]; },
+  // where an environment goes on a ladder comes from the platform map: a '+' between every two steps of every ladder
+  async cf_env_position_from_graph() { const G = await graph(); await go('/build/path');
+    const ins = await p.$$eval('[data-mins]', (E) => E.map((e) => e.dataset.mins));
+    const miss = G.ladders.filter((l) => l.path.slice(1).some((_, i) => !ins.includes(`${l.id}|${i + 1}`))).map((l) => l.name);
+    return [!miss.length && ins.length > 0, `a '+' between every two steps of every ladder (${ins.length} insert points)${miss.length ? '; missing on: ' + miss.join(', ') : ''}`]; },
 
-  async code_kind_consistent(k, c) { const r = await at(c.goal, 2, { name: 'g1', rules: [{ t: 'approval', n: 2, who: ['role:release-manager'] }] }); if (r) return [false, r]; const a = docKinds(await cfYaml())[0];
-    const G = await graph(); const gate = G.gates[0]; await go(`/build?focus=gb:${gate}`); const zt = await text('.mt-card');
+  async code_kind_consistent(k, c) { const kinds = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=policy&pageSize=10')).json()).blocks || []).map((b) => b.kind)); const a = kinds[0];
+    const G = await graph(); const gate = G.gates[0]; await go(`/build/path?focus=gb:${gate}`); const zt = await text('.mt-card');
     const z = /\bgate\b/.test(zt) && !/Nothing called/.test(zt);
-    return [sameKind(a, c.expect) && z, `create flow prints kind ${a}; the ${gate} zoom ${z ? 'opens the same gate block' : 'does not open a gate block'}; model says ${c.expect}`]; },
+    return [sameKind(a, c.expect) && z, `gate blocks are kind ${a}; the ${gate} zoom ${z ? 'opens the same gate block' : 'does not open a gate block'}; model says ${c.expect}`]; },
 
   // agent access is scoped by environments picked from the platform map, never a namespace nobody picked
   async cf_agent_namespace_picker() { const r = await at('agent', 2); if (r) return [false, r]; const envs = await p.$$eval('.cf-form [data-cfagenv]', (E) => E.map((e) => e.dataset.cfagenv)); const G = await graph();
@@ -244,9 +274,9 @@ const CHECK = {
     const bad = [...new Set(cl.filter((e) => !G.envs.includes(e)))];
     return [!bad.length, bad.length ? `members list environments that are not in the platform map: ${bad.join(', ')} (map: ${G.envs.join(', ')})` : `members list only platform-map environments (${[...new Set(cl)].join(', ')}${named.length ? '' : ''})`]; },
 
-  // where an environment runs: one cluster a joined member is, chosen from a list (Build > Environments' Add an environment)
-  async placement_targets(k, c) { const r = await at('environment', 1, { where: 'namespace', name: 'perf' }); if (r) return [false, r]; const G = await graph();
-    const s = await p.evaluate(() => { const e = document.querySelector('.cf-form [data-cff="cluster"]'); return { tag: e?.tagName, opts: e ? [...e.options].map((o) => o.value) : [] }; });
+  // where an environment runs: one cluster a joined member is, chosen from a list (Path to production's create mode)
+  async placement_targets(k, c) { const r = await envCreate(); if (r) return [false, r]; const G = await graph();
+    const s = await p.evaluate(() => { const e = document.querySelector('.mt-card [data-envc-cluster]'); return { tag: e?.tagName, opts: e ? [...e.options].map((o) => o.value).filter(Boolean) : [] }; });
     const extra = s.opts.filter((x) => !G.members.includes(x));
     return [s.tag === 'SELECT' && !extra.length, `placement cluster ${s.tag || 'absent'}: [${s.opts}]${extra.length ? '; not joined members: ' + extra.join(', ') : ''}`]; },
 
@@ -266,7 +296,8 @@ const CHECK = {
     for (const fn of fs.readdirSync(SCH).filter((x) => x.endsWith('.json'))) walk(JSON.parse(fs.readFileSync(new URL(fn, SCH), 'utf8')), null);
     const scan = (where, t) => { for (const h of codeEnumHits(t, keys, re, up)) bad.push(`${where} ${h}`); };
     const routes = await crawl(); for (const x of routes) if (x.code) scan(x.r, x.code);
-    for (const g of ['offer', 'golden-path', 'environment', 'gate', 'agent']) { if (await at(g, 2, { name: 'x1' })) continue; scan(`create ${g}`, await cfYaml()); }
+    for (const g of ['offer', 'golden-path', 'agent']) { if (await at(g, 2, { name: 'x1' })) continue; scan(`create ${g}`, await cfYaml()); }
+    scan('platform map', await mapCode());
     const u = [...new Set(bad)];
     return [!u.length, u.length ? `${u.slice(0, +(process.env.ES_ALL || 8)).join('; ')}${u.length > 8 ? ` and ${u.length - 8} more` : ''} — ${c.why}` : `the Code of ${routes.length} routes and every create flow hold identifiers only`]; },
 
@@ -286,8 +317,8 @@ const ADAPT = {
   'golden-path page_code /golden-paths/go-http-postgres': { file: 'pacto.yaml', requires: [], forbids: ['^\\s*gate:', '^\\s*ladder:'], why: 'the ladder its services follow is the platform map assignment, never a copy in the template' },
   'golden-path page_text /build?focus=gp:go-http-postgres .mt-card': { route: '/golden-paths/go-http-postgres', selector: '#app' },
   'gate page_code /vulnerabilities/CVE-2026-48213': { requires: ['minSeverity: (critical|high|medium|low)', 'maxScanAge: \\d+h'], forbids: ['teams:'], why: 'the vulnerability gate is each Stage\'s own (one store), never by team' },
-  'gate page_text /build?focus=env:production/gate:regulated:audit>production .mt-card': { route: '/build?focus=env:prod/gate:test>prod:test>prod' },
-  'gate page_text /build?focus=gb:no-critical-vulns .mt-card': { route: '/build?focus=gb:vuln', requires: ['vulnerabilit', 'on the way into prod in ladder', 'Unknown'] },
+  'gate page_text /build?focus=env:production/gate:regulated:audit>production .mt-card': { route: '/build/path?focus=env:prod/gate:test>prod:test>prod', requires: ['one of each kind per step', 'already on this step'] },
+  'gate page_text /build?focus=gb:no-critical-vulns .mt-card': { route: '/build/path?focus=gb:vuln', requires: ['vulnerabilit', 'on the way into prod in ladder', 'Unknown'] },
   'settings page_code /settings': { file: 'settings.yaml', requires: [], forbids: ['minSeverity', 'severityThreshold', 'maxScanAge', 'scanMaxAge'], why: 'the threshold and the scan age are each Stage\'s own: Settings holds no second store' },
   'settings page_text /settings?open=security': { requires: ['Security', 'Where a vulnerability gate sits belongs to the platform map'] },
   // #639 as the real product words it: revisions grouped as In production, Running, Not running, Not affected (VEX) and
@@ -309,7 +340,7 @@ const jobs = [];
 for (const [kind, spec] of Object.entries(MODEL.kinds)) { if (ONLY && !ONLY.includes(kind)) continue; for (const c of spec.checks || []) jobs.push([kind, { ...c, ...ADAPT[`${kind} ${c.type} ${c.route}${c.selector ? ' ' + c.selector : ''}`] }]); }
 for (const c of MODEL.global_checks || []) if (!ONLY || ONLY.includes(c.type)) jobs.push(['vocabulary', c]);
 if (!jobs.length) { console.error('domain-model-test: 0 checks selected; refusing to report PASS'); process.exit(1); }
-// the platform map is read once, first: graph() opens Build to read it, which would leave a create-flow step a check just opened
+// the platform map is read once, first: graph() opens Path to production to read it, which would leave a create-flow step a check just opened
 await graph();
 for (const [kind, c] of jobs.filter(([kind], j) => kind === 'vocabulary' || j % SN === SH)) { // the vocabulary checks read this part's routes (crawl)
   const name = c.type + (c.goal ? `(${c.goal}${c.step ? ' step ' + c.step : ''}${c.relation ? ' ' + c.relation : ''})` : c.route ? `(${c.route})` : c.item ? `(${c.item})` : '');

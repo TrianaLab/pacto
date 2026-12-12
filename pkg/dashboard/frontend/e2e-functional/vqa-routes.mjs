@@ -14,40 +14,17 @@ export const MOCK_ROUTES = `#/
 #/sources?focus=src:core
 #/sources?focus=src:crossplane
 #/sources?focus=src:opencost
-#/build?focus=env:production
+#/build/path?focus=env:production
 #/sources/connect?kind=argocd&step=2&scope=hub/platform-system
 #/?full=1
 #/build
-#/build/new?step=1
-#/build/new?from=found&step=1
-#/build/new?from=found&step=2
-#/build/new?from=found&step=3
-#/build/new?from=found&step=4
-#/build/new?from=found&step=2&wrap=postgres-legacy
-#/build/new?from=found&wrap=postgres-legacy&step=3
-#/build/new?from=found&wrap=postgres-legacy&step=6
-#/build/new?from=found&wrap=reports-api&step=4
-#/build/new?from=starter&step=1
-#/build/new?from=starter&step=2
-#/build/new?from=starter&step=3
-#/build/new?from=starter&step=4
-#/build/new?from=scratch&step=1
-#/build/new?from=scratch&step=2&kind=offering
-#/build/new?from=scratch&kind=offering&step=3
-#/build/new?from=scratch&step=4
-#/build/new?from=scratch&step=5
-#/build/new?from=scratch&kind=offering&step=6
-#/build/new?from=scratch&step=2&kind=golden-path
-#/build/new?from=scratch&kind=golden-path&step=3
-#/build/new?from=scratch&step=2&kind=environment
-#/build/new?from=scratch&step=2&kind=gate
-#/build/new?from=scratch&step=2&kind=agent
-#/build/new?from=scratch&step=2&kind=integration
-#/build/new?block=vcluster&step=1
-#/build/new?block=vcluster&step=2
-#/build/new?block=kafka-topic&step=3
-#/build/new?block=prod-gate&step=4
-#/build/new?block=kafka-topic&step=done
+#/build?home=1
+#/build/path
+#/build/path?focus=new:env
+#/build/path?focus=ins:test%3Eprod:1
+#/build/path?focus=ladder:test%3Eprod
+#/build/offer
+#/build/golden-paths
 #/build/registry
 #/build/registry?repo=contracts
 #/build/registry?repo=contracts&ver=0.3.2
@@ -75,11 +52,7 @@ export const MOCK_ROUTES = `#/
 #/teams/payments-edge
 #/people/sven.T
 #/?group=env
-#/build?mode=code
-#/build/new?from=scratch&kind=offering&step=3&code=1
-#/build/new?from=found&block=certificate&step=2&code=1
-#/build/new?from=found&wrap=postgres-legacy&step=3&code=1
-#/build/environments?step=2&code=1
+#/build/advanced
 #/settings?code=1
 #/offerings/postgresql/create?step=2
 #/clusters/eu-prod
@@ -91,9 +64,8 @@ export const MOCK_ROUTES = `#/
 #/offerings/postgresql/create?step=1
 #/golden-paths/go-http-postgres
 #/golden-paths/go-http-postgres/create
-#/delivery?ladder=regulated #/build/environments?step=3 #/build/environments?step=4 #/build/new?block=ladder&step=2 #/services/invoices/changes #/services/invoices/changes?compare=0.3.0..1.0.0 #/externals/stripe/changes #/offerings/dns-record #/offerings/dns-record/create?step=1 #/build/new?block=dns-record&step=2 #/build/new?block=certificate&step=2 #/build/new?block=oidc-auth&step=2 #/build/new?from=starter&step=1 #/services?ctx=cl%3Aeu-prod
+#/delivery?ladder=regulated #/services/invoices/changes #/services/invoices/changes?compare=0.3.0..1.0.0 #/externals/stripe/changes #/offerings/dns-record #/offerings/dns-record/create?step=1 #/services?ctx=cl%3Aeu-prod
 #/delivery
-#/build/environments
 #/delivery/stages
 #/delivery/autonomy
 #/delivery/history
@@ -124,14 +96,6 @@ export const MOCK_ROUTES = `#/
 #/build/new?goal=offer&step=2
 #/build/new?goal=offer&step=3
 #/build/new?goal=offer&step=4
-#/build/new?goal=environment&step=1
-#/build/new?goal=environment&step=2
-#/build/new?goal=environment&step=3
-#/build/new?goal=environment&step=4
-#/build/new?goal=gate&step=1
-#/build/new?goal=gate&step=2
-#/build/new?goal=gate&step=3
-#/build/new?goal=gate&step=4
 #/build/new?goal=golden-path&step=1
 #/build/new?goal=golden-path&step=2
 #/build/new?goal=golden-path&step=3
@@ -140,10 +104,6 @@ export const MOCK_ROUTES = `#/
 #/build/new?goal=agent&step=2
 #/build/new?goal=agent&step=3
 #/build/new?goal=agent&step=4
-#/build/new?goal=source&step=1
-#/build/new?goal=source&step=2
-#/build/new?goal=source&step=3
-#/build/new?goal=source&step=4
 #/build/new?goal=offer&use=backup&step=2
 #/build/new?goal=offer&use=backup&step=4
 #/build/new?goal=offer&use=run:postgres-legacy&step=4
@@ -163,10 +123,10 @@ export const MOCK_ROUTES = `#/
 #/vulnerabilities/CVE-2099-00001
 #/sources?focus=src:ci
 #/audit?act=SBOM%20attached,scan%20attached,VEX%20recorded,exception%20approved
-#/build?focus=gb:no-critical-vulns
+#/build/path?focus=gb:vuln
 #/services/payments-worker
 #/settings?open=security
-#/build?focus=env:production/gate:regulated:audit>production
+#/build/path?focus=env:prod/gate:test>prod:test>prod
 #/delivery?focus=env:production
 #/sources?focus=src:core
 #/stages/payments-api/production
@@ -179,7 +139,7 @@ export const REAL_ROUTES = MOCK_ROUTES.filter((r) => !MOCK_ONLY.test(r)).map(rea
 export const ROUTES = REAL ? REAL_ROUTES : MOCK_ROUTES;
 // overlays opened by script on a base route
 export const MOCK_OVERLAYS = [
-  ['#/build', 'station-menu', "document.querySelector('.mt-st .ovm').open = true"],
+  ['#/build/path', 'station-panel', "document.querySelector('.mt-map [data-mst]').click()"],
   ['#/services/invoices', 'del-dialog', "delDialog('claim:invoices:postgresql')"],
   ['#/delivery', 'token-panel', "document.querySelector('#lm-host [data-tok]').click()"],
   ['#/delivery', 'env-panel', "document.querySelector('#lm-host .lm-nb').click()"],
@@ -188,9 +148,8 @@ export const MOCK_OVERLAYS = [
   ['#/settings', 'settings-code', "openCode(0)"],
   ['#/services/invoices', 'code-drawer', 'openCode(0)'],
   ['#/settings', 'code-drawer', 'openCode(0)'],
-  ['#/build/new?from=scratch&kind=offering&step=3', 'code-drawer', 'openCode(0)'],
+  ['#/build/new?goal=offer&step=3', 'code-drawer', 'openCode(0)'],
   ['#/offerings/postgresql', 'code-drawer', 'openCode(0)'],
-  ['#/build/environments', 'code-drawer', 'openCode(0)'],
   ['#/services/invoices', 'palette-pay', "openSearch(); const i = document.querySelector('#sq'); i.value = 'pay'; i.dispatchEvent(new Event('input'))"],
   ['#/services/invoices', 'palette-create', "openSearch(); const i = document.querySelector('#sq'); i.value = 'create'; i.dispatchEvent(new Event('input'))"],
   ['#/services/invoices', 'palette-empty', "openSearch(); const i = document.querySelector('#sq'); i.value = 'zzqx'; i.dispatchEvent(new Event('input'))"],
@@ -200,7 +159,7 @@ export const MOCK_OVERLAYS = [
   ['#/services/invoices', 'agents', 'openAgents()'],
   ['#/services/invoices', 'connect', 'openConnect()'],
   ['#/services/invoices', 'prompt-drawer', "document.querySelector('.prob-row [data-ap-prev]')?.click()"],
-  ['#/build/new?from=scratch&kind=offering&step=3', 'code', 'openCode(0)'],
+  ['#/build/new?goal=offer&step=3', 'code', 'openCode(0)'],
   ['#/delivery', 'vuln-gate', "[...document.querySelectorAll('[data-gate]')].find((b) => b.dataset.gate.includes('|vuln|'))?.click()"],
   ['#/vulnerabilities/CVE-2026-48213', 'code-drawer', 'openCode(0)'],
   ['#/services/invoices', 'palette-cve', "openSearch(); const i = document.querySelector('#sq'); i.value = 'CVE-2026'; i.dispatchEvent(new Event('input'))"],

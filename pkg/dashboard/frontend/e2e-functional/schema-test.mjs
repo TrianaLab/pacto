@@ -1,7 +1,7 @@
 // schema-test on the real build (#600 M15c): schema-aware authoring as the real product does it. Every form that writes
 // a block names the schema it comes from, where Pacto read it (the version or the digest) and links its Reference; no
 // create step offers a free-form "Add parameter"; an offering's choices come from what the item carries and the plan
-// checks every value against the schema (the Code view of the environments says so, and the plan refuses a bad one with
+// checks every value against the schema (the platform map Code in Build > Advanced says so, and the plan refuses a bad one with
 // its code at Review and publish).
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
@@ -14,12 +14,12 @@ for (const [r, what] of [['#/settings', "Pacto's settings schema"], ['#/sources/
 }
 { const n = await note('#/sources/connect?step=2&kind=k8s'); ok(!version || n.t.includes(version.replace(/^v/, '')), `Connect reads the schema of this Pacto's version (${version || 'unknown'})`); }
 const free = [];
-for (const g of ['offer', 'golden-path', 'environment', 'gate', 'agent']) for (const s of [1, 2, 3]) { await p.go(`#/build/new?goal=${g}&step=${s}`); if (await p.locator('#app [data-peadd], #app button:has-text("Add parameter")').count()) free.push(`${g} step ${s}`); }
+for (const g of ['offer', 'golden-path', 'agent']) for (const s of [1, 2, 3]) { await p.go(`#/build/new?goal=${g}&step=${s}`); if (await p.locator('#app [data-peadd], #app button:has-text("Add parameter")').count()) free.push(`${g} step ${s}`); }
 ok(!free.length, `no create step offers a free-form "Add parameter"${free.length ? ': ' + free.join(', ') : ''}`);
 await p.go('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]'); await p.locator('[data-cfpick="starter|postgresql"]').first().click(); await p.waitForTimeout(150);
 await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=2'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '2', null, { timeout: 10000 }).catch(() => {});
 ok(/The plan reads the choices from what you picked|The plan closes each one with its values/.test(await p.locator('.cf-form').innerText()), 'an offering\'s choices come from the item, and the plan closes each one with its values');
-await p.go('#/build/environments?code=1'); const ct = await p.locator('#app').innerText();
-ok((await p.locator('#app textarea.fc-src').count()) === 1 && /Pacto checks these declarations when you preview the impact/.test(ct), 'the environments Code is editable and the plan checks it against the schema');
-for (const r of ['#/settings', '#/sources/add-cluster', '#/sources/connect?step=2&kind=k8s', '#/build/environments?code=1']) { await p.go(r); await p.scan(r); }
+await p.go('#/build/advanced'); const ct = await p.locator('#cv-errs').innerText();
+ok((await p.locator('#app textarea#cv-src').count()) === 1 && /edit the declarations to check them/.test(ct), 'the platform map Code (Build > Advanced) is editable and the plan checks it against the schema');
+for (const r of ['#/settings', '#/sources/add-cluster', '#/sources/connect?step=2&kind=k8s', '#/build/advanced']) { await p.go(r); await p.scan(r); }
 await done('schema');
