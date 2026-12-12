@@ -88,6 +88,12 @@ the target snapshot, and `<registry>/pacto-inferred`, the
 push guard refuses every other tag, delete and manifest push, so its registry
 credential needs push on those two repositories only.
 
+The [change recorder](change-recorder.md) pushes its records to the same
+`<registry>/pacto-targets` with the same credential and installation key. It
+adds no Role, ClusterRole or binding: it reads an object back only with the
+reads the operator already holds, and its webhook configuration always
+allows and fails open.
+
 ## The delivery namespace
 
 Watching or granting the delivery namespace gives the operator its Secrets:

@@ -12,6 +12,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/webhook"
 )
 
 // TestSettingsOptions (452-R1, operator-05): the manager options every
@@ -26,5 +27,15 @@ func TestSettingsOptions(t *testing.T) {
 		len(o.Cache.DefaultNamespaces) != 1 || o.Metrics.BindAddress != ":8443" || !o.Metrics.SecureServing ||
 		o.Metrics.FilterProvider == nil || len(o.Metrics.TLSOpts) != 1 || o.WebhookServer != nil {
 		t.Fatalf("options %+v", o)
+	}
+}
+
+// TestSettingsWebhookServer: a certificate directory configures the webhook
+// server the change recorder registers on, on WebhookPort.
+func TestSettingsWebhookServer(t *testing.T) {
+	o := Settings{Scheme: runtime.NewScheme(), WebhookCertDir: "/etc/pacto/change-recorder"}.Options()
+	ws, ok := o.WebhookServer.(*webhook.DefaultServer)
+	if !ok || ws.Options.Port != WebhookPort || ws.Options.CertDir != "/etc/pacto/change-recorder" {
+		t.Fatalf("webhook server %+v", o.WebhookServer)
 	}
 }

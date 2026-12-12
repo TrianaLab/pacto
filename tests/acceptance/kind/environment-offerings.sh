@@ -1061,8 +1061,8 @@ phase_ci() {
 # reads that as no record, in full, and raises the delete of the temporary
 # ENV2 (found on #654: it stayed silent). The delete names nothing it could
 # not read, names ENV2's namespace and the volume claim in it, waits for a
-# person, and once carol approves it the composite, the namespace and the
-# claim are gone; ENV and its namespace stay (folded from #654).
+# person, and once carol approves it the composite goes, then the
+# namespace and the claim; ENV and its namespace stay (folded from #654).
 retire_second() {
   local op ns2
   ns2="$(envns "$ENV2")"
@@ -1089,7 +1089,14 @@ YAML
     --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run retires $ENV2" >/dev/null \
     || fail "carol could not approve $DNS/$op"
   wait_concluded "$DNS" "$op" Succeeded/Unverified
-  eventually 200 composite_gone "$VCXRD" "$ENV2" || fail "the VCluster of $ENV2 is still there after $op"
+  # The order (found on #659): the namespace starts terminating only once
+  # the composite is gone and Flux uninstalled the member release, so its
+  # vcluster Service outlives the uninstall that dials it.
+  ns_retiring() { ! kubectl get namespace "$ns2" >/dev/null 2>&1 || kubectl get namespace "$ns2" -o json | jq -e '.metadata.deletionTimestamp != null' >/dev/null; }
+  eventually 200 ns_retiring || fail "the namespace $ns2 is not deleted after $op: $(kubectl get namespace "$ns2" -o json | jq -c .status)"
+  composite_gone "$VCXRD" "$ENV2" || fail "the namespace $ns2 was deleted while the VCluster of $ENV2 was still there"
+  [ -z "$(kubectl -n "$ns2" get helmreleases.helm.toolkit.fluxcd.io -o name 2>/dev/null)" ] \
+    || fail "the namespace $ns2 was deleted while a HelmRelease in it was still uninstalling the member release"
   ns_gone() { ! kubectl get namespace "$ns2" >/dev/null 2>&1; }
   eventually 200 ns_gone || fail "the namespace $ns2 is still there after $op: $(kubectl get namespace "$ns2" -o json | jq -c .status)"
   [ -z "$(kubectl get persistentvolumeclaims -A -o json | jq -r --arg n "$ns2" '.items[] | select(.metadata.namespace == $n) | .metadata.name')" ] \

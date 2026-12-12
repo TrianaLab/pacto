@@ -157,6 +157,10 @@ func TestAgentAccessReconcilerBindsAndPrunes(t *testing.T) {
 	expect("no grant", "", "no agent-access grant")
 	sync(grantOf(t, ss, "ana@acme.com", "agent-access-1", false, "shop", "pay"), "sha256:a")
 	expect("first grant", "pay,shop", "applied sha256:a")
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: "default", Name: "pacto-operator-agent-access"}, cm); err != nil || cm.Data[ForKey] != "ana@acme.com" {
+		t.Fatalf("the grant's person: %v %v", cm.Data, err)
+	}
 	sync(grantOf(t, ss, "ana@acme.com", "agent-access-2", false, "shop", "*"), "sha256:b")
 	expect("a newer grant", "*,shop", "applied sha256:b")
 	if err := c.Delete(ctx, &rbacv1.RoleBinding{ObjectMeta: objectMetaIn("shop", block.AgentAccessBinding)}); err != nil {

@@ -248,6 +248,35 @@ func (d *Discovery) due() bool {
 	return true
 }
 
+// Kind is the group versions whose APIs serve kind, and whether discovery
+// could tell: a discovery that failed with nothing found is unknown. A
+// cached client is invalidated on a miss as Serves does. A nil d tells
+// nothing.
+func (d *Discovery) Kind(kind string) ([]schema.GroupVersion, bool) {
+	if d == nil {
+		return nil, false
+	}
+	gvs, known := kindFrom(d.Client, kind)
+	cached, ok := d.Client.(discovery.CachedDiscoveryInterface)
+	if len(gvs) > 0 || !ok || !d.due() {
+		return gvs, known
+	}
+	cached.Invalidate()
+	return kindFrom(d.Client, kind)
+}
+
+func kindFrom(dc discovery.DiscoveryInterface, kind string) ([]schema.GroupVersion, bool) {
+	_, lists, err := dc.ServerGroupsAndResources()
+	var out []schema.GroupVersion
+	for _, l := range lists {
+		gv, _ := schema.ParseGroupVersion(l.GroupVersion)
+		if slices.ContainsFunc(l.APIResources, func(r metav1.APIResource) bool { return r.Kind == kind && !strings.Contains(r.Name, "/") }) {
+			out = append(out, gv)
+		}
+	}
+	return out, len(out) > 0 || err == nil
+}
+
 func servesFrom(dc discovery.DiscoveryInterface, group string, match func(string, metav1.APIResource) bool) (served, known bool) {
 	_, lists, err := dc.ServerGroupsAndResources()
 	for _, l := range lists {

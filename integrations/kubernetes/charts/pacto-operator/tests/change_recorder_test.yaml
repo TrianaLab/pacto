@@ -1,0 +1,172 @@
+# The change recorder (#624): with a registry, every cluster the chart is
+# installed on, hub or member, gets a second, record-only
+# ValidatingWebhookConfiguration beside the admission policies that refuse
+# writes. It always allows, fails open (failurePolicy Ignore), answers within
+# two seconds, has no side effects on a dry run, and is sent every write on
+# every resource except high-churn noise, the system namespaces, cluster
+# machinery and Pacto's own controllers. It adds no Role, ClusterRole or
+# binding: the operator signs with its installation key and pushes with the
+# registry access it already has. Turning it off is changeRecorder.enabled; a
+# namespace-scoped install renders none.
+suite: change recorder
+templates:
+  - templates/change-recorder.yaml
+  - templates/deployment.yaml
+  - templates/delivery/admission.yaml
+  - templates/agent-access.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: renders nothing without a registry
+    template: templates/change-recorder.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: renders nothing when turned off
+    template: templates/change-recorder.yaml
+    set:
+      registry: ghcr.io/acme
+      changeRecorder.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: a namespace-scoped install renders no webhook configuration, as it renders no cluster-scoped object
+    template: templates/change-recorder.yaml
+    set:
+      registry: ghcr.io/acme
+      scope: namespace
+      controller.watchNamespaces: [shop]
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: the serving certificate, its Service and the webhook, and no RBAC
+    template: templates/change-recorder.yaml
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - hasDocuments: {count: 3}
+      - isKind: {of: Secret}
+        documentIndex: 0
+      - equal: {path: type, value: kubernetes.io/tls}
+        documentIndex: 0
+      - isNotNullOrEmpty: {path: "data[\"ca.crt\"]"}
+        documentIndex: 0
+      - isNotNullOrEmpty: {path: "data[\"tls.key\"]"}
+        documentIndex: 0
+      - isKind: {of: Service}
+        documentIndex: 1
+      - equal:
+          path: spec.ports
+          value: [{name: webhook, port: 443, targetPort: webhook, protocol: TCP}]
+        documentIndex: 1
+      - equal:
+          path: spec.selector
+          value: {app.kubernetes.io/name: pacto-operator, app.kubernetes.io/instance: pacto-operator, control-plane: controller-manager}
+        documentIndex: 1
+      - isKind: {of: ValidatingWebhookConfiguration}
+        documentIndex: 2
+
+  - it: the webhook is record-only, fails open and answers within two seconds
+    template: templates/change-recorder.yaml
+    documentIndex: 2
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - equal: {path: "webhooks[0].failurePolicy", value: Ignore}
+      - equal: {path: "webhooks[0].timeoutSeconds", value: 2}
+      - equal: {path: "webhooks[0].sideEffects", value: NoneOnDryRun}
+      - equal:
+          path: webhooks[0].clientConfig.service
+          value: {name: pacto-operator-change-recorder, namespace: pacto-operator-system, path: /record-change, port: 443}
+      - isNotNullOrEmpty: {path: "webhooks[0].clientConfig.caBundle"}
+      - equal:
+          path: webhooks[0].rules
+          value:
+            - {operations: [CREATE, UPDATE, DELETE], apiGroups: ["*"], apiVersions: ["*"], resources: ["*", "*/scale"], scope: "*"}
+            - {operations: [CONNECT], apiGroups: [""], apiVersions: [v1], resources: [pods/exec, pods/attach, pods/portforward]}
+      - equal:
+          path: webhooks[0].namespaceSelector.matchExpressions
+          value: [{key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, kube-public, kube-node-lease]}]
+
+  - it: high-churn noise, cluster machinery and Pacto's own controllers are never sent
+    template: templates/change-recorder.yaml
+    documentIndex: 2
+    set:
+      registry: ghcr.io/acme
+      delivery.namespace: acme-delivery
+    asserts:
+      - lengthEqual: {path: "webhooks[0].matchConditions", count: 5}
+      - matchRegex:
+          path: webhooks[0].matchConditions[0].expression
+          pattern: request.resource.resource == 'events'.*events\.k8s\.io
+      - matchRegex:
+          path: webhooks[0].matchConditions[1].expression
+          pattern: coordination\.k8s\.io.*leases
+      - matchRegex:
+          path: webhooks[0].matchConditions[2].expression
+          pattern: authentication\.k8s\.io.*authorization\.k8s\.io
+      - matchRegex:
+          path: webhooks[0].matchConditions[3].expression
+          pattern: system:node:.*system:serviceaccount:kube-system:.*system:kube-controller-manager
+      - equal:
+          path: webhooks[0].matchConditions[4].expression
+          value: "!(request.userInfo.username.startsWith('system:serviceaccount:pacto-operator-system:') || request.userInfo.username.startsWith('system:serviceaccount:acme-delivery:') || request.userInfo.username.startsWith('system:serviceaccount:pacto-node-agent:'))"
+
+  - it: on a member too, the operator serves it on every replica with the mounted certificate
+    template: templates/deployment.yaml
+    set:
+      registry: ghcr.io/acme
+      hub.url: https://pacto.acme.dev
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --change-recorder-cert-dir=/etc/pacto/change-recorder
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --change-recorder-own-namespaces=pacto-operator-system,pacto-delivery,pacto-node-agent
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: webhook, containerPort: 9443, protocol: TCP}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: change-recorder, mountPath: /etc/pacto/change-recorder, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: change-recorder
+            secret:
+              secretName: pacto-operator-change-recorder-tls
+              items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]
+
+  - it: turned off, the operator serves no webhook
+    template: templates/deployment.yaml
+    set:
+      registry: ghcr.io/acme
+      changeRecorder.enabled: false
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--change-recorder
+      - notContains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: webhook}
+          any: true
+
+  - it: the admission policies that refuse writes stay separate and fail closed
+    set:
+      registry: ghcr.io/acme
+      delivery.enabled: true
+    asserts:
+      - equal: {path: spec.failurePolicy, value: Fail}
+        template: templates/agent-access.yaml
+        documentIndex: 3
+      - isKind: {of: ValidatingAdmissionPolicy}
+        template: templates/delivery/admission.yaml
+        documentIndex: 0
+      - equal: {path: spec.failurePolicy, value: Fail}
+        template: templates/delivery/admission.yaml
+        documentIndex: 0

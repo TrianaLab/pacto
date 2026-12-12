@@ -911,6 +911,17 @@
       "description": "Algorithm of the installation key the operator creates: ed25519 or a post-quantum ML-DSA key (FIPS 204).",
       "enum": ["ed25519", "mlDsa44", "mlDsa65", "mlDsa87"]
     },
+    "changeRecorder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "x-pacto-tier": "sensitive-person",
+          "type": "boolean",
+          "description": "Install the record-only change recorder webhook, which records each write made outside a plan; needs registry."
+        }
+      }
+    },
     "hub": {
       "type": "object",
       "additionalProperties": false,

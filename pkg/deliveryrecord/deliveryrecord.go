@@ -119,6 +119,9 @@ const (
 	// provision refusal stream.
 	KindProvisionIntent  = "provision-intent"
 	KindProvisionRefusal = "provision-refusal"
+	// KindOutsidePlan is a write made outside a plan, on its cluster's
+	// outside-plan stream.
+	KindOutsidePlan = "outside-plan"
 )
 
 // KindTag is the write-once tag of an approval or intent record (kind) of
@@ -270,6 +273,8 @@ func kindOf(predicate string) string {
 		return KindProvisionIntent
 	case delivery.PredicateProvisionRefusal:
 		return KindProvisionRefusal
+	case delivery.PredicateOutsidePlan:
+		return KindOutsidePlan
 	}
 	return KindIntent
 }

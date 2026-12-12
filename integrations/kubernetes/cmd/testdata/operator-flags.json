@@ -47,6 +47,14 @@
     "",
     "Namespace whose host-network pods are taken not to call workloads, so they leave a Service's caller coverage complete (repeatable). kube-system and the other cluster namespaces and the node agent's are always ignored."
   ],
+  "change-recorder-cert-dir": [
+    "",
+    "The directory of the change recorder webhook's serving certificate (tls.crt, tls.key). Set, every replica serves the record-only webhook on :9443/record-change and records each write made outside a plan to \u003cregistry\u003e/pacto-targets, signed with the installation key; needs --registry."
+  ],
+  "change-recorder-own-namespaces": [
+    "",
+    "Comma-separated namespaces of Pacto's own controllers, whose writes the change recorder leaves out: they have their own records."
+  ],
   "chart-version": [
     "",
     "The chart version this operator was installed with, advertised in the detected ConfigMap so a generated member install pins the same chart."
