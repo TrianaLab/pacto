@@ -6,9 +6,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -373,5 +377,109 @@ func TestSecretExceptionNeedsATrustedPersonSignature(t *testing.T) {
 	_ = ScanSecrets(map[string][]byte{"a.yaml": []byte("a: 1\n")}, now, func() string { asked++; return "" })
 	if asked != 0 {
 		t.Error("a clean artifact asked who signed it")
+	}
+}
+
+// failOpen is a folder whose listing reads and whose files never open.
+type failOpen struct{ dir fstest.MapFS }
+
+func (f failOpen) Open(name string) (fs.File, error) {
+	if name == "." {
+		return f.dir.Open(name)
+	}
+	return nil, errors.New("disk gone")
+}
+
+// TestSecretsIn: a folder carrying a credential is refused SecretInBlock,
+// a clean one and none at all are not; a file that cannot be read is the
+// reader's error to give, and what was read is still scanned.
+func TestSecretsIn(t *testing.T) {
+	if r := SecretsIn(fstest.MapFS{"values.yaml": {Data: []byte("token: " + ghToken + "\n")}}, nil); r == nil || r.Code != refusal.SecretInBlock {
+		t.Errorf("a credential: %v", r)
+	}
+	if r := SecretsIn(fstest.MapFS{"values.yaml": {Data: []byte("a: 1\n")}}, nil); r != nil {
+		t.Errorf("a clean folder: %v", r)
+	}
+	if files, err := FilesOf(nil); files != nil || err != nil {
+		t.Errorf("no folder: %v %v", files, err)
+	}
+	if _, err := FilesOf(failOpen{fstest.MapFS{"a.yaml": {Data: []byte("a: 1\n")}}}); err == nil {
+		t.Error("an unreadable file read")
+	}
+}
+
+// TestSecretScanArchiveEdges: an archive past the depth or the budget, a
+// broken gzip or zip, a member that will not open and a tar's folders
+// read as no members; a truncated stream is scanned as text.
+func TestSecretScanArchiveEdges(t *testing.T) {
+	var gzb bytes.Buffer
+	gz := gzip.NewWriter(&gzb)
+	_, _ = gz.Write([]byte("token: " + ghToken + "\n"))
+	_ = gz.Close()
+	budget, spent := maxScanExpanded, 0
+	if _, ok := expand(gzb.Bytes(), maxScanDepth, &budget); ok {
+		t.Error("an archive past the depth opened")
+	}
+	if _, ok := expand(gzb.Bytes(), 0, &spent); ok {
+		t.Error("an archive past the budget opened")
+	}
+	if _, ok := expand([]byte{0x1f, 0x8b, 0, 0}, 0, &budget); ok {
+		t.Error("a broken gzip opened")
+	}
+	if _, ok := expand(gzb.Bytes()[:gzb.Len()-4], 0, &budget); ok {
+		t.Error("a truncated gzip opened")
+	}
+	if _, ok := expand([]byte("PK\x03\x04 not a zip"), 0, &budget); ok {
+		t.Error("a broken zip opened")
+	}
+	var zb bytes.Buffer
+	zw := zip.NewWriter(&zb)
+	zw.RegisterCompressor(99, func(w io.Writer) (io.WriteCloser, error) { return nopWriteCloser{w}, nil })
+	w, _ := zw.CreateHeader(&zip.FileHeader{Name: "odd.bin", Method: 99})
+	_, _ = w.Write([]byte("x"))
+	_ = zw.Close()
+	if members, ok := expand(zb.Bytes(), 0, &budget); !ok || len(members) != 0 {
+		t.Errorf("a member that will not open: %v %v", members, ok)
+	}
+	if members, ok := expand(zb.Bytes(), 0, &spent); !ok || len(members) != 0 {
+		t.Errorf("a zip past the budget: %v %v", members, ok)
+	}
+	var tb bytes.Buffer
+	tw := tar.NewWriter(&tb)
+	_ = tw.WriteHeader(&tar.Header{Name: "chart/", Mode: 0o755, Typeflag: tar.TypeDir})
+	_ = tw.Close()
+	if members, ok := expand(tb.Bytes(), 0, &budget); !ok || len(members) != 0 {
+		t.Errorf("a tar's folder: %v %v", members, ok)
+	}
+}
+
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
+
+// TestContentOfReadsPlannerContent: what a planner writes beyond its
+// draft (a folder's whole bundle) is scanned with it.
+func TestContentOfReadsPlannerContent(t *testing.T) {
+	got := contentOf(Plan{Content: map[string][]byte{"bundle/values.yaml": []byte("a: 1\n")}})
+	if string(got["bundle/values.yaml"]) != "a: 1\n" {
+		t.Errorf("content: %v", got)
+	}
+}
+
+// TestSecretRefusedPlanDropsStartValues: a refused plan started from a
+// golden path or a wrapped workload keeps none of the values it was given.
+func TestSecretRefusedPlanDropsStartValues(t *testing.T) {
+	k, _ := secretKernel(map[string][]byte{"pacto.yaml": secretDraft})
+	c := Change{Kind: KindSettings, Name: "a", Start: &Start{Variables: map[string]any{"apiKey": strongSecret},
+		Wrap: &WrapSource{Values: map[string]any{"apiKey": strongSecret}, Objects: []map[string]any{{"k": strongSecret}}}}}
+	p, err := k.PlanChange(context.Background(), c)
+	if codeOfErr(err) != refusal.SecretInBlock {
+		t.Fatalf("plan: %v", err)
+	}
+	if st := p.Change.Start; st.Variables != nil || st.Wrap.Values != nil || st.Wrap.Objects != nil || c.Start.Variables == nil || c.Start.Wrap.Values == nil {
+		t.Errorf("the refused plan keeps the start's values, or changed the caller's: %+v", st)
+	}
+	if _, err := k.PlanChange(context.Background(), Change{Kind: KindSettings, Name: "a", Start: &Start{}}); codeOfErr(err) != refusal.SecretInBlock {
+		t.Errorf("a start without a wrap: %v", err)
 	}
 }
