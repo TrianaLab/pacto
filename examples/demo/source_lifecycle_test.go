@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -121,5 +122,47 @@ func TestDemoContractEdits(t *testing.T) {
 		if err != nil || !strings.Contains(string(p.Declarations), want) {
 			t.Fatalf("%s: %s %v", c.Kind, p.Declarations, err)
 		}
+	}
+}
+
+// TestDemoRequest (#600 M16 phase 10): the tab plans a request from
+// Offerings as the app's pacto_edit engine plans it: the service's next
+// minor version with the dependency and the configuration added, an
+// environment's values in its file; asking again for an offering it already
+// uses is refused, and a person's publish folds the next revision in.
+func TestDemoRequest(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	var folded []fleet.RawRevision
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q }), who: func(*http.Request) string { return "alice@acme.io" },
+		tab: &tabPublished{onRevision: func(r fleet.RawRevision) error { folded = append(folded, r); return nil }}}
+	set := map[string]any{
+		"add_dependencies":       []any{map[string]any{"name": "postgresql", "ref": "oci://ghcr.io/trianalab/pacto/postgresql", "required": true, "compatibility": "^17.0.0"}},
+		"add_configuration_refs": []any{map[string]any{"name": "database", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:17.1.0", "required": true, "values": map[string]any{"size": "medium"}}},
+		"add_environments":       []any{map[string]any{"name": "test", "file": "environments/test.yaml"}},
+		"set_environment_values": []any{map[string]any{"environment": "test", "configuration": "database", "values": map[string]any{"size": "small"}}},
+	}
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-api", Edit: &block.Edit{Set: set}})
+	d := string(p.Declarations)
+	if err != nil || !strings.Contains(d, "version: 4.3.0") || !strings.Contains(d, "compatibility: ^17.0.0") || !strings.Contains(d, "size: medium") || !strings.Contains(d, "file: environments/test.yaml") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+	if got := string(p.Files["environments/test.yaml"]); !strings.Contains(got, "database:\n    size: small") {
+		t.Fatalf("test values: %q", got)
+	}
+	ref, draft, err := w.Publish(nil, nil, p)
+	if err != nil || draft || len(folded) != 1 || folded[0].Bundle.Contract.Service.Version != "4.3.0" || ref.Version != "4.3.0" {
+		t.Fatalf("publish: %v %v %v %d", ref, draft, err, len(folded))
+	}
+	again := block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"add_dependencies": set["add_dependencies"]}}}
+	if _, _, err := w.Plan(nil, nil, again); err == nil || !strings.Contains(err.Error(), "change its settings") {
+		t.Fatalf("a second postgresql planned: %v", err)
 	}
 }

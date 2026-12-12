@@ -9,7 +9,7 @@ import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList,
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
-import { srcKind, complianceTone } from '../../kit/kit.ts';
+import { srcKind, complianceTone, fmt } from '../../kit/kit.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -58,7 +58,8 @@ export async function usersOf(key: string): Promise<{ n: string; st: string }[] 
 }
 // What an offering's detail says beyond the list: its users and the environments where it is available (its
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
-export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean };
+// total: how many services use it, as its page counts them, so the card and the page say the same Used by
+export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean; total: number; hidden: number };
 const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then(factsFrom, () => null);
 // The facts of some offerings by key, each read once per snapshot: a page asks only for the cards it draws (the catalog
 // list carries none, so a catalog of hundreds never costs a detail read per offering).
@@ -66,7 +67,7 @@ export async function factsOf(keys: readonly string[]): Promise<Map<string, Fact
   return new Map(await Promise.all(keys.map(async (k) => [k, await cached(`offerings:facts:${k}`, () => readFacts(k))] as const)));
 }
 // An offering with its facts: its users only when it has some, so a card draws no squares for an unread preview.
-export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, cs: o.consumers ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
+export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, consumers: f.total, hidden: f.hidden, cs: f.total ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
 function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts | null {
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
@@ -75,7 +76,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts 
   const by = o.availability?.byEnvironment ?? [];
   const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
   const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial };
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial, total: o.consumers?.total ?? seen.size, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -138,31 +139,78 @@ export const checkValues = (ref: string, values: Record<string, unknown>, enviro
 // envs: the environments that get their own values, each written to the values file its environments[] entry names,
 // keyed by configuration name as that file is; one the contract does not declare yet (added) gets its environments[] entry.
 export type EnvValues = { name: string; file: string; added?: boolean; values: Record<string, Record<string, unknown>> };
-export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>, envs: EnvValues[] = []): string {
-  const sn = o.snippet; if (!sn) return '';
-  const cfgs = sn.entries?.configurations ?? [];
-  const at = sn.yaml.search(/^(# values and configuration.*\n)?configurations:/m);
-  const head = at < 0 ? sn.yaml : sn.yaml.slice(0, at);
-  if (!cfgs.length) return head;
-  const scalar = (t: Tune, v: string): unknown => (t.p?.type === 'boolean' ? v === 'true' : t.p?.type === 'integer' || t.p?.type === 'number' || t.kind === 'range' ? Number(v) : v);
-  const lines = [...head.trimEnd().split('\n').filter(Boolean), '# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference', 'configurations:'];
-  const emit = (m: Record<string, unknown>, ind: string) => { for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && !Array.isArray(v)) { lines.push(`${ind}${k}:`); emit(v as Record<string, unknown>, ind + '  '); } else lines.push(`${ind}${k}: ${JSON.stringify(v)}`); } };
-  for (const c of cfgs) {
-    const values: Record<string, unknown> = JSON.parse(JSON.stringify(c.values ?? {})); // a copy (the page hands in a state proxy, which structuredClone refuses)
-    for (const t of o.tune) {
-      if (lockedWhy(t) || (cfgs.length > 1 && t.p?.configuration && t.p.configuration !== c.configuration)) continue;
-      const v = (vals[t.k] ?? t.def ?? '').trim(); if (!v) continue;
-      const ks = t.k.split('.'); let m = values;
-      for (const k of ks.slice(0, -1)) m = (m[k] && typeof m[k] === 'object' ? m[k] : (m[k] = {})) as Record<string, unknown>;
-      m[ks.at(-1)!] = scalar(t, v);
-    }
-    lines.push(`  - name: ${c.name}`, ...(c.ref ? [`    ref: ${c.ref}`] : []), ...(c.configuration ? [`    configuration: ${c.configuration}`] : []), `    required: ${c.required}`);
-    if (Object.keys(values).length) { lines.push('    values:'); emit(values, '      '); }
+
+// The request as the change to a service's contract (#600 M16 phase 10): pacto_edit's arguments a published service's
+// next version takes (block.ServiceEditPaths), the same the server's snippet would write. A service that already uses the
+// offering keeps its dependency and gets its configurations again with the new values (Changing settings); each
+// environment picked that the contract does not declare yet is added with its values file, and each environment's own
+// values go to it.
+export type RequestEdit = Record<string, unknown>;
+export function requestEdit(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>, envs: EnvValues[] = [], already = false): RequestEdit {
+  const e = o.snippet?.entries;
+  const out: RequestEdit = {};
+  const dep = e?.dependency;
+  if (!already && dep) out.add_dependencies = [{ name: dep.name, ...(dep.ref ? { ref: dep.ref } : {}), required: dep.required ?? true, ...(dep.compatibility ? { compatibility: dep.compatibility } : {}) }];
+  const cfgs = e?.configurations ?? [];
+  if (cfgs.length) {
+    if (already) out.remove_configuration_refs = cfgs.map((c) => c.name);
+    out.add_configuration_refs = cfgs.map((c) => { const values = valuesFor(o, c, vals, cfgs.length > 1); return { name: c.name, ref: c.ref, required: !!c.required, ...(c.configuration ? { configuration: c.configuration } : {}), ...(Object.keys(values).length ? { values } : {}) }; });
   }
-  const added = envs.filter((e) => e.added && Object.keys(e.values).length);
-  if (added.length) lines.push('# the environments it is requested in that the contract does not declare yet', 'environments:', ...added.flatMap((e) => [`  - name: ${e.name}`, `    file: ${e.file}`]));
-  for (const e of envs) if (Object.keys(e.values).length) { lines.push(`# ${e.file}, the values file of environments[${e.name}]`); emit(e.values, ''); }
-  return lines.join('\n') + '\n';
+  const added = envs.filter((x) => x.added && Object.keys(x.values).length);
+  if (added.length) out.add_environments = added.map((x) => ({ name: x.name, file: x.file }));
+  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => Object.keys(v).length).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
+  if (set.length) out.set_environment_values = set;
+  return out;
+}
+// The values one configuration of the snippet takes: its proposed values, then each tunable value the request sets
+// (a sensitive one never: its value comes from a secret the platform supplies)
+type CfgEntry = components['schemas']['Fleet.ConsumeConfiguration'];
+function valuesFor(o: Pick<Off, 'tune'>, c: CfgEntry, vals: Record<string, string>, many: boolean): Record<string, unknown> {
+  const values: Record<string, unknown> = JSON.parse(JSON.stringify(c.values ?? {}));
+  const scalar = (t: Tune, v: string): unknown => (t.p?.type === 'boolean' ? v === 'true' : t.p?.type === 'integer' || t.p?.type === 'number' || t.kind === 'range' ? Number(v) : v);
+  for (const t of o.tune) {
+    if (lockedWhy(t) || (many && t.p?.configuration && t.p.configuration !== c.configuration)) continue;
+    const v = (vals[t.k] ?? t.def ?? '').trim(); if (!v) continue;
+    const ks = t.k.split('.'); let m = values;
+    for (const k of ks.slice(0, -1)) m = (m[k] && typeof m[k] === 'object' ? m[k] : (m[k] = {})) as Record<string, unknown>;
+    m[ks.at(-1)!] = scalar(t, v);
+  }
+  return values;
+}
+// The request in one plain sentence, as Review and publish lists it: who gets what, with which values, where
+export function requestSentence(svc: string, o: Pick<Off, 'n' | 'v' | 'tune' | 'snippet'>, vals: Record<string, string>, envs: string[], already: boolean): string {
+  // a value the contract fixes reads only when the request changes it
+  const set = o.tune.flatMap((t) => { const v = (vals[t.k] ?? t.def ?? '').trim(); return !v || lockedWhy(t) || (t.p && t.p.tier !== 'tunable' && v === String(t.def ?? '')) ? [] : [`${t.k} ${v}`]; });
+  const where = envs.length ? `in ${envs.join(' and ')}` : 'wherever it runs';
+  const accepts = o.snippet?.entries?.dependency?.compatibility;
+  return already
+    ? `${svc} keeps ${o.n} and changes its settings${set.length ? ` to ${set.join(', ')}` : ''}, ${where}`
+    : `${svc} will get ${o.n}${o.v ? ` ${o.v}` : ''}${set.length ? `, ${set.join(', ')}` : ''}, ${where}${accepts ? `; accepts ${accepts}` : ''}`;
+}
+
+// A request's result (#600 M16 phase 10) has its own address: the service and the offering it asked for, with the
+// reference the request wrote and whether it waits as a draft, so a reload or a shared link still shows it.
+export const requestResultHref = (svc: string, offering: string, ref = '', draft = false) =>
+  `#/offerings/requests/${encodeURIComponent(`${svc}.${offering}`)}${ref || draft ? `?${new URLSearchParams({ ...(ref ? { ref } : {}), ...(draft ? { draft: '1' } : {}) })}` : ''}`;
+// What the fleet says of one service's use of an offering: whether it uses it, and what its provider reports in each
+// environment (phase, the resource's name and the Secret its keys are in). null: Pacto could not read it.
+type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers']['items']>[number]['provisioning']>[number];
+export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string };
+export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
+  const o = await offering(name).catch(() => null);
+  if (!o) return null;
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
+  if (d?.entity.kind !== 'offering') return null;
+  const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
+  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: o.owner ?? '' };
+}
+// The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
+// Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
+export const REQUEST_STATES = ['Requested', 'Approved', 'Creating', 'Ready'] as const;
+export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null): number {
+  if (st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
+  if (draft && !st?.uses) return 0;
+  return published || st?.uses ? 2 : 0;
 }
 
 // The services a person may request an offering for, as they type: their own teams' first, then any other declared
@@ -245,8 +293,8 @@ const consumableList = () => cached('offerings:consumable', async () => {
   return { ...first, entities: rows };
 });
 
-// One page of Use an offering's picker: the catalog's own offerings on page 1 (with what Pacto found), the declared
-// offerings at that page's offset after it, with the catalog's total so the picker states it and pages.
+// One page of the catalog's offerings: its own offerings on page 1 (with what Pacto found), the declared offerings at that
+// page's offset after it, with the catalog's total so Offerings states it and pages.
 export type PickPage = { offerings: Off[]; total: number; page: number };
 export async function pickPage(page: number): Promise<PickPage> {
   if (page <= 1) return catalog().then((c) => ({ offerings: c.offerings, total: c.offTotal, page: 1 }));
@@ -323,10 +371,18 @@ export function serviceEnvs(name: string): Promise<SvcEnv[] | null> {
   }).catch(() => null);
 }
 
+// Request (#600 M16 phase 10): an offering's request screen, for a service when one is named
+export const requestHref = (offering: string, svc = '') => `#/offerings/${encodeURIComponent(offering)}/request${svc ? `?for=${encodeURIComponent(svc)}` : ''}`;
+// Used by N (M yours): the same count on the card and the page. Yours counts only when every user is in the preview, so
+// a number that cannot be counted is left out rather than guessed.
+export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {
+  const m = mine && o.cs && o.cs.length >= o.consumers ? o.cs.filter((c) => mine.has(c.n)).length : 0;
+  return `Used by ${fmt(o.consumers)}${m ? ` (${fmt(m)} yours)` : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
+}
+// The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
+export const myServices = (): Promise<Set<string> | null> => cached('offerings:mine', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', viewScope: 'me', limit: 500 }))
+  .then((l) => new Set((l.entities ?? []).map((r) => r.label)), () => null);
 // Whether a declared offering (goal offer) or golden path holds the name, read for the name alone.
-// Use an offering (#600 M15l D5): one flow, the picker of #/offerings/*/create, always carrying the service it started
-// from; an offering named opens its first step with it picked ('-' names none, so the picker lists the catalog)
-export const useOfferingHref = (svc = '', offering = '') => `#/offerings/${offering ? encodeURIComponent(offering) : '-'}/create?step=${offering ? 1 : 0}${svc ? `&svc=${encodeURIComponent(svc)}` : ''}`;
 export const isDeclared = (goal: string, name: string): Promise<boolean> =>
   goal === 'offer' ? offering(name).then((o) => o?.prov === 'declared') : keyOf('service', name, { template: 'only' }).then((k) => !!k);
 
@@ -412,7 +468,7 @@ export function engines(): Promise<Engine[] | null> {
 // catalog has the name. An inferred offering has no offering detail: Pacto read it from a cluster and nobody accepted it,
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
 // decl is a declared offering's own pacto.yaml (its provider's current revision), the Code view's offering.yaml.
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null };
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null; facts?: Facts | null };
 // The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
 export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
   const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
@@ -436,7 +492,7 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
     ]);
     // what its resources cost over 30 days (fleet-cost by offering; a failed read is unknown, never zero)
     const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
-    return { o, d, record, decl: await offeringDecl(d), engines: en, audit, cost };
+    return { o, d, record, decl: await offeringDecl(d), engines: en, audit, cost, facts: d ? factsFrom(d) : null };
   });
 }
 

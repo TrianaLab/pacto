@@ -251,7 +251,7 @@ describe('Home', () => {
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
     expect(links['Open Inbox']).toBe('#/delivery');
-    expect(links['Review']).toBe('#/offerings?tab=offerings');
+    expect(links['Review']).toBe('#/build/offer');
     expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
     // the security lens lists only the services whose running revision carries an open advisory: none read is none

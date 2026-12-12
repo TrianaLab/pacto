@@ -25,12 +25,16 @@ const impl = {
   ] },
 };
 
-it('draws each environment\'s adapter with its conformance, never an unjudged one as conformant, and each consumer\'s portability', () => {
-  const t = at(Impl as never, { impl, name: 'postgresql' });
-  const rows = [...t.querySelectorAll('[data-impl-bindings] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
-  expect(rows[0]).toContain('every environment✓cloudnativepg');
-  expect(rows[1]).toContain('prod?aws-rds');
+it('How it is built: one node per adapter with where it serves and what it writes, never an unjudged one as conformant, and each consumer\'s portability (M16 phase 10)', () => {
+  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], target: 'postgresql.cnpg.io/v1/Cluster' }, impl.adapters[1]] }, name: 'postgresql', asks: 'size, storage' });
+  const rows = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+  expect(rows[0]).toContain('postgresql 1.0.0What teams ask for: size, storage');
+  expect(rows[0]).toContain('cloudnativepgHow it is provided: every environment, except prod');
+  expect(rows[0]).toContain('postgresql.cnpg.io/v1/ClusterWrites');
+  expect(rows[1]).toContain('aws-rdsHow it is provided: prod only');
+  expect(t.querySelector('[data-impl-adapters] li:nth-child(2) .stn:nth-child(3)')!.className, 'an unjudged adapter is never conformant').toContain('st-unknown');
   expect(rows[1]).toContain('no proof read');
+  expect(t.querySelector('#impl-h')!.textContent).toContain('1 interface · 2 adapters');
   const cs = [...t.querySelectorAll('[data-portability] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
   expect(cs[0]).toContain('portable');
   expect(cs[1]).toContain('tied to cloudnativepg');

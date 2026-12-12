@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"gopkg.in/yaml.v3"
 )
@@ -22,6 +23,9 @@ type tabPublished struct {
 	mu     sync.Mutex
 	blocks []block.Block
 	onMap  func(was, now block.PlatformMap)
+	// onRevision folds a service's next revision a person published (a
+	// request from Offerings) into the fleet the tab reads
+	onRevision func(fleet.RawRevision) error
 }
 
 // tabStored are the kinds the tab keeps once a person publishes them; every

@@ -40,12 +40,14 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/fleet\/impact(.*)/, '/changes$1'], [/^\/fleet\/(revisions|environments)(.*)/, '/'],
   // the full-screen map is Home's Full screen (?full=1), the feed is the Audit log, the glossary is a dialog over Home
   [/^\/graph(\/.*)?$/, '/'], [/^\/feed\/?$/, '/audit'], [/^\/(welcome|me)\/?$/, '/'], [/^\/glossary\/?$/, '/?glossary=1'],
-  [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=golden-paths'],
-  [/^\/(interfaces|adapters)\/?$/, '/offerings?tab=$1'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
+  [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=start'],
+  [/^\/(interfaces|adapters)\/?$/, '/build/offer'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
   [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/?fold=repos'], [/^\/registry\/?$/, '/sources'],
   [/^\/connect\/?$/, '/settings'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
+  // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
+  [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
@@ -69,7 +71,7 @@ function keepQuery(to: string, q: URLSearchParams): string {
 }
 
 const BUILD_GOALS: Record<string, string> = { environment: '#/build/path?focus=new:env', ladder: '#/build/path?new=ladder', gate: '#/build/path', interface: '#/build/offer?import=interface',
-  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=golden-paths' };
+  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=start' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
@@ -79,6 +81,11 @@ function queryMove(path: string, q: URLSearchParams): string | null {
     const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal') ?? '';
     if (['offer', 'golden-path', 'agent'].includes(g)) return g === q.get('goal') ? null : '#/build/new?' + new URLSearchParams({ ...Object.fromEntries(q), goal: g });
     return BUILD_GOALS[g] ?? '#/build';
+  }
+  // Offerings is the consumer catalog (#600 M16 phase 10): its old tabs land on Start a new service or on Build
+  if (/^\/offerings\/?$/.test(path) && ['golden-paths', 'interfaces', 'adapters', 'offerings'].includes(q.get('tab') ?? '')) {
+    const t = q.get('tab'); q.delete('tab');
+    return t === 'golden-paths' ? '#/offerings?' + new URLSearchParams({ ...Object.fromEntries(q), tab: 'start' }) : t === 'offerings' ? '#/offerings' + (q.size ? '?' + q : '') : '#/build/offer';
   }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production

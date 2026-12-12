@@ -19,7 +19,7 @@ const { viewAt } = await import('../../testdata/pages.ts');
 const { route } = await import('../../router.ts');
 const { default: CanonEdit } = await import('./CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
-const { shapeOf, planPreview, inputSchemaOf } = await import('../../data/api/offerings.ts');
+const { shapeOf, requestEdit, requestSentence, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: '17.0.0', prov: 'declared', pub: 'ci@acme', src: 'provided by postgresql', xrd: false, fixed: [], tune: [{ k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' }], life: 'supported', consumers: 8, hidden: 0, requestable: true, ...o });
@@ -44,40 +44,40 @@ describe('the catalog pages', () => {
     flushSync();
   };
 
-  it('draws each offering as its shape, the inferred one muted and only for review, and says a partial catalog leaves gaps', () => {
-    show('#/offerings', { catalog: cat });
+  it('Add to a service: a card only where Request works, the rest folded under Not available to you with whom to ask (M16 phase 10)', () => {
+    show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
-    expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql', 'xbucket']);
-    // one owner word, the signer apart (D14); one verb for a claim, the card and the page alike (D8); Accept opens the one
-    // accept flow, the create flow's Found pick (D1)
-    expect(cards[0].querySelector('.tag')?.textContent).toBe('declared · signed by ci@acme');
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => a.textContent)).toEqual(['Details', 'Request this offering']);
-    expect(cards[1].className).toContain('muted');
-    expect([...cards[1].querySelectorAll('.actions a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/xbucket', '#/build/new?goal=offer&step=1&use=xbucket']);
-    expect(document.querySelector('.drawer')).toBeNull();
-    expect(cards[1].querySelector('dfn.term')?.getAttribute('data-term')).toBe('xrd');
+    expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/offerings/postgresql/request']]);
+    expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
+    const fold = document.querySelector('[data-not-available]')!;
+    expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (2)');
+    expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('unknown');
-    expect(document.querySelector('.bk-newo')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1');
-    expect(document.querySelector('.ph + .builtby')).not.toBeNull();
+    // consumer only: making offerings is Build's, one link at the foot; no table, no Audit log, no New offering
+    expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/offer');
+    expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
+    expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
   });
 
-  it('groups the offerings by interface category and family, filters by them and lists the interfaces (CI11)', () => {
+  it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {
+    const o = off({ cs: [{ n: 'gifts', st: 'ok' }, { n: 'ledger', st: 'ok' }], consumers: 2 });
+    show('#/offerings', { catalog: { ...cat, offerings: [o] }, mine: new Set(['gifts']) });
+    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 (1 yours)');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings', { catalog: { ...cat, offerings: [{ ...o, consumers: 9 }] }, mine: new Set(['gifts']) });
+    expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9');
+  });
+
+  it('groups the offerings by interface category and family and filters by them (CI11)', () => {
     const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] }];
     show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql' }), off({ n: 'redis', key: 'redis' })], ifaces } });
-    expect([...document.querySelectorAll('.off-grp')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational', 'other']);
-    expect(document.querySelector('.off-impl a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
+    expect([...document.querySelectorAll('.off-grp')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational']);
     expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database', '#/offerings?fam=relational']);
-    expect(document.querySelector('#off-ifaces')).toBeNull(); // interfaces are their own tab (D11)
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [], ifaces } });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements cache');
-    unmount(app!); app = undefined; document.body.innerHTML = '';
-    show('#/offerings', { catalog: { ...cat, ifaces: null } });
-    expect(document.querySelector('.off-grp')).toBeNull();
-    unmount(app!); app = undefined; document.body.innerHTML = '';
-    show('#/offerings?tab=interfaces', { catalog: { ...cat, ifaces: null } });
-    expect(document.body.textContent).toContain('Pacto could not read the interfaces');
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
@@ -91,53 +91,10 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-cat-import="adapter"]')?.getAttribute('href')).toBe('#/build/new?goal=adapter&step=1&iface=postgresql');
   });
 
-  it('lists the golden paths with a linked title, Details and Create a service for a declared one (D8, D12)', () => {
-    show('#/offerings?tab=golden-paths', { catalog: cat });
-    expect(document.querySelector('h2.fq')?.textContent).toBe('Which golden paths created the services in the fleet?');
-    expect(document.querySelector('.gpcards h3 a')?.getAttribute('href')).toBe('#/golden-paths/http-service');
-    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Details', '#/golden-paths/http-service'], ['Create a service', '#/golden-paths/http-service/create']]);
-    expect(document.querySelector('.gpcards .tkids')?.textContent).toBe('no services yet');
-  });
-
-  it('picks an offering for a service, renders its choices as controls and walks every later step to the service\'s evidence', async () => {
-    entities.mockResolvedValue({ entities: [] });
-    show('#/offerings/postgresql/create?step=0&svc=gifts', { picker: { offerings: cat.offerings, total: 1, page: 1 }, off: cat.offerings[0] });
-    expect(document.querySelector('h1')?.textContent).toBe('Request an offering for gifts');
-    expect(document.querySelector('a.pk-i')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
-    expect(document.querySelector('.pk-i.no .pk-why')?.textContent).toContain('not accepted yet');
-    expect(document.querySelector('.pk .pager')).toBeNull(); // one page holds the catalog
-    unmount(app!); app = undefined;
-    // past one page of declared offerings the picker states the catalog's total and pages
-    show('#/offerings/postgresql/create?step=0&svc=gifts&pk=2', { picker: { offerings: [cat.offerings[0]], total: 250, page: 2 }, off: cat.offerings[0] });
-    expect(document.querySelector('#pk-n')?.textContent).toContain('1 offering on this page of 250 declared in the catalog');
-    expect(document.querySelector('.pk .pager')?.textContent).toContain('101–200 of 250 declared offerings');
-    unmount(app!); app = undefined;
-    show('#/offerings/postgresql/create?step=1', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('h1')?.textContent).toBe('Request postgresql for a service');
-    expect([...document.querySelectorAll('.ci-envv select, .ci-envv input')].some((x) => (x as HTMLInputElement).disabled)).toBe(false);
-    expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
-    expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
-    unmount(app!); app = undefined;
-    show('#/offerings/postgresql/create?step=3&svc=gifts', { catalog: cat, off: cat.offerings[0] });
-    expect(document.querySelector('[data-arrives]')).toBeNull();
-    expect(document.querySelector('.ci-impact')?.textContent).toContain('gifts\'s owners');
-    expect(document.querySelector('[data-cinext]')?.textContent).toBe('Review the request');
-    unmount(app!); app = undefined;
-    show('#/offerings/postgresql/create?step=4&svc=gifts', { catalog: cat, off: cat.offerings[0] });
-    // Publish the request reviews it as the step 4 does: its Request hands the change over, and an agent may prepare it
-    expect(document.querySelector('[data-cinext]')).toBeNull();
-    expect(document.querySelector('[data-ci-request]')?.textContent).toBe('Request');
-    expect(document.querySelector('.ci-body .kvg')?.textContent).toContain('gifts');
-    expect(document.querySelector('.ci-body [data-ap-prev]')).not.toBeNull();
-    unmount(app!); app = undefined;
-    detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'gifts', status: 'Compliant' } }] } } });
-    show('#/offerings/postgresql/create?step=6&svc=gifts', { catalog: cat, off: cat.offerings[0] });
-    await settle();
-    expect(document.querySelector('.ci-body .gate')?.textContent).toContain('gifts with postgresql is compliant');
-    expect([...document.querySelectorAll('.actions a')].map((a) => a.textContent)).toContain('Open gifts');
-    unmount(app!); app = undefined;
-    show('#/offerings/nope/create?step=1', { catalog: cat, off: null });
-    expect(document.querySelector('.empty b')?.textContent).toBe('No offering named nope');
+  it('Start a new service: each golden path with Start from it, the found ones left to Build (M16 phase 10)', () => {
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
+    expect(document.body.textContent).toContain('A golden path is a template for starting a new service.');
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create']]);
   });
 
   // the demo's postgresql: an enum, a range, a boolean, a nested integer and a sensitive field, with the server's snippet
@@ -154,57 +111,50 @@ describe('the catalog pages', () => {
   const field = (k: string) => document.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="p.${k}"]`)!;
   const set = (k: string, v: string, ev: 'input' | 'change' = 'change') => { const el = field(k); el.value = v; el.dispatchEvent(new Event(ev, { bubbles: true })); flushSync(); };
 
-  it('suggests the services a person may request for as they type, their own first', async () => {
+  it('Request: the service field starts empty and focused with your services first, and a service that uses it already is told the request changes its settings (M16 phase 10)', async () => {
     entities.mockImplementation(async (q: { text?: string; viewScope?: string }) => {
       const all = [{ label: 'payments-service', owner: 'payments-team' }, { label: 'orders-service', owner: 'orders-team' }, { label: 'pay-agent', owner: 'payments-team' }];
       const mine = q.viewScope === 'me' ? all.filter((r) => r.owner === 'payments-team') : all;
       return { entities: mine.filter((r) => !q.text || r.label.includes(q.text)) };
     });
-    show('#/offerings/postgresql/create?step=1', { catalog: cat, off: pg });
+    detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { total: 1, items: [{ consumer: { label: 'payments-service', status: 'Compliant' } }] } } });
+    show('#/offerings/postgresql/request', { off: pg });
+    await settle();
     const inp = document.querySelector<HTMLInputElement>('input[name="svc"]')!;
-    expect(inp.getAttribute('list')).toBe('ci-svcs');
+    expect(inp.value).toBe('');
+    expect(document.activeElement).toBe(inp);
     inp.value = 'pay'; inp.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     expect(entities).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], declaration: 'declared', template: 'exclude', text: 'pay', viewScope: 'me' }));
-    expect([...document.querySelectorAll('#ci-svcs option')].map((o) => [(o as HTMLOptionElement).value, o.textContent])).toEqual([['pay-agent', 'payments-team'], ['payments-service', 'payments-team']]);
+    expect([...document.querySelectorAll('#rq-svcs option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['pay-agent', 'payments-service']);
+    expect(document.querySelector('[data-cf-review]')?.textContent, 'no service: nothing to request').toBe('Nothing to publish');
+    inp.value = 'payments-service'; inp.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(document.querySelector('[data-already]')?.textContent).toBe('payments-service already uses postgresql: this request changes its settings.');
+    expect(document.querySelector('[data-cf-review]')?.textContent).toBe('Next');
   });
 
-  it('makes every parameter a control of its input_schema, locks a sensitive one, shows what the check refuses and previews the change', async () => {
+  it('Request: Next plans the change to the service contract, Review and publish says it in one sentence with the YAML folded, and the result has its own address', async () => {
     entities.mockResolvedValue({ entities: [] });
-    blockCheck.mockImplementation(async (b: { values: { storageGi?: number } }) => ({ ref: '', refusals: (b.values.storageGi ?? 0) > 1000 ? [{ code: 'ParameterOutOfRange', path: 'values.storageGi', message: 'storageGi 5000 is above the maximum 1000', cli: '' }] : [] }));
-    show('#/offerings/postgresql/create?step=1&svc=gifts', { catalog: cat, off: pg });
-    expect([field('size').tagName, field('storageGi').type, field('storageGi').min, field('storageGi').max, field('highAvailability').tagName, field('backups.retentionDays').value]).toEqual(['SELECT', 'number', '10', '1000', 'SELECT', '7']);
-    expect([...field('highAvailability').options].map((o) => o.value)).toEqual(['', 'true', 'false']);
+    detailRead.mockRejectedValue(new Error('unread'));
+    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
+    blockPlan.mockResolvedValue({ kind: 'service', name: 'gifts', declarations: 'dependencies:\n- name: postgresql\n', intentDigest: 'sha256:i', refusals: [], impact: [] });
+    blockPublish.mockResolvedValue({ ref: 'oci://r/gifts:1.3.0@sha256:c', draft: false });
+    show('#/offerings/postgresql/request?for=gifts', { off: { ...pg, cat: 'database' } });
+    await settle();
+    expect([field('size').tagName, field('storageGi').type, field('storageGi').min, field('storageGi').max]).toEqual(['SELECT', 'number', '10', '1000']);
     expect(field('adminPassword').disabled).toBe(true);
-    expect(field('adminPassword').closest('label')?.textContent).toContain('Locked: sensitive');
-    set('size', 'large');
-    expect(location.hash).toContain('p.size=large');
-    set('highAvailability', 'true');
-    set('storageGi', '5000');
-    await new Promise((r) => setTimeout(r, 300)); await settle();
-    expect(blockCheck).toHaveBeenLastCalledWith({ ref: 'oci://r/postgresql:17.0.1', values: { size: 'large', storageGi: 5000, highAvailability: true, 'backups': { retentionDays: 7 } } });
-    expect(document.querySelector('.ferr[data-err="storageGi"]')?.textContent).toBe('ParameterOutOfRange storageGi 5000 is above the maximum 1000');
-    expect(field('storageGi').getAttribute('aria-invalid')).toBe('true');
     set('storageGi', '300');
-    await new Promise((r) => setTimeout(r, 300)); await settle();
-    expect(document.querySelector('.ferr')).toBeNull();
-    // Review the change: the check judges the values the address holds, and the server's snippet carries them
-    unmount(app!); app = undefined;
-    show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
-    await settle();
-    expect(document.querySelector('[role="alert"]')).toBeNull();
-    const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
-    expect(yaml).toContain('# pacto.yaml of gifts\ndependencies:');
-    expect(yaml).toContain('    values:\n      size: "large"\n      storageGi: 300\n      highAvailability: true\n      backups:\n        retentionDays: 7\n');
-    expect(yaml).not.toContain('adminPassword');
-  });
-
-  it('says Review the change is not checked when no check can run, never that the values are fine', async () => {
-    entities.mockResolvedValue({ entities: [] });
-    blockCheck.mockRejectedValue(new Error('no registry'));
-    show('#/offerings/postgresql/create?step=2&svc=gifts&p.storageGi=5000', { catalog: cat, off: pg });
-    await settle();
-    expect(document.querySelector('[data-checked="0"]')?.textContent).toBe('Pacto could not check these values, so they are not checked.');
+    document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(blockPlan).toHaveBeenCalledWith({ kind: 'service', name: 'gifts', edit: {
+      add_configuration_refs: [{ name: 'postgresql', ref: 'oci://r/postgresql:17.0.1', required: true, values: { size: 'small', storageGi: 300, highAvailability: false, backups: { retentionDays: 7 } } }],
+    } });
+    expect(document.querySelector('.cf-sents')?.textContent).toContain('gifts will get postgresql 17.0.0, size small, storageGi 300, backups.retentionDays 7, wherever it runs');
+    expect(document.querySelector('details.md:not([open]) summary')?.textContent, 'the YAML folded').toBe('Show the change (YAML)');
+    const pub = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
+    expect(pub.textContent).toBe('Request database');
+    pub.click(); await settle();
+    expect(location.hash).toBe('#/offerings/requests/gifts.postgresql?ref=oci%3A%2F%2Fr%2Fgifts%3A1.3.0%40sha256%3Ac');
   });
 
   it('draws the input_schema from the parameters: nested by path, required, tier and writeOnly as the API reads them', () => {
@@ -216,58 +166,41 @@ describe('the catalog pages', () => {
     expect(s.properties!.highAvailability).toEqual({ type: 'boolean', default: 'false' });
   });
 
-  it('previews from the values the page holds as state (a proxy), never failing to copy them', () => {
-    const c = pg.snippet!.entries!.configurations![0];
-    const held = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: new Proxy({ ...c.values }, {}) }] } } };
-    expect(planPreview(held, { size: 'medium' })).toContain('      size: "medium"\n');
+  it('writes a request as pacto_edit arguments: the dependency once, an environment the contract lacks added with its values, the settings of a used offering replaced', () => {
+    const withDep = { ...pg, snippet: { ...pg.snippet!, entries: { ...pg.snippet!.entries!, dependency: { name: 'postgresql', ref: 'oci://r/postgresql', required: true, compatibility: '^17.0.0' } } } } as Off;
+    const e = requestEdit(withDep, { size: 'medium' }, [{ name: 'test', file: 'environments/test.yaml', added: true, values: { postgresql: { storageGi: 20 } } }]);
+    expect(e.add_dependencies).toEqual([{ name: 'postgresql', ref: 'oci://r/postgresql', required: true, compatibility: '^17.0.0' }]);
+    expect(e.add_environments).toEqual([{ name: 'test', file: 'environments/test.yaml' }]);
+    expect(e.set_environment_values).toEqual([{ environment: 'test', configuration: 'postgresql', values: { storageGi: 20 } }]);
+    const again = requestEdit(withDep, { size: 'large' }, [], true);
+    expect([again.add_dependencies, again.remove_configuration_refs]).toEqual([undefined, ['postgresql']]);
+    expect(requestSentence('payments-service', withDep, { size: 'large', storageGi: '10' }, ['test'], true)).toBe('payments-service keeps postgresql and changes its settings to size large, storageGi 10, backups.retentionDays 7, in test');
   });
 
-  it('picks the environments the service declares and gives each its own values, checked and written to its file (D-94, catalog-02)', async () => {
-    entities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'service' ? [{ key: 'svc:ledger', label: 'ledger' }] : [] }));
-    detailRead.mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { currentRevision: { key: 'rev:ledger' } } } : { entity: { kind: 'revision' }, revision: { environments: { items: [{ name: 'staging', file: 'env/staging.yaml' }, { name: 'production', file: 'env/production.yaml' }] } } }));
-    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
-    // a service no earlier test read (the environments read is cached per name)
-    show('#/offerings/postgresql/create?step=1&svc=ledger&env=staging', { catalog: cat, off: pg });
-    await settle(); await settle();
-    expect(document.querySelector('.ci-envs .lbx-btn')?.textContent).toContain('Environments: staging');
-    expect([...document.querySelectorAll('.ci-envs [role="option"]')].map((o) => o.textContent)).toEqual(['Every environment (2)', 'stagingOnly this', 'productionOnly this']);
-    const st = document.querySelector<HTMLInputElement>('[name="e.staging.storageGi"]')!;
-    expect(st.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Values in staging');
-    expect(document.querySelector<HTMLSelectElement>('[name="e.staging.highAvailability"]')?.disabled).toBe(true);
-    st.value = '50'; st.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    expect(location.hash).toContain('e.staging.storageGi=50');
-    await new Promise((r) => setTimeout(r, 300)); await settle();
-    expect(blockCheck).toHaveBeenCalledWith(expect.objectContaining({ ref: 'oci://r/postgresql:17.0.1', environments: { staging: expect.objectContaining({ storageGi: 50 }) } }));
-    unmount(app!); app = undefined;
-    show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
-    await settle(); await settle();
-    const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
-    expect(yaml).toContain('# env/staging.yaml, the values file of environments[staging]\npostgresql:\n  storageGi: 50\n');
-    expect(yaml).not.toContain('production');
-    expect(yaml.split('environments[staging]')[1]).not.toContain('highAvailability');
-  });
-
-  it('starts on the first environment of the ladder the service is placed along, and a request there adds its environments[] entry (D-94)', async () => {
-    entities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'service' ? [{ key: 'svc:quill', label: 'quill' }] : [] }));
-    detailRead.mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { currentRevision: { key: 'rev:quill' } } } : { entity: { kind: 'revision' }, revision: { environments: { items: [] } } }));
-    dlvEnvs.mockResolvedValue({ ladders: [{ stations: ['test', 'prod'] }], members: [{ service: { name: 'quill' }, environment: 'prod' }, { service: { name: 'quill' }, environment: 'test' }, { service: { name: 'other' }, environment: 'dev' }] });
-    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
-    show('#/offerings/postgresql/create?step=1&svc=quill', { catalog: cat, off: pg });
-    await settle(); await settle();
-    expect(document.querySelector('.ci-envs .lbx-btn')?.textContent).toContain('Environments: test');
-    expect([...document.querySelectorAll('.ci-envs [role="option"]')].map((o) => o.textContent)).toEqual(['Every environment (2)', 'testOnly this', 'prodOnly this']);
-    expect(planPreview(pg, {}, [{ name: 'test', file: 'environments/test.yaml', added: true, values: { postgresql: { storageGi: 20 } } }])).toContain('environments:\n  - name: test\n    file: environments/test.yaml\n# environments/test.yaml, the values file of environments[test]\npostgresql:\n  storageGi: 20\n');
-  });
-
-  // secretsNeverInCode (C0 F18): a writeOnly value renders as the Secret reference the server writes, never as a value a
-  // person typed, in every YAML the page shows
-  it('secretsNeverInCode: a sensitive parameter keeps its Secret reference in the previewed contract', () => {
+  // secretsNeverInCode (C0 F18): a writeOnly value keeps the Secret reference the server writes, never a typed value
+  it('secretsNeverInCode: a sensitive parameter keeps its Secret reference in the request', () => {
     const c = pg.snippet!.entries!.configurations![0];
     const ref = { secretKeyRef: { name: 'postgresql-admin', key: 'password' } };
     const withRef = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: { ...c.values, adminPassword: ref } }] } } };
-    const y = planPreview(withRef, { size: 'medium', adminPassword: 'hunter2' });
-    expect(y).not.toContain('hunter2');
-    expect(y).toContain('      adminPassword:\n        secretKeyRef:\n          name: "postgresql-admin"\n          key: "password"\n');
+    const cfg = (requestEdit(withRef, { size: 'medium', adminPassword: 'hunter2' }).add_configuration_refs as { values: Record<string, unknown> }[])[0];
+    expect(JSON.stringify(cfg)).not.toContain('hunter2');
+    expect(cfg.values.adminPassword).toEqual(ref);
+  });
+
+  it('follows a request from Requested to Ready on its own address, naming the resource and its Secret only as the provider reports them', () => {
+    show('#/offerings/requests/gifts.postgresql?draft=1', { svc: 'gifts', offering: 'postgresql', st: { uses: false, provisioning: [], owner: 'payments-leads' } });
+    expect(document.querySelector('[data-rq-at]')?.getAttribute('data-rq-at')).toBe('Requested');
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Waiting for team payments-leads to approve it in Review.');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/requests/gifts.postgresql?ref=oci://r/gifts:1.3.0@sha256:c', { svc: 'gifts', offering: 'postgresql', st: { uses: true, provisioning: [{ environment: 'test', phase: 'Unknown', provenance: 'observed', verified: false }], owner: '' } });
+    expect([...document.querySelectorAll('.rq-steps li')].map((l) => [l.textContent, l.getAttribute('aria-current')])).toEqual([['Requested', null], ['Approved', null], ['Creating', 'step'], ['Ready', null]]);
+    expect(document.querySelector('[data-rq-secret]')?.textContent).toBe('unknown until the provider reports it');
+    expect(document.querySelector('.rq-facts')?.textContent).toContain('version 1.3.0 of gifts');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/requests/gifts.postgresql', { svc: 'gifts', offering: 'postgresql', st: { uses: true, provisioning: [{ environment: 'test', phase: 'Ready', externalRef: 'gifts-test', secret: 'gifts-pg', provenance: 'observed', verified: true }], owner: '' } });
+    expect(document.querySelector('[data-rq-at]')?.getAttribute('data-rq-at')).toBe('Ready');
+    expect([document.querySelector('[data-rq-name]')?.textContent, document.querySelector('[data-rq-secret]')?.textContent]).toEqual(['gifts-test', 'gifts-pg']);
+    expect(document.querySelector('[data-rq-open]')?.getAttribute('href')).toBe('#/services/gifts');
   });
 
   it('publishes a new service: the plan, then a draft when the host has no signing login', async () => {
@@ -345,23 +278,25 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.cost-sec .s')?.textContent).toMatch(/^from OpenCost on eu-prod/);
   });
 
-  it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', async () => {
-    show('#/offerings/postgresql', { page: page() });
+  it('draws an offering page in three tabs: Overview for a consumer, How it is built and History (M16 phase 10)', async () => {
+    show('#/offerings/postgresql', { page: { ...page(), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } }, mine: new Set(['billing']) });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
-    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request this offering');
+    expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent)).toEqual(['Overview', 'How it is built', 'History']);
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
+    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 (1 yours).');
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
-    expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
-    expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next producer version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
-    // no cost read for it: every figure Unknown, never 0
+    expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
-    expect(document.querySelector<HTMLAnchorElement>('.cost-sec a[href="#/settings"]')?.textContent).toBe('Cloud costs');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/postgresql?tab=history', { page: page() });
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/postgresql?tab=built', { page: page() });
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
-    expect(document.querySelectorAll('.aud-mrows li').length).toBe(5);
-    expect(document.querySelector('.aud-mini')?.textContent).toContain('harbor.labs.acme.io did not answer');
-    expect(document.querySelector('.howto .off-who')?.textContent).toContain("Crossplane's producer");
-    expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('What platform teams offer.');
+    expect(document.querySelector('.off-who')?.textContent).toContain("Crossplane's producer");
+    expect(document.querySelector('[data-impl-none]')?.textContent).toContain('implements no interface');
   });
 
   it('pages the consumers table past 50 consumers (the parity map\'s Previous page and Next page)', () => {
@@ -412,23 +347,12 @@ describe('the catalog pages', () => {
     unmount(frame);
   });
 
-  it('carries the service Use an offering started from, on the catalog card and the offering page (D5)', () => {
-    show('#/offerings?svc=gifts', { catalog: cat });
-    expect(document.querySelector('.offcards article .actions a:last-child')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
+  it('carries the service Request a resource started from, on the catalog card and the offering page', () => {
+    show('#/offerings?tab=add&for=gifts', { catalog: cat });
+    expect(document.querySelector('[data-request]')?.getAttribute('href')).toBe('#/offerings/postgresql/request?for=gifts');
     unmount(app!); app = undefined; document.body.innerHTML = '';
-    show('#/offerings/postgresql?svc=gifts', { page: page() });
-    expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
-  });
-
-  it('lists the interfaces and the adapters each in its own tab, each row opening its page (D11)', () => {
-    const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['acme/postgresql-cloudnativepg'], offerings: ['postgresql'] }];
-    show('#/offerings?tab=interfaces', { catalog: { ...cat, ifaces } });
-    expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Offerings', 'Golden paths', 'Interfaces', 'Adapters']);
-    expect(document.querySelector('[data-cat-list="interfaces"] a')?.getAttribute('href')).toBe('#/interfaces/postgresql');
-    expect(document.querySelector('[data-cat-import="interface"]')?.getAttribute('href')).toBe('#/build/new?goal=interface&step=1');
-    unmount(app!); app = undefined; document.body.innerHTML = '';
-    show('#/offerings?tab=adapters', { catalog: { ...cat, ifaces } });
-    expect([...document.querySelectorAll('[data-cat-list="adapters"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/adapters/acme%2Fpostgresql-cloudnativepg', '#/interfaces/postgresql']);
+    show('#/offerings/postgresql?for=gifts', { page: page() });
+    expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/offerings/postgresql/request?for=gifts');
   });
 
   it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', async () => {
@@ -459,12 +383,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');
   });
 
-  it('says the catalog\'s Audit log is unknown when Pacto could not read it', () => {
-    show('#/offerings', { catalog: cat, audit: null });
-    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about the catalog');
-    expect(document.querySelector('.aud-mini p')?.textContent).toContain('unknown');
-    unmount(app!); app = undefined;
-    // lifecycle actions live on the golden path's page only, never in the Create a service wizard (D7)
+  it('never offers lifecycle actions in Create a service (D7)', () => {
     show('#/golden-paths/http-service/create', { gp });
     expect(document.querySelectorAll('.ph-del, [data-del]').length).toBe(0);
   });

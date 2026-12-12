@@ -46,7 +46,7 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
 // environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
 // adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
 // offering, a golden path and agent access walk the four steps (CF_FLOWS)
-const GOAL_HOME: Record<string, string> = { service: '#/offerings?tab=golden-paths', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
+const GOAL_HOME: Record<string, string> = { service: '#/offerings?tab=start', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
   source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
 export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);

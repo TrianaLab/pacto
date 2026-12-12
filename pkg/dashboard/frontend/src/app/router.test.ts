@@ -18,9 +18,9 @@ describe('the port router', () => {
     expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/' });
     expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
     expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
-    // a bare catalog kind lands on its tab of Offerings (#600 M15l D11)
-    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/offerings?tab=interfaces' });
-    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/offerings?tab=adapters' });
+    // a bare catalog kind lands on Build's Offer something, where what no offering uses is edited (#600 M16 phase 10)
+    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/build/offer' });
+    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/build/offer' });
     expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
     expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
     expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
@@ -70,10 +70,12 @@ describe('the port router', () => {
   });
 
   it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
-    expect(route('#/offerings?tab=golden-paths')).toMatchObject({ kind: 'area', key: '/offerings' });
+    expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
+    expect(route('#/offerings/postgresql/request')).toMatchObject({ kind: 'area' });
+    expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
     expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
-    expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
-    expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
+    expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
+    expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
     expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/golden-paths/http-service/create?x=1' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
     expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
@@ -116,14 +118,16 @@ const DELETED: [from: string, to: string][] = [
   ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
   ['#/externals', '#/?fold=externals'], ['#/repositories', '#/?fold=repos'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
-  ['#/golden-paths', '#/offerings?tab=golden-paths'], ['#/interfaces', '#/offerings?tab=interfaces'], ['#/adapters', '#/offerings?tab=adapters'], ['#/connect', '#/settings'],
+  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings'],
+  ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
+  ['#/offerings/postgresql/create?step=1&svc=gifts', '#/offerings/postgresql/request?step=1&svc=gifts'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.
 const LATER: [from: string, phase: number][] = [
   ['#/services/payments/contract', 7], ['#/externals/stripe/changes', 7], ['#/targets/eu/payments/web', 7], ['#/clusters', 11], ['#/delivery/published', 8], ['#/delivery/stages', 8],
   ['#/delivery/autonomy', 8], ['#/build/environments', 9], ['#/build/new?goal=environment', 9], ['#/build/new?goal=gate', 9], ['#/build/new?goal=offer', 9], ['#/build/registry', 9],
-  ['#/interfaces/postgresql', 10], ['#/offerings/postgresql/create', 10], ['#/golden-paths/http-service/create', 10], ['#/metrics/runs', 11], ['#/sources/add-cluster', 11], ['#/sources/touched', 11],
+  ['#/metrics/runs', 11], ['#/sources/add-cluster', 11], ['#/sources/touched', 11],
 ];
 
 // Every '#/...' address the views write, as written in their source (a ${...} part read as a name).

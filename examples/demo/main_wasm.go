@@ -154,7 +154,8 @@ func main() {
 	opts.Declare = declarer
 	// The story's world (source_story.go) over the narrative fleet: the
 	// agent's requests run when the story reaches them (__pactoStory(k)).
-	world := wireStory(&demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}, audit, d, declarer)
+	folder := &demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}
+	world := wireStory(folder, audit, d, declarer)
 	js.Global().Set("__pactoStory", js.FuncOf(storyFunc(world)))
 	// Plan and publish building blocks from Build (source_offering.go) over
 	// an in-tab registry of two producers, one missing on eu-prod where
@@ -162,7 +163,7 @@ func main() {
 	// plans in the tab; a publish is refused, nobody signs.
 	// A person's publish of the platform map or a gate block is kept in the tab and the promoter turns the map into
 	// Stages (applyMap, source_delivery_map.go), so every page after it reads the new map.
-	tab := &tabPublished{onMap: d.applyMap}
+	tab := &tabPublished{onMap: d.applyMap, onRevision: folder.publish}
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer

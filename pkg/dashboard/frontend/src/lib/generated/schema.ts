@@ -9407,6 +9407,8 @@ export interface components {
             reason?: string;
             reportedPhase?: string;
             revision?: components["schemas"]["Fleet.EntityRef"];
+            /** @description The Secret the provider wrote the connection keys to, from the current signed report; empty when no such report names one */
+            secret?: string;
             source?: string;
             sourceKind?: string;
             stale?: boolean;
@@ -12805,6 +12807,8 @@ export interface components {
             reason?: string;
             reportedPhase?: string;
             revision?: components["schemas"]["ProductRef"];
+            /** @description The Secret the provider wrote the connection keys to, from the current signed report; empty when no such report names one */
+            secret?: string;
             source?: string;
             sourceKind?: string;
             stale?: boolean;

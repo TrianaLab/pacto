@@ -47,7 +47,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
 
   type Props = {
     schema: JsonSchema;
@@ -62,8 +62,10 @@
     // a value the person set, on change
     onset?: (k: string, v: string) => void;
     unchecked?: string;
+    // what follows each field (Request's 'Different value in prod?')
+    after?: Snippet<[string, JsonSchema]>;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.' }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after }: Props = $props();
   const fields = $derived(leaves(schema));
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
   // or the form arrived with values (a shared link, Back from Review), never on a fresh form (catalog-02)
@@ -108,6 +110,6 @@
     {:else}{@const num = t === 'integer' || t === 'number'}
       <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={!num && !t ? 'any value' : undefined} autocomplete="off" spellcheck="false" aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)}>{#if num && lo(s) != null && hi(s) != null}{lo(s)} to {hi(s)}{tier ? '; ' : ''}{/if}{tier}</small></label>
     {/if}
-    {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k}><b>{r.code}</b> {r.message}</p>{/each}
+    {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k}><b>{r.code}</b> {r.message}</p>{/each}{@render after?.(l.k, s)}
   {/each}
 </fieldset>

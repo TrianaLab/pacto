@@ -499,6 +499,14 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	if w.person(r) && w.tab.stores(now) {
 		return w.tab.publish(now, w.who(r)), false, nil
 	}
+	// a person's request from Offerings is the service's next revision, read by every page at once
+	if w.person(r) && isRequest(now.Change) && w.tab != nil && w.tab.onRevision != nil {
+		rev, err := requestRevision(now, w.who(r))
+		if err == nil {
+			err = w.tab.onRevision(rev)
+		}
+		return refOf(rev), false, err
+	}
 	if w.person(r) {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
 	}

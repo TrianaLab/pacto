@@ -74,4 +74,4 @@ conflicts side by side, run pacto_check, and open a pull request for the owners.
 
 </details>
 
-[Open the golden paths](https://pacto.acme.io/#/offerings?tab=golden-paths) · [Machine-readable result](https://github.com/acme/shop/actions/runs/1) · <sub>Pacto 5.0.0 · checked a1b2c3d · updated on every push</sub>
+[Open the golden paths](https://pacto.acme.io/#/offerings?tab=start) · [Machine-readable result](https://github.com/acme/shop/actions/runs/1) · <sub>Pacto 5.0.0 · checked a1b2c3d · updated on every push</sub>

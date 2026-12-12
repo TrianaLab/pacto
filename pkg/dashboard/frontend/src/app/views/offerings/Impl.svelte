@@ -1,9 +1,9 @@
 <script lang="ts">
   import { refusalOf } from '../../data/errors.ts';
   import Fold from '../../kit/Fold.svelte';
-  // The offering page's Implements fold (#600 M15a, CI11): the canonical interface the offering implements, every adapter
-  // its producers file binds per environment and class with that adapter's conformance, and each consumer configuration
-  // with a portability mark (portable, or tied to the offering or an adapter, and why). Change adapter plans the binding of
+  // The offering page's How it is built tab (#600 M15a, CI11; M16 phase 10): what teams ask for (the canonical interface),
+  // one node per adapter its producers file binds with the environments it serves and what it writes, and each consumer
+  // configuration with a portability mark (portable, or tied to the offering or an adapter, and why). Change adapter plans the binding of
   // one environment through POST /api/block/plan with the offering edit paths (adapters.<env>.ref, or adapter for the
   // default), the same call pacto block plan --set and pacto_block_plan make, and publishes it signed by the person. The
   // interface and each adapter carry their own actions here (CanonEdit, #600 M16 phase 9): their old pages are gone.
@@ -15,17 +15,17 @@
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import { adapterChoices, bindingEdit, confOf, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
+  import { adapterChoices, bindingEdit, confOf, providedBy, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
+  import Station from '../../kit/Station.svelte';
 
   // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
   // environment (#600 M15l D6): the one binding editor, whichever page the row is on
-  let { impl, name, bind = '' }: { impl: Implementation; name: string; bind?: string | null } = $props();
+  let { impl, name, bind = '', asks = '' }: { impl: Implementation; name: string; bind?: string | null; asks?: string } = $props();
+  const nodes = $derived(providedBy(impl));
   // the interface's adapters to pick from, read when the editor opens; a reference can still be typed
   let choices = $state<AdapterChoice[]>([]);
   const P = $derived(impl.portability);
   // one row per environment: the default binding first, then each environment that overrides it
-  const envs = $derived([...new Set(['', ...impl.adapters.map((b) => b.environment ?? '')])]);
-  const adapters = $derived([...new Set(impl.adapters.map((b) => b.adapter ?? '').filter(Boolean))]);
 
   let env = $state(''), ref = $state('');
   let plan = $state<BlockPlan | null>(null);
@@ -67,15 +67,12 @@
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the adapter binding</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (!env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<div class="folds"><Fold id="off-impl" open title={`Implements ${impl.interface.name}`}>{#snippet summary()}{plural(impl.adapters.length, 'adapter')} · {P.portable} portable, {P.nonPortable} not portable{/snippet}
-  <p class="more">Services that ask for <b>{impl.interface.name}</b>{impl.interface.version ? ` ${impl.interface.version}` : ''} get the same thing on every platform; an adapter implements it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'} <CanonEdit kind="interface" name={impl.interface.name} /></p>
+<section class="sec" id="off-impl" data-impl="1" aria-labelledby="impl-h"><h2 class="h4" id="impl-h">How it is built <span class="more">1 interface · {plural(nodes.length, 'adapter')} · everyone reads this; only the owner edits it</span></h2>
   {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
-  <h3 class="h5">Adapters by environment</h3>
-  <ul class="rows" data-impl-bindings="1">{#each envs as e (e)}{@const bs = impl.adapters.filter((b) => (b.environment ?? '') === e)}
-    <li><span class="t1">{e || 'every environment'}</span><span class="r">{#each bs as b (b.at + (b.class ?? ''))}{@const c = confOf(b.conformance.state)}<span class="stw" title={b.conformance.reason || c[2]}><span class="g g-{c[0]}" aria-hidden="true">{c[1]}</span>{#if b.adapter}{b.adapter}{:else}<span class="mono">{b.ref}</span>{/if}{b.class ? ` (${b.class})` : ''}</span>{' '}{:else}<span class="more">{impl.unread ? 'unknown' : 'none: the default applies'}</span>{/each}</span>
-      <span class="s"><button type="button" class="linkb" data-bind-edit={e || 'default'} onclick={() => open(e, bs[0])}>Change adapter</button>{#if bs.some((b) => b.conformance.reason)} · <span title="Why Pacto cannot show this adapter conforms: the conformance kit's own words">{bs.map((b) => b.conformance.reason).filter(Boolean).join('; ')}</span>{/if}</span></li>{/each}</ul>
-  {#if adapters.length}<h3 class="h5">Adapters</h3><ul class="rows" data-impl-adapters="1">{#each adapters as a (a)}<li><span class="t1">{a}</span><span class="r"><CanonEdit kind="adapter" name={a} /></span></li>{/each}</ul>{/if}
-  <h3 class="h5">Consumers <span class="more">{P.portable} portable, {P.nonPortable} not portable{P.truncated ? `, first ${P.items.length}` : ''}</span></h3>
+  <ul class="rows" data-impl-adapters="1">{#each nodes as a (a.key)}{@const c = confOf(a.conf.state)}<li><div class="flow"><Station name="{impl.interface.name}{impl.interface.version ? ` ${impl.interface.version}` : ''}" sub="What teams ask for{asks ? `: ${asks}` : ''}" state={impl.interface.read ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name={a.adapter || a.ref} sub="How it is provided: {a.where}" state={c[0]} /><span class="arrow"></span><Station name={a.target || 'unknown'} sub="Writes" state={a.target ? 'ok' : 'unknown'} /></div>
+    <span class="s" data-bind-at={a.key}>{#if a.conf.reason}<span title="The conformance kit's own words">{a.conf.reason}</span> · {/if}{#each a.envs as e (e)}<button type="button" class="linkb" data-bind-edit={e || 'default'} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e))}>Change adapter{a.envs.length > 1 ? ` (${e || 'every environment'})` : ''}</button>{' '}{/each}{#if a.adapter}<CanonEdit kind="adapter" name={a.adapter} />{/if}</span></li>{:else}<li class="more">{impl.unread ? 'The adapters are unknown.' : 'No adapter is bound yet.'} <button type="button" class="linkb" data-bind-edit="default" onclick={() => open('')}>Change adapter</button></li>{/each}</ul>
+  <p class="more">Services that ask for <b>{impl.interface.name}</b> get the same thing on every platform; an adapter provides it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'} <CanonEdit kind="interface" name={impl.interface.name} /></p>
+  <div class="folds"><Fold title="Which users could move to another adapter">{#snippet summary()}{P.portable} portable, {P.nonPortable} not portable{/snippet}
   {#if P.items.length}<ul class="rows" data-portability="1">{#each P.items as c (c.consumer.key + c.configuration)}<li><a class="t1" href={detailHref('svc', c.consumer.label)}>{c.consumer.label}</a><span class="r">{#if c.keysUnread}<span class="stw" title={c.keysUnread}><span class="g g-unknown" aria-hidden="true">?</span>portability unknown</span>{:else if c.portable}<span class="stw"><span class="g g-ok" aria-hidden="true">✓</span>portable</span>{:else}<span class="stw" title={(c.reasons ?? []).map((r) => `${r.code}: ${r.message}`).join('\n')}><span class="g g-warn" aria-hidden="true">▲</span>tied to {c.adapters?.length ? c.adapters.join(', ') : name}</span>{/if}</span><span class="s">{c.configuration} · asks for {c.via === 'interface' ? `the interface${c.environments?.length ? ` in ${c.environments.join(', ')}` : ''}` : 'the offering'}</span></li>{/each}</ul>
-  {:else}<p class="more">No service consumes it yet.</p>{/if}
-</Fold></div>
+  {:else}<p class="more">No service uses it yet.</p>{/if}</Fold></div>
+</section>

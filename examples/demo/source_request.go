@@ -1,0 +1,237 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing/fstest"
+
+	"github.com/Masterminds/semver/v3"
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// A request (#600 M16 phase 10) is the change Offerings' Request makes to a
+// service's contract: pacto_edit's arguments for a published revision
+// (block.ServiceEditPaths), the ones the dashboard's request sets. The
+// app plans them with pacto_edit's engine; the tab drafts the same
+// contract here, since that engine does not run in the browser.
+var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values"}
+
+// isRequest says c is a request: it sets only requestKeys, and adds a
+// configuration or a dependency.
+func isRequest(c block.Change) bool {
+	if c.Start != nil || c.Edit == nil || len(c.Edit.Set) == 0 {
+		return false
+	}
+	for k := range c.Edit.Set {
+		if !slices.Contains(requestKeys, k) {
+			return false
+		}
+	}
+	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil
+}
+
+// requestArgs are the request's arguments, decoded as pacto_edit decodes
+// them (internal/mcp's DependencyInput, ConfigurationRefInput,
+// EnvironmentInput and EnvironmentValuesInput).
+type requestArgs struct {
+	AddDependencies []struct {
+		Name          string `json:"name" yaml:"name"`
+		Ref           string `json:"ref,omitempty" yaml:"ref,omitempty"`
+		Required      bool   `json:"required,omitempty" yaml:"required,omitempty"`
+		Compatibility string `json:"compatibility,omitempty" yaml:"compatibility,omitempty"`
+	} `json:"add_dependencies"`
+	RemoveConfigurationRefs []string `json:"remove_configuration_refs"`
+	AddConfigurationRefs    []struct {
+		Name          string         `json:"name,omitempty" yaml:"name,omitempty"`
+		Ref           string         `json:"ref" yaml:"ref"`
+		Configuration string         `json:"configuration,omitempty" yaml:"configuration,omitempty"`
+		Required      bool           `json:"required,omitempty" yaml:"required,omitempty"`
+		Values        map[string]any `json:"values,omitempty" yaml:"values,omitempty"`
+	} `json:"add_configuration_refs"`
+	AddEnvironments []struct {
+		Name string `json:"name" yaml:"name"`
+		File string `json:"file,omitempty" yaml:"file,omitempty"`
+	} `json:"add_environments"`
+	SetEnvironmentValues []struct {
+		Environment   string         `json:"environment"`
+		Configuration string         `json:"configuration"`
+		Values        map[string]any `json:"values"`
+	} `json:"set_environment_values"`
+}
+
+// requestDraft is the next version of the service whose files are files
+// with request c applied: its dependency and configurations added (a
+// configuration of the same name replaced, which is how a request changes
+// the settings of an offering the service already uses), the environments
+// it names added and each environment's values written to the file its
+// entry names. The minor version is raised, and a 2.x pactoVersion below
+// 2.4 to 2.4, where configuration values arrived.
+func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
+	bad := func(why string) (block.Plan, error) {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why)
+	}
+	raw, _ := json.Marshal(c.Edit.Set) // decoded JSON values always encode
+	var a requestArgs
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return bad("the request's arguments do not read as pacto_edit's: " + err.Error())
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(files[contractFile], &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return bad("the published contract of " + c.Name + " does not parse")
+	}
+	root := doc.Content[0]
+	if err := raiseVersion(root, c.Name); err != nil {
+		return block.Plan{}, err
+	}
+	for _, d := range a.AddDependencies {
+		if named(seqOf(root, "dependencies"), d.Name) != nil {
+			return bad(c.Name + " already declares a dependency named " + d.Name + ": change its settings instead")
+		}
+		appendNode(seqOf(root, "dependencies"), d)
+	}
+	cfgs := seqOf(root, "configurations")
+	for _, n := range a.RemoveConfigurationRefs {
+		cfgs.Content = slices.DeleteFunc(cfgs.Content, func(x *yaml.Node) bool { return valueOf(x, "name") == n })
+	}
+	for _, cf := range a.AddConfigurationRefs {
+		if named(cfgs, cf.Name) != nil {
+			return bad(c.Name + " already declares a configuration named " + cf.Name)
+		}
+		appendNode(cfgs, cf)
+	}
+	for _, e := range a.AddEnvironments {
+		if named(seqOf(root, "environments"), e.Name) == nil {
+			appendNode(seqOf(root, "environments"), e)
+		}
+	}
+	out := maps.Clone(files)
+	for _, v := range a.SetEnvironmentValues {
+		file := valueOf(named(seqOf(root, "environments"), v.Environment), "file")
+		if file == "" {
+			return bad(c.Name + " declares no environment " + v.Environment + " with a values file")
+		}
+		vals := map[string]any{}
+		_ = yaml.Unmarshal(out[file], &vals) // a file that does not parse is written over
+		if vals == nil {
+			vals = map[string]any{}
+		}
+		vals[v.Configuration] = v.Values
+		out[file], _ = yaml.Marshal(vals) // decoded values always encode
+	}
+	if pv := mapValue(root, "pactoVersion"); pv != nil {
+		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < 4 {
+			pv.Value = "2.4"
+		}
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	_ = enc.Encode(&doc) // a node decoded above always encodes
+	out[contractFile] = buf.Bytes()
+	return block.Plan{Name: c.Name, Declarations: out[contractFile], Files: out, IntentDigest: filesDigest(out)}, nil
+}
+
+// raiseVersion raises service.version's minor.
+func raiseVersion(root *yaml.Node, name string) error {
+	ver := mapValue(mapValue(root, "service"), "version")
+	v, err := semver.NewVersion(valueOr(ver))
+	if err != nil {
+		return refusal.New(refusal.ArgumentInvalid, "name", "the published contract of "+name+" declares no service.version Pacto can raise")
+	}
+	ver.Value = v.IncMinor().String()
+	return nil
+}
+
+func valueOr(n *yaml.Node) string {
+	if n == nil {
+		return ""
+	}
+	return n.Value
+}
+
+// mapValue is the value of key in mapping m, nil when absent.
+func mapValue(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// valueOf is the scalar under key in mapping m, "" when absent.
+func valueOf(m *yaml.Node, key string) string { return valueOr(mapValue(m, key)) }
+
+// seqOf is the sequence under key in root, added empty when absent.
+func seqOf(root *yaml.Node, key string) *yaml.Node {
+	if s := mapValue(root, key); s != nil {
+		return s
+	}
+	s := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, s)
+	return s
+}
+
+// named is the entry of seq whose name is name, nil when none is.
+func named(seq *yaml.Node, name string) *yaml.Node {
+	if seq == nil {
+		return nil
+	}
+	for _, x := range seq.Content {
+		if valueOf(x, "name") == name {
+			return x
+		}
+	}
+	return nil
+}
+
+// appendNode appends v, encoded as YAML, to seq.
+func appendNode(seq *yaml.Node, v any) {
+	var n yaml.Node
+	_ = n.Encode(v) // plain structs always encode
+	seq.Content = append(seq.Content, &n)
+}
+
+// requestRevision is a request plan p, published by who, as the fleet
+// reads it from the tab's registry: the next revision of the service, so
+// the service uses the offering at once and the offering counts it.
+func requestRevision(p block.Plan, who string) (fleet.RawRevision, error) {
+	fsys := fstest.MapFS{}
+	for k, v := range p.Files {
+		fsys[k] = &fstest.MapFile{Data: v}
+	}
+	ct, doc, err := contract.ParseDocument(p.Files[contractFile])
+	if err != nil {
+		return fleet.RawRevision{}, fmt.Errorf("the planned contract of %s does not parse: %w", p.Name, err)
+	}
+	h, err := lock.HashFS(fsys)
+	if err != nil {
+		return fleet.RawRevision{}, err
+	}
+	return fleet.RawRevision{
+		Bundle: &contract.Bundle{Contract: ct, RawYAML: p.Files[contractFile], FS: fsys}, Document: doc,
+		RequestedRef: requestedRef(demoRegistry, p.Name, ct.Service.Version), ResolvedRef: demoRegistry + p.Name + "@" + h, Digest: h,
+		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
+			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
+			Source:  "local", CheckedAt: demoNow()},
+	}, nil
+}
+
+// refOf is the block reference a published revision answers.
+func refOf(r fleet.RawRevision) block.Ref {
+	repo, _, _ := strings.Cut(r.ResolvedRef, "@")
+	return block.Ref{Repo: repo, Version: r.Bundle.Contract.Service.Version, Digest: r.Digest}
+}

@@ -11,14 +11,14 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Build: Path to production, offerings, golden paths', '#/build?home=1', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
-  A('Create a service', '#/offerings?tab=golden-paths', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
+  A('Start a new service', '#/offerings?tab=start', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
   A('Create an environment', '#/build/path?focus=new:env', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
   A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
   A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its one place in Build (#600 M16 phase 9)
   A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
   A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
-  A('Request an offering for a service', '#/offerings/-/create?step=0', 'use offering claim request infrastructure database', 1),
+  A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'),

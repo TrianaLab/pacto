@@ -104,3 +104,22 @@ export function groupsOf<T extends { cat?: string; fam?: string }>(os: readonly 
 export function bindingEdit(env: string, ref: string): Record<string, unknown> {
   return env ? { [`adapters.${env}.ref`]: ref.trim() || null } : { adapter: ref.trim() };
 }
+
+// How it is provided (#600 M16 phase 10): one node per adapter an offering binds, with the environments it serves and
+// what it writes. A binding with no environment serves every environment another adapter does not take, so its words
+// are 'every environment, except prod'; one with environments names them ('prod only'). envs holds the environments
+// each node's Change adapter edits ('' for the default binding).
+export type Provided = { key: string; adapter: string; ref: string; where: string; envs: string[]; target: string; conf: Binding['conformance'] };
+export function providedBy(impl: Pick<Implementation, 'adapters'>): Provided[] {
+  const by = new Map<string, Binding[]>();
+  for (const b of impl.adapters) { const k = b.adapter || b.ref; by.set(k, [...(by.get(k) ?? []), b]); }
+  const named = [...new Set(impl.adapters.map((b) => b.environment ?? '').filter(Boolean))];
+  return [...by].map(([key, bs]) => {
+    const envs = [...new Set(bs.map((b) => b.environment ?? ''))];
+    const own = envs.filter(Boolean);
+    const except = envs.includes('') ? named.filter((e) => !own.includes(e)) : [];
+    const where = envs.includes('') ? `every environment${except.length ? `, except ${except.join(', ')}` : ''}` : `${own.join(', ')} only`;
+    const worst = bs.find((b) => b.conformance.state === 'notConformant') ?? bs.find((b) => b.conformance.state === 'unknown') ?? bs[0];
+    return { key, adapter: bs[0].adapter || '', ref: bs[0].ref, where, envs, target: [...new Set(bs.map((b) => b.target ?? '').filter(Boolean))].join(', '), conf: worst.conformance };
+  });
+}

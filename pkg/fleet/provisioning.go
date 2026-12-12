@@ -44,6 +44,7 @@ type ProvisioningStatus struct {
 	Revision      *EntityRef `json:"revision,omitempty"`
 	Provider      string     `json:"provider,omitempty"`
 	ExternalRef   string     `json:"externalRef,omitempty"`
+	Secret        string     `json:"secret,omitempty" doc:"The Secret the provider wrote the connection keys to, from the current signed report; empty when no such report names one"`
 	Source        string     `json:"source,omitempty"`
 	SourceKind    string     `json:"sourceKind,omitempty"`
 	Producer      string     `json:"producer,omitempty"`
@@ -809,7 +810,7 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 		st.Phase, st.ExpiresAt, st.Reason = newest.Phase, copyTime(newest.ExpiresAt), newest.Reason
 		st.readStatements(newest)
 		if newest.Verified && newest.ConnectionSecret != "" {
-			st.Wired = q.snap.wired(newest.ServiceKey, newest.ConnectionSecret)
+			st.Secret, st.Wired = newest.ConnectionSecret, q.snap.wired(newest.ServiceKey, newest.ConnectionSecret)
 		}
 	}
 	return st

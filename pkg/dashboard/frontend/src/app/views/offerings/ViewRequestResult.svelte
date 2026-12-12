@@ -1,0 +1,30 @@
+<script lang="ts">
+  // #/offerings/requests/<service>.<offering> (#600 M16 phase 10): a request's result, read from the fleet each time the
+  // page draws. Requested, Approved (the service's contract reads it), Creating (until its provider reports the resource
+  // Ready) and Ready, then the resource's name and the Secret its keys are in, as the provider's signed report names them:
+  // until it does, each is unknown, never guessed. A request that waits as a draft names who approves it.
+  import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import NotFound from '../../kit/NotFound.svelte';
+  import { detailHref, withQ } from '../../kit/kit.ts';
+  import { REQUEST_STATES, requestAt, type RequestStatus } from '../../data/api/offerings.ts';
+  import type { Route } from '../../router.ts';
+
+  let { svc, offering, st, route }: { svc: string; offering: string; st: RequestStatus | null; route: Route } = $props();
+  const ref = $derived(route.query.get('ref') ?? '');
+  const draft = $derived(route.query.get('draft') === '1');
+  const at = $derived(requestAt(draft, !!ref && !draft, st));
+  const failed = $derived(st?.provisioning.find((p) => p.phase === 'Failed'));
+  const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] ?? '');
+  const rows = $derived(st?.provisioning.length ? st.provisioning : [null]);
+</script>
+
+{#if !svc || !offering}
+  <NotFound kind="Request" name={route.seg[2] ?? ''} back={['Offerings', '#/offerings']} />
+{:else}
+  <Crumb parts={[['Offerings', '#/offerings'], [offering, detailHref('off', offering)], ['Request']]} />
+  <PageHeader title="{offering} for {svc}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for team ${st?.owner || 'platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? 'Creating: Pacto shows Ready once the provider reports it.' : 'Requested.'} />
+  <ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
+  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class="mono" data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd><dt>Secret</dt><dd class="mono" data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/each}{#if version}<dt>Revision</dt><dd>version {version} of {svc}'s contract</dd>{/if}</dl>
+  <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={withQ('#/audit', { q: svc })} data-rq-audit="1">See in Audit log</a></p>
+{/if}

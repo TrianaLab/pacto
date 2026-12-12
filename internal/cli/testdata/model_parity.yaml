@@ -313,7 +313,7 @@ crud:
       api: block-check
       mcp: pacto_block_check
       cli: block check
-      dashboard: {route: "#/offerings/<offering>/create?svc=<name>", file: views/offerings/ViewCreateInfra.svelte, marker: planPreview}
+      dashboard: {route: "#/offerings/<offering>/request?for=<name>", file: views/offerings/ViewRequest.svelte, marker: requestEdit(off}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every step of a request leads to the next"
     delete:
       api: block-plan

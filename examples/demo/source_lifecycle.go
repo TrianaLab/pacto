@@ -33,8 +33,15 @@ func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan,
 	if c.Start == nil && c.Edit != nil && c.Edit.Vulnerability != nil {
 		return p.planException(c)
 	}
+	if isRequest(c) {
+		b := p.bundle(c)
+		if b == nil {
+			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
+		}
+		return requestDraft(adapterkit.FilesOf(b.FS), c)
+	}
 	if c.Start != nil || !block.LifecycleChange(c) {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service; declare an inferred service from its page")
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service, or a request from Offerings; declare an inferred service from its page")
 	}
 	raw := p.current(c)
 	if raw == nil {
