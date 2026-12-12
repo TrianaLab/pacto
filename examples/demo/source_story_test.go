@@ -375,7 +375,15 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 	if last := ev[len(ev)-1]; last.Action != "approved" || last.Actor != storyPerson || last.Object != "refunds-worker" {
 		t.Fatalf("the last event %+v, want alice's approval", last)
 	}
-	// A promotion's decision names the service and the environment.
+}
+
+// TestStoryDecisionRecords: a promotion's decision names the service and the
+// environment in the Audit log; any other decision leaves no record.
+func TestStoryDecisionRecords(t *testing.T) {
+	w := testStoryWorld(t)
+	if err := w.Run(3); err != nil {
+		t.Fatal(err)
+	}
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "payments-api-promote-1"}, Spec: delivery.OperationSpec{Stage: "payments-api", Type: delivery.TypePromote}}
 	if err := w.decided(o, storyPerson, delivery.Reject); err != nil {
 		t.Fatal(err)
@@ -388,6 +396,7 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 		t.Fatalf("the newest event %+v, want alice's rejection", e)
 	}
 	// Any other decision leaves no record.
+	ev := storyEvents(t, w)
 	o = &delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "payments-api", Type: delivery.TypeRestart}}
 	if err := w.decided(o, storyPerson, delivery.Approve); err != nil || len(storyEvents(t, w)) != len(ev) {
 		t.Fatalf("a decision outside the story recorded: %v", err)
