@@ -93,40 +93,12 @@ func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
 	if err := raiseVersion(root, c.Name); err != nil {
 		return block.Plan{}, err
 	}
-	for _, d := range a.AddDependencies {
-		if named(seqOf(root, "dependencies"), d.Name) != nil {
-			return bad(c.Name + " already declares a dependency named " + d.Name + ": change its settings instead")
-		}
-		appendNode(seqOf(root, "dependencies"), d)
+	if why := applyEntries(root, c.Name, a); why != "" {
+		return bad(why)
 	}
-	cfgs := seqOf(root, "configurations")
-	for _, n := range a.RemoveConfigurationRefs {
-		cfgs.Content = slices.DeleteFunc(cfgs.Content, func(x *yaml.Node) bool { return valueOf(x, "name") == n })
-	}
-	for _, cf := range a.AddConfigurationRefs {
-		if named(cfgs, cf.Name) != nil {
-			return bad(c.Name + " already declares a configuration named " + cf.Name)
-		}
-		appendNode(cfgs, cf)
-	}
-	for _, e := range a.AddEnvironments {
-		if named(seqOf(root, "environments"), e.Name) == nil {
-			appendNode(seqOf(root, "environments"), e)
-		}
-	}
-	out := maps.Clone(files)
-	for _, v := range a.SetEnvironmentValues {
-		file := valueOf(named(seqOf(root, "environments"), v.Environment), "file")
-		if file == "" {
-			return bad(c.Name + " declares no environment " + v.Environment + " with a values file")
-		}
-		vals := map[string]any{}
-		_ = yaml.Unmarshal(out[file], &vals) // a file that does not parse is written over
-		if vals == nil {
-			vals = map[string]any{}
-		}
-		vals[v.Configuration] = v.Values
-		out[file], _ = yaml.Marshal(vals) // decoded values always encode
+	out, why := environmentValues(root, files, c.Name, a)
+	if why != "" {
+		return bad(why)
 	}
 	if pv := mapValue(root, "pactoVersion"); pv != nil {
 		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < 4 {
@@ -139,6 +111,53 @@ func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
 	_ = enc.Encode(&doc) // a node decoded above always encodes
 	out[contractFile] = buf.Bytes()
 	return block.Plan{Name: c.Name, Declarations: out[contractFile], Files: out, IntentDigest: filesDigest(out)}, nil
+}
+
+// applyEntries adds a's dependencies, configurations and environments to
+// the contract root of service name, or says why it cannot.
+func applyEntries(root *yaml.Node, name string, a requestArgs) string {
+	for _, d := range a.AddDependencies {
+		if named(seqOf(root, "dependencies"), d.Name) != nil {
+			return name + " already declares a dependency named " + d.Name + ": change its settings instead"
+		}
+		appendNode(seqOf(root, "dependencies"), d)
+	}
+	cfgs := seqOf(root, "configurations")
+	for _, n := range a.RemoveConfigurationRefs {
+		cfgs.Content = slices.DeleteFunc(cfgs.Content, func(x *yaml.Node) bool { return valueOf(x, "name") == n })
+	}
+	for _, cf := range a.AddConfigurationRefs {
+		if named(cfgs, cf.Name) != nil {
+			return name + " already declares a configuration named " + cf.Name
+		}
+		appendNode(cfgs, cf)
+	}
+	for _, e := range a.AddEnvironments {
+		if named(seqOf(root, "environments"), e.Name) == nil {
+			appendNode(seqOf(root, "environments"), e)
+		}
+	}
+	return ""
+}
+
+// environmentValues is files with each environment's values a sets written
+// to the file its entry in root names, or why one cannot be.
+func environmentValues(root *yaml.Node, files map[string][]byte, name string, a requestArgs) (map[string][]byte, string) {
+	out := maps.Clone(files)
+	for _, v := range a.SetEnvironmentValues {
+		file := valueOf(named(seqOf(root, "environments"), v.Environment), "file")
+		if file == "" {
+			return nil, name + " declares no environment " + v.Environment + " with a values file"
+		}
+		vals := map[string]any{}
+		_ = yaml.Unmarshal(out[file], &vals) // a file that does not parse is written over
+		if vals == nil {
+			vals = map[string]any{}
+		}
+		vals[v.Configuration] = v.Values
+		out[file], _ = yaml.Marshal(vals) // decoded values always encode
+	}
+	return out, ""
 }
 
 // raiseVersion raises service.version's minor.

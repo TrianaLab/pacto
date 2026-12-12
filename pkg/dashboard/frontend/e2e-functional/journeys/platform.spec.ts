@@ -245,7 +245,7 @@ test.describe('UC-METRICS', () => {
 
 test.describe('UC-BACKSTAGE', () => {
   test('[UC-BACKSTAGE] happy: golden paths offer to open the template in Backstage', async ({ page }) => {
-    await open(page, '#/offerings?tab=golden-paths');
+    await open(page, '#/golden-paths/springboot-service');
     const l = view(page).getByRole('link', { name: 'Open in Backstage' }).first(); await expect(l).toBeVisible(); await expect(l).toHaveAttribute('href', /^https?:/);
   });
   test('[UC-BACKSTAGE] edge: the catalog reads answer for an export', async ({ page }) => {

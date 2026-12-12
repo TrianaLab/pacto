@@ -562,38 +562,16 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: teams-ask-platform
-        heading: h2:What can teams ask the platform for, and what may they tune?
-        aboveFold: true
-      - id: audit-log
-        heading: h2:Audit log events about the catalog, newest
-        aboveFold: false
     actions:
-      - 'Agent prompt: …'
-      - + New offering
-      - Details of postgresql
-      - Request this offering
-      - Details of objectstore
-      - Details of redis
-      - Declare
-      - Details of security-scanning
+      - Request
   - id: golden-paths
-    dashboard: '#/offerings?tab=golden-paths'
+    dashboard: '#/offerings?tab=start'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: golden-paths-created
-        heading: h2:Which golden paths created the services in the fleet?
-        aboveFold: true
-      - id: audit-log
-        heading: h2:Audit log events about the catalog, newest
-        aboveFold: false
     actions:
-      - + New golden path
-      - Create a service
-      - Open in Backstage
-      - Declare
+      - Start from it
   - id: offering
     dashboard: '#/offerings/postgresql'
     landmarks:
@@ -606,24 +584,12 @@ routes:
       - id: cost
         heading: h2:Cost last days · from OpenCost · as of {mon}
         aboveFold: false
-      - id: fields-next-producer
-        heading: h2:Fields the next producer version drops
-        aboveFold: false
-      - id: audit-log
-        heading: h2:Audit log events about postgresql, newest
-        aboveFold: false
-      - id: history
-        heading: h2:History and what Pacto writes offering/postgresql
-        aboveFold: false
     actions:
-      - Request this offering
+      - Request
       - Copy reference
       - Retire offering
       - Delete offering
       - '{ } Code'
-      - Previous page
-      - Next page
-      - History
   - id: offering-accept
     dashboard: '#/offerings/s3-bucket?accept=1'
     landmarks:
@@ -636,12 +602,6 @@ routes:
       - id: uses-where-resources
         heading: h2:Who uses s3-bucket, and where do its resources run?
         aboveFold: true
-      - id: audit-log
-        heading: h2:Audit log about s3-bucket
-        aboveFold: false
-      - id: history
-        heading: h2:History and what Pacto writes offering/s3-bucket
-        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Declare
@@ -651,18 +611,13 @@ routes:
       - '{ } Code'
       - History
   - id: offering-create
-    dashboard: '#/offerings/postgresql/create?step=1'
+    dashboard: '#/offerings/postgresql/request'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: where-request-way
-        heading: h2:Where is this request on its way to a running resource?
-        aboveFold: true
     actions:
-      - '{ } Code'
-      - Back
-      - See the contract change
+      - Nothing to publish
   - id: golden-path
     dashboard: '#/golden-paths/http-service'
     landmarks:
@@ -686,7 +641,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Create a service
+      - Start from it
       - Retire golden path
       - Delete golden path
       - '{ } Code'

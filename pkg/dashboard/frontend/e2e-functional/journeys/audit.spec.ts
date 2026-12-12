@@ -142,7 +142,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
 });
 
 test.describe('UC-GP-CREATE', () => {
-  test('[UC-GP-CREATE] happy: publish from the golden path, then the zip downloads and the result survives a reload (catalog-16, catalog-17)', async ({ page }) => {
+  test('[UC-GP-CREATE] happy: publish from the golden path, the new service downloads its zip and survives a reload (catalog-16, catalog-17)', async ({ page }) => {
     await open(page, '#/golden-paths/http-service/create');
     const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
     await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
@@ -150,27 +150,24 @@ test.describe('UC-GP-CREATE', () => {
     const s = page.locator('#pacto-signin');
     // the signing login opens once the plan answers: wait for it, then sign in again
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(view(page).getByText(/is declared/).first(), 'the service is declared').toBeVisible({ timeout: 8000 });
+    await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs/, { timeout: 8000 });
+    await expect(view(page).locator('.ph-verdict')).toHaveText('Created from http-service. Next: push the repository.');
     const dl = page.waitForEvent('download', { timeout: 5000 });
     await view(page).getByRole('button', { name: 'Download zip' }).click();
     await dl;
-    await expect(page, 'the result has its own address').toHaveURL(/step=done/, { timeout: 2000 });
     await page.reload(); await settled(page);
-    await expect(view(page).getByText(/is declared/).first(), 'the result survives a reload').toBeVisible({ timeout: 5000 });
+    await expect(view(page).locator('.ph-verdict'), 'it survives a reload').toHaveText('Created from http-service. Next: push the repository.', { timeout: 5000 });
   });
 });
 
 test.describe('UC-OFFER-REQUEST', () => {
-  test('[UC-OFFER-REQUEST] happy: every step of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
-    const stubs: string[] = [];
-    for (const s of [2, 3, 4, 5, 6]) {
-      // storageGi is required and has no default: the request carries the value a person chose at Choices
-      await open(page, `#/offerings/postgresql/create?step=${s}&svc=payments-service&p.storageGi=20`);
-      const t = await view(page).innerText();
-      const fwd = view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /next|continue|review|request|submit|publish|sign|done|open|see /i }).filter({ visible: true });
-      if (/arrives? with/i.test(t) || !(await fwd.count())) stubs.push(`step ${s}`);
-    }
-    expect(stubs, 'steps that are stubs or have no way forward').toEqual([]);
+  test('[UC-OFFER-REQUEST] happy: every screen of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
+    await open(page, '#/offerings/postgresql/request?for=payments-service');
+    await view(page).locator('[data-cf-review]').click();
+    await expect(view(page).locator('[data-cf-publish]'), 'Review and publish leads to Request').toBeEnabled({ timeout: 15_000 });
+    await view(page).locator('[data-cf-publish]').click();
+    await expect(page, 'and Request to its result').toHaveURL(/#\/offerings\/requests\/payments-service\.postgresql/, { timeout: 15_000 });
+    await expect(view(page).locator('[data-rq-open]'), 'whose way forward opens the service').toBeVisible();
   });
 });
 
@@ -363,7 +360,7 @@ test.describe('UC-FEED', () => {
 
 test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page (catalog-19)', async ({ page }) => {
-    await open(page, '#/offerings?tab=golden-paths');
+    await open(page, '#/build/golden-paths');
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();

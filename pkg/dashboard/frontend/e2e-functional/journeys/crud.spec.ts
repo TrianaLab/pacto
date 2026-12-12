@@ -84,7 +84,7 @@ test.describe('CRUD: interfaces and adapters', () => {
   const imports = async (page: Page, hash: string, kind: 'interface' | 'adapter') => {
     // Build's Create holds the one Import of each kind (#600 M15l D3); the catalog tab and the interface page link to it
     await open(page, hash);
-    await view(page).locator(`[data-cat-import="${kind}"]`).first().click();
+    await view(page).locator(`[data-cat-import="${kind}"], [data-icopen="${kind}"]`).first().click();
     // the link lands on Build > Offer something with ?import=<kind>, which opens the Import dialog itself (#600 M16 phase 9)
     const d = dlg(page);
     await expect(d).toContainText(`Import an ${kind}`);
@@ -97,13 +97,13 @@ test.describe('CRUD: interfaces and adapters', () => {
     await closes(page);
   };
   test('[UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog', async ({ page }) => {
-    await imports(page, '#/offerings?tab=interfaces', 'interface');
+    await imports(page, '#/build/offer', 'interface');
   });
   test('[UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it', async ({ page }) => {
-    await imports(page, '#/offerings/postgresql', 'adapter');
+    await imports(page, '#/offerings/postgresql?tab=built', 'adapter');
   });
   // an interface and its adapters are edited where an offering implements them, in How it is built (#600 M16 phase 9)
-  for (const [kind, hash] of [['interface', '#/offerings/postgresql'], ['adapter', '#/offerings/postgresql']] as const) {
+  for (const [kind, hash] of [['interface', '#/offerings/postgresql?tab=built'], ['adapter', '#/offerings/postgresql?tab=built']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash);
       await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
@@ -976,7 +976,8 @@ test.describe('CRUD: waves', () => {
 const catalogDialog = async (page: Page) => {
   await open(page, '#/build/registry');
   await view(page).locator('[data-cat-import="catalog"]').click();
-  await view(page).locator('[data-catopen]').click();
+  // the link lands on Offer something with ?import=catalog, which opens the dialog itself
+  if (!(await dlg(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) await view(page).locator('[data-catopen]').click();
   const d = dlg(page);
   await expect(d).toContainText('Import a catalog');
   return d;
@@ -984,14 +985,15 @@ const catalogDialog = async (page: Page) => {
 test.describe('CRUD: catalogs', () => {
   test('[UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest', async ({ page }) => {
     const d = await catalogDialog(page);
-    await expect(d.locator('[data-catplan]'), 'nothing to plan before every field').toBeDisabled();
+    await expect(d.locator('[data-cf-review]'), 'nothing to publish before every field').toBeDisabled();
     await d.locator('[data-catf="name"]').fill('partner-e2e');
     await d.locator('[data-catf="ref"]').fill('ghcr.io/partner/catalogs/platform:2.0.0');
     await d.locator('[data-catf="identity"]').fill('https://github.com/partner/catalog/.github/workflows/release.yml@refs/heads/main');
-    await d.locator('[data-catplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'ghcr.io/partner/catalogs/platform:2.0.0');
-    await d.locator('[data-catpub]').click();
-    await expect(d.locator('[role=status]').filter({ hasText: /Saved .* as a draft|Published/ })).toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
+    await d.locator('[data-cf-publish]').click();
+    await expect(d.locator('[data-cf-result]').or(d.locator('[role=alert]')).first(), 'the publish answers').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference', async ({ page }) => {
     const d = await catalogDialog(page);
@@ -999,7 +1001,7 @@ test.describe('CRUD: catalogs', () => {
     await expect(d).toContainText('Change the catalog acme-platform');
     await expect(d.locator('[data-catf="ref"]'), 'the imported document is prefilled').not.toHaveValue('');
     await d.locator('[data-catf="ref"]').fill('registry.acme-platform.example/catalogs/platform:1.5.0');
-    await d.locator('[data-catplan]').click();
+    await d.locator('[data-cf-review]').click();
     await planShows(d, 'platform:1.5.0');
     await closes(page);
   });

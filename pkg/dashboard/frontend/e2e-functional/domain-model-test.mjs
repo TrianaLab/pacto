@@ -197,7 +197,7 @@ const CHECK = {
     return [!bad.length, `golden path "Use in a service": ${bad.join('; ') || 'ok'} [fields: ${labs.map((x) => x[0]).join(', ')}]`]; },
 
   // a claim's environments are where the offering is available, never a free list
-  async claim_env_options(k, c) { const G = await graph(); await go(`/offerings/${c.offering}/create?step=1`);
+  async claim_env_options(k, c) { const G = await graph(); await go(`/offerings/${c.offering}/request`);
     const s = await p.evaluate(() => { const lb = document.querySelector('[data-lbx][data-key="env"]'); const sel = document.querySelector('select[name="env"]'); return { opts: lb ? [...lb.querySelectorAll('[role="option"]:not([data-every])')].map((o) => o.dataset.v) : sel ? [...sel.options].map((o) => o.value) : null, free: !!document.querySelector('input[name="env"]') }; });
     const off = real('#' + c.offering).slice(1); const want = G.envs.filter((e) => (G.avail[e] || []).includes(off));
     if (!s.opts) return [!s.free, `Use ${off}: no environment list on the request (${s.free ? 'free text' : 'the request takes the service\'s own environments'}); available in [${want}]`];

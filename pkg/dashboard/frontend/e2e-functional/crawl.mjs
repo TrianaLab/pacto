@@ -389,7 +389,7 @@ const counts = (k) => k.replace(/# (change|target|consumer)s\b/g, '# $1').replac
 const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y || (a.length >= 48 && b.length >= 48 && x.slice(0, 46) === y.slice(0, 46)); };
 // an offering request's values form names each field by the offering's parameter, the fleet's data (asym.mjs PARAMS): the
 // baseline's parameter field is there when the page edits a parameter field of the same kind
-const PARAMS = /^(offering-create|x-request-step\d)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
+const PARAMS = /^(offering-create)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
 const sameParam = (rid, a, b) => PARAMS.test(rid) && param(a) && param(b) && a.split(':')[0] === b.split(':')[0];
 for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;

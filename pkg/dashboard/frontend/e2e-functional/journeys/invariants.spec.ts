@@ -179,7 +179,7 @@ test.describe('UC-HOME', () => {
 // ---- Offerings, the map and metrics ----
 test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: an offering\'s revisions are in version and date order (catalog-11)', async ({ page }) => {
-    await open(page, '#/offerings/postgresql');
+    await open(page, '#/offerings/postgresql?tab=history');
     await unfold(page);
     const revs = [...(await text(page)).matchAll(/^postgresql@(\d+\.\d+\.\d+)\npublished · (\d{4}-\d\d-\d\d \d\d:\d\d)/gm)].map((m) => ({ v: m[1], at: m[2] }));
     expect(revs.length, 'the offering lists its revisions').toBeGreaterThan(1);

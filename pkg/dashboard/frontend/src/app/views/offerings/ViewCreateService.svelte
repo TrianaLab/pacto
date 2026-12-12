@@ -21,6 +21,7 @@
   import { runSignedWrite, resumeSignedWrite } from '../../data/signedWrite.ts';
   import { zip } from '../../../lib/zip.ts';
   import { sigOf, type GoldenPath } from '../../data/api/offerings.ts';
+  import { remember, keepFiles } from '../../data/created.ts';
   import { followsWords, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -28,7 +29,7 @@
   const t = $derived(gp?.d.service.template);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   const sig = $derived(sigOf(t?.signature?.status));
-  const crumbs: [string, string?][] = [['Offerings', '#/offerings'], ['Golden paths', withQ('#/offerings', { tab: 'golden-paths' })], ['Create service']];
+  const crumbs = $derived<[string, string?][]>([['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [gp?.d.entity.label ?? name]]);
 
   // a name to start from, as the form starts on one: the person renames it before publishing
   let svc = $state('my-service');
@@ -72,8 +73,12 @@
     if (out.refusal?.code === 'PlanStale' && out.plan) { plan = out.plan; error = 'The plan changed since you read it. Read it and publish again'; return; }
     if (out.refusal || out.refusals?.length) { plan = { ...p, refusal: out.refusal, refusals: out.refusals }; return; }
     done = out;
-    // the result has its own address (step=done), so a reload or a shared link still shows what was written
-    location.hash = withQ(pathOf(), { step: 'done', svc: p.plan?.service ?? svc.trim(), ref: out.published || '', draft: out.draft ? '1' : '', signed: '' });
+    // the new service resolves at once (#600 M16 phase 10): its page draws what was written and the next step until the
+    // fleet reads its contract; a draft a person reviews first stays here with its Review the draft
+    const n = p.plan?.service ?? svc.trim();
+    keepFiles(n, out.files);
+    remember({ name: n, from: gp!.d.entity.label, version: '0.1.0', ref: out.published || '', draft: !!out.draft, cli: out.initCli || p.plan?.initCli || t?.instantiate?.cli || '' });
+    location.hash = out.acceptUrl ? withQ(pathOf(), { step: 'done', svc: n, ref: out.published || '', draft: out.draft ? '1' : '', signed: '' }) : `#/services/${encodeURIComponent(n)}`;
   }
   // the result read back from the address after a reload: what was written, without the plan's files
   const fromQ = $derived<CreateServiceAcceptAnswer | null>(route.query.get('step') === 'done' ? { published: route.query.get('ref') || undefined, draft: route.query.get('draft') === '1' } as CreateServiceAcceptAnswer : null);
@@ -128,16 +133,16 @@
 </script>
 
 {#if !gp || !t}
-  <NotFound kind="Golden path" {name} back={['Offerings', withQ('#/offerings', { tab: 'golden-paths' })]} />
+  <NotFound kind="Golden path" {name} back={['Offerings', withQ('#/offerings', { tab: 'start' })]} />
 {:else if res}
   <Crumb parts={crumbs} />
-  <PageHeader title="Create a service" {code} />
+  <PageHeader title="Start from {gp.d.entity.label}" {code} />
   <BuiltBy />
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {resSvc} 0.1.0 {res.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if res.published}its contract is in <span class="mono">{res.published}</span>{res.signed ? ', signed by you' : ''}{:else if res.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if res.appearsWithin}{' '}The fleet shows it within {res.appearsWithin}.{/if}</p><div class="actions">{#if res.acceptUrl}<a class="btn primary" href={res.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {resSvc}</a>{/if}{#if res.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
   <Cli s={res.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
 {:else}
   <Crumb parts={crumbs} />
-  <PageHeader title="Create a service" {code} />
+  <PageHeader title="Start from {gp.d.entity.label}" {code} />
   <BuiltBy />
   <Fig question="What will exist after you publish?" answer="The first contract of a new service, under your identity: declared at 0.1.0 with nothing delivered.">
     <div class="flow"><Station name="{gp.d.entity.label} {ver}" sub="golden path · {sig}" state={sig === 'signed' ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name="{svc.trim() || 'your service'} 0.1.0" sub="contract in {plan?.plan?.bundleRepo || repository.trim() || 'the registry'}" state="inferred" /><span class="arrow dash"></span><Station name="Stages" sub="nothing delivered yet" state="unknown" /></div>

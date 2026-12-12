@@ -221,7 +221,7 @@ const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort(
 // an offering request's values form names each field by the offering's parameter, the fleet's data (the baseline's
 // postgresql sets size, storageGiB and backupRetentionDays, the demo's size, storageGi, highAvailability and
 // backups.retentionDays): its fields of one kind are one class, compared by presence and by whether they edit
-const PARAMS = /^(offering-create|x-request-step\d)$/;
+const PARAMS = /^(offering-create)$/;
 // (an editable field stands for its class)
 const params = (route, d) => { if (!PARAMS.test(route)) return d; const o = {}; for (const [k0, v] of Object.entries(d)) { const k = /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k0) && k0 !== 'text:svc' ? k0.split(':')[0] + ':<offering parameter>' : k0; if (!o[k] || (v.editable && !o[k].editable)) o[k] = v; } return o; };
 for (const rk of Object.keys(REAL).sort()) {

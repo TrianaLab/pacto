@@ -296,7 +296,7 @@ fields:
 crud:
   service:
     block: service
-    editor: views/offerings/ViewCreateInfra.svelte
+    editor: views/offerings/ViewRequest.svelte
     create:
       api: fleet-create-service
       mcp: pacto_block_plan
@@ -314,7 +314,7 @@ crud:
       mcp: pacto_block_check
       cli: block check
       dashboard: {route: "#/offerings/<offering>/request?for=<name>", file: views/offerings/ViewRequest.svelte, marker: requestEdit(off}
-      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every step of a request leads to the next"
+      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every screen of a request leads to the next"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -366,7 +366,7 @@ crud:
       mcp: pacto_fleet_entity
       cli: fleet get
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "dels={gpDel("}
-      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: the golden paths tab lists paths"
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > Golden paths lists paths"
     update:
       api: block-plan
       mcp: pacto_block_plan
@@ -727,7 +727,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Import a catalog plans the catalog block (name, ref, identity, issuer); the plan reads the catalog and its signature
-      dashboard: {route: "#/build/offer?import=catalog", file: views/arrives/ImportCatalog.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/build/offer?import=catalog", file: views/arrives/ImportCatalog.svelte, marker: "<ChangeFlow {flow} kind=\"catalog\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest"
     read:
       api: block-list

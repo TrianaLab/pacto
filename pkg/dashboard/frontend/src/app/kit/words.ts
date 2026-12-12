@@ -11,7 +11,6 @@ export const W = {
   impact: 'Impact',
   // an offering a service depends on (dependencies.<name> with ref offering:<o>): requested, and the request removed
   requestOffering: 'Request an offering',
-  requestThis: 'Request this offering',
   removeRequest: 'Remove request',
   // an unowned external system becomes a team's: never "claim", which names nothing else either
   takeOwnership: 'Take ownership',

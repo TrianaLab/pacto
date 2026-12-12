@@ -298,7 +298,7 @@ test.describe('UC-GLOSSARY', () => {
     await expect(d.locator('dt').first()).toBeVisible({ timeout: 3000 });
   });
   test('[UC-GLOSSARY] edge: a term link on a page opens its definition', async ({ page }) => {
-    await open(page, '#/offerings');
+    await open(page, '#/offerings/postgresql?tab=built');
     const t = view(page).locator('dfn').first();
     await expect(t).toBeVisible(); await t.hover();
     await expect(page.locator('[role=tooltip]:visible, #tip:visible').first()).toBeVisible();
@@ -320,7 +320,7 @@ test.describe('UC-LIVE', () => {
 
 test.describe('UC-AGENT', () => {
   test('[UC-AGENT] happy: the agent prompt names real MCP tools and the Code view opens', async ({ page }) => {
-    await open(page, '#/offerings');
+    await open(page, '#/golden-paths/http-service');
     await view(page).getByRole('button', { name: /^Agent prompt/ }).first().click();
     const ta = page.locator('.apdrawer textarea, [role=dialog] textarea').filter({ visible: true }).first();
     await expect(ta).toBeVisible();

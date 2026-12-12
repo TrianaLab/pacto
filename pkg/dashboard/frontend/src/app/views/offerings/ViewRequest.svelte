@@ -54,7 +54,9 @@
 
   // the values set once, then each environment opened by 'Different value in <env>?' with its own
   const cfgs = $derived(off ? configsOf(off).map((c) => ({ ...c, schema: inputSchemaOf(c.tune) as JsonSchema })) : []);
-  let vals = $state<Record<string, string>>({});
+  // a value the server's snippet proposes (one its schema accepts) starts the form, so the request can pass untouched
+  const proposed = (k: string) => { for (const c of off?.snippet?.entries?.configurations ?? []) { const v = k.split('.').reduce<unknown>((o, x) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[x] : undefined), c.values); if (v != null && typeof v !== 'object') return String(v); } return undefined; };
+  let vals = $state<Record<string, string>>(untrack(() => Object.fromEntries((off?.tune ?? []).flatMap((t) => { const v = proposed(t.k); return v == null ? [] : [[t.k, v]]; }))));
   let ev = $state<Record<string, Record<string, string>>>({});
   const differ = (e: string) => { if (!ev[e]) ev[e] = { ...vals }; flow.reset(); };
   const tunable = (s: JsonSchema) => s['x-pacto-tier'] === 'tunable';
@@ -68,7 +70,7 @@
   // the noun on the publish button: what the offering gives, by its interface's category, else its name
   const noun = $derived(off?.cat || off?.n || '');
   // once the request is written, its result has its own address
-  $effect(() => { const p = flow.published[0]; if (p && off) untrack(() => (location.hash = requestResultHref(svc, off.n, p.ref, !!p.draft))); });
+  $effect(() => { const p = flow.published[0]; if (p && off) untrack(() => (location.hash = requestResultHref(svc, off.n, p.ref, !!p.draft, already))); });
 </script>
 
 {#snippet diff(k: string, s: JsonSchema)}{#if tunable(s) && picked.length > 1}{#each picked.filter((e) => !ev[e.name]) as e (e.name)}<button type="button" class="linkb" data-differ="{e.name}:{k}" onclick={() => differ(e.name)}>Different value in {e.name}?</button>{' '}{/each}{/if}{/snippet}

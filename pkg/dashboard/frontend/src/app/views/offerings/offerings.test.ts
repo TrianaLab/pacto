@@ -219,6 +219,23 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
   });
 
+  it('Start from it lands on the new service, which resolves at once with its next step (M16 phase 10)', async () => {
+    plan.mockResolvedValue({ plan: { service: 'quill', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/quill', initCli: 'pacto init quill' }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
+    accept.mockResolvedValue({ published: 'oci://r/quill:0.1.0', initCli: 'pacto init quill --from oci://r/http-service' });
+    show('#/golden-paths/http-service/create', { gp });
+    expect(document.querySelector('h1')?.textContent).toBe('Start from http-service');
+    const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
+    set(0, 'quill'); set(1, 'payments-team'); flushSync();
+    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
+    await settle();
+    expect(location.hash).toBe('#/services/quill');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const { default: EntityPage } = await import('../entity/EntityPage.svelte');
+    app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'quill' } }); flushSync();
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Created from http-service. Next: push the repository.');
+    expect(document.querySelector('pre.code')?.textContent).toBe('pacto init quill --from oci://r/http-service');
+  });
+
   it('lists the sensitive files a person reviews, ahead of the preview', async () => {
     plan.mockResolvedValue({ plan: { service: 'gifts', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/gifts', initCli: 'pacto init gifts', sensitive: ['.github/workflows/x.yml'], files: [{ path: '.github/workflows/x.yml', text: 'on: push\n' }], filesTotal: 66 }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
     accept.mockResolvedValue({ draft: true, acceptUrl: '/#/fleet/services/gifts?declare=1', initCli: 'pacto init gifts' });
@@ -376,7 +393,7 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'What does http-service start from, and what did it create?', 'How a developer uses it', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Create a service', 'More', '{ } Code']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Start from it', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');

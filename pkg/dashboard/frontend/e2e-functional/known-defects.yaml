@@ -57,7 +57,7 @@ asymmetry:
   # its request removed (Remove request, the same words on the menu item and the button); a golden path creates a service
   - { spec: UC-SERVICE-LIFECYCLE, asserts: 'Remove request', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Delete claim|Request: remove|Remove request)' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'Request|Declare', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Request \(preview\)|Use an offering|Use in a service|Request an offering|Request this offering|Create service|Create a service)' }
-  - { spec: UC-GP-CREATE, asserts: 'Create a service is in the Create menu', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*Create a service' }
+  - { spec: UC-GP-CREATE, asserts: 'Start from', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Create a service|Start from it)' }
   # M15l (services P15): the prediction of who a change breaks is Impact on every button, title and crumb
   - { spec: UC-CHECK-CHANGE, asserts: 'Check impact', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Check a change|Check impact|What if it|Impact of a change|Impact if unavailable)' }
   # M15l (services P8): an agent's draft is listed beside its object (Pending drafts) with the same two actions as Needs you
@@ -177,7 +177,7 @@ asymmetry:
   - { spec: UC-AGENT, asserts: 'Revoke one identity plans the agent access without it', match: '^(settings|x-settings-breakglass) (extra button:(More actions|Revoke \* > .+)|missing button:Revoke \* scope( > .+)?)$' }
   # the demo's postgresql offering declares a class enum the baseline's does not, and the form words the check with the
   # schema term (offerings.spec.ts UC-OFFER-REQUEST)
-  - { spec: UC-OFFER-REQUEST, asserts: 'checked against the offering schema', match: '^offering-create extra (select:class \*|button:schema)$' }
+  - { spec: UC-OFFER-REQUEST, asserts: 'is refused at the field', match: '^offering-create extra (select:class \*|button:schema)$' }
   # an offering's changes page folds what moves with a rebind (catalog.spec.ts UC-INTERFACES)
   - { spec: UC-INTERFACES, asserts: 'folds the portability of a rebind', match: '^service-changes extra button:Portability.*$' }
   # an entity's Audit log section draws its newest object's chain: a referrer whose subject the section's filter leaves out

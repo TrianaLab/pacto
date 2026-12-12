@@ -24,13 +24,9 @@ routes:
   - { id: x-gp-step3, uc: UC-BUILD-WRITE, dashboard: '#/build/new?goal=golden-path&step=3' }
   - { id: x-gp-step4, uc: UC-BUILD-WRITE, dashboard: '#/build/new?goal=golden-path&step=4' }
   - { id: x-agent-step1, uc: UC-BUILD-WRITE, dashboard: '#/build/new?goal=agent&step=1' }
-  # Offerings: the request from its first step to its last
-  - { id: x-request-step0, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=0' }
-  - { id: x-request-step2, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=2' }
-  - { id: x-request-step3, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=3' }
-  - { id: x-request-step4, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=4' }
-  - { id: x-request-step5, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=5' }
-  - { id: x-request-step6, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql/create?step=6' }
+  # Offerings: how an offering is built and a request's result
+  - { id: x-request-built, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql?tab=built' }
+  - { id: x-request-result, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests/payments-service.postgresql' }
   # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The dashboard
   # invents no Connect endpoint, so its flows open with the endpoint a person typed
   - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }

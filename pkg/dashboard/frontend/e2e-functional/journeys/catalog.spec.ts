@@ -10,14 +10,13 @@ test.describe('UC-INTERFACES', () => {
   test("[UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
     await expect(view(page).locator('.off-grp').first(), 'offerings are grouped by their interface').toContainText('database · relational');
-    await expect(view(page).locator('.off-impl').first()).toContainText('implements postgresql');
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
     await expect(view(page).locator('.off-grp'), 'the category filter keeps one group').toHaveCount(1);
     // the interface's own page is gone (#600 M16 phase 9): its bindings are on the offering that implements it
-    await open(page, '#/offerings/postgresql');
+    await open(page, '#/offerings/postgresql?tab=built');
     const impl = view(page).locator('#off-impl');
-    await expect(impl).toContainText('Implements postgresql');
-    const b = impl.locator('[data-impl-bindings]');
+    await expect(impl).toContainText('How it is built');
+    const b = impl.locator('[data-impl-adapters]');
     await expect(b.locator('.g-err').first(), 'each binding says whether its adapter conforms').toBeVisible();
     await expect(b.locator('.g-unknown').first()).toBeVisible();
     await expect(b.locator('.g-ok').first(), 'and one conforms').toBeVisible();
@@ -39,8 +38,8 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('h1')).toHaveText('postgresql-cloudnativepg');
     const pick = view(page).locator('[data-choose="adapter"] a', { hasText: 'postgresql' });
     await pick.click();
-    await expect(page).toHaveURL(/#\/offerings\/postgresql/);
-    await expect(view(page).locator('#off-impl')).toContainText('Implements postgresql');
+    await expect(page).toHaveURL(/#\/offerings\/postgresql\?tab=built/);
+    await expect(view(page).locator('#off-impl')).toContainText('How it is built');
     await open(page, '#/offerings?fam=graph');
     await expect(view(page)).toContainText('No offering implements graph');
     const r = await api(page, 'POST', '/api/block/plan', { kind: 'offering', name: 'postgresql', edit: { adapter: '' } });

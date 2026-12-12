@@ -190,8 +190,11 @@ export function requestSentence(svc: string, o: Pick<Off, 'n' | 'v' | 'tune' | '
 
 // A request's result (#600 M16 phase 10) has its own address: the service and the offering it asked for, with the
 // reference the request wrote and whether it waits as a draft, so a reload or a shared link still shows it.
-export const requestResultHref = (svc: string, offering: string, ref = '', draft = false) =>
-  `#/offerings/requests/${encodeURIComponent(`${svc}.${offering}`)}${ref || draft ? `?${new URLSearchParams({ ...(ref ? { ref } : {}), ...(draft ? { draft: '1' } : {}) })}` : ''}`;
+// settings: the service used the offering already, so the request changes its settings
+export function requestResultHref(svc: string, offering: string, ref = '', draft = false, settings = false): string {
+  const q = new URLSearchParams({ ...(ref ? { ref } : {}), ...(draft ? { draft: '1' } : {}), ...(settings ? { settings: '1' } : {}) });
+  return `#/offerings/requests/${encodeURIComponent(`${svc}.${offering}`)}${q.size ? `?${q}` : ''}`;
+}
 // What the fleet says of one service's use of an offering: whether it uses it, and what its provider reports in each
 // environment (phase, the resource's name and the Secret its keys are in). null: Pacto could not read it.
 type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers']['items']>[number]['provisioning']>[number];

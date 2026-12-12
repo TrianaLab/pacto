@@ -44,7 +44,7 @@ usecases:
     title: Request an offering for a service, with edited parameter values, a plan preview and refusals for bad values
     kind: write
     routes: [offerings, offering, offering-create]
-    actions: [Request, See the contract change, Back, Details of]
+    actions: [Request, Nothing to publish]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]
@@ -65,7 +65,7 @@ usecases:
     title: Create, retire or delete an offering and its producer from the Build area
     kind: write
     routes: [build-offer, build-goal-offer]
-    actions: [Import a catalog, Import an interface, Import an adapter, + New offering, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
+    actions: [Import a catalog, Import an interface, Import an adapter, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block test]
@@ -76,7 +76,7 @@ usecases:
     title: Create a service from a golden path, review the generated files and get refusals for a bad name
     kind: write
     routes: [golden-paths, golden-path, golden-path-create]
-    actions: [Create a service, Download zip, Copy, Retire golden path, Delete golden path]
+    actions: [Start from it, Download zip, Copy, Retire golden path, Delete golden path]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]
@@ -87,7 +87,7 @@ usecases:
     title: Accept a Backstage software template as a golden path, or open it in Backstage
     kind: write
     routes: [golden-paths]
-    actions: [+ New golden path, Declare, Open in Backstage]
+    actions: [Declare]
     stories: [515-S7, 516-S4]
     docs: [Connect your tools]
   - id: UC-DECLARE

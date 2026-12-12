@@ -64,7 +64,7 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
     facts: { interface: 'postgresql', adapter: 'cloudnativepg', offerings: ['postgresql'] }, bindings: [] };
   const t = at(ViewChooser as never, { canon, name: 'cloudnativepg', kind: 'adapter' });
   expect(t.querySelector('h1')?.textContent).toBe('postgresql-cloudnativepg');
-  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/postgresql#off-impl']);
+  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/postgresql?tab=built']);
   expect(t.querySelectorAll('button')).toHaveLength(0);
   const none = at(ViewChooser as never, { canon: { ...canon, facts: { offerings: [] } }, name: 'x', kind: 'interface' });
   expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/offer#unused');
