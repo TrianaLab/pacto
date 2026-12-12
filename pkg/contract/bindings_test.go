@@ -41,3 +41,18 @@ func TestBindingsReadAndCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestReadBindingsAndConfigurationEdges: a bindings file that cannot be read
+// or parsed fails, and a configuration bound twice is refused.
+func TestReadBindingsAndConfigurationEdges(t *testing.T) {
+	if _, err := ReadBindings(fstest.MapFS{BindingsFile + "/inside": {}}); err == nil {
+		t.Fatal("a bindings path that is a folder reads")
+	}
+	if _, err := ReadBindings(fstest.MapFS{BindingsFile: {Data: []byte("interfaces: [")}}); err == nil {
+		t.Fatal("a bindings file that does not parse reads")
+	}
+	b := Bindings{Configurations: []ConfigurationBinding{{Configuration: "c", Kind: "ConfigMap", Name: "x"}, {Configuration: "c", Kind: "ConfigMap", Name: "y"}}}
+	if err := b.checkConfigurations(&Contract{Configurations: []Configuration{{Name: "c"}}}); err == nil || !strings.Contains(err.Error(), "bound twice") {
+		t.Fatalf("bound twice: %v", err)
+	}
+}

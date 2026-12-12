@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"gopkg.in/yaml.v3"
 )
 
 const lifecycleContract = `pactoVersion: "2.2"
@@ -184,5 +185,17 @@ func TestLifecycleDraftCompatibility(t *testing.T) {
 		if _, err := LifecycleDraft([]byte(lifecycleContract), set(m), day); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: want ArgumentInvalid, got %v", m, err)
 		}
+	}
+}
+
+// TestAddDependencyStartsTheList: a contract with no dependencies gains the
+// list with the bundled offering in it.
+func TestAddDependencyStartsTheList(t *testing.T) {
+	root := &yaml.Node{Kind: yaml.MappingNode}
+	if err := addDependency(root, "bundles", "pg", map[string]any{"ref": "oci://reg.io/acme/pg"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := mapValue(root, "dependencies"); d == nil || len(d.Content) != 1 {
+		t.Fatalf("dependencies = %+v", d)
 	}
 }
