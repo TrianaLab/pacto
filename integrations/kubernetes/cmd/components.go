@@ -8,8 +8,8 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
-	"errors"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
