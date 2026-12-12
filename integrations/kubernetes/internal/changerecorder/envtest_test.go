@@ -29,6 +29,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/registry"
 	admissionregv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv1 "k8s.io/api/autoscaling/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -64,7 +65,7 @@ func recorderWebhook() *admissionregv1.ValidatingWebhookConfiguration {
 		Webhooks: []admissionregv1.ValidatingWebhook{{Name: "record.changes.pacto.trianalab.io",
 			ClientConfig: admissionregv1.WebhookClientConfig{Service: &admissionregv1.ServiceReference{Namespace: "pacto", Name: "pacto-change-recorder", Path: &path}},
 			Rules: []admissionregv1.RuleWithOperations{{Operations: []admissionregv1.OperationType{admissionregv1.Create, admissionregv1.Update, admissionregv1.Delete},
-				Rule: admissionregv1.Rule{APIGroups: []string{"*"}, APIVersions: []string{"*"}, Resources: []string{"*"}, Scope: &all}}},
+				Rule: admissionregv1.Rule{APIGroups: []string{"*"}, APIVersions: []string{"*"}, Resources: []string{"*", "*/scale"}, Scope: &all}}},
 			FailurePolicy: &ignore, SideEffects: &none, TimeoutSeconds: &timeout, AdmissionReviewVersions: []string{"v1"}}}}
 }
 
@@ -121,7 +122,7 @@ func startWorld(t *testing.T) *world {
 	}
 	w := &world{t: t, admin: admin, cfg: cfg, repo: repo, verify: verify}
 	push := PushTo(repo)
-	rec := &Recorder{Cluster: "uid-hub", ClusterName: "kind-hub", Signer: signing.Keyed(kp, ""), Reader: admin, Namespace: "pacto",
+	rec := &Recorder{Cluster: "uid-hub", ClusterName: "kind-hub", Signer: signing.Keyed(kp, ""), Reader: admin, Mapper: admin.RESTMapper(), Namespace: "pacto",
 		Deployment: "pacto-operator", Own: []string{"pacto"}, Metadata: md, Queue: 8, Now: time.Now, Log: logr.Discard(),
 		Push: func(ctx context.Context, b []byte, p delivery.OutsidePlan) (string, error) {
 			if h := w.hold.Load(); h != nil {
@@ -250,6 +251,19 @@ func (w *world) agentEdit() {
 	})
 	if applied.Attempted == "" || applied.Actor() != attempted.Actor() || !slices.Equal(applied.Fields, []string{"spec.replicas"}) {
 		t.Fatalf("applied: %+v", applied)
+	}
+
+	// kubectl scale writes the Deployment's scale subresource: the record
+	// names the Deployment, and the change is read back from it.
+	scale := &autoscalingv1.Scale{}
+	w.must(agent.SubResource("scale").Get(ctx, cur, scale))
+	scale.Spec.Replicas = 7
+	w.must(agent.SubResource("scale").Update(ctx, cur, client.WithSubResourceBody(scale)))
+	scaled := w.waitFor("of the agent's kubectl scale applied", func(p delivery.OutsidePlan) bool {
+		return p.Outcome == delivery.OutsidePlanApplied && p.Kind == "Deployment" && p.Name == "api" && p.At != applied.At && p.Attempted != applied.Attempted
+	})
+	if !slices.Equal(scaled.Fields, []string{"spec.replicas"}) || scaled.Group != "apps" {
+		t.Fatalf("scaled: %+v", scaled)
 	}
 }
 

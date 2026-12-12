@@ -86,7 +86,7 @@ tests:
       - equal:
           path: webhooks[0].rules
           value:
-            - {operations: [CREATE, UPDATE, DELETE], apiGroups: ["*"], apiVersions: ["*"], resources: ["*"], scope: "*"}
+            - {operations: [CREATE, UPDATE, DELETE], apiGroups: ["*"], apiVersions: ["*"], resources: ["*", "*/scale"], scope: "*"}
             - {operations: [CONNECT], apiGroups: [""], apiVersions: [v1], resources: [pods/exec, pods/attach, pods/portforward]}
       - equal:
           path: webhooks[0].namespaceSelector.matchExpressions

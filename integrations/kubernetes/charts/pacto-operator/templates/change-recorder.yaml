@@ -52,7 +52,8 @@ spec:
 ---
 # The change recorder: record-only. It always allows, fails open and
 # answers within two seconds, so a write never waits on it. It is sent
-# every write on every resource except high-churn noise (events, leases,
+# every write on every resource, and on every scale subresource that
+# kubectl scale writes, except high-churn noise (events, leases,
 # token and access reviews), the system namespaces, cluster machinery and
 # Pacto's own controllers, whose writes have their own records. The
 # admission policies that refuse writes stay separate and unchanged.
@@ -80,7 +81,7 @@ webhooks:
       - operations: [CREATE, UPDATE, DELETE]
         apiGroups: ["*"]
         apiVersions: ["*"]
-        resources: ["*"]
+        resources: ["*", "*/scale"]
         scope: "*"
       - operations: [CONNECT]
         apiGroups: [""]

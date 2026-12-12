@@ -1417,7 +1417,8 @@ func addChangeRecorder(mgr ctrl.Manager, o *options, namespace string, ident kub
 	kp, _ := signing.FromPrivateKey(key) // an Ed25519 or ML-DSA key always loads
 	rec := &changerecorder.Recorder{Cluster: ident.ID, ClusterName: ident.Name, Signer: signing.Keyed(kp, ""),
 		Push: changerecorder.PushTo(repo), Reader: mgr.GetAPIReader(), Namespace: namespace,
-		Deployment: os.Getenv("OPERATOR_DEPLOYMENT_NAME"), Own: o.changeRecorderOwn, Metadata: md,
+		Deployment: os.Getenv("OPERATOR_DEPLOYMENT_NAME"), Own: o.changeRecorderOwn,
+		Metadata: md, Mapper: mgr.GetRESTMapper(),
 		Now: time.Now, Log: ctrl.Log.WithName("change-recorder")}
 	mgr.GetWebhookServer().Register(changerecorder.Path, &webhook.Admission{Handler: rec})
 	setupLog.Info("The change recorder is on", "cluster", ident.ID, "path", changerecorder.Path)

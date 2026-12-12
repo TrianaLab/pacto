@@ -37,6 +37,7 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/metadata"
@@ -108,6 +109,9 @@ type Recorder struct {
 	// Metadata reads an object back to mark its record applied; nil marks
 	// none.
 	Metadata metadata.Interface
+	// Mapper names the workload kind of a scale write; nil names its
+	// resource.
+	Mapper meta.RESTMapper
 	// Policy tells agents from people.
 	Policy delivery.ClassPolicy
 	// Queue and Buffer bound the queue and the buffer; zero is the default.
@@ -262,10 +266,15 @@ func (r *Recorder) outsidePlan(ctx context.Context, c change) delivery.OutsidePl
 		p.Name = cmp.Or(obj.Name, obj.GenerateName+"*")
 	}
 	switch {
-	case req.Operation == admissionv1.Update:
-		p.Fields, p.More = delivery.ChangedFields(req.OldObject.Raw, req.Object.Raw)
 	case req.Operation == admissionv1.Connect && req.SubResource != "":
 		p.Group, p.Kind, p.Fields = req.Resource.Group, "Pod", []string{req.SubResource}
+	case req.Operation == admissionv1.Update:
+		p.Fields, p.More = delivery.ChangedFields(req.OldObject.Raw, req.Object.Raw)
+	}
+	if req.SubResource == "scale" {
+		// kubectl scale writes the Scale of a workload: the record names
+		// the workload.
+		p.Group, p.Kind = req.Resource.Group, r.kindOf(req.Resource)
 	}
 	p.Environment = cmp.Or(obj.Labels[fleet.TargetEnvironmentLabel], obj.Labels[block.LabelEnvironment], r.environment(ctx, req.Namespace))
 	return p
@@ -283,11 +292,21 @@ func objectMeta(raw []byte) metav1.ObjectMeta {
 // checkOf is the read-back of c's object, nil for a write that cannot be
 // read back.
 func (r *Recorder) checkOf(c change, p delivery.OutsidePlan) *check {
-	if r.Metadata == nil || c.req.Operation == admissionv1.Connect || c.req.SubResource != "" || p.Name == "" || strings.HasSuffix(p.Name, "*") {
+	if r.Metadata == nil || c.req.SubResource != "" && c.req.SubResource != "scale" || p.Name == "" || strings.HasSuffix(p.Name, "*") {
 		return nil
 	}
 	gvr := schema.GroupVersionResource{Group: c.req.Resource.Group, Version: c.req.Resource.Version, Resource: c.req.Resource.Resource}
 	return &check{p: p, gvr: gvr, oldRV: objectMeta(c.req.OldObject.Raw).ResourceVersion, at: c.at, due: c.at.Add(checkAfter)}
+}
+
+// kindOf is the kind the Mapper names for res, else its resource name.
+func (r *Recorder) kindOf(res metav1.GroupVersionResource) string {
+	if r.Mapper != nil {
+		if gvk, err := r.Mapper.KindFor(schema.GroupVersionResource{Group: res.Group, Version: res.Version, Resource: res.Resource}); err == nil {
+			return gvk.Kind
+		}
+	}
+	return res.Resource
 }
 
 // grantedFor is the person the applied agent-access grant was published

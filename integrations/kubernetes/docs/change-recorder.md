@@ -27,8 +27,9 @@ The admission policies that refuse writes outside a block are separate
 `ValidatingAdmissionPolicy` objects. The recorder leaves them unchanged.
 
 The recorder receives every `CREATE`, `UPDATE` and `DELETE` on every group
-and resource, and `CONNECT` on `pods/exec`, `pods/attach` and
-`pods/portforward`. Match conditions leave out:
+and resource and on every `scale` subresource, which `kubectl scale`
+writes, and `CONNECT` on `pods/exec`, `pods/attach` and `pods/portforward`.
+A scale record names the workload it scales. Match conditions leave out:
 
 - events, leases, token reviews and access reviews, which change too often
   to record;

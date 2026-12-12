@@ -55,6 +55,9 @@ func TestRecorderEdges(t *testing.T) {
 	if p := r.outsidePlan(t.Context(), c); p.Name != "job-*" || r.checkOf(c, p) != nil {
 		t.Fatalf("generateName: %+v", p)
 	}
+	if got := r.kindOf(metav1.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}); got != "deployments" {
+		t.Fatalf("no mapper: %q", got)
+	}
 	r.Deployment = ""
 	if r.grantedFor(t.Context(), "system:serviceaccount:agents:claude") != "" {
 		t.Fatal("a grant read with no operator Deployment")
