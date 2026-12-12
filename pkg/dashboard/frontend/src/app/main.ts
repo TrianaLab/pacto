@@ -8,7 +8,6 @@ import { installSelection } from './kit/selection.ts';
 import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
-import { installHooks } from './hooks.ts';
 import { installZoom } from './kit/zoom.ts';
 import { nav } from './ui.svelte.ts';
 import { loadFrame } from './data/frame.svelte.ts';
@@ -35,7 +34,8 @@ installAccept();
 installDrafts();
 installPost();
 installOvm();
-installHooks();
+// the detector suite's globals load on their own: they draw nothing, so they stay out of the first load's budget
+void import('./hooks.ts').then((m) => m.installHooks());
 // a zoom opens on screen and closing it brings the reader back to the item that opened it
 installZoom();
 // the palette searches the fleet as you type
