@@ -115,6 +115,20 @@ func TestIdpInstallsAppliesFluxObjectsWhenServed(t *testing.T) {
 	}
 }
 
+func TestIdpInstallsAppliesEnvoyGatewayWithItsValues(t *testing.T) {
+	c := newClient()
+	i := installer(c, served(sourceAPI, helmAPI))
+	i.GatewayValues = map[string]any{"config": map[string]any{"envoyGateway": map[string]any{
+		"rateLimit": map[string]any{"failClosed": true}}}}
+	if err := i.run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	hr := get(t, c, helmReleases, ns, fullname+"-envoy-gateway")
+	if closed, _, _ := unstructured.NestedBool(hr.Object, "spec", "values", "config", "envoyGateway", "rateLimit", "failClosed"); !closed {
+		t.Errorf("Envoy Gateway HelmRelease spec = %v, want the rate limit in its values", hr.Object["spec"])
+	}
+}
+
 func TestIdpInstallsSkipsWhenFluxNotServed(t *testing.T) {
 	c := newClient()
 	if err := installer(c, served(sourceAPI)).run(context.Background()); err != nil {

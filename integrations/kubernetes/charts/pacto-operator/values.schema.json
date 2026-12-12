@@ -1027,6 +1027,18 @@
             "install": {
               "type": "boolean",
               "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed."
+            },
+            "rateLimit": {
+              "type": "object",
+              "description": "Envoy Gateway's global rate limit (rateLimit of config.envoyGateway). Needs install."
+            },
+            "extensionManager": {
+              "type": "object",
+              "description": "The extension server Envoy Gateway calls (extensionManager of config.envoyGateway). Needs install."
+            },
+            "extensionApis": {
+              "type": "object",
+              "description": "The extension APIs Envoy Gateway serves (extensionApis of config.envoyGateway). Needs install."
             }
           }
         },
@@ -1065,6 +1077,25 @@
             "credentialsSecret": {
               "type": "string",
               "description": "A Secret of static DNS provider keys. Refused under profile platform."
+            },
+            "env": {
+              "type": "array",
+              "description": "Environment variables of the external-dns container; a secretKeyRef is refused under profile platform. Needs install.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": {"type": "string", "minLength": 1},
+                  "value": {"type": "string"},
+                  "valueFrom": {"type": "object"}
+                }
+              }
+            },
+            "extraArgs": {
+              "type": "array",
+              "description": "Extra arguments of external-dns; the flags the chart sets itself are refused. Needs install.",
+              "items": {"type": "string", "pattern": "^-"}
             }
           }
         },

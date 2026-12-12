@@ -24,6 +24,19 @@
    `config.envoyGateway.extensionManager`) to the Envoy Gateway install of
    step 1. Without them the gateway never accepts a model's route.
 
+   When the Pacto operator chart installs Envoy Gateway
+   (`platform.gateway.install`), skip the install of step 1 and give that
+   Envoy Gateway the same settings through the chart:
+
+   ```bash
+   helm upgrade pacto-operator oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator -n pacto-operator-system --reuse-values \
+     --set platform.gateway.rateLimit.backend.type=Redis \
+     --set platform.gateway.rateLimit.backend.redis.url=<redis host:port> \
+     --set platform.gateway.rateLimit.failClosed=true \
+     --set platform.gateway.extensionApis.enableBackend=true \
+     --set-json 'platform.gateway.extensionManager=<extensionManager of envoy-gateway-values.yaml, as JSON>'
+   ```
+
 3. Sync the provider key into the namespace of each service that claims a
    provider model with the secrets-store offering, as the Secret the
    offering's binding names in `providerAuthRef` (key `apiKey`).
