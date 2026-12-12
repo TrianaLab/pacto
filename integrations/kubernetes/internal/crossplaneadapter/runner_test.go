@@ -154,6 +154,8 @@ func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfa
 	v2 := xrd(t, "xrd-v2.yaml")
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
 		xrdV2: "CompositeResourceDefinitionList", xrdV1: "CompositeResourceDefinitionList", xrGVR: "PostgreSQLInstanceList",
+		// The claims of testdata/xrd-legacy.yaml, for a test that serves it.
+		{Group: "storage.acme.io", Version: "v1", Resource: "buckets"}: "BucketList",
 	}, append([]runtime.Object{&v2}, objs...)...)
 	fm := xrFieldManager(t)
 	dyn.PrependReactor("create", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {

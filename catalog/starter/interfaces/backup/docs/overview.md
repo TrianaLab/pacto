@@ -9,6 +9,19 @@ The platform team installs Velero with at least one backup storage location
 (the `backup-velero` adapter's `docs/setup/generic.md`) and applies the
 `backup` and `backup-velero` Configuration packages of this catalog.
 
+## What Pacto writes
+
+The Pacto Crossplane adapter writes a `Backup` claim in the service's
+namespace. Crossplane binds it to a cluster-scoped `XBackup` composite,
+which composes the backup tool's objects where the tool reads them, such as
+a Velero Schedule in the `velero` namespace. The claim reads `Ready` once
+the schedule is enabled, and its status carries the outputs below.
+
+An installation that applied an earlier `backup` package, whose namespaced
+`Backup` composite never read `Ready` on Crossplane v2, deletes that XRD
+(`backups.catalog.pacto.trianalab.io`) and its composites before it applies
+this one: the `Backup` claim takes the same resource name.
+
 ## Core
 
 | Parameter | Tier | Values |
@@ -40,7 +53,8 @@ the backup came from or a new namespace a person names
 (`--target-namespace`); Pacto refuses any other namespace
 (`RestoreNotAllowed`). A restore that replaces objects lists them and waits
 for a person (`DestructiveNeedsPerson`). The adapter writes `spec.restore`
-on the claim, and the composition creates a Velero Restore that maps the
+on the `Backup` claim, Crossplane passes it to the composite, and the
+composition creates a Velero Restore in the `velero` namespace that maps the
 namespace and updates the objects already there; `status.restore` names it.
 Velero restores whole backups, so this offering restores no point in time:
 for that, restore the `postgresql` offering. Pair the offering with

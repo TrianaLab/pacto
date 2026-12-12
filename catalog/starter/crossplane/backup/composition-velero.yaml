@@ -1,16 +1,17 @@
-# Class velero of Backup: a Velero Schedule in the velero namespace that
-# backs up the XR's namespace into the claim's storage location, by CSI
-# snapshot (with the claim's VolumeSnapshotClass when it names one), file
-# copy or (databaseNative) the namespace's objects only,
-# keeping each backup for retentionDays. A governed restore (spec.restore)
-# composes a Velero Restore of the named backup, or the newest one of the
-# schedule, into the namespace it came from or the new one a person named.
+# Class velero of Backup: a Velero Schedule in the velero namespace, where
+# Velero reads it, that backs up the namespace of the Backup claim into the
+# claim's storage location, by CSI snapshot (with the claim's
+# VolumeSnapshotClass when it names one), file copy or (databaseNative) the
+# namespace's objects only, keeping each backup for retentionDays. A
+# governed restore (spec.restore) composes a Velero Restore of the named
+# backup, or the newest one of the schedule, into the namespace it came from
+# or the new one a person named.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
   name: velero
 spec:
-  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: XBackup}
   mode: Pipeline
   pipeline:
     - step: compose
@@ -24,8 +25,10 @@ spec:
             {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
             {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
-            {{- $name := $xr.metadata.name }}
-            {{- $ns := $xr.metadata.namespace }}
+            {{- /* The composite is cluster-scoped: the claim the Pacto adapter wrote names
+                 the service's namespace and the use, and Crossplane binds it in claimRef. */}}
+            {{- $name := $xr.spec.claimRef.name }}
+            {{- $ns := $xr.spec.claimRef.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
             {{- $ready := dict }}
@@ -109,7 +112,7 @@ spec:
             {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
-            kind: Backup
+            kind: XBackup
             status:
               schedule: {{ printf "velero/%s-%s" $ns $name }}
               phase: {{ $phase | quote }}

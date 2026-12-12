@@ -408,11 +408,12 @@ sc_reconcile_noop() {
   pass "a reconcile of $1/$3 after Ready changed nothing"
 }
 
-# sc_kinds — every starter composite kind the installation serves, comma
-# separated, for one kubectl get.
+# sc_kinds — every starter composite kind the installation serves, and the
+# claim kind of each XRD that offers one (backup's Backup), comma separated,
+# for one kubectl get.
 sc_kinds() {
   kubectl get compositeresourcedefinitions.apiextensions.crossplane.io -o json |
-    jq -r --arg g "$GROUP" '[.items[] | select(.spec.group == $g) | "\(.spec.names.plural).\($g)"] | join(",")'
+    jq -r --arg g "$GROUP" '[.items[] | select(.spec.group == $g) | .spec.names.plural, (.spec.claimNames.plural // empty) | "\(.).\($g)"] | join(",")'
 }
 
 # sc_left NS SVC ENV — what is left of SVC in ENV in NS: composites and every

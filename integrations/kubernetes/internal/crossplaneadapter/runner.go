@@ -380,12 +380,12 @@ func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if !wait {
 		return outcome{}, nil
 	}
-	return r.await(ctx, ri, p, c, sch, ad, ref)
+	return r.await(ctx, ri, p, c, sch, ad, ref, xrds)
 }
 
 // await waits for the object of c to read Ready or Failed and reports it.
 func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
-	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string) (outcome, error) {
+	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string, xrds []unstructured.Unstructured) (outcome, error) {
 	obj, err := r.waitReady(ctx, ri, c.Name)
 	if err != nil {
 		return outcome{}, err
@@ -396,7 +396,11 @@ func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p deli
 	// produced cluster changes.
 	key := c.Namespace + "/" + c.Name
 	if o.phase == evidence.PhaseReady {
-		checked := r.ready(o, c, obj, sch, ad)
+		composed, err := r.composedBy(ctx, obj, xrds)
+		if err != nil {
+			return outcome{}, err
+		}
+		checked := r.ready(o, c, obj, composed, sch, ad)
 		if checked.why != "" {
 			r.track(key, o)
 			return checked, nil
@@ -503,12 +507,12 @@ func (r *Runner) remember(key string, f form, obj *unstructured.Unstructured, o 
 
 // ready is what the Ready object obj of c comes to: the paths where it
 // differs from the declared values, as the adapter ad lands them, and each
-// composed kind outside the allowlist (the adapter's creates when it
+// kind composed (composed names it: obj, or a Claim's composite) outside the allowlist (the adapter's creates when it
 // renders through one, and its connection Secret) as a resources. path; unknown when what it composed
 // cannot be read. A sensitive path of the offering or of the adapter's
 // extensions is never one.
-func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
-	extra, known := ComposedOutsideAllowlist(obj, c.Creates, c.ConnectionSecret)
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj, composed *unstructured.Unstructured, sch offeringSchema, ad *adapterSchema) outcome {
+	extra, known := ComposedOutsideAllowlist(composed, c.Creates, c.ConnectionSecret)
 	if !known {
 		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
 	}
@@ -525,6 +529,24 @@ func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstruc
 	slices.Sort(o.mismatches)
 	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
 	return o
+}
+
+// composedBy is the object whose refs name what obj composed: obj itself, or
+// for a Claim the composite it is bound to (ClaimComposite). A composite
+// that is gone leaves obj, whose composed resources then read unknown.
+func (r *Runner) composedBy(ctx context.Context, obj *unstructured.Unstructured, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	gvr, name, ok := ClaimComposite(obj, xrds)
+	if !ok {
+		return obj, nil
+	}
+	xr, err := r.Dynamic.Resource(gvr).Get(ctx, name, metav1.GetOptions{})
+	switch {
+	case apierrors.IsNotFound(err):
+		return obj, nil
+	case err != nil:
+		return nil, fmt.Errorf("read the composite %s of %s/%s: %w", name, obj.GetNamespace(), obj.GetName(), err)
+	}
+	return xr, nil
 }
 
 // renderedBy names the object each configuration of p's consumer renders

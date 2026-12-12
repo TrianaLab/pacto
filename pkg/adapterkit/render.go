@@ -125,7 +125,7 @@ func render(ctx context.Context, iface, adapter Bundle, fixtures func() []Fixtur
 		spec, err := Spec(values, doc)
 		var xr []byte
 		if err == nil {
-			xr, err = composite(*doc.Target, comp, spec)
+			xr, err = composite(*doc.Target, comp, spec, xrdDefining(*doc.Target, iface, adapter))
 		}
 		if err == nil {
 			var out []byte
@@ -459,15 +459,45 @@ func setPath(root map[string]any, segs []string, v any) {
 // renders.
 const fixtureName = "fixture"
 
-// composite is the composite of target, named fixtureName in the namespace
-// fixtureName with the service label Pacto writes on every composite,
-// picking the Composition comp, with spec.
-func composite(target producer.AdapterTarget, comp string, spec map[string]any) ([]byte, error) {
+// composite is the composite of target, named fixtureName with the service
+// label Pacto writes on every composite, picking the Composition comp, with
+// spec. Of a Namespaced XRD (xrd, nil for none read) it sits in the
+// namespace fixtureName; of a LegacyCluster one it is cluster-scoped and
+// bound, as Crossplane binds it, to the claim fixtureName the adapter writes
+// in the namespace fixtureName (spec.claimRef and the claim labels).
+func composite(target producer.AdapterTarget, comp string, spec map[string]any, xrd map[string]any) ([]byte, error) {
 	spec = maps.Clone(spec)
-	spec["crossplane"] = map[string]any{"compositionRef": map[string]any{"name": comp}}
-	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind,
-		"metadata": map[string]any{"name": fixtureName, "namespace": fixtureName,
-			"labels": map[string]any{"pacto.trianalab.io/service": fixtureName}}, "spec": spec})
+	ref := map[string]any{"name": comp}
+	labels := map[string]any{"pacto.trianalab.io/service": fixtureName}
+	meta := map[string]any{"name": fixtureName, "labels": labels}
+	if x := xrdShape(xrd); x.legacy {
+		spec["compositionRef"] = ref
+		spec["claimRef"] = map[string]any{"apiVersion": target.APIVersion, "kind": x.claim, "name": fixtureName, "namespace": fixtureName}
+		labels["crossplane.io/claim-name"], labels["crossplane.io/claim-namespace"] = fixtureName, fixtureName
+	} else {
+		spec["crossplane"] = map[string]any{"compositionRef": ref}
+		meta["namespace"] = fixtureName
+	}
+	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind, "metadata": meta, "spec": spec})
+}
+
+// xrdDefining is the XRD among the files of bundles that defines t, as its
+// claim or composite kind, nil for none.
+func xrdDefining(t producer.AdapterTarget, bundles ...Bundle) map[string]any {
+	for _, b := range bundles {
+		for _, p := range slices.Sorted(maps.Keys(b.Files)) {
+			for _, d := range documents(b.Files[p]) {
+				if kindOf(d) != "CompositeResourceDefinition" {
+					continue
+				}
+				raw, _ := yaml.Marshal(d) // decoded YAML always marshals
+				if x, err := ReadXRD(raw); err == nil && x.Defines(t.APIVersion, t.Kind) {
+					return d
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // compositionsOf are the Compositions of files (under crossplane/), each

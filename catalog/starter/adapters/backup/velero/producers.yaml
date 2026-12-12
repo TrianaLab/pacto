@@ -1,11 +1,12 @@
 # How the velero adapter implements the backup interface: the package that
-# installs its Composition, the interface's composite kind it writes, the
+# installs its Composition, the interface's composite kind (the Pacto
+# Crossplane adapter writes its claim Backup in the service's namespace), the
 # Composition every provision picks (the interface has no class, so default)
 # and what it composes. Core fields land at spec.<field>. Its extension
 # volumeSnapshotClass lands on the field of that name the XRD keeps for
 # starter 1.0.0 composites.
 producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/backup-velero:1.0.0
-target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: XBackup}
 classes:
   default: backup-velero
 fields:
