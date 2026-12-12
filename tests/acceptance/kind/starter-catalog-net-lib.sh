@@ -348,8 +348,15 @@ net_kata_offering() {
   v="$(entry_version offering agent-sandbox)"
   dir="$WORK/agent-sandbox-kata"
   reg "$PACTO" pull "oci://$REG_HOST/acme/agent-sandbox:$v" -o "$dir" >/dev/null || sc_fail "pacto pull acme/agent-sandbox:$v failed"
-  perl -pi -e 's|^(  name:) agent-sandbox$|$1 agent-sandbox-kata|; s|^(  offering:) agent-sandbox$|$1 agent-sandbox-kata|; s|(^adapter: .*/adapters/agent-sandbox/)gvisor:|${1}kata:|' "$dir/pacto.yaml"
-  grep -q '^adapter: .*/adapters/agent-sandbox/kata:' "$dir/pacto.yaml" || sc_fail "the copied agent-sandbox offering binds no adapter the run could move to kata: $(grep '^adapter' "$dir/pacto.yaml")"
+  # The contract names the offering; its producers.yaml binds the adapter.
+  perl -pi -e 's|^(  name:) agent-sandbox$|$1 agent-sandbox-kata|; s|^(  offering:) agent-sandbox$|$1 agent-sandbox-kata|' "$dir/pacto.yaml"
+  local kv kd
+  kv="$(entry_version adapter agent-sandbox-kata)"
+  kd="$(digest_at acme/adapters/agent-sandbox/kata "$kv")"
+  [ -n "$kd" ] || sc_fail "the catalog copy holds no acme/adapters/agent-sandbox/kata:$kv"
+  # The copy pins the gvisor adapter by digest: the kata binding names kata's own.
+  KD="$kd" KV="$kv" perl -pi -e 's|(^adapter: .*/adapters/agent-sandbox/)gvisor:[^\s]*|${1}kata:$ENV{KV}\@$ENV{KD}|' "$dir/producers.yaml"
+  grep -q '^adapter: .*/adapters/agent-sandbox/kata[:@]' "$dir/producers.yaml" || sc_fail "the copied agent-sandbox offering binds no adapter the run could move to kata: $(grep '^adapter' "$dir/producers.yaml")"
   reg "$PACTO" push "oci://$REG_HOST/acme/agent-sandbox-kata:$v" -p "$dir" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
     || sc_fail "pushing agent-sandbox-kata signed with the organization's key failed"
   KATA_REF="oci://$REG_HOST/acme/agent-sandbox-kata:$v@$(digest_at acme/agent-sandbox-kata "$v")"
