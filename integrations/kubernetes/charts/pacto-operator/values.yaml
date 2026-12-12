@@ -265,6 +265,17 @@ crossplane:
     # -- Provider repositories (registry/path prefixes, no trailing slash) the
     # adapter's key may report ResourceProvisioned about. Empty is `registry`.
     providerRepositories: []
+    # -- Groups whose people may run `pacto block test --live` against a Pacto
+    # catalog composite: an admission policy lets a person (never an agent) in
+    # one of them create a composite named `pacto-live-*`, labelled
+    # `pacto.trianalab.io/live-test` and `pacto.trianalab.io/expires` and
+    # annotated `pacto.trianalab.io/live-tester` with their own username, and
+    # delete only their own; nobody changes one. The adapter deletes it at its
+    # expires or an hour after it was created. Their RBAC still decides which
+    # composite kinds and namespaces they reach. Empty lets nobody but
+    # break-glass run a live test there (`WrittenOutsideBlock`).
+    liveTestGroups:
+      - pacto:live-testers
     # -- Resource requests and limits for the adapter container. Empty uses the
     # built-in defaults.
     resources: {}

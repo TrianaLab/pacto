@@ -49,11 +49,11 @@ const (
 	// LabelExpires marks the object of a sandbox instance with when the
 	// adapter deletes it, in UTC as expiresLayout: a label value holds no
 	// colon, so RFC 3339 does not fit.
-	LabelExpires = "pacto.trianalab.io/expires"
+	LabelExpires = adapterkit.LabelExpires
 )
 
 // expiresLayout is the basic ISO 8601 form of LabelExpires.
-const expiresLayout = "20060102T150405Z"
+const expiresLayout = adapterkit.ExpiresLayout
 
 // The annotations of every object the adapter writes.
 const (

@@ -31,11 +31,66 @@ tests:
           value:
             - {apiGroups: [catalog.pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: ["*"]}
       - matchRegex:
-          path: spec.validations[0].expression
+          path: spec.variables[0].expression
           pattern: "^request.userInfo.username in \\['system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'\\]"
       - matchRegex:
-          path: spec.validations[0].expression
+          path: spec.variables[0].expression
           pattern: "g == 'system:masters'"
+      - equal:
+          path: spec.validations[0].expression
+          value: variables.writer || variables.liveTest
+  - it: a person in crossplane.adapter.liveTestGroups (never an agent) writes only their own live test composite of the catalog
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+    documentSelector:
+      path: spec.variables[1].name
+      value: liveTest
+    asserts:
+      - equal:
+          path: spec.variables[2].name
+          value: liveTester
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "!request.userInfo.username.startsWith\\('system:'\\)"
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "g in \\['pacto:agents'\\]"
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "g in \\['pacto:live-testers'\\]\\)$"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "request.operation in \\['CREATE', 'DELETE'\\]"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "o.metadata.name.startsWith\\('pacto-live-'\\)"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "!\\('pacto.trianalab.io/block' in o.metadata.labels\\)"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "o.metadata.annotations\\['pacto.trianalab.io/live-tester'\\] == request.userInfo.username\\)$"
+      - equal:
+          path: spec.validations[1].expression
+          value: "!variables.liveTest || variables.writer || variables.liveTester && variables.liveScope"
+      - matchRegex:
+          path: spec.validations[1].message
+          pattern: "^WrittenOutsideBlock: a live test composite of the Pacto catalog"
+  - it: crossplane.adapter.liveTestGroups narrows who runs a live test, and empty lets nobody but break-glass
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+      crossplane.adapter.liveTestGroups: []
+    documentSelector:
+      path: spec.variables[1].name
+      value: liveTest
+    asserts:
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "g in \\[\\]\\)$"
   - it: with the Crossplane provider adapter, a composite labelled as a block's output is held to the adapter whatever its group
     set:
       profile: platform
