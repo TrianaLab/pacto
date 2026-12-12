@@ -160,11 +160,11 @@ func wavesRule(v map[string]any) string {
 	}
 	rule := fmt.Sprintf("Moves in %d waves", int(n))
 	if sizes, _ := v["sizes"].([]any); len(sizes) > 0 {
-		words := make([]string, 0, len(sizes)+1)
-		for _, s := range sizes {
-			words = append(words, fmt.Sprint(s))
+		words := make([]string, len(sizes))
+		for i, s := range sizes {
+			words[i] = fmt.Sprint(s)
 		}
-		rule += " of " + strings.Join(append(words, "100%"), ", ")
+		rule += " of " + strings.Join(words, ", ") + ", 100%"
 	}
 	if w, _ := v["wait"].(string); w != "" {
 		rule += ", waiting " + w + " between waves"
