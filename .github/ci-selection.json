@@ -833,6 +833,27 @@
           "tests/acceptance/kind/security-attacks.sh"
         ]
       },
+      "starter-catalog-cloud": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "integrations/kubernetes/Dockerfile",
+          "release/mirror/push.sh",
+          "tests/acceptance/kind/agent-lib.sh",
+          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/fixtures/starter-catalog/**",
+          "tests/acceptance/kind/idp-catalog-lib.sh",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/starter-catalog-cloud.sh",
+          "tests/acceptance/kind/starter-catalog-data-lib.sh",
+          "tests/acceptance/kind/starter-catalog-lib.sh"
+        ]
+      },
       "starter-catalog-data-hub": {
         "go": [
           "cmd/gencatalogpack",
@@ -1087,6 +1108,12 @@
         "name": "starter-catalog-fullstack",
         "scenarios": [
           "starter-catalog-fullstack"
+        ]
+      },
+      {
+        "name": "starter-catalog-cloud",
+        "scenarios": [
+          "starter-catalog-cloud"
         ]
       },
       {
