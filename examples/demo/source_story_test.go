@@ -375,8 +375,20 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 	if last := ev[len(ev)-1]; last.Action != "approved" || last.Actor != storyPerson || last.Object != "refunds-worker" {
 		t.Fatalf("the last event %+v, want alice's approval", last)
 	}
+	// A promotion's decision names the service and the environment.
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "payments-api-promote-1"}, Spec: delivery.OperationSpec{Stage: "payments-api", Type: delivery.TypePromote}}
+	if err := w.decided(o, storyPerson, delivery.Reject); err != nil {
+		t.Fatal(err)
+	}
+	pr, err := w.audit.reader.Read(auditlog.Filter{Objects: []string{"payments-api"}, Environments: []string{"prod"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil || len(pr.Events) == 0 {
+		t.Fatalf("no decision about payments-api in prod: %v", err)
+	}
+	if e := pr.Events[0]; e.Action != "rejected" || e.Actor != storyPerson || e.Kind != auditDecision {
+		t.Fatalf("the newest event %+v, want alice's rejection", e)
+	}
 	// Any other decision leaves no record.
-	o := &delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "payments-api", Type: delivery.TypePromote}}
+	o = &delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "payments-api", Type: delivery.TypeRestart}}
 	if err := w.decided(o, storyPerson, delivery.Approve); err != nil || len(storyEvents(t, w)) != len(ev) {
 		t.Fatalf("a decision outside the story recorded: %v", err)
 	}

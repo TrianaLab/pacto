@@ -37,7 +37,7 @@ const SIG: Record<string, RegExp> = {
   offering: /data-owf="summary"/,
   'vulnerability-exception': /data-excedit|data-excwd/,
   'vex-statement': /data-vexedit|data-vexwd/,
-  stage: /Lower to \{levelWords/,
+  stage: /data-wa=\{t\.stage\}/,
   'saved-view': /data-savedren|data-savedrm/,
 };
 

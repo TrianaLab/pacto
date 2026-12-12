@@ -13,6 +13,7 @@ import { cached, soft } from './core.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
 import { plural } from '../kit/kit.ts';
+import { GATE_ID } from '../kit/vocab.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -137,15 +138,24 @@ export type EnvOf = (ns: string, stage: string) => string;
 const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'type'>, env: string) =>
   (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${env}` : `Sign off ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${env}`).replace(/\s+/g, ' ').trim();
 
+// waitWhy: why a change waits, in one short line. A check that keeps it names the check in words ('Error budget: 12%
+// left'); a change only a person may move on says so, whether an agent raised it, and who is asked.
+export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVersion'>): string {
+  const q = d.question || d.reason || '';
+  if (GATE_ID.test(q)) return questionWords(q, verOf(d)).replace(/\.? Approve [^?]*\?$/, '');
+  const who = d.owners?.length ? ` Asked of team ${d.owners.join(', ')}.` : '';
+  return `Waiting for a person${/did not raise|\bagent\b/i.test(q) ? ': an agent raised it' : ''}.${who}`;
+}
+
 // decisionsOf joins the scope's waiting changes (in flight) with the person's own (the delivery inbox). Only a change this
 // person may decide carries Approve and Reject.
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
   const mine = new Set((inbox?.held ?? []).filter((h) => !h.readOnly).map((h) => opKey(h.namespace, h.name)));
   const all = new Map<string, WaitingDecision>();
-  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason'>, may: boolean) => {
+  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners'>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
-    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: questionWords(d.question || d.reason || '', verOf(d)).replace(/\.? Approve [^?]*\?$/, ''), href: decisionHref(d.name),
+    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [] });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);

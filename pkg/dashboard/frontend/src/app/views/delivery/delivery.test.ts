@@ -9,7 +9,7 @@ import { api, type DeliveryOperation } from '../../../lib/api.ts';
 import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
-import DlvHistoryView from './DlvHistoryView.svelte';
+import DlvHistoryView, { PROMOTIONS } from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 
@@ -63,7 +63,7 @@ describe('the Delivery data layer', () => {
     expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Impact', 'Readiness', 'Waiting for']);
     expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service calls it');
     expect(M.toks.filter((t) => t.st === 'held').map((t) => [t.svc, M.rungs[t.k].id])).toEqual([['orders-service', 'prod']]);
-    expect(frozenOf(fr)).toEqual([expect.objectContaining({ held: true, title: 'orders-service 2.0.0: held, frozen in prod', href: '#/stages/orders-service/prod', acts: [] })]);
+    expect(frozenOf(fr)).toEqual([expect.objectContaining({ held: true, title: 'orders-service 2.0.0: frozen in prod', href: '#/stages/orders-service/prod', acts: [] })]);
     expect(M.needs.at(-1)!.held).toBe(true);
   });
 
@@ -72,7 +72,7 @@ describe('the Delivery data layer', () => {
     const M = modelOf(ENV, { ...INBOX, ladder: l } as never);
     expect(M.needs.find((n) => n.key === 'ladder:sha256:p')!.href).toBe('#/delivery/decisions/ladder-perf');
     const D = ladderDecision(l, null);
-    expect(D).toMatchObject({ title: 'Confirm: add the perf environment', status: 'Waiting for you.', acts: [['ladder:sha256:p', 'Confirm perf']], op: null });
+    expect(D).toMatchObject({ title: 'Add the perf environment', status: 'Waiting for you.', acts: [['ladder:sha256:p', 'Approve']], op: null });
     expect(D.code?.files[0].text).toContain('perf');
   });
 
@@ -105,26 +105,26 @@ describe('the Delivery data layer', () => {
     expect(M.movingTotal).toBe(3); // the change the map cannot place still counts
   });
 
-  it('lists only the decisions this person may answer, with Approve and Hold', () => {
+  it('lists only the decisions this person may answer, with Approve and Reject', () => {
     modelOf(ENV, INBOX); // the environments read places the change: its title names prod, never the digest it moves to
-    expect(needsOf(INBOX.held!)[0].title).toBe('payments-service 1.5.0 → prod: approve');
+    expect(needsOf(INBOX.held!)[0].title).toBe('payments-service 1.5.0 → prod');
     expect(needsOf(INBOX.held!)[0].ev).toBe('approve the promotion readiness 82, minimum 70'); // the full question is the tooltip
   });
 
   it('names each decision in a few words by its type: a placement, an autonomy raise, a rollback and a new signer', () => {
     const h = (type: string, extra = {}) => ({ namespace: 'n', name: 'x', service: 'receipts', stage: 's', toVersion: '1.3.0', type: `delivery.pacto.trianalab.io/${type}`, ...extra }) as never;
-    expect(needTitle(h('promote'), 'prod')).toBe('receipts 1.3.0 → prod: confirm placement');
+    expect(needTitle(h('promote'), 'prod')).toBe('receipts 1.3.0 → prod');
     expect(needTitle(h('autonomy-ramp'), 'test')).toBe('receipts: on its own to test');
     expect(needTitle(h('rollback'), 'prod')).toBe('receipts → prod: roll back to 1.3.0');
     expect(needTitle(h('trust'), 'prod')).toBe('receipts: confirm a new signer');
     expect(needTitle(h('promote', { decision: 'accept-unknown' }), 'prod')).toBe('receipts 1.3.0 → prod: accept the unknown');
-    expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Hold']] })]);
+    expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Reject']] })]);
   });
 
   it('offers the installation ladder proposal to a person who may confirm it, and plans the command that signs it', () => {
     const l = { proposal: [{ name: 'perf', source: 'namespaces *-perf, 3 found' }], proposalDigest: 'sha256:p', canConfirm: true, command: 'pacto delivery ladder confirm --proposal sha256:p' } as never;
     expect(ladderNeed({ ...(l as object), canConfirm: false } as never)).toBeNull();
-    expect(ladderNeed(l)).toMatchObject({ title: 'perf: confirm the new environment', acts: [['ladder:sha256:p', 'Confirm perf']] });
+    expect(ladderNeed(l)).toMatchObject({ title: 'perf: a new environment to add', acts: [['ladder:sha256:p', 'Approve']] });
     modelOf(ENV, { ...INBOX, ladder: l } as never);
     expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm: add the perf environment', signed: true, done: 'Confirmed perf' });
     expect(ladderPlan('ladder:sha256:other')).toBeNull();
@@ -217,9 +217,10 @@ describe('the Delivery data layer', () => {
       setHeld(INBOX.held!);
       expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', signed: true });
       expect(planOf('approve:nope/x')).toBeNull();
-      // a promotion's approval reads Confirm placement, as the button that opens it
+      // a promotion's approval says who approved it and when it starts
       setHeld(INBOX.held!.map((h) => ({ ...h, type: 'delivery.pacto.trianalab.io/promote' })));
-      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Confirm placement: payments-service 1.5.0 to prod', done: 'Placement confirmed: payments-service 1.5.0 promotes to prod' });
+      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', done: expect.stringMatching(/^Approved by .+, starting in 10 s$/) });
+      expect(planOf('hold:pay/payments-promote-2')).toMatchObject({ title: 'Reject: payments-service 1.5.0 does not go to prod', done: expect.stringMatching(/^Rejected by /) });
       setHeld(INBOX.held!);
       // with no step drawn, the dialog lists the operation's own verdicts before the signer
       const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
@@ -265,15 +266,15 @@ describe('the Delivery data layer', () => {
       expect(M.toks[0].st).toBe('waiting');
       expect(withDecided([])).toEqual([]);
       confirmOf('hold:pay/payments-promote-2', w);
-      expect(needsYou(M0).toks[0]).toMatchObject({ st: 'held', why: expect.stringMatching(/^held by you/) });
+      expect(needsYou(M0).toks[0]).toMatchObject({ st: 'held', why: expect.stringMatching(/^rejected by you/) });
       vi.advanceTimersByTime(11000);
       await Promise.resolve(); await Promise.resolve();
       // once written the server's answer replaces the window's
       expect(needsYou(M0).toks[0].st).toBe('waiting');
       // and Just now keeps the signed line until History reads its operation
-      expect(withDecided([])[0].text).toBe('You held payments-service 1.5.0 out of prod');
-      expect(withDecided([{ op: 'payments-promote-2', outcome: '' } as never])[0].text).toMatch(/^You held/);
-      expect(withDecided([{ op: 'payments-promote-2', outcome: 'refused' } as never]).some((e) => /You held/.test(e.text))).toBe(false);
+      expect(withDecided([])[0].text).toBe('You rejected payments-service 1.5.0 for prod');
+      expect(withDecided([{ op: 'payments-promote-2', outcome: '' } as never])[0].text).toMatch(/^You rejected/);
+      expect(withDecided([{ op: 'payments-promote-2', outcome: 'refused' } as never]).some((e) => /You rejected/.test(e.text))).toBe(false);
     } finally { vi.useRealTimers(); }
   });
 });
@@ -301,11 +302,12 @@ describe('a decision and a Stage', () => {
 
   it('reads a held operation as a decision: the facts it rests on, unknown gates kept unknown, and who may decide', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
-    expect(D.title).toBe('Approve: payments-service 1.5.0 to prod');
+    expect(D.title).toBe('payments-service 1.5.0 to prod');
+    expect(D.waits).toBe('Waiting for you because prod needs a person from team payments to approve.');
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
     expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
-    expect(D.acts.map((a) => a[1])).toEqual(['Confirm placement', 'Hold']);
+    expect(D.acts.map((a) => a[1])).toEqual(['Approve', 'Reject']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');
     // the server offers no decision: no button, and the refusal says why
     const own = decisionOf({ ...OP, actions: ['cancel'], decisionRefusal: 'OwnChange' } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
@@ -398,15 +400,15 @@ describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('draws Now: the answer line, the map, gates on their steps, chips, Needs you and Just now', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery') } });
+  it('draws Now in order: To decide, Moving now, then the ladders live, gates on their steps and chips', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
-    expect(document.querySelector('#dl-ans')!.textContent).toBe('→2 moving⧗1 at a gate▲0 held1 need you');
-    // "1 need you" jumps to the Needs you list and focuses its heading, even when the page is already Delivery
-    Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
-    (document.querySelector('#dl-ans [data-jump="nu-h"]') as HTMLAnchorElement).click();
-    expect(document.activeElement?.id).toBe('nu-h');
-    expect(document.querySelector('#lm-h')!.textContent).toBe('Environments in promotion order · 2 ladders');
+    expect([...document.querySelectorAll('main h2, body > h2, section > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['nu-h', 'nm-h', 'lm-h']);
+    expect(document.querySelector('#nu-h')!.textContent).toMatch(/^To decide 1/);
+    expect([...document.querySelectorAll('#dl-decide [data-act]')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
+    expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
+    expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
+    expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
     expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
@@ -420,7 +422,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
-    expect(document.querySelector('#jh-h + ol + p.more')!.textContent).toBe('No change recorded yet.');
+    // read-only: no field, select or removal anywhere on the page
+    expect(document.querySelectorAll('main input, main select, input:not([type=search]), select, [data-grm], [data-env-del], [data-ld-del]').length).toBe(0);
   });
 
   it('names the Pacto itself fold by its hub, services and the version they run', () => {
@@ -432,17 +435,17 @@ describe('Delivery pages', () => {
   });
 
   it('draws the Showing filter and the Pacto itself fold on Now only, never on the Stages and autonomy tabs', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery'), teams: ['payments'] } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery'), teams: ['payments'] } });
     await settle();
     expect(document.querySelectorAll('.ph .show-btn, .pself').length).toBe(2);
     unmount(app); document.body.innerHTML = '';
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery/stages'), teams: ['payments'] } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery/stages'), teams: ['payments'] } });
     await settle();
     expect(document.querySelectorAll('.show-btn, .pself').length).toBe(0);
   });
 
   it('zooms to one ladder: only its stations lit and its steps in order in the card', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?focus=ladder:dev>data>prod') } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=ladder:dev>data>prod') } });
     await settle();
     expect(document.querySelector('.mt-st[data-env="staging"]')!.classList.contains('off')).toBe(true);
     expect(document.querySelector('.mt-st[data-env="data"]')!.classList.contains('off')).toBe(false);
@@ -451,7 +454,7 @@ describe('Delivery pages', () => {
   });
 
   it('zooms to one environment with its Audit log section folded in the card', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?focus=env:prod') } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
     expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod Environment · 2 targets');
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
@@ -460,21 +463,21 @@ describe('Delivery pages', () => {
   });
 
   it('shows no Operations for a quiet environment rather than borrowing a service', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, moving: [] }, null), recent: [], route: route('/delivery?focus=env:lab') } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, moving: [] }, null), route: route('/delivery?focus=env:lab') } });
     await settle();
     expect(document.querySelector('.mt-card .mt-ch')).not.toBeNull();
     expect(document.querySelector('.mt-card .ops')).toBeNull();
   });
 
   it('says a partial answer leaves what is missing unknown', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), recent: [], route: route('/delivery') } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-    expect(document.querySelector('#dl-ans')!.textContent).toContain('nothing needs you');
+    expect(document.querySelector('#dl-decide')!.textContent).toContain('Nothing waits for your decision.');
   });
 
   it('draws no promotion order when no ladder is declared', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, ladders: [], moving: [] }, null), recent: [], route: route('/delivery') } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, ladders: [], moving: [] }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('#lm-h')!.textContent).toBe('Environments, no promotion order');
     expect(document.querySelector('.lm.flat .lm-flow')!.getAttribute('data-n')).toBe('3');
@@ -493,7 +496,6 @@ describe('Delivery pages', () => {
     await settle();
     const r = document.querySelector('[data-refused]')!;
     expect(r.textContent).toContain('agent:refunds-agent on behalf of alice@acme.io tried to approve');
-    expect(r.textContent).toContain('AgentsMayNotApprove');
     expect(r.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-10T10:01:00Z');
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D, refused: [] }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('[data-refused]')).toBeNull();
@@ -502,10 +504,14 @@ describe('Delivery pages', () => {
   it('draws the decision page with the facts right above its actions', async () => {
     app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null), id: 'payments-promote-2' } });
     await settle();
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
-    expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Confirm placement', 'Hold']);
-    // Withdraw opens the acting kit's one confirm directly (M15l services P17): never a dialog before the dialog
-    const del = document.querySelector<HTMLButtonElement>('.ph-actions .ph-del[data-del]')!;
+    expect(document.querySelector('h1')!.textContent).toBe('payments-service 1.5.0 to prod');
+    expect(document.querySelector('.ph-verdict, .verdict, [data-verdict]')?.textContent ?? document.body.textContent).toContain('Waiting for you because prod needs a person from team payments to approve.');
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Gates for this change the same list appears in the confirm step', 'Where is it now?', 'After Approve']);
+    expect([...document.querySelectorAll('.ph [data-act]:not([data-del])')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
+    // machine strings (the operation's own words, the signer) sit under Details
+    expect(document.querySelector('details.dec-det .dec-facts')!.textContent).toContain('Proposed by');
+    // Withdraw sits under More and opens the acting kit's one confirm directly (M15l services P17)
+    const del = document.querySelector<HTMLButtonElement>('.ph .ph-del[data-del]')!;
     expect(del.textContent).toBe('Withdraw request');
     expect(del.dataset.act).toBe('withdraw:pay/payments-promote-2');
     expect(document.querySelector('.code-btn')).not.toBeNull();
@@ -524,12 +530,29 @@ describe('Delivery pages', () => {
   it('draws the Stage page', async () => {
     app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), route: route('/stages/payments-service/prod') } });
     await settle();
-    expect(document.querySelector('h1')!.textContent).toBe('payments-service → prod');
+    expect(document.querySelector('h1')!.textContent).toBe('payments-service in prod');
+    expect(document.querySelector('.purpose')!.textContent).toBe('A Stage is one service in one environment.');
+    expect(document.querySelector('[data-next]')!.textContent).toMatch(/^Next promotion would wait for: /);
     // the one page header (frontend-13): the Stage's as-of and its Code, as on every detail page
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
     expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes · 0 failed or refused');
+  });
+
+  it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
+    const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true } : r)) };
+    const S = stageOf('payments-service', 'prod', env as never, null);
+    app = mount(ViewStage, { target: document.body, props: { S, route: route('/stages/payments-service/prod') } });
+    await settle();
+    const seg = [...document.querySelectorAll<HTMLButtonElement>('#st-auto [data-wa="pay-prod"] .segb')];
+    expect(seg.map((b) => b.textContent)).toEqual(['A person approves every change', 'Safe changes go on their own', 'Everything goes on its own']);
+    expect(seg.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(seg[2].dataset.act).toMatch(/^raise:[^/]+\/[^:]+:autonomous$/);
+    const op = (id: string) => document.querySelector<HTMLButtonElement>(`[data-op^="${id}|"]`)!;
+    expect([op('pause').disabled, op('resume').disabled]).toEqual([true, false]);
+    expect(document.querySelector('[data-op^="break-glass|"]')).toBeNull();
+    expect(document.querySelector('[data-op-open="break-glass"]')!.textContent).toBe('Emergency access');
   });
 
   it('draws a failed promote as failed and the automatic rollback as the version it put back', async () => {
@@ -545,39 +568,15 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#st-hist .more')!.textContent).toBe('2 changes · 1 failed or refused');
   });
 
-  it('groups History by day and filters it by environment', async () => {
-    const H = [
-      { at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'refused' as const, by: 'ana', auto: false, ref: '', digest: 'sha256:1', cls: 'h-err', href: '#/stages/a/prod' },
-      { at: '2026-01-03 09:00', text: 'b 1.0.0 → dev', svc: 'b', env: 'dev', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/b/dev' },
-    ];
-    app = mount(DlvHistoryView, { target: document.body, props: { H, envs: ['dev', 'prod'], asOf: '', route: route('/delivery/history?env=prod') } });
+  it('History is the Timeline filtered to promotions: sentence rows, its filters and the same Audit log', async () => {
+    const ev = (i: number, action: string) => ({ registry: 'demo.pacto.local', repository: `decisions/prod/s${i}`, digest: `sha256:${i}`, kind: PROMOTIONS, action, actor: 'alice@example.com', object: `s${i}`, environment: 'prod', time: `2026-01-0${i}T09:00:00Z`, verdict: 'verified' as const, tags: ['1.0.0'] });
+    const page = { events: [ev(2, 'approved'), ev(1, 'rejected')], total: 2, completeness: 'complete' as const, buckets: [], facets: null, registries: [] };
+    app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route('/delivery/history?env=prod') } });
     await settle();
-    expect([...document.querySelectorAll('.hday')].map((h) => h.textContent)).toEqual(['2026-01-05']);
-    expect(document.querySelector('.hl3 li.h-err .stw')!.textContent).toBe('✕refused');
-    expect(document.querySelector('.segb[aria-current="true"]')!.textContent).toBe('prod');
-  });
-
-  it('pages History by change: the header, the pager and the counts read the server\'s changes (delivery-09, delivery-25)', async () => {
-    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
-    const counts = { waiting: 0, frozen: 0, verified: 30, unverified: 6, refused: 4 };
-    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 40, offset: 20, limit: 20 }, counts, envs: [], asOf: '', route: route('/delivery/history?hp=2') } });
-    await settle();
-    expect(document.querySelector('.pager span')!.textContent).toBe('21–40 of 40');
-    expect(document.querySelector('.pager [role="navigation"]')!.getAttribute('aria-label')).toBe('changes pages');
-    expect(document.querySelector('.lm-sum')!.textContent).toBe('40 changes✓30 verified▲6 not verified✕4 failed or refused');
-    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
-    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
-  });
-
-  it('adds up to the header total: a change that ended without a result has its own bucket', async () => {
-    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'superseded' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
-    const counts = { waiting: 0, frozen: 0, verified: 30, unverified: 6, refused: 4, ended: 3, unfinished: 1 };
-    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 44, offset: 0, limit: 20 }, counts, envs: [], asOf: '', route: route('/delivery/history') } });
-    await settle();
-    expect(document.querySelector('.lm-sum')!.textContent).toBe('44 changes✓30 verified▲6 not verified✕4 failed or refused?3 ended without a result⧗1 not finished');
-    unmount(app); document.body.innerHTML = ''; app = mount(DlvHistoryView, { target: document.body, props: { H, envs: [], asOf: '', route: route('/delivery/history') } });
-    await settle();
-    expect(document.querySelector('.lm-sum')!.textContent).toBe('1 change✓0 verified▲0 not verified✕0 failed or refused?1 ended without a result');
+    expect([...document.querySelectorAll('.aud-l1')].map((x) => x.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['alice@example.com approved s2 1.0.0 · prod', 'alice@example.com rejected s1 1.0.0 · prod']);
+    expect(document.querySelector('[aria-label="Filter the events"]')).not.toBeNull();
+    expect(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')).toContain('env=prod');
+    expect(document.body.textContent).not.toMatch(/automatic/);
   });
 });
 
@@ -656,7 +655,7 @@ describe('a Stage whose newest candidate the plan refuses', () => {
     const row = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: 'sha256:c', candidateVersion: '1.4.1' };
     const p = { reasons: [{ code: 'PlanRejected', message: 'the plan rejects it', fix: 'x' }], plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', message: 'readiness 70 is below minScore 90 (missing: load-test)', citation: { score: '70', minScore: '90', missing: 'load-test' } }, { gate: 'pacto.impact', result: 'Pass', message: '0 consumers, none incompatible' }] } };
     const [t] = blockedToks([{ row, p } as never], rungs, ladders);
-    expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'held: readiness 70 below 90', drill: 'checks:orders-service:readiness' });
+    expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'waits: readiness 70 below 90', drill: 'checks:orders-service:readiness' });
     expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
     expect(blockedToks([{ row, p: { reasons: [{ code: 'Held', message: 'm' }] } } as never], rungs, ladders)).toEqual([]);
   });

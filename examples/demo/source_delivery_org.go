@@ -3,11 +3,13 @@ package main
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
@@ -188,6 +190,17 @@ func (d *demoDelivery) flagshipWaits(cur delivery.Revision, now time.Time) {
 	const svc = "payments-service"
 	c := *cur.Bundle.Contract
 	c.Service.Version = flagshipNextVersion
+	// 2.2.0 finishes the readiness claims 2.1.3 left open, so it waits for a person only, never on readiness
+	if c.Readiness != nil {
+		r := *c.Readiness
+		r.Claims = slices.Clone(r.Claims)
+		for i := range r.Claims {
+			if r.Claims[i].Status != contract.StatusDone && r.Claims[i].Status != contract.StatusDeferred {
+				r.Claims[i].Status = contract.StatusDone
+			}
+		}
+		c.Readiness = &r
+	}
 	b := *cur.Bundle
 	b.Contract = &c
 	dg := recordID("artifact " + svc + " " + flagshipNextVersion)

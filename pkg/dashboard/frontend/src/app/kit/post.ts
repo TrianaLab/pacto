@@ -157,9 +157,10 @@ export const decorate: { act: (id: string) => Spec | null } = { act: () => null 
 const AP_SKIP = /^(Open|Contract v|Compare|Back|Close|Cancel|See |Explain|Show|Check impact of|Save draft|Download|Get |Copy|Decline|Details|Message|keys|environments|‹|›|\+|−)/;
 // ponytail: a decorated prompt is never unmounted; it leaves with its row's DOM and its prompts entry stays (a few bytes per row).
 const apAfter = (target: Element, anchor: Node | null, s: Spec) => mount(AgentPrompt, { target, anchor: anchor ?? undefined, props: { spec: promptOf(s) } });
+// [data-ap-one]: a list whose header carries its one Ask an agent (Delivery's To decide), so its rows get none
 export function decorateAP(root: ParentNode = document) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-act], .btn.primary, .btn.target, button[data-toast], .empty, .banner')) {
-    if (!b.closest('#app') || b.dataset.apDone || b.closest('.ap, .pager, .dlg, .drawer footer, .hl-ap, .cf-wrap, [data-notfound]')) continue; b.dataset.apDone = '1';
+    if (!b.closest('#app') || b.dataset.apDone || b.closest('.ap, .pager, .dlg, .drawer footer, .hl-ap, .cf-wrap, [data-notfound], [data-ap-one]')) continue; b.dataset.apDone = '1';
     if (b.matches('.empty, .banner')) {
       const s = b.matches('.banner') ? (/no CI run/.test(b.textContent || '') ? emptySpec({ textContent: 'No repository ' + b.textContent }) : null) : emptySpec(b);
       if (s) { const row = document.createElement('span'); row.className = 'ap-row'; b.append(row); apAfter(row, null, s); }

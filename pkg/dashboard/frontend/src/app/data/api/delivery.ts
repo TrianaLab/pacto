@@ -15,7 +15,7 @@ import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
-import { session } from '../../../lib/session.svelte.ts';
+import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS } from '../../kit/vocab.ts';
@@ -55,8 +55,7 @@ export type Tok = {
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string };
-// a promote asks to confirm where the change lands; every other held change asks to approve
-const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
+const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
   // the environments the promoter proposes from what it found, not confirmed yet (none while its ladder records are unread)
@@ -241,18 +240,18 @@ export function needTitle(h: Pick<Held, 'type' | 'service' | 'toVersion' | 'deci
   if (h.type === `${T}rollback`) return `${svc} → ${env}: roll back${h.toVersion ? ' to ' + h.toVersion : ''}`;
   if (h.type === `${T}trust`) return `${svc}: confirm a new signer`;
   if (h.decision === 'accept-unknown') return `${what} → ${env}: accept the unknown`;
-  return `${what} → ${env}: ${approveVerb(h.type).toLowerCase()}`;
+  return `${what} → ${env}`;
 }
 // In this order: a placement to confirm, then an autonomy raise, then every other decision. A raise only asks
 // Approve: leaving it unanswered keeps the Stage as it is.
-const needRank = (h: Held) => (approveVerb(h.type) === 'Confirm placement' ? 0 : isRaise(h.type) ? 1 : 2);
+const needRank = (h: Held) => (isPromote(h.type) ? 0 : isRaise(h.type) ? 1 : 2);
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
     key: opKey(h.namespace, h.name),
     title: needTitle(h, envOfHeld(h)),
     ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
     stage: h.service && envAt.has(opKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(opKey(h.namespace, h.name))!)}` : '',
-    acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Hold'] as [string, string]])],
+    acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
   }));
 }
 
@@ -261,8 +260,8 @@ export function needsOf(held: Held[]): NeedsYou[] {
 const shortCause = (r: string) => { const m = r.match(/readiness (\d+)/); return m ? `readiness ${m[1]}` : /break/i.test(r) ? 'breaks consumers' : /rolled back/i.test(r) ? 'rolled back' : 'it failed'; };
 export function heldOf(errored: Held[]): NeedsYou[] {
   return errored.filter((h) => !h.readOnly).map((h) => ({
-    key: opKey(h.namespace, h.name), title: `${h.service || h.stage}${h.toVersion ? ' ' + h.toVersion : ''}: held, ${shortCause(h.reason || '')}`,
-    ev: h.reason || 'held: its operation errored and the Stage stays frozen', held: true, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service, acts: [],
+    key: opKey(h.namespace, h.name), title: `${h.service || h.stage}${h.toVersion ? ' ' + h.toVersion : ''}: failed, ${shortCause(h.reason || '')}`,
+    ev: h.reason || 'its operation errored and the Stage stays frozen', held: true, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service, acts: [],
   }));
 }
 // A held chip says why first and keeps its autonomy track and next step up, as a moving one does.
@@ -271,7 +270,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
   return errored.flatMap((h): Tok[] => {
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
-    return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `held: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
+    return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: opKey(h.namespace, h.name), href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
@@ -281,16 +280,18 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
 // that opens the Stage (why it is frozen and who froze it), and a held chip on the map.
 export function frozenOf(frozen: Row[]): NeedsYou[] {
   return frozen.map((r) => ({
-    key: `frozen:${r.namespace}/${r.stage}`, title: `${r.service}${r.version ? ' ' + r.version : ''}: held, frozen in ${r.environment}`,
-    ev: `held: ${r.frozenReason || 'frozen'}`, held: true, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, svc: r.service, acts: [],
+    key: `frozen:${r.namespace}/${r.stage}`, title: `${r.service}${r.version ? ' ' + r.version : ''}: frozen in ${r.environment}`,
+    ev: frozenWhy(r.frozenReason), held: true, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, svc: r.service, acts: [],
   }));
 }
+// a frozen Stage's reason as the promoter states it ('frozen by alice while the batch window runs')
+const frozenWhy = (why?: string) => (!why ? 'frozen' : /^frozen\b/i.test(why) ? why : `frozen: ${why}`);
 export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return frozen.flatMap((r): Tok[] => {
     const k = idx.get(r.environment); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
-    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why: `held: ${r.frozenReason || 'frozen'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
+    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why: frozenWhy(r.frozenReason), k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
       you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `the Stage is frozen${r.frozenReason ? ': ' + r.frozenReason : ''}; nothing promotes into it until it is unfrozen`], ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
@@ -325,7 +326,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     const ver = r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '';
     const dim = gateDim(v?.gate ?? '');
     const cause = v?.gate === 'pacto.readiness' && v.citation?.score ? `readiness ${v.citation.score} below ${v.citation.minScore}` : (v?.message || why.message);
-    return [{ id: `${r.service}@${ver || r.stage}:blocked`, svc: r.service, ver, st: 'held', why: `held: ${cause}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
+    return [{ id: `${r.service}@${ver || r.stage}:blocked`, svc: r.service, ver, st: 'held', why: `waits: ${cause}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: `blocked:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, ...(dim ? { drill: `checks:${r.service}:${dim}` } : {}),
       pv: [['Why', v?.message || why.message], ['Impact', imp ? `${imp.result === 'Pass' ? '✓' : '?'} ${imp.message}` : 'not read: the plan judged no impact'], ['Fix', v?.gate === 'pacto.readiness' ? `finish the readiness claims${v.citation?.missing ? ` (${v.citation.missing})` : ''}, then it promotes` : why.fix || 'fix the cause, then it promotes']], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
@@ -344,7 +345,7 @@ export function tempOf(env: Env): Temp[] {
 export function ladderNeed(l: DeliveryInbox['ladder'] | undefined): NeedsYou | null {
   if (!l?.canConfirm || !l.proposal?.length || l.unread) return null;
   const names = l.proposal.map((r) => r.name).join(', ');
-  return { key: `ladder:${l.proposalDigest}`, title: `${names}: confirm the new environment`, ev: `Proposed from ${l.proposal.map((r) => r.source).join('; ')}. One signed confirmation adds it.`, acts: [[`ladder:${l.proposalDigest}`, `Confirm ${names}`]], href: ladderHrefOf(l), held: false };
+  return { key: `ladder:${l.proposalDigest}`, title: `${names}: a new environment to add`, ev: `Proposed from ${l.proposal.map((r) => r.source).join('; ')}. One signed confirmation adds it.`, acts: [[`ladder:${l.proposalDigest}`, 'Approve']], href: ladderHrefOf(l), held: false };
 }
 let ladderProposal: DeliveryInbox['ladder'] | undefined;
 
@@ -453,7 +454,7 @@ export const readModel = async (scoped = false) => {
 export type PendingDecision = { key: string; verb: string; text: string; svc: string; env: string; at: string };
 const decided = new Map<string, PendingDecision>();
 // dlvDone: what the reader decided on a change inside the window ('approved', 'held', 'withdrawn' or '')
-export const dlvDone = (key: string): string => ({ approve: 'approved', accept: 'approved', hold: 'held', withdraw: 'withdrawn' } as Record<string, string>)[decided.get(key)?.verb ?? ''] ?? '';
+export const dlvDone = (key: string): string => ({ approve: 'approved', accept: 'approved', hold: 'rejected', withdraw: 'withdrawn' } as Record<string, string>)[decided.get(key)?.verb ?? ''] ?? '';
 // the change the reader just decided on, once: the map hands it focus after it redraws
 let focusKey: string | null = null;
 export const takeFocus = () => { const k = focusKey; focusKey = null; return k; };
@@ -462,7 +463,7 @@ const lmRefresh = () => { live.tick++; };
 function decide(p: { verb: string; ns: string; name: string }) {
   const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
-  const text = p.verb === 'hold' ? `You held ${what}${to ? ' out of ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
+  const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
   focusKey = key; signed.delete(key); markActed(key);
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
@@ -481,8 +482,8 @@ export function needsYou(M: DlvModel): DlvModel {
   const toks = M.toks.flatMap((t): Tok[] => {
     const d = decided.get(t.key); if (!d) return [t];
     if (d.verb === 'withdraw') return [];
-    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'held by you: signing in 10 s', you: false }];
-    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: signing in 10 s', you: false }];
+    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'rejected by you: signing in 10 s', you: false }];
+    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: starting in 10 s', you: false }];
   });
   return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
 }
@@ -524,7 +525,9 @@ export type DecisionM = {
   ns: string; name: string; title: string; svc: string; ver: string; env: string; stage: string; asOf: string;
   // the Stage page of the service in that environment; '' when the read names neither
   stageHref?: string;
-  st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; where: Station[]; plan: string[]; impact: string;
+  // waits: why it waits, in one sentence ('Waiting for you because prod needs a person from team payments-leads to
+  // approve'); '' once it no longer waits
+  st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
   facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
@@ -579,7 +582,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const type = op.spec.type, raise = isRaise(type);
   // a digest in the server's prose reads as the version it names (the full digest stays in the facts and the Code view)
   const prose = (t: string) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact');
-  const title = !waiting ? `${what} to ${where0}` : raise ? `Approve: ${svc} reaches ${where0} on its own` : type === `${T}rollback` ? `Approve: roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `Confirm: a new signer for ${svc}` : `${accept ? 'Accept the unknown' : 'Approve'}: ${what} to ${where0}`;
+  const title = raise ? `${svc} on its own to ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : `${what} to ${where0}`;
   const mayDecide = may.has('approve') || may.has('accept-unknown');
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
@@ -596,7 +599,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const q = s.question || plan?.question || '';
   const checks = decisionChecklist(A);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
-  facts.push(['Proposed by', actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
+  // the promoter's own proposal reads as Pacto's, after the step before passed
+  facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   if (refusal) facts.push(['Your decision', refusal]);
@@ -607,19 +611,25 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
   const key = `${ns}/${name}`;
+  const fail = checks.find((c) => c.tri === 'Problem');
+  const owners = plan?.floor?.owners ?? [];
+  const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && v.result === 'Fail')?.citation;
+  const waits = !waiting ? '' : rd?.score != null && rd.minScore != null ? `Waiting because readiness is ${rd.score} and ${where0} requires ${rd.minScore}.`
+    : fail ? `Waiting because a gate does not pass: ${fail.text}.`
+    : `Waiting for ${mayDecide ? 'you' : 'a person'} because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`;
   // inside the undo window the page reads as the reader decided it: no second decision is offered
   const dd = waiting ? dlvDone(key) : '';
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type });
   const acts: [string, string][] = [];
-  if (waiting && may.has('approve')) acts.push([`approve:${key}`, approveVerb(op.spec.type)]);
+  if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
-  if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Hold']);
+  if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Reject']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
   if (st === 'done' && !A.undoneBy) acts.push([`undo:${key}`, W.rollBack]);
   const from = plan?.from && A.versions?.[plan.from];
-  if (dd === 'approved' || dd === 'held') { acts.length = 0; }
+  if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'held' ? 'Held' : 'Withdrawn'} by you: signed when the undo window ends.` : status, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} in 10 s.` : status, waits: dd ? '' : waits, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : consumers.length ? `${plural(consumers.length, 'consumer')} move with it: ${consumers.join(', ')}.` : 'No consumer is listed as moving with it.',
     facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
@@ -661,14 +671,14 @@ export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: Deliv
   const P = l.proposal ?? []; const names = P.map((r) => r.name).join(', '); const from = P.map((r) => r.source).join('; ');
   const may = !!l.canConfirm && !l.unread;
   return {
-    ns: '', name: ladderId(l), title: `Confirm: add the ${names} environment`, svc: '', ver: '', env: names, stage: '', asOf: l.asOf, st: 'waiting',
+    ns: '', name: ladderId(l), title: `Add the ${names} environment`, svc: '', ver: '', env: names, stage: '', asOf: l.asOf, st: 'waiting',
     status: may ? 'Waiting for you.' : 'Waiting for a person.', why: `proposed from ${from}: confirm it`,
     where: [...new Set(P.map((r) => r.upstream).filter((u): u is string => !!u))].map((u) => ({ name: u, sub: 'it promotes from here', state: 'ok' })).concat(P.map((r) => ({ name: r.name, sub: `proposed from ${r.source}: confirm it`, state: 'unknown' }))),
     plan: [...P.map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Services can promote into it through the gates its Stages declare'],
     impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`,
     facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Proposal', l.proposalDigest.slice(0, 19)], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
     whyYou: may ? 'You may approve the installation ladder; the apiserver checks the signed confirmation when it is applied.' : l.unread ? `Nothing can be confirmed until the ladder records are read: ${l.unread}.` : 'The apiserver does not allow you to approve the installation ladder.',
-    refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, `Confirm ${names}`]] : [], withdraw: '', withdrawn: false, op: null, breaks: '',
+    refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, 'Approve']] : [], withdraw: '', withdrawn: false, op: null, breaks: '',
     code: { title: `Ladder proposal ${names}`, ref: `environmentladder/${l.proposalDigest.slice(0, 19)}`, cmd: l.command, mcp: 'pacto_delivery_inbox', files: [{ name: 'ladder-proposal.yaml', kind: 'Ladder proposal', text: toYaml({ proposal: P, proposalDigest: l.proposalDigest, asOf: l.asOf, completeness: l.completeness }).trimStart(), nodiff: true }] },
     cmd: 'pacto delivery inbox',
   };
@@ -695,6 +705,8 @@ export type StageTarget = { label: string; sub: string; tone: string; ns: string
 export type Promo = { _muted?: boolean; ver: string; rollback: boolean; outcome: Outcome; by: string; date: string; rec: string };
 export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
+  // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
+  frozen: boolean | null;
   from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; found: boolean;
   // the Code view: each Stage of the service in the environment as the environments read answers it
   code: CodeSpec | null;
@@ -738,7 +750,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {
-    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0,
+    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0, frozen: rows.length ? rows.some((r) => !!r.frozen) : null,
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
@@ -826,7 +838,7 @@ export function planOf(id: string): ActionPlan | null {
   const facts: [string, string][] = [['Consumers', isRaise(h.type) ? 'none change: this raises autonomy only' : h.consumers?.length ? h.consumers.join(', ') : 'not listed by the decision'], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
-  if (p.verb === 'approve' && approveVerb(h.type) === 'Confirm placement') facts.push(['Approvals', h.question || (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
+  if (p.verb === 'approve' && isPromote(h.type)) facts.push(['Approvals', h.question || (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
   facts.push(...gateFacts(opKey(p.ns, p.name)));
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
@@ -834,11 +846,9 @@ export function planOf(id: string): ActionPlan | null {
   facts.push(signerOf(caller));
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
   if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
-  if (p.verb === 'hold') return { title: `Hold: keep ${what} out of ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Held: ${what}`, facts };
+  if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts };
   if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts };
-  // a promotion's approval is the Confirm placement, as the button that opens it says
-  const place = p.verb === 'approve' && approveVerb(h.type) === 'Confirm placement';
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : place ? 'Confirm placement' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${plural(h.consumers.length, 'consumer')} ${h.consumers.length === 1 ? 'moves' : 'move'} with it: ${h.consumers.join(', ')}.` : 'No consumer is listed as moving with it.', why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : place ? `Placement confirmed: ${what} promotes to ${to}` : `Approved: ${what}`, facts };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${plural(h.consumers.length, 'consumer')} ${h.consumers.length === 1 ? 'moves' : 'move'} with it: ${h.consumers.join(', ')}.` : 'No consumer is listed as moving with it.', why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}, starting in 10 s`, facts };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,

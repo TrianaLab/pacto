@@ -368,7 +368,7 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('legacy-billing');
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
-    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(9);
+    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8); // Emergency access opens from the Stage page's More
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;

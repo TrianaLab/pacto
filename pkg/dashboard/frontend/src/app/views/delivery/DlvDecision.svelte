@@ -1,11 +1,12 @@
 <script lang="ts">
   import NotFound from '../../kit/NotFound.svelte';
   import { DAY2 } from '../entity/OpsGroup.svelte';
-  // viewDecision (its decision-page wrapper): where the change sits on its ladder, the facts it rests on,
-  // then the action, the facts right above the buttons. Approve, Hold and Withdraw go through the kit's confirm and
-  // undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it for a person.
+  // viewDecision (#600 M16 phase 8): one decision. Why it waits in one sentence, Reject and Approve, the gates it rests
+  // on (the same Checklist the confirm step draws), what runs now and who proposed it, where it is on its ladder, what
+  // happens after Approve and the machine strings under Details. Approve, Reject and Withdraw go through the kit's
+  // confirm and undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it.
   import Crumb from '../../kit/Crumb.svelte';
-  import { localStamp } from '../../kit/kit.ts';
+  import { localStamp, withQ } from '../../kit/kit.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
@@ -22,8 +23,7 @@
   // Withdraw request in the delete-lifecycle dialog: plan, impact, the
   // change as Code, then the kit's confirm and undo window; the Operation is deleted (delivery-cancel) once the window ends.
   const hhmm = $derived(D ? localStamp(D.asOf).slice(11) : '');
-  const G2: Record<string, [string, string]> = { waiting: ['acc', 'wait'], done: ['ok', 'ok'], failed: ['err', 'err'], moving: ['acc', 'run'] };
-  const GL: Record<string, string> = { wait: '⧗', ok: '✓', err: '✕', run: '→' };
+  const audit = $derived(D ? withQ('#/audit', { q: D.svc, env: D.env }) : '#/audit');
   // an operation is immutable once proposed (#600 M13c2): to change one, withdraw it and ask again; the service's day-2
   // dialog of the same type opens for the new request, on its Stage page (operations live there only, #600 M16 phase 7),
   // which supersedes the withdrawn one
@@ -31,13 +31,18 @@
 </script>
 
 {#if !D}<NotFound kind="Decision" name={id} back={['Delivery', '#/delivery']} />{:else}
-<Crumb parts={[['Delivery', '#/delivery'], ['Needs you', '#/delivery'], [D.title]]} />
-<PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} ask={spec}>{#snippet actions()}{#if D.withdraw && !D.withdrawn}<button type="button" class="btn ph-del" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}</PageHeader>
+{@const line = D.facts.filter(([k]) => k === 'Running now' || k === 'Proposed by')}
+<Crumb parts={[['Delivery', '#/delivery'], [D.title]]} />
+<PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
+  {#snippet actions()}{#each D.acts.filter(([a]) => !a.startsWith('approve:')) as [a, l] (a)}<button type="button" class="btn" data-act={a}>{l}</button>{/each}{/snippet}
+  {#snippet primary()}{#each D.acts.filter(([a]) => a.startsWith('approve:')) as [a, l] (a)}<button type="button" class="btn primary" data-act={a}>{l}</button>{/each}{/snippet}
+  {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="btn ph-del" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
+</PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
-<p class="purpose">One decision and what it does.</p>
-<p class="headline hl-{G2[D.st][0]}"><span class="g g-{G2[D.st][1]}" aria-hidden="true">{GL[G2[D.st][1]]}</span> {D.status}</p>
-{#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span>{#if x.code}<span class="more mono">{x.code}</span>{/if}</li>{/each}</ul></div>{/if}
-<Fig question="Where is it now?" answer={D.why} key={false}><div class="flow">{#each D.where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} → {D.env}</a></p>{/if}</Fig>
-<section class="sec" aria-labelledby="df-h"><h2 id="df-h">What happens when you act</h2>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<p><b>Impact.</b> {D.impact}</p><dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>{#if D.checks?.length}<h3 class="h4">Gates</h3><Checklist checks={D.checks} />{/if}{#if D.refusal}<div class="callout warn" role="note"><b class="mono">{D.refusal}</b> {D.whyYou}</div>{/if}<details class="md"><summary>Why you?</summary><p class="more">{D.whyYou}</p></details><div class="actions">{#each D.acts as [a, l], k (a)}<button type="button" class="btn{k === 0 ? ' primary' : ''}" data-act={a}>{l}</button>{/each}{#if D.breaks}<a class="btn" href={D.breaks}>Who breaks</a>{/if}<a class="btn" href="#/delivery">Back to Delivery</a></div></section>
-<Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} />
+{#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
+{#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more">the same list appears in the confirm step</span></h2><Checklist checks={D.checks} /></section>{/if}
+{#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
+<Fig question="Where is it now?" answer={D.why} key={false}><div class="flow">{#each D.where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a></p>{/if}</Fig>
+{#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approved by you, starting in 10 s with Undo until then; then {D.impact.replace(/\.$/, '').toLowerCase()}. <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}
+<details class="md dec-det"><summary>Details</summary>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>{#if D.refusal}<p class="more"><b class="mono">{D.refusal}</b> {D.whyYou}</p>{:else}<p class="more">{D.whyYou}</p>{/if}{#if D.breaks}<p><a href={D.breaks}>Who breaks</a></p>{/if}<Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} /></details>
 {/if}

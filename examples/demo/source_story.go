@@ -97,16 +97,43 @@ func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, a
 	return w
 }
 
-// decided records a person's approval of the story's production provision
-// in the Audit log, by the person who decided: the record a decision leaves.
-// The caller holds the delivery lock.
+// decided records a person's decision in the Audit log, by the person who
+// decided: the record a decision leaves. A promotion's Approve or Reject
+// names the service, the version and the environment; the story's
+// production provision its approval. The caller holds the delivery lock.
 func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision delivery.Decision) error {
+	if o.Spec.Type == delivery.TypePromote && (decision == delivery.Approve || decision == delivery.Reject) {
+		return w.promoteDecided(o, by, decision)
+	}
 	if decision != delivery.Approve || o.Spec.Stage != "refunds-worker" || o.Spec.Type != delivery.TypeProvision {
 		return nil
 	}
 	_, digest, _ := strings.Cut(o.Spec.Params.To, "@")
 	_, err := w.recordAs(by, "refunds-worker", "0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(time.Now()), auditlog.VerdictVerified)
 	return err
+}
+
+// promoteDecided records a promotion's Approve or Reject: "alice approved
+// payments-service 2.2.0 · prod", tagged by the version in a repository of
+// the environment's decisions about the service.
+func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, decision delivery.Decision) error {
+	env, svc := o.Metadata.Namespace, o.Spec.Stage
+	st := w.delivery.stage(env, o.Spec.Stage)
+	ver := o.Metadata.Name
+	if st != nil {
+		svc = st.Spec.Service.Name
+		if r := w.delivery.Describe(context.Background(), st, o.Spec.Params.To); r.Bundle != nil && r.Bundle.Contract != nil {
+			ver = r.Bundle.Contract.Service.Version
+		}
+	}
+	action := "approved"
+	if decision == delivery.Reject {
+		action = "rejected"
+	}
+	path := storyAuditRegistry + "decisions/" + env + "/" + svc
+	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, o.Spec.Params.To, w.stamp(time.Now()))
+	d.Annotations[ociindex.AnnEnvironment] = env
+	return w.audit.append(path, ver, d, auditlog.VerdictVerified)
 }
 
 // Run runs the requests 1..k that have not run yet, in order. A request runs

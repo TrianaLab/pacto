@@ -10,7 +10,7 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { GATE_WORDS, MAP_WORDS } from '../../kit/vocab.ts';
   import TokChip from './TokChip.svelte';
-  import { edgeGate, mFHref, type MapX } from './delivery.ts';
+  import { edgeGate, mFHref, PATH_HREF, type MapX } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { readMap, edLoad, edSave, edGraph, edDiff, edRenameLadder, edLadderPath, edLadderRule, edRetireLadder, edDeleteLadder, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Gate, Rung, Tok } from '../../data/api/delivery.ts';
@@ -18,15 +18,17 @@
   type Props = {
     id: string; X?: MapX | null; map?: PlatformMap; draft?: EdDraft | null; first?: 'definition' | 'live'; place?: 'card' | 'inline' | 'dialog';
     ongate?: (g: Gate, r: Rung, from: string) => void; ontok?: (t: Tok) => void; onedit?: (x: EdDraft) => void;
+    // ro: read-only (Delivery): the steps and what moves on them; the edit is Build's
+    ro?: boolean;
   };
-  let { id, X = null, map, draft = null, first = 'live', place = 'dialog', ongate, ontok, onedit }: Props = $props();
+  let { id, X = null, map, draft = null, first = 'live', place = 'dialog', ongate, ontok, onedit, ro = false }: Props = $props();
 
   let read = $state<PlatformMap>(null);
   $effect(() => { if (map === undefined && !read) void readMap().then((m) => (read = m)); });
   const M = $derived(map ?? read);
   let own = $state<EdDraft | null>(null);
   $effect.pre(() => { if (M && !draft && !own) own = edLoad(M); });
-  const D = $derived(draft ?? own);
+  const D = $derived(ro ? null : draft ?? own);
   const G = $derived(M && D ? edGraph(M, D) : null);
   const d = $derived(D?.ladders.find((l) => l.id === id));
   // the drawn ladder: the draft's graph, else Delivery's map
@@ -68,9 +70,9 @@
     <h4 class="h4">Who follows it</h4><p class="ed-pv"><b>{plural(services, 'service')}</b> <span class="more">follow it · {l?.provenance ?? 'new'}{l?.source ? ` from ${l.source}` : ''}</span></p>
     {#if d}<div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={id} value={d.rule?.k ?? ''} onchange={(e) => edit((x) => edLadderRule(x, id, e.currentTarget.value))}>{#if !d.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if d.rule && d.rule.k !== 'default'}{@const rk = d.rule.k}<label class="fld"><span>Value</span><input data-ld-rv={id} value={d.rule.v ?? ''} placeholder={rk === 'label' ? 'tier=edge' : rk === 'team' ? 'web-team' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => edLadderRule(x, id, rk, e.currentTarget.value))}></label>{/if}</div>
       <div class="actions ladp-acts">{#if canChange(PLATFORM)}<button type="button" class="btn" data-ld-retire={id} onclick={() => edit((x) => edRetireLadder(x, id))}>Retire ladder</button><button type="button" class="btn" data-ld-del={id} onclick={() => edit((x) => edDeleteLadder(x, id, M?.ladders.find((y) => y.id === id)?.services ?? 0), `[data-ld-del="${id}"]`)}>Delete ladder</button>{/if}{#if pending}<a class="btn primary" href="#/build/environments?step=3" data-ld-review={id}>{MAP_WORDS.review} · {plural(pending, 'change')}</a>{/if}</div>
-    {:else if !M}<p class="more">Pacto could not read the platform map: this ladder cannot be edited here now.</p>{/if}
+    {:else if ro}<p class="more"><a href={PATH_HREF}>Edit in Path to production</a></p>{:else if !M}<p class="more">Pacto could not read the platform map: this ladder cannot be edited here now.</p>{/if}
   </details>
 {:else}{@render head(id, 'Ladder')}<p class="more">{M || X ? `Pacto reads no ladder ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}
 {#if place === 'dialog'}<div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}
 </div>
-{#snippet stepPanel()}{#if stepAt && LX}<GateDialog X={LX} r={stepAt.r} from={stepAt.from} lad={id} draft={draft} {onedit} />{/if}{/snippet}
+{#snippet stepPanel()}{#if stepAt && LX}<GateDialog X={LX} r={stepAt.r} from={stepAt.from} lad={id} draft={draft} {onedit} {ro} />{/if}{/snippet}

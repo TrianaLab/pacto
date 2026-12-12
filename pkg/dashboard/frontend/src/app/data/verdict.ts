@@ -109,10 +109,14 @@ export function verdict(s: { kind: Verdict['kind']; name: string; items?: AttIte
 // every Stage on the step runs it (the floor every service gets); a check only some of the step's Stages run is one their
 // services added. The step's Stage count is the most any of its checks runs on (the contract check runs on every Stage).
 export type CheckCount = { platform: number; services: number; text: string; said: string };
-export function checkCount(gs: readonly { block?: string; stages?: number }[]): CheckCount {
+export function splitChecks<G extends { block?: string; stages?: number }>(gs: readonly G[]): { platform: G[]; services: G[] } {
   const all = Math.max(0, ...gs.map((g) => g.stages ?? 0));
-  const services = gs.filter((g) => !g.block && (g.stages ?? 0) < all).length;
-  const platform = gs.length - services;
+  const svc = (g: G) => !g.block && (g.stages ?? 0) < all;
+  return { platform: gs.filter((g) => !svc(g)), services: gs.filter(svc) };
+}
+export function checkCount(gs: readonly { block?: string; stages?: number }[]): CheckCount {
+  const sp = splitChecks(gs);
+  const services = sp.services.length, platform = sp.platform.length;
   return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,
     said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
 }

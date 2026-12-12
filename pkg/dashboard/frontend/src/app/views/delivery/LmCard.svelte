@@ -10,4 +10,4 @@
   const l = $derived(F.ladder ? X.ladders.find((x) => x.id === F.ladder) : undefined);
 </script>
 
-{#if r || l}<section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(F))} data-mup="1" aria-label="Back to the map">← Map</a>{#if r}<EnvPanel {X} id={r.id} card {ongate} {ontok} />{:else if l}<LadderPanel {X} id={l.id} place="card" {ongate} {ontok} />{/if}</section>{/if}
+{#if r || l}<section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(F))} data-mup="1" aria-label="Back to the map">← Map</a>{#if r}<EnvPanel {X} id={r.id} card {ongate} {ontok} ro />{:else if l}<LadderPanel {X} id={l.id} place="card" {ongate} {ontok} ro />{/if}</section>{/if}

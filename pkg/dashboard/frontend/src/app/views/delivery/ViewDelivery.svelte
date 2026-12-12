@@ -1,7 +1,10 @@
 <script module lang="ts">
-  // viewDelivery (#600, phase M8): Now (the live map), History, Published and a decision's page; the Stages and autonomy
+  // viewDelivery (#600, phase M8; M16 phase 8): Now (To decide, Waiting, Moving now and the live map), History (the
+  // Timeline filtered to promotions), Published and a decision's page; the Stages and autonomy
   // addresses open the map. The page's data loads before it renders.
-  import { readModel, readHistory, readPublished, readRefusals, historyOf, readDecision, withDecided, shipped } from '../../data/api/delivery.ts';
+  import { readModel, readHistory, readPublished, readRefusals, historyOf, readDecision } from '../../data/api/delivery.ts';
+  import { readAuditPage, auditQuery } from '../../data/api/ops.ts';
+  import { PROMOTIONS } from './DlvHistoryView.svelte';
   import { pageParam } from '../../kit/kit.ts';
   import { ladderCode, passedOn } from './delivery.ts';
   import { readTeams } from '../../data/api/fleet.ts';
@@ -17,8 +20,9 @@
       return { sub, id, D, team: svc?.team ?? '' };
     }
     if (sub === 'history') {
-      const [h, m, teams] = await Promise.all([readHistory(pageParam('hp', Infinity, r.query), r.query.get('env') || '', r.query.get('correlationID') || ''), readModel().catch(() => null), readTeams()]);
-      return { sub, H: withDecided(historyOf(h)), page: h.page, counts: h.counts ?? null, envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null, teams };
+      // History is the Timeline filtered to promotions (#600 M16 phase 8): the Audit log's decisions, with its filters
+      const [{ page }, m, teams] = await Promise.all([readAuditPage({ ...auditQuery(r.query), kind: [PROMOTIONS] }, pageParam('hp', Infinity, r.query)), readModel().catch(() => null), readTeams()]);
+      return { sub, page, asOf: m?.model.asOf ?? '', code: m ? ladderCode(m.model) : null, teams };
     }
     if (sub === 'published') {
       const [P, refused, m, teams] = await Promise.all([readPublished(pageParam('pbp', Infinity, r.query)), readRefusals(), readModel().catch(() => null), readTeams()]);
@@ -26,8 +30,7 @@
     }
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage
     const [{ model }, h, teams] = await Promise.all([readModel(!sub), readHistory().catch(() => null), sub ? null : readTeams()]);
-    const H = h ? historyOf(h) : [];
-    return { sub: '', M: model, recent: withDecided(H.filter(shipped(model))).slice(0, 3), stages: h?.page?.total ?? null /* changes: Now reads history by change */, teams, passed: passedOn(H, model.asOf) };
+    return { sub: '', M: model, teams, passed: passedOn(h ? historyOf(h) : [], model.asOf) };
   }
 </script>
 
@@ -39,4 +42,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} counts={props.counts} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} recent={props.recent} stages={props.stages} route={props.route} teams={props.teams} passed={props.passed} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} route={props.route} teams={props.teams} passed={props.passed} />{/if}
