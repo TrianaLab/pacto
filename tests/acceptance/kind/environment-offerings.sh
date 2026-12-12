@@ -75,9 +75,32 @@
 #            claim in it, and waits for a person; once carol approves it the
 #            composite, that namespace and its claim are gone while pr-482
 #            and pacto-env-pr-482 stay.
+#   lifecycle the environment offering as an offering in its own right
+#            (#452 Lane J): payments 0.9.0 declares pr-482 and its neighbour
+#            pr-483 on the vcluster offering; pr-482 reads Ready within its
+#            budget, inside it the operator runs at the hub's chart version
+#            with Crossplane, Envoy Gateway and cert-manager and publishes the
+#            identity it joined by; it is isolated from pr-483 (none of the
+#            hub's or the neighbour's namespaces is visible inside, its pods
+#            land in its own namespace only, its admin credentials open
+#            nothing of the neighbour and its host account reads none of the
+#            neighbour's Secrets); its control plane pod is killed and comes
+#            back with what was written inside it, the member still joined
+#            and a new write accepted; then a person retires pr-483 and then
+#            pr-482 and nothing of either is left: composite, namespace,
+#            volume claims and the member row.
+#   fullstack the starter catalog's full-stack scenario
+#            (starter-catalog-fullstack-lib.sh) inside a vcluster-standard
+#            environment pr-482 the vcluster offering produced: the platform
+#            pieces, orders from http-postgres (Go) with a cache and a queue
+#            promoted staging -> production inside it, HTTPS through its
+#            gateway proving each piece, backup and restore and an edit
+#            outside a plan, orders retired; then a person retires pr-482 and
+#            nothing of it is left. starter-catalog-fullstack.sh runs the same
+#            scenario on the hub's own environments.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
-ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
+ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci lifecycle fullstack}"
 EXPIRES_IN="${EXPIRES_IN:-35m}"
 LOCAL_REG_PORT=5641
 LOCAL_VC_PORT=5642
@@ -90,6 +113,15 @@ source "$(dirname "$0")/delivery-lib.sh"
 source "$(dirname "$0")/idp-catalog-lib.sh"
 # shellcheck source=tests/acceptance/kind/member-request-lib.sh
 source "$(dirname "$0")/member-request-lib.sh"
+# The lifecycle and fullstack phases read the starter-catalog helpers.
+# shellcheck source=tests/acceptance/kind/agent-lib.sh
+source "$(dirname "$0")/agent-lib.sh"
+# shellcheck source=tests/acceptance/kind/starter-catalog-lib.sh
+source "$(dirname "$0")/starter-catalog-lib.sh"
+# shellcheck source=tests/acceptance/kind/starter-catalog-data-lib.sh
+source "$(dirname "$0")/starter-catalog-data-lib.sh"
+# shellcheck source=tests/acceptance/kind/starter-catalog-fullstack-lib.sh
+source "$(dirname "$0")/starter-catalog-fullstack-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/environments"
 IDP_KIND_CONFIG="$FIX/kind.yaml" # a worker beside the control plane: room for the ci phase's two environments
@@ -1132,11 +1164,242 @@ $(env_entry "$ENV2" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vclus
   pass "$ENV in $(envns "$ENV") and $ENV2 in $(envns "$ENV2") both read Ready, members $first and $uid2 approved"
 }
 
+# --- the environment offering as an offering (lifecycle) --------------------------
+
+# vc_class ENV CLASS — the environment entry of ENV on the vcluster offering
+# with CLASS, temporary for three hours.
+vc_entry() { env_entry "$1" temporary "$(in_minutes 180)" "$VCLUSTER_REF" "{class: $2, kubernetesVersion: \"1.36\"}"; }
+
+# member_pieces — inside the member: the operator runs the hub's chart
+# version, Crossplane runs (an environment's member provisions its own
+# offerings), Envoy Gateway and cert-manager read Ready, the detected
+# ConfigMap names the cluster the hub joined and the virtual API server
+# issues tokens as the status names.
+member_pieces() {
+  local chart_ver want got issuer hr
+  chart_ver="$(awk '$1 == "version:" { print $2; exit }' "$PACTO_CHART/Chart.yaml")"
+  operator_available() { [ "$(vc -n "$IDP_NS" get deploy pacto-operator -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" = True ]; }
+  eventually 200 operator_available || fail "the operator inside $XR never read Available"
+  got="$(vc -n "$IDP_NS" get deploy pacto-operator -o jsonpath='{.metadata.labels.helm\.sh/chart}')"
+  want="pacto-operator-${chart_ver}_$(cut -c8-19 <<<"$MEMBER_DIGEST")"
+  [[ "$got" == "pacto-operator-${chart_ver}"* ]] || fail "the member operator runs chart $got, not $want"
+  eventually 200 vc -n "$IDP_NS" rollout status deploy/crossplane --timeout=10s >/dev/null || fail "Crossplane inside $XR never rolled out"
+  member_hr() { [ "$(vc -n "$IDP_NS" get helmreleases.helm.toolkit.fluxcd.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
+  for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
+    eventually 300 member_hr "$hr" || fail "the HelmRelease $hr inside $XR never read Ready: $(vc -n "$IDP_NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
+  done
+  [ "$(vc -n "$IDP_NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' | jq -r .cluster)" = "$M_UID" ] \
+    || fail "the member's $DETECTED does not name the cluster $M_UID the hub joined"
+  issuer="$(composite "$VCXRD" "$ENV" | jq -r .status.cluster.oidcIssuer)"
+  [ "$(vc get --raw /.well-known/openid-configuration | jq -r .issuer)" = "$issuer" ] \
+    || fail "the virtual API server does not issue tokens as $issuer"
+  pass "inside $XR: pacto-operator $got Available, Crossplane, Envoy Gateway and cert-manager Ready, $DETECTED names $M_UID, issuer $issuer"
+}
+
+# isolated ENV2 — pr-482 is isolated from its neighbour ENV2: none of the
+# hub's or the neighbour's namespaces is visible inside it, the pod it runs
+# lands in its own namespace on the host and nowhere else, its admin
+# credentials open nothing of the neighbour's virtual cluster and the host
+# account its vcluster runs as reads none of the neighbour's Secrets.
+LOCAL_VC2_PORT=5644
+isolated() {
+  local ns2 xr2 pid out sa
+  ns2="$(envns "$1")" xr2="$(composite "$VCXRD" "$1" | jq -r .metadata.name)"
+  out="$(vc get namespaces -o name)"
+  for n in "$ns2" "$APP_NS" "$OTHER_NS" "$ENVNS"; do
+    ! grep -qx "namespace/$n" <<<"$out" || fail "the hub's namespace $n is visible inside $XR: $out"
+  done
+  vc create namespace iso --dry-run=client -o yaml | vc apply -f - >/dev/null
+  vc -n iso run iso --image="${PAUSE_IMG%@*}" --restart=Never >/dev/null 2>&1 || fail "running a pod inside $XR failed"
+  synced() { [ "$(kubectl get pods -A -l vcluster.loft.sh/namespace=iso -o json | jq -r '[.items[].metadata.namespace] | unique | join(",")')" = "$VCNS" ]; }
+  eventually 60 synced || fail "the pod iso of $XR does not run in $VCNS alone: $(kubectl get pods -A -l vcluster.loft.sh/namespace=iso -o wide 2>&1)"
+  pid="$(pf_tcp "$ns2" "svc/$xr2" "$LOCAL_VC2_PORT" 443)"
+  if out="$(kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC2_PORT" --insecure-skip-tls-verify get namespaces 2>&1)"; then
+    fail "the admin credentials of $XR list the namespaces of the neighbour $xr2: $out"
+  fi
+  grep -qiE 'unauthorized|forbidden|must be logged in' <<<"$out" || fail "the neighbour $xr2 refused the credentials of $XR for another reason: $out"
+  kill "$pid" 2>/dev/null || true
+  for sa in $(kubectl -n "$VCNS" get serviceaccounts -o name | sed 's|.*/||'); do
+    [ "$(kubectl auth can-i get secrets -n "$ns2" --as "system:serviceaccount:$VCNS:$sa" --as-group system:serviceaccounts \
+      --as-group "system:serviceaccounts:$VCNS" --as-group system:authenticated 2>/dev/null || true)" = no ] \
+      || fail "the host account $VCNS/$sa of $XR may read the Secrets of the neighbour in $ns2"
+  done
+  pass "$XR is isolated from $xr2: no hub or neighbour namespace inside, its pod only in $VCNS, its credentials refused there ($(head -1 <<<"$out")), no account of $VCNS reads $ns2's Secrets"
+}
+
+# survives_kill — the control plane pod of pr-482 is killed: it comes back,
+# what was written inside before is there, the operator inside is Available
+# again, the composite reads Ready, the member still reads approved, the pod
+# it ran is still one pod on the host and a new write is accepted.
+survives_kill() {
+  local t pod
+  t="e2e-$RANDOM$RANDOM"
+  vc -n iso create configmap e2e-marker --from-literal=token="$t" >/dev/null || fail "writing inside $XR failed"
+  pod="$(kubectl -n "$VCNS" get pods -l app=vcluster -o jsonpath='{.items[0].metadata.name}')"
+  [ -n "$pod" ] || fail "no control plane pod of $XR runs in $VCNS"
+  kubectl -n "$VCNS" delete pod "$pod" --wait=false >/dev/null
+  restarted() { kubectl -n "$VCNS" get pod "$pod" -o json 2>/dev/null | jq -e '.metadata.deletionTimestamp == null and any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
+  eventually 200 restarted || fail "the control plane pod $VCNS/$pod of $XR never came back Ready"
+  eventually 120 vc_ready || fail "the virtual cluster $XR never answered after its control plane pod was killed"
+  [ "$(vc -n iso get configmap e2e-marker -o jsonpath='{.data.token}')" = "$t" ] || fail "what was written inside $XR before the kill is gone"
+  eventually 200 composite_ready "$VCXRD" "$ENV" || fail "the VCluster of $ENV never read Ready again after the kill: $(composite "$VCXRD" "$ENV" | jq -c .status)"
+  eventually 200 operator_available || fail "the operator inside $XR never read Available again after the kill"
+  row_is "$M_UID" '.state == "approved"' || fail "the member $M_UID no longer reads approved after the kill: $(member_row "$M_UID")"
+  [ "$(kubectl get pods -A -l vcluster.loft.sh/namespace=iso -o json | jq '.items | length')" = 1 ] \
+    || fail "the pod iso of $XR runs more than once on the host after the kill: $(kubectl get pods -A -l vcluster.loft.sh/namespace=iso -o wide 2>&1)"
+  vc -n iso create configmap e2e-after-kill --from-literal=ok=1 >/dev/null || fail "$XR refused a write after its control plane came back"
+  pass "the control plane $VCNS/$pod of $XR was killed and came back: the marker, the operator, the composite, the join and the pod held"
+}
+
+# retired ENV VERSION ENTRIES — payments VERSION declares ENTRIES (the
+# environments left), a person retires ENV, and nothing of it is left: the
+# composite, its namespace and every volume claim in it are gone and its
+# member reads removed.
+retired() {
+  local env="$1" ver="$2" entries="$3" op ns uid v
+  ns="$(envns "$env")" uid="$(composite "$VCXRD" "$env" | jq -r '.status.cluster.uid // empty')"
+  v="${ver//./_}"
+  payments_publish "$ver" "$entries"
+  local b="BUNDLE_$v" dp="DEPLOY_$v"
+  ci_sign "acme/payments@${!b}" "acme/apps/payments@${!dp}"
+  trust "${TRUST_ARGS[@]}"
+  op="$(wait_env_op "$env" delete)"
+  eventually 60 held "$DNS" "$op" || fail "the retire of $env was not held for a person: $(eop "$op" | jq -c .status)"
+  kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  reg env KUBECONFIG="$(person carol team-payments)" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
+    --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "the kind run retires $env" >/dev/null \
+    || fail "carol could not approve $DNS/$op"
+  wait_concluded "$DNS" "$op" Succeeded/Unverified
+  eventually 200 composite_gone "$VCXRD" "$env" || fail "the VCluster of $env is still there after $op"
+  ns_gone() { ! kubectl get namespace "$ns" >/dev/null 2>&1; }
+  eventually 200 ns_gone || fail "the namespace $ns is still there after $op: $(kubectl get namespace "$ns" -o json 2>&1 | jq -c .status)"
+  [ -z "$(kubectl get persistentvolumeclaims -A -o json | jq -r --arg n "$ns" '.items[] | select(.metadata.namespace == $n) | .metadata.name')" ] \
+    || fail "a volume claim of $ns outlived its namespace"
+  [ -z "$uid" ] || eventually 120 row_is "$uid" '.state == "removed"' || fail "pacto cluster list does not read $uid removed: $(member_row "$uid")"
+  pass "$op: carol retired $env; its composite, $ns and its volume claims are gone and its member reads removed"
+}
+
+TRUST_ARGS=()
+phase_lifecycle() {
+  eo_setup
+  section "LIFECYCLE (declare): payments 0.9.0 declares $ENV and its neighbour $ENV2"
+  TIMING_PHASE=declare
+  local e1 e2 op1
+  e1="$(vc_entry "$ENV" vcluster-small)" e2="$(vc_entry "$ENV2" vcluster-small)"
+  payments_publish 0.9.0 "$e1
+$e2"
+  ci_sign "${OFFERINGS_SIGNED[@]}" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
+  trust
+
+  section "LIFECYCLE (ready): $ENV and $ENV2 read Ready within the vcluster budget"
+  sc_ctx vcluster hub ready
+  created "$ENV"
+  op1="$OP"
+  sc_ready_within vcluster hub composite_ready "$VCXRD" "$ENV"
+  created "$ENV2"
+  sc_ready_within vcluster hub composite_ready "$VCXRD" "$ENV2"
+  member_up "$ENV"
+  joined "$ENV" "$op1"
+
+  section "LIFECYCLE (member): Pacto's member pieces inside $ENV"
+  sc_ctx vcluster hub member
+  member_pieces
+
+  section "LIFECYCLE (isolation): $ENV is isolated from its neighbour $ENV2"
+  sc_ctx vcluster hub isolation
+  isolated "$ENV2"
+
+  section "LIFECYCLE (kill): $ENV survives a control plane pod kill"
+  sc_ctx vcluster hub control-plane-kill
+  survives_kill
+
+  section "LIFECYCLE (retire): a person retires $ENV2, then $ENV, and nothing of either is left"
+  sc_ctx vcluster hub retire
+  retired "$ENV2" 0.10.0 "$e1"
+  composite_ready "$VCXRD" "$ENV" || fail "the VCluster of $ENV no longer reads Ready after its neighbour retired"
+  retired "$ENV" 0.11.0 "  []"
+}
+
+# --- the full-stack scenario inside a vcluster environment (fullstack) -------------
+
+# fs_member_configurations — the Configurations of the offerings orders
+# consumes, for the member: each interface's package and its adapter's.
+fs_member_configurations() {
+  idp_configurations "$WORK/catalog-plan.json" | awk -v want="$1" '
+    BEGIN { n = split(want, w, /[ \n]+/); for (i = 1; i <= n; i++) keep_name[w[i]] = 1 }
+    /^---$/ { if (keep) printf "%s", doc; doc = ""; keep = 0; next }
+    { doc = doc $0 "\n" }
+    /^  name: / { if ($2 in keep_name) keep = 1 }
+    END { if (keep) printf "%s", doc }
+  ' | awk 'NR > 1 && /^apiVersion:/ { print "---" } { print }'
+}
+
+# fs_hub_sign REPO@DIGEST... — the organization's CI signs, and the hub and
+# the member trust that run: kubectl and helm reach the hub whatever cluster
+# KUBECONFIG names for the scenario.
+fs_hub_sign() {
+  ci_sign "$@"
+  KUBECONFIG="$HUB_KUBECONFIG" trust "${TRUST_ARGS[@]}"
+}
+
+phase_fullstack() {
+  eo_setup
+  section "FULLSTACK (environment): payments 0.9.0 declares $ENV, a vcluster-standard environment"
+  TIMING_PHASE=declare
+  local e1 op1
+  # orders' offerings and the adapter each binds, as the catalog plan names
+  # their Configurations.
+  local names="postgresql postgresql-cloudnativepg bucket bucket-seaweedfs cache cache-valkey queue queue-nats-jetstream
+    http-route http-route-gateway-api certificate certificate-cert-manager observability observability-otel-collector backup backup-velero"
+  member_provisioning
+  MEMBER_EXTRA="$(jq -c --arg a "$APP_NS" --arg p "$SC_PROD_NS" '. * {platform: {compositionInstaller: {namespaces: [$a, $p]}}}' <<<"$MEMBER_EXTRA")"
+  TRUST_ARGS=(--set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust)
+  e1="$(vc_entry "$ENV" vcluster-standard)"
+  payments_publish 0.9.0 "$e1"
+  ci_sign "${OFFERINGS_SIGNED[@]}" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
+  trust "${TRUST_ARGS[@]}"
+  sc_ctx vcluster hub ready
+  created "$ENV"
+  op1="$OP"
+  sc_ready_within vcluster hub composite_ready "$VCXRD" "$ENV"
+  member_up "$ENV"
+  joined "$ENV" "$op1"
+
+  section "FULLSTACK (inside): the member's Configurations, its adapter and the scenario's kubeconfig"
+  [ "$(fs_member_configurations "$names" | grep -c '^kind: Configuration$')" = 16 ] \
+    || fail "the catalog plan does not hold the 16 Configurations of orders' offerings and adapters: $(fs_member_configurations "$names" | grep '^  name: ')"
+  fs_member_configurations "$names" | vc apply -f - >/dev/null || fail "applying orders' Configurations in the member failed"
+  vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
+    || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
+  member_adapter() { vc -n "$IDP_NS" get deploy "$ADAPTER" -o json 2>/dev/null | jq -e '.status.readyReplicas >= 1' >/dev/null; }
+  eventually 200 member_adapter || fail "the member never ran $ADAPTER: $(vc -n "$IDP_NS" get deploy -o wide 2>&1)"
+  # The scenario's kubectl, helm and pacto reach the member through the
+  # port-forward member_up keeps open, by the name vcluster's certificate
+  # holds; the hub stays reachable as HUB_KUBECONFIG.
+  HUB_KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
+  cp "$VC_KUBECONFIG" "$WORK/member.kubeconfig"
+  kubectl --kubeconfig "$WORK/member.kubeconfig" config set-cluster "$(kubectl --kubeconfig "$WORK/member.kubeconfig" config view -o jsonpath='{.clusters[0].name}')" \
+    --server "https://localhost:$LOCAL_VC_PORT" >/dev/null
+  export KUBECONFIG="$WORK/member.kubeconfig"
+  kubectl get --raw /readyz >/dev/null || fail "the member does not answer through $KUBECONFIG"
+
+  FS_ENV_KIND=vcluster FS_NODE_AGENT=false FS_SIGN=fs_hub_sign
+  FS_PLATFORM_ARGS=(--cnpg)
+  fs_run
+
+  section "FULLSTACK (retire): a person retires $ENV and nothing of it is left"
+  export KUBECONFIG="$HUB_KUBECONFIG"
+  sc_ctx vcluster hub retire
+  retired "$ENV" 0.10.0 "  []"
+}
+
 case "$ENV_OFFERINGS_PHASES" in
   create) phase_create ;;
   retire) phase_retire ;;
   refusals) phase_refusals ;;
   ci) phase_ci ;;
-  *) fail "unknown phase $ENV_OFFERINGS_PHASES (ENV_OFFERINGS_PHASES: create, retire, refusals or ci)" ;;
+  lifecycle) phase_lifecycle ;;
+  fullstack) phase_fullstack ;;
+  *) fail "unknown phase $ENV_OFFERINGS_PHASES (ENV_OFFERINGS_PHASES: create, retire, refusals, ci, lifecycle or fullstack)" ;;
 esac
 timing_end
