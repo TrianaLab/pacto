@@ -428,6 +428,7 @@ api:
     "limitations.total": {today: "parent: ServiceEntity", home: {page: service, section: limitations}}
     "limitations.truncated": {today: "parent: ServiceEntity", home: {page: service, section: limitations}}
     "nextAction": {container: its fields have their own entries}
+    "nextAction.args": {today: "parent: InferredServiceEntity / Declare this service", home: {page: service, section: attention}}
     "nextAction.cli": {today: "parent: InferredServiceEntity / Declare this service", home: {page: service, section: attention}}
     "nextAction.tool": {today: "parent: InferredServiceEntity / Declare this service", home: {page: service, section: attention}}
     "nextAction.verb": {today: "InferredServiceEntity / Declare this service", home: {page: service, section: attention}}
@@ -1713,6 +1714,7 @@ api:
     "entity.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "label": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "nextAction": {container: its fields have their own entries}
+    "nextAction.args": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "nextAction.cli": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "nextAction.tool": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "nextAction.verb": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}

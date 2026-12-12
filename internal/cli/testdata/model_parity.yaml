@@ -1021,7 +1021,8 @@ crud:
   # Stages and autonomy: the promoter creates a Stage for each environment of
   # the confirmed installation ladder a service follows.
   stage:
-    block: "n/a: a Stage is created by the promoter from the confirmed ladder, never planned as a block"
+    # a Stage the promoter creates from the confirmed ladder, or a Stage block (pacto block plan stage/<name>) a person publishes
+    block: stage
     editor: views/delivery/ViewStage.svelte
     create:
       api: delivery-decide
