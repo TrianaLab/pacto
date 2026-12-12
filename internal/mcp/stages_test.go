@@ -45,3 +45,19 @@ func TestResolveStagesAsksOnlyForProvisions(t *testing.T) {
 		t.Errorf("items with no provision action asked %d times", calls)
 	}
 }
+
+// TestOnceEachAsksOncePerStage: the finder is asked once per service and
+// environment, and its answer is kept.
+func TestOnceEachAsksOncePerStage(t *testing.T) {
+	calls := 0
+	ask := onceEach(t.Context(), func(context.Context, string, string) (string, string, bool) { calls++; return "shop", "pay-prod", true })
+	for range 2 {
+		if ns, st, ok := ask("pay", "prod"); !ok || ns != "shop" || st != "pay-prod" {
+			t.Fatalf("%s %s %v", ns, st, ok)
+		}
+	}
+	ask("pay", "dev")
+	if calls != 2 {
+		t.Fatalf("asked %d times, want once per Stage", calls)
+	}
+}

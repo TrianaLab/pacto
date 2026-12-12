@@ -173,12 +173,17 @@ func resolveStages(ctx context.Context, items []fleet.AttentionItem, find StageF
 	if find == nil {
 		return
 	}
+	fleet.ResolveStages(items, onceEach(ctx, find))
+}
+
+// onceEach is find asked at most once per service and environment.
+func onceEach(ctx context.Context, find StageFinder) func(service, environment string) (string, string, bool) {
 	type found struct {
 		ns, stage string
 		ok        bool
 	}
 	seen := map[[2]string]found{}
-	fleet.ResolveStages(items, func(service, environment string) (string, string, bool) {
+	return func(service, environment string) (string, string, bool) {
 		k := [2]string{service, environment}
 		f, ok := seen[k]
 		if !ok {
@@ -186,7 +191,7 @@ func resolveStages(ctx context.Context, items []fleet.AttentionItem, find StageF
 			seen[k] = f
 		}
 		return f.ns, f.stage, f.ok
-	})
+	}
 }
 
 // RunsReader reads the CI run records the caller may see: full is the
