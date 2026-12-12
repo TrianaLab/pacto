@@ -32,8 +32,11 @@ func CrossplaneCLI(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 // transientMarkers are the network errors a registry pull fails with that
-// a later attempt can clear.
-var transientMarkers = []string{"TLS handshake timeout", "i/o timeout", "connection reset by peer", "connection refused", "Client.Timeout exceeded"}
+// a later attempt can clear, and the Docker network name two renders
+// started at once can both draw ("network with name crossplane-render-…
+// already exists"), which the next attempt draws again.
+var transientMarkers = []string{"TLS handshake timeout", "i/o timeout", "connection reset by peer", "connection refused", "Client.Timeout exceeded",
+	"cannot create Docker network"}
 
 // retryTransient runs run, retrying after each of waits while it fails
 // with a transient network error; any other error answers at once.

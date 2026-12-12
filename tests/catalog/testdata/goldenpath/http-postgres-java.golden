@@ -1,0 +1,99 @@
+== AGENTS.md
+== docs/overview.md
+== environments/production.yaml
+database:
+  storageGi: 50
+  backupRetentionDays: 30
+backups:
+  quotaGi: 200
+== environments/staging.yaml
+database:
+  storageGi: 10
+  backupRetentionDays: 3
+backups:
+  quotaGi: 10
+== interfaces/openapi.yaml
+== pacto.yaml
+pactoVersion: "2.6"
+service:
+  name: orders
+  version: 0.1.0
+  owner:
+    team: checkout
+  origin:
+    digest: sha256:9e4fa3f4185575aea4892a2931e5c10d7178e6b50db8cead0a9518a2e4161bce
+    ref: http-postgres
+    skeleton: java
+capabilities:
+  - type: health
+  - type: metrics
+configurations:
+  - configuration: provisioning
+    name: database
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
+    required: true
+    values:
+      backupBucket: backups
+      class: small
+      version: "17"
+  - configuration: provisioning
+    name: backups
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
+    required: true
+    values:
+      quotaGi: 10
+dependencies:
+  - compatibility: ^1.0.0
+    name: postgresql
+    required: true
+environments:
+  - file: environments/staging.yaml
+    name: staging
+  - file: environments/production.yaml
+    name: production
+interfaces:
+  - name: api
+    ref: interfaces/openapi.yaml
+    type: openapi
+    visibility: internal
+readiness:
+  claims:
+    - category: security
+      description: The http-route certificate is Ready and not expiring
+      evidence: required by golden path http-postgres 1.1.0; add evidence
+      id: tls-certificate
+      status: not-done
+      type: other
+      weight: 30
+    - category: backup-recovery
+      description: A point-in-time recovery of the database was rehearsed
+      evidence: required by golden path http-postgres 1.1.0; add evidence
+      id: backup-restore-test
+      status: not-done
+      type: report
+      weight: 30
+    - category: observability
+      description: A dashboard of the API's request rate, errors and latency
+      evidence: required by golden path http-postgres 1.1.0; add evidence
+      id: dashboard
+      status: not-done
+      type: url
+      weight: 20
+    - category: documentation
+      description: An on-call runbook for the API
+      evidence: required by golden path http-postgres 1.1.0; add evidence
+      id: runbook
+      status: not-done
+      type: document
+      weight: 20
+  expires: "2027-03-12"
+  minScore: 80
+state:
+  dataCriticality: low
+  persistence:
+    durability: ephemeral
+    scope: local
+  type: stateless
+workload: service
+== pom.xml
+== src/main/java/com/example/service/Application.java

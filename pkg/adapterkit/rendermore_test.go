@@ -60,6 +60,18 @@ func TestRenderLegSkipsAndNamesFailures(t *testing.T) {
 	}
 }
 
+// TestRenderFixturesRendersTheGivenOnes: RenderFixtures renders exactly the
+// fixtures it is given, skips one of a class the adapter does not serve and
+// carries no seed.
+func TestRenderFixturesRendersTheGivenOnes(t *testing.T) {
+	iface, rds := load(t, "interface"), rdsComposingSecret(t)
+	fixtures := []Fixture{{Name: "max", Values: map[string]any{"class": "small", "storageGi": 500}}, {Name: "huge", Values: map[string]any{"class": "huge"}}}
+	r, err := RenderFixtures(t.Context(), iface, rds, fixtures, fakeRender([]string{"host", "port", "user", "password"}))
+	if err != nil || r.Result != ResultPassed || r.Seed != 0 || !slices.Equal(r.Rendered, []string{"max"}) {
+		t.Errorf("%+v %v", r, err)
+	}
+}
+
 // TestFixturesReadAnEmptyFixture: an empty core-only fixture is one with no
 // values, never skipped.
 func TestFixturesReadAnEmptyFixture(t *testing.T) {

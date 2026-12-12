@@ -247,7 +247,7 @@ type renderCase struct {
 // render runs crossplane render for c.
 func render(t *testing.T, c renderCase) rendered {
 	t.Helper()
-	bin := crossplaneCLI(t)
+	crossplaneCLI(t)
 	dir := t.TempDir()
 	args := []string{"render", writeFile(t, dir, "xr.yaml", c.xr),
 		filepath.Join(pkgDir(c.pkg), "composition-"+c.composition+".yaml"), functions(t, dir, c.pkg)}
@@ -258,7 +258,7 @@ func render(t *testing.T, c renderCase) rendered {
 		args = append(args, "-o", writeFile(t, dir, "observed.yaml", c.observed))
 	}
 	renderSlots <- struct{}{}
-	out, err := exec.CommandContext(t.Context(), bin, args...).CombinedOutput()
+	out, err := catalogsrc.CrossplaneCLI(t.Context(), args...) // retries what a later attempt clears
 	<-renderSlots
 	if err != nil {
 		t.Fatalf("crossplane %s: %v\n%s", strings.Join(args, " "), err, out)

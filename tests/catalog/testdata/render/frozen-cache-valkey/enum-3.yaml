@@ -1,0 +1,151 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Cache
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              name: fixture-valkey
+            - apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              name: pacto-installer-fixture-valkey
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-valkey-auth
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: release, source'
+          reason: Creating
+          status: "False"
+          type: Ready
+    host: fixture.fixture.svc
+    passwordSecretName: fixture-valkey-auth
+    port: 6379
+---
+apiVersion: v1
+data:
+    password: <generated>
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: auth
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-valkey-auth
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Cache
+          name: fixture
+          uid: 9c7fbcd9-3709-5964-bd1f-1dfb9379d6ea
+type: Opaque
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: release
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-valkey
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Cache
+          name: fixture
+          uid: 9c7fbcd9-3709-5964-bd1f-1dfb9379d6ea
+spec:
+    chartRef:
+        kind: OCIRepository
+        name: pacto-installer-fixture-valkey
+    install:
+        remediation:
+            retries: 5
+    interval: 10m
+    releaseName: fixture
+    serviceAccountName: pacto-composition-installer
+    timeout: 10m
+    upgrade:
+        remediation:
+            remediateLastFailure: true
+            retries: 5
+    values:
+        auth:
+            aclUsers:
+                default:
+                    passwordKey: password
+                    permissions: ~* &* +@all
+            enabled: true
+            usersExistingSecret: fixture-valkey-auth
+        extraConfig: |
+            maxmemory 256mb
+            maxmemory-policy volatile-ttl
+            appendonly no
+        fullnameOverride: fixture
+        image:
+            registry: ""
+            repository: docker.io/valkey/valkey
+            tag: 9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
+        networkPolicy:
+            allowExternal: false
+            enabled: true
+            extraIngress:
+                - from:
+                    - podSelector: {}
+                  ports:
+                    - port: 6379
+        persistence:
+            enabled: false
+        replica:
+            enabled: false
+            replicas: 1
+        resources:
+            limits:
+                memory: 320Mi
+            requests:
+                memory: 320Mi
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: source
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: pacto-installer-fixture-valkey
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Cache
+          name: fixture
+          uid: 9c7fbcd9-3709-5964-bd1f-1dfb9379d6ea
+spec:
+    interval: 1h
+    layerSelector:
+        mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+        operation: copy
+    ref:
+        digest: sha256:22dcc76637fdfb67c9cfbc9fd01776a84db59831eee0f7c2447a314a7adbc555
+    url: oci://ghcr.io/valkey-io/valkey-helm/valkey

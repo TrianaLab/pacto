@@ -1,0 +1,78 @@
+== AGENTS.md
+== docs/overview.md
+== environments/production.yaml
+jobs:
+  maxMessageKiB: 1024
+== environments/staging.yaml
+jobs:
+  maxMessageKiB: 256
+== pacto.yaml
+pactoVersion: "2.6"
+service:
+  name: orders
+  version: 0.1.0
+  owner:
+    team: checkout
+  origin:
+    digest: sha256:8f8f03f661f3beb2eb95765aaa13607a8e1a4071a44e57451e84025138f41e31
+    ref: worker-queue
+    skeleton: python
+capabilities:
+  - type: health
+  - type: metrics
+configurations:
+  - configuration: provisioning
+    name: jobs
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0
+    required: true
+    values:
+      retentionHours: 168
+dependencies:
+  - compatibility: ^2.0.0
+    name: queue
+    required: true
+environments:
+  - file: environments/staging.yaml
+    name: staging
+  - file: environments/production.yaml
+    name: production
+readiness:
+  claims:
+    - category: security
+      description: The http-route certificate is Ready and not expiring
+      evidence: required by golden path worker-queue 2.0.0; add evidence
+      id: tls-certificate
+      status: not-done
+      type: other
+      weight: 20
+    - category: resilience
+      description: Handling the same message twice was tested, since delivery is at least once
+      evidence: required by golden path worker-queue 2.0.0; add evidence
+      id: idempotent-handler
+      status: not-done
+      type: report
+      weight: 40
+    - category: observability
+      description: A dashboard of the worker's throughput, lag and failures
+      evidence: required by golden path worker-queue 2.0.0; add evidence
+      id: dashboard
+      status: not-done
+      type: url
+      weight: 20
+    - category: documentation
+      description: An on-call runbook for the worker
+      evidence: required by golden path worker-queue 2.0.0; add evidence
+      id: runbook
+      status: not-done
+      type: document
+      weight: 20
+  expires: "2027-03-12"
+  minScore: 80
+state:
+  dataCriticality: low
+  persistence:
+    durability: ephemeral
+    scope: local
+  type: stateless
+workload: service
+== worker.py

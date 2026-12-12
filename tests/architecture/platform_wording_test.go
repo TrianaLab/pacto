@@ -18,10 +18,13 @@ var idpWord = regexp.MustCompile(`\bIDPs?\b`)
 // profile idp, a list holding it, --profile idp and the top-level idp key.
 var idpProfile = regexp.MustCompile(`profile[=: ]+["'\[{]?idp\b|hardened,idp\b|\bidp\.(flux|crossplane|gateway|certManager|externalDNS|allowed|namespaceGuard|member|environments|compositionInstaller)\b|\.Values\.idp\b`)
 
-// platformWordingOwnedElsewhere are the paths that record history: the
-// migration guide and the built dashboard; the changelogs are skipped by
-// name. The docs are held like every other file.
-var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/"}
+// platformWordingOwnedElsewhere are the paths that record history or
+// output: the migration guide, the built dashboard and the starter
+// catalog's render goldens, which print the child chart values the pinned
+// chart reads (the composition that maps platform to that chart's name is
+// held like every other file); the changelogs are skipped by name. The docs
+// are held like every other file.
+var platformWordingOwnedElsewhere = []string{"MIGRATION.md", "pkg/dashboard/ui/", "tests/catalog/testdata/render/"}
 
 // TestPlatformNeverIDP: outside history and the two gates' own patterns
 // (this file and the platform-not-idp rule of the vocabulary, whose catches
