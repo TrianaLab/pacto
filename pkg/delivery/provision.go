@@ -37,6 +37,9 @@ const (
 	// ProvisionRestore is the one change of a restore operation: the
 	// resource stays and its offering restores data (ProvisionChange.Restore).
 	ProvisionRestore = "restore"
+	// ProvisionDeleteData is the one change of a delete-data operation:
+	// the adapter deletes the objects a retire kept (ProvisionChange.Kept).
+	ProvisionDeleteData = "delete-data"
 )
 
 // WrapManage is the Wrap of the update that moves a wrapped workload the
@@ -54,8 +57,8 @@ const (
 // environment. It carries no values: it is Operation status, and the values
 // travel only on the signed provision intent.
 type ProvisionChange struct {
-	// +kubebuilder:validation:Enum=create;update;replace;delete;restore
-	Action string `json:"action" enum:"create,update,replace,delete,restore" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete or restore (a restore operation's)"`
+	// +kubebuilder:validation:Enum=create;update;replace;delete;restore;delete-data
+	Action string `json:"action" enum:"create,update,replace,delete,restore,delete-data" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's) or delete-data (a delete-data operation's)"`
 	// Kind is the resource kind the provider's adapter last reported for
 	// this offering; empty before its first report.
 	// +optional
@@ -153,6 +156,14 @@ type ProvisionChange struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=50
 	Replaces []string `json:"replaces,omitempty" doc:"On a restore, the objects in the target namespace it would replace"`
+	// Kept lists, as Kind[.group]/name in Namespace, on a delete with
+	// deletionPolicy Orphan the objects the resource composed, which the
+	// delete keeps on purpose (from the provider's newest report; empty
+	// before one), and on a delete-data the objects the retire kept, which
+	// it deletes.
+	// +optional
+	// +kubebuilder:validation:MaxItems=50
+	Kept []string `json:"kept,omitempty" maxItems:"50" doc:"On a delete with deletionPolicy Orphan, the objects the resource composed that the delete keeps on purpose; on a delete-data, the objects the retire kept that it deletes. Each is Kind[.group]/name in the namespace"`
 }
 
 // ProvisionPlan is the resource changes a consumer's running revision asks
@@ -200,6 +211,9 @@ type ProvisionInput struct {
 	ReportsUnread string
 	// Place is where the Stage's claims can render.
 	Place RenderPlace
+	// Stage is the Stage the plan provisions for, named in the next step of
+	// what a delete keeps; empty for an environment's plan.
+	Stage string
 }
 
 // RenderPlace is where a provision's claims render: the uid of the cluster
@@ -401,6 +415,10 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		}
 		side := cmp.Or(to[name], from[name])
 		c.Kind = changeKind(in.Snapshot, side.provider)
+		if c.Action == ProvisionDelete && c.DeletionPolicy == DeletionOrphan {
+			c.Kept = composedOf(in.Snapshot, c.Namespace+"/"+c.Name, in.Environment, name)
+			p.Notes = append(p.Notes, keptNote(in, c))
+		}
 		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
 		}

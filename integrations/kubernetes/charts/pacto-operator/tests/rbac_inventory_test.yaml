@@ -38,7 +38,9 @@
 # wherever profile platform turns the recorder on (`platform with registry`): its own
 # ServiceAccount, a ClusterRole aggregating only Crossplane's per-XRD
 # aggregate-to-edit roles, XRD and Composition read, get and update by name on
-# its key and state, and in the delivery namespace the recorder's identity
+# its key and state, a ClusterRole aggregating only the roles labelled
+# pacto.trianalab.io/aggregate-to-crossplane-adapter-data (get and delete on
+# what a retire kept, which the platform team grants), and in the delivery namespace the recorder's identity
 # ConfigMap (recorder create and get/update by name, operator get by name).
 # The producer installer (idp/producer-installer.yaml) renders wherever profile
 # platform has a registry: its own ServiceAccount, a ClusterRole on exactly six
@@ -9448,7 +9450,7 @@ tests:
     template: templates/idp/crossplane-adapter-rbac.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
     asserts:
-    - hasDocuments: {count: 15}
+    - hasDocuments: {count: 17}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter}
@@ -9670,6 +9672,29 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
       documentIndex: 14
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 15
+    - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter-data}
+      documentIndex: 15
+    - equal:
+        path: aggregationRule
+        value:
+          clusterRoleSelectors:
+          - matchLabels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: 'true'}
+      documentIndex: 15
+    - notExists: {path: rules}
+      documentIndex: 15
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 16
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-crossplane-adapter-data}
+      documentIndex: 16
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-crossplane-adapter, namespace: pacto-operator-system}
+      documentIndex: 16
   - it: 'platform namespace guard: the ClusterRole gains get on the guard policy and binding by name only'
     template: templates/clusterrole.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder', platform.crossplane.install: true,

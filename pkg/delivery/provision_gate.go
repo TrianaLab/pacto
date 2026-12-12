@@ -34,15 +34,18 @@ type OfferingRevision struct {
 // digest a provision operation's Params.PlanDigest carries so that every
 // approval covers the exact changes, offering digests included.
 func ProvisionPlanDigest(changes []ProvisionChange) string {
-	if slices.ContainsFunc(changes, func(c ProvisionChange) bool { return c.Action == ProvisionRestore }) {
-		// What a restore replaces is read with each reader's own view of the
-		// target namespace, so it is shown, never bound: a client and the
-		// promoter that see it differently still agree on the digest.
-		changes = slices.Clone(changes)
-		for i := range changes {
-			if changes[i].Action == ProvisionRestore {
-				changes[i].Replaces, changes[i].Destructive = nil, false
-			}
+	// What a restore replaces is read with each reader's own view of the
+	// target namespace, and what a delete keeps from the provider's newest
+	// report, so both are shown, never bound: a client and the promoter that
+	// see them differently still agree on the digest. What a delete-data
+	// deletes is bound.
+	changes = slices.Clone(changes)
+	for i := range changes {
+		switch changes[i].Action {
+		case ProvisionRestore:
+			changes[i].Replaces, changes[i].Destructive = nil, false
+		case ProvisionDelete:
+			changes[i].Kept = nil
 		}
 	}
 	b, _ := json.Marshal(changes) // ponytail: strings, bools and string slices only, Marshal cannot fail
@@ -100,7 +103,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place, Stage: in.Spec.Stage})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -590,8 +593,11 @@ func destructiveGate(plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, c := range plan.Changes {
 		if c.Destructive {
-			notes = append(notes, note{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person",
-				changeText(c) + " (stateful, deletionPolicy " + c.DeletionPolicy + ")"})
+			msg := changeText(c) + " (stateful, deletionPolicy " + c.DeletionPolicy + ")"
+			if c.Action == ProvisionDelete && c.DeletionPolicy == DeletionOrphan {
+				msg += " keeps " + keptText(c)
+			}
+			notes = append(notes, note{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person", msg})
 		}
 	}
 	return gateVerdict(GateDestructive, "no change deletes, replaces or shrinks a stateful resource", notes)

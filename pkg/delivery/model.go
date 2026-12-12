@@ -40,8 +40,9 @@ const (
 	// FacetProvision is the resources the running revision asks a provider
 	// for (TypeProvision).
 	FacetProvision = "provision"
-	// FacetRestore is the data a restore brings back from a backup
-	// (TypeRestore).
+	// FacetRestore is a configuration's data: what a restore brings back
+	// from a backup (TypeRestore) and what a delete-data removes once a
+	// retire kept it (TypeDeleteData). One lock serializes both.
 	FacetRestore = "restore"
 	// FacetSource is where an adopted applier reads what it applies: an
 	// adopt switches it from a Git source to the signed OCI bundle and a
@@ -851,6 +852,18 @@ type Params struct {
 	// Restore is what a restore operation brings back and where.
 	// +optional
 	Restore *RestoreParams `json:"restore,omitempty"`
+	// DeleteData is what a delete-data operation deletes.
+	// +optional
+	DeleteData *DeleteDataParams `json:"deleteData,omitempty"`
+}
+
+// DeleteDataParams names what a delete-data deletes: what a retire of one
+// configuration kept on purpose (deletionPolicy Orphan).
+type DeleteDataParams struct {
+	// Configuration is the retired consumer configuration whose kept
+	// objects are deleted.
+	// +kubebuilder:validation:MaxLength=63
+	Configuration string `json:"configuration" doc:"The retired consumer configuration whose kept objects the operation deletes"`
 }
 
 // RestoreParams is what a restore brings back: the backup of one

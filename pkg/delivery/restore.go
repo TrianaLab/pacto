@@ -212,6 +212,8 @@ func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) strin
 }
 
 // HandsOffIntent reports whether an operation of type typ succeeds by
-// handing a signed intent to the provider's adapter: a provision or a
-// restore. Neither moves the pointer.
-func HandsOffIntent(typ string) bool { return typ == TypeProvision || typ == TypeRestore }
+// handing a signed intent to the provider's adapter: a provision, a
+// restore or a delete-data. None moves the pointer.
+func HandsOffIntent(typ string) bool {
+	return typ == TypeProvision || typ == TypeRestore || typ == TypeDeleteData
+}

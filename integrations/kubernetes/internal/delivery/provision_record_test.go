@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -431,6 +432,32 @@ func TestRecorderPushesRestoreIntent(t *testing.T) {
 	c := got[0].Intent.Changes[0]
 	if c.Action != delivery.ProvisionRestore || c.Restore == nil || c.Restore.Snapshot != "nightly" || c.Values["storageGi"] != float64(10) {
 		t.Fatalf("restore intent %+v", got[0].Intent)
+	}
+}
+
+// TestRecorderPushesDeleteDataIntent: a succeeded delete-data leaves one
+// signed intent whose one change lists exactly what the retire kept, about
+// the revision the adapter's report of that retire is about, with no values:
+// the running revision no longer declares the configuration.
+func TestRecorderPushesDeleteDataIntent(t *testing.T) {
+	re := provisionRecEnv(t)
+	kept := []string{"Secret/payments-database-staging-app", "Cluster.postgresql.cnpg.io/payments-database-staging"}
+	re.provisionConcluded("d1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Spec.Type, o.Spec.Facet = delivery.TypeDeleteData, delivery.FacetRestore
+		o.Status.Plan.Provision.Revision = o.Spec.Params.To
+		c := &o.Status.Plan.Provision.Changes[0]
+		c.Action, c.Kept, c.Destructive, c.DeletionPolicy = delivery.ProvisionDeleteData, kept, true, delivery.DeletionDelete
+		o.Spec.Params = delivery.Params{DeleteData: &delivery.DeleteDataParams{Configuration: c.Configuration},
+			PlanDigest: delivery.ProvisionPlanDigest(o.Status.Plan.Provision.Changes)}
+	})
+	re.reconcile()
+	got := re.intents()
+	if len(got) != 1 {
+		t.Fatalf("intents %+v", got)
+	}
+	p, c := got[0].Intent, got[0].Intent.Changes[0]
+	if c.Action != delivery.ProvisionDeleteData || !slices.Equal(c.Kept, kept) || c.Values != nil || p.Revision == "" {
+		t.Fatalf("delete-data intent %+v", p)
 	}
 }
 

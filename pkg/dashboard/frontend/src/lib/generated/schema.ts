@@ -3623,6 +3623,10 @@ export interface components {
             name: string;
             namespace: string;
         };
+        "Delivery.DeleteDataParams": {
+            /** @description The retired consumer configuration whose kept objects the operation deletes */
+            configuration: string;
+        };
         "Delivery.EnvironmentApplied": {
             /**
              * @description The change the operation makes
@@ -4040,6 +4044,7 @@ export interface components {
         };
         "Delivery.Params": {
             claim?: string;
+            deleteData?: components["schemas"]["Delivery.DeleteDataParams"];
             expiresAt?: string;
             from?: string;
             key?: string;
@@ -4188,10 +4193,10 @@ export interface components {
         };
         "Delivery.ProvisionChange": {
             /**
-             * @description What happens to the resource: create, update, replace (a class or contract-tier change), delete or restore (a restore operation's)
+             * @description What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's) or delete-data (a delete-data operation's)
              * @enum {string}
              */
-            action: "create" | "update" | "replace" | "delete" | "restore";
+            action: "create" | "update" | "replace" | "delete" | "restore" | "delete-data";
             /** @description The repository of the adapter the offering binds for this environment and class; empty for an offering that implements no interface */
             adapter?: string;
             /** @description The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move */
@@ -4222,6 +4227,8 @@ export interface components {
             expires?: string;
             /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
             fields?: string[] | null;
+            /** @description On a delete with deletionPolicy Orphan, the objects the resource composed that the delete keeps on purpose; on a delete-data, the objects the retire kept that it deletes. Each is Kind[.group]/name in the namespace */
+            kept?: string[] | null;
             /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
             kind?: string;
             /** @description The name of the resource and of its connection Secret */
@@ -4405,6 +4412,7 @@ export interface components {
         "Delivery.Request": {
             cause?: components["schemas"]["Delivery.Cause"];
             correlationID?: string;
+            deleteData?: components["schemas"]["Delivery.DeleteDataParams"];
             /** @description member mode: the environment to promote it in */
             environment?: string;
             from?: string;
@@ -8418,6 +8426,7 @@ export interface components {
             /** Format: date-time */
             acceptedAt?: string;
             cluster?: components["schemas"]["Evidence.ProducedCluster"];
+            composed?: string[] | null;
             connectionSecret?: string;
             digest: string;
             domain?: string;

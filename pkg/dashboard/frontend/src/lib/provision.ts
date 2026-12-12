@@ -33,9 +33,22 @@ export function provisionRows(plan: { provision?: ProvisionPlan } | null | undef
     reported: !!c.kind,
     where: `${c.namespace}/${c.name}`,
     fields: (c.fields ?? []).join(', '),
-    question: c.destructive ? `A person decides: ${c.action} of a stateful resource (deletionPolicy ${c.deletionPolicy}).`
-      : c.wrap === 'manage' ? 'Starts managing a wrapped workload that runs now: its render matches what runs, and a later delete leaves the workload running.' : '',
+    question: question(c),
   }));
+}
+
+// kept is what a delete keeps, or a delete-data deletes: the objects the plan lists, else every one the resource composed.
+const kept = (c: ProvisionChange) => (c.kept?.length ? c.kept.join(', ') : `every object ${c.name} composed`);
+
+// question is what a person weighs on one change: what a delete-data deletes, what a destructive change does and
+// what a delete keeps on purpose, or the switch that hands a wrapped workload to the adapter.
+function question(c: ProvisionChange): string {
+  if (c.action === 'delete-data') return `A person decides: deletes what the retire kept, ${kept(c)}. It cannot be undone.`;
+  const keeps = c.action === 'delete' && c.deletionPolicy === 'Orphan'
+    ? `Keeps its data on purpose: ${kept(c)}. A delete-data operation a person approves deletes it.` : '';
+  if (c.destructive) return `A person decides: ${c.action} of a stateful resource (deletionPolicy ${c.deletionPolicy}). ${keeps}`.trim();
+  if (c.wrap === 'manage') return 'Starts managing a wrapped workload that runs now: its render matches what runs, and a later delete leaves the workload running.';
+  return keeps;
 }
 
 /**

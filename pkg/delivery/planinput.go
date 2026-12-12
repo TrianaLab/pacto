@@ -105,6 +105,9 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	if spec.Type == TypeRestore {
 		return assembleRestore(ctx, src, in, stage), nil
 	}
+	if spec.Type == TypeDeleteData {
+		return assembleDeleteData(ctx, src, in), nil
+	}
 	if spec.Type == TypeAutonomy {
 		assembleAutonomy(ctx, src, stage, &in)
 		return in, nil
