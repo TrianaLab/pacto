@@ -22,7 +22,6 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/hmac"
-	"crypto/md5"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
@@ -93,7 +92,7 @@ func orders(env func(string) string) http.HandlerFunc {
 	}
 }
 
-// --- PostgreSQL: the simple query protocol over SCRAM-SHA-256 or MD5 --------
+// --- PostgreSQL: the simple query protocol over SCRAM-SHA-256 --------
 
 // pgWrite inserts the order and reads back how many rows hold it.
 func pgWrite(dsn, id string) (any, error) {
@@ -180,12 +179,9 @@ func pgAuth(c net.Conn, user, password string) error {
 		case 3:
 			err = pgSend(c, 'p', append([]byte(password), 0))
 		case 5:
-			if len(data) < 4 {
-				return errors.New("short MD5 salt")
-			}
-			inner := md5.Sum([]byte(password + user))
-			outer := md5.Sum(append([]byte(hex.EncodeToString(inner[:])), data[:4]...))
-			err = pgSend(c, 'p', append([]byte("md5"+hex.EncodeToString(outer[:])), 0))
+			// CloudNativePG authenticates with SCRAM-SHA-256; MD5 is a weak
+			// password hash and this client refuses it.
+			return errors.New("the server asks for MD5 password authentication: use SCRAM-SHA-256")
 		case 10:
 			if !bytes.Contains(data, []byte("SCRAM-SHA-256\x00")) {
 				return fmt.Errorf("the server offers no SCRAM-SHA-256: %q", data)
