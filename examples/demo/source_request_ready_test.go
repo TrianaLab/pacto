@@ -30,7 +30,17 @@ func TestRequestReadyReportsEachAddedUse(t *testing.T) {
 	if got[0].Kind != "dependency" || got[0].Name != "postgresql" || got[0].Environment != "test" || got[3].Kind != "configuration" || got[3].Environment != "prod" {
 		t.Errorf("uses or environments out of order: %+v", got)
 	}
-	ct.Environments = nil
+}
+
+// A revision with no environments gets one report per use, and one with no
+// contract reports nothing.
+func TestRequestReadyWithoutEnvironmentsOrContract(t *testing.T) {
+	ct := &contract.Contract{Service: contract.Service{Name: "payments-webhooks"}}
+	rev := fleet.RawRevision{Bundle: &contract.Bundle{Contract: ct}, Digest: "sha256:ab"}
+	c := block.Change{Edit: &block.Edit{Set: map[string]any{
+		"add_dependencies":       []any{map[string]any{"name": "postgresql"}},
+		"add_configuration_refs": []any{map[string]any{"name": "database", "ref": "oci://x/postgresql:1.0.0"}},
+	}}}
 	if got := requestReady(rev, c); len(got) != 2 || got[0].Environment != "" {
 		t.Errorf("a revision with no environments gets one report per use: %+v", got)
 	}
