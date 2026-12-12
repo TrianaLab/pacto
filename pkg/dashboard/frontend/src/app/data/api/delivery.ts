@@ -80,11 +80,6 @@ export function outcomeOf(e: { outcome?: string; verification?: string }): Outco
   const o = e.outcome || '';
   return o === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : o === 'Failed' || o === 'Errored' ? 'failed' : o === 'Rejected' ? 'refused' : (o.toLowerCase() as Outcome);
 }
-// The History header's bucket of an outcome, as the server's HistoryCounts buckets it: every change lands in exactly one, so
-// the buckets add up to the total. A change that ended another way (cancelled, expired, superseded, witnessed) ended
-// without a result.
-export type HistoryBucket = 'verified' | 'unverified' | 'refused' | 'ended' | 'unfinished';
-export const historyBucket = (o: Outcome): HistoryBucket => (o === 'verified' || o === 'unverified' ? o : o === 'failed' || o === 'refused' ? 'refused' : o ? 'ended' : 'unfinished');
 // the status tone of an outcome: ok verified, warn not verified, err failed or refused, unknown otherwise
 export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
@@ -465,16 +460,13 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
-  focusKey = key; signed.delete(key); markActed(key);
+  focusKey = key; markActed(key);
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
 }
 function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; unmarkActed(key); lmRefresh(); }
-// a decision signed here stays in Just now until History reads its operation
-// ponytail: kept for the page's life; a decision History never lists (a withdrawn request) stays until a reload
-const signed = new Map<string, PendingDecision>();
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
-function settled(key: string, ok = false) { const d = decided.get(key); if (ok && d) signed.set(key, d); decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
+function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
 // needsYou(): what waits for this person, without what they decided inside the undo window, and every change
 // on the map as that decision leaves it.
 export function needsYou(M: DlvModel): DlvModel {
@@ -487,17 +479,6 @@ export function needsYou(M: DlvModel): DlvModel {
   });
   return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
 }
-// Just now with the decisions of the undo window first
-const nameOf = (key: string) => key.slice(key.indexOf('/') + 1);
-// (History lists a change still moving at the time it was raised, far down: the signed line stays until History says how it ended)
-export const withDecided = (h: HEntry[]): HEntry[] => [...[...[...signed.values()].filter((d) => !h.some((e) => e.op === nameOf(d.key) && e.outcome)), ...decided.values()].reverse().map((d): HEntry => ({ at: d.at, text: d.text, svc: d.svc, env: d.env, outcome: '', by: 'you', auto: false, ref: '', digest: '', cls: '', href: `#/delivery/decisions/${encodeURIComponent(d.key.slice(d.key.indexOf('/') + 1))}` })), ...h];
-// Just now lists what shipped: a change still in flight (no outcome yet) or one that waits for a person in Needs you, or at a
-// gate on the map for the same version and environment, never reads as shipped.
-export const shipped = (M: Pick<DlvModel, 'needs' | 'toks' | 'rungs'>) => {
-  const ops = new Set(M.needs.map((n) => nameOf(n.key)));
-  const waits = new Set(M.toks.filter((t) => t.st === 'waiting').map((t) => `${t.svc} ${t.ver} → ${M.rungs[t.k]?.id}`));
-  return (e: HEntry) => !!e.outcome && !(e.op && ops.has(e.op)) && !waits.has(e.text);
-};
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
 export const lastModel = () => last;
@@ -508,7 +489,8 @@ const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.u
 export type { AuditPage };
 // History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
 // number past the end reads the last page (the server's pageOf).
-export const HIST_PER = 20, PUB_PER = 15;
+const HIST_PER = 20;
+export const PUB_PER = 15;
 // env: the server keeps only the Stages in that environment, so the page, its total and its counts follow the filter.
 // Both follow the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
 const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
@@ -908,13 +890,12 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
   const key = opKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
-  const t = setTimeout(() => { if (!undone) { written = write(); written.then((r) => { settled(key, true); const rec = (r as { approval?: string } | null)?.approval; if (caller?.user || rec) toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}${rec ? `: record ${rec}` : ''}`, 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
+  const t = setTimeout(() => { if (!undone) { written = write(); written.then((r) => { settled(key); const rec = (r as { approval?: string } | null)?.approval; if (caller?.user || rec) toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}${rec ? `: record ${rec}` : ''}`, 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
   return { undo: async () => {
     undone = true; clearTimeout(t);
     if (!written) { undecide(key); return; }
     const r = (await written) as { metadata?: { name?: string } } | undefined;
     if (p.verb === 'undo') { if (r?.metadata?.name) await w.cancel(p.ns, r.metadata.name); return; }
-    signed.delete(key);
     if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
   } };
 }
@@ -949,5 +930,7 @@ const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id
 // a decision opened from a page that did not read Delivery (a team's Needs you) reads the held changes and the
 // caller first, so it plans as on Delivery
 const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
-actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? raisePlan(id) : prevPlan(id); };
+// Home's Review lists the new environment to add too: a page that has not read Delivery reads the proposal first
+const ladderRead = async (id: string) => { if (!ladderProposal) await Promise.all([readModel().catch(() => null), readCaller()]); return ladderPlan(id); };
+actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderRead(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? raisePlan(id) : prevPlan(id); };
 actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? raiseConfirm(id) : prevConfirm(id); };

@@ -233,7 +233,7 @@ test.describe('UC-SERVICE', () => {
       await view(page).locator(`.svc-lad [data-rung="${e}"] a`).first().click();
       await settled(page);
       expect(page.url(), `the ${e} rung opens its Stage`).toContain(`#/stages/${encodeURIComponent(svc!)}/${encodeURIComponent(e)}`);
-      await expect(title(page)).toContainText(`${svc} → ${e}`);
+      await expect(title(page)).toContainText(`${svc} in ${e}`);
     }
   });
   test('[UC-SERVICE] edge: a service no Stage delivers draws its ladder from where it runs, says so, and never counts 0 environments', async ({ page }) => {

@@ -667,8 +667,8 @@ test.describe('CRUD: Stages and autonomy', () => {
     const s = (e.body?.environments ?? []).find((x: { service?: string; environment?: string }) => x.service && x.environment);
     expect(s, 'the demo has a Stage').toBeTruthy();
     await open(page, `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`);
-    const b = view(page).locator('#st-auto button').first();
-    await expect(b, 'a Stage offers to raise or lower its autonomy').toHaveText(/^(Raise|Lower) to /);
+    const b = view(page).locator('#st-auto button:not([disabled])').first();
+    await expect(b, 'a Stage offers Who approves as three choices').toHaveText(/^(A person approves every change|Safe changes go on their own|Everything goes on its own)$/);
     await b.click();
     await expect(dlg(page), 'the change is planned first').toContainText('What will happen');
     await closes(page);

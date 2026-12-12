@@ -25,7 +25,7 @@ test.use({ ignoreHTTPSErrors: true });
 test.skip(!DEMO, 'runs only against the Kubernetes delivery demo: tests/acceptance/kind/delivery-demo.sh browser');
 
 const view = (page: Page): Locator => page.locator('main .view.on, #app').first();
-const actions = (page: Page): Locator => view(page).locator('.actions').first();
+const actions = (page: Page): Locator => view(page).locator('.ph').first();
 
 // signIn opens hash, which shows the sign-in screen to a person not signed in, signs user in through Dex and comes back.
 async function signIn(page: Page, user: string, hash: string): Promise<void> {
@@ -45,7 +45,7 @@ async function decide(page: Page, choice: string): Promise<void> {
   const confirm = page.locator('[data-confirm]').first();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
-  await expect(view(page)).toContainText('by you: signed when the undo window ends', { timeout: T });
+  await expect(view(page)).toContainText(/by .+, (starting|signed) in 10 s/, { timeout: T });
   // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
   // 10 s", and a test that ends then closes the page before anything is written)
   await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
@@ -80,10 +80,10 @@ test('B7: alice is not on the asked team and gets no buttons', async ({ page }) 
   await signIn(page, 'alice', CHANGE);
   await expect(view(page)).toContainText('Only a person in one of the teams it is asked of may decide it.', { timeout: T });
   await expect(view(page)).toContainText(ASKED);
-  await expect(actions(page).getByRole('button', { name: /^(Approve|Accept the unknown|Hold)$/ })).toHaveCount(0);
+  await expect(actions(page).getByRole('button', { name: /^(Approve|Accept the unknown|Reject)$/ })).toHaveCount(0);
 });
 
-test('B7: carol finds the change in Needs you and approves it', async ({ page }) => {
+test('B7: carol finds the change in To decide and approves it', async ({ page }) => {
   await signIn(page, 'carol', '#/delivery');
   await expect(view(page).locator('h1').first()).toHaveText(/^Delivery/, { timeout: T });
   const link = view(page).locator(`a[href*="${OP}"]`).first();
@@ -92,7 +92,7 @@ test('B7: carol finds the change in Needs you and approves it', async ({ page })
   await link.click();
   await expect(page).toHaveURL(new RegExp(`#/delivery/decisions/.*${OP}`));
   await axe(page, 'decision, as carol');
-  await decide(page, 'Confirm placement'); // a promotion's approval reads Confirm placement
+  await decide(page, 'Approve');
 });
 
 test('B8: carol accepts the unknown check on the shipped change', async ({ page }) => {

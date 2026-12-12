@@ -26,11 +26,8 @@ const envs = (rows: { environment: string; stage: string; offers?: unknown[] }[]
 describe('the day-2 operations dialog', () => {
   it('acts in the service\'s one Stage when it has none in production, and asks for an approval there', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
-    // Emergency access opens from the Stage page's More (?op=break-glass), never from the row
-    location.hash = '#/stages/payments/prod?op=break-glass';
-    expect(frame().querySelector('[data-op^="break-glass|"]')).toBeNull();
+    frame().querySelector<HTMLButtonElement>('[data-op^="break-glass|"]')!.click();
     await settle();
-    location.hash = '';
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('h2')!.textContent).toBe('Emergency access payments in prod');
     expect(dlg.textContent).toContain('payments/payments-prod');

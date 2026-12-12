@@ -46,6 +46,7 @@
   // the advisories a vulnerability gate holds this Stage on (#600 M15l), named by its refusal; each opens its exceptions
   const held = $derived(advIds(S.targets.map((t) => t.sub).join(' ')));
   // Who approves: three choices over the Stage's autonomy levels (observe reads as a person approving every change)
+  let ops = $state<ReturnType<typeof OpsGroup> | undefined>();
   const WHO: [string, string][] = [['advise', 'A person approves every change'], ['auto-nonbreaking', 'Safe changes go on their own'], ['autonomous', 'Everything goes on its own']];
   // the gates on the way into this environment, the platform's (view only) and those the service adds (its Rules)
   const into = $derived.by(() => { const l = svc?.dlv?.ladder; const i = l ? l.path.indexOf(S.env) : -1; return l && i > 0 ? l.gates[`${l.path[i - 1]}>${S.env}`] ?? [] : []; });
@@ -59,8 +60,8 @@
 {#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>
-  {#snippet primary()}{#if S.found}<a class="btn primary" href="{route.path}?op=rollback" data-op-open="rollback">Roll back</a>{/if}{/snippet}
-  {#snippet more()}{#if S.found}<a class="btn" href="{route.path}?op=break-glass" data-op-open="break-glass">Emergency access</a>{/if}{/snippet}
+  {#snippet primary()}{#if S.found}<button type="button" class="btn primary" data-op-open="rollback" onclick={() => ops?.openOp('rollback')}>Roll back</button>{/if}{/snippet}
+  {#snippet more()}{#if S.found}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
@@ -72,7 +73,7 @@
 {#if platform.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Platform gates <span class="more">team platform, view only</span></h2><p class="more" data-pgates>{platform.map((g) => gateName(g.type)).join(' · ')}</p><p class="more"><a href={PATH_HREF}>Edit in Path to production</a></p></section>{/if}
 <Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>
 <!-- operations live here only (#600 M16 phase 7): the service's consumers and the offerings it claims feed their facts -->
-<OpsGroup svc={S.svc} env={S.env} frozen={S.frozen} consumers={svc?.consumers.length} claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
+<OpsGroup bind:this={ops} svc={S.svc} env={S.env} frozen={S.frozen} bgMore consumers={svc?.consumers.length} claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
 <div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(S.hist.length, 'change')}{S.running ? ` up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><span class="stw"><span class="g g-{outcomeTone(h.outcome)}" aria-hidden="true">{G[outcomeTone(h.outcome)]}</span>{h.outcome || 'in progress'}</span></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</Fold></div>
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />

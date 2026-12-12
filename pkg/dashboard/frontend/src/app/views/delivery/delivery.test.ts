@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, shipped, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, historyBucket, refusedOn, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, refusedOn, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -47,16 +47,6 @@ const route = (h: string): Route => { const [p, q = ''] = h.split('?'); return {
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('the Delivery data layer', () => {
-  it('never reads a change in flight, or one waiting for a person, as shipped (delivery-07)', () => {
-    const M = modelOf(ENV, INBOX);
-    const keep = shipped(M);
-    const e = (text: string, outcome: string, op = '') => ({ text, outcome, op }) as never;
-    expect(keep(e('payments-service 1.5.0 → prod', 'verified'))).toBe(false); // waits at the gate into prod on the map
-    expect(keep(e('orders-service 2.0.0 → staging', ''))).toBe(false); // no outcome yet
-    expect(keep(e('x 1.0.0 → prod', 'verified', 'payments-promote-2'))).toBe(false); // its operation waits in Needs you
-    expect(keep(e('orders-service 1.9.0 → prod', 'verified'))).toBe(true);
-  });
-
   it('previews what a waiting change rests on first, and lists a frozen Stage as a held line and a held chip (delivery-11, delivery-13)', () => {
     const fr = [{ environment: 'prod', service: 'orders-service', stage: 'ord-prod', namespace: 'orders', version: '2.0.0', frozenReason: 'change freeze' }] as never;
     const M = modelOf(ENV, { ...INBOX, frozen: fr } as never);
@@ -259,22 +249,16 @@ describe('the Delivery data layer', () => {
       let M = needsYou(M0);
       expect(M.needs).toEqual([]);
       expect(M.toks[0]).toMatchObject({ id: 'payments-service@1.5.0', st: 'running', at: 'n' });
-      expect(withDecided([])[0]).toMatchObject({ text: 'You approved payments-service 1.5.0 to prod', by: 'you' });
       await a.undo!();
       M = needsYou(M0);
       expect(M.needs.map((n) => n.key)).toEqual(['pay/payments-promote-2']);
       expect(M.toks[0].st).toBe('waiting');
-      expect(withDecided([])).toEqual([]);
       confirmOf('hold:pay/payments-promote-2', w);
       expect(needsYou(M0).toks[0]).toMatchObject({ st: 'held', why: expect.stringMatching(/^rejected by you/) });
       vi.advanceTimersByTime(11000);
       await Promise.resolve(); await Promise.resolve();
       // once written the server's answer replaces the window's
       expect(needsYou(M0).toks[0].st).toBe('waiting');
-      // and Just now keeps the signed line until History reads its operation
-      expect(withDecided([])[0].text).toBe('You rejected payments-service 1.5.0 for prod');
-      expect(withDecided([{ op: 'payments-promote-2', outcome: '' } as never])[0].text).toMatch(/^You rejected/);
-      expect(withDecided([{ op: 'payments-promote-2', outcome: 'refused' } as never]).some((e) => /You rejected/.test(e.text))).toBe(false);
     } finally { vi.useRealTimers(); }
   });
 });
@@ -353,11 +337,10 @@ describe('a decision and a Stage', () => {
       ['Failed', 'Unverified', 'failed', 'err', 'refused'], ['Failed', undefined, 'failed', 'err', 'refused'], ['Errored', undefined, 'failed', 'err', 'refused'], ['Rejected', undefined, 'refused', 'err', 'refused'],
       ['Cancelled', undefined, 'cancelled', 'unknown', 'ended'], ['Expired', undefined, 'expired', 'unknown', 'ended'], ['Superseded', undefined, 'superseded', 'unknown', 'ended'], ['Witnessed', undefined, 'witnessed', 'unknown', 'ended'],
     ];
-    for (const [outcome, verification, word, tone, bucket] of cases) {
+    for (const [outcome, verification, word, tone] of cases) {
       const o = outcomeOf({ outcome, verification });
-      expect([outcome, verification, o, outcomeTone(o), historyBucket(o)]).toEqual([outcome, verification, word, tone, bucket]);
+      expect([outcome, verification, o, outcomeTone(o)]).toEqual([outcome, verification, word, tone]);
     }
-    expect(historyBucket('')).toBe('unfinished');
     // the demo's B1/B2: payments 2.4.0 promoted into prod, failed its health check, and the promoter put 2.3.0 back by itself
     const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ stage: { service: { name: 'payments' }, environment: 'prod' }, entries: [
       { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },

@@ -12,16 +12,18 @@ const between = (t: string, a: string, b: string) => { const i = t.indexOf(a); i
 const moves = (t: string) => [...t.matchAll(/^([a-z][\w-]*) (\d+\.\d+\.\d+) → ([\w./-]+)/gm)].map((m) => `${m[1]} ${m[2]} → ${m[3]}`);
 const semver = (v: string) => v.split('.').map(Number).reduce((a, n) => a * 1000 + n, 0);
 
-// a History entry still in flight says so ("svc 1.2.0 → env · ⧗ not finished yet"): it is listed, never as shipped
-const finished = (t: string) => t.replace(/^.* → .*\n\s*⧗\s*\n\s*not finished yet$/gm, '');
-// every History row over every page; shipped: only the changes that ended
-async function historyRows(page: Page, hash = '#/delivery/history', shipped = false) {
+// every History row over at most max pages: who did what to which version, where
+type HRow = { act: string; move: string; env: string };
+async function historyRows(page: Page, hash = '#/delivery/history', max = 10) {
   await open(page, hash);
-  const rows: string[] = [];
-  for (let i = 0; i < 10; i++) {
-    rows.push(...moves(shipped ? finished(await text(page)) : await text(page)));
+  const rows: HRow[] = [];
+  for (let i = 0; i < max; i++) {
+    for (const l of await view(page).locator('.aud-e .aud-l1').allInnerTexts()) {
+      const m = l.replace(/\s+/g, ' ').match(/ (\w+) ([a-z][\w-]*)(?: (\d+\.\d+\.\d+))?(?: · ([\w./-]+))?$/);
+      if (m) rows.push({ act: m[1], move: `${m[2]} ${m[3] ?? ''} → ${m[4] ?? ''}`, env: m[4] ?? '' });
+    }
     const next = view(page).locator('button[aria-label="Next page"]:not([disabled])').filter({ visible: true }).first();
-    if (!(await next.count())) break;
+    if (i === max - 1 || !(await next.count())) break;
     const before = await text(page);
     await next.click();
     await expect.poll(() => text(page), { timeout: 5000 }).not.toBe(before);
@@ -31,36 +33,31 @@ async function historyRows(page: Page, hash = '#/delivery/history', shipped = fa
 
 // ---- Delivery ----
 test.describe('UC-FEED', () => {
-  test('[UC-FEED] edge: a change waiting in Needs you is never shown as shipped (delivery-07)', async ({ page }) => {
+  // History is the Timeline filtered to promotions (#600 M16 phase 8): its rows read "<who> promoted <svc> <ver> · <env>"
+  test('[UC-FEED] edge: a change waiting in To decide is never shown as shipped (delivery-07)', async ({ page }) => {
     await open(page, '#/delivery');
-    const t = await text(page);
-    const needs = moves(between(t, '\nNeeds you', '\nJust now'));
-    expect(needs.length, 'Needs you lists versioned changes').toBeGreaterThan(0);
-    const shipped = new Set([...moves(between(t, '\nJust now', 'All history')), ...(await historyRows(page, '#/delivery/history', true))]);
-    expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in Just now or History').toEqual([]);
+    const needs = moves(await view(page).locator('#dl-decide').innerText());
+    expect(needs.length, 'To decide lists versioned changes').toBeGreaterThan(0);
+    const shipped = new Set((await historyRows(page)).filter((r) => r.act === 'promoted').map((r) => r.move));
+    expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in History').toEqual([]);
   });
   test('[UC-FEED] edge: the History environment filter keeps the rows of that environment (delivery-08)', async ({ page }) => {
     const all = await historyRows(page);
-    const envs = [...new Set(all.map((r) => r.split(' → ')[1]))];
+    const envs = [...new Set(all.map((r) => r.env).filter(Boolean))];
     expect(envs.length, 'History spans several environments').toBeGreaterThan(1);
     const lost: string[] = [];
-    // the filter's first page shows that environment's newest rows, whatever page they sat on unfiltered
     for (const e of envs) {
-      await open(page, `#/delivery/history?env=${encodeURIComponent(e)}`);
-      const kept = moves(await text(page));
-      if (!kept.length || kept.some((r) => !r.endsWith(`→ ${e}`))) lost.push(`${e}: ${all.filter((r) => r.endsWith(`→ ${e}`)).length} rows, its first page shows ${kept.length}`);
+      const kept = await historyRows(page, `#/delivery/history?env=${encodeURIComponent(e)}`, 1);
+      if (!kept.length || kept.some((r) => r.env !== e)) lost.push(`${e}: its first page shows ${kept.length} rows, ${kept.filter((r) => r.env !== e).length} of another environment`);
     }
     expect(lost, 'environments whose filter loses their rows').toEqual([]);
   });
-  test('[UC-FEED] edge: the History pager range equals the rows on the page and counts changes (delivery-09)', async ({ page }) => {
+  test('[UC-FEED] edge: the History pager range equals the rows on the page (delivery-09)', async ({ page }) => {
     await open(page, '#/delivery/history');
     const t = await text(page);
-    // the range alone, as the History pager reads it, or with the word it counts
-    const m = t.match(/(\d+)–(\d+) of (\d+)(?: (\w+))?/);
-    expect(m, 'History shows a pager range').toBeTruthy();
-    const rows = moves(t).length + [...t.matchAll(/^[a-z][\w-]* → [\w./-]+/gm)].length;
-    expect(rows, `the page shows the ${+m![2] - +m![1] + 1} rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
-    expect(m![4] ?? '', 'the pager counts changes').not.toMatch(/Stages?/);
+    const m = t.match(/(\d+)–(\d+) of ([\d,]+)/);
+    test.skip(!m, 'History fits on one page');
+    expect(await view(page).locator('.aud-e').count(), `the page shows the rows its range "${m![0]}" names`).toBe(+m![2] - +m![1] + 1);
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');

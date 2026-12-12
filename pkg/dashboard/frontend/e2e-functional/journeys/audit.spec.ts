@@ -222,7 +222,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- Delivery: the decision dialog, its end state and the counts ----
 test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: the approve dialog names the change, its impact, consumers and signer (home-03, delivery-12)', async ({ page }) => {
-    // the first change in Needs you that a person approves
+    // the first change in To decide that a person approves
     await open(page, '#/delivery');
     await view(page).getByRole('button', { name: /^Approve/ }).first().click({ timeout: 8000 });
     const d = dialog(page);
@@ -234,9 +234,11 @@ test.describe('UC-APPROVE', () => {
 });
 
 test.describe('UC-PROMOTE', () => {
-  test('[UC-PROMOTE] happy: Confirm perf ends confirmed, not copied (delivery-02)', async ({ page }) => {
-    await open(page, '#/delivery');
-    const c = view(page).getByRole('button', { name: /Confirm perf/ }).first();
+  test('[UC-PROMOTE] happy: confirming the new environment perf ends confirmed, not copied (delivery-02)', async ({ page }) => {
+    // a new environment to add is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
+    await open(page, '#/');
+    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
+    const c = view(page).locator('#me-queue [data-act^="ladder:"]').first();
     await c.click({ timeout: 3000 });
     await dialog(page).getByRole('button', { name: /^Confirm$/ }).click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'it does not copy a command instead').not.toContainText(/Copied the command/, { timeout: 2000 });

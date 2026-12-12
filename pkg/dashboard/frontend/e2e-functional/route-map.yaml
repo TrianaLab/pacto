@@ -860,14 +860,17 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: environments-promotion-order
-        heading: h2:Environments in promotion order · ladders
+      - id: to-decide
+        heading: h2:To decide…
         aboveFold: true
-      - id: needs
-        heading: h2:Needs you
-        aboveFold: false
-      - id: just-now
-        heading: h2:Just now
+      - id: waiting
+        heading: h2:Waiting
+        optional: true
+      - id: moving-now
+        heading: h2:Moving now
+        optional: true
+      - id: ladders
+        heading: h2:Ladders…
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -877,23 +880,25 @@ routes:
       - prod-eu
       - prod-us
       - Temporary
-      - Hold
+      - Reject
       - Approve
-      - Confirm perf
   - id: delivery-stages
     dashboard: '#/delivery/stages'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: environments-promotion-order
-        heading: h2:Environments in promotion order · ladders
+      - id: to-decide
+        heading: h2:To decide…
         aboveFold: true
-      - id: needs
-        heading: h2:Needs you
-        aboveFold: false
-      - id: just-now
-        heading: h2:Just now
+      - id: waiting
+        heading: h2:Waiting
+        optional: true
+      - id: moving-now
+        heading: h2:Moving now
+        optional: true
+      - id: ladders
+        heading: h2:Ladders…
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -904,23 +909,25 @@ routes:
       - prod-us
       - edge-cluster/staging
       - Temporary
-      - Hold
+      - Reject
       - Approve
-      - Confirm perf
   - id: delivery-autonomy
     dashboard: '#/delivery/autonomy'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: environments-promotion-order
-        heading: h2:Environments in promotion order · ladders
+      - id: to-decide
+        heading: h2:To decide…
         aboveFold: true
-      - id: needs
-        heading: h2:Needs you
-        aboveFold: false
-      - id: just-now
-        heading: h2:Just now
+      - id: waiting
+        heading: h2:Waiting
+        optional: true
+      - id: moving-now
+        heading: h2:Moving now
+        optional: true
+      - id: ladders
+        heading: h2:Ladders…
         aboveFold: false
     actions:
       - 'Agent prompt: …'
@@ -931,21 +938,14 @@ routes:
       - prod-us
       - edge-cluster/staging
       - Temporary
-      - Hold
+      - Reject
       - Approve
-      - Confirm perf
   - id: delivery-history
     dashboard: '#/delivery/history'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: today
-        heading: h2:Today, {mon}
-        aboveFold: true
-      - id: yesterday
-        heading: h2:Yesterday, {ymon}
-        optional: true
     actions:
       - '{ } Code'
   - id: delivery-published
@@ -971,27 +971,34 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: gates
+        heading: h2:Gates for this change the same list appears in the confirm step
+        aboveFold: true
       - id: where-now
         heading: h2:Where is it now?
         aboveFold: true
-      - id: happens-when-act
-        heading: h2:What happens when you act
-        aboveFold: true
+      - id: after-approve
+        heading: h2:After Approve
     actions:
       - 'Agent prompt: …'
-      - Withdraw request
       - '{ } Code'
-      - Hold
-      - Back to Delivery
+      - Reject
+      - Approve
   - id: stage
     dashboard: '#/stages/payments/prod'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: autonomy
-        heading: h2:Autonomy how far each Stage goes with no person
+      - id: ladder
+        heading: h2:Ladder…
         aboveFold: true
+      - id: who-approves
+        heading: h2:Who approves
+        aboveFold: true
+      - id: platform-gates
+        heading: h2:Platform gates team platform, view only
+        optional: true
       - id: flows-into-production
         heading: h2:What flows into prod, and where does it go?
         aboveFold: true

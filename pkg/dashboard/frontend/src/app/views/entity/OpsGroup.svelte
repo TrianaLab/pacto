@@ -53,9 +53,10 @@
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
   // frozen: whether the Stage is frozen, so Freeze and Unfreeze are never both offered (Freeze when it is not, Unfreeze when it
-  // is); Emergency access opens from the page's More (?op=break-glass), never from the row
-  let { svc, env = 'production', consumers: given, claims = [], ns = '', frozen = false }: { svc: string; env?: string; consumers?: number; claims?: string[]; ns?: string; frozen?: boolean | null } = $props();
-  const off = (o: Op) => (o[0] === 'pause' && !!frozen) || (o[0] === 'resume' && !frozen);
+  // is); bgMore: the page's More holds Emergency access (?op=break-glass), so the row does not (the Stage page)
+  let { svc, env = 'production', consumers: given, claims = [], ns = '', frozen = null, bgMore = false }: { svc: string; env?: string; consumers?: number; claims?: string[]; ns?: string; frozen?: boolean | null; bgMore?: boolean } = $props();
+  // null: no Stage read (an inferred service), so the plan says what is possible
+  const off = (o: Op) => frozen != null && ((o[0] === 'pause' && frozen) || (o[0] === 'resume' && !frozen));
   // a page that has not read the service (Delivery's environment card) reads its consumers here, as the service page does
   let read = $state<number | undefined>(undefined);
   $effect(() => { if (given != null) return; const s = svc; read = undefined; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) read = d.service.dependents?.total; }, () => {}); });
@@ -161,6 +162,9 @@
     void findStage();
   };
 
+  // the page's own buttons (the Stage page's Roll back and More > Emergency access) open an operation's dialog here
+  export function openOp(id: string) { const o = DAY2.find((x) => x[0] === id); if (o) open(o); }
+
   // the field checks, before anything is asked of the server
   function check(o: Op): boolean {
     const e: Record<string, string> = {};
@@ -240,4 +244,4 @@
 
 <section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env} · level {level}</span></h3><p class="more">Every operation is planned, shows its impact, follows the operation policy and lands in the Audit log. Agents may prepare; {env === 'production' ? 'production waits for an approval where the Stage asks for one' : 'a person confirms'}. No shell, no exec.</p>
   <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
-  <div class="actions">{#each DAY2.filter((o) => o[0] !== 'break-glass') as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" disabled={off(o)} title={off(o) ? (frozen ? 'The Stage is frozen: Unfreeze it first' : 'The Stage is not frozen') : undefined} onclick={() => open(o)}>{o[1]}</button>{/each}<AgentPrompt spec={spec(DAY2[3])} /></div></section>
+  <div class="actions">{#each DAY2.filter((o) => !bgMore || o[0] !== 'break-glass') as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" disabled={off(o)} title={off(o) ? (frozen ? 'The Stage is frozen: Unfreeze it first' : 'The Stage is not frozen') : undefined} onclick={() => open(o)}>{o[1]}</button>{/each}<AgentPrompt spec={spec(DAY2[3])} /></div></section>

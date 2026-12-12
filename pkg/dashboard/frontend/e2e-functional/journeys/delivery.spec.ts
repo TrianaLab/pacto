@@ -2,7 +2,7 @@
 // (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
 // UC-REFUSALS, UC-PUBLISH).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, LIVE } from './lib';
 // unfoldGates opens the first step marker that folds the gates named like name (a step with many gates folds them so
 // none overlap, one fold open at a time; a closed fold hides them from the accessibility tree)
 const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
@@ -29,27 +29,27 @@ test.describe('UC-PROMOTE', () => {
     await open(page, '#/stages/payments/prod');
     await expect(view(page).locator('nav a[href*="focus=env"]').first(), 'the crumb opens the environment, never a Stages list that does not exist').toBeVisible({ timeout: 8000 });
   });
-  test('[UC-PROMOTE] happy: a decision waiting for you opens the Stage it is about, from Home and from Delivery', async ({ page }) => {
-    for (const hash of ['#/?group=team', '#/delivery']) {
-      await open(page, hash);
-      const stage = view(page).getByTitle('Open the Stage this decision is about').first();
-      await expect(stage, `${hash} links a decision to its Stage`).toHaveAttribute('href', /^#\/stages\/[^/]+\/[^/]+/, { timeout: 10_000 });
-      await stage.click();
-      await expect(page).toHaveURL(/#\/stages\/[^/]+\/[^/]+/);
-      await expect(view(page).locator('h1')).toBeVisible();
-    }
+  test('[UC-PROMOTE] happy: a decision waiting for you opens the Stage it is about, from Delivery', async ({ page }) => {
+    await open(page, '#/delivery');
+    await view(page).locator('#dl-decide a.nu-t').first().click();
+    await expect(page).toHaveURL(/#\/delivery\/decisions\//);
+    const stage = view(page).getByRole('link', { name: /^Open the Stage / }).first();
+    await expect(stage, 'the decision links its Stage').toHaveAttribute('href', /^#\/stages\/[^/]+\/[^/]+/, { timeout: 10_000 });
+    await stage.click();
+    await expect(page).toHaveURL(/#\/stages\/[^/]+\/[^/]+/);
+    await expect(view(page).locator('h1')).toHaveText(/ in /);
   });
   test('[UC-PROMOTE] happy: the ladders draw their environments in order and a promotion shows its plan first', async ({ page }) => {
     await open(page, '#/delivery');
-    await expect(view(page)).toContainText('Environments in promotion order');
-    await expect(view(page)).toContainText('Needs you');
+    await expect(view(page).locator('#lm-h')).toContainText('Ladders');
+    await expect(view(page).locator('#nu-h')).toContainText('To decide');
     await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
     await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
     const act = view(page).locator('[data-act]').first();
     await expect(act, 'Delivery offers an action a person can take').toBeVisible();
     await act.click();
     await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page), 'the confirm shows the plan').toContainText(/plan|will|step|promot|approv|hold/i);
+    await expect(dialog(page), 'the confirm shows the plan').toContainText(/plan|will|step|promot|approv|reject/i);
   });
   test('[UC-PROMOTE] happy: a ladder readiness gate names the minimum its contracts declare (readiness 70, or 70–90 by Stage)', async ({ page }) => {
     await open(page, '#/delivery');
@@ -70,8 +70,8 @@ test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: a decision waiting for me shows where it is and what acting does', async ({ page }) => {
     await open(page, `#/delivery/decisions/${DECISION}`);
     await expect(view(page)).toContainText('Where is it now?');
-    await expect(view(page)).toContainText('What happens when you act');
-    await expect(view(page).getByRole('button', { name: 'Hold' }).or(view(page).getByRole('link', { name: 'Hold' })).first()).toBeVisible();
+    await expect(view(page)).toContainText('Waiting for');
+    await expect(view(page).getByRole('button', { name: 'Reject' }).first()).toBeVisible();
   });
   test('[UC-APPROVE] edge: an unknown decision is said so; a decision with a bad verdict is refused', async ({ page }) => {
     await unknownEntity(page, '#/delivery/decisions/no-such-decision-e2e');
@@ -101,13 +101,13 @@ test.describe('UC-UNDO', () => {
 test.describe('UC-BREAK-GLASS', () => {
   test('[UC-BREAK-GLASS] happy: break-glass is a governed operation with a reason, a person and auto-revoke', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
-    const bg = view(page).getByRole('button', { name: /Break-glass/ }).first();
+    const bg = view(page).getByRole('button', { name: /Emergency access/ }).first();
     await expect(bg, 'the service offers break-glass').toBeVisible();
     await bg.click();
     await expect(dialog(page)).toContainText(/approv/i);
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
-    await dialog(page).getByRole('button', { name: /^(Request approval|Confirm)$/ }).click();
+    await dialog(page).getByRole('button', { name: /^(Send for approval|Request approval|Confirm)$/ }).click();
     await expect(dialog(page).locator('.ferr').filter({ hasText: 'reason' }), 'no reason, no break-glass').toContainText('ParameterRequired');
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
   });
@@ -122,7 +122,7 @@ test.describe('UC-BREAK-GLASS', () => {
 test.describe('UC-DAY2-OP', () => {
   test('[UC-DAY2-OP] happy: each day-2 operation opens its governed dialog', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
-    for (const op of ['Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery']) {
+    for (const op of ['Restart', 'Scale', 'Rotate secret', 'Freeze', 'Unfreeze']) {
       await view(page).getByRole('button', { name: op, exact: true }).first().click();
       await expect(dialog(page), `${op} opens its dialog`).toContainText(op);
       await page.keyboard.press('Escape');
@@ -137,8 +137,8 @@ test.describe('UC-DAY2-OP', () => {
     await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
     for (const f of ['Snapshot', 'Point in time']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
-    // an inferred service has no Stage: Pause says so, and planning is refused at the Stage with a code
-    await view(page).getByRole('button', { name: 'Pause delivery', exact: true }).first().click();
+    // an inferred service has no Stage: Freeze says so, and planning is refused at the Stage with a code
+    await view(page).getByRole('button', { name: 'Freeze', exact: true }).first().click();
     await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
     await dialog(page).getByRole('button', { name: /^(Request approval|Confirm)$/ }).click();
     await expect(dialog(page), 'nothing is planned without a Stage').toContainText(/ParameterRequired Pacto plans the operation on a Stage/);
@@ -155,7 +155,7 @@ test.describe('UC-DAY2-OP', () => {
 test.describe('UC-AUTONOMY', () => {
   test('[UC-AUTONOMY] happy: autonomy and trust read per ladder step', async ({ page }) => {
     await open(page, '#/delivery/autonomy');
-    await expect(view(page)).toContainText('Environments in promotion order');
+    await expect(view(page).locator('#lm-h')).toContainText('Ladders');
     const a = await api(page, 'GET', '/api/delivery/autonomy');
     expect(a.status).toBe(200);
   });
@@ -211,7 +211,118 @@ test('[UC-PROMOTE] edge: the stage page of a real stage draws its flow', async (
   // the story's payments in prod: 2.4.0 failed its health check and the promoter put 2.3.0 back by itself
   await open(page, '#/stages/payments/prod');
   const hist = view(page).locator('#st-hist');
+  await hist.locator('summary').first().click();
   await expect(hist).toContainText(/failed or refused/);
   await expect(hist.locator('li', { hasText: 'rolled back to 2.3.0' }).first()).toContainText(/verified.*automatic/);
   await expect(hist.locator('li', { hasText: /^2\.4\.0/ }).first()).toContainText('failed');
+});
+
+// Delivery, decision and Stage rebuilt (#600 M16 phase 8): Delivery reads only, a decision says why it waits and acts
+// in the undo window, the Stage page holds Who approves and the operations. Click budgets count visible navigation only.
+const EDIT = '[data-grm], [data-gadd], [data-gedit], [data-gremove], [data-glift], [data-gnew], [data-env-del], [data-env-retire], [data-env-name], [data-plc-add], [data-plc-rm], [data-ld-del], [data-ld-retire], [data-ld-name], [data-ld-mv], [data-ld-add], [data-mren], [data-tmp-max]';
+test.describe('UC-APPROVE rebuilt', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test('[UC-APPROVE] edge: no edit control on any Delivery route, its panels included', async ({ page }) => {
+    for (const hash of ['#/delivery', '#/delivery/history', '#/delivery/published', '#/delivery?focus=env:prod', `#/delivery/decisions/${DECISION}`]) {
+      await open(page, hash);
+      await expect(view(page).locator('h1')).toBeVisible();
+      await expect(page.locator(EDIT), `${hash} offers no edit`).toHaveCount(0);
+    }
+    // the gates on a step open read-only, with the owner, what waits there and Edit in Path to production
+    await open(page, '#/delivery');
+    await unfoldGates(page);
+    await view(page).getByRole('button', { name: /^Gate into / }).filter({ visible: true }).first().click();
+    await expect(dialog(page).locator('[data-gpath]')).toHaveText('Edit in Path to production');
+    await expect(dialog(page)).toContainText(/Waiting here now: /);
+    await expect(page.locator(EDIT)).toHaveCount(0);
+  });
+  test('[UC-APPROVE] edge: Now reads To decide, Waiting, Moving now, then the ladders, and a person-signed promotion never reads automatic', async ({ page }) => {
+    await open(page, '#/delivery');
+    const ids = await view(page).locator('#nu-h, #nw-h, #nm-h, #lm-h').evaluateAll((els) => els.map((e) => e.id));
+    const order = ['nu-h', 'nw-h', 'nm-h', 'lm-h'];
+    expect(ids, 'To decide, Waiting, Moving now, then the ladders').toEqual(order.filter((i) => ids.includes(i)));
+    expect(ids[0]).toBe('nu-h');
+    await expect(view(page).locator('#dl-decide .nu-i').first().locator('[data-act]')).toHaveText(['Reject', 'Approve']);
+    await expect(view(page).locator('#dl-decide .ap'), 'one Ask an agent, in the header').toHaveCount(1);
+    for (const hash of ['#/delivery/history', '#/stages/payments/prod']) {
+      await open(page, hash);
+      for (const row of await view(page).locator('.aud-e, #st-hist li').allInnerTexts()) if (/@/.test(row)) expect(row, `${hash}: a person-signed row`).not.toMatch(/automatic/);
+    }
+  });
+  test('[UC-APPROVE] happy: Approve from a Delivery row takes 2 clicks, Undo takes 1', async ({ page }) => {
+    await open(page, '#/delivery');
+    const row = view(page).locator('#dl-decide .nu-i').first();
+    const key = (await row.getAttribute('data-card'))!.replace(/^approve:/, '');
+    await row.locator('[data-act^="approve:"]').click(); // 1
+    await dialog(page).locator('.btn.primary').click(); // 2
+    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in 10 s/);
+    await expect(view(page).locator(`#dl-decide [data-card="approve:${key}"]`), 'it leaves To decide at once').toHaveCount(0);
+    await page.locator('[data-undo]').click(); // 1
+    await expect(view(page).locator(`#dl-decide [data-card="approve:${key}"]`), 'Undo puts it back').toHaveCount(1);
+  });
+  test('[UC-AUTONOMY] happy: "Let safe changes to payments-service go on their own" takes 3 clicks or fewer', async ({ page }) => {
+    test.skip(LIVE, 'the demo\'s seeded Stage');
+    await open(page, '#/');
+    await page.locator('#top-search').click(); // 1
+    await page.locator('#sq').fill('Stage payments-service prod');
+    // the first result is the Stage, and the keyboard opens it (keys are not clicks)
+    const opts = page.locator('#sres [role=option]');
+    await expect.poll(async () => (await opts.allInnerTexts()).join('|'), { timeout: 10_000 }).toMatch(/^Stage payments-service prod[^|]*$/);
+    await page.locator('#sq').press('Enter');
+    await expect(page).toHaveURL(/#\/stages\/payments-service\/prod/);
+    const safe = view(page).locator('#st-auto .segb', { hasText: 'Safe changes go on their own' }).first();
+    test.skip(await safe.getAttribute('aria-pressed') === 'true', 'already safe changes on their own');
+    await safe.click(); // 2
+    await expect(dialog(page)).toContainText(/on its own for non-breaking changes/);
+    await dialog(page).locator('.btn.primary').click(); // 3
+    await expect(page.locator('#toast')).toBeVisible();
+  });
+  test('[UC-DAY2-OP] edge: the Stage offers Freeze or Unfreeze, never both, and Emergency access under More', async ({ page }) => {
+    for (const hash of ['#/stages/payments-service/prod', '#/stages/settlement-reports/prod']) {
+      await open(page, hash);
+      const fr = view(page).locator('[data-op^="pause|"]'), un = view(page).locator('[data-op^="resume|"]');
+      await expect(fr).toHaveText('Freeze');
+      expect([await fr.isEnabled(), await un.isEnabled()].filter(Boolean), `${hash}: exactly one of Freeze and Unfreeze`).toHaveLength(1);
+      await expect(view(page).locator('[data-op^="break-glass|"]')).toHaveCount(0);
+      await inMore(page, '[data-op-open="break-glass"]');
+      await expect(dialog(page).locator('.btn.primary')).toHaveText('Send for approval');
+      await dialog(page).locator('[data-dclose]').last().click();
+    }
+  });
+  // J1: Home -> node -> Open payments-service -> Review the decision -> Approve -> confirm -> See in Audit log, 6 clicks or
+  // fewer; then Home reads one fewer, To decide one fewer, the service no longer asks and the Stage's history names it
+  test('[UC-APPROVE] happy: J1, approving payments-service 2.2.0 into prod from Home takes 6 clicks and reads everywhere', async ({ page }) => {
+    test.skip(LIVE, 'the seeded payments-service decision is the demo\'s');
+    test.setTimeout(150_000);
+    await open(page, '#/delivery');
+    const decide0 = +(await view(page).locator('#nu-n').innerText());
+    await open(page, '#/');
+    const home0 = +(await page.locator('#home-n').innerText());
+    const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('payments-service'));
+    expect(at, 'the drawing draws payments-service').not.toBeNull();
+    await page.mouse.click(at!.x, at!.y); // 1
+    await view(page).getByRole('link', { name: 'Open payments-service' }).first().click(); // 2
+    await view(page).getByRole('link', { name: 'Review the decision' }).click(); // 3
+    await expect(title(page)).toHaveText('payments-service 2.2.0 to prod');
+    await expect(view(page)).toContainText('Waiting for you because prod needs a person from team payments-leads to approve.');
+    await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
+    await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
+    await dialog(page).locator('.btn.primary').click(); // 5
+    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in 10 s/);
+    const link = view(page).getByRole('link', { name: 'See in Audit log' });
+    await expect(link).toHaveAttribute('href', /#\/audit\?q=payments-service/);
+    // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
+    await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
+    await link.click(); // 6
+    await expect(view(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.0[\s\S]*prod/, { timeout: 20_000 });
+    const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
+    await go('#/');
+    await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
+    await go('#/delivery');
+    await expect.poll(async () => +(await view(page).locator('#nu-n').innerText()), { timeout: 20_000 }).toBe(decide0 - 1);
+    await go('#/services/payments-service');
+    await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
+    await go('#/stages/payments-service/prod');
+    await expect(view(page).locator('.aud-mini')).toContainText(/approved payments-service/);
+  });
 });
