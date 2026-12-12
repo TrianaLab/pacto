@@ -1,4 +1,4 @@
-name: Pacto
+name: Pacto Contract CI
 description: Plan every Pacto contract in a pull request, show who a change breaks and publish on merge
 author: TrianaLab
 

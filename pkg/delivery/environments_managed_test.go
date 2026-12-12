@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
 )
 
 var managedPayments = ServiceRef{Domain: "ghcr.io/acme", Name: "payments"}
@@ -129,7 +131,11 @@ func TestStagePlacementReadsWhatPactoWrote(t *testing.T) {
 		t.Fatalf("forged: %q %+v", source, got)
 	}
 	source, got, by, managed = StagePlacement(ObjectMeta{Namespace: "shop", Annotations: ann})
-	if source != PlacementFromStage || got != (Placement{Namespace: "shop", Provenance: PlacementDeclared, Source: PlacementFromStage}) || by != "" || managed {
+	if source != PlacementFromHandWritten || got != (Placement{Namespace: "shop", Provenance: PlacementDeclared, Source: PlacementFromHandWritten}) || by != "" || managed {
 		t.Fatalf("hand-written: %q %+v %q %v", source, got, by, managed)
+	}
+	source, got, _, managed = StagePlacement(ObjectMeta{Namespace: "shop", Labels: map[string]string{block.LabelBlock: "shop-prod"}})
+	if source != PlacementFromStage || got.Source != PlacementFromStage || managed {
+		t.Fatalf("stage block: %q %+v %v", source, got, managed)
 	}
 }

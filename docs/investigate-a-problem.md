@@ -80,9 +80,9 @@ record carries it.
 ![The page of the payments-service target in production: what runs matched against what the contract declares, compliant, then its findings, coverage and observed runtime](assets/screenshots/dashboard-act-from-investigation-light.png#only-light)
 ![The page of the payments-service target in production: what runs matched against what the contract declares, compliant, then its findings, coverage and observed runtime](assets/screenshots/dashboard-act-from-investigation-dark.png#only-dark)
 
-Fleet attention items carry `nextAction` (`{verb, tool, cli}`). `cli` is
-always set; `tool` only when the server answering registers it. It grants
-nothing. `UNOWNED_EXTERNAL` carries
+Fleet attention items carry `nextAction` (`{verb, tool, args, cli}`); see
+[attention categories](operational-graph-tallies.md#attention-categories).
+It grants nothing. `UNOWNED_EXTERNAL` carries
 [`claim`](inferred-contracts.md#claim-an-external-system).
 
 An agent plans with `pacto_delivery_operation_plan`, then proposes with

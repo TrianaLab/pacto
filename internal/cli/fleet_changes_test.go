@@ -17,7 +17,7 @@ import (
 // environment finding is compared across it and the answer says so.
 func TestFleetEntityDemoFindingChanges(t *testing.T) {
 	for svc, want := range map[string][]string{
-		"catalog-service": {"1.3.0 added ConnectionOutputsUndeclared ->info 1.2.1", "1.3.0 added DEPENDENCY_SERVICE_DEPRECATED ->error 1.2.1",
+		"catalog-service": {"1.3.0 added ConnectionOutputsUndeclared ->info 1.2.1", "1.3.0 added DEPENDENCY_SERVICE_DEPRECATED ->warning 1.2.1",
 			"1.3.0 added TierNotTunable ->error 1.2.1"},
 		"storefront-web": nil,
 	} {

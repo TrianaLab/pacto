@@ -76,6 +76,10 @@ type Publishers struct {
 	// Resync is how long one listing of a repository is reused.
 	Resync time.Duration
 	Now    func() time.Time
+	// OwnerPolicy is the installation's owner policy (the chart's declare
+	// block), nil when none is mounted: who may accept a vulnerability
+	// exception for a service, as the clients judge it.
+	OwnerPolicy *delivery.OwnerPolicy
 
 	mu       sync.Mutex
 	policies map[string]delivery.PublisherPolicy // verified in this process, by digest

@@ -98,7 +98,48 @@ it to `<registry>/pacto-placements`. Only a person publishes one. The
 promoter of the cluster named in `target.cluster` reads it and places every
 service of that environment in `target.namespace`, as a declared placement.
 When a placement cannot be read or does not verify, the placement of that
-environment reads unknown until it does.
+environment reads unknown until it does. A placement policy pushed by hand at
+the tag `placement` is named by the plan (`PLACEMENT_HAND_WRITTEN`); set
+`adopts` to its digest to adopt it into the block.
+
+### Publish a Stage
+
+A Stage is a block too. `pacto block plan stage/<name>` takes the Stage's
+namespace and spec, or one gate set over the newest one, such as
+`--set spec.gates.vulnerabilities.minSeverity=critical`.
+`pacto block publish stage/<name>` signs it as you and pushes it to
+`<registry>/pacto-stages`; only a person publishes one. The promoter creates
+the Stage, labelled with the block and its version, on the `startLevel` the
+block declares, and applies each newer declaration over it. The start level is
+fixed once the Stage exists: a newer one is reported, and an autonomy operation
+moves the level. A Stage written by hand stays as it is: the plan says
+so (`STAGE_HAND_WRITTEN`), and the promoter adopts it only when the document's
+`adopts` names its uid. A person's `--action delete` deletes the Stage the
+block created, and is refused with `BlockInUse` while an operation on that
+Stage is open.
+
+Admission holds every Stage to its block: only the promoter writes one
+(`stage-writes` in [the security model](delivery-security.md#what-each-admission-policy-checks)).
+The promoter owns every field of a Stage block's Stage, so a direct write is
+put back on its next pass. On a Stage it creates from a placement it puts back
+the fields the placement derives and keeps the approval the autonomy ramp lifts. A block no longer
+published at all retires its Stage, and `helm uninstall` deletes the Stages
+blocks created.
+
+### Appliers
+
+The Flux objects the promoter creates are an output of the service block:
+it derives them from the deploy artifact of the accepted version, signed in
+OCI, and admission lets only the promoter or break-glass change them. A
+Stage block names its applier in `spec.applyRef`. When the block and its
+`applyRef` are both named `<service>-<environment>`, the promoter creates
+those Flux objects suspended, the first promote unsuspends them and the
+block's retirement deletes them. An applier a GitOps tool
+already runs, such as an Argo CD Application or a Flux Kustomization, keeps
+applying from Git. The managed Stage beside it starts at observe and moves
+nothing until a person raises its level with an operation. To switch that
+applier to OCI, plan its adoption
+([From GitOps to OCIOps](../../gitops-to-ociops.md)).
 
 The platform map's `maxLifetime` (such as `14d`) caps temporary
 environments. The promoter retires one once that time has passed since its

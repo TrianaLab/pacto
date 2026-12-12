@@ -44,8 +44,8 @@ func (a helmReleaseApplier) target() string {
 }
 
 // setDigest is the Flux OCIRepository write, on the chart source.
-func (a helmReleaseApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
-	return fluxApplier{a.chart}.setDigest(ctx, c, digest, now)
+func (a helmReleaseApplier) setDigest(ctx context.Context, c client.Client, digest, version string, now time.Time) error {
+	return fluxApplier{a.chart}.setDigest(ctx, c, digest, version, now)
 }
 
 // refusedApplier is an applier object the promoter reads no further and

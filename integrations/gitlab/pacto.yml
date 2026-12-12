@@ -1,0 +1,138 @@
+# Pacto on GitLab CI/CD. pacto ci init writes the include, pinned to the
+# commit of the Pacto release that wrote it:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/trianalab/pacto/<commit>/integrations/gitlab/pacto.yml
+#
+# pacto-plan runs pacto ci on merge request pipelines and passes with a
+# warning when it exits 2 (unverified). pacto-publish runs pacto ci --publish
+# on the default branch, one run at a time, and is the only job that asks for
+# an ID token. GitLab mints SIGSTORE_ID_TOKEN for that job and Sigstore
+# exchanges it for a short-lived certificate; Pacto never holds it.
+#
+# Both jobs install the Pacto release this commit belongs to: PACTO_VERSION
+# moves with release/units/pacto-core/package.json in every release
+# (apply-release-plan.mjs). The binary must match the sha256 checksums.txt
+# lists, and checksums.txt must carry the SLSA provenance release.yml signs on
+# main, which a cosign pinned by sha256 checks, the same checks the
+# trianalab/pacto GitHub Action runs.
+spec:
+  inputs:
+    path:
+      description: Root that pacto ci walks for pacto.yaml files.
+      default: .
+    registry:
+      description: Registry the services publish to. Empty lets pacto ci use CI_REGISTRY_IMAGE.
+      default: ''
+    pacto-version:
+      description: Pacto release to install, for example 5.0.0. Empty installs the release of this template. latest is refused. Every download is checked against its sha256 and its provenance.
+      default: ''
+    image:
+      description: Image both jobs run in. It needs sh, wget and sha256sum, docker to build, and egress to github.com and Sigstore.
+      default: docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d
+    stage-plan:
+      description: Stage of pacto-plan.
+      default: test
+    stage-publish:
+      description: Stage of pacto-publish.
+      default: deploy
+---
+pacto-plan:
+  stage: $[[ inputs.stage-plan ]]
+  image: $[[ inputs.image ]]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables: &pacto-variables
+    # The Pacto release of this commit; tests/release holds it to
+    # release/units/pacto-core/package.json.
+    PACTO_VERSION: "4.6.1"
+    # The cosign that checks the provenance, and the sha256 of its
+    # cosign-linux-amd64 and cosign-linux-arm64 assets.
+    PACTO_COSIGN_VERSION: "3.1.6"
+    PACTO_COSIGN_SHA256_AMD64: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+    PACTO_COSIGN_SHA256_ARM64: bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334
+    PACTO_VERSION_INPUT: $[[ inputs.pacto-version ]]
+    PACTO_NO_UPDATE_CHECK: "1"
+  before_script: &pacto-install
+    - |
+      set -eu
+      if command -v pacto >/dev/null 2>&1 && pacto ci --help >/dev/null 2>&1; then
+        echo "pacto is already on PATH; skipping the download"
+      else
+        case "$(uname -m)" in
+          x86_64|amd64) arch=amd64; cosign_sum=$PACTO_COSIGN_SHA256_AMD64 ;;
+          aarch64|arm64) arch=arm64; cosign_sum=$PACTO_COSIGN_SHA256_ARM64 ;;
+          *) echo "pacto has no linux build for $(uname -m)"; exit 1 ;;
+        esac
+        version=${PACTO_VERSION_INPUT:-$PACTO_VERSION}
+        version=${version#v}
+        case "$version" in
+          latest) echo "pacto-version: latest is refused, since an unpinned CLI can change under a pinned template; set a release such as 5.0.0"; exit 1 ;;
+          ''|*[!0-9A-Za-z.-]*) echo "pacto-version $version is not a release version such as 5.0.0"; exit 1 ;;
+        esac
+        url=https://github.com/TrianaLab/pacto/releases/download/v$version
+        asset=pacto_linux_$arch
+        dir=${TMPDIR:-/tmp}/pacto-bin
+        mkdir -p "$dir"
+        (
+          cd "$dir"
+          wget -qO cosign "https://github.com/sigstore/cosign/releases/download/v$PACTO_COSIGN_VERSION/cosign-linux-$arch"
+          echo "$cosign_sum  cosign" | sha256sum -c -
+          chmod +x cosign
+          wget -qO checksums.txt "$url/checksums.txt"
+          wget -qO checksums.txt.sigstore.json "$url/checksums.txt.sigstore.json"
+          if ! ./cosign verify-blob-attestation --bundle checksums.txt.sigstore.json \
+            --type https://slsa.dev/provenance/v1 \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity https://github.com/TrianaLab/pacto/.github/workflows/release.yml@refs/heads/main \
+            checksums.txt >/dev/null; then
+            echo "pacto $version: checksums.txt carries no provenance from TrianaLab/pacto release.yml on main"
+            exit 1
+          fi
+          grep "  $asset\$" checksums.txt > asset.sha256 || { echo "pacto $version lists no checksum for $asset"; exit 1; }
+          wget -qO "$asset" "$url/$asset"
+          sha256sum -c asset.sha256
+          mv "$asset" pacto
+          chmod +x pacto
+          rm -f cosign
+        )
+        export PATH="$dir:$PATH"
+      fi
+    - |
+      if ! pacto ci --help >/dev/null 2>&1; then
+        echo "this template needs a Pacto release with pacto ci; set pacto-version"
+        exit 1
+      fi
+  script:
+    - registry='$[[ inputs.registry ]]'; pacto ci "$[[ inputs.path ]]" ${registry:+--registry "$registry"}
+  allow_failure:
+    exit_codes: [2]
+  artifacts:
+    when: always
+    expose_as: pacto plan
+    paths:
+      - pacto-plan.md
+
+pacto-publish:
+  stage: $[[ inputs.stage-publish ]]
+  image: $[[ inputs.image ]]
+  services:
+    - name: docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
+      alias: docker
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  resource_group: pacto-publish
+  variables:
+    <<: *pacto-variables
+    # The Docker daemon of the dind service listens only on the job's own
+    # network, so it runs without TLS and needs no runner volume.
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    PACTO_REGISTRY_USERNAME: $CI_REGISTRY_USER
+    PACTO_REGISTRY_PASSWORD: $CI_REGISTRY_PASSWORD
+  before_script: *pacto-install
+  script:
+    - registry='$[[ inputs.registry ]]'; pacto ci --publish "$[[ inputs.path ]]" ${registry:+--registry "$registry"}

@@ -240,6 +240,8 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 		return corev1.SchemeGroupVersion.WithKind(kind)
 	case kindRoleBinding:
 		return rbacv1.SchemeGroupVersion.WithKind(kind)
+	case kindPacto:
+		return gvkPacto
 	}
 	return fluxGVK(kind)
 }

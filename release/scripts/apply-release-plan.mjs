@@ -190,6 +190,16 @@ assert(pathMajor >= 2 ? majorOf(pin.version) === pathMajor : majorOf(pin.version
   }
 }
 
+// ---- 6c. the GitLab template installs the core release of its own commit ----
+// The GitHub Action reads release/units/pacto-core/package.json at run time; a
+// GitLab remote include reads only its own file, so the version is written
+// into it. Before section 8: the template is part of the root module.
+{
+  const rel = 'integrations/gitlab/pacto.yml';
+  const after = edit(rel, (s) => s.replace(new RegExp(`(PACTO_VERSION: )"${SEMVER}"`), `$1"${core.version}"`));
+  assert(after.includes(`PACTO_VERSION: "${core.version}"`), `${rel}: PACTO_VERSION != ${core.version}`);
+}
+
 // ---- 7. release-manifest.json: every unit -> {version, coordinate, tag, artifactKind} ----
 {
   const unitsDir = R('release', 'units');

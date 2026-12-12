@@ -65,7 +65,8 @@
         "ops"
       ],
       "specs": [
-        "e2e/audit-evidence.spec.ts"
+        "e2e/audit-evidence.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "build": {
@@ -191,8 +192,7 @@
         "offerings"
       ],
       "specs": [
-        "e2e/iso3d.spec.ts",
-        "e2e/story.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
     "owners": {
@@ -244,8 +244,7 @@
         "changes"
       ],
       "specs": [
-        "e2e/iso3d.spec.ts",
-        "e2e/story.spec.ts"
+        "e2e/iso3d.spec.ts"
       ]
     },
     "settings": {

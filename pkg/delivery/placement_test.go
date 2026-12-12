@@ -117,7 +117,9 @@ var (
 	helmManager = workloadmanager.Manager{Name: workloadmanager.Helm, Product: "Helm", OwnerKind: "release", OwnerName: "payments", Evidence: "release annotations"}
 )
 
-func TestHandWrittenStageWins(t *testing.T) {
+// TestStageBlockStageWins: a Stage a Stage block owns places first; a
+// hand-written one of the service refuses its environment, beside any rule.
+func TestStageBlockStageWins(t *testing.T) {
 	in := placeIn("staging")
 	in.Policy = []PlacementRule{{Name: "r", Environments: []string{"*"}, Namespace: "elsewhere"}}
 	in.Stages = []StageObject{{Metadata: ObjectMeta{Namespace: "team-a", Name: "payments-staging"},
@@ -130,6 +132,11 @@ func TestHandWrittenStageWins(t *testing.T) {
 	in.Rung = "production"
 	if p := ResolvePlacement(in); p.Source == PlacementFromStage {
 		t.Fatalf("another environment: %+v", p)
+	}
+	in.Rung, in.HandWritten, in.Stages = "staging", in.Stages, nil
+	p = ResolvePlacement(in)
+	if p.Source != PlacementFromHandWritten || p.Placed() || !strings.Contains(p.Refused, "adopts names its uid") {
+		t.Fatalf("hand-written: %+v", p)
 	}
 }
 
@@ -244,12 +251,16 @@ func TestUnreadStepNeverFallsThrough(t *testing.T) {
 	in.Stages = []StageObject{{Metadata: ObjectMeta{Namespace: "team-a", Name: "s"}, Spec: StageSpec{Service: ServiceRef{Name: "payments"}, Environment: "staging"}}}
 	in.Unread[PlacementFromPolicy] = "y"
 	if p := ResolvePlacement(in); p.Source != PlacementFromStage {
+		t.Fatalf("stage block: %+v", p)
+	}
+	in.HandWritten, in.Stages = in.Stages, nil
+	if p := ResolvePlacement(in); p.Source != PlacementFromHandWritten || p.Refused == "" {
 		t.Fatalf("hand-written: %+v", p)
 	}
 }
 
-// TestDomainlessHandWrittenStageMatchesAnyDomain: a hand-written Stage that
-// names no domain is the service's in any domain, as everywhere else in
+// TestDomainlessHandWrittenStageMatchesAnyDomain: a Stage that names no
+// domain is the service's in any domain, as everywhere else in
 // delivery; one naming another domain is not.
 func TestDomainlessHandWrittenStageMatchesAnyDomain(t *testing.T) {
 	in := placeIn("staging")
@@ -258,8 +269,12 @@ func TestDomainlessHandWrittenStageMatchesAnyDomain(t *testing.T) {
 	if p := ResolvePlacement(in); p.Source != PlacementFromStage || p.Namespace != "staging" {
 		t.Fatalf("domain-less: %+v", p)
 	}
-	in.Stages[0].Spec.Service.Domain = "reg.example/other"
-	if p := ResolvePlacement(in); p.Source == PlacementFromStage {
+	in.HandWritten, in.Stages = in.Stages, nil
+	if p := ResolvePlacement(in); p.Source != PlacementFromHandWritten || p.Refused == "" {
+		t.Fatalf("domain-less hand-written: %+v", p)
+	}
+	in.HandWritten[0].Spec.Service.Domain = "reg.example/other"
+	if p := ResolvePlacement(in); p.Source == PlacementFromHandWritten {
 		t.Fatalf("another domain: %+v", p)
 	}
 }

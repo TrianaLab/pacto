@@ -50,7 +50,7 @@ phase_ladder() {
   no_promote_of() { [ -z "$(op_to "$L" wallet "$1")" ]; }
 
   W1="$(publish W1 "$W100" wallet)"; candidate W1 wallet; applied W1
-  kubectl -n "$L" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$L" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: wallet-candidates}

@@ -51,3 +51,6 @@ TooLate: {{ . }}. Next: pacto delivery get <operation>
 {{- define "pacto-operator.refusal.WrittenByPacto" -}}
 WrittenByPacto: {{ . }}. Next: leave it to Pacto and read it with pacto delivery get <operation>
 {{- end }}
+{{- define "pacto-operator.refusal.WrittenOutsideBlock" -}}
+WrittenOutsideBlock: {{ . }}. Next: change the block instead: pacto block plan <kind>/<name>, then a person publishes it
+{{- end }}

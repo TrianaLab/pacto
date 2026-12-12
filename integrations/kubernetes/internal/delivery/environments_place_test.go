@@ -235,7 +235,7 @@ func TestRefusedIndexEntryNeverUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := pe.pass(t)
-	if !strings.Contains(v.CompletenessReason, "1 organization index entries could not be read or were refused") || len(pe.asked) != 1 {
+	if !strings.Contains(v.CompletenessReason, "1 organization index entries could not be read or were refused: "+tag) || len(pe.asked) != 1 {
 		t.Fatalf("view %+v asked %v", v, pe.asked)
 	}
 }
@@ -547,17 +547,31 @@ func TestUnreadableStateActsOnNothing(t *testing.T) {
 	}
 }
 
-func TestHandWrittenStageRowIsPlaced(t *testing.T) {
+// TestHandWrittenStageRefusedUntilAdopted: a hand-written Stage of the
+// service refuses its environment, with nothing created beside it, until a
+// Stage block adopts it; then it places.
+func TestHandWrittenStageRefusedUntilAdopted(t *testing.T) {
 	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"))
-	if err := pe.c.Create(t.Context(), &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "payments-production"},
-		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Domain: pe.root, Name: "payments"}, Environment: "production"}}); err != nil {
+	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "payments-production", UID: "uid-hand"},
+		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Domain: pe.root, Name: "payments"}, Environment: "production"}}
+	if err := pe.c.Create(t.Context(), hand); err != nil {
 		t.Fatal(err)
 	}
 	pe.publish(t, "payments", delivered("payments"), nil)
 	pe.pass(t)
 	p := rowOf(t, pe.rows(t), "payments", "production").Placement
+	if p.Source != delivery.PlacementFromHandWritten || p.Placed() || !strings.Contains(p.Refused, "adopts names its uid") {
+		t.Fatalf("hand-written %+v", p)
+	}
+	st := pe.state(t)
+	st.StageBlocks = append(st.StageBlocks, stageBlock{Block: hand.Name, Namespace: hand.Namespace, Name: hand.Name, UID: hand.UID})
+	if err := pe.r.store().writeState(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	pe.pass(t)
+	p = rowOf(t, pe.rows(t), "payments", "production").Placement
 	if p.Namespace != "team-a" || p.Source != delivery.PlacementFromStage || !p.Placed() {
-		t.Fatalf("placement %+v", p)
+		t.Fatalf("adopted %+v", p)
 	}
 }
 
@@ -587,5 +601,22 @@ func TestUnreadPlatformMapWaits(t *testing.T) {
 	pe.pass(t)
 	if r := rowOf(t, pe.rows(t), "payments", ""); !strings.Contains(r.Reason, "waiting: the platform map could not be read: down") {
 		t.Fatalf("row %+v", r)
+	}
+}
+
+// TestRefusedIndexEntriesNamedWithinABound: past maxNamedEntries refused
+// entries, the rest are counted, not named.
+func TestRefusedIndexEntriesNamedWithinABound(t *testing.T) {
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.publish(t, "payments", delivered("payments"), nil)
+	r, _ := ocireferrer.Open(pe.root+"/"+orgindex.RepositoryName, ocireferrer.Options{})
+	for _, n := range []string{"a", "b", "c", "d"} {
+		tag, _ := orgindex.Tag(fleet.ServiceKey("x/forged-"+n), "1.0.0")
+		if err := ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(orgindex.ArtifactType, orgindex.MediaType, []byte("{}"), nil, nil), tag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := pe.pass(t); !strings.Contains(v.CompletenessReason, "4 organization index entries could not be read or were refused") || !strings.Contains(v.CompletenessReason, " and 1 more") {
+		t.Fatalf("view %+v", v)
 	}
 }

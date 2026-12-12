@@ -33,6 +33,13 @@ rules:
     resources: [configmaps]
     resourceNames: [pacto-delivery-identities, pacto-delivery-placements]
     verbs: [get]
+  {{- else }}
+  # The approver signers a published settings declaration, agent-access grant
+  # or adoption step verifies under.
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [pacto-delivery-identities]
+    verbs: [get]
   {{- end }}
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-member-intake" (include "pacto-operator.fullname" .)) "labels" (include "pacto-operator.labels" .) "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}

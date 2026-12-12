@@ -55,6 +55,12 @@ spec:
         request.operation == 'CREATE' ||
         (has(object.spec) ? object.spec : {}) != (has(oldObject.spec) ? oldObject.spec : {}) ||
         !({{ $xpNew }}.all(e, e in {{ $xpOld }}) && {{ $xpOld }}.all(e, e in {{ $xpNew }}))
+    {{- if include "pacto-operator.crossplaneAdapter" . }}
+    # A composite of the Pacto catalog is composite-writes': it refuses every
+    # write outside a block with WrittenOutsideBlock, so the one code answers.
+    - name: not-a-catalog-composite
+      expression: request.resource.group != 'catalog.pacto.trianalab.io'
+    {{- end }}
   variables:
     - name: decision
       expression: >-

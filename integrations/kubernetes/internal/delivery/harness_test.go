@@ -54,9 +54,8 @@ const (
 )
 
 var (
-	gvkOCI   = schema.GroupVersionKind{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}
-	gvkKs    = schema.GroupVersionKind{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}
-	gvkPacto = schema.GroupVersionKind{Group: "pacto.trianalab.io", Version: "v1", Kind: "Pacto"}
+	gvkOCI = schema.GroupVersionKind{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}
+	gvkKs  = schema.GroupVersionKind{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}
 	// gvkGitRepository is a Flux GitRepository, which a Kustomization's
 	// sourceRef names.
 	gvkGitRepository = schema.GroupVersionKind{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "GitRepository"}

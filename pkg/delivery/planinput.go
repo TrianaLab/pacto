@@ -166,18 +166,16 @@ func inspectSides(src PlanSources, stage StageObject, in *PlanInput) {
 }
 
 // promoteReads sets what only a promote reads once both sides are read: the
-// revision its provision plans from and, on a Stage that opts into
-// pacto.vulnerabilities, a read of the incoming revision's evidence the gate
-// makes when it asks, and the read of the error budget a budget gate makes
+// revision its provision plans from, a read of the incoming revision's
+// evidence a vulnerability gate (the Stage's own or a gate block on the
+// map's step) makes when it asks, and the read of the error budget a budget gate makes
 // when it asks.
 func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
 	in.ProvisionBase, in.ProvisionBaseWhy, in.ProvisionBaseCause = provisionBase(ctx, src, stage, in.From)
 	in.ErrorBudget = func(ctx context.Context, source string) ErrorBudget { return src.ErrorBudget(ctx, stage, source) }
-	if stage.Spec.Gates.Vulnerabilities != nil {
-		to := in.To
-		in.Vulnerabilities = func(ctx context.Context) (vuln.Evidence, []vuln.Exception) {
-			return src.Vulnerabilities(ctx, stage, to)
-		}
+	to := in.To
+	in.Vulnerabilities = func(ctx context.Context) (vuln.Evidence, []vuln.Exception) {
+		return src.Vulnerabilities(ctx, stage, to)
 	}
 }
 

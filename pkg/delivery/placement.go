@@ -28,7 +28,7 @@ const (
 // No reader binding names it: it names services and namespaces.
 const PlacementsConfigMap = "pacto-delivery-placements"
 
-// The provenance of a placement: a signed rule or a hand-written Stage
+// The provenance of a placement: a signed rule or a Stage block's Stage
 // (declared), an adopted applier already running the service (observed),
 // evidence of where it runs (inferred), the namespace named after the
 // environment (default), or Pacto cannot tell (unknown, nothing is created).
@@ -42,12 +42,15 @@ const (
 
 // The sources of a placement.
 const (
-	PlacementFromStage    = "hand-written"
-	PlacementFromPolicy   = "policy"
-	PlacementFromPacto    = "pacto"
-	PlacementFromInferred = "inferred-from"
-	PlacementFromGitOps   = "gitops-source"
-	PlacementFromRungName = "environment-name"
+	PlacementFromStage = "stage-block"
+	// PlacementFromHandWritten is a Stage no Stage block owns: it places
+	// nothing and refuses the environment until a block adopts it.
+	PlacementFromHandWritten = "hand-written"
+	PlacementFromPolicy      = "policy"
+	PlacementFromPacto       = "pacto"
+	PlacementFromInferred    = "inferred-from"
+	PlacementFromGitOps      = "gitops-source"
+	PlacementFromRungName    = "environment-name"
 )
 
 // PlacementRule is one rule of the signed placement policy: the services
@@ -142,7 +145,11 @@ type PlacementInput struct {
 	// Policy is the verified placement policy's rules; nil when none.
 	Policy []PlacementRule
 	Pactos []PactoView
+	// Stages are the Stages a Stage block owns: they place.
 	Stages []StageObject
+	// HandWritten are the Stages no block owns: one of the service in
+	// the environment refuses it, never places it.
+	HandWritten []StageObject
 	// Managers is the manager of the service's workload in each namespace
 	// it was read in; a namespace with no such workload is absent.
 	Managers map[string]workloadmanager.Manager
@@ -210,18 +217,19 @@ type placementStep func(in PlacementInput) (p Placement, ok bool, note string)
 var placementSteps = []struct {
 	source string
 	step   placementStep
-}{{PlacementFromStage, placeByStage}, {PlacementFromPolicy, placeByPolicy}, {PlacementFromPacto, placeByPacto},
+}{{PlacementFromStage, placeByStage}, {PlacementFromHandWritten, refuseHandWritten}, {PlacementFromPolicy, placeByPolicy}, {PlacementFromPacto, placeByPacto},
 	{PlacementFromInferred, placeByInferredFrom}, {PlacementFromGitOps, placeByGitOps}, {PlacementFromRungName, placeByName}}
 
-// ResolvePlacement places in.Service in in.Rung: a hand-written Stage, a rule
+// ResolvePlacement places in.Service in in.Rung: a Stage block's Stage, a rule
 // of the verified placement policy, a Pacto of the service with the same
 // repository and owner, the workload its contract was inferred from, a GitOps
 // source of its verified repository, else the namespace named after the
-// environment. Every namespace but a hand-written Stage's passes placementRefusal and
+// environment; a hand-written Stage of it refuses the environment until a
+// Stage block adopts it. Every namespace but a Stage block's passes placementRefusal and
 // the manager guard: an adopted applier reads observed, any other manager
 // reads unknown, so Pacto never adds a second applier. An inferred or default
 // placement needs a person. Once a step whose evidence could not be read
-// (in.Unread) is reached, nothing but a hand-written Stage places: the
+// (in.Unread) is reached, nothing but a Stage block's Stage places: the
 // placement reads unknown with why.
 func ResolvePlacement(in PlacementInput) Placement {
 	var notes []string
@@ -237,7 +245,7 @@ func ResolvePlacement(in PlacementInput) Placement {
 		switch {
 		case !ok:
 			continue
-		case p.Source == PlacementFromStage || p.Provenance == PlacementUnknown:
+		case p.Source == PlacementFromStage || p.Source == PlacementFromHandWritten || p.Provenance == PlacementUnknown:
 			return p
 		case blocked != "":
 			return Placement{Provenance: PlacementUnknown, Evidence: blocked + ", so Pacto cannot tell where " + in.Service.Name + " runs in " + in.Rung}
@@ -328,13 +336,34 @@ func unresolved(ns, rung, what string) string {
 }
 
 func placeByStage(in PlacementInput) (Placement, bool, string) {
-	for _, s := range in.Stages {
-		if OfService(s, in.Service.Name, in.Service.Domain) && s.Spec.Environment == in.Rung {
-			return Placement{Namespace: s.Metadata.Namespace, Provenance: PlacementDeclared, Source: PlacementFromStage,
-				Evidence: "Stage " + s.Metadata.Namespace + "/" + s.Metadata.Name}, true, ""
-		}
+	if s, ok := serviceStage(in.Stages, in); ok {
+		return Placement{Namespace: s.Metadata.Namespace, Provenance: PlacementDeclared, Source: PlacementFromStage,
+			Evidence: "Stage " + s.Metadata.Namespace + "/" + s.Metadata.Name}, true, ""
 	}
 	return Placement{}, false, ""
+}
+
+// refuseHandWritten refuses the environment a hand-written Stage of the
+// service holds: Pacto neither places beside it nor writes over it, so a
+// person adopts it into a Stage block by a plan.
+func refuseHandWritten(in PlacementInput) (Placement, bool, string) {
+	s, ok := serviceStage(in.HandWritten, in)
+	if !ok {
+		return Placement{}, false, ""
+	}
+	at := s.Metadata.Namespace + "/" + s.Metadata.Name
+	return Placement{Namespace: s.Metadata.Namespace, Provenance: PlacementDeclared, Source: PlacementFromHandWritten,
+		Evidence: "Stage " + at + " written by hand",
+		Refused:  "the Stage " + at + " is written by hand: adopt it with a Stage block whose adopts names its uid"}, true, ""
+}
+
+func serviceStage(stages []StageObject, in PlacementInput) (StageObject, bool) {
+	for _, s := range stages {
+		if OfService(s, in.Service.Name, in.Service.Domain) && s.Spec.Environment == in.Rung {
+			return s, true
+		}
+	}
+	return StageObject{}, false
 }
 
 // Places reports whether r places service in environment, whatever

@@ -577,7 +577,7 @@ YAML
 # candidates from the Application's registry, and billing 0.1.0 reaches
 # staging through its first promote, as every later version does.
 approver carol
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: billing, labels: {delivery.pacto.trianalab.io/apply-ref: billing-staging}}

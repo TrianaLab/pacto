@@ -46,7 +46,7 @@ func recorderTrust(signer string) *corev1.ConfigMap {
 
 func newAdapter(served bool) *Adapter {
 	return &Adapter{Fullname: "pacto", Image: "ghcr.io/trianalab/pacto-delivery:1.0.0", RecorderTrust: recorderTrustKey,
-		RecordsRepository: "ghcr.io/acme/pacto-delivery", Registry: "ghcr.io/acme",
+		RecordsRepository: "ghcr.io/acme/pacto-delivery", Registry: "ghcr.io/acme", ApproverPolicy: "pacto-delivery/pacto-delivery-identities",
 		Served: func(gv string) (bool, error) { return served && gv == CrossplaneAPI, nil }}
 }
 
@@ -90,7 +90,8 @@ func TestAdapterGateOnAppliesDeployment(t *testing.T) {
 		!slices.Contains(c.Args, "--evidence-url=http://pacto-evidence.test-ns.svc:8686") ||
 		!slices.Contains(c.Args, "--key-secret=pacto-crossplane-adapter-key") ||
 		!slices.Contains(c.Args, "--state-configmap=pacto-crossplane-adapter-state") ||
-		!slices.Contains(c.Args, "--registry=ghcr.io/acme") {
+		!slices.Contains(c.Args, "--registry=ghcr.io/acme") ||
+		!slices.Contains(c.Args, "--approver-policy-configmap=pacto-delivery/pacto-delivery-identities") {
 		t.Errorf("deployment = %+v", d.Spec.Template.Spec)
 	}
 	if e := r.Adapter.Entry(); e.Value != "on" || e.Kind != fleet.ProviderProvisioner {

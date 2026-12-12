@@ -25,7 +25,8 @@ func verifyPublic(t *testing.T, unitsDir, units string) (string, error) {
 func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 	// Every release unit, so the selection is decided by kind alone.
 	all := `["dashboard-contract-bundle","delivery-image","demo-bundles",` +
-		`"demo-compose","external-catalog","k8s-docs","starter-catalog","k8s-module","operator-chart","operator-image","cli","core","dashboard-image"]`
+		`"demo-compose","external-catalog","k8s-docs","starter-catalog","k8s-module","operator-chart","operator-image","cli","core","dashboard-image",` +
+		`"operator-contract-bundle","promoter-contract-bundle","evidence-contract-bundle"]`
 	out, err := verifyPublic(t, filepath.Join(repoRoot(t), "release", "units"), all)
 	if err != nil {
 		t.Fatalf("verify-public.sh list mode: %v\n%s", err, out)
@@ -37,10 +38,13 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"dashboard-contract-bundle trianalab/pacto/dashboard-contract",
 		"delivery-image trianalab/pacto/delivery",
 		"demo-compose trianalab/pacto/demo",
+		"evidence-contract-bundle trianalab/pacto/evidence-contract",
 		"external-catalog trianalab/pacto/external-catalog",
 		"operator-chart trianalab/pacto/charts/pacto-operator",
+		"operator-contract-bundle trianalab/pacto/operator-contract",
 		"operator-image trianalab/pacto/operator",
 		"dashboard-image trianalab/pacto/dashboard",
+		"promoter-contract-bundle trianalab/pacto/promoter-contract",
 		// The starter catalog's pack, then every entry: separate GHCR
 		// packages, each created private.
 		"starter-catalog trianalab/pacto/starter-catalog",

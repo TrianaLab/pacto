@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
+
 	"github.com/go-logr/logr"
 	"github.com/prometheus/client_golang/prometheus"
 	authenticationv1 "k8s.io/api/authentication/v1"
@@ -25,7 +27,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
@@ -713,12 +714,4 @@ func MayPropose(c client.Client) func(ctx context.Context, user, namespace strin
 
 // ClassPolicyFrom reads the delivery identity policy from the ConfigMap key
 // names, as clients read it.
-func ClassPolicyFrom(r client.Reader, key types.NamespacedName) func(context.Context) (core.ClassPolicy, error) {
-	return func(ctx context.Context) (core.ClassPolicy, error) {
-		var cm corev1.ConfigMap
-		if err := r.Get(ctx, key, &cm); err != nil {
-			return core.ClassPolicy{}, err
-		}
-		return core.ParseClassPolicy([]byte(cm.Data[core.PolicyKey]))
-	}
-}
+var ClassPolicyFrom = settingsdecl.ClassPolicyFrom

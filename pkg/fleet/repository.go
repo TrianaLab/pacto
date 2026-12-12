@@ -25,8 +25,11 @@ func RepositoryKey(url string) string {
 	return strings.ToLower(host) + "/" + rest
 }
 
-// PactoActionsWorkflow is the shared reusable workflow pacto ci init calls:
-// a certificate names it, at the caller's pin, as its subject.
+// PactoActionsWorkflow is the shared reusable workflow of the archived
+// TrianaLab/pacto-actions, which pacto ci init called before the
+// trianalab/pacto action: a certificate names it, at the caller's pin, as its
+// subject. Only a GitHub caller signs as it, so trianalab/pacto@v5 is its
+// next step; GitLab callers of the old template sign as their own pipeline.
 const PactoActionsWorkflow = "TrianaLab/pacto-actions/.github/workflows/ci.yml"
 
 // pactoActionsPrefix is every certificate subject of the retired

@@ -2,6 +2,11 @@ package app
 
 import (
 	"context"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -64,4 +69,56 @@ func (p catalogDocPlanner) Publish(ctx context.Context, pl block.Plan, a block.A
 		values = pl.Change.Edit.Values
 	}
 	return p.s.publishDeclaration(ctx, catalogStore(pl.Change.Registry, pl.Change.Name), values, fresh.Detail.(DocumentPlan), a)
+}
+
+// importedCatalogs lists the newest declaration of every catalog imported
+// under q's registry, one block per name, its values as catalog.yaml; a
+// removed catalog (the empty declaration) is listed with no values and is
+// read as none. With no registry named it is NoRegistry: only the trust
+// list's catalogs are read.
+func (s *Service) importedCatalogs(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	repo := installationRepo(q.Registry, oci.CatalogsRepository)
+	if repo == "" {
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "imported catalogs are read from <registry>/pacto-catalogs: pass --registry")
+	}
+	r, err := s.writeRepo(nil, repo)
+	var tags []string
+	if err == nil {
+		tags, err = declarationTags(ctx, r, "")
+	}
+	if err != nil {
+		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error())
+	}
+	var page block.ListPage
+	for _, name := range catalogNames(tags) {
+		if q.Limit > 0 && len(page.Blocks) == q.Limit {
+			page.Partial = "more catalogs are imported than one page reads"
+			break
+		}
+		values, dgst, err := s.readDeclaration(ctx, catalogStore(q.Registry, name), "")
+		if err != nil {
+			page.Partial = "reading the catalog " + name + " in " + repo + ": " + refusal.Cause(ctx, err)
+			continue
+		}
+		doc, _ := yaml.Marshal(values) // decoded values always marshal
+		page.Blocks = append(page.Blocks, block.Block{Ref: block.Ref{Repo: repo, Digest: dgst}, Kind: block.KindCatalog, Name: name,
+			Files: map[string][]byte{"catalog.yaml": doc}})
+	}
+	return page, nil
+}
+
+// catalogNames are the catalog names the <name>-<n> tags carry, sorted.
+func catalogNames(tags []string) []string {
+	var out []string
+	for _, t := range tags {
+		i := strings.LastIndex(t, "-")
+		if i <= 0 {
+			continue
+		}
+		if _, err := strconv.Atoi(t[i+1:]); err == nil && !slices.Contains(out, t[:i]) {
+			out = append(out, t[:i])
+		}
+	}
+	slices.Sort(out)
+	return out
 }

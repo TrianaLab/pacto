@@ -135,3 +135,25 @@ func NewestTag(tags []string, prefix string) (string, int) {
 	}
 	return newest, high
 }
+
+// SettingsValuesTag tags the values of the newest verified settings
+// declaration the operator pushes to <registry>/pacto-settings-values, the
+// artifact a GitOps tool that applies Pacto's release reads.
+const SettingsValuesTag = "values"
+
+// SettingsGitOpsPath is how the GitOps tool product ("Argo CD" or "Flux")
+// that applies Pacto's release reads the settings Pacto publishes (OCIOps),
+// so a published change reaches the release with no helm upgrade and no
+// Git commit. The operator applies the newest verified declaration to the
+// <deployment>-settings ConfigMap, which Flux watches through a
+// HelmRelease's valuesFrom, and pushes its values to valuesRepo (an OCI
+// repository) at SettingsValuesTag, which Argo CD reads as a values source.
+func SettingsGitOpsPath(product, namespace, deployment, valuesRepo string) string {
+	if product == "Argo CD" {
+		return "the Application reads the chart values from a second source {repoURL: oci://" + valuesRepo + ", targetRevision: " +
+			SettingsValuesTag + ", ref: values} with helm.valueFiles [$values/values.yaml], which the operator pushes from the signed declaration in OCI; Git holds no setting"
+	}
+	return "a Flux HelmRelease reads the chart keys from spec.valuesFrom [{kind: ConfigMap, name: " + deployment +
+		"-settings, valuesKey: values.yaml}] in " + namespace + ", which the operator writes from the signed declaration in OCI and Flux watches, " +
+		"so a published change upgrades the release; Git holds no setting"
+}

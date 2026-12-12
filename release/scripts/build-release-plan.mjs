@@ -140,6 +140,12 @@ function buildPlan(u) {
           // The opt-in delivery promoter: its own image, installed by the operator
           // chart (delivery.enabled) and versioned with it.
           { unit: 'delivery-image', kind: 'oci-image', coordinate: u['delivery-image'].coordinate, tag: k8s },
+          // The contract bundles of the components this group ships (pactos/pacto-operator,
+          // pacto-promoter, pacto-evidence), at the version that runs: the operator applies
+          // a Pacto for each of its own components pointing here (self-observation, #632).
+          { unit: 'operator-contract-bundle', kind: 'oci-image', coordinate: u['operator-contract-bundle'].coordinate, tag: k8s },
+          { unit: 'promoter-contract-bundle', kind: 'oci-image', coordinate: u['promoter-contract-bundle'].coordinate, tag: k8s },
+          { unit: 'evidence-contract-bundle', kind: 'oci-image', coordinate: u['evidence-contract-bundle'].coordinate, tag: k8s },
           { unit: 'k8s-docs', kind: 'docs', version: k8s },
         ],
         compatibility: { pactoCore: `>=${compatMajor}.0.0` },
@@ -151,7 +157,7 @@ function buildPlan(u) {
       'core:go-module', 'core:dashboard-image', 'core:dashboard-contract-bundle',
       'core:external-catalog', 'core:starter-catalog', 'core:cli', 'core:demo-bundles', 'core:demo-compose',
       'kubernetes:go-mod-pin', 'kubernetes:go-module', 'kubernetes:operator-image',
-      'kubernetes:operator-chart', 'kubernetes:delivery-image',
+      'kubernetes:operator-chart', 'kubernetes:delivery-image', 'kubernetes:contract-bundles',
       'kubernetes:docs',
     ],
   };

@@ -47,6 +47,18 @@ const (
 	// AuditIndexRepository holds the signed checkpoints of the dashboard's
 	// Audit log index. Only the dashboard writes it, with a key of its own.
 	AuditIndexRepository = "pacto-audit-index"
+	// SettingsValuesRepository holds the values of the newest verified
+	// settings declaration, tagged values: the operator writes it, and a
+	// GitOps tool that applies Pacto's release reads it (OCIOps). Only the
+	// settings reconciler's own scope holds it.
+	SettingsValuesRepository = "pacto-settings-values"
+	// AdoptionsRepository holds the signed adoption declarations, one
+	// <kind>.<namespace>.<name>-<n> tag each, written through the block
+	// kernel; the operator applies each object's newest to its annotations.
+	AdoptionsRepository = "pacto-adoptions"
+	// StagesRepository holds the signed Stages, one <stage>-<n> tag each,
+	// written through the block kernel; the promoter applies them.
+	StagesRepository = "pacto-stages"
 	// DraftsRepository holds the pending agent drafts, unsigned, one
 	// draft-<id> tag each and a draft-<id>.closed tag once a person
 	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that

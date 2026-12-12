@@ -304,6 +304,7 @@ func (r *OperationReconciler) breakGlass(ctx context.Context, op *dv1.Operation)
 	yes := true
 	s := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Namespace: op.Namespace, Name: name, Annotations: map[string]string{expiresAtAnnotation: exp},
+			Labels:          map[string]string{delivery.ManagedLabel: delivery.ManagedBy},
 			OwnerReferences: []metav1.OwnerReference{{APIVersion: dv1.GroupVersion.String(), Kind: "Operation", Name: op.Name, UID: op.UID, Controller: &yes}}},
 		Type: corev1.SecretTypeOpaque,
 		Data: map[string][]byte{BreakGlassTokenKey: []byte(tr.Status.Token)},

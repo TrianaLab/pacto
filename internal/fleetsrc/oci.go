@@ -52,6 +52,26 @@ type OCISource struct {
 	ProvenanceBudget time.Duration
 	// probeBudget bounds every probe of one Collect; zero is defaultProbeBudget.
 	probeBudget time.Duration
+	// Tags, when set, answers the tags of a repository from a shared registry
+	// index (pkg/ociindex, #637 27j); ok false, or nil Tags, lists the
+	// repository through the store.
+	Tags func(ctx context.Context, repo string) (tags []string, ok bool)
+}
+
+// indexedLister lists a repository's tags through tags when it answers
+// completely, else through store.
+type indexedLister struct {
+	store oci.TagLister
+	tags  func(ctx context.Context, repo string) ([]string, bool)
+}
+
+func (l indexedLister) ListTags(ctx context.Context, ref string) ([]string, error) {
+	if l.tags != nil {
+		if tags, ok := l.tags(ctx, contract.OCIRepository(ref)); ok {
+			return tags, nil
+		}
+	}
+	return l.store.ListTags(ctx, ref)
 }
 
 // RegistryProbe reports what the registry holding ref supports.
@@ -259,7 +279,7 @@ func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		for _, concrete := range pinnedRefs(ctx, store, ref) {
+		for _, concrete := range pinnedRefs(ctx, indexedLister{store, s.Tags}, ref) {
 			bundle, rec, err := resolver.ResolvePinned(ctx, concrete)
 			if err != nil {
 				col.Limitations = append(col.Limitations, fleet.Limitation{
@@ -360,7 +380,7 @@ const maxInferredRevisionsRead = 2
 //
 // An untagged inferred contract's repository is read at its two newest
 // semver tags, so the fleet can say what changed between them.
-func pinnedRefs(ctx context.Context, store oci.BundleStore, ref string) []string {
+func pinnedRefs(ctx context.Context, store oci.TagLister, ref string) []string {
 	concrete := contract.TrimOCIScheme(ref)
 	if _, inferred := contract.InferredRef(concrete); inferred && !oci.HasExplicitTag(concrete) {
 		// A listing that fails reads as no tag: ResolveRef below says why.

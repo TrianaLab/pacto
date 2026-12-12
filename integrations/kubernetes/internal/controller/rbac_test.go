@@ -466,8 +466,10 @@ var verbList = regexp.MustCompile(`verbs:\s*\[([^\]]*)\]`)
 // profile platform the promoter binds each service's deployer account to the
 // <fullname>-deployer ClusterRole, and to no other role (helm-unittest pins
 // the resourceName; its line is a directive, so it is dropped here).
+// The agent-access reconciler binds agent identities to <fullname>-agent-read
+// alone (its resourceNames line is a directive, so it is dropped here too).
 func deployerBind(tpl string, r rbacRule) bool {
-	return tpl == "delivery/rbac.yaml" && slices.Equal(r.Verbs, []string{"bind"}) &&
+	return (tpl == "delivery/rbac.yaml" || tpl == "agent-access.yaml") && slices.Equal(r.Verbs, []string{"bind"}) &&
 		slices.Equal(r.Resources, []string{"clusterroles"}) && slices.Equal(r.APIGroups, []string{"rbac.authorization.k8s.io"})
 }
 

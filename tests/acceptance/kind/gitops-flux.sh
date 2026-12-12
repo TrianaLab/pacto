@@ -33,6 +33,9 @@ FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 MANIFEST_REPO="demo/orders-manifests"
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
+# shellcheck source=tests/acceptance/kind/adoption-lib.sh
+source "$(dirname "$0")/adoption-lib.sh"
+WORK="$(mktemp -d)"
 # The Flux release the chart vendors (files/flux/VERSION). healthCheckExprs, the
 # gate under test, needs kustomize-controller v1.5.0 or newer (flux2 v2.5.0).
 FLUX_VERSION="v$(vendored_flux version)"
@@ -52,10 +55,11 @@ dump_flux() {
   done
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_flux; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_flux; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; kill "${SS_PID:-}" 2>/dev/null || true; exit $rc' EXIT
 
 command -v oras >/dev/null 2>&1 \
   || fail "oras is required: it publishes the manifest artifact Flux's OCIRepository pulls"
+command -v jq >/dev/null 2>&1 || fail "jq is required: the declared leg reads the adoption step it publishes"
 
 VER="$(release_version kubernetes)"
 CORE="$(release_version core)"
@@ -65,8 +69,12 @@ DASH_IMG="localhost:5001/pacto-dashboard:${CORE}"
 
 build_operator_images "$OP_IMG" "$DASH_IMG" "$VER"
 
-echo "== package the chart =="
+echo "== package the chart, build pacto and the keyless signer =="
 CHART="$(package_chart "$PACTO_CHART")"
+OP_CHART="$CHART"
+PACTO="$(build_pacto)"
+SIGN_BIN="$WORK/keylesssign"
+(cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building the keyless signer failed"
 
 ensure_cluster
 # The dashboard is off for this scenario, so only the operator image is loaded.
@@ -265,8 +273,13 @@ echo "== declared_flux_gate_holds: a declared Kustomization is held while its im
 # applies and suspends it while a consumer's range excludes what it applied.
 # allowUnverified keeps the leg on the one verdict it is about (blocked): a
 # Pacto still reconciling reads unverified and must not hold the first apply.
+# The registry is where alice publishes the gate as an adoption step the
+# operator applies: with delivery off the chart gives the operator her
+# approver signer (adoption_signer_up) and refuses a hand-written gate.
 helm upgrade pacto-operator "$CHART" -n "$NS" --reuse-values \
+  --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
   --set adoption.flux.gate=true --set adoption.flux.allowUnverified=true --wait --timeout 240s
+adoption_signer_up
 PAY_REPO="demo/payments-manifests"
 # checkout RANGE: the consumer, applied outside Flux, accepting payments RANGE.
 checkout() {
@@ -336,7 +349,6 @@ kind: Kustomization
 metadata:
   name: payments
   namespace: flux-system
-  annotations: { pacto.trianalab.io/gate: impact }
 spec:
   interval: 20s
   prune: true
@@ -345,6 +357,12 @@ spec:
 YAML
 applied() { [ "$(kubectl -n "$APP_NS" get configmap payments-release -o jsonpath='{.data.applied}' 2>/dev/null)" = "$1" ]; }
 eventually 40 applied p1 || fail "Flux never applied payments p1"
+if kubectl -n flux-system annotate kustomization payments pacto.trianalab.io/gate=impact 2>"$WORK/hand-gate"; then
+  fail "a hand-written gate annotation was admitted"
+fi
+grep -q WrittenOutsideBlock "$WORK/hand-gate" || fail "the hand-written gate was refused, but not as WrittenOutsideBlock: $(cat "$WORK/hand-gate")"
+pass "a hand-written gate annotation reads WrittenOutsideBlock"
+adopt_step Kustomization flux-system payments gate impact/
 held() {
   [ "$(kubectl -n flux-system get kustomization payments -o jsonpath='{.spec.suspend}')" = "true" ] &&
     [ "$(kubectl -n flux-system get kustomization payments -o jsonpath='{.metadata.annotations.pacto\.trianalab\.io/held}')" = "blocked: GateFailed" ]

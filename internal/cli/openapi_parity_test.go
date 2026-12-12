@@ -13,7 +13,7 @@ import (
 )
 
 // notACapability are the only operations that are no agent capability.
-var notACapability = []string{"health", "metrics", "refresh", "fleet-snapshot", "session"}
+var notACapability = []string{"health", "metrics", "refresh", "fleet-snapshot", "session", "connect"}
 
 // agentPath is one entry of testdata/agent-paths.yaml.
 type agentPath struct {

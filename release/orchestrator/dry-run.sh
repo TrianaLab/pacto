@@ -49,7 +49,7 @@ echo "== TRANSACTION SELECTION: drive the REAL orchestrator (detect.mjs) per sce
 # detect.mjs release.yml runs; the release.yml job `if:` selection over these
 # units is separately gated by tests/release/dag_test.go.
 CORE_UNITS="core,cli,dashboard-image,dashboard-contract-bundle,demo-bundles,demo-compose,external-catalog,starter-catalog"
-K8S_UNITS="k8s-module,operator-image,operator-chart,delivery-image,k8s-docs"
+K8S_UNITS="k8s-module,operator-image,operator-chart,delivery-image,operator-contract-bundle,promoter-contract-bundle,evidence-contract-bundle,k8s-docs"
 mk_txn() { # <id> <groups-csv> <units-csv> <ready 0|1> -> transaction json
   python3 - "$@" <<'PY'
 import json,sys
@@ -209,7 +209,7 @@ echo "   verify MISMATCH refused (fail closed)"
 
 echo "== ITEM 2: parallel per-unit records lose nothing; idempotent; conflict fails =="
 CTX="dryrun-conc-$(git -C "$ROOT" rev-parse --short HEAD)"; led init "$CTX" "$SHA" "$MSHA" >/dev/null
-CUNITS="core cli dashboard-image dashboard-contract-bundle demo-bundles demo-compose external-catalog starter-catalog k8s-module operator-image operator-chart delivery-image k8s-docs"
+CUNITS="core cli dashboard-image dashboard-contract-bundle demo-bundles demo-compose external-catalog starter-catalog k8s-module operator-image operator-chart delivery-image operator-contract-bundle promoter-contract-bundle evidence-contract-bundle k8s-docs"
 i=0
 for u in $CUNITS; do i=$((i+1)); led record "$CTX" "$u" "coord/$u" "1.0.0" "sha256:$(printf '%064x' $((i*7)))" complete >/dev/null 2>&1 & done
 wait

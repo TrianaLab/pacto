@@ -273,9 +273,10 @@ func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, 
 // WriteRepo is the one repository publishing p writes to, as the caller's
 // seen recorded its plan: the bundle repository a declaration writes, the
 // service an acceptance is attached to, a producer's repository or an
-// installation document's; "" for a change that writes no repository (an
-// environment or an adoption proposes an operation on the hub with the
-// caller's own credentials). A server scopes its push credential to it.
+// installation document's, or an adoption's declarations; "" for a change
+// that writes no repository (an environment proposes an operation on the
+// hub with the caller's own credentials). A server scopes its push
+// credential to it.
 func WriteRepo(p block.Plan, seen *BlockSeen) string {
 	c := p.Change
 	switch {
@@ -288,6 +289,10 @@ func WriteRepo(p block.Plan, seen *BlockSeen) string {
 		return path.Join(c.Registry, c.Name)
 	case c.Kind == block.KindProducer:
 		return producer.Repository(c.Registry, p.Name)
+	case c.Kind == block.KindAdoption:
+		if ap, ok := p.Detail.(*delivery.AdoptionPlan); ok {
+			return adoptionStore(c.Registry, ap.Object).repo
+		}
 	}
 	return documentRepo(c)
 }
@@ -302,6 +307,10 @@ func documentRepo(c block.Change) string {
 		return gateStore(c.Registry, c.Name).repo
 	case block.KindPlacement:
 		return placementStore(c.Registry, c.Name).repo
+	case block.KindCatalog:
+		return catalogStore(c.Registry, c.Name).repo
+	case block.KindStage:
+		return stageStore(c.Registry, c.Name).repo
 	case block.KindAgentAccess:
 		return agentAccessStore(c.Registry).repo
 	case block.KindSettings:

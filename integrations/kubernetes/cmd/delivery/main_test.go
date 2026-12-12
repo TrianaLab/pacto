@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -59,6 +61,26 @@ func TestPeerTrustNamesTheFlag(t *testing.T) {
 	}
 	if signer, rule, err := peerTrust("", ""); signer != nil || rule != nil || err != nil {
 		t.Errorf("none named: %v %v %v", signer, rule, err)
+	}
+}
+
+// TestReadOwnerPolicy: the promoter reads the mounted owner policy as the
+// operator does; none named, or one that does not read, is no policy.
+func TestReadOwnerPolicy(t *testing.T) {
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "policy.json"), filepath.Join(dir, "bad.json")
+	policy := `{"teams":{"payments":[{"name":"bob","issuer":"https://accounts.google.com","subject":"^bob@acme\\.com$"}]}}`
+	if err := os.WriteFile(good, []byte(policy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte(`{"unknown":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := readOwnerPolicy(good); p == nil || len(p.Teams["payments"]) != 1 {
+		t.Fatalf("the mounted policy: %+v", p)
+	}
+	if readOwnerPolicy("") != nil || readOwnerPolicy(bad) != nil {
+		t.Fatal("none named or unreadable must be no policy")
 	}
 }
 

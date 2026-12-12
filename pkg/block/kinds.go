@@ -87,9 +87,10 @@ const (
 // added; stories append rows and fill pending ones, never remove one.
 func Kinds() []KindSpec {
 	doc := validation.SchemaBytes()
-	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects); an Argo CD applier adds its own when it writes objects.
+	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects) and the Pacto resource it writes from
+	// bindings.yaml for a service with no deploy artifact; an Argo CD applier adds its own when it writes objects.
 	promoter := []GVK{{"source.toolkit.fluxcd.io", "v1", "OCIRepository"}, {"kustomize.toolkit.fluxcd.io", "v1", "Kustomization"},
-		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}}
+		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}, {"pacto.trianalab.io", "v1", "Pacto"}}
 	return []KindSpec{
 		{Kind: KindService,
 			Purpose: "a service's contract: a new service (start scratch, workload or external) " +
@@ -115,6 +116,7 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		{Kind: KindEnvironmentOffering,
 			Purpose:  "an environment the platform offers, such as a temporary one, made from an offering",
+			Starts:   []string{"import"},
 			Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicate.ProvisionIntent,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
@@ -124,19 +126,21 @@ func Kinds() []KindSpec {
 			Purpose:  "the platform map: each environment's offerings and upstreams, the promotion ladders and their gates",
 			Document: ladderDocument, Adapter: "promoter", Person: destructive,
 			SchemaSource: SchemaSettings, Schema: embedded(ladderDocument),
-			InUseCode: refusal.LadderInUse, AuditPredicate: predicate.Settings, EditPaths: LadderEditPaths, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
-				"the promoter follows the ladder; the map writes no object of its own")},
+			InUse: usesOf(KindLadder), InUseCode: refusal.LadderInUse, AuditPredicate: predicate.Settings, EditPaths: LadderEditPaths,
+			NA: installationNA("", "the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy,
 			Purpose: "a delivery gate a ladder names: policy, impact, readiness, approval, runtime, " +
-				"window (a recurring hold by day and hour in a timezone, and freezes), progressive or external",
+				"window (a recurring hold by day and hour in a timezone, and freezes), progressive, vulnerability or external",
+			Starts:   []string{"import"},
 			Document: policyDocument, Adapter: "promoter", Person: destructive,
 			SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess,
 			Purpose:  "the tools, namespaces, environments and operations an agent identity may use",
-			Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
-			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicate.Settings, NA: installationNA("revoked or replaced, never in use: a grant is the agents' own access",
-				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
+			Document: agentAccessDocument, Adapter: "operator", Person: destructive, SchemaSource: SchemaToolList,
+			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicate.Settings,
+			Writes: []GVK{{"rbac.authorization.k8s.io", "v1", "RoleBinding"}, {"rbac.authorization.k8s.io", "v1", "ClusterRoleBinding"}},
+			NA:     installationNA("revoked or replaced, never in use: a grant is the agents' own access", "")},
 		{Kind: KindSettings,
 			Purpose:  "the installation's own settings, the values its Pacto release runs with",
 			Starts:   []string{"revision", "adopt-live"},
@@ -145,12 +149,11 @@ func Kinds() []KindSpec {
 			AuditPredicate: predicate.Settings, Live: true, NA: installationNA("revoked or replaced, never in use", "")},
 		{Kind: KindAdoption,
 			Purpose:  "an object Flux or Argo CD applies, handed over to Pacto one step at a time",
-			Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
+			Document: adoptionDocument, Adapter: "operator", Person: destructive, SchemaSource: SchemaContract, AuditPredicate: predicate.Settings,
+			Writes: []GVK{{"argoproj.io", "v1alpha1", "Application"}, {"kustomize.toolkit.fluxcd.io", "v1", "Kustomization"}, {"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}},
 			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
 				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
-				"InUse":  "a person removes the annotation in Git; nothing uses an adoption plan",
-				"Writes": "a plan writes nothing; the operator switches the source through the adopt operation", "RBAC": grantsNothing,
-				"AuditPredicate": "nothing is published: a person commits the declaration"}},
+				"InUse": "a revert is a published step back (--step revert); nothing uses an adoption declaration", "RBAC": grantsNothing}},
 		{Kind: KindSource,
 			Purpose:  "a data source the installation reads, such as an applier (Flux, Argo CD), costs or a child installation",
 			Document: sourceDocument(), Adapter: "operator", Person: plannerDecides, SchemaSource: SchemaConnector,
@@ -183,21 +186,31 @@ func Kinds() []KindSpec {
 				{"networking.k8s.io", "v1", "NetworkPolicy"}},
 			NA: installationNA("", "")},
 		{Kind: KindInterface,
-			Purpose:  "a canonical interface: the core every adapter of it honours",
-			Starts:   []string{"import", "catalog", "inferred"},
+			Purpose:  "a canonical interface: the core every adapter of it honours, a new one (start scratch) or a new revision of its core (edit, no start)",
+			Starts:   []string{"scratch", "import", "catalog", "inferred", "revision"},
 			Document: doc, Adapter: "none", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: interfaceBindings, Suite: []SuiteCheck{{n: 15, name: "interface core", run: interfaceCoreCheck}},
-			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: ContractEditPaths,
+			InUse: interfaceInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: InterfaceEditPaths,
 			NA: map[string]string{"Writes": "an interface writes nothing: its XRD ships in its own Crossplane package", "RBAC": grantsNothing}},
 		{Kind: KindAdapter,
-			Purpose:  "one implementation of a canonical interface",
-			Starts:   []string{"import", "catalog", "inferred"},
+			Purpose:  "one implementation of a canonical interface, a new one (start scratch) or a new revision of its mapping (edit, no start)",
+			Starts:   []string{"scratch", "import", "catalog", "inferred", "revision"},
 			Document: doc, Adapter: "crossplane", Person: destructive, SchemaSource: SchemaContract, Schema: contractSchema,
 			Bindings: adapterBindings, Suite: []SuiteCheck{{n: 15, name: "conformance kit (static)", judge: kitCheck}},
 			InUse: adapterInUse, InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned, EditPaths: AdapterEditPaths,
 			NA: map[string]string{"Writes": "the composite kind is the target the adapter's producers.yaml names", "RBAC": grantsNothing}},
+		{Kind: KindStage,
+			Purpose:  "a Stage: one service in one environment, its candidates, autonomy and gates (vulnerabilities, waves, error budget, verify)",
+			Document: stageDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(stageDocument), InUse: usesOf(KindStage), InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings,
+			EditPaths: StageEditPaths, Writes: []GVK{{"delivery.pacto.trianalab.io", "v1", "Stage"}}, NA: installationNA("", "")},
 	}
 }
+
+// StageEditPaths are the paths of a Stage document a change sets over its
+// newest declaration: one gate, or one field of a gate, such as
+// spec.gates.vulnerabilities.minSeverity; null removes it.
+var StageEditPaths = []string{"spec.gates.<gate>", "spec.gates.<gate>.<field>"}
 
 // LadderEditPaths are the paths of the platform map a ladder change sets
 // (DM-28): the offerings and upstreams of an environment, the path and the
@@ -217,7 +230,7 @@ var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summa
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
 	"remove_environments", "set_environment_values", "set_environment_expires", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
-	"remove_metadata"}
+	"remove_metadata", "set_bindings"}
 
 // OfferingEditPaths are the paths of an offering's binding a change sets
 // in its producers.yaml (D8, D9): the interface it implements (a new
@@ -228,10 +241,23 @@ var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>
 	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
-// canonical interface a brownfield adapter drafted from an inferred
-// offering implements (D17), and the summary and owner of a published
-// adapter's next version.
-var AdapterEditPaths = append([]string{"implements"}, ContractEditPaths...)
+// canonical interface it implements (the only one a brownfield adapter
+// drafted from an inferred offering takes, D17) and, over its newest
+// published revision, its mapping in producers.yaml (the producer package,
+// the target composite kind, the Composition per class, the kinds it
+// creates and its outputs, such as outputs.keyMap.<key>) and the
+// Compositions it carries under crossplane/<name>.yaml; the summary and
+// owner of its contract's next version take ContractEditPaths too.
+var AdapterEditPaths = append([]string{"implements", "version", "summary", "owner", "producer", "target", "classes.<class>", "creates",
+	"outputs.<field>", "outputs.keyMap.<key>", "compositions.<name>"}, ContractEditPaths...)
+
+// InterfaceEditPaths are the paths a change of a canonical interface sets
+// over its newest published revision: a field of its interface block
+// (outputs, conditions, creates, category, family), a property of its core
+// (also declared on the spec of its embedded XRD) or the core's required
+// list, null removing it; and the ContractEditPaths of its contract's next
+// version.
+var InterfaceEditPaths = append([]string{"version", "summary", "owner", "interface.<field>", "core.properties.<property>", "core.required"}, ContractEditPaths...)
 
 // embedded is a Schema that answers doc, the kind's document this Pacto
 // carries: the installation's own kinds are read at the version that runs.
@@ -283,9 +309,6 @@ var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"pr
 	`"namespace":{"type":"string","maxLength":63},` +
 	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
 
-// catalogKind is the catalog kind: planning its removal is 515-S14's, but
-// what uses a catalog is read now, so a removal is refused while a block
-// imported from it is in use (PlanChange's unplannedInUse).
 // catalogKind is a catalog the installation imports, declared whole: its
 // name, OCI reference and the identity and issuer its signature carries. It
 // is read beside the trust list's (listCatalogs); removing it is refused

@@ -550,7 +550,7 @@ func requestSchema(extra ...string) map[string]any {
 		// first with ArgumentInvalid, a second code for one mistake.
 		"role": {Type: "string", Description: "break-glass: the fixed role to elevate to in the Stage's namespace, " +
 			strings.Join(delivery.BreakGlassRoles, " or ")},
-		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, at most the installation's window"},
+		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window"},
 		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}
 	for _, e := range extra {

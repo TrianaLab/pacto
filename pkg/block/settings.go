@@ -31,6 +31,8 @@ var (
 	placementDocument []byte
 	//go:embed schema/catalog.schema.json
 	catalogDocument []byte
+	//go:embed schema/stage.schema.json
+	stageDocument []byte
 	//go:embed schema/tools.txt
 	agentTools string
 )
@@ -97,7 +99,7 @@ func DocumentOf(kind Kind) []byte {
 
 // WholeDocumentKinds take their values as the kind's whole closed
 // document, with no block or start to fill.
-var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder, KindPlacement, KindCatalog}
+var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder, KindPlacement, KindCatalog, KindStage}
 
 // DocumentRef is the closed document of the whole-document kind r names
 // when r is only that kind's name (no tag, no digest), decoded; nil for any

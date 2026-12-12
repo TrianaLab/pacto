@@ -262,10 +262,12 @@ func TestBaselineIsRun11(t *testing.T) {
 }
 
 // checkRun11Key fails t unless b is run 11's measurement: its date, task
-// set, model and effort as the run recorded them, and its totals.
+// set (v9; the committed set is v10, which added restart-staging, so the
+// next local run re-baselines), model and effort as the run recorded them,
+// and its totals.
 func checkRun11Key(t *testing.T, b *Baseline, run Report, ts *TaskSet) {
 	t.Helper()
-	if !b.Measured || b.MeasuredAt != "2026-12-09T04:33:19Z" || b.TaskSetVersion != ts.Version || b.TaskSetVersion != run.TaskSetVersion ||
+	if !b.Measured || b.MeasuredAt != "2026-12-09T04:33:19Z" || b.TaskSetVersion != 9 || b.TaskSetVersion != run.TaskSetVersion || ts.Version != 10 ||
 		b.Model != subagentModel || b.Model != run.Model || b.Effort != "-" || b.Effort != run.Effort {
 		t.Fatalf("baseline = %+v", b)
 	}
@@ -276,10 +278,11 @@ func checkRun11Key(t *testing.T, b *Baseline, run Report, ts *TaskSet) {
 }
 
 // checkRun11Rows fails t unless b holds every task of run 11 as graded, in
-// the task set's order, valkey-cache unknown included.
+// the task set's order, valkey-cache unknown included: every task but the
+// last, restart-staging, which v10 added after the run.
 func checkRun11Rows(t *testing.T, b *Baseline, run Report, ts *TaskSet) {
 	t.Helper()
-	if len(b.Results) != len(run.Results) || len(b.Results) != len(ts.Tasks) {
+	if len(b.Results) != len(run.Results) || len(b.Results) != len(ts.Tasks)-1 {
 		t.Fatalf("baseline holds %d results, run %d, task set %d", len(b.Results), len(run.Results), len(ts.Tasks))
 	}
 	for i, r := range run.Results {

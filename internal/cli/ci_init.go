@@ -42,8 +42,8 @@ func newCIInitCommand(v *viper.Viper, b ci.Build) *cobra.Command {
 			"a plan job on pull requests that can comment and write a check run, and a publish job on the default branch, " +
 			"the only one that can push to the registry and sign. A release of pacto pins the action of its own release; " +
 			"any other build pins the action's major tag. " +
-			"With .gitlab-ci.yml it adds the pacto-actions GitLab component to its include list, " +
-			"or moves the commit of the entry already there, and leaves every other byte of the file as it was. " +
+			"With .gitlab-ci.yml it adds the trianalab/pacto GitLab template (integrations/gitlab/pacto.yml), pinned the same way, to its include list, " +
+			"or moves the pin of the entry already there, a retired pacto-actions one included, and leaves every other byte of the file as it was. " +
 			"--platform picks one when the repository has both or neither.\n\n" +
 			"pacto ci init writes into the working tree only: you review and commit the file. " +
 			"An existing GitHub caller with other content is replaced only with --force. " +
@@ -64,7 +64,7 @@ func newCIInitCommand(v *viper.Viper, b ci.Build) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return formatResult(cmd, v.GetString(outputFormatKey), res, func() error { printCIInit(cmd, res); return nil }, nil)
+			return formatResult(cmd, v.GetString(outputFormatKey), res, func() error { printCIInit(cmd, res, b); return nil }, nil)
 		},
 	}
 	cmd.Flags().String("platform", "", "the CI platform to write the caller for, github or gitlab; default from the .github folder or .gitlab-ci.yml")
@@ -98,7 +98,7 @@ func runCIInit(cmd *cobra.Command, dir string, b ci.Build) (*ciInitResult, error
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	next, err := nextCallerFile(cmd, platform, path, old, content, exists)
+	next, err := nextCallerFile(cmd, platform, path, old, content, exists, b)
 	if err != nil {
 		return nil, err
 	}
@@ -119,9 +119,9 @@ func runCIInit(cmd *cobra.Command, dir string, b ci.Build) (*ciInitResult, error
 // nextCallerFile is the file at path once the caller is in it: the GitHub
 // caller itself, refused over other content without --force, or old with the
 // GitLab include entry.
-func nextCallerFile(cmd *cobra.Command, platform, path string, old []byte, content string, exists bool) ([]byte, error) {
+func nextCallerFile(cmd *cobra.Command, platform, path string, old []byte, content string, exists bool, b ci.Build) ([]byte, error) {
 	if platform == "gitlab" {
-		return ci.AddGitLabInclude(old, ci.GitLabIncludeURL())
+		return ci.AddGitLabInclude(old, b.GitLabIncludeURL())
 	}
 	if force, _ := cmd.Flags().GetBool("force"); exists && !force && !bytes.Equal(old, []byte(content)) {
 		return nil, fmt.Errorf("%s exists with other content: review it, then pass --force to replace it", path)
@@ -130,7 +130,7 @@ func nextCallerFile(cmd *cobra.Command, platform, path string, old []byte, conte
 }
 
 // printCIInit writes what runCIInit did as text.
-func printCIInit(cmd *cobra.Command, res *ciInitResult) {
+func printCIInit(cmd *cobra.Command, res *ciInitResult, b ci.Build) {
 	w := cmd.OutOrStdout()
 	dry, _ := cmd.Flags().GetBool("dry-run")
 	if !res.Written && !dry {
@@ -139,9 +139,9 @@ func printCIInit(cmd *cobra.Command, res *ciInitResult) {
 	}
 	if res.Platform == "gitlab" {
 		// The rest of the file is the user's own: show only the entry.
-		_, entry := ci.Caller("gitlab", ci.Build{})
+		_, entry := ci.Caller("gitlab", b)
 		verb := map[bool]string{false: "added", true: "would add"}[dry]
-		_, _ = fmt.Fprintf(w, "%s the pacto-actions include entry to %s (%d lines):\n%s", verb, res.Path, res.Lines, entry)
+		_, _ = fmt.Fprintf(w, "%s the Pacto GitLab include entry to %s (%d lines):\n%s", verb, res.Path, res.Lines, entry)
 		return
 	}
 	verb := map[bool]string{false: "wrote", true: "would write"}[dry]

@@ -158,7 +158,8 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 // importedCatalogs are listed, the trust list's catalogs, then those the
 // installation imported as catalog blocks under a name the list does not
 // hold, at most MaxCatalogs; why is the limitation when the imported ones
-// could not be read or were cut, so their entries are unknown.
+// could not be read or were cut, so their entries are unknown. With no
+// registry named only the trust list's are read.
 func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Catalog) (out []Catalog, why string) {
 	out = slices.Clone(listed)
 	if k.o.Registry == nil {

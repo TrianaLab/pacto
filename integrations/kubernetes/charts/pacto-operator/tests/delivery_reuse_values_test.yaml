@@ -46,7 +46,7 @@ tests:
             - {apiGroups: [""], resources: [events], verbs: [create, patch]}
             - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
             - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch, patch]}
-            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch, create, update, delete]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
             - {apiGroups: [""], resources: [namespaces], resourceNames: [kube-system], verbs: [get]}
@@ -91,7 +91,7 @@ tests:
             - {apiGroups: [argoproj.io], resources: [applications], verbs: [get, list, watch, patch]}
             - {apiGroups: [argoproj.io], resources: [appprojects], verbs: [get]}
             - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch, patch]}
-            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch, create, update, delete]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
             - {apiGroups: [""], resources: [namespaces], resourceNames: [kube-system], verbs: [get]}
@@ -141,7 +141,7 @@ tests:
             - {apiGroups: [authorization.k8s.io], resources: [subjectaccessreviews], verbs: [create]}
             - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list, watch, patch]}
             - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [get, list, watch, patch]}
-            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch, create, update, delete]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
             - {apiGroups: [""], resources: [namespaces], resourceNames: [kube-system], verbs: [get]}

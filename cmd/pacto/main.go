@@ -67,6 +67,7 @@ func run() error {
 	store := oci.NewCachedStore(oci.NewClient(keychain, clientOpts...))
 
 	svc := app.NewService(store, &plugin.SubprocessRunner{})
+	svc.RegistryIndex = true
 	svc.Version = version
 	svc.GitCommit = gitCommit
 	root := cli.NewRootCommand(svc, cli.VersionInfo{

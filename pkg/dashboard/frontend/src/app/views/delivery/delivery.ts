@@ -233,7 +233,7 @@ export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.s
 // Stage a person or Pacto wrote, the GitOps source already applying it, or an inference from names. null when the read
 // gives no placement (unknown, never guessed).
 const DECIDED: Record<string, string> = {
-  policy: 'a placement rule (placement decides targets, not the ladder)', 'hand-written': 'the Stage a person wrote for it',
+  policy: 'a placement rule (placement decides targets, not the ladder)', 'stage-block': 'the Stage block that places it', 'hand-written': 'a Stage a person wrote, which places nothing until a Stage block adopts it',
   pacto: 'the Stage Pacto created for it from the installation ladder', 'gitops-source': 'the GitOps source that already applies it',
   'inferred-from': 'Pacto inferred it from what runs there; a person confirms or refuses it in its Confirm placement decision', 'environment-name': 'Pacto inferred it from the namespace named after the environment; a person confirms or refuses it in its Confirm placement decision',
 };

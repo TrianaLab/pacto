@@ -1,0 +1,90 @@
+# Published adoption declarations: with a registry, a profile that writes and
+# the whole cluster watched, the operator reads and patches Applications,
+# Kustomizations and HelmReleases to apply each object's newest signed step,
+# and an admission policy narrows its Flux writes to those annotations (plus
+# the hold, with adoption.flux.gate); wherever the operator is given the
+# approver signers a step verifies under (delivery's identity policy, or
+# approver-signers.yaml with delivery off), a second policy refuses the gate
+# and delivery annotations from anyone else. Profile observe, a namespace list
+# and no registry render nothing.
+suite: adoption declarations
+templates:
+  - templates/adoption-declarations.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: TestAdoptionDeclarationsOffWithoutRegistry
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: TestAdoptionDeclarationsOffUnderObserveOrNamespaces
+    set:
+      registry: ghcr.io/acme
+      controller.watchNamespaces: [payments]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: TestAdoptionDeclarationsRoleAndPolicy
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - hasDocuments:
+          count: 6
+      - contains:
+          path: rules
+          content: {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, patch]}
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "variables.spec == variables.oldSpec$"
+        documentIndex: 2
+
+  - it: TestAdoptionDeclarationsWithTheFluxGateAllowTheHold
+    set:
+      registry: ghcr.io/acme
+      adoption.flux.gate: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "pacto.trianalab.io/held"
+        documentIndex: 2
+
+  - it: TestAdoptionAnnotationsOnlyFromTheOperator
+    set:
+      registry: ghcr.io/acme
+      delivery.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 6
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username != 'system:serviceaccount:pacto-operator-system:pacto-operator'"
+        documentIndex: 4
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^WrittenOutsideBlock: only the operator writes pacto.trianalab.io/gate and pacto.trianalab.io/delivery"
+        documentIndex: 4
+
+  - it: TestAdoptionAnnotationsOnlyFromTheOperatorWithDeliveryOff
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^WrittenOutsideBlock: "
+        documentIndex: 4
+
+  - it: TestAdoptionAnnotationsWithMemberRequestsOff
+    set:
+      registry: ghcr.io/acme
+      delivery.enabled: true
+      delivery.remote.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 6

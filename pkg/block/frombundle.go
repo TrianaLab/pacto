@@ -23,7 +23,8 @@ import (
 // its extensions), else a service. What it requires is the interface it
 // implements (a slot), its configuration refs and the producers its
 // producers file names (one that does not read fails suite check 6). Its
-// signer is left unknown: nothing here verified a signature. A published
+// origin is wrapped when its producers file adopts what already runs, which
+// only a wrap drafts. Its signer is left unknown: nothing here verified a signature. A published
 // block and a draft are read the same way.
 func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 	out := Block{Ref: r, Kind: KindService, Name: c.Service.Name, Version: c.Service.Version, Contract: c.PactoVersion, Suite: c.Checks, Files: files}
@@ -51,8 +52,12 @@ func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 			out.Requires = append(out.Requires, Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
 		}
 	}
-	producers, _ := ReadProducers(files[ProducersFile])
-	out.Requires = append(out.Requires, producers...)
+	if b, err := producer.ParseBinding(files[ProducersFile]); err == nil {
+		out.Requires = append(out.Requires, requirements(b)...)
+		if b.Adopts { // only a wrap drafts an offering that adopts what runs
+			out.Provenance.Origin = OriginWrapped
+		}
+	}
 	return out
 }
 

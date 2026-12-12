@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -153,6 +154,15 @@ func placementsReadBack(t *testing.T, e *settingsEnv) {
 	if got, err := e.svc.InstalledPlacements(t.Context(), e.registry); err != nil || len(got) != 1 || got["prod-eu"].Target.Cluster != "eu-prod" {
 		t.Fatalf("%+v %v", got, err)
 	}
+	bc := e.person
+	bc.Declare.Registry = e.registry
+	placed := WithBlockCaller(t.Context(), bc)
+	if got := e.svc.installation(placed).Placements; !reflect.DeepEqual(got, map[string][]string{"prod": {"eu-prod"}}) {
+		t.Fatalf("the install facts place prod on eu-prod: %+v", got)
+	}
+	if got := e.svc.environmentMembers(t.Context()); got != nil {
+		t.Fatalf("no registry named: %+v", got)
+	}
 	signer := signing.Keyed(newKeypair(t), "")
 	write := func(name, values string) {
 		t.Helper()
@@ -167,5 +177,22 @@ func placementsReadBack(t *testing.T, e *settingsEnv) {
 	write("odd", "target: [1]\n")
 	if _, err := e.svc.InstalledPlacements(t.Context(), e.registry); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatalf("a placement that does not parse: %v", err)
+	}
+	if got := e.svc.environmentMembers(placed); got != nil {
+		t.Fatalf("unreadable placements are unread: %+v", got)
+	}
+}
+
+// TestPlacedMembers: each environment's members once, in placement name
+// order; a vcluster target names none.
+func TestPlacedMembers(t *testing.T) {
+	ps := map[string]block.Placement{
+		"b": {Environment: "prod", Target: block.PlacementTarget{Cluster: "eu-prod", Namespace: "shop"}},
+		"a": {Environment: "prod", Target: block.PlacementTarget{Cluster: "us-prod"}},
+		"c": {Environment: "prod", Target: block.PlacementTarget{Cluster: "eu-prod", Namespace: "pay"}},
+		"d": {Environment: "dev", Target: block.PlacementTarget{Offering: "reg.io/acme/vcluster@sha256:v"}},
+	}
+	if got := placedMembers(ps); !reflect.DeepEqual(got, map[string][]string{"prod": {"us-prod", "eu-prod"}}) {
+		t.Fatalf("%+v", got)
 	}
 }

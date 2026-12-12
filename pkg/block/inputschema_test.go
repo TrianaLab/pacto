@@ -51,10 +51,10 @@ func jsonEqual(a, b any) bool {
 	return string(x) == string(y)
 }
 
-// TestKindsRegisterSixteen: every kind the domain model names is a row,
+// TestKindsRegisterSeventeen: every kind the domain model names is a row,
 // in the order stories added them; a planned row carries its document and
 // adapter, a pending one names the story that fills it.
-func TestKindsRegisterSixteen(t *testing.T) {
+func TestKindsRegisterSeventeen(t *testing.T) {
 	var kinds []Kind
 	for _, k := range Kinds() {
 		if k.Pending == "" && (len(k.Document) == 0 || k.Adapter == "") || k.Person == nil || k.SchemaSource == "" {
@@ -63,7 +63,7 @@ func TestKindsRegisterSixteen(t *testing.T) {
 		kinds = append(kinds, k.Kind)
 	}
 	want := []Kind{KindService, KindOffering, KindGoldenPath, KindEnvironmentOffering, KindLadder, KindPolicy, KindAgentAccess,
-		KindSettings, KindAdoption, KindSource, KindProducer, KindClusterMember, KindCatalog, KindPlacement, KindInterface, KindAdapter}
+		KindSettings, KindAdoption, KindSource, KindProducer, KindClusterMember, KindCatalog, KindPlacement, KindInterface, KindAdapter, KindStage}
 	if !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("kinds %v", kinds)
 	}

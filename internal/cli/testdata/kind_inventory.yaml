@@ -97,6 +97,14 @@ kinds:
     dashboard: "pending: #600"
     docs: [integrations/kubernetes/docs/delivery-idp.md]
     refusals: [PlacementUnknown, MemberNotPlaced, EnvironmentInUse]
+  stage:
+    block_kind: stage
+    cli: ["block plan stage/<name>", "block publish stage/<name>"]
+    mcp: [pacto_block_plan, pacto_block_publish]
+    api: ["POST /api/block/plan", "POST /api/block/publish"]
+    dashboard: "pending: #649"
+    docs: [docs/building-blocks.md, integrations/kubernetes/docs/delivery-idp.md]
+    refusals: [ParameterOutOfRange, SettingNeedsPerson, DestructiveNeedsPerson]
   ladder:
     block_kind: ladder
     cli: ["block plan ladder/<name>", "block publish ladder/<name>", "delivery ladder confirm"]

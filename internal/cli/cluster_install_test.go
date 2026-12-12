@@ -91,6 +91,10 @@ func TestClusterInstallChartDigest(t *testing.T) {
 	if err != nil || !strings.Contains(out, "digest: "+chartDigest+"\n") || strings.Contains(out, "tag: 4.6.0") || strings.Contains(errOut, "warning") {
 		t.Fatalf("flux --chart-digest %v %q %q", err, out, errOut)
 	}
+	out, errOut, err = runRoot(t, e.d, nil, "cluster", "install", "--from", "argocd", "--detected", det, "--chart-digest", chartDigest)
+	if err != nil || !strings.Contains(out, "targetRevision: "+chartDigest+"\n") || strings.Contains(errOut, "by version") {
+		t.Fatalf("argocd --chart-digest %v %q %q", err, out, errOut)
+	}
 }
 
 func TestClusterInstallJSONOneDocument(t *testing.T) {

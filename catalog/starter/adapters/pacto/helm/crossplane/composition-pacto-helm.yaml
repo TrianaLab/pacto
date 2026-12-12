@@ -18,6 +18,11 @@
 # records the member clusters and shared catalogs the child starts with,
 # which its own team approves and imports.
 #
+# The child's chart values come from its settings block: the provider
+# adapter writes the newest settings declaration an approver published in
+# the child's registry (<registry>/pacto-settings) to spec.settings, and the
+# child's own settings reconciler reads the same declaration once it runs.
+#
 # Once the release is Ready the HelmRelease is suspended: the parent never
 # writes into the child again, the child self-adopts its release and
 # governs itself, and deleting the XR leaves the child running.
@@ -68,11 +73,15 @@ spec:
             {{- $parents := getExtraResources . "parent" }}
             {{- $parent := dict }}
             {{- if $parents }}{{ $parent = dig "resource" "data" (dict) (index $parents 0) }}{{ end }}
-            {{- /* ponytail: chart 6.6.0 names profile platform idp; drop the mapping when the pinned chart takes platform. */}}
-            {{- $values := dict "profile" (ternary "idp" "default" (eq $spec.profile "platform")) "registry" $spec.registry }}
+            {{- /* The child's chart values are its settings block: the verified declaration the provider adapter wrote to spec.settings. The claim's profile and the parent's publisher rule fill only what it leaves out, and the registry is always the claim's. */}}
+            {{- $values := dict "profile" $spec.profile "registry" $spec.registry }}
             {{- with dig "publishersRegistry" "" $parent }}
             {{- $_ := set $values "delivery" (dict "publishers" (dict "registry" . "defaultBranch" (dig "publishersBranch" "main" $parent))) }}
             {{- end }}
+            {{- $values = mergeOverwrite $values (deepCopy (default (dict) $spec.settings)) }}
+            {{- $_ := set $values "registry" $spec.registry }}
+            {{- /* ponytail: chart 6.6.0 names profile platform idp; drop the mapping when the pinned chart takes platform. */}}
+            {{- if eq (toString $values.profile) "platform" }}{{ $_ := set $values "profile" "idp" }}{{ end }}
             ---
             apiVersion: v1
             kind: ConfigMap

@@ -61,6 +61,7 @@ func editTool() *mcpsdk.Tool {
 			"add_config_properties":        {Type: "string", Description: "JSON array of config properties to add: [{name, type?, required?}]"},
 			"set_metadata":                 {Type: "string", Description: "JSON object of metadata to set"},
 			"remove_metadata":              {Type: "string", Description: "JSON array of metadata keys to remove"},
+			"set_bindings":                 {Type: "string", Description: "JSON object that replaces bindings.yaml, where the service runs on Kubernetes: {service?, workload?: {name, kind?}, interfaces?: [{interface, servicePort}], configurations?: [{configuration, kind, name, key?, format?}]}; kind is ConfigMap or Secret. The promoter writes the Pacto resource of a service with no deploy artifact from it. {} removes it"},
 			"dry_run":                      {Type: "boolean", Description: "If true, validate and return result without writing"},
 		}, nil),
 	}
@@ -97,6 +98,7 @@ type editArgs struct {
 	AddConfigProperties       string  `json:"add_config_properties"`
 	SetMetadata               string  `json:"set_metadata"`
 	RemoveMetadata            string  `json:"remove_metadata"`
+	SetBindings               string  `json:"set_bindings"`
 	DryRun                    bool    `json:"dry_run"`
 }
 
@@ -135,6 +137,7 @@ func editHandler(validate Validator, opts EditOptions) mcpsdk.ToolHandlerFor[edi
 			{"add_config_properties", args.AddConfigProperties, &input.AddConfigProperties},
 			{"set_metadata", args.SetMetadata, &input.SetMetadata},
 			{"remove_metadata", args.RemoveMetadata, &input.RemoveMetadata},
+			{"set_bindings", args.SetBindings, &input.SetBindings},
 		}); err != nil {
 			return nil, nil, err
 		}

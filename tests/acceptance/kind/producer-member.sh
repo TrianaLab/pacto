@@ -286,7 +286,7 @@ has_comp() { mk get "$COMP" kube-secret >/dev/null 2>&1; }
 eventually 200 has_comp || fail "the member's installer never applied the kube-secret Composition"
 mk patch "$COMP" kube-secret --type=json -p '[{"op": "replace", "path": "/spec/pipeline/0/step", "value": "spoofed"}]' >/dev/null \
   || fail "changing the content of the kube-secret Composition failed"
-mk apply -f - >/dev/null <<YAML
+mk "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: invoices-deployer, namespace: $APP_NS}

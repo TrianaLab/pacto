@@ -33,6 +33,13 @@
 // and signed in the same run (so one root verifies both): it goes to
 // <registry>/pacto-placements as the next <name>-<n>, its name the file's
 // base name without the extension.
+//
+//	laddersign -root FILE -stage FILE -registry HOST/PATH -email EMAIL [-issuer URL]
+//
+// With -stage it publishes, as `pacto block publish` does for the stage
+// kind, the Stage in FILE (<name>.yaml), checked against the Stage document:
+// it goes to <registry>/pacto-stages as the next <name>-<n>, which the
+// promoter applies.
 package main
 
 import (
@@ -72,7 +79,7 @@ func (tb) Fatal(args ...any)            { log.Fatal(args...) }
 func (tb) Fatalf(f string, args ...any) { log.Fatalf(f, args...) }
 
 // request is one confirmation as the flags name it.
-type request struct{ root, view, cluster, email, issuer, namespaces, platformMap, placement, registry string }
+type request struct{ root, view, cluster, email, issuer, namespaces, platformMap, placement, stage, registry string }
 
 func main() {
 	var r request
@@ -83,8 +90,9 @@ func main() {
 	flag.StringVar(&r.issuer, "issuer", "https://idp.acme.test", "the OIDC issuer the certificate attests")
 	flag.StringVar(&r.namespaces, "namespaces", "", "the namespace candidates, comma separated, the person lets Pacto create")
 	flag.StringVar(&r.platformMap, "map", "", "a platform map (ladder.yaml) to publish signed instead of confirming the ladder")
-	flag.StringVar(&r.registry, "registry", "", "with -map, the registry (host/path) whose pacto-ladder repository it goes to")
+	flag.StringVar(&r.registry, "registry", "", "with -map or -stage, the registry (host/path) whose installation repository it goes to")
 	flag.StringVar(&r.placement, "placement", "", "with -map, a placement (<name>.yaml) to publish signed after the map")
+	flag.StringVar(&r.stage, "stage", "", "a Stage block (<name>.yaml) to publish signed instead of confirming the ladder")
 	flag.Parse()
 	if err := run(context.Background(), testutil.New(tb{}), r, os.Stdout); err != nil {
 		log.Fatal(err)
@@ -97,6 +105,9 @@ func main() {
 func run(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) error {
 	if r.platformMap != "" {
 		return publishMap(ctx, ss, r, out)
+	}
+	if r.stage != "" {
+		return publishStage(ctx, ss, r, out)
 	}
 	if r.root == "" || r.view == "" || r.cluster == "" || r.email == "" {
 		return errors.New("usage: laddersign -root FILE -view FILE -cluster UID -email EMAIL [-issuer URL] [-namespaces NS,...]")
@@ -198,6 +209,28 @@ func publishMap(ctx context.Context, ss *testutil.Sigstore, r request, out io.Wr
 	}
 	name := strings.TrimSuffix(filepath.Base(r.placement), filepath.Ext(r.placement))
 	return push(ctx, s, r, oci.PlacementsRepository, name+"-", block.KindPlacement, placement, out)
+}
+
+// publishStage signs the Stage in r.stage as r.email and pushes it as the
+// next <name>-<n> of <r.registry>/pacto-stages, once it checks against the
+// Stage document.
+func publishStage(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) error {
+	if r.root == "" || r.registry == "" || r.email == "" {
+		return errors.New("usage: laddersign -root FILE -stage FILE -registry HOST/PATH -email EMAIL [-issuer URL]")
+	}
+	raw, values, err := readDoc(r.stage)
+	if err != nil {
+		return err
+	}
+	if rs := block.CheckDocument(ctx, block.DocumentOf(block.KindStage), values); len(rs) > 0 {
+		return fmt.Errorf("%s does not check: %s at %s: %s", r.stage, rs[0].Code, rs[0].Path, rs[0].Message)
+	}
+	s, err := signer(ss, r)
+	if err != nil {
+		return err
+	}
+	name := strings.TrimSuffix(filepath.Base(r.stage), filepath.Ext(r.stage))
+	return push(ctx, s, r, oci.StagesRepository, name+"-", block.KindStage, raw, out)
 }
 
 // readDoc is the YAML document in file, raw and decoded.

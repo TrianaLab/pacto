@@ -38,9 +38,13 @@
 #      is deleted with orphaning and the composed ConfigMap stays;
 #   4. argo_consumer: ledger, which Argo CD runs and Pacto never promotes,
 #      gets its XR Ready and its report posted;
-#   5. argo_tracked: once ledger's XR carries an Argo CD tracking id, an
-#      approved update is left alone ("managed by Argo CD") and the XR spec
-#      stays;
+#   5. argo_tracked: Argo CD's controller writing a tracking id on ledger's
+#      XR, which the adapter owns from its block, is refused
+#      (WrittenOutsideBlock), and an approved update still reaches the XR;
+#  12. earned_production: payroll runs in production on a Stage with every
+#      autonomy a service can earn (autonomous, approval.always off); its
+#      provision Operation is still Held for a person, it is in carol's
+#      pacto delivery inbox and no XR is written;
 #  10. adapter_provision: orders consumes postgres-adapted, an offering that
 #      implements the postgres interface (core storageGi, its XRD the fixture
 #      XRD) through the adapter e2e (target XPostgreSQL, classes small and
@@ -179,6 +183,11 @@ apiVersion: v1
 kind: Secret
 metadata: {name: apps-orders, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
 stringData: {name: orders, type: oci, url: "oci://${REG_HOST}/acme/apps/orders", insecureOCIForceHttp: "true"}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: apps-payroll, namespace: $ARGO_NS, labels: {argocd.argoproj.io/secret-type: repository}}
+stringData: {name: payroll, type: oci, url: "oci://${REG_HOST}/acme/apps/payroll", insecureOCIForceHttp: "true"}
 YAML
 infra "roll out Argo CD's repo server" kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s
 infra "roll out Argo CD's controller" kubectl -n "$ARGO_NS" rollout status statefulset/argocd-application-controller --timeout=300s
@@ -223,9 +232,12 @@ ADAPTED_REF="oci://$REG_HOST/acme/postgres-adapted@$ADAPTED_DIGEST"
 # $WORK/NAME-VERSION: with STORAGE_GI it consumes the offering USE (default
 # xpostgresql) small, pinned by digest (USE_REF, default $OFFERING_REF), and
 # with STAGING_GI its staging values set storageGi; with neither it uses no
-# offering.
+# offering. ENVS replaces the environments line (staging alone).
 consumer() {
-  local d="$WORK/$1-$2" uses="" env="environments: [{name: staging}]" use="${USE:-xpostgresql}"
+  # The default sits in a variable: a literal "}" inside ${ENVS:-...} ends
+  # the expansion early.
+  local d="$WORK/$1-$2" uses="" staging="environments: [{name: staging}]" use="${USE:-xpostgresql}" env
+  env="${ENVS:-$staging}"
   mkdir -p "$d/environments"
   if [ -n "${3:-}" ]; then
     uses="dependencies:
@@ -258,7 +270,8 @@ YAML
   echo "$d"
 }
 # manifests NAME VERSION CONTRACT_REF — the Deployment of NAME and its Pacto,
-# labelled with the staging environment, as a tarball; prints its path.
+# labelled with the environment PACTO_ENV (default staging), as a tarball;
+# prints its path.
 manifests() {
   local tree tgz
   tree="$(mktemp -d)"; tgz="$(mktemp -t "$1.XXXXXX")"
@@ -277,7 +290,7 @@ YAML
   cat > "$tree/pacto.yaml" <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
-metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: staging}}
+metadata: {name: $1, labels: {delivery.pacto.trianalab.io/environment: ${PACTO_ENV:-staging}}}
 spec:
   checkIntervalSeconds: 30
   contractRef: {oci: "$3"}
@@ -318,6 +331,9 @@ done
 # orders consumes postgres-adapted, which provisions through the adapter.
 C_orders_1_0_0="oci://$REG_HOST/acme/orders@$(bundle "$(USE=postgres-adapted USE_REF="$ADAPTED_REF" consumer orders 1.0.0 20)" orders:1.0.0)"
 artifact orders 1.0.0 1.0.0 "$ARGO_LAYER_TYPE" "$C_orders_1_0_0" >/dev/null
+# payroll declares production too and consumes xpostgresql there (STEP 12).
+C_payroll_1_0_0="oci://$REG_HOST/acme/payroll@$(bundle "$(ENVS="environments: [{name: staging}, {name: production}]" consumer payroll 1.0.0 20)" payroll:1.0.0)"
+PACTO_ENV=production artifact payroll 1.0.0 1.0.0 "$ARGO_LAYER_TYPE" "$C_payroll_1_0_0" >/dev/null
 KEYDIR="$WORK/keys"
 mkdir -p "$KEYDIR"
 "$SIGN_BIN" -root "$KEYDIR/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" -attester "$ATTESTER_SUBJECT" \
@@ -327,7 +343,7 @@ mkdir -p "$KEYDIR"
   || fail "signing the deploy artifacts of invoices, the two offerings, the interface and the adapter, and attesting the adapter's proof, failed"
 # release VERSION — tag the deploy artifact of invoices VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/invoices@$(d invoices "$1")" "$1" >/dev/null || fail "tagging invoices $1 failed"; }
-pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), the postgres interface, its adapter e2e ($ADAPTER_DIGEST) and postgres-adapted, and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, ledger 1.0.0 and 1.1.0 and orders 1.0.0"
+pass "published xpostgresql 1.0.0 ($OFFERING_DIGEST), the postgres interface, its adapter e2e ($ADAPTER_DIGEST) and postgres-adapted, and invoices 0.1.0, 0.2.0 and 0.3.0 signed by $CI_SUBJECT, ledger 1.0.0 and 1.1.0, orders 1.0.0 and payroll 1.0.0"
 
 section "helm install pacto: profile platform, its Flux and Crossplane, the Evidence Server and the recorder"
 RECORDER_KEY="$KEYDIR/recorder.pem"
@@ -491,7 +507,7 @@ reported_ready() {
 
 section "STEP 1 (provision_create): invoices 0.1.0 runs in staging and its database is provisioned with no person"
 kubectl apply -f "$FIX/invoices-flux.yaml" >/dev/null
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: invoices-staging}
@@ -566,7 +582,7 @@ always 10 cm_stays || fail "deleting the XR deleted its composed $CM: the orphan
 pass "after carol approved $P3 the XR is gone and its composed $CM stays"
 
 section "STEP 4 (argo_consumer): ledger, which Argo CD runs and Pacto never promotes, gets its database"
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: ledger, labels: {delivery.pacto.trianalab.io/apply-ref: ledger-staging}}
@@ -596,9 +612,18 @@ eventually 120 xr_ready ledger-database-staging || fail "the XR $APP_NS/ledger-d
 eventually 60 reported_ready ledger "$(c ledger 1.0.0)" "$OFFERING_REF" || fail "pacto fleet entity does not read ledger's database Ready, signed: $(entity ledger "$(c ledger 1.0.0)" "$OFFERING_REF")"
 pass "$L1 handed ledger's database to the adapter; ledger-database-staging is Ready and reported, and ledger-staging holds no pointer operation"
 
-section "STEP 5 (argo_tracked): once Argo CD tracks ledger's XR, the adapter leaves it alone"
-kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging \
-  "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" >/dev/null
+section "STEP 5 (argo_tracked): Argo CD tracking ledger's XR is a write outside its block, refused WrittenOutsideBlock"
+# A composite a block created stays owned by that block: a GitOps tool
+# delivers blocks, never the objects a block owns. Argo CD's controller
+# holds cluster-wide RBAC, so only admission stands between it and the XR.
+ARGO_SA="system:serviceaccount:$ARGO_NS:argocd-application-controller"
+if OUT="$(kubectl --as "$ARGO_SA" -n "$APP_NS" annotate "$XR" ledger-database-staging \
+  "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" 2>&1)"; then
+  fail "Argo CD's controller wrote a tracking id on the adapter's XR ledger-database-staging: $OUT"
+fi
+grep -q WrittenOutsideBlock <<<"$OUT" || fail "Argo CD tracking the adapter's XR was refused, but not WrittenOutsideBlock: $OUT"
+[ -z "$(xr ledger-database-staging | jq -r '.metadata.annotations["argocd.argoproj.io/tracking-id"] // empty')" ] \
+  || fail "the adapter's XR carries an Argo CD tracking id after the refusal"
 # The labelled Application's targetRevision is the delivery pointer, which
 # admission lets only the promoter or break-glass move. Pacto never promotes
 # ledger, so the bump stands in for its owners under break-glass: the admin
@@ -611,13 +636,53 @@ kubectl "${ADMIN_FLAGS[@]}" -n "$APP_NS" patch application ledger --type merge -
 eventually 120 evaluated "$(c ledger 1.1.0)" || fail "the ledger Pacto never evaluated ledger 1.1.0"
 L2="$(wait_prov ledger-staging "$(c ledger 1.1.0)")"
 conclude_any "$L2"
-left_alone() { kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'ledger-database-staging' | grep -qF 'managed by Argo CD'; }
-eventually 60 left_alone || fail "the adapter did not report ledger-database-staging managed by Argo CD: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=50)"
-always 10 storage_is ledger-database-staging 20 || fail "the adapter changed the Argo CD-tracked XR: storageGi $(xr ledger-database-staging | jq -r .spec.storageGi)"
-pass "the approved update $L2 left the Argo CD-tracked XR at 20Gi: $(kubectl -n "$NS" logs "deploy/$ADAPTER" --tail=500 | grep -F 'managed by Argo CD' | tail -1)"
+eventually 120 storage_is ledger-database-staging 30 || fail "the approved update $L2 never reached the adapter's XR: storageGi $(xr ledger-database-staging | jq -r .spec.storageGi)"
+pass "Argo CD tracking ledger's XR was refused WrittenOutsideBlock; the approved update $L2 set the XR to 30Gi from its block"
+
+section "STEP 12 (earned_production): an earned service's production provision still waits for a person"
+# payroll-production holds every autonomy a service can earn: autonomous
+# with approval.always off, which the service-wide raise never grants a
+# production Stage. Production provisioning asks a person whatever the level.
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: payroll, labels: {delivery.pacto.trianalab.io/apply-ref: payroll-production}}
+spec:
+  project: default
+  source: {repoURL: "oci://${REG_HOST}/acme/apps/payroll", targetRevision: "1.0.0", path: .}
+  destination: {server: https://kubernetes.default.svc, namespace: $APP_NS}
+  syncPolicy: {automated: {}}
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: payroll-production}
+spec:
+  service: {name: payroll}
+  environment: production
+  applyRef: {kind: Application, name: payroll}
+  workload: {kind: Deployment, name: payroll}
+  startLevel: autonomous
+YAML
+payroll_evaluated() { [ "$(kubectl -n "$APP_NS" get pacto payroll -o jsonpath='{.status.evaluatedRevision.contractDigest}' 2>/dev/null)" = "$(digest_of "$C_payroll_1_0_0")" ]; }
+eventually 120 payroll_evaluated || fail "the payroll Pacto Argo CD applied never evaluated payroll 1.0.0: $(kubectl -n "$APP_NS" get pacto payroll -o jsonpath='{.status}' 2>&1)"
+PP="$(wait_prov payroll-production "$C_payroll_1_0_0")"
+kubectl -n "$APP_NS" get stage payroll-production -o json | jq -e '.status.level == "autonomous" and (.spec.approval.always // false) == false' >/dev/null \
+  || fail "payroll-production is not autonomous with approval.always off: $(kubectl -n "$APP_NS" get stage payroll-production -o json | jq -c '{level: .status.level, approval: .spec.approval}')"
+eventually 60 held "$APP_NS" "$PP" || fail "$PP was never held: $(field "$APP_NS" "$PP" phase) $(plan_of "$PP")"
+kubectl -n "$APP_NS" get operation "$PP" -o json | jq -e '.status.plan.floor.human == true and (.status.plan.question | contains("production is production"))
+  and (.status.plan.provision.changes | any(.action == "create" and .name == "payroll-database-production"))' >/dev/null \
+  || fail "$PP does not ask a person because production is production: $(plan_of "$PP")"
+# carol_inbox — carol's pacto delivery inbox in $APP_NS, as JSON; a warning
+# (carol reads no Argo CD Application) goes to stderr, out of the JSON.
+carol_inbox() { reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery inbox -n "$APP_NS" --output-format json 2>"$WORK/inbox.err"; }
+in_inbox() { carol_inbox | jq -e --arg op "$PP" '.held | any(.name == $op)' >/dev/null 2>&1; }
+eventually 60 in_inbox || fail "$PP is not in carol's pacto delivery inbox: $(carol_inbox | head -c 600) $(head -c 400 "$WORK/inbox.err")"
+no_xr() { held "$APP_NS" "$PP" && [ -z "$(xr payroll-database-production)" ]; }
+always 10 no_xr || fail "$PP left Held or the XR payroll-database-production was written: $(field "$APP_NS" "$PP" phase)"
+pass "$PP is Held for a person on autonomous payroll-production and waits in carol's inbox: $(field "$APP_NS" "$PP" question)"
 
 section "STEP 10 (adapter_provision): orders consumes postgres-adapted, which provisions through the adapter e2e"
-kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: orders, labels: {delivery.pacto.trianalab.io/apply-ref: orders-staging}}
@@ -685,7 +750,7 @@ pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, a
 
 section "STEP 11 (external_delete): orders' XR deleted outside Pacto never reads Ready"
 eventually 60 reported_ready orders "$C_orders_1_0_0" "$ADAPTED_REF" || fail "pacto fleet entity does not read orders' database Ready, signed: $(entity orders "$C_orders_1_0_0" "$ADAPTED_REF")"
-kubectl -n "$APP_NS" delete "$XR" orders-database-staging --wait=false >/dev/null || fail "kubectl delete of the XR orders-database-staging failed"
+kubectl "${HAND[@]}" -n "$APP_NS" delete "$XR" orders-database-staging --wait=false >/dev/null || fail "kubectl delete of the XR orders-database-staging failed"
 orders_gone() { ! kubectl -n "$APP_NS" get "$XR" orders-database-staging >/dev/null 2>&1; }
 eventually 120 orders_gone || fail "the XR orders-database-staging outlived kubectl delete: $(xr orders-database-staging | jq -c .metadata)"
 reported_gone() {
@@ -758,10 +823,12 @@ pass "a hand-written XR in $APP_NS is refused: $(grep -oE 'NamespaceNotOwned:.*'
 if OUT="$(kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging crossplane.io/paused=true 2>&1)"; then
   fail "kubernetes-admin paused the adapter's XR ledger-database-staging: $OUT"
 fi
-grep -qF NamespaceNotOwned <<<"$OUT" || fail "pausing the adapter's XR was not refused with NamespaceNotOwned: $OUT"
+# The adapter's XR carries pacto.trianalab.io/block, so block-composite-writes
+# refuses the same write; the API server names whichever policy it read first.
+grep -qE 'NamespaceNotOwned|WrittenOutsideBlock' <<<"$OUT" || fail "pausing the adapter's XR was not refused with NamespaceNotOwned or WrittenOutsideBlock: $OUT"
 [ -z "$(xr ledger-database-staging | jq -r '.metadata.annotations["crossplane.io/paused"] // empty')" ] \
   || fail "the adapter's XR carries crossplane.io/paused after the refusal"
-pass "the crossplane.io/paused annotation on the adapter's XR is refused with NamespaceNotOwned"
+pass "the crossplane.io/paused annotation on the adapter's XR is refused: $(grep -oE '(NamespaceNotOwned|WrittenOutsideBlock):' <<<"$OUT" | head -1)"
 xr ledger-database-staging | jq -e 'any(.metadata.managedFields[]; .manager == "pacto-crossplane-adapter")' >/dev/null \
   || fail "ledger-database-staging carries no field manager pacto-crossplane-adapter"
 xr_ready ledger-database-staging || fail "the adapter's XR ledger-database-staging is not Ready under the guard"

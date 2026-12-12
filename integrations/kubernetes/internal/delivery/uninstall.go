@@ -42,10 +42,11 @@ type Uninstall struct {
 }
 
 // UninstallReport is what an Uninstall did: the operations whose finalizer it
-// released (namespace/name), the released ones that concluded unrecorded and
-// the namespaces it deleted.
+// released (namespace/name), the released ones that concluded unrecorded,
+// the Stages a Stage block created that it deleted and the namespaces it
+// deleted.
 type UninstallReport struct {
-	Released, Unrecorded, DeletedNamespaces []string
+	Released, Unrecorded, DeletedStages, DeletedNamespaces []string
 }
 
 // Run waits, releases and deletes. A failed list or release is returned;
@@ -73,10 +74,46 @@ func (u *Uninstall) Run(ctx context.Context) (UninstallReport, error) {
 		u.Log.Info(fmt.Sprintf("uninstall: %d operations concluded but unrecorded (%s); finalizers released",
 			len(rep.Unrecorded), strings.Join(rep.Unrecorded, ", ")))
 	}
+	rep.DeletedStages = u.deleteStageBlocks(ctx)
 	if u.DeleteNamespaces {
 		rep.DeletedNamespaces = u.deleteNamespaces(ctx)
 	}
 	return rep, nil
+}
+
+// deleteStageBlocks deletes every Stage a Stage block created, as the
+// private state records it with its UID (a declaration in OCI outlives the
+// release; the Stage it applied does not), with that UID as a delete
+// precondition, and returns those it deleted. An unreadable state deletes
+// nothing.
+func (u *Uninstall) deleteStageBlocks(ctx context.Context) []string {
+	s, _, err := readPlacements(ctx, u.Client, u.Namespace)
+	if err != nil {
+		u.Log.Info("uninstall: deleted no Stage block: the private state could not be read: " + err.Error())
+		return nil
+	}
+	var deleted []string
+	for _, b := range s.StageBlocks {
+		at, uid := b.Namespace+"/"+b.Name, b.UID
+		st := &dv1.Stage{}
+		err := u.Client.Get(ctx, client.ObjectKey{Namespace: b.Namespace, Name: b.Name}, st)
+		switch {
+		case apierrors.IsNotFound(err):
+			continue
+		case err == nil && st.UID != uid:
+			u.Log.Info("uninstall: kept the Stage " + at + ": it was created again since the Stage block " + b.Block + " created it")
+			continue
+		case err == nil:
+			err = u.Client.Delete(ctx, st, client.Preconditions{UID: &uid})
+		}
+		if err != nil {
+			u.Log.Info("uninstall: kept the Stage " + at + ": " + err.Error())
+			continue
+		}
+		deleted = append(deleted, at)
+		u.Log.Info("uninstall: deleted the Stage " + at + " the Stage block " + b.Block + " created")
+	}
+	return deleted
 }
 
 // awaitRecorder lists the operations that still carry the record finalizer

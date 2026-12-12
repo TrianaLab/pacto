@@ -323,31 +323,49 @@ func shadowEvidence(st StageStatus, n int, block func(kind, subject, msg string)
 	return ev
 }
 
-// promoteEvidence is the uids of the newest n promotes concluded since the
-// last level change, when every one succeeded and verified and no automatic
-// rollback, freeze or failure came after that change. cleared says one of
-// them was a breaking change the graph cleared.
+// promoteEvidence is the uids of the newest n promotes and provisions
+// concluded since the last level change, when every promote succeeded and
+// verified and no automatic rollback, freeze or failure came after that
+// change. cleared says one of them was a breaking change the graph cleared.
 func promoteEvidence(st StageStatus, n int, block func(kind, subject, msg string)) (ev []string, cleared bool) {
 	cause := stepDownCause(st)
 scan:
 	for _, c := range slices.Backward(st.Stream.Concluded) {
+		kind, counts := evidenceKind(c)
 		switch {
 		case c.Type == TypeAutonomy && c.Outcome == Succeeded:
 			break scan
 		case explainedBy(c, cause):
 		case c.Outcome == Failed, !c.Person && (c.Type == TypeRollback || c.Type == TypeFreeze):
 			block(BlockerIncident, c.UID, "a "+c.Type+" ended "+string(c.Outcome)+": "+c.Reason)
-		case c.Type != TypePromote || len(ev) == n:
-		case c.Outcome != Succeeded || c.Verification != Verified:
-			block(BlockerNeedsVerified, c.UID, "a promote ended "+string(c.Outcome)+" and "+cmp.Or(string(c.Verification), "unverified"))
+		case kind == "" || len(ev) == n:
+		case !counts:
+			block(BlockerNeedsVerified, c.UID, "a "+kind+" ended "+string(c.Outcome)+" and "+cmp.Or(string(c.Verification), "unverified"))
 		default:
 			ev, cleared = append(ev, c.UID), cleared || c.ClearedBreaking
 		}
 	}
 	if len(ev) < n {
-		block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %d promotes verified since the level last changed", len(ev), n))
+		block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %d promotes and provisions verified since the level last changed", len(ev), n))
 	}
 	return ev, cleared
+}
+
+// evidenceKind says what c is to the earned record: kind "promote" or
+// "provision", and whether it counts (it succeeded and verified). A promote
+// that does not count blocks; a provision that does not count is "" and
+// neither counts nor blocks, since the promoter hands a provision to the
+// provider's adapter unverified and a failed one already blocks as an
+// incident.
+func evidenceKind(c Concluded) (kind string, counts bool) {
+	counts = c.Outcome == Succeeded && c.Verification == Verified
+	switch {
+	case c.Type == TypePromote:
+		return "promote", counts
+	case c.Type == TypeProvision && counts:
+		return "provision", true
+	}
+	return "", false
 }
 
 // stepDownCause is the failure the newest level change cites, or "". An

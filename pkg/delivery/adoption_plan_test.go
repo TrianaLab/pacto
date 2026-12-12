@@ -61,7 +61,7 @@ func TestPlanAdoptionArgoGitToOCI(t *testing.T) {
 		Impact:    "clear",
 		Approval:  "1 person (production follows in its own Stage)",
 		Applier:   "Argo CD (unchanged)",
-		Revert:    "remove the annotation; Pacto plans the return to the git source",
+		Revert:    "publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source",
 		AsOf:      "2026-11-24T10:07:12Z", Completeness: "complete",
 	}
 	if !reflect.DeepEqual(p, want) {
@@ -204,14 +204,15 @@ func TestPlanAdoptionRevertRestoresRecordedSource(t *testing.T) {
 		!strings.Contains(p.Commit, ApplyRefLabel+": null") {
 		t.Fatal(p.Commit)
 	}
+	switched := map[string]any{"annotations": map[string]any{AnnotationDelivery: "oci"}}
 	in.Object.Kind = KindKustomization
-	in.Obj = map[string]any{"spec": map[string]any{"sourceRef": map[string]any{"kind": "OCIRepository"}}}
+	in.Obj = map[string]any{"metadata": switched, "spec": map[string]any{"sourceRef": map[string]any{"kind": "OCIRepository"}}}
 	if p := PlanAdoption(in); strings.Contains(p.Commit, "sourceRef") {
 		t.Fatal(p.Commit)
 	}
 	// Nothing recorded: a person names the source.
 	in.Parent, in.Recorded, in.Object.Kind = nil, nil, KindHelmRelease
-	in.Obj = map[string]any{"spec": map[string]any{"chartRef": map[string]any{"kind": "OCIRepository"}}}
+	in.Obj = map[string]any{"metadata": switched, "spec": map[string]any{"chartRef": map[string]any{"kind": "OCIRepository"}}}
 	if p := PlanAdoption(in); p.Completeness != "partial" || !strings.Contains(p.Approval, "Pacto recorded none") {
 		t.Fatalf("%+v", p)
 	}
@@ -270,23 +271,58 @@ func TestPlanAdoptionGateSwitchesNothing(t *testing.T) {
 	in.Step = AdoptionGate
 	p := PlanAdoption(in)
 	if p.Source != nil || p.Objects != nil || len(p.Refusals) != 0 || p.Declaration != "add pacto.trianalab.io/gate: impact to Application payments/payments" ||
-		p.Revert != "remove the annotation; the gate stops" {
+		p.Revert != "publish a revert; the gate stops" {
 		t.Fatalf("%+v", p)
 	}
 	in.Step = AdoptionObserve
 	in.Obj = map[string]any{"metadata": map[string]any{"annotations": map[string]any{AnnotationGate: "impact"}}}
 	if p := PlanAdoption(in); p.Declaration != "remove pacto.trianalab.io/gate and pacto.trianalab.io/delivery from Application payments/payments" ||
-		!strings.HasPrefix(p.Revert, "add pacto.trianalab.io/gate") {
+		p.Revert != "publish the gate step again" {
 		t.Fatalf("%+v", p)
 	}
 	in.Step = AdoptionGate
 	if p := PlanAdoption(in); p.Declaration != "unchanged on Application payments/payments" {
 		t.Fatal(p.Declaration)
 	}
+	// An object that already applies from OCI, which Pacto never switched,
+	// takes the gate and its revert with delivery off: neither moves a source.
+	in.DeliveryOn = false
+	for kind, spec := range map[string]map[string]any{
+		KindApplication:   {"source": map[string]any{"repoURL": "oci://ghcr.io/acme/payments-deploy"}},
+		KindKustomization: {"sourceRef": map[string]any{"kind": "OCIRepository"}},
+		KindHelmRelease:   {"chartRef": map[string]any{"kind": "OCIRepository"}},
+	} {
+		in.Object.Kind = kind
+		for step, annotations := range map[AdoptionStep]map[string]any{AdoptionGate: {}, AdoptionObserve: {AnnotationGate: "impact"}} {
+			in.Step, in.Obj = step, map[string]any{"metadata": map[string]any{"annotations": annotations}, "spec": spec}
+			if p := PlanAdoption(in); p.Source != nil || len(p.Refusals) != 0 {
+				t.Fatalf("%s %s: %+v", kind, step, p)
+			}
+		}
+	}
 	// The live inventory unread leaves the diff partial.
 	in = argoInput(t)
 	in.Live, in.LiveDocs = nil, nil
 	if p := PlanAdoption(in); p.Objects.Completeness != "partial" || p.Completeness != "partial" {
 		t.Fatalf("%+v", p.Objects)
+	}
+}
+
+// TestPlanAdoptionReleaseOfASwitchedSourceReturns: once its declaration is
+// gone, an object the operator switched to OCI (it recorded the source)
+// still plans the return to that source; one that applied from OCI before
+// Pacto, with nothing recorded, takes the gate and switches nothing.
+func TestPlanAdoptionReleaseOfASwitchedSourceReturns(t *testing.T) {
+	in := argoInput(t)
+	in.Step = AdoptionObserve
+	in.Obj = map[string]any{"spec": map[string]any{"source": map[string]any{"repoURL": "oci://ghcr.io/acme/payments-deploy", "targetRevision": bundleDigest, "path": "."}}}
+	rec := SourceRef{Kind: "git", URL: "https://git.acme.internal/payments.git", Revision: "main", Path: "deploy/"}
+	in.Recorded = &rec
+	if p := PlanAdoption(in); p.Source == nil || p.Source.To != rec || p.Source.From.Kind != "oci" {
+		t.Fatalf("a released switch plans no return: %+v", p.Source)
+	}
+	in.Recorded = nil
+	if p := PlanAdoption(in); p.Source != nil {
+		t.Fatalf("an object that applied from OCI before Pacto moves a source: %+v", p.Source)
 	}
 }

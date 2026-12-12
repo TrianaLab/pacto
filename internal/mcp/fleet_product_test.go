@@ -153,28 +153,28 @@ func TestFleetEntityTool(t *testing.T) {
 func TestFleetAttentionTool(t *testing.T) {
 	q := buildProductQuery(t)
 	var out fleet.AttentionList
-	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools), map[string]any{"category": "unowned"}), &out)
+	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools, nil), map[string]any{"category": "unowned"}), &out)
 	if out.Total != 1 || out.Items[0].Code != "UNOWNED_SERVICE" || out.Items[0].NextStep == "" {
 		t.Errorf("category=unowned = %+v", out)
 	}
 	var page fleet.AttentionList
-	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools), map[string]any{"limit": 1}), &page)
+	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools, nil), map[string]any{"limit": 1}), &page)
 	if page.Total < 2 || !page.Truncated || page.NextOffset == nil || *page.NextOffset != 1 || page.Count != 1 {
 		t.Errorf("limit=1 = %+v", page)
 	}
 	var one fleet.AttentionList
-	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools), map[string]any{"kind": "service", "key": "lonely", "stale_only": false}), &one)
+	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools, nil), map[string]any{"kind": "service", "key": "lonely", "stale_only": false}), &one)
 	if one.Total == 0 || slices.ContainsFunc(one.Items, func(it fleet.AttentionItem) bool { return it.Entity.Key != "lonely" }) {
 		t.Errorf("kind=service key=lonely = %+v", one.Items)
 	}
-	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools), map[string]any{"stale_only": true}), &one)
+	decode(t, callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools, nil), map[string]any{"stale_only": true}), &one)
 	if slices.ContainsFunc(one.Items, func(it fleet.AttentionItem) bool { return it.Code != "STALE_EVIDENCE" }) {
 		t.Errorf("stale_only = %+v", one.Items)
 	}
-	if res := callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools), map[string]any{"category": "bogus"}); !res.IsError {
+	if res := callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools, nil), map[string]any{"category": "bogus"}); !res.IsError {
 		t.Error("an unknown category is rejected by the schema")
 	}
-	if res := callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools), map[string]any{"offset": -1}); !res.IsError {
+	if res := callHandler(t, fleetAttentionTool(), fleetAttentionHandler(q, false, fleet.NoTools, nil), map[string]any{"offset": -1}); !res.IsError {
 		t.Error("a negative offset is an invalid query")
 	}
 }

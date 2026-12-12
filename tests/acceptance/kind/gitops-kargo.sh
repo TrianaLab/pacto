@@ -394,7 +394,7 @@ YAML
 # stage NS NAME WAREHOUSE [EXTRA_ARG_LINES] — the documented stanza, a no-op
 # promotion and Freight straight from WAREHOUSE.
 stage() {
-  kubectl apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: kargo.akuity.io/v1alpha1
 kind: Stage
 metadata: {name: $2, namespace: $1}

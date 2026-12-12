@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -99,29 +98,20 @@ func TestPendingDraftStored(t *testing.T) {
 	}
 }
 
-// TestPendingDraftNeverFolderOnly: over HTTP a new contract from scratch,
-// which only its folder publishes, answers its plan with the publish
-// refusal as folderOnly and stores no draft; a start a person publishes as
-// planned is stored; over stdio the scratch plan stays, its files written
-// beside the caller.
-func TestPendingDraftNeverFolderOnly(t *testing.T) {
+// TestPendingDraftScratch: over HTTP a new contract from scratch is stored
+// as a pending draft a person publishes, as every other start is; over
+// stdio the scratch plan stays, its files written beside the caller.
+func TestPendingDraftScratch(t *testing.T) {
 	st := draftStore(t, nil)
 	var viewErr error
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: draftServer(t, st, &viewErr)}))
 	scratch := map[string]any{"kind": "service", "name": "ledger", "start": map[string]any{"scratch": map[string]any{}}}
 	got := blockAnswer(t, blockCall(t, s, "pacto_block_plan", scratch))
-	r, _ := got["folderOnly"].(map[string]any)
-	if r["code"] != string(refusal.ArgumentInvalid) || r["path"] != "start" || got["draft"] != nil || got["intentDigest"] == "" ||
-		!strings.HasPrefix(fmt.Sprint(r["message"]), "a new contract is published from its folder") {
+	if got["draft"] == nil || got["intentDigest"] == "" || got["folderOnly"] != nil {
 		t.Fatalf("a scratch plan over HTTP: %v", got)
 	}
-	if ds, err := st.List(t.Context()); err != nil || len(ds) != 0 {
-		t.Fatalf("a folder-only scratch plan stored %+v %v", ds, err)
-	}
-	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "ledger",
-		"start": map[string]any{"external": map[string]any{"identity": "ledger.acme.test"}}}))
-	if ds, err := st.List(t.Context()); err != nil || len(ds) != 1 || ds[0].Name != "ledger" || plan["draft"] == nil {
-		t.Fatalf("an external claim over HTTP: %v stored %+v %v", plan, ds, err)
+	if ds, err := st.List(t.Context()); err != nil || len(ds) != 1 || ds[0].Name != "ledger" {
+		t.Fatalf("a scratch plan stored %+v %v", ds, err)
 	}
 	local := blockServer(t, true, &echoPlanner{})
 	if got := blockAnswer(t, blockCall(t, local, "pacto_block_plan", scratch)); got["intentDigest"] != "sha256:ledger" {

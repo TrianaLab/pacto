@@ -116,7 +116,7 @@ tests:
           pattern: This member advertises no recorder key
         template: templates/NOTES.txt
 
-  - it: stage read only when delivery renders with a registry
+  - it: stage and approver signers read only when delivery renders with a registry
     set:
       registry: ghcr.io/acme
       delivery.enabled: true
@@ -138,6 +138,10 @@ tests:
             - apiGroups: [delivery.pacto.trianalab.io]
               resources: [stages]
               verbs: [get, list, watch]
+            - apiGroups: [""]
+              resources: [configmaps]
+              resourceNames: [pacto-delivery-identities]
+              verbs: [get]
         documentIndex: 0
         template: templates/delivery/member-intake-rbac.yaml
 

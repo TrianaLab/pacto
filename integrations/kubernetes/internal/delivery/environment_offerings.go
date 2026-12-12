@@ -29,10 +29,11 @@ import (
 
 // declared is what the last pass read the environments declared on an
 // offering from: the newest accepted revision of each service it read and
-// whether it read every service. read is false until a pass ran.
+// what it could not read (none when it read every service). read is false
+// until a pass ran.
 type declared struct {
 	accepted []delivery.AcceptedRevision
-	complete bool
+	partial  []string
 	read     bool
 }
 
@@ -41,7 +42,11 @@ type declared struct {
 func (r *EnvironmentReconciler) keepDeclared(st *placementState) {
 	r.declMu.Lock()
 	defer r.declMu.Unlock()
-	r.declared = declared{accepted: st.accepted, complete: st.complete, read: true}
+	partial := st.partial
+	if !st.complete && len(partial) == 0 {
+		partial = []string{"the declarations were read in part"}
+	}
+	r.declared = declared{accepted: st.accepted, partial: partial, read: true}
 }
 
 // lastDeclared is what the last pass read the declarations from; false
@@ -71,8 +76,9 @@ func acceptedRevision(svc delivery.ServiceRef, repo string, v *delivery.Publishe
 // one Pacto created, the provision operation that brings it to what is
 // declared: create, update, or delete once it expired or nothing declares
 // it. One open operation per environment; an inferred rung or an
-// advertised environment never raises one. Off unless
-// ProvisionEnvironments.
+// advertised environment never raises one. The namespace of an environment
+// whose retire deletes it is retired, never created again while nothing
+// declares the environment. Off unless ProvisionEnvironments.
 func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *placementState) {
 	r.keepDeclared(st)
 	if !r.ProvisionEnvironments {
@@ -86,7 +92,12 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 	names, over := environmentNames(st.accepted, r.EnvironmentOfferings, ops)
 	st.unread = append(st.unread, over...)
 	for _, name := range names {
-		r.ensureEnvironmentNamespace(ctx, st, name)
+		if op, retired := newestConcluded(ops[name])[name]; retired && retiresNamespace(op) &&
+			len(delivery.Declarations(st.accepted, r.EnvironmentOfferings, name)) == 0 {
+			r.retireNamespace(ctx, st, name, &op)
+		} else {
+			r.ensureEnvironmentNamespace(ctx, st, name)
+		}
 		if err := r.raiseEnvironment(ctx, name, st, ops[name]); err != nil {
 			st.missed = append(st.missed, "the provision operation of environment "+name+": "+err.Error())
 		}
@@ -98,8 +109,9 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 // composite, labelled as a namespace Pacto manages so the namespace guard
 // covers it, and in it, with InstallerRole, the composition's installer
 // account bound to that ClusterRole: the account reaches that environment
-// alone, never another one's admin kubeconfig (S-18). Pacto never deletes
-// the namespace.
+// alone, never another one's admin kubeconfig (S-18). Pacto deletes the
+// namespace only on a person's retire of an environment created temporary
+// (retireNamespace).
 func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, st *placementState, name string) {
 	ns := delivery.EnvironmentNamespaceOf(name)
 	if !st.namespaces[ns] {
@@ -171,8 +183,9 @@ func (r *EnvironmentReconciler) environmentOps(ctx context.Context) (map[string]
 // raiseEnvironment raises the operation environment name needs, when no
 // operation of it is open and none for the same declaration and change
 // concluded other than superseded: a person's reject and a gate's refusal
-// stand. The delete of an environment nothing declares waits for a pass
-// that read every service.
+// stand. The delete of an environment nothing read declares, from a pass
+// that did not read every service, names what it could not read as unknown
+// for the person who decides it, never staying silent.
 func (r *EnvironmentReconciler) raiseEnvironment(ctx context.Context, name string, st *placementState, ops []dv1.Operation) error {
 	if slices.ContainsFunc(ops, func(o dv1.Operation) bool { return o.Status.Phase != delivery.PhaseConcluded }) {
 		return nil
@@ -185,7 +198,7 @@ func (r *EnvironmentReconciler) raiseEnvironment(ctx context.Context, name strin
 		spec.Params.To, spec.RequestedBy = owner.Revision, declarer(*owner)
 	}
 	plan := delivery.PlanFor(ctx, delivery.PlanInput{Spec: spec, Class: delivery.ClassController, Environment: &in, Now: in.Now})
-	if plan.Provision == nil || len(plan.Provision.Changes) != 1 || owner == nil && !st.complete {
+	if plan.Provision == nil || len(plan.Provision.Changes) != 1 {
 		return nil
 	}
 	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
@@ -232,6 +245,9 @@ func (r *EnvironmentReconciler) environmentInput(ctx context.Context, name strin
 	in := delivery.EnvironmentInput{Name: name, Declarations: delivery.Declarations(accepted, r.EnvironmentOfferings, name), Now: r.Now().UTC(),
 		Created: delivery.EnvironmentCreated(appliedHistory(ops)), Floor: r.Policy.EnvironmentFloor(delivery.OpenUnattended(accepted, name)),
 		Allowed: r.Cluster.Allowed}
+	r.declMu.Lock()
+	in.Unread = r.declared.partial
+	r.declMu.Unlock()
 	production, rungs := r.ladder(ctx)
 	in.Production = slices.Concat(r.Policy.ProductionEnvironments, production)
 	in.Ladder = slices.Concat(rungs, slices.Sorted(maps.Keys(r.EnvironmentOfferings)))
@@ -243,6 +259,9 @@ func (r *EnvironmentReconciler) environmentInput(ctx context.Context, name strin
 	}
 	if ref != "" {
 		in.Offering = r.environmentOffering(ctx, ref)
+	}
+	if len(in.Declarations) == 0 && in.Created != nil && in.Created.Lifetime == contract.EnvironmentTemporary {
+		in.Claims, in.ClaimsWhy = r.claimNames(ctx, name) // its retire deletes the namespace: the plan names its claims
 	}
 	return in
 }

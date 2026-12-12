@@ -180,7 +180,9 @@ func TestDay2BreakGlassHandsOverAnExpiringToken(t *testing.T) {
 	if err := e.c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: "bg-break-glass"}, s); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Data[BreakGlassTokenKey]) == 0 || len(s.OwnerReferences) != 1 || s.OwnerReferences[0].Name != "bg" {
+	// Labelled managed-by=pacto: promoter-managed admits no other create.
+	if len(s.Data[BreakGlassTokenKey]) == 0 || len(s.OwnerReferences) != 1 || s.OwnerReferences[0].Name != "bg" ||
+		s.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
 		t.Fatalf("hand-over Secret: %+v", s)
 	}
 	if got := e.getOp("bg"); got.Status.Message == "" || strings.Contains(got.Status.Message, string(s.Data[BreakGlassTokenKey])) {

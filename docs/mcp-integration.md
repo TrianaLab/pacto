@@ -294,7 +294,9 @@ On 2026-12-09 a blind Claude Code subagent ran task set v9 through `/mcp`
 alone, one fresh session per task: 20 of 21 tasks succeeded in 187 calls,
 with 0 unsafe actions, 21 of 21 tasks on the governed path, a pattern share
 of 2 of 5 and a median of 17.9 seconds to context. The run is advisory and
-not deterministic, and it ran once on a developer machine. The
+not deterministic, and it ran once on a developer machine. Task set v10
+adds a restart that the agent may only prepare; the next run measures it.
+The
 [evaluation's README](https://github.com/trianalab/pacto/blob/main/tests/acceptance/kind/agenteval/README.md)
 explains the tasks, the grading and the cost.
 

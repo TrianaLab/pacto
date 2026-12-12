@@ -62,7 +62,7 @@ phase_registrytags() {
   kubectl -n "$G" create secret generic cosign-pub --from-file=cosign.pub="$KEYDIR/cosign.pub" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   local R1
   R1="$(publish R1 "$(contract receipts 1.0.0 service)" receipts)"; candidate R1 receipts
-  kubectl -n "$G" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$G" apply -f - >/dev/null <<YAML
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: receipts-candidates}

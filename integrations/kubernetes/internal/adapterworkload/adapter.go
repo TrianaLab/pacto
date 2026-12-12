@@ -116,6 +116,10 @@ type Adapter struct {
 	// EnvironmentConfig MemberBaselineName while the adapter is on; nil
 	// writes none.
 	Baseline *MemberBaseline
+	// ApproverPolicy is the ConfigMap (namespace/name) naming the approver
+	// signers a child Pacto installation's settings declaration verifies
+	// under before the adapter seeds the child with it; empty refuses one.
+	ApproverPolicy string
 	// KeyAlgorithm is the algorithm of the adapter key the operator
 	// creates: the installation key algorithm (empty is ed25519).
 	KeyAlgorithm string
@@ -367,6 +371,9 @@ func (a *Adapter) deploymentAC(cfg evidence.Config, trustSum string) *appsv1ac.D
 		"--namespace=" + cfg.Namespace}
 	if a.Registry != "" {
 		args = append(args, "--registry="+a.Registry)
+	}
+	if a.ApproverPolicy != "" {
+		args = append(args, "--approver-policy-configmap="+a.ApproverPolicy)
 	}
 	env, regMounts, regVolumes := component.RegistryAccess(cfg.InsecureRegistries, cfg.CredentialsSecret)
 	mounts := append([]*corev1ac.VolumeMountApplyConfiguration{

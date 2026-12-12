@@ -21,6 +21,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+
+	"oras.land/oras-go/v2/registry/remote/errcode"
 )
 
 // ladderReads is what the ladder reads keep across passes: what each ladder record manifest names, the records
@@ -84,6 +86,9 @@ func (r ladderReader) readLadder(ctx context.Context) ladderRead {
 		defer cancel()
 		recs, cut, forks, err = r.reads.records.ListLadder(rctx, repo, r.clusterID)
 	}
+	if nameUnknown(err) {
+		err = nil // no ladder record was ever written: read in full, with none
+	}
 	if err != nil {
 		return r.keepLast("the ladder records: " + err.Error())
 	}
@@ -120,6 +125,14 @@ func (r ladderReader) readLadder(ctx context.Context) ladderRead {
 		lr.unread = fmt.Sprintf("more than %d ladder records; the newest may not have been read", delivery.MaxLadderRecords)
 	}
 	return lr
+}
+
+// nameUnknown reports whether err is the registry answering that the
+// repository does not exist (NAME_UNKNOWN): nothing was ever written there.
+// Any other not found, such as a blob, stays an error.
+func nameUnknown(err error) bool {
+	var resp *errcode.ErrorResponse
+	return errors.As(err, &resp) && slices.ContainsFunc(resp.Errors, func(e errcode.Error) bool { return e.Code == errcode.ErrorCodeNameUnknown })
 }
 
 // keepLast is the last ladder read in full, partial because of why.

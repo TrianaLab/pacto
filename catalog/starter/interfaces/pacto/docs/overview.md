@@ -24,6 +24,18 @@ The child's cluster runs no other Pacto installation.
 | `readerAuthRef` | contract | the Secret with a read-only pull credential for the child's registry |
 | `ui` | contract | the child's dashboard, cluster-internal unless `expose` is on |
 
+## The child's settings
+
+The child's chart values come from its settings block. A person publishes
+the child's settings to its registry (`<registry>/pacto-settings`), and
+the provider adapter seeds the child's chart with the newest declaration
+there once one of the parent's approvers signed it. A declaration no
+approver signed, or one where an agent set a sensitive key, refuses the
+change. With none published, the child starts on the chart's defaults.
+The child's own settings reconciler reads the same declaration once it
+runs. The core's `profile` and the inherited publisher rule fill only what
+the settings leave out, and `registry` is always the core's.
+
 ## What the child inherits
 
 The child takes the parent's publisher rule: the registry and the default

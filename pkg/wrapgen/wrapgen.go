@@ -776,14 +776,35 @@ func marshal(v any) []byte {
 }
 
 func (w *wrap) pacto() map[string]any {
-	summary := "A Helm release wrapped as it runs today"
-	if w.src.Kind == KindObjects {
-		summary = "Kubernetes objects wrapped as they run today"
-	}
 	return map[string]any{"pactoVersion": "2.5",
-		"service":        map[string]any{"name": w.name, "version": "0.1.0", "offering": w.name, "summary": summary},
+		"service":        map[string]any{"name": w.name, "version": "0.1.0", "offering": w.name, "summary": w.summary()},
 		"configurations": []any{map[string]any{"name": "provisioning", "schema": schemaFile, "required": true}}}
 }
+
+// summary names where the wrapped workload runs, which the offering shows as
+// its origin. A name that is no Kubernetes name, or too long for the
+// contract's 200-character summary, is left out, and so is a namespace that
+// is no Kubernetes name.
+func (w *wrap) summary() string {
+	what, how := "the Helm release "+w.src.Name, "as it runs today"
+	if w.src.Kind == KindObjects {
+		what, how = "the Kubernetes objects of "+w.src.Name, "as they run today"
+	}
+	switch s := fmt.Sprintf("Wrapped from %s in %s, %s", what, w.src.Namespace, how); {
+	case !kubeName.MatchString(w.src.Namespace):
+		return "Wrapped from a running workload, " + how
+	case !kubeName.MatchString(w.src.Name) || len(s) > maxSummary:
+		return fmt.Sprintf("Wrapped from a workload in %s, %s", w.src.Namespace, how)
+	default:
+		return s
+	}
+}
+
+// maxSummary is the contract's limit on service.summary.
+const maxSummary = 200
+
+// kubeName is a Kubernetes object name (a DNS subdomain, length aside).
+var kubeName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
 
 // xrd is the namespaced definition: the parameters minus the class, with no
 // Pacto keyword (a CRD schema refuses them).

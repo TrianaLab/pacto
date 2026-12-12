@@ -22,6 +22,10 @@ var scopeExempt = map[string]string{
 	"integrations/kubernetes/cmd/main.go:addSettings":                          "the settings reconciler reads the newest signed settings declaration and never writes the registry",
 	"integrations/kubernetes/cmd/crossplane-adapter/main.go:run":               "the Crossplane adapter reads its cluster's signed provision intents and never writes the registry",
 	"integrations/kubernetes/internal/producerinstaller/remote.go:UseRegistry": "the producer installer and the operator read producer declarations and their signatures and never write the registry",
+	"integrations/kubernetes/cmd/main.go:addAgentAccess":                       "the agent-access reconciler reads the newest signed grant and never writes the registry",
+	"integrations/kubernetes/cmd/main.go:addAdoptions":                         "the adoption reconciler reads the signed adoption declarations and never writes the registry",
+	"integrations/kubernetes/cmd/crossplane-adapter/main.go:seedSettings":      "the Crossplane adapter reads a child installation's newest signed settings declaration and never writes the registry",
+	"integrations/kubernetes/internal/loader/oci.go:Index":                     "the revision index lists contract tags and never writes the registry",
 }
 
 // TestEveryClusterSideOpenSetsAScope keeps every cluster-side registry writer

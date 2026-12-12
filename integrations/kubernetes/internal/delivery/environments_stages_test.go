@@ -159,7 +159,10 @@ func TestAdoptedGuardedStartsApprovalGatedInCluster(t *testing.T) {
 	}
 }
 
-func TestReconcilerUpdatesOnlyOwnedFields(t *testing.T) {
+// TestReconcilerRestoresDerivedFieldsKeepsApproval: the promoter puts back
+// the fields the placement derives (applyRef here) but keeps approval, which
+// the autonomy ramp lifts; labels and annotations others add are kept.
+func TestReconcilerRestoresDerivedFieldsKeepsApproval(t *testing.T) {
 	pe := twoRungs(t, nil)
 	pe.pass(t)
 	s := pe.stage(t, "payments-staging", "payments-staging")
@@ -178,11 +181,11 @@ func TestReconcilerUpdatesOnlyOwnedFields(t *testing.T) {
 	}
 }
 
-func TestHandWrittenStageNeverTouched(t *testing.T) {
-	// A hand-written Stage of payments in staging: Pacto creates nothing for
+func TestStageBlockAndHandWrittenStagesNeverTouched(t *testing.T) {
+	// A Stage block's Stage of payments in staging: Pacto creates nothing for
 	// staging and chains production to it.
 	pe := twoRungs(t, nil)
-	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "pay-stg"},
+	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "pay-stg", UID: "uid-hand"},
 		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Domain: pe.root, Name: "payments"}, Environment: "staging"}}
 	// A hand-written Stage of another service that holds the name Pacto
 	// would give production.
@@ -193,6 +196,7 @@ func TestHandWrittenStageNeverTouched(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	pe.writeState(t, managedState{StageBlocks: []stageBlock{{Block: "pay-stg", Namespace: "team-a", Name: "pay-stg", UID: hand.UID}}})
 	pe.writes = nil
 	pe.pass(t)
 	for _, w := range pe.writes {
@@ -207,8 +211,8 @@ func TestHandWrittenStageNeverTouched(t *testing.T) {
 	if got := pe.stage(t, "payments-production", "payments-production"); got.Spec.Environment != "qa" || len(pe.state(t).Objects) != 0 {
 		t.Fatalf("squat %+v", got.Spec)
 	}
-	// With the squat gone production is created, fed from the hand-written
-	// staging Stage.
+	// With the squat gone production is created, fed from the Stage
+	// block's staging Stage.
 	if err := pe.c.Delete(t.Context(), squat); err != nil {
 		t.Fatal(err)
 	}

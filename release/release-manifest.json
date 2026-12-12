@@ -43,6 +43,12 @@
       "tag": "4.6.1",
       "version": "4.6.1"
     },
+    "evidence-contract-bundle": {
+      "artifactKind": "oci-image",
+      "coordinate": "ghcr.io/trianalab/pacto/evidence-contract",
+      "tag": "6.6.0",
+      "version": "6.6.0"
+    },
     "external-catalog": {
       "artifactKind": "oci-image",
       "coordinate": "ghcr.io/trianalab/pacto/external-catalog",
@@ -67,9 +73,21 @@
       "tag": "6.6.0",
       "version": "6.6.0"
     },
+    "operator-contract-bundle": {
+      "artifactKind": "oci-image",
+      "coordinate": "ghcr.io/trianalab/pacto/operator-contract",
+      "tag": "6.6.0",
+      "version": "6.6.0"
+    },
     "operator-image": {
       "artifactKind": "oci-image",
       "coordinate": "ghcr.io/trianalab/pacto/operator",
+      "tag": "6.6.0",
+      "version": "6.6.0"
+    },
+    "promoter-contract-bundle": {
+      "artifactKind": "oci-image",
+      "coordinate": "ghcr.io/trianalab/pacto/promoter-contract",
       "tag": "6.6.0",
       "version": "6.6.0"
     },

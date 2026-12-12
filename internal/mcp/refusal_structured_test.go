@@ -296,7 +296,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // repeated on each tool, and joining it with the interfaces line 5 KB more;
 // joining it with the release-C security round, 4 KB more; merging #647 (the
 // revision edit and its dotted lifecycle paths named apart) 3 KB more.
-const toolsListCeiling = 508_000
+// Merging release C's backlog (ReplicasNeedPersistence, WrittenOutsideBlock,
+// ToolNotGranted and the Stage block codes in the code enum every tool
+// repeats) over that adds about 3 KB.
+const toolsListCeiling = 512_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

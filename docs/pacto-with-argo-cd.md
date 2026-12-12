@@ -3,7 +3,8 @@
 Keep Argo CD. Pacto stops it shipping changes that break a consumer, and
 moves delivery to signed artifacts when you are ready. You move one
 Application at a time through three steps: observe, gate and OCI. Each step
-after the first is an annotation you commit next to the Application; see
+after the first is a declaration a person publishes to OCI, which the operator
+applies to the Application's annotations; see
 [From GitOps to OCIOps](gitops-to-ociops.md) for the comparison and the
 questions every platform team asks.
 
@@ -45,7 +46,16 @@ newer operator's target snapshot, so it reads `TARGET_SNAPSHOT_INVALID` and
 answers `unverified` on every change: it fails closed and never lets a change
 through.
 
-Then commit the declaration:
+Then plan the step and have a person listed in `delivery.identities.signers`
+publish it, with delivery on or off:
+
+```bash
+pacto block plan adoption/payments -n payments --step gate --registry ghcr.io/acme
+pacto block publish adoption/payments -n payments --step gate --registry ghcr.io/acme --intent sha256:...
+```
+
+The operator applies the signed declaration as this annotation on the
+Application:
 
 ```yaml
 metadata:
@@ -53,10 +63,9 @@ metadata:
     pacto.trianalab.io/gate: impact
 ```
 
-`pacto block plan adoption/payments -n payments --step gate --out
-payments-gate.yaml` writes that patch for you. When the gate changes, the
-operator sets `argocd.argoproj.io/refresh: hard` on the live Application once,
-never in Git, so Argo CD drops a render it cached before the gate. The declaration takes effect
+When the gate changes, the
+operator sets `argocd.argoproj.io/refresh: hard` on the live Application once
+so Argo CD drops a render it cached before the gate. The declaration takes effect
 within one snapshot interval. The Application's line on the service page and
 the Adoption block read the verdict with its `asOf`: `clear`, `blocked` or
 `unverified`. Argo CD's status alone never reads `clear`: Pacto also needs
@@ -76,7 +85,8 @@ match gates every Application there whatever its annotations say.
 The OCI step switches the Application's source to the signed deploy bundle
 of the version it runs now, and Argo CD keeps applying. It needs
 [Pacto delivery](integrations/kubernetes/delivery-setup.md#install) on, with
-the installation ladder and an accepted publisher. Commit:
+the installation ladder and an accepted publisher. Publish the `oci` step the
+same way (`--step oci`); the operator sets:
 
 ```yaml
 metadata:
@@ -95,7 +105,7 @@ The AppProject must allow the OCI repository in `sourceRepos`, or the plan
 refuses with `SourceNotAllowedByProject`. A version with no signed bundle
 refuses with `NoSignedBundle`; publish it with `pacto ci --publish`.
 
-To go back, remove the annotation. Pacto raises a release Operation that
+To go back, publish a revert (`--step revert`). Pacto raises a release Operation that
 restores the Git source it recorded and waits for a person.
 
 ### Applications in any namespace
@@ -119,19 +129,20 @@ the plan reads the source unchanged, and Pacto only creates the Stage.
 
 | Question | Answer |
 |---|---|
-| Where you review | The pull request with the annotation, then the adopt Operation's plan and objects diff |
-| How you roll back | `pacto delivery undo`, or remove the annotation to return to Git |
+| Where you review | The plan of the step a person publishes, then the adopt Operation's plan and objects diff |
+| How you roll back | `pacto delivery undo`, or publish a revert to return to Git |
 | When Pacto is down | Argo CD keeps the approved digest and stays Synced; nothing promotes |
 | How you audit | `pacto delivery history --stage <stage>` lists the signed records |
 | Air-gapped mirrors | Mirror the bundles with their signatures; the Application reads the mirror |
 | How agents stay safe | `pacto_block_plan` writes nothing; adopt and release need a person |
-| Git write credential | None: you commit the annotation, Pacto writes only the Application |
+| Git write credential | None: a person publishes the step to OCI, Pacto writes only the Application |
 
 ## Limits
 
-- An annotation or label gate can be removed by whoever edits the
-  Application. Use `adoption.gate.namespaceSelector` for a gate they cannot
-  remove.
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by whoever
+  edits the Application. Use `adoption.gate.namespaceSelector` for a gate
+  they cannot remove.
 - A plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and
   keeps gating every Application it discovers. `declared` needs the image the
   current patch pins.

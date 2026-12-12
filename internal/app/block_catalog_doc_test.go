@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -75,5 +77,39 @@ func assertCatalogPublish(t *testing.T, p catalogDocPlanner, ctx context.Context
 	stale.IntentDigest = "sha256:moved"
 	if _, err := p.Publish(ctx, stale, block.Approval{}); codeOf(err) != refusal.PlanStale {
 		t.Fatalf("a plan that moved: %v", err)
+	}
+}
+
+// TestImportedCatalogsListed: the registry lists each imported catalog once,
+// its newest declaration as catalog.yaml, so the kernel reads it beside the
+// trust list; a removed one lists no values; with no registry named the
+// listing is NoRegistry.
+func TestImportedCatalogsListed(t *testing.T) {
+	e := newSettingsEnv(t)
+	ctx := WithBlockCaller(t.Context(), e.person)
+	pub := func(name string, v map[string]any) {
+		t.Helper()
+		_, base, _ := e.svc.readDeclaration(ctx, catalogStore(e.registry, name), "")
+		if _, err := e.svc.publishDeclaration(ctx, catalogStore(e.registry, name), v, DocumentPlan{Base: base}, block.Approval{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := func(name, ref string) map[string]any {
+		return map[string]any{"name": name, "ref": ref, "identity": "a@x", "issuer": "https://issuer"}
+	}
+	pub("starter", row("starter", "reg.io/c/starter:1.0.0"))
+	pub("starter", row("starter", "reg.io/c/starter:2.0.0"))
+	pub("old", row("old", "reg.io/c/old:1.0.0"))
+	pub("old", nil)
+	page, err := blockRegistry{e.svc}.List(ctx, block.ListQuery{Kind: block.KindCatalog, Registry: e.registry, Limit: 10})
+	if err != nil || len(page.Blocks) != 2 || page.Blocks[0].Name != "old" || page.Blocks[1].Name != "starter" ||
+		!strings.Contains(string(page.Blocks[1].Files["catalog.yaml"]), "starter:2.0.0") || strings.Contains(string(page.Blocks[0].Files["catalog.yaml"]), "ref") {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := (blockRegistry{e.svc}).List(ctx, block.ListQuery{Kind: block.KindCatalog}); codeOf(err) != refusal.NoRegistry {
+		t.Fatalf("no registry: %v", err)
+	}
+	if got := catalogNames([]string{"a-1", "a-2", "a-b-3", "x", "-1", "c-z"}); !slices.Equal(got, []string{"a", "a-b"}) {
+		t.Fatalf("%v", got)
 	}
 }

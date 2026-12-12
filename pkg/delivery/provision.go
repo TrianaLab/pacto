@@ -102,6 +102,12 @@ type ProvisionChange struct {
 	// runs (a wrapped workload or an observed producer), whatever its state
 	// type: a removal never deletes what Pacto adopted. Delete otherwise.
 	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise"`
+	// DeletesNamespace is true on a person's retire of an environment
+	// created temporary: once the adapter deletes the composite, the
+	// promoter deletes the environment's namespace, which Pacto created,
+	// with every volume claim in it.
+	// +optional
+	DeletesNamespace bool `json:"deletesNamespace,omitempty" doc:"True on a person's retire of an environment created temporary: the promoter then deletes the environment's namespace, which Pacto created, with every volume claim in it"`
 	// Wrap is manage on the update that moves a wrapped workload from
 	// observe-only to managed, planned only once the provider's newest
 	// verified report says its render matches what runs.

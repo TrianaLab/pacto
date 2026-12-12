@@ -80,6 +80,10 @@ type managedState struct {
 	// verified: one of a lower sequence is never used, after a restart
 	// either (sec-c p12 F1, F5).
 	DeclarationTags map[string]string `json:"declarationTags,omitempty"`
+	// StageBlocks are the Stages the promoter applied from a Stage block,
+	// by UID: they read as declared Stages to the placements, and only
+	// their block's newest declaration writes or deletes them.
+	StageBlocks []stageBlock `json:"stageBlocks,omitempty"`
 	// candidates are the namespaces the last pass listed under
 	// NamespaceCandidatesKey, the ones a ladder record's digest binds.
 	candidates []string
@@ -187,6 +191,7 @@ func (r *EnvironmentReconciler) manageService(ctx context.Context, st *placement
 		case p.Source == delivery.PlacementFromStage:
 			ref := handWrittenRef(st, svc, e.row.Environment)
 			refs[e.row.Environment], e.row.Stage = ref, ref.Namespace+"/"+ref.Name
+			e.row.Reason = cmp.Or(e.row.Reason, r.ensureBlockApplier(ctx, st, svc, e, ref))
 		case p.Placed():
 			if ref := r.applyManaged(ctx, st, svc, e, refs); ref != nil {
 				refs[e.row.Environment] = ref
@@ -195,6 +200,35 @@ func (r *EnvironmentReconciler) manageService(ctx context.Context, st *placement
 			r.markUnplaced(ctx, st, svc, e)
 		}
 	}
+}
+
+// ensureBlockApplier creates, under profile platform, the Flux objects the
+// Stage block's Stage ref names in its applyRef when nothing by that name
+// exists and they are the ones Pacto derives for svc in e (named
+// <service>-<environment>): the applier is an output of the service block,
+// so a Stage block names it and the promoter makes it. An applyRef naming
+// any other applier is one someone else runs, left alone. It returns why
+// the named applier is not created, "" otherwise.
+func (r *EnvironmentReconciler) ensureBlockApplier(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv, ref *delivery.StageRef) string {
+	cur, name := st.byName[ref.Namespace+"/"+ref.Name], svc.Name+"-"+e.row.Environment
+	switch {
+	case !r.CreateAppliers || cur == nil || cur.Spec.ApplyRef.Name != name || cur.Spec.ApplyRef.Kind == delivery.ApplierArgoCD:
+		return ""
+	case cur.Name != name: // the promoter finds a Stage's Flux objects by its name
+		return "the Stage block names the applier " + name + " Pacto creates, so the block must be named " + name + " too"
+	}
+	want := cmp.Or(cur.Spec.ApplyRef.Kind, delivery.ApplierFlux)
+	o := &unstructured.Unstructured{}
+	o.SetGroupVersionKind(applierGVK(want))
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: ref.Namespace, Name: name}, o); err == nil {
+		return "" // it exists: Pacto's from an earlier pass, or one someone else runs
+	}
+	if e.deploy != nil && (e.deploy.Chart != (want == delivery.ApplierHelmRelease)) {
+		return "the Stage block names a " + want + " " + name + ", but the deploy artifact of the accepted version of " + svc.Name +
+			" is not applied through one, so Pacto creates no Flux objects for it"
+	}
+	_, why := r.ensureAppliers(ctx, st, svc, e, name)
+	return why
 }
 
 // markUnplaced rewrites the placement annotations of the managed Stage of e,
@@ -230,11 +264,12 @@ func handWrittenRef(st *placementState, svc delivery.ServiceRef, environment str
 }
 
 // applyManaged creates the managed Stage of e, or restores the fields the
-// reconciler owns on the one it created (service, environment, applyRef,
-// candidates, workload, its labels, the labelling contract's among them,
-// and annotations). startLevel and approval
-// are set only at creation. It never touches a Stage whose UID the state does
-// not hold. It returns the Stage, or nil with the reason in e's row.
+// placement derives on the one it created (service, environment, applyRef,
+// candidates, workload), its labels (the labelling contract's among them)
+// and annotations. startLevel, approval, autonomy and gates are set only at
+// creation: the autonomy ramp lifts approval, and admission (stage-writes)
+// holds every other write to the promoter and break-glass. It never touches
+// a Stage whose UID the state does not hold. It returns the Stage, or nil with the reason in e's row.
 func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv, refs map[string]*delivery.StageRef) *delivery.StageRef {
 	row, p := e.row, e.row.Placement
 	ns, name := p.Namespace, svc.Name+"-"+row.Environment
@@ -264,6 +299,7 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	}
 	next := cur.DeepCopy()
 	next.Labels, next.Annotations = merged(next.Labels, want.Labels), merged(next.Annotations, want.Annotations)
+	// Restoring approval would undo the autonomy ramp, which lifts it.
 	next.Spec.Service, next.Spec.Environment, next.Spec.ApplyRef = spec.Service, spec.Environment, spec.ApplyRef
 	next.Spec.Candidates, next.Spec.Workload = spec.Candidates, spec.Workload
 	if !equality.Semantic.DeepEqual(next, cur) {

@@ -79,7 +79,7 @@ func TestCIInitEditsGitLab(t *testing.T) {
 	dir := ciInitRepo(t, map[string]string{".gitlab-ci.yml": "# acme\nbuild:\n  script: [make]\n"})
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir)
 	_, content := ci.Caller("gitlab", ci.Build{})
-	if err != nil || out != "added the pacto-actions include entry to .gitlab-ci.yml (2 lines):\n"+content {
+	if err != nil || out != "added the Pacto GitLab include entry to .gitlab-ci.yml (2 lines):\n"+content {
 		t.Fatalf("err %v, stdout:\n%s", err, out)
 	}
 	if got := readFile(t, filepath.Join(dir, ".gitlab-ci.yml")); got != "# acme\nbuild:\n  script: [make]\n\n"+content {
@@ -93,7 +93,7 @@ func TestCIInitEditsGitLab(t *testing.T) {
 func TestCIInitGitLabRefusal(t *testing.T) {
 	ciEnvOff(t)
 	dir := ciInitRepo(t, map[string]string{".gitlab-ci.yml": "include: a.yml\n"})
-	if _, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir); err == nil || !strings.Contains(err.Error(), "- remote: "+ci.GitLabIncludeURL()) {
+	if _, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir); err == nil || !strings.Contains(err.Error(), "- remote: "+ci.Build{}.GitLabIncludeURL()) {
 		t.Fatalf("err %v", err)
 	}
 }

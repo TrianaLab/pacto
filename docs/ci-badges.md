@@ -26,8 +26,13 @@ with no verified CI publish from it, is an
     each plan's verdict, ref and time; without run records a plan reads
     `unknown`.
 4. Opt in to badges: an owner adds `team:<name>`, `dri:<name>` or
-   `service:<name>` to the chart value `dashboard.badges` (or
-   `pacto dashboard --badges`). Removing the entry turns them off.
+   `service:<name>` to `dashboard.badges` in the installation's settings
+   block and a person publishes it:
+   `pacto block plan settings --registry <registry> --values settings.yaml`,
+   then `pacto block publish settings`. The operator applies the signed
+   declaration from OCI and restarts the dashboard with it. Removing the
+   entry turns them off. A local `pacto dashboard --badges` takes the same
+   list.
 5. Copy the snippet from the repository's page in the dashboard into your
    README.
 

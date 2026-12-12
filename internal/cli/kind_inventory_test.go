@@ -48,7 +48,7 @@ type inventoryRow struct {
 
 // inventoryWaits are the stories still merging that a pending cell may
 // name; C7 empties the list once they are in.
-var inventoryWaits = []string{"#600"}
+var inventoryWaits = []string{"#600", "#649"}
 
 func kindInventory(t *testing.T) map[string]inventoryRow {
 	t.Helper()

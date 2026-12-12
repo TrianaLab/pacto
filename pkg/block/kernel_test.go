@@ -367,15 +367,14 @@ func TestNoStartNamesTheKindThatTakesIt(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	r, _ = refusal.As(NoStart(Change{Kind: KindPolicy, Start: &Start{Scratch: &Scratch{}}}))
-	if r == nil || r.Closest != "service, producer" || !strings.Contains(r.Message, "kind service or kind producer takes it") ||
+	if r == nil || r.Closest != "service, producer, interface, adapter" || !strings.Contains(r.Message, "kind service or kind producer or kind interface or kind adapter takes it") ||
 		!strings.Contains(r.CLI, "service/<name>") {
 		t.Fatalf("%+v", r)
 	}
 }
 
 // TestPlannableKinds: a kind with a planner and no pending story is
-// plannable, in Kinds' order; one with no planner (or a pending row, of which
-// none is left) is not.
+// plannable, in Kinds' order; one with no planner is not.
 func TestPlannableKinds(t *testing.T) {
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindPolicy: nil, KindService: nil, KindCatalog: nil}})
 	var got []Kind

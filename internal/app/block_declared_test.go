@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -63,6 +64,21 @@ func gateDeleted(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.C
 	}
 }
 
+// ladderSetPublished: a --set-only plan of the map (Values nil) publishes
+// the map the plan produced, never an empty declaration.
+func ladderSetPublished(t *testing.T, e *settingsEnv, publish func(BlockCaller, block.Change) (block.Ref, error), bc BlockCaller, gates map[string]string) {
+	t.Helper()
+	bc.Gates = gates
+	set := block.Change{Kind: block.KindLadder, Edit: &block.Edit{Set: map[string]any{"ladders.web.gates.dev>prod": []any{"release"}}}}
+	if r, err := publish(bc, set); err != nil || r.Version != "ladder-2" {
+		t.Fatalf("a set-only map plan: %+v %v", r, err)
+	}
+	got, _, err := e.svc.InstalledMap(t.Context(), e.registry)
+	if err != nil || got == nil || len(got.Ladders) != 1 || !slices.Equal(got.Ladders[0].Gates["dev>prod"], []string{"release"}) {
+		t.Fatalf("the set-only plan publishes the map it produced: %+v %v", got, err)
+	}
+}
+
 // ladderPublished publishes a map that puts the gates on one step, reads
 // it back, and refuses a second approval gate there and a map published
 // over one the plan did not read.
@@ -89,6 +105,7 @@ func ladderPublished(t *testing.T, e *settingsEnv, publish func(BlockCaller, blo
 	if _, err := publish(bc, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: twice.Values()}}); codeOf(err) != refusal.GateAlreadyOnStep {
 		t.Fatalf("two approval gates on dev>prod: %v", err)
 	}
+	ladderSetPublished(t, e, publish, bc, gates)
 	stale := e.person
 	stale.Gates = gates // planned as if no map were published
 	if _, err := publish(stale, ladder); codeOf(err) != refusal.VersionConflict {

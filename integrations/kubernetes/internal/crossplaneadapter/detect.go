@@ -26,8 +26,11 @@ var useLabels = []string{LabelDomain, LabelService, LabelConfiguration, LabelEnv
 // the object does not exist) for the intent at seq, and why not. A create
 // needs the object absent: it never upserts. An update, replace or delete
 // needs an object carrying this use's labels and a managedFields entry of
-// FieldManager, written by an older intent, that no manager Pacto detects
-// claims.
+// FieldManager, written by an older intent, that no other controller Pacto
+// detects claims. A GitOps marker (an Argo CD tracking id, Flux's labels)
+// takes nothing away: the composite stays owned by its block, admission
+// refuses the tool's write (WrittenOutsideBlock), and only break-glass
+// could have left one.
 func Writable(existing *unstructured.Unstructured, action string, want delivery.ProvisionChange,
 	svc delivery.ServiceRef, env string, seq int64) (ok bool, why string) {
 	if action == delivery.ProvisionCreate {
@@ -45,7 +48,11 @@ func Writable(existing *unstructured.Unstructured, action string, want delivery.
 	if why := superseded(existing, seq); why != "" {
 		return false, why
 	}
-	if m := workloadmanager.Detect(object(existing)); m.Name != workloadmanager.None {
+	o := object(existing)
+	if _, gitops := workloadmanager.GitOps(o); gitops {
+		return true, ""
+	}
+	if m := workloadmanager.Detect(o); m.Name != workloadmanager.None {
 		return false, "managed by " + workloadmanager.Describe(m)
 	}
 	return true, ""

@@ -49,7 +49,7 @@ func (p *Publishers) Vulnerabilities(opts ocireferrer.Options, signers []deliver
 			ImagesOf: func(ctx context.Context, ref string) ([]vuln.ImageRef, error) {
 				return p.imagesOf(ctx, verdict, ref, c)
 			}}
-		return r.Revision(ctx, to.ContractRef), p.exceptions(ctx, opts, signers, to)
+		return r.Revision(ctx, to.ContractRef), p.exceptions(ctx, opts, signers, stage, to)
 	}
 }
 
@@ -88,14 +88,13 @@ func (p *Publishers) imagesOf(ctx context.Context, verdict func(ctx context.Cont
 }
 
 // exceptions are the vulnerability exceptions attached to to's bundle that
-// count: signed by a person of signers (none without them) who owns its
-// service, unexpired.
-//
-// ponytail: the promoter reads no owner policy, so only the declared owner
-// (never an inferred one) accepts; a client under an owner policy also
-// counts a member of an attested owner or a default approver. Mount the
-// chart's declare block here to count those too.
-func (p *Publishers) exceptions(ctx context.Context, opts ocireferrer.Options, signers []delivery.PersonSigner, to delivery.Revision) []vuln.Exception {
+// count: signed by a person of signers (none without them) who may accept
+// for its service, unexpired. Who may accept is read as a client reads it
+// (internal/app acceptanceOwner): the declared owner, and under the mounted
+// owner policy (OwnerPolicy) that owner judged by the policy or, when the
+// contract declares none, the owner its record attests. An inferred owner
+// never accepts.
+func (p *Publishers) exceptions(ctx context.Context, opts ocireferrer.Options, signers []delivery.PersonSigner, stage delivery.StageObject, to delivery.Revision) []vuln.Exception {
 	if to.Bundle == nil || to.Bundle.Contract == nil || len(signers) == 0 {
 		return nil
 	}
@@ -106,11 +105,35 @@ func (p *Publishers) exceptions(ctx context.Context, opts ocireferrer.Options, s
 	if err != nil {
 		return nil // unread exceptions cover nothing
 	}
+	owner := delivery.DeclaredAcceptanceOwner(delivery.DeclaredOwner(c, rec))
+	if owner.Policy = p.OwnerPolicy; owner.Policy != nil && owner.Claim.Owner.IsEmpty() {
+		if o, citation, _, ok := fleet.AttestedOwner(p.bundleRevision(ctx, stage, path, dgst, rec)); ok {
+			owner.Claim = delivery.OwnerClaim{Owner: o, Provenance: fleet.OwnerProvenanceAttested, Source: citation}
+		}
+	}
 	out, _ := publish.ReadExceptions(ctx, repo, publish.ExceptionQuery{Digest: dgst,
 		Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(path), c.Service.Name)), Version: c.Service.Version,
 		Verify: func(raw []byte) (delivery.PublisherIdentity, time.Time, error) {
 			return signing.VerifyAnyPerson(raw, signers)
 		},
-		Owner: delivery.DeclaredAcceptanceOwner(delivery.DeclaredOwner(c, rec)), AsOf: p.Now()})
+		Owner: owner, AsOf: p.Now()})
 	return out // unread exceptions cover nothing
+}
+
+// bundleRevision is repo@digest, carrying rec, as fleet.AttestedOwner reads
+// it: who signed the bundle, judged as the Stage's registry watch judges a
+// version of its service, with the commit the judged signer's certificate
+// names. A trusted root that does not read leaves the signature unknown, so
+// nothing is attested.
+func (p *Publishers) bundleRevision(ctx context.Context, stage delivery.StageObject, repo, digest string, rec *contract.InferredRecord) *fleet.ContractRevision {
+	rev := &fleet.ContractRevision{Record: rec, Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnknown}}}
+	tm, err := p.root()
+	if err != nil {
+		return rev
+	}
+	reg := p.Reg()
+	b := p.basisFor(ctx, reg, stage.Metadata.Namespace, stage.Spec.Service, nil)
+	v, signers, commit := publish.CheckPublisher(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest, stage.Spec.Service, "", b.rules, b.source, b.pins, nil)
+	rev.Provenance = &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(b.unknownIfDegraded(v), commit), Signers: delivery.VerifiedSigners(signers, b.classes)}
+	return rev
 }

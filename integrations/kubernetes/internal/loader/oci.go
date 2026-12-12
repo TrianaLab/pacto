@@ -12,18 +12,43 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"sync"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	ociregistry "github.com/trianalab/pacto/v4/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 )
 
 // OCIPuller pulls Pacto contract bundles from OCI registries.
 type OCIPuller struct {
 	keychain   authn.Keychain
 	clientOpts []oci.ClientOption
+	insecure   []string // the hosts clientOpts reaches over plain HTTP
+
+	indexOnce sync.Once
+	index     *ociindex.Index
+}
+
+// revisionIndexEntries caps the shared index the operator reads contract
+// revisions through. ponytail: one entry is a tagged bundle or one of its
+// referrers (about 0.6 KiB), so 100,000 is about 60 MiB; raise it with the
+// operator's memory limit for a fleet past that.
+const revisionIndexEntries = 100_000
+
+// Index is the registry index the operator reads contract revisions through
+// (pkg/ociindex, #637 27j), built once over the puller's own keychain: one
+// walk of a repository, then a delta per read instead of a full listing.
+func (p *OCIPuller) Index() *ociindex.Index {
+	p.indexOnce.Do(func() {
+		reg := ociregistry.New(ocireferrer.Options{Keychain: p.keychain, Insecure: p.insecure})
+		p.index = ociindex.New(reg, ociindex.Options{MaxEntries: revisionIndexEntries})
+	})
+	return p.index
 }
 
 // NewOCIPuller creates an OCIPuller with credentials resolved via the Pacto
@@ -36,6 +61,7 @@ func NewOCIPuller() *OCIPuller {
 	p := &OCIPuller{keychain: oci.NewKeychain(creds)}
 	if hosts := oci.EnvInsecureRegistries(); len(hosts) > 0 {
 		p.clientOpts = []oci.ClientOption{oci.WithInsecureRegistries(hosts...)}
+		p.insecure = hosts
 	}
 	return p
 }
@@ -99,8 +125,22 @@ func (p *OCIPuller) pullWith(ctx context.Context, ref string, kc authn.Keychain,
 }
 
 // ListTags returns all semver tags for an OCI repository, sorted descending.
+// With the puller's own credentials the tags are read through its shared
+// Index (a delta after the first walk); a repository the index cannot answer
+// completely, or a Pacto's own pull secret (credentials the shared index
+// does not hold), lists the repository directly.
 func (p *OCIPuller) ListTags(ctx context.Context, ref string, authOverride *authn.AuthConfig) ([]string, error) {
 	ref = contract.OCIRepository(ref)
+	if authOverride == nil {
+		ix := p.Index()
+		if err := ix.Sync(ctx, ref); err == nil {
+			if tags, c := ix.Tags(ref); c.Complete {
+				return oci.FilterSemverTags(tags), nil
+			}
+		} else {
+			logging.LoggerFromContext(ctx).Debug("The registry index could not read the repository, listing it directly", "ref", ref, "error", err)
+		}
+	}
 
 	kc := p.effectiveKeychain(authOverride)
 	client := oci.NewClient(kc, p.clientOpts...)

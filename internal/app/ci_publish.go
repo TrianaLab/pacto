@@ -180,7 +180,7 @@ func (cp *ciPublisher) publish(ctx context.Context, r *ci.Row, b *contract.Bundl
 	var res *publish.Result
 	var err error
 	for r.Attempts = 1; ; r.Attempts++ {
-		res, err = cp.s.Publish(ctx, opts)
+		res, err = cp.s.PublishBlock(ctx, opts)
 		if !derived || r.Attempts == ci.MaxAttempts || !lostRace(res, err) {
 			break
 		}

@@ -42,6 +42,42 @@ var admissionCases = map[string]func(t *testing.T) error{
 		u.SetNamespace("")
 		return as(producerInstaller).Create(context.Background(), u)
 	},
+	// A person binds an identity to the agents' read-only role by hand
+	// instead of publishing the agent-access block.
+	"agent access binding written by hand": func(t *testing.T) error {
+		u := obj("rbac.authorization.k8s.io/v1", "RoleBinding", uniq("pacto-agent-access"), map[string]string{"pacto.trianalab.io/block": "agent-access"}, nil)
+		delete(u.Object, "spec")
+		u.SetNamespace("prod")
+		u.Object["roleRef"] = map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "d-pacto-operator-agent-read"}
+		u.Object["subjects"] = []any{map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "User", "name": "mallory@evil.io"}}
+		return as("alice").Create(context.Background(), u)
+	},
+	// A person declares an adoption step on an Application by hand instead
+	// of publishing it through the adoption block.
+	"adoption annotation written by hand": func(t *testing.T) error {
+		u := obj("argoproj.io/v1alpha1", "Application", uniq("adopt-hand"), nil, map[string]any{"project": "default"})
+		u.SetAnnotations(map[string]string{"pacto.trianalab.io/gate": "impact"})
+		return as("alice").Create(context.Background(), u)
+	},
+	// A namespace editor writes what the promoter applies from OCI, or what
+	// ships inside a published service version.
+	"stage written outside its block": func(t *testing.T) error {
+		return as("alice").Create(context.Background(), obj("delivery.pacto.trianalab.io/v1", "Stage", uniq("conf"), nil, map[string]any{
+			"service": map[string]any{"name": "payments"}, "environment": "staging", "applyRef": map[string]any{"name": "payments"}}))
+	},
+	"pacto resource written outside its block": func(t *testing.T) error {
+		return as("alice").Create(context.Background(), obj("pacto.trianalab.io/v1", "Pacto", uniq("conf"), nil, map[string]any{
+			"contractRef": map[string]any{"oci": "oci://reg.example/acme/payments:1.0.0"}, "target": map[string]any{"workloadRef": map[string]any{"name": "payments", "kind": "Deployment"}}}))
+	},
+	"bound pacto resource edited by hand": func(t *testing.T) error {
+		u := mustCreate(t, as(controller), obj("pacto.trianalab.io/v1", "Pacto", uniq("bound"), map[string]string{"delivery.pacto.trianalab.io/managed-by": "pacto"},
+			map[string]any{"contractRef": map[string]any{"oci": "reg.example/acme/payments@" + digestA}, "target": map[string]any{"serviceName": "payments"}}))
+		u.Object["spec"].(map[string]any)["target"] = map[string]any{"serviceName": "elsewhere"}
+		return as("alice").Update(context.Background(), u)
+	},
+	"catalog composite written outside its block": func(t *testing.T) error {
+		return as("alice").Create(context.Background(), obj("catalog.pacto.trianalab.io/v1", "PostgreSQL", uniq("hand-db"), nil, map[string]any{"version": "17"}))
+	},
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")

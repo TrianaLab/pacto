@@ -259,21 +259,12 @@ pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256
   --detail install --cluster eu-prod -o yaml
 ```
 
-The answer names the producer's version, its signer, the offerings that use
-it and the installation's level, read from your current cluster:
-
-- `platform`: the producer installer runs there, and publishing installs;
-- `govern`: the answer holds the manifests a person applies with the member's
-  own credentials;
-- `observe`: Pacto writes nothing, and the answer holds only a prompt an agent
-  follows.
-
-Per member it says whether the member holds the producer
-(`ProducerNotInstalled` when its inventory lists no package of that digest,
-`unread` when the inventory was not read), the cloud identity with the
-generated policy and the prompt. It never holds a credential, and it carries
-`asOf` and `completeness`.
-
-Agents read the same answer with `pacto_block_get` and `detail: install`, and
-the dashboard with `GET /api/block/get?detail=install`. `detail: schema`
-answers the field details of the exact producer version the same way.
+The answer names the producer's signer, the offerings that use it and the
+level: `platform` (publishing installs), `govern` (manifests a person
+applies) or `observe` (an agent prompt only). Per member it says whether it
+holds the producer (`ProducerNotInstalled`, or `unread`), the cloud identity
+with its generated policy and the prompt. `suggestions` names members that
+host an environment it serves and lack it; `claims` names where each claim
+renders. It carries `asOf` and `completeness`, never a credential.
+`pacto_block_get` (`detail: install`) and `GET /api/block/get?detail=install`
+answer the same; `detail: schema` answers the version's field details.

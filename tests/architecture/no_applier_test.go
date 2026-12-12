@@ -38,6 +38,8 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/detection/detector.go":   "the detected-providers ConfigMap",
 	"integrations/kubernetes/internal/linker/linker.go":        "the linker's ConfigMap",
 	"integrations/kubernetes/internal/settings/reconciler.go":  "the settings ConfigMap the signed settings declaration is applied to",
+	// Built from the operator's own build version and fixed names.
+	"integrations/kubernetes/internal/selfobserve/selfobserve.go": "the Pactos of the operator's own components in its namespace",
 	// Built from the chart's digest-pinned flags: a version carries none of it.
 	"integrations/kubernetes/internal/idpinstalls/installs.go": "the Envoy Gateway and cert-manager Flux objects and the GatewayClasses pacto and pacto-internal under profile platform",
 	"internal/runtimewatch/kubesink/kubesink.go":               "the node's NodeRuntimeObservation and its Lease",
@@ -48,6 +50,10 @@ var ownObjectAppliers = map[string]string{
 	// producer declaration (producer.Manifests): a version carries none of it.
 	"integrations/kubernetes/internal/producerinstaller/runner.go": "the Crossplane packages the producer installer renders from verified producer declarations",
 	"integrations/kubernetes/internal/component/applier.go":        "the provider adapter's and the producer installer's own objects, each under its own field manager",
+	// Each renders its objects itself from a signed declaration published to
+	// OCI (block.AgentAccessBindings, the adoption step): a version carries none.
+	"integrations/kubernetes/internal/agentaccess/reconciler.go": "the agent identities' bindings the published agent-access grant declares",
+	"integrations/kubernetes/internal/adoptdecl/reconciler.go":   "the adoption annotations a published adoption declaration sets on an applier object",
 }
 
 // isApplierScanPath reports whether a repository-relative file is production

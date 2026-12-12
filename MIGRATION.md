@@ -715,9 +715,9 @@ mandatory `required` field, need a person's review.
 
 ## pacto-actions to trianalab/pacto
 
-The GitHub Action moved from `TrianaLab/pacto-actions` (archived) into this
-repository as `trianalab/pacto`. `pacto ci init` writes its caller, two jobs
-in fifteen lines:
+The GitHub Action and the GitLab template moved from `TrianaLab/pacto-actions`
+(archived) here: `trianalab/pacto` and `integrations/gitlab/pacto.yml`.
+`pacto ci init` writes the new caller or include:
 
 ```bash
 pacto ci init

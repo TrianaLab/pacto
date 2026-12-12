@@ -28,6 +28,9 @@ func TestSettingsRowsOverMCP(t *testing.T) {
 		{"policy", map[string]any{"type": "always"}, refusal.ParameterOutOfRange, "values.type"},
 		{"placement", map[string]any{"environment": "staging", "target": map[string]any{"cluster": "team-a", "namespace": "kube-system"}},
 			refusal.NamespaceNotOwned, "target.namespace"},
+		{"stage", map[string]any{"namespace": "payments", "spec": map[string]any{"service": map[string]any{"name": "payments"}, "environment": "production",
+			"applyRef": map[string]any{"name": "payments"}, "gates": map[string]any{"vulnerabilities": map[string]any{"minSeverity": "severe"}}}},
+			refusal.ParameterOutOfRange, "values.spec.gates.vulnerabilities.minSeverity"},
 	} {
 		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": tc.kind, "name": "acme", "values": tc.values})
 		got := answeredRefusals(t, res)

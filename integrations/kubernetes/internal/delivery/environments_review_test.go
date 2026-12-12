@@ -43,17 +43,18 @@ func TestOwnWorkloadNeverRefusesItsNamespace(t *testing.T) {
 	}
 }
 
-// TestDomainlessHandWrittenStageNeverDuplicated: a hand-written Stage that
+// TestDomainlessStageBlockStageNeverDuplicated: a Stage block's Stage that
 // names no domain (as pacto init --delivery wrote them) is the service's in
 // any domain, so Pacto creates no second Stage beside it and chains the next
 // environment to it.
-func TestDomainlessHandWrittenStageNeverDuplicated(t *testing.T) {
+func TestDomainlessStageBlockStageNeverDuplicated(t *testing.T) {
 	pe := twoRungs(t, nil)
-	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments-staging", Name: "payments"},
+	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments-staging", Name: "payments", UID: "uid-hand"},
 		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Name: "payments"}, Environment: "staging"}}
 	if err := pe.c.Create(t.Context(), hand); err != nil {
 		t.Fatal(err)
 	}
+	pe.writeState(t, managedState{StageBlocks: []stageBlock{{Block: "payments", Namespace: hand.Namespace, Name: hand.Name, UID: hand.UID}}})
 	v := pe.pass(t)
 	if pe.has(t, &dv1.Stage{}, "payments-staging", "payments-staging") {
 		t.Fatal("a second Stage beside the hand-written one")
