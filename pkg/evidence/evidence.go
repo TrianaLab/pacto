@@ -216,7 +216,21 @@ type ProvisionedObservation struct {
 	// cluster, the identity that cluster exposes once Ready; nil until the
 	// provider read every field.
 	Cluster *ProducedCluster `json:"cluster,omitempty"`
+	// Composed is what the resource composed in its own namespace, each
+	// object as Kind[.group]/name, at most [MaxProvisionComposed]: on a
+	// Ready report what it composes now, and on the Deleting report of a
+	// delete that kept them (deletionPolicy Orphan) what the delete kept,
+	// which only a delete-data operation removes.
+	Composed []string `json:"composed,omitempty"`
 }
+
+// MaxProvisionComposed bounds the composed objects of one provisioning
+// report.
+const MaxProvisionComposed = 50
+
+// ComposedRef matches one composed object, Kind[.group]/name: a kind, an
+// optional API group and a Kubernetes object name.
+var ComposedRef = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}(\.[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
 
 // ProducedCluster is the identity of a cluster an environment offering
 // produced, as its provider read it: the cluster's uid, the OIDC issuer of
@@ -349,6 +363,13 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
+	case len(p.Composed) > MaxProvisionComposed:
+		return fmt.Errorf("%d composed objects exceed the limit of %d", len(p.Composed), MaxProvisionComposed)
+	}
+	for _, c := range p.Composed {
+		if !ComposedRef.MatchString(c) {
+			return fmt.Errorf("composed %q must be Kind[.group]/name", c)
+		}
 	}
 	if err := validProvisionReason(p.Reason); err != nil {
 		return err

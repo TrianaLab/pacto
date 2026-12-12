@@ -447,30 +447,119 @@ sc_left() {
   } | sort -u
 }
 
+# sc_kept_ref REF — a kept object's Kind[.group]/name as Kind/name, how
+# sc_left and ownerReferences name it.
+sc_kept_ref() { local kind="${1%%/*}"; echo "${kind%%.*}/${1#*/}"; }
+
+# sc_kept_or_owned NS KEPT KIND NAME — KIND/NAME in NS is an object KEPT
+# lists (Kind/name a line), or one a kept object owns through at most four
+# owners (a Pod through its ReplicaSet, a volume claim through its cluster).
+sc_kept_or_owned() {
+  local ns="$1" kept="$2" ref="$3/$4" o owners
+  for _ in 1 2 3 4 5; do
+    grep -qxF -- "$ref" <<<"$kept" && return 0
+    owners="$(kubectl -n "$ns" get "$ref" -o jsonpath='{range .metadata.ownerReferences[*]}{.kind}/{.name}{"\n"}{end}' 2>/dev/null)" || return 1
+    ref=""
+    for o in $owners; do
+      ! grep -qxF -- "$o" <<<"$kept" || return 0
+      ref="$o"
+    done
+    [ -n "$ref" ] || return 1
+  done
+  return 1
+}
+
 # sc_retired NS SVC ENV OP — the retire provision OP concluded and nothing of
-# SVC is left in ENV: no composite, no composed object of any kind. Only a
-# change OP's own plan marks deletionPolicy Orphan (a stateful offering,
-# whose data outlives a delete by design) may leave the objects of that
-# configuration, and those must no longer belong to any composite.
+# SVC is left in ENV but exactly what OP's result lists as kept: no
+# composite, and no object except the ones each delete with deletionPolicy
+# Orphan (a stateful offering, whose data outlives a delete by design) lists
+# under kept, and what those own. Every such delete lists what it keeps and
+# a DATA_KEPT note names the delete-data that removes it, so nothing stays
+# behind unnoticed; what it keeps no longer belongs to any composite.
 sc_retired() {
-  local ns="$1" svc="$2" env="$3" op="$4" orphaned left
-  orphaned="$(kubectl -n "$ns" get operation "$op" -o json |
-    jq -r '[.status.plan.provision.changes[]? | select(.action == "delete" and .deletionPolicy == "Orphan") | .name] | join(" ")')"
+  local ns="$1" svc="$2" env="$3" op="$4" plan orphaned kept left rest c
+  plan="$(kubectl -n "$ns" get operation "$op" -o json)"
+  orphaned="$(jq -r '[.status.plan.provision.changes[]? | select(.action == "delete" and .deletionPolicy == "Orphan") | .name] | join(" ")' <<<"$plan")"
+  kept="$(jq -r '.status.plan.provision.changes[]? | select(.action == "delete" and .deletionPolicy == "Orphan") | .kept[]?' <<<"$plan" |
+    while read -r c; do sc_kept_ref "$c"; done | sort -u)"
+  for c in $(jq -r '.status.plan.provision.changes[]? | select(.action == "delete" and .deletionPolicy == "Orphan") | .configuration' <<<"$plan"); do
+    jq -e --arg c "$c" 'any(.status.plan.provision.changes[]; .configuration == $c and .action == "delete" and (.kept | length) > 0)' <<<"$plan" >/dev/null \
+      || sc_fail "the retire $ns/$op keeps the data of $c without listing it: $(jq -c '.status.plan.provision.changes' <<<"$plan")"
+    jq -e --arg c "$c" 'any(.status.plan.provision.notes[]?; .code == "DATA_KEPT" and .configuration == $c and (.next | contains("--type delete-data")))' <<<"$plan" >/dev/null \
+      || sc_fail "the retire $ns/$op names no delete-data for what $c keeps: $(jq -c '.status.plan.provision.notes' <<<"$plan")"
+  done
   gone() {
     left="$(sc_left "$ns" "$svc" "$env")"
-    local kinds; kinds="$(sc_kinds)"
+    local kinds k n
+    kinds="$(sc_kinds)"
     [ -z "$(kubectl -n "$ns" get "$kinds" -l "pacto.trianalab.io/service=$svc,pacto.trianalab.io/environment=$env" -o name 2>/dev/null)" ] || return 1
-    local x rest="$left"
-    for x in $orphaned; do rest="$(grep -v -- " $x" <<<"$rest" || true)"; done
+    rest=""
+    while read -r k n; do
+      [ -z "$k" ] || sc_kept_or_owned "$ns" "$kept" "$k" "$n" || rest+="$k/$n;"
+    done <<<"$left"
     [ -z "$rest" ]
   }
-  eventually 100 gone || sc_fail "retiring $svc in $env left: $(tr '\n' ';' <<<"$left") (orphan by design: ${orphaned:-none})"
+  eventually 100 gone || sc_fail "retiring $svc in $env left what its result does not list as kept: ${rest:-a composite} (kept: $(tr '\n' ' ' <<<"$kept"))"
   local x
   for x in $orphaned; do
     [ -z "$(kubectl -n "$ns" get all,secrets,configmaps,pvc -l "crossplane.io/composite=$x" -o json | jq -r '.items[] | select(.metadata.ownerReferences // [] | any(.kind != "ReplicaSet" and .controller == true and (.apiVersion | startswith("'"$GROUP"'")))) | .metadata.name')" ] \
       || sc_fail "the orphaned objects of $x still belong to its deleted composite"
   done
-  pass "retiring $svc in $env left nothing${orphaned:+ but the orphaned data of $orphaned (deletionPolicy Orphan)}"
+  pass "retiring $svc in $env left nothing${kept:+ but what its result lists as kept: $(tr '\n' ' ' <<<"$kept")}"
+}
+
+# sc_kept_configs NS OP — the configurations whose data the retire OP kept
+# (its deletes with deletionPolicy Orphan), one a line.
+sc_kept_configs() {
+  kubectl -n "$1" get operation "$2" -o json |
+    jq -r '.status.plan.provision.changes[]? | select(.action == "delete" and .deletionPolicy == "Orphan") | .configuration'
+}
+
+# SC_EV_PORT is the local port the Evidence Server is forwarded to, so the
+# CLI reads the adapter's reports a delete-data plans from.
+SC_EV_PORT="${SC_EV_PORT:-5679}"
+
+# sc_delete_kept NS SVC ENV CONFIG... — what retiring each CONFIG of SVC in
+# ENV kept is deleted: dave plans the delete-data, which lists what the
+# adapter's signed report of the retire kept and waits for a person
+# (DestructiveNeedsPerson), proposes it and carol approves it; once it
+# concludes every object it listed is gone, and in the end nothing of SVC is
+# left in ENV at all.
+sc_delete_kept() {
+  local ns="$1" svc="$2" env="$3" cfg plan out op kept k
+  shift 3
+  port_open "$SC_EV_PORT" || pf_tcp "$NS" svc/pacto-evidence "$SC_EV_PORT" 8686 >/dev/null
+  APP_NS="$ns" approver dave
+  for cfg in "$@"; do
+    sc_ctx "$cfg" "$env" delete-data
+    as_dave() {
+      reg env KUBECONFIG="$(person dave "$ns")" PACTO_EVIDENCE_SOURCE_URL="http://127.0.0.1:$SC_EV_PORT" "$PACTO" delivery "$@" -n "$ns" \
+        --stage "$svc-$env" --type delete-data --configuration "$cfg" --output-format json 2>&1
+    }
+    plan="$(as_dave plan)" || sc_fail "dave could not plan the delete-data of $cfg: $plan"
+    kept="$(jq -r '.provision.changes[0].kept[]?' <<<"$plan")"
+    [ -n "$kept" ] || sc_fail "the delete-data plan of $cfg lists nothing the retire kept: $plan"
+    jq -e '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson")' <<<"$plan" >/dev/null \
+      || sc_fail "the delete-data of $cfg does not wait for a person: $(jq -c '{floor, verdicts}' <<<"$plan")"
+    out="$(as_dave propose --reason "the kind run deletes what the retire kept")" || sc_fail "dave could not propose the delete-data of $cfg: $out"
+    op="$(jq -r '.operation.metadata.name // empty' <<<"$out")"
+    [ -n "$op" ] || sc_fail "proposing the delete-data of $cfg named no Operation: $out"
+    APP_NS="$ns" settle "$op" || sc_fail "the delete-data $ns/$op never concluded: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
+    [[ "$(outcome "$ns" "$op")" == Succeeded/* ]] || sc_fail "the delete-data $ns/$op concluded $(outcome "$ns" "$op"): $(field "$ns" "$op" reason)"
+    kubectl -n "$ns" get operation "$op" -o json | jq -e '[.status.approvals[]? | select(.by == "carol" and .decision == "approve")] | length > 0' >/dev/null \
+      || sc_fail "the delete-data $ns/$op ran with no approval by carol: $(kubectl -n "$ns" get operation "$op" -o jsonpath='{.status.approvals}' 2>&1)"
+    kept_gone() {
+      for k in $kept; do
+        ! kubectl -n "$ns" get "$k" >/dev/null 2>&1 || return 1
+      done
+    }
+    eventually 100 kept_gone || sc_fail "the delete-data $ns/$op left some of $(tr '\n' ' ' <<<"$kept")"
+    pass "delete-data $ns/$op (dave proposed, carol approved) deleted what retiring $cfg kept: $(tr '\n' ' ' <<<"$kept")"
+  done
+  sc_ctx "$*" "$env" delete-data
+  nothing_left() { [ -z "$(sc_left "$ns" "$svc" "$env")" ]; }
+  eventually 100 nothing_left || sc_fail "once what the retire kept was deleted, $svc still has in $env: $(sc_left "$ns" "$svc" "$env" | tr '\n' ';')"
+  pass "nothing of $svc is left in $env"
 }
 
 # --- DNS ----------------------------------------------------------------------------

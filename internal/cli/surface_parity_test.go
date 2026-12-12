@@ -77,6 +77,7 @@ const (
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
 	whyRestoreObject    = "the dashboard body carries a restore as one object, body.restore, which the --configuration row names"
+	whyDeleteData       = "the CLI names a delete-data's configuration with --configuration, the flag of the restore_configuration row"
 	whyDashboardPage    = "browser only: paging and narrowing of a dashboard table; the CLI and MCP answer the whole list"
 	whyNoEdit           = "the CLI has no edit command: people edit pacto.yaml and run pacto validate"
 	whyNoCreateFlag     = "pacto init reads it from the service folder (Dockerfile, manifests, workload labels) instead of a flag"
@@ -403,6 +404,8 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --point-in-time", "pacto_delivery_operation_propose.restore_point_in_time", "", whyRestoreObject},
 			{"delivery plan --target-namespace", "pacto_delivery_operation_plan.restore_target_namespace", "", whyRestoreObject},
 			{"delivery propose --target-namespace", "pacto_delivery_operation_propose.restore_target_namespace", "", whyRestoreObject},
+			{"", "pacto_delivery_operation_plan.delete_data_configuration", plan + " body.deleteData", whyDeleteData},
+			{"", "pacto_delivery_operation_propose.delete_data_configuration", propose + " body.deleteData", whyDeleteData},
 			{"delivery plan --record", "", plan + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"delivery propose --record", "", propose + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},

@@ -10,6 +10,7 @@ package delivery
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -21,6 +22,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -430,6 +432,37 @@ func TestProvisionFloorReadsPublishedLadder(t *testing.T) {
 				t.Fatalf("phase %s, want %s: %+v", o.Status.Phase, tc.want, o.Status)
 			}
 		})
+	}
+}
+
+// TestDeleteDataWaitsForAPersonThenHandsOff: a delete-data of what retiring
+// payments' database kept is planned from the adapter's signed Deleting
+// report, always waits for a person whatever the Stage's level, lists
+// exactly what the retire kept and, once carol approves, concludes handed to
+// the adapter without moving the pointer.
+func TestDeleteDataWaitsForAPersonThenHandsOff(t *testing.T) {
+	e := provisionEnv(t, delivery.LevelAutonomous)
+	name := delivery.ResourceName("", "payments", "database", "staging")
+	kept := []string{"Secret/" + name + "-app", "Cluster.postgresql.cnpg.io/" + name}
+	e.setSources(accepting, func(context.Context) ([]fleet.RawProvisioning, string) {
+		return []fleet.RawProvisioning{{Service: "payments", Kind: "configuration", Name: "database", Environment: "staging",
+			Provider: "postgresql", ExternalRef: "PostgreSQL " + ns + "/" + name, Phase: string(evidence.PhaseDeleting),
+			Outcome: string(evidence.Observed), Verified: true, ObservedAt: e.now, Composed: kept, ContractRef: contractRef(c2)}}, ""
+	})
+	o := opObj("d1", delivery.TypeDeleteData, "", "", "alice")
+	o.Spec.Facet = delivery.FacetRestore
+	o.Spec.Params = delivery.Params{DeleteData: &delivery.DeleteDataParams{Configuration: "database"}}
+	o.Spec.IntentDigest = delivery.IntentDigest(o.Spec, e.getStage().Spec)
+	e.create(o)
+	got := e.drive("d1")
+	if got.Status.Phase != delivery.PhaseHeld || !slices.Equal(got.Status.Plan.Provision.Changes[0].Kept, kept) {
+		t.Fatalf("a delete-data did not wait for a person: %+v", got.Status)
+	}
+	e.approve(got, "yes", "carol@example.com", got.Status.Plan.Floor.Decision)
+	got = e.drive("d1")
+	wantOutcome(t, got, delivery.Succeeded, "HandedOff")
+	if got.Status.Pointer != (delivery.PointerChange{}) || e.getStage().Status.Pointer != dA {
+		t.Fatalf("a delete-data moved the pointer: %+v", got.Status)
 	}
 }
 

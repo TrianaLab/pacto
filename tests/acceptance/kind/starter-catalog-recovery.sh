@@ -34,8 +34,9 @@
 #      their budgets and the queue answers;
 #   7. retire: shop 0.2.0 asks for nothing; the deletes are planned Orphan
 #      (both offerings are stateful), a person approves them and no
-#      composite, no composed object but the orphaned data is left, in
-#      staging and in production.
+#      composite, no composed object but what the retire lists as kept is
+#      left, in staging and in production; then a delete-data dave proposes
+#      and carol approves deletes what was kept and nothing is left.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-starter-recovery}"
 LOCAL_REG_PORT=5651
@@ -182,6 +183,7 @@ for env_ns in "staging:$APP_NS" "production:$SC_PROD_NS"; do
   kubectl -n "$ns" get operation "$R" -o json | jq -e '[.status.plan.provision.changes[] | select(.action == "delete")] | length == 2 and all(.[]; .deletionPolicy == "Orphan")' >/dev/null \
     || sc_fail "the retire $ns/$R does not plan two Orphan deletes: $(APP_NS="$ns" plan_of "$R")"
   sc_retired "$ns" shop "$env" "$R"
+  sc_delete_kept "$ns" shop "$env" jobs files
 done
 [ -n "$(sc_xr "$APP_NS" queues "$JOBS2")" ] || sc_fail "retiring shop deleted shop2's queue"
 

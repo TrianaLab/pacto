@@ -684,6 +684,23 @@ func TestProvisionedConnectionSecret(t *testing.T) {
 	}
 }
 
+// TestProvisionedComposed: what a resource composed is a bounded list of
+// Kind[.group]/name refs, never a value.
+func TestProvisionedComposed(t *testing.T) {
+	ok := []string{"Secret/orders-db-staging-app", "Cluster.postgresql.cnpg.io/orders-db-staging", "HelmRelease.helm.toolkit.fluxcd.io/a.b"}
+	if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseDeleting, Composed: ok}); err != nil {
+		t.Errorf("composed %v refused: %v", ok, err)
+	}
+	for _, c := range []string{"secret/x/y", "Secret", "Secret/Orders", "1Secret/x", "Secret.Apps/x", "Secret/" + strings.Repeat("a", 254)} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Composed: []string{c}}) == nil {
+			t.Errorf("composed %q accepted", c)
+		}
+	}
+	if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Composed: make([]string, MaxProvisionComposed+1)}) == nil {
+		t.Error("composed past its bound accepted")
+	}
+}
+
 // TestConfigurationMismatchesRoundTrip: parameter mismatches survive the
 // strict decode, and a conformant observation carries none on the wire.
 func TestConfigurationMismatchesRoundTrip(t *testing.T) {

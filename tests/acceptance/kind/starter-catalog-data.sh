@@ -6,7 +6,9 @@
 # its outputs given to the service as a Secret (the queue's as a ConfigMap,
 # backup's as its Schedule), its data path proved, then retired with
 # nothing of it left but the data a stateful offering keeps by design
-# (deletionPolicy Orphan, sc_retired).
+# (deletionPolicy Orphan, sc_retired), exactly what the retire lists as
+# kept; on the hub a delete-data carol approves then deletes that too
+# (sc_delete_kept).
 #
 # The data paths (starter-catalog-data-lib.sh): postgresql connects with the
 # Secret's uri and writes and reads a row; cache SETs and GETs a key as the
@@ -33,7 +35,8 @@
 #              environment file (jobs maxMessageKiB 1024 and 256); the full
 #              data path in staging, backup with its restore, the lighter one
 #              in production; then data 0.2.0 drops every configuration and
-#              both environments retire them.
+#              both environments retire them; what each retire kept is
+#              deleted by a delete-data dave proposes and carol approves.
 #   vcluster   a persistent environment qa on the vcluster offering
 #              (vcluster-standard): data declares it and its six
 #              configurations, the produced cluster joins as a member, a
@@ -165,6 +168,8 @@ phase_hub() {
     sc_ctx data "$env" retire
     p="$(sc_deliver "$SVC" "$env" "$ns" 0.2.0)"
     sc_retired "$ns" "$SVC" "$env" "$p"
+    mapfile -t kept < <(sc_kept_configs "$ns" "$p")
+    [ "${#kept[@]}" = 0 ] || sc_delete_kept "$ns" "$SVC" "$env" "${kept[@]}"
     scd_outputs_gone "$ns" "$SVC" "$env"
   done
 }

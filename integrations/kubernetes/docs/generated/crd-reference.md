@@ -94,6 +94,8 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.onBehalfOf.user` | `string` | yes |  |  |  |
 | `spec.params` | `object` | no |  |  | Params are the operation parameters. On the pointer facet From and To are OCI manifest digests; on the level facet they are level names; on the provision facet they are full consumer contract references (&lt;repo&gt;@sha256:&lt;digest&gt;), the revision provisioned before and the one running now, never deploy-artifact digests. |
 | `spec.params.claim` | `string` | no |  |  | Claim is the secrets-store offering claim a rotate-secret rotates. |
+| `spec.params.deleteData` | `object` | no |  |  | DeleteData is what a delete-data operation deletes. |
+| `spec.params.deleteData.configuration` | `string` | yes |  |  | Configuration is the retired consumer configuration whose kept objects are deleted. |
 | `spec.params.expiresAt` | `string` | no |  |  | ExpiresAt is when a scale-override is reverted (RFC 3339). |
 | `spec.params.from` | `string` | no |  |  |  |
 | `spec.params.key` | `string` | no |  |  | Key is the key of Claim a rotate-secret rotates. Never a value. |
@@ -262,7 +264,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.predicted` | `string` | yes |  |  | Prediction is what plan() expects the promoter to do. |
 | `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
-| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
+| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore`, `delete-data` |  |
 | `status.plan.provision.changes[].adapter` | `string` | no |  |  | Adapter is the repository of the adapter the offering binds for this change's environment and class, and AdapterDigest its digest; both empty for an offering that implements no interface, so the plan digests of those are unchanged. |
 | `status.plan.provision.changes[].adapterDigest` | `string` | no |  |  | AdapterDigest is the digest of that adapter: an existing resource keeps it until a person approves a move to another adapter. |
 | `status.plan.provision.changes[].class` | `string` | no |  |  | Class is the class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it (its classes entry, the default one for an absent class). |
@@ -279,6 +281,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].droppedExtensions` | `[]string` | no |  |  | DroppedExtensions are the extension keys the consumer sets for adapters not bound in this environment, sorted: the change renders without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the environment does not get. |
 | `status.plan.provision.changes[].expires` | `string` | no |  |  | Expires is when a sandbox instance's resource is deleted (RFC 3339); empty for every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].fields` | `[]string` | no |  |  |  |
+| `status.plan.provision.changes[].kept` | `[]string` | no |  |  | Kept lists, as Kind[.group]/name in Namespace, on a delete with deletionPolicy Orphan the objects the resource composed, which the delete keeps on purpose (from the provider's newest report; empty before one), and on a delete-data the objects the retire kept, which it deletes. |
 | `status.plan.provision.changes[].kind` | `string` | no |  |  | Kind is the resource kind the provider's adapter last reported for this offering; empty before its first report. |
 | `status.plan.provision.changes[].name` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].namespace` | `string` | yes |  |  |  |

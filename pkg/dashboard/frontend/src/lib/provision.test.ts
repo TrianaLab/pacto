@@ -42,6 +42,20 @@ describe('provision plan wording', () => {
     expect(row.question).toContain('Starts managing a wrapped workload that runs now');
   });
 
+  it('a retire says what it keeps on purpose and a delete-data what it deletes', () => {
+    const [deleteData, retire, unreported, adopted] = provisionRows({ provision: { environment: 'staging', changes: [
+      change({ name: 'db', action: 'delete', destructive: true, stateful: true, deletionPolicy: 'Orphan', kept: ['Secret/db-app', 'PersistentVolumeClaim/data'] }),
+      change({ name: 'db2', action: 'delete', destructive: true, stateful: true, deletionPolicy: 'Orphan' }),
+      change({ name: 'web', action: 'delete', deletionPolicy: 'Orphan', kept: ['Deployment.apps/web'] }),
+      change({ name: 'db', action: 'delete-data', destructive: true, kept: ['Secret/db-app'] }),
+    ] } }).sort((a, b) => (a.action === 'delete-data' ? -1 : b.action === 'delete-data' ? 1 : 0));
+    expect(deleteData.question).toBe('A person decides: deletes what the retire kept, Secret/db-app. It cannot be undone.');
+    expect(retire.question).toBe('A person decides: delete of a stateful resource (deletionPolicy Orphan). '
+      + 'Keeps its data on purpose: Secret/db-app, PersistentVolumeClaim/data. A delete-data operation a person approves deletes it.');
+    expect(unreported.question).toContain('Keeps its data on purpose: every object db2 composed.');
+    expect(adopted.question).toBe('Keeps its data on purpose: Deployment.apps/web. A delete-data operation a person approves deletes it.');
+  });
+
   it('a count is never the whole while some changes are not known', () => {
     expect(provisionSummary(0, 1)).toBe('resource changes not known');
     expect(provisionSummary(20, 1)).toBe('20 resource changes known, more may follow');

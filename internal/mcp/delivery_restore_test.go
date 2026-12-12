@@ -16,6 +16,18 @@ func TestMCPPlanRestore(t *testing.T) {
 	}
 }
 
+// TestMCPPlanDeleteData: the plan tool takes the delete-data type and its
+// configuration onto the request.
+func TestMCPPlanDeleteData(t *testing.T) {
+	api := &stubDelivery{plan: delivery.PlanAnswer{}}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
+	callToolOn(t, server, "pacto_delivery_operation_plan", map[string]any{
+		"namespace": "team-billing", "stage": "invoices-staging", "type": delivery.TypeDeleteData, "delete_data_configuration": "database"})
+	if api.req.Type != delivery.TypeDeleteData || api.req.DeleteData == nil || api.req.DeleteData.Configuration != "database" || api.req.Restore != nil {
+		t.Fatalf("request %+v", api.req)
+	}
+}
+
 func planRestoreOverMCP(t *testing.T, code refusal.Code) {
 	t.Helper()
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{Verdicts: []delivery.Verdict{{Gate: delivery.GateDestructive, Phase: "pre",

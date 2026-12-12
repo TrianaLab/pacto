@@ -166,6 +166,9 @@ type outcome struct {
 	// served, which still declares the configuration, so its Deleting report
 	// replaces that revision's last Ready one.
 	revision string
+	// composed is what the object composed (ComposedRefs): what it
+	// composes now, or what a delete that orphaned them kept.
+	composed []string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -280,7 +283,7 @@ func (r *Runner) runIntent(ctx context.Context, stream string, p delivery.Provis
 				}
 			}
 			outcomes[i] = o
-			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
+			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete || c.Action == delivery.ProvisionDeleteData
 		}
 	}
 	return outcomes, nil
@@ -314,11 +317,14 @@ func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
 // one the next tick may not meet: the API or the registry failed.
 func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c delivery.ProvisionIntentChange,
 	xrds []unstructured.Unstructured, wait bool) (outcome, error) {
-	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
+	if c.Action != delivery.ProvisionDelete && c.Action != delivery.ProvisionDeleteData && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
 	if why := r.handoffScope(p, c); why != "" {
 		return outcome{why: why}, nil
+	}
+	if c.Action == delivery.ProvisionDeleteData {
+		return r.deleteData(ctx, p, c)
 	}
 	ad, why, err := r.adapter(ctx, c)
 	if why != "" || err != nil {
@@ -398,7 +404,7 @@ func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p deli
 		return outcome{}, err
 	}
 	expires, unreadExpiry := statusExpiry(obj)
-	o := outcome{phase: Phase(obj), ref: at.ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
+	o := outcome{phase: Phase(obj), ref: at.ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry), composed: ComposedRefs(obj)}
 	// observeApplied reports it again only once its phase, reason, expiry or
 	// produced cluster changes.
 	key := at.key
@@ -440,7 +446,7 @@ func appliedSig(o outcome) string {
 	if c := o.cluster; c != nil {
 		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
 	}
-	return string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster
+	return string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster + "|" + strings.Join(o.composed, ",")
 }
 
 // observeApplied reports again every object the adapter applied whose phase,
@@ -478,7 +484,7 @@ func (r *Runner) observeApplied(ctx context.Context) {
 			}
 			expires, unread := statusExpiry(obj)
 			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
-				expiresAt: expires, reason: reportReason(obj, unread)}
+				expiresAt: expires, reason: reportReason(obj, unread), composed: ComposedRefs(obj)}
 			p, c := wrapContext(obj)
 			observeCluster(&o, c, obj, p.Environment)
 			if remember {
@@ -697,7 +703,13 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 		return outcome{}, err
 	}
 	r.forget(ctx, at.key)
-	return outcome{phase: evidence.PhaseDeleting, ref: at.ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
+	o := outcome{phase: evidence.PhaseDeleting, ref: at.ref, revision: existing.GetAnnotations()[AnnotationRevision]}
+	if *opts.PropagationPolicy == metav1.DeletePropagationOrphan {
+		// Kept on purpose, never silently: the report lists what stays,
+		// which a delete-data operation a person approves removes.
+		o.composed = ComposedRefs(existing)
+	}
+	return o, nil
 }
 
 // otherStream is why intent p may not update or delete existing: another
@@ -734,6 +746,9 @@ func (r *Runner) handoffScope(p delivery.ProvisionIntent, c delivery.ProvisionIn
 		}
 	}
 	switch {
+	case c.Action == delivery.ProvisionDeleteData:
+		// A member never names what a retire on the hub kept.
+		return string(refusal.HandoffOutOfScope) + ": a delete-data runs only from the cluster's own intent stream, never from " + p.Stream()
 	case c.Action == delivery.ProvisionDelete:
 		return ""
 	case r.Placement == nil:
@@ -882,7 +897,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster, Composed: o.composed}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

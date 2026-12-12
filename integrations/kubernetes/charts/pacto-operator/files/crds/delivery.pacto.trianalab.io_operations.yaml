@@ -180,6 +180,18 @@ spec:
                     description: Claim is the secrets-store offering claim a rotate-secret
                       rotates.
                     type: string
+                  deleteData:
+                    description: DeleteData is what a delete-data operation deletes.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the retired consumer configuration whose kept
+                          objects are deleted.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   expiresAt:
                     description: ExpiresAt is when a scale-override is reverted (RFC
                       3339).
@@ -981,6 +993,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - delete-data
                               type: string
                             adapter:
                               description: |-
@@ -1077,6 +1090,17 @@ spec:
                             fields:
                               items:
                                 type: string
+                              type: array
+                            kept:
+                              description: |-
+                                Kept lists, as Kind[.group]/name in Namespace, on a delete with
+                                deletionPolicy Orphan the objects the resource composed, which the
+                                delete keeps on purpose (from the provider's newest report; empty
+                                before one), and on a delete-data the objects the retire kept, which
+                                it deletes.
+                              items:
+                                type: string
+                              maxItems: 50
                               type: array
                             kind:
                               description: |-
@@ -2050,6 +2074,18 @@ spec:
                     description: Claim is the secrets-store offering claim a rotate-secret
                       rotates.
                     type: string
+                  deleteData:
+                    description: DeleteData is what a delete-data operation deletes.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the retired consumer configuration whose kept
+                          objects are deleted.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   expiresAt:
                     description: ExpiresAt is when a scale-override is reverted (RFC
                       3339).
@@ -2851,6 +2887,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - delete-data
                               type: string
                             adapter:
                               description: |-
@@ -2947,6 +2984,17 @@ spec:
                             fields:
                               items:
                                 type: string
+                              type: array
+                            kept:
+                              description: |-
+                                Kept lists, as Kind[.group]/name in Namespace, on a delete with
+                                deletionPolicy Orphan the objects the resource composed, which the
+                                delete keeps on purpose (from the provider's newest report; empty
+                                before one), and on a delete-data the objects the retire kept, which
+                                it deletes.
+                              items:
+                                type: string
+                              maxItems: 50
                               type: array
                             kind:
                               description: |-

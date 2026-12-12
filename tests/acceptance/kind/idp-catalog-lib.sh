@@ -609,6 +609,20 @@ rules:
 - apiGroups: [node.k8s.io]
   resources: [runtimeclasses]
   verbs: [get, list, watch]
+---
+# The Crossplane adapter deletes what a retire kept once a person approves
+# a delete-data: get and delete on the kinds the stateful starter offerings
+# compose (templates/idp/crossplane-adapter-rbac.yaml aggregates it).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-adapter-data-starter
+  labels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"}
+rules:
+- apiGroups: ["", apps, batch, networking.k8s.io, postgresql.cnpg.io, external-secrets.io, velero.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io]
+  resources: [secrets, configmaps, services, persistentvolumeclaims, deployments, statefulsets, jobs, networkpolicies, clusters, scheduledbackups,
+    secretstores, externalsecrets, schedules, backups, ocirepositories, helmreleases]
+  verbs: [get, delete]
 YAML
 }
 
