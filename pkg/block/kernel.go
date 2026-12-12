@@ -793,13 +793,13 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if !removes(p.Change) {
 		// The scan runs again on what is written: a plan file can be
 		// edited between plan and publish, and an exception expires.
-		refused, notes := SecretRefusals(ScanSecrets(contentOf(p), time.Now()))
-		switch {
-		case len(refused) > 0:
+		// Only a person grants an exception: an agent's publish counts none.
+		approve := func() string { return "the person who publishes the plan" }
+		if a.Agent {
+			approve = nil
+		}
+		if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
 			return Ref{}, &refused[0]
-		case len(notes) > 0 && a.Agent:
-			return Ref{}, refusal.New(refusal.SecretInBlock, notes[0].Path, "a secret exception covers "+notes[0].Path+
-				": only a person grants an exception, so only a person publishes the block it covers").WithCLI("hand the plan to a person, who publishes it")
 		}
 	}
 	pl, spec, err := k.planner(p.Kind)

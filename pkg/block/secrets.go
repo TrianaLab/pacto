@@ -46,11 +46,40 @@ const (
 // SecretFinding is one credential the scan found: the file (an archive
 // member as archive!member), the line, the detector and the fingerprint
 // that names the value without carrying it. Exception is the person's
-// exception that covers it, nil for none.
+// exception that covers it and ApprovedBy that person, nil for none;
+// Unapproved says an exception names it but no person the installation
+// trusts to approve signed the artifact, so it covers nothing.
 type SecretFinding struct {
 	File, Detector, Fingerprint string
 	Line                        int
 	Exception                   *SecretException
+	ApprovedBy                  string
+	Unapproved                  bool
+}
+
+// SecretApprover answers who approved the exceptions an artifact carries:
+// a person identity the installation trusts to approve, whose signature
+// on the artifact verified; "" for nobody (an agent, a workload, an
+// unknown signer or no signature), which leaves every exception covering
+// nothing. The scan asks it only when an exception names a finding, so a
+// clean artifact costs no signature read. A nil SecretApprover is nobody.
+type SecretApprover func() string
+
+// secretApproverKey carries the SecretApprover of the artifact a suite run
+// reads (WithSecretApprover).
+type secretApproverKey struct{}
+
+// WithSecretApprover is ctx with who approved the exceptions of the block
+// a suite run reads: an import judges the block's signature and passes it,
+// so suite check 15 honours an exception only a trusted person signed.
+func WithSecretApprover(ctx context.Context, a SecretApprover) context.Context {
+	return context.WithValue(ctx, secretApproverKey{}, a)
+}
+
+// secretApproverOf is the SecretApprover ctx carries, nil for none.
+func secretApproverOf(ctx context.Context) SecretApprover {
+	a, _ := ctx.Value(secretApproverKey{}).(SecretApprover)
+	return a
 }
 
 // SecretException is one false positive a person accepted: the file and
@@ -172,33 +201,47 @@ func SecretFingerprint(v string) string {
 
 // ScanSecrets is every credential files carry, judged at now: archives
 // (tar, gzip, zip) are opened, SBOMs and binary files are skipped, and a
-// finding a valid exception of the block's SecretExceptionsFile covers
-// carries it. The findings never carry a value, only its fingerprint.
-func ScanSecrets(files map[string][]byte, now time.Time) []SecretFinding {
+// finding a valid exception of the block's SecretExceptionsFile names
+// carries it only when approve names the person who signed it; with no
+// approver the finding is Unapproved and refused. The findings never carry
+// a value, only its fingerprint.
+func ScanSecrets(files map[string][]byte, now time.Time, approve SecretApprover) []SecretFinding {
 	exceptions := readSecretExceptions(files[SecretExceptionsFile], now)
 	budget := maxScanExpanded
 	var out []SecretFinding
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		out = append(out, scanFile(name, files[name], 0, &budget)...)
 	}
+	asked, who := false, ""
 	for i, f := range out {
 		for _, x := range exceptions {
-			if x.File == f.File && x.Fingerprint == f.Fingerprint {
-				out[i].Exception = &x
+			if x.File != f.File || x.Fingerprint != f.Fingerprint {
+				continue
+			}
+			if !asked {
+				asked = true
+				if approve != nil {
+					who = approve()
+				}
+			}
+			if who == "" {
+				out[i].Unapproved = true
 				break
 			}
+			out[i].Exception, out[i].ApprovedBy = &x, who
+			break
 		}
 	}
 	return out
 }
 
 // SecretsIn is the first SecretInBlock refusal for a credential the
-// files of fsys carry that no person's exception covers, judged now; nil
-// when there is none. A file that cannot be read is the reader's error to
-// give: what was read is scanned.
-func SecretsIn(fsys fs.FS) *refusal.Refusal {
+// files of fsys carry that no exception approve vouches for covers, judged
+// now; nil when there is none. A file that cannot be read is the reader's
+// error to give: what was read is scanned.
+func SecretsIn(fsys fs.FS, approve SecretApprover) *refusal.Refusal {
 	files, _ := FilesOf(fsys)
-	return RefuseSecrets(ScanSecrets(files, time.Now()))
+	return RefuseSecrets(ScanSecrets(files, time.Now(), approve))
 }
 
 // FilesOf is every regular file of fsys by its path, nil for a nil fsys.
@@ -239,12 +282,15 @@ func SecretRefusals(found []SecretFinding) ([]refusal.Refusal, []Note) {
 		where := fmt.Sprintf("%s:%d", f.File, f.Line)
 		if x := f.Exception; x != nil {
 			notes = append(notes, Note{Code: refusal.SecretInBlock, Path: where,
-				Message: fmt.Sprintf("%s holds a %s (%s) a person accepted as a false positive until %s: %s", where, f.Detector, f.Fingerprint, x.Until, x.Reason),
+				Message: fmt.Sprintf("%s holds a %s (%s) %s accepted as a false positive until %s: %s", where, f.Detector, f.Fingerprint, f.ApprovedBy, x.Until, x.Reason),
 				Next:    "only a person publishes a block an exception covers"})
 			continue
 		}
-		refused = append(refused, *refusal.New(refusal.SecretInBlock, where,
-			fmt.Sprintf("%s holds what reads as a %s (%s): a building block is published to OCI, where anyone who reads the registry reads it", where, f.Detector, f.Fingerprint)))
+		msg := fmt.Sprintf("%s holds what reads as a %s (%s): a building block is published to OCI, where anyone who reads the registry reads it", where, f.Detector, f.Fingerprint)
+		if f.Unapproved {
+			msg += "; an exception names it, but no person the installation trusts to approve signed it, so it covers nothing"
+		}
+		refused = append(refused, *refusal.New(refusal.SecretInBlock, where, msg))
 	}
 	return refused, notes
 }
@@ -465,7 +511,9 @@ func contentOf(p Plan) map[string][]byte {
 // finding no exception covers; a finding a person's exception covers adds
 // a note and SecretInBlock to the codes that need a person.
 func (k *Kernel) scanPlan(p *Plan) []refusal.Refusal {
-	refused, notes := SecretRefusals(ScanSecrets(contentOf(*p), time.Now()))
+	// The plan is the draft of whoever publishes it, and the exception is
+	// held for a person (NeedsPerson): Publish asks again who approves.
+	refused, notes := SecretRefusals(ScanSecrets(contentOf(*p), time.Now(), func() string { return "the person who publishes the plan" }))
 	if len(refused) == 0 && len(notes) > 0 {
 		p.Notes = append(p.Notes, notes...)
 		p.NeedsPerson = append(p.NeedsPerson, refusal.SecretInBlock)
@@ -498,8 +546,12 @@ func secretRefused(p Plan, refused []refusal.Refusal) Plan {
 }
 
 // secretsCheck is suite check 15: every credential b carries that no
-// person's exception covers.
-func secretsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
-	refused, _ := SecretRefusals(ScanSecrets(b.Files, time.Now()))
+// exception covers, an exception counting only when the reader verified a
+// trusted person signed the block (WithSecretApprover). A draft
+// (TestPlan) carries no signature, so its exceptions count for nothing
+// until a person publishes it; Kernel.Publish holds that publish for a
+// person.
+func secretsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
+	refused, _ := SecretRefusals(ScanSecrets(b.Files, time.Now(), secretApproverOf(ctx)))
 	return refused
 }

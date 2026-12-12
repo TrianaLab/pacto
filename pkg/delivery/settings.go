@@ -119,7 +119,7 @@ func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) erro
 	if len(st.Subject) != 1 || st.Subject[0].Name != want.Name || st.Subject[0].Digest["sha256"] != want.Digest["sha256"] {
 		return SettingsDeclaration{}, errors.New("its subject is not the digest of the values it carries")
 	}
-	if r := block.RefuseSecrets(block.ScanSecrets(map[string][]byte{"settings.yaml": []byte(st.Predicate.Values)}, time.Now())); r != nil {
+	if r := block.RefuseSecrets(block.ScanSecrets(map[string][]byte{"settings.yaml": []byte(st.Predicate.Values)}, time.Now(), nil)); r != nil { // a declaration carries no exception
 		return SettingsDeclaration{}, r
 	}
 	return st.Predicate, nil

@@ -202,3 +202,16 @@ func TestVerifiedTriesEverySigner(t *testing.T) {
 		t.Fatal("a declaration no signer verifies was verified")
 	}
 }
+
+// TestSecretApproverNeedsAPolicy: with no delivery identity policy, or one
+// that cannot be read, nobody grants a secret exception, whatever signed
+// the artifact.
+func TestSecretApproverNeedsAPolicy(t *testing.T) {
+	if who := SecretApprover(nil, nil)(t.Context(), "reg.io/a", "sha256:a"); who != "" {
+		t.Errorf("no policy: %q", who)
+	}
+	failing := func(context.Context) (core.ClassPolicy, error) { return core.ClassPolicy{}, errors.New("forbidden") }
+	if who := SecretApprover(nil, failing)(t.Context(), "reg.io/a", "sha256:a"); who != "" {
+		t.Errorf("unread policy: %q", who)
+	}
+}

@@ -55,7 +55,7 @@ func TestSecretDetectors(t *testing.T) {
 		"entropy field":   {"values.yaml", "auth:\n  apiKey: " + strongSecret + "\n", "high-entropy-secret-field"},
 	}
 	for name, c := range cases {
-		found := ScanSecrets(map[string][]byte{c.file: []byte(c.content)}, time.Now())
+		found := ScanSecrets(map[string][]byte{c.file: []byte(c.content)}, time.Now(), nil)
 		if len(found) == 0 {
 			t.Errorf("%s: no finding in %q", name, c.content)
 			continue
@@ -74,7 +74,7 @@ func TestSecretDetectors(t *testing.T) {
 			}
 		}
 	}
-	got := ScanSecrets(map[string][]byte{"a.yaml": []byte("one\ntwo\ntoken: " + ghToken + "\n")}, time.Now())
+	got := ScanSecrets(map[string][]byte{"a.yaml": []byte("one\ntwo\ntoken: " + ghToken + "\n")}, time.Now(), nil)
 	if len(got) != 1 || got[0].Line != 3 || got[0].Fingerprint != SecretFingerprint(ghToken) {
 		t.Errorf("line or fingerprint: %+v", got)
 	}
@@ -108,14 +108,14 @@ func TestSecretDetectorsLeaveDocumentationAlone(t *testing.T) {
 		`ALICE_TOKEN="e30.$(b64url "{}").sig"` + "\n",
 	}
 	for _, c := range clean {
-		if found := ScanSecrets(map[string][]byte{"values.yaml": []byte(c)}, time.Now()); len(found) > 0 {
+		if found := ScanSecrets(map[string][]byte{"values.yaml": []byte(c)}, time.Now(), nil); len(found) > 0 {
 			t.Errorf("flagged %q: %+v", c, found)
 		}
 	}
-	if found := ScanSecrets(map[string][]byte{"sbom.spdx.json": []byte("token: " + ghToken), "bin": append([]byte{0, 1}, ghToken...)}, time.Now()); len(found) > 0 {
+	if found := ScanSecrets(map[string][]byte{"sbom.spdx.json": []byte("token: " + ghToken), "bin": append([]byte{0, 1}, ghToken...)}, time.Now(), nil); len(found) > 0 {
 		t.Errorf("an SBOM or a binary file is scanned: %+v", found)
 	}
-	if found := ScanSecrets(map[string][]byte{"kubeconfig.md": []byte("token: k8sT0ken9\n")}, time.Now()); len(found) > 0 {
+	if found := ScanSecrets(map[string][]byte{"kubeconfig.md": []byte("token: k8sT0ken9\n")}, time.Now(), nil); len(found) > 0 {
 		t.Errorf("a token line outside a kubeconfig is a kubeconfig credential: %+v", found)
 	}
 }
@@ -136,7 +136,7 @@ func TestSecretScanOpensArchives(t *testing.T) {
 	w, _ := zw.Create("lambda/.env")
 	_, _ = w.Write([]byte("API_TOKEN=" + strongSecret + "\n"))
 	_ = zw.Close()
-	found := ScanSecrets(map[string][]byte{"charts/app.tgz": tgz.Bytes(), "fn.zip": zb.Bytes()}, time.Now())
+	found := ScanSecrets(map[string][]byte{"charts/app.tgz": tgz.Bytes(), "fn.zip": zb.Bytes()}, time.Now(), nil)
 	files := map[string]bool{}
 	for _, f := range found {
 		files[f.File] = true
@@ -175,7 +175,7 @@ func TestSecretExceptions(t *testing.T) {
 		if c.exceptions != nil {
 			files[SecretExceptionsFile] = c.exceptions
 		}
-		refused, notes := SecretRefusals(ScanSecrets(files, now))
+		refused, notes := SecretRefusals(ScanSecrets(files, now, func() string { return "ana@acme.io" }))
 		if c.covered != (len(refused) == 0 && len(notes) == 1) {
 			t.Errorf("%s: refused %v, notes %v", name, refused, notes)
 		}
@@ -185,50 +185,71 @@ func TestSecretExceptions(t *testing.T) {
 	}
 }
 
-// TestKernelRefusesSecretsOnPlanAndPublish: a plan carrying a credential is
-// refused SecretInBlock with nothing that echoes it; a plan file edited to
-// carry one is refused at publish; an exception needs a person: the plan
-// lists SecretInBlock among the codes that need a person and an agent's
-// publish is refused (Lane K items 1, 3 and 4).
-func TestKernelRefusesSecretsOnPlanAndPublish(t *testing.T) {
-	ctx := context.Background()
-	secret := []byte("pactoVersion: \"2.4\"\nservice: {name: a, version: 1.0.0}\nconfigurations:\n- name: x\n  values:\n    apiKey: " + strongSecret + "\n")
-	pl := &secretPlanner{files: map[string][]byte{"pacto.yaml": secret}}
-	k := NewKernel(Options{Planners: map[Kind]Planner{KindSettings: pl}})
-	c := Change{Kind: KindSettings, Name: "a", Edit: &Edit{Values: map[string]any{"apiKey": strongSecret}}}
-	p, err := k.PlanChange(ctx, c)
+// secretDraft is a contract carrying a credential, and secretKernel a
+// kernel whose settings planner drafts the files pl holds.
+var secretDraft = []byte("pactoVersion: \"2.4\"\nservice: {name: a, version: 1.0.0}\nconfigurations:\n- name: x\n  values:\n    apiKey: " + strongSecret + "\n")
+
+func secretKernel(files map[string][]byte) (*Kernel, *secretPlanner) {
+	pl := &secretPlanner{files: files}
+	return NewKernel(Options{Planners: map[Kind]Planner{KindSettings: pl}}), pl
+}
+
+// TestKernelRefusesSecretOnPlan: a plan carrying a credential is refused
+// SecretInBlock with nothing that echoes it (Lane K items 1 and 4).
+func TestKernelRefusesSecretOnPlan(t *testing.T) {
+	k, _ := secretKernel(map[string][]byte{"pacto.yaml": secretDraft})
+	p, err := k.PlanChange(context.Background(), Change{Kind: KindSettings, Name: "a", Edit: &Edit{Values: map[string]any{"apiKey": strongSecret}}})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.SecretInBlock || len(p.Refusals) == 0 {
 		t.Fatalf("plan: %v %+v", err, p.Refusals)
 	}
 	if p.Declarations != nil || p.Files != nil || p.Change.Edit.Values != nil || strings.Contains(p.Refusals[0].Message, strongSecret) {
 		t.Errorf("the refused plan echoes the value: %+v", p)
 	}
-	clean := []byte("pactoVersion: \"2.4\"\nservice: {name: a, version: 1.0.0}\n")
-	pl.files = map[string][]byte{"pacto.yaml": clean}
-	p, err = k.PlanChange(ctx, Change{Kind: KindSettings, Name: "a"})
+}
+
+// TestKernelRefusesSecretOnPublish: a plan file edited after planning to
+// carry a credential is refused at publish.
+func TestKernelRefusesSecretOnPublish(t *testing.T) {
+	k, _ := secretKernel(map[string][]byte{"pacto.yaml": []byte("pactoVersion: \"2.4\"\nservice: {name: a, version: 1.0.0}\n")})
+	p, err := k.PlanChange(context.Background(), Change{Kind: KindSettings, Name: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Files = map[string][]byte{"pacto.yaml": secret}
-	if _, err := k.Publish(ctx, p, Approval{}); err == nil || !strings.Contains(err.Error(), "SecretInBlock") && func() bool { r, _ := refusal.As(err); return r == nil || r.Code != refusal.SecretInBlock }() {
+	p.Files = map[string][]byte{"pacto.yaml": secretDraft}
+	if _, err := k.Publish(context.Background(), p, Approval{}); codeOfErr(err) != refusal.SecretInBlock {
 		t.Errorf("an edited plan publishes: %v", err)
 	}
+}
+
+// TestKernelSecretExceptionNeedsAPerson: a plan an exception covers lists
+// SecretInBlock among the codes that need a person; an agent's publish of
+// it is refused and a person's goes through (Lane K item 3).
+func TestKernelSecretExceptionNeedsAPerson(t *testing.T) {
 	until := time.Now().AddDate(0, 0, 7).Format(time.DateOnly)
-	pl.files = map[string][]byte{"pacto.yaml": secret, SecretExceptionsFile: []byte("exceptions:\n- file: pacto.yaml\n  fingerprint: " +
-		SecretFingerprint(strongSecret) + "\n  until: " + until + "\n  reason: a fixture key that opens nothing\n")}
-	p, err = k.PlanChange(ctx, Change{Kind: KindSettings, Name: "a"})
+	k, pl := secretKernel(map[string][]byte{"pacto.yaml": secretDraft, SecretExceptionsFile: []byte("exceptions:\n- file: pacto.yaml\n  fingerprint: " +
+		SecretFingerprint(strongSecret) + "\n  until: " + until + "\n  reason: a fixture key that opens nothing\n")})
+	ctx := context.Background()
+	p, err := k.PlanChange(ctx, Change{Kind: KindSettings, Name: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !containsCode(p.NeedsPerson, refusal.SecretInBlock) || len(p.Notes) == 0 {
 		t.Errorf("an exception needs no person: %+v %+v", p.NeedsPerson, p.Notes)
 	}
-	if _, err := k.Publish(ctx, p, Approval{Agent: true}); err == nil {
-		t.Error("an agent publishes a block a secret exception covers")
+	if _, err := k.Publish(ctx, p, Approval{Agent: true}); codeOfErr(err) != refusal.SecretInBlock || pl.published {
+		t.Errorf("an agent publishes a block a secret exception covers: %v", err)
 	}
 	if _, err := k.Publish(ctx, p, Approval{}); err != nil || !pl.published {
 		t.Errorf("a person's publish: %v", err)
 	}
+}
+
+// codeOfErr is the refusal code of err, "" for none.
+func codeOfErr(err error) refusal.Code {
+	if r, ok := refusal.As(err); ok {
+		return r.Code
+	}
+	return ""
 }
 
 // TestSuiteRefusesSecrets: suite check 15 fails a published block carrying
@@ -281,7 +302,7 @@ func TestPublishedFixturesCarryNoSecret(t *testing.T) {
 				delete(files, name)
 			}
 		}
-		if r := RefuseSecrets(ScanSecrets(files, time.Now())); r != nil {
+		if r := RefuseSecrets(ScanSecrets(files, time.Now(), nil)); r != nil {
 			t.Errorf("%s: %s", dir, r.Error())
 		}
 	}
@@ -297,5 +318,60 @@ func TestRedactSecrets(t *testing.T) {
 	}
 	if clean := "a: 1\n"; RedactSecrets(clean) != clean {
 		t.Error("a clean text changed")
+	}
+}
+
+// TestSecretExceptionNeedsATrustedPersonSignature: an exception file
+// someone pushed beside a secret covers it only when the reader verified a
+// person the installation trusts to approve signed the artifact. A person
+// signer is accepted; an agent, a workload or an unknown signer (the
+// approver answers nobody) and an unsigned artifact (no approver) are
+// refused; an expired exception is refused whoever signed (coordinator
+// review of #665).
+func TestSecretExceptionNeedsATrustedPersonSignature(t *testing.T) {
+	now := time.Now()
+	files := func(until time.Time) map[string][]byte {
+		return map[string][]byte{"values.yaml": []byte("apiKey: " + strongSecret + "\n"), SecretExceptionsFile: []byte("exceptions:\n- file: values.yaml\n  fingerprint: " +
+			SecretFingerprint(strongSecret) + "\n  until: " + until.Format(time.DateOnly) + "\n  reason: a fixture key that opens nothing\n")}
+	}
+	person := func() string { return "ana@acme.io" }
+	nobody := func() string { return "" } // an agent, a workload or a signer the policy does not name
+	cases := map[string]struct {
+		files   map[string][]byte
+		approve SecretApprover
+		covered bool
+	}{
+		"person-signed":  {files(now.AddDate(0, 0, 7)), person, true},
+		"agent-signed":   {files(now.AddDate(0, 0, 7)), nobody, false},
+		"unsigned":       {files(now.AddDate(0, 0, 7)), nil, false},
+		"expired":        {files(now.AddDate(0, 0, -2)), person, false},
+		"expired, agent": {files(now.AddDate(0, 0, -2)), nobody, false},
+	}
+	for name, c := range cases {
+		refused, notes := SecretRefusals(ScanSecrets(c.files, now, c.approve))
+		if c.covered != (len(refused) == 0) || c.covered != (len(notes) == 1) {
+			t.Errorf("%s: refused %v, notes %v", name, refused, notes)
+		}
+		if c.covered && !strings.Contains(notes[0].Message, "ana@acme.io") {
+			t.Errorf("%s: the note names no approver: %s", name, notes[0].Message)
+		}
+		if !c.covered && !strings.HasPrefix(name, "expired") && !strings.Contains(refused[0].Message, "no person the installation trusts to approve signed it") {
+			t.Errorf("%s: the refusal does not say why the exception counts for nothing: %s", name, refused[0].Message)
+		}
+		// Suite check 15 (imports, catalog copies) honours the same rule
+		// through the approver the reader passes.
+		b := Block{Kind: KindOffering, Files: c.files}
+		ctx := context.Background()
+		if c.approve != nil {
+			ctx = WithSecretApprover(ctx, c.approve)
+		}
+		if got := secretsCheck(ctx, nil, b); c.covered != (len(got) == 0) {
+			t.Errorf("%s: check 15 %v", name, got)
+		}
+	}
+	asked := 0
+	_ = ScanSecrets(map[string][]byte{"a.yaml": []byte("a: 1\n")}, now, func() string { asked++; return "" })
+	if asked != 0 {
+		t.Error("a clean artifact asked who signed it")
 	}
 }

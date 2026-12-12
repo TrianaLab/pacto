@@ -31,3 +31,15 @@ exceptions:
 An exception covers one file and fingerprint until its last day. A plan it
 covers lists `SecretInBlock` among the codes that need a person, and an
 agent's publish of that plan is refused.
+
+Anyone who can push could add the file beside a secret, so the file alone
+grants nothing. An import, a catalog copy, the operator and the Crossplane
+adapter honour an exception only when a person signed the block keyless and
+the installation signer policy (the delivery identity policy) lets that
+person approve. An agent, a workload, a key signature, an unsigned block or
+an installation with no signer policy leaves the secret refused. A draft
+that carries an exception fails check 15 until a person publishes it.
+
+A signed declaration (settings, agent access, a ladder, a gate or a Stage)
+carries only values and no exception file: one that carries a secret is
+refused.
