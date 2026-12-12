@@ -341,7 +341,15 @@ if out="$(sign swap $(alice) -key "sha256:$K1" -public-key "$P1" 2>&1)"; then
   fail "joinsign signed for sha256:$K1 while the snapshot names sha256:$(key_id): $out"
 fi
 grep -q ClusterKeyMismatch <<<"$out" || fail "the refusal does not say ClusterKeyMismatch: $out"
-join_tags() { curl -fsS -u "puller:$PULL_PW" "http://$REG/v2/acme/pacto-targets/tags/list" | jq -r '[.tags[]? | select(startswith("stream-"))] | length'; }
+# join_tags — the stream tags in pacto-targets other than each cluster's
+# change recorder stream (<uid>/pacto-targets/outside-plan), which every
+# install writes from its first recorded change.
+anchor_of() { printf 'stream-%s' "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"; }
+join_tags() {
+  curl -fsS -u "puller:$PULL_PW" "http://$REG/v2/acme/pacto-targets/tags/list" | jq -r \
+    --arg h "$(anchor_of "$H_UID/pacto-targets/outside-plan")" --arg m "$(anchor_of "$M_UID/pacto-targets/outside-plan")" \
+    '[.tags[]? | select(startswith("stream-") and (startswith($h) or startswith($m) | not))] | length'
+}
 [ "$(join_tags)" = 0 ] || fail "the refused approval left a join stream in $REG/acme/pacto-targets"
 member_op delete secret "$KEY_SECRET" >/dev/null
 member_op apply -f "$SAVED" >/dev/null
@@ -383,7 +391,7 @@ AGENT=system:serviceaccount:agents:deployer
 # stream's anchor tag is stream-<sha256 of "<uid>/pacto-targets/outside-plan">.
 outside_plan() {
   local tag d
-  tag="stream-$(printf '%s' "$1/pacto-targets/outside-plan" | sha256sum | cut -d' ' -f1)"
+  tag="$(anchor_of "$1/pacto-targets/outside-plan")"
   d="$(curl -fsSI -u "puller:$PULL_PW" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
     "http://$REG/v2/acme/pacto-targets/manifests/$tag" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}')"
   [ -n "$d" ] || return 0
