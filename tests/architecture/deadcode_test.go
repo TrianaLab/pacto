@@ -51,6 +51,9 @@ var deadCodeAllowlist = map[string]string{
 	"integrations/kubernetes/internal/changerecorder.NeedLeaderElection": "controller-runtime's manager.LeaderElectionRunnable: " +
 		"the manager asks every Runnable it is given through that interface, never by name, and runs the change recorder on every replica",
 
+	"pkg/adapterkit.RenderFixtures": "the conformance kit's render leg over a caller's fixtures: a catalog's own tests " +
+		"render boundary values through it (tests/catalog TestStarterRenderBoundaries), as an external catalog's would",
+
 	"pkg/dashboard.GetStatus": "huma's StatusError: huma reads the HTTP status of a refusal a handler returns " +
 		"through that interface, never by name",
 
