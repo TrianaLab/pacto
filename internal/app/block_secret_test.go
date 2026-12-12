@@ -127,7 +127,7 @@ func TestCatalogCopySecretExceptionNeedsAPersonSignature(t *testing.T) {
 			{Name: "leaky", Kind: catalogpack.KindOffering, Ref: src + "leaky@" + leaky, Version: "1.0.0"}}}, e.vendor)
 		caller := BlockCallerOf(e.ctx(t))
 		if name != "no policy" { // with no signer policy read, nobody grants an exception
-		caller.Declare.Signing.Policy = &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*@acme\\.io", TrustedRoot: string(ss.RootJSON)}}}
+			caller.Declare.Signing.Policy = &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*@acme\\.io", TrustedRoot: string(ss.RootJSON)}}}
 		}
 		p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), caller), e.change())
 		refused := codeOf(err) == refusal.SecretInBlock
