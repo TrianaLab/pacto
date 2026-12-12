@@ -290,7 +290,8 @@ test.describe('UC-APPROVE rebuilt', () => {
     }
   });
   // J1: Home -> node -> Open payments-service -> Review the decision -> Approve -> confirm -> See in Audit log, 6 clicks or
-  // fewer; then Home reads one fewer, To decide one fewer, the service no longer asks and the Stage's history names it
+  // fewer; then the service reads Rolling out to prod and no longer asks, Home reads one fewer, To decide one fewer and the
+  // Stage's history names it
   test('[UC-APPROVE] happy: J1, approving payments-service 2.2.0 into prod from Home takes 6 clicks and reads everywhere', async ({ page }) => {
     test.skip(LIVE, 'the seeded payments-service decision is the demo\'s');
     test.setTimeout(150_000);
@@ -316,12 +317,14 @@ test.describe('UC-APPROVE rebuilt', () => {
     await link.click(); // 6
     await expect(view(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.0[\s\S]*prod/, { timeout: 20_000 });
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
+    // the approved change verifies in prod for a while (the demo's verify window): the service reads it rolling out
+    await go('#/services/payments-service');
+    await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 15_000 });
+    await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
     await go('#/delivery');
     await expect.poll(async () => +(await view(page).locator('#nu-n').innerText()), { timeout: 20_000 }).toBe(decide0 - 1);
-    await go('#/services/payments-service');
-    await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
     await go('#/stages/payments-service/prod');
     await expect(view(page).locator('.aud-mini')).toContainText(/approved payments-service/);
   });

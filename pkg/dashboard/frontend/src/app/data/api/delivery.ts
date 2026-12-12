@@ -156,18 +156,20 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
 // cluster it runs on, the version it runs, whether it holds or Pacto cannot tell) and the ladder they follow with its gates
 // per step. A Stage that names no cluster runs where Pacto runs, as graphOf says. When Pacto reads no Stage of the service
 // (no promoter answers, or none delivers it), the rungs come from where it runs: the environment each target reports, with
-// no gate (no Stage applies one) and why, so the page says so.
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string };
+// no gate (no Stage applies one) and why, so the page says so. rolling: the environments a change of it moves into now
+// (planned, applying or verifying; a change waiting for a person is not rolling out).
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
 export type Placed = { env: string; cluster: string; version: string };
 export function isoDlv(env: Env | null, service: string, targets: Placed[] = []): IsoDlv {
   const ladders = env ? graphOf(env).ladders : [];
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
+  const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '' }));
-  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, from: 'stages', why: '' }; }
+  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
   const lad = ladderOf(placed);
-  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, from: 'targets',
+  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, from: 'targets', rolling,
     why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no promoter here, so these are the environments the targets of ${service} report.` };
 }
 

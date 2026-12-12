@@ -52,7 +52,9 @@
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
   const dec = $derived(todo.find((x) => x.group === 'decide'));
   const fix1 = $derived(todo.find((x) => x.group === 'fix' && x.raw));
-  const verdict = $derived(dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : m.status?.headline);
+  // then a change it rolls out now (an approved promotion on its way), with what the status says beside it
+  const rolling = $derived(m.dlv?.rolling?.length ? `Rolling out to ${m.dlv.rolling.join(' and ')}.` : '');
+  const verdict = $derived(dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline);
   const probOf = (pk?: string) => m.problems.find((x) => x.pk === pk);
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.

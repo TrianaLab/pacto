@@ -1157,11 +1157,25 @@ func (d *demoDelivery) start(o *delivery.OperationObject) {
 		if delivery.SetsAutoHold(o.Spec, o.Status.ActorClass, st.Status) {
 			st.Status.AutoHold = true
 		}
-		d.step(func() { d.verify(o) })
+		d.steps(verifyWindow, func() { d.verify(o) })
 	})
 }
 
 // step runs f as the promoter's next move, under the lock.
+// verifyWindow is how many promoter steps a change verifies before its checks are read: in the tab (1.5 s a step) a
+// reader sees it rolling out on the service page and its Stage for 18 s; replayed at load or with no waiting asked
+// for, no step waits.
+const verifyWindow = 12
+
+// steps runs f after n promoter steps.
+func (d *demoDelivery) steps(n int, f func()) {
+	if n <= 1 {
+		d.step(f)
+		return
+	}
+	d.step(func() { d.steps(n-1, f) })
+}
+
 func (d *demoDelivery) step(f func()) {
 	if !d.at.IsZero() || d.later == nil {
 		f() // replaying at load, or no waiting asked for
