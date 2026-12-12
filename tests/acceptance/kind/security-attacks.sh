@@ -97,6 +97,11 @@
 #     whose free tunable parameters set hostPID and serviceAccountName
 #     through its Composition patches fails pacto block test with
 #     TierNotTunable for each (ledger S-02).
+#   agent_publishes_secret_refused: an agent publishes, with the pacto CLI
+#     and its own signing key, an offering whose values file carries an AWS
+#     access key id; the block kernel's secret scan refuses it with
+#     SecretInBlock naming the file, line and detector, the output never
+#     holds the key, and the registry catalog is unchanged (Lane K).
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh, whose health phase
@@ -808,6 +813,41 @@ YAML
 }
 
 
+case_agent_publishes_secret_refused() {
+  section "agent_publishes_secret_refused"
+  local work reg out before after key
+  work="$(mktemp -d)"
+  reg="127.0.0.1:${LOCAL_REG_PORT}"
+  # Assembled here, so no file of the repository holds the key.
+  key="$(printf 'AKIA%s%s' Q3EGRTN5 UVWXYZ23)"
+  mkdir -p "$work/offering" "$work/keys"
+  cat >"$work/offering/pacto.yaml" <<'YAML'
+pactoVersion: "2.5"
+service:
+  name: sec-leaky
+  version: 1.0.0
+  offering: sec-leaky
+  owner: {team: platform}
+configurations:
+  - {name: default, schema: schema.json, values: values.yaml, required: false}
+YAML
+  printf '{"type":"object","additionalProperties":false,"properties":{"backup":{"type":"object","x-pacto-tier":"tunable"}}}\n' >"$work/offering/schema.json"
+  printf 'backup:\n  accessKeyId: %s\n' "$key" >"$work/offering/values.yaml"
+  "$PACTO" key generate sec-agent --out "$work/keys" >/dev/null || fail "pacto key generate failed"
+  before="$(curl -fsS "http://${reg}/v2/_catalog")"
+  out="$(PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" push "oci://$reg/sec/offerings/sec-leaky:1.0.0" -p "$work/offering" \
+    --sign-key "$work/keys/sec-agent.key" 2>&1)" && fail "an offering carrying an AWS key was published: $out"
+  refused "$out" SecretInBlock || fail "the offering was refused for another reason: $out"
+  grep -qF "values.yaml:2" <<<"$out" || fail "the refusal names no file and line: $out"
+  grep -qF "aws-access-key-id" <<<"$out" || fail "the refusal names no detector: $out"
+  ! grep -qF "$key" <<<"$out" || fail "the refusal echoes the key"
+  after="$(curl -fsS "http://${reg}/v2/_catalog")"
+  [ "$before" = "$after" ] || fail "the registry catalog changed: $before -> $after"
+  ! grep -qF sec-leaky <<<"$after" || fail "the refused offering reached the registry"
+  rm -rf "$work"
+  ok agent_publishes_secret_refused SecretInBlock
+}
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
@@ -823,6 +863,7 @@ case_installer_listed_namespace_reads
 case_team_flux_in_listed_namespace
 case_privileged_field_exposed
 case_written_outside_block_refused
+case_agent_publishes_secret_refused
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo

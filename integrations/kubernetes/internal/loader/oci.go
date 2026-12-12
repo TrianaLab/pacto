@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -97,6 +98,12 @@ func (p *OCIPuller) pullWith(ctx context.Context, ref string, kc authn.Keychain,
 	bundle, err := client.Pull(ctx, resolvedRef)
 	if err != nil {
 		return nil, fmt.Errorf("failed to pull %q: %w", resolvedRef, err)
+	}
+
+	// A bundle pushed around the block kernel is never applied with a
+	// credential in it.
+	if r := block.SecretsIn(bundle.FS); r != nil {
+		return nil, fmt.Errorf("refusing %q: %s: %w", resolvedRef, r.Code, r)
 	}
 
 	// Resolve the OCI manifest digest for immutable identity tracking.

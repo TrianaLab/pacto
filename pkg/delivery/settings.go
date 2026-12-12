@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -99,7 +101,9 @@ func SignSettings(ctx context.Context, s Signer, d SettingsDeclaration) ([]byte,
 
 // OpenDeclaration verifies the declaration bundle of kind ("" for the
 // settings) with verify and returns it, once its subject is the digest of
-// its values: one that declares another kind is refused.
+// its values: one that declares another kind is refused, and so is one
+// whose values carry a credential (block.SecretInBlock), so a declaration
+// pushed around the block kernel is never applied with a secret in it.
 func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) error) (SettingsDeclaration, error) {
 	var st SettingsStatement
 	if _, err := openStatement(bundle, PredicateSettings, &st); err != nil {
@@ -114,6 +118,9 @@ func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) erro
 	want := settingsSubject(st.Predicate.Values)[0]
 	if len(st.Subject) != 1 || st.Subject[0].Name != want.Name || st.Subject[0].Digest["sha256"] != want.Digest["sha256"] {
 		return SettingsDeclaration{}, errors.New("its subject is not the digest of the values it carries")
+	}
+	if r := block.RefuseSecrets(block.ScanSecrets(map[string][]byte{"settings.yaml": []byte(st.Predicate.Values)}, time.Now())); r != nil {
+		return SettingsDeclaration{}, r
 	}
 	return st.Predicate, nil
 }

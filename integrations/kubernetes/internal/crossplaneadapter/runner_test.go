@@ -774,6 +774,15 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) { return offeringBundle("{"), nil }
 		},
 		"does not exist": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Action = delivery.ProvisionUpdate },
+		// An offering pushed around the block kernel carrying a credential
+		// (assembled here, so no file holds one) is never applied.
+		"SecretInBlock": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
+				return b, nil
+			}
+		},
 		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
 				b := offeringBundle(offeringSchemaJSON)

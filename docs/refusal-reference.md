@@ -116,6 +116,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `GuaranteeUnmet` | Pacto checked the guarantees each running consumer declares it requires and the new revision does not meet one | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
 | `ConsumerPolicyFailed` | Pacto checked each running consumer's contract against the changed service's new policy and one fails it | `pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners` | `pacto_impact` |
 | `RangePolicyFailed` | Pacto checked the BREAKING change against the range policy the run set with --policy and a fail rule holds it | give each consumer the reason names a compatibility range, describe the caller in a contract, or set that rule to warn | `pacto_impact` |
+| `SecretInBlock` | Pacto checked every file and value the block carries, archives opened, for private keys, cloud credentials, tokens, kubeconfig credentials, passwords in connection strings and high-entropy values on secret-named fields, and found one: a block is published to OCI, where anyone who reads the registry reads it | set the value from a Secret reference (secretKeyRef) or an external secret store offering, then plan again; a false positive takes a person's exception in secret-exceptions.yaml naming the file, fingerprint, until and reason | `pacto_block_plan` |
 
 ## Apply
 

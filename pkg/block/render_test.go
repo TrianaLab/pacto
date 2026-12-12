@@ -65,7 +65,7 @@ func goodRender(b Block, values map[string]any) ([]Object, error) {
 // each; a first version has nothing to roll back to (n/a).
 func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 	t.Helper()
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "passed", "passed", "n/a", "passed", "passed"}
 	for _, tc := range []struct {
 		check  int
 		code   refusal.Code
@@ -134,7 +134,7 @@ func TestRenderChecksNotRunWithoutRenderer(t *testing.T) {
 	down := fakeRenderer(func(Block, map[string]any) ([]Object, error) { return nil, errors.New("cluster down") })
 	rep = run(Options{Renderer: down, Applier: fakeApplier{}})
 	for _, c := range rep.Checks[10:] {
-		if c.Check != 13 && (c.Verdict != VerdictNotRun || !strings.Contains(c.Why, "cluster down")) {
+		if c.Check != 13 && c.Check != 15 && (c.Verdict != VerdictNotRun || !strings.Contains(c.Why, "cluster down")) {
 			t.Errorf("render down: %+v", c)
 		}
 	}
@@ -363,7 +363,7 @@ func TestTestPlanDraft(t *testing.T) {
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}, Registry: &fakeRegistry{}})
 	c := Change{Kind: KindOffering, Name: "postgresql", Registry: "reg.io/acme", Version: "1.1.0"}
 	rep := k.TestPlan(t.Context(), Plan{Kind: KindOffering, Name: "postgresql", Change: c, IntentDigest: "sha256:intent"}, TestOptions{})
-	if rep.Ref.Repo != "reg.io/acme/postgresql" || rep.Checks[1].Verdict != VerdictPassed || rep.Checks[7].Verdict != VerdictPassed || len(rep.Checks) != 14 {
+	if rep.Ref.Repo != "reg.io/acme/postgresql" || rep.Checks[1].Verdict != VerdictPassed || rep.Checks[7].Verdict != VerdictPassed || len(rep.Checks) != 15 {
 		t.Fatalf("draft: %+v", rep)
 	}
 	for _, tc := range []struct {

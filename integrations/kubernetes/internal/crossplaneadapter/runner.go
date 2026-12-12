@@ -760,6 +760,9 @@ func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange)
 	if err != nil {
 		return offeringSchema{}, "", fmt.Errorf("read the offering %s: %w", ref, err)
 	}
+	if r := block.SecretsIn(b.FS); r != nil { // an offering pushed around the kernel
+		return offeringSchema{}, "the offering " + ref + ": " + string(r.Code) + ": " + r.Error(), nil
+	}
 	s, err := readOffering(b)
 	if err != nil {
 		return offeringSchema{}, err.Error(), nil
@@ -790,6 +793,9 @@ func (r *Runner) adapter(ctx context.Context, c delivery.ProvisionIntentChange) 
 	b, err := r.Pull(ctx, ref)
 	if err != nil {
 		return nil, "", fmt.Errorf("read the adapter %s: %w", ref, err)
+	}
+	if r := block.SecretsIn(b.FS); r != nil { // an adapter pushed around the kernel
+		return nil, "the adapter " + ref + ": " + string(r.Code) + ": " + r.Error(), nil
 	}
 	s, err := readAdapter(b)
 	if err != nil {
