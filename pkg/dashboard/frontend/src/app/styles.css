@@ -2040,5 +2040,5 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .ld-plus:hover, .ld-plus:focus-visible { border-style: solid; border-color: var(--c-accent); }
 .ld-ins { list-style: none; display: inline-flex; align-items: center; }
 .ed-chip[draggable="true"] { cursor: grab; }
-.envc, .gr-ed { display: flex; flex-direction: column; gap: var(--sp-2); }
+.envcr, .gr-ed { display: flex; flex-direction: column; gap: var(--sp-2); }
 .gr-f { display: flex; flex-direction: column; gap: var(--sp-2); }

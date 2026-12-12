@@ -7,6 +7,8 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
 import EnvPanel from './EnvPanel.svelte';
+import MapReview from '../arrives/MapReview.svelte';
+import { session } from '../../../lib/session.svelte.ts';
 import { ladderHref, targetWhy } from './delivery.ts';
 import { envHref } from '../../kit/kit.ts';
 import { gateName, GATE_WORDS, MAP_WORDS, NEW_LADDER } from '../../kit/vocab.ts';
@@ -196,5 +198,39 @@ describe('the environment panel (P1, P4, P16)', () => {
     expect(d.envs.find((e: { id: string }) => e.id === 'prod')).toMatchObject({ place: [{ name: 'prod-hub', cluster: 'hub', ns: 'prod' }], doc: { limits: { resourceQuota: { hard: { 'requests.cpu': '8', pods: '50' } } } } });
     expect(plan).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
     expect(host.querySelector('[data-env-review]')).toBeNull();
+  });
+});
+
+describe('the unsaved changes bar for who may not publish the platform map (M16 phase 9)', () => {
+  const apps: ReturnType<typeof mount>[] = [];
+  afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; sessionStorage.clear(); forget(); vi.restoreAllMocks(); session.data = null; });
+  const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
+  const draft = () => { const m = map(); const d = edFrom(m); expect(edMaxLifetime(d, '7d')).toBeNull(); return { m, d }; };
+
+  it('a person without the right asks for the draft, which waits in the platform team\'s Review, and never publishes', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
+    const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never); const publish = vi.spyOn(api, 'blockPublish');
+    const { m, d } = draft();
+    const host = document.createElement('div'); document.body.append(host);
+    apps.push(mount(MapReview, { target: host, props: { map: m, draft: d, onedit: () => {}, code: null } }));
+    await settle();
+    expect(host.querySelector('[data-cf-publish], [data-cf-review]')).toBeNull();
+    host.querySelector<HTMLButtonElement>('button[data-ask]')!.click();
+    await settle();
+    expect(ask).toHaveBeenCalled(); expect(ask.mock.calls.some(([c]) => c.kind === 'ladder' && c.name === 'platform-map')).toBe(true);
+    expect(publish).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=status]')?.textContent).toBe("Asked. It waits in the platform team's Review.");
+  });
+
+  it('an agent reads that agents propose, with no ask and no publish', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
+    const { m, d } = draft();
+    const host = document.createElement('div'); document.body.append(host);
+    apps.push(mount(MapReview, { target: host, props: { map: m, draft: d, onedit: () => {}, code: null } }));
+    await settle();
+    expect(host.querySelector('[data-ask], [data-cf-publish]')).toBeNull();
+    expect(host.textContent).toContain('Agents propose');
   });
 });

@@ -81,6 +81,8 @@ function queryMove(path: string, q: URLSearchParams): string | null {
     return BUILD_GOALS[g] ?? '#/build';
   }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
+  // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
+  if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });
   if (/^\/changes\/?$/.test(path) && !q.get('offering')) {
     const s = q.get('svc') || q.get('service');
     q.delete('svc'); q.delete('service');

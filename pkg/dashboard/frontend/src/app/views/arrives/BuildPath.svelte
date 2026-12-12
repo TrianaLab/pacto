@@ -3,9 +3,10 @@
   // environments in shared columns and each ladder is one line through them. On every step a '+' inserts an environment
   // there and the diamond opens the checks on that step; a station opens its environment and a ladder its steps. Those
   // panels (EnvPanel and its create mode, LadderPanel, GateDialog) are the only editors: every edit goes into the shared
-  // platform map draft, and the sticky unsaved changes bar opens its Review and publish.
+  // platform map draft, and the sticky unsaved changes bar opens its Review and publish. A person without the platform right
+  // drafts the same way and the bar asks for the change instead (MapReview); removals stay with who may make them.
   import { untrack } from 'svelte';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -59,11 +60,11 @@
 </script>
 
 {#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
-  {@const P = offered.filter((o) => !av?.includes(o.n))}{#if canChange(PLATFORM)}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
+  {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build?home=1'], ['Path to production']]} />
 <PageHeader title="Path to production">
-  {#snippet actions()}{#if canChange(PLATFORM)}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
+  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
@@ -72,7 +73,7 @@
 {:else if !M.rungs.length}<div class="empty"><b>No environment yet</b>Add the first one with New environment.</div>
 {:else}
   {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{plural(ls.length, 'ladder')} · {plural(r.svcs?.length ?? 0, 'Stage')}</span></button>{/snippet}
-  {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const cc = checkCount(gs)}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if canChange(PLATFORM)}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {cc.said} from {nmOf(a)} to {nmOf(b)}"><span aria-hidden="true">◆ {cc.text}</span><span class="visually-hidden">{cc.said} on {l.name}, {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
+  {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const cc = checkCount(gs)}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if !actor().agent}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {cc.said} from {nmOf(a)} to {nmOf(b)}"><span aria-hidden="true">◆ {cc.text}</span><span class="visually-hidden">{cc.said} on {l.name}, {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
   {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? M!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />
@@ -83,6 +84,7 @@
     {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />
     {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />
     {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
+  <h2 class="visually-hidden">Environments and ladders</h2>
   <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} legendMeta={(l) => plural(l.services, 'service')} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />
   <p class="more bk-leg">'+' inserts an environment there. ◆ N is the number of gates on that step. Open a ladder to reorder its steps.</p>
 {/if}

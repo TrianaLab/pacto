@@ -40,7 +40,7 @@
   }
 </script>
 
-<div class="envp envc" data-envc={lid ? `${lid}|${at}` : 'new'}>
+<div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">New environment <span class="more">{where}</span></h3>
   <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={chk.err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if chk.err}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{chk.err[0]}</b> {chk.err[1]}{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}

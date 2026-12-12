@@ -75,6 +75,8 @@ describe('the port router', () => {
     expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
     expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
     expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/golden-paths/http-service/create?x=1' });
+    expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
+    expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
   });
 
   it('keys a page without its drill', () => {
