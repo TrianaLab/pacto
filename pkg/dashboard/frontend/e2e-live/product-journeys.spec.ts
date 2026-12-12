@@ -124,6 +124,8 @@ test('G: comparing the two published checkout revisions finds a breaking change 
 // H — the remote, signed evidence target sits beside Kubernetes, OCI and observation, attributed to the Evidence Server.
 test('H: the external payments target is reachable and attributed to the Evidence Server', async ({ page }) => {
   await open(page, entityUrl('services', fixture.evidenceService));
+  // the targets sit in the service page's Targets fold (#600 M16: essentials first), which a reader opens
+  await view(page).locator('details#s-where').evaluate((d) => { for (let e: Element | null = d; e; e = e.parentElement?.closest('details') ?? null) (e as HTMLDetailsElement).open = true; });
   const link = view(page).locator('a[href^="#/targets/"]');
   // external: evidence is the only witness, so every link the page draws to a target names the one target
   const targets = () => link.evaluateAll((as) => [...new Set(as.filter((a) => (a as HTMLElement).checkVisibility()).map((a) => a.getAttribute('href')))]);
