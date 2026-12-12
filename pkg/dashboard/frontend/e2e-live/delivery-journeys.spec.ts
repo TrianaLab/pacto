@@ -62,8 +62,9 @@ async function api<T = any>(page: Page, path: string): Promise<{ status: number;
 
 test('B7: the agent sees the held change and the refused publish, and may not decide', async ({ page }) => {
   await signIn(page, 'pay-agent', CHANGE);
-  await expect(view(page)).toContainText('What happens when you act', { timeout: T });
-  await expect(view(page)).toContainText('You are an agent: you may prepare this decision, and a person decides it.');
+  // the decision page (#600 M16) says in one line why it waits, and an agent reads that it proposes and a person publishes
+  await expect(view(page)).toContainText('Waiting for a person because prod needs a person from team orders', { timeout: T });
+  await expect(view(page)).toContainText('Agents propose; a person publishes');
   await expect(actions(page).getByRole('button', { name: /^Approve/ })).toHaveCount(0);
   // the change names the version it moves to, read from the artifact
   await expect(view(page).locator('h1').first()).toContainText('3.0.0');
