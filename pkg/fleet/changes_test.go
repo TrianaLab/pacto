@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 )
 
 // changesQuery is a query over one service "svc" whose revision i (version

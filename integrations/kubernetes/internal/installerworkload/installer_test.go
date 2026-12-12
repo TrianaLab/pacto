@@ -27,7 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 const pkgAWS = "xpkg.upbound.io/upbound/provider-aws@sha256:4b2a000000000000000000000000000000000000000000000000000000000000"

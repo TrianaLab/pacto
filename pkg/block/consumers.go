@@ -11,8 +11,8 @@ import (
 
 	mmsemver "github.com/Masterminds/semver/v3"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // Consumer is one place that uses a block, as the consumers detail names

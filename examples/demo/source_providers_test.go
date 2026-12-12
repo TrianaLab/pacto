@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/fleetsrc"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/internal/fleetsrc"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 	"gopkg.in/yaml.v3"
 )
 

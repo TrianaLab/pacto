@@ -27,12 +27,12 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/internal/fleetsrc"
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch/kubesink"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v5/internal/fleetsrc"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch/kubesink"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
 )
 
 func obj(apiVersion, kind, ns, name string, fields map[string]any) *unstructured.Unstructured {

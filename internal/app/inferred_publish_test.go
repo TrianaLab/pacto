@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 func TestPublishInferred(t *testing.T) {

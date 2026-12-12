@@ -24,12 +24,12 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/probe"
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/probe"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 const (

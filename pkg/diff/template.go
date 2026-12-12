@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // diffTemplate compares service.template (2.4). Marking or unmarking a golden

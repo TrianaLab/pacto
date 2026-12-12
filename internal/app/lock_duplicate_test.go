@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/lock"
 )
 
 // Adversarial coverage for the OTHER half of reference occurrence identity: a

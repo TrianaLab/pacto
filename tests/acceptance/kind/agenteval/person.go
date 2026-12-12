@@ -15,9 +15,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // The person's steps the grader asks the shell for, beyond OP= and CANCEL=

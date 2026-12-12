@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 func xpUsesOf(t *testing.T, dir string, cat *externalcatalog.Catalog) []string {

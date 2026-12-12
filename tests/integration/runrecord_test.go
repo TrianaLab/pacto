@@ -21,12 +21,12 @@ import (
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/internal/cli"
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	statsregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	statsregistry "github.com/trianalab/pacto/v5/pkg/runrecord/registry"
 )
 
 // statsEnvOff clears the stats env so only the flags a test passes record.

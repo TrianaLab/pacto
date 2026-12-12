@@ -5,8 +5,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 )
 
 // writeServerDraft writes the draft a server (the dashboard, the HTTP MCP

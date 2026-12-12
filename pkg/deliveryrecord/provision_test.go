@@ -10,11 +10,11 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // intentAt is cluster's intent at seq: one create, its digest right.

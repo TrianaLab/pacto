@@ -9,11 +9,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/override"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/override"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // ExplainOptions holds options for the explain command.

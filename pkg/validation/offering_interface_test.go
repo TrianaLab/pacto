@@ -7,10 +7,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // coreSchema is a canonical postgresql core: closed, tiered, every field

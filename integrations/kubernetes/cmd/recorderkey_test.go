@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // TestReadRecorderKey: the chart's pin signer gives one key, without its pin

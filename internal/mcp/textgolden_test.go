@@ -9,7 +9,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 var updateGoldens = flag.Bool("update", false, "rewrite the tool text goldens")

@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/validation"
-	"github.com/trianalab/pacto/v4/pkg/vuln"
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // IntentDigest is the hash of what was asked. Plans, approvals and records bind

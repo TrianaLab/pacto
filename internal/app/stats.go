@@ -8,11 +8,11 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/registry"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
 // statsReadTimeout bounds one whole read of a stats repository. A var so

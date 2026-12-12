@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // TestEveryKindAuditsWithAWrittenPredicate: a filled kind's audit predicate

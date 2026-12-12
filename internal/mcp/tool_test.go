@@ -10,7 +10,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/pkg/capability"
+	"github.com/trianalab/pacto/v5/pkg/capability"
 )
 
 // listTools returns every tool a server lists, by name.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestSourceSchemasAreClosed (KB-S14-2, A5, DM-18): one closed schema per

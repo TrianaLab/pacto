@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestDemoReportsNoMCPEndpoint: the demo says it serves no MCP endpoint and

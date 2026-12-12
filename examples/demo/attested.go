@@ -4,8 +4,8 @@ import (
 	"io/fs"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // attestedService is the unpublished demo service whose owner the demo shows

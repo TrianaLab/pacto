@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // Contract states of a [ManagedResource].

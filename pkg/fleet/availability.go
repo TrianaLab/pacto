@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // AvailabilityState is whether a capability answers where it runs. It is

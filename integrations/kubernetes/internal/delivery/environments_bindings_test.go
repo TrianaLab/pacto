@@ -21,9 +21,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 const invoiceBindings = "workload: {name: invoices, kind: StatefulSet}\ninterfaces: [{interface: api, servicePort: \"8080\"}]\n" +

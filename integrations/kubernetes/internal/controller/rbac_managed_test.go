@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 // secretBearingKinds are managed kinds whose objects hold key material or

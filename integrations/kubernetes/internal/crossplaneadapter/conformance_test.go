@@ -19,7 +19,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/trianalab/pacto/v4/tests/provideradapter"
+	"github.com/trianalab/pacto/v5/tests/provideradapter"
 )
 
 // conformanceRunner is the Crossplane adapter as the conformance fixture

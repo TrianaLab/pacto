@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/trianalab/pacto/v4/pkg/backstage"
+	"github.com/trianalab/pacto/v5/pkg/backstage"
 )
 
 // RegisterRawRoutes registers the routes huma cannot describe: GET

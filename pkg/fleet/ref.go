@@ -7,7 +7,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/opencontainers/go-digest"
 
-	"github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/graph"
 )
 
 // This file owns ONE of the two independent identity dimensions the fleet model

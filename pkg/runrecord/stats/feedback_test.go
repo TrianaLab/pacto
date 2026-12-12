@@ -3,7 +3,7 @@ package stats
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 func report(tool, outcome string, h int) runrecord.Record {

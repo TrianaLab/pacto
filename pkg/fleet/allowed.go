@@ -1,6 +1,6 @@
 package fleet
 
-import "github.com/trianalab/pacto/v4/pkg/validation"
+import "github.com/trianalab/pacto/v5/pkg/validation"
 
 // Bounds of the allowed values a consumable parameter shows.
 const (

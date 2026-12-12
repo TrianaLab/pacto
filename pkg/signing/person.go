@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // PersonApproval is an approval record a person signed keyless, verified:

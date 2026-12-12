@@ -13,11 +13,11 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // The budget rows are timed without the race detector (budget_scale_test.go).

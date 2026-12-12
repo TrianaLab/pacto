@@ -3,8 +3,8 @@ package impact
 import (
 	"strconv"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LimitationInferredProvider marks an answer about an inferred contract (see

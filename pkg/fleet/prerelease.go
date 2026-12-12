@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // PreRelease is one pre-release revision of a service: a contract version

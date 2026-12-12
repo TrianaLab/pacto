@@ -5,7 +5,7 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
 // RepositoryOptions configures how the evidence store reaches its contract

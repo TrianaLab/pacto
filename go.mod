@@ -1,4 +1,4 @@
-module github.com/trianalab/pacto/v4
+module github.com/trianalab/pacto/v5
 
 go 1.27.5
 

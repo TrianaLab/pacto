@@ -9,7 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
+	"github.com/trianalab/pacto/v5/internal/ci"
 )
 
 // The dogfood ci-step job in pacto.yml runs the root action.yml as uses: ./

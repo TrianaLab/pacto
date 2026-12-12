@@ -3,7 +3,7 @@ package discover
 import (
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 // xpObject is an object a catalog may name as a managed resource kind

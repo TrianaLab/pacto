@@ -18,9 +18,9 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // fakeStore is an oci.BundleStore for the source tests.

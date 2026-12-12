@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v5/internal/app"
 )
 
 // TestMCPServerRefusesATagAtStartup: a tag stops the server before any tool

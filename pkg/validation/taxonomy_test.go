@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestInterfaceTaxonomyTable: the table is the schema's, every category

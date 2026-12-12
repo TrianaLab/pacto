@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 )
 
 // The starter catalog pack carries no provenance annotations, so its expected

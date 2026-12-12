@@ -19,9 +19,9 @@ import (
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	"github.com/trianalab/pacto/v4/pkg/kubecluster"
-	"github.com/trianalab/pacto/v4/pkg/memberlink"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/kubecluster"
+	"github.com/trianalab/pacto/v5/pkg/memberlink"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // Link keeps the member's link to the hub open. It is a plain Runnable, which

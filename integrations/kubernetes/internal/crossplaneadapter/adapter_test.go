@@ -23,8 +23,8 @@ import (
 	sigsyaml "sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 var (

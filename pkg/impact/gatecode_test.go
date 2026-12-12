@@ -3,7 +3,7 @@ package impact
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestGateCodeAgreesWithGate pins each row's (gate, code) pair, so GateCode

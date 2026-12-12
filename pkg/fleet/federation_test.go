@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestCheckFederation (26g, KB-S14-4): an installation already on the path

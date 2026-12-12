@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // contractLabels are the labelling contract's labels of a block serving

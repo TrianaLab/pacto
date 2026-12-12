@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // LiveEdges is what the dashboard's live edge sources share for its whole

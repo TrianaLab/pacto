@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // Bounds of an objects diff, which Operation status stores: each list keeps

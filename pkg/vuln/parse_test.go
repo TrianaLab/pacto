@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/sbom"
+	"github.com/trianalab/pacto/v5/pkg/sbom"
 )
 
 func fixture(t testing.TB, rel string) []byte {

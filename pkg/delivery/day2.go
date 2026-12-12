@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // BreakGlassRoles are the fixed roles a break-glass may elevate to. The chart

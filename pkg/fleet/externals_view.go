@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 )
 
 // foldExternals is the external systems an answer over s names (decision D4).

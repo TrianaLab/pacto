@@ -3,7 +3,7 @@
     "core": {
       "artifacts": [
         {
-          "coordinate": "github.com/trianalab/pacto/v4",
+          "coordinate": "github.com/trianalab/pacto/v5",
           "kind": "go-module",
           "tag": "v4.6.1",
           "unit": "core"
@@ -109,11 +109,11 @@
       ],
       "assertNoReplace": true,
       "compatibility": {
-        "pactoCore": ">=4.0.0"
+        "pactoCore": ">=5.0.0"
       },
       "goModPin": {
-        "module": "github.com/trianalab/pacto/v4",
-        "version": "v4.6.1"
+        "module": "github.com/trianalab/pacto/v5",
+        "version": "v5.0.0"
       },
       "tags": [
         "integrations/kubernetes/v7.0.0"

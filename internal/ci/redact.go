@@ -1,6 +1,6 @@
 package ci
 
-import "github.com/trianalab/pacto/v4/pkg/logging"
+import "github.com/trianalab/pacto/v5/pkg/logging"
 
 // Redact drops the userinfo, the query and the fragment of every URL in s,
 // which may hold credentials, and marks each URL it shortened "(redacted)".

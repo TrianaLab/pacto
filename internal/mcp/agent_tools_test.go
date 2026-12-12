@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // TestAgentToolsMatchToolsList: the tools an agent-access grant binds to

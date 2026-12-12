@@ -14,7 +14,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 // tagged serves a registry under opts holding one artifact in team/app under

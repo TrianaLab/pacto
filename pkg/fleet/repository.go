@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // RepositoryKey is a repository URL in one comparable form: no scheme, no

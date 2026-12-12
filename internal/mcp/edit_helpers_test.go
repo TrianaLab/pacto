@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestDependencyEntryShapes: an external dependency with no ref keeps its

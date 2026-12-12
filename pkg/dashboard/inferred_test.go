@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // inferredSnap holds orders, declared by a Pacto target, and cart, a workload

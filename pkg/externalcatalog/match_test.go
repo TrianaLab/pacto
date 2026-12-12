@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/externalid"
 )
 
 const credFixture = "postgres://user:pass@db.xyz.rds.amazonaws.com/app?password=x"

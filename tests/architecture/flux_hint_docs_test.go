@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 var fluxVersionRe = regexp.MustCompile(`Flux (\d+\.\d+\.\d+)`)

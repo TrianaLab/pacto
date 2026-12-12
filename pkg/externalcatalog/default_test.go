@@ -21,7 +21,7 @@ func TestDefaultSignerMatchesReleaseWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// module github.com/trianalab/pacto/v4: GitHub prints the owner's case.
+	// module github.com/trianalab/pacto/v5: GitHub prints the owner's case.
 	module := strings.Fields(strings.SplitN(string(gomod), "\n", 2)[0])[1]
 	repo := "https://" + strings.TrimSuffix(module, "/v4")
 	if got := strings.TrimSuffix(DefaultSigner, workflow); !strings.EqualFold(got, repo) {

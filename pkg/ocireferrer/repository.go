@@ -13,7 +13,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote/auth"
 	"oras.land/oras-go/v2/registry/remote/retry"
 
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // maxReferrerPages bounds one referrers listing. It exists only so a registry
@@ -31,7 +31,7 @@ type Options struct {
 	// unless the caller skipped them). A nil keychain is anonymous access.
 	Keychain authn.Keychain
 	// Insecure lists registry hosts to reach over plain HTTP, mirroring
-	// [github.com/trianalab/pacto/v4/pkg/oci.WithInsecureRegistries]. Loopback
+	// [github.com/trianalab/pacto/v5/pkg/oci.WithInsecureRegistries]. Loopback
 	// hosts are plain HTTP without being listed, matching how Pacto already
 	// resolves contract references.
 	Insecure []string

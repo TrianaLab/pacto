@@ -3,7 +3,7 @@ package publish
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // TestLayerTypesMatchDelivery: the inspector reads the layers publish writes.

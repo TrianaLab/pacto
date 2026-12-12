@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/fleetsrc"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/fleetsrc"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 func TestFleetReadsTerraformStates(t *testing.T) {

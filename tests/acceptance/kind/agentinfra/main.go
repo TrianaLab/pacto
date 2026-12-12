@@ -34,8 +34,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/infrainventory"
 )
 
 // The outcomes a case ends with.

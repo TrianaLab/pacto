@@ -3,7 +3,7 @@ package discover
 import (
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // manifests reads each workload in the YAML documents of the file p, a plain

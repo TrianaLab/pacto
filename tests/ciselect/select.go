@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	rootModule = "github.com/trianalab/pacto/v4"
+	rootModule = "github.com/trianalab/pacto/v5"
 	k8sModule  = "github.com/trianalab/pacto/integrations/kubernetes/v7"
 	appPkg     = rootModule + "/internal/app"
 	frontend   = "pkg/dashboard/frontend/"
