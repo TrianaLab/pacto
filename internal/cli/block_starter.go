@@ -47,10 +47,10 @@ by itself. Running it again for the same version does nothing.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := block.Change{Kind: block.KindOffering, Registry: req.Registry, Start: &block.Start{Catalog: new(block.ParseRef(catalog))}}
 			bc, err := blockCallerFor(cmd.Context(), svc, req, c, run, cmd.ErrOrStderr())
-			if err != nil {
-				return err
+			var res app.StarterResult
+			if err == nil {
+				res, err = svc.ImportStarter(app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc), c)
 			}
-			res, err := svc.ImportStarter(app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc), c)
 			var draft *blockdraft.Draft
 			if err == nil && res.Outcome == app.StarterProposed {
 				draft, err = proposeStarter(cmd, req.Registry, *res.Plan)
@@ -85,10 +85,10 @@ by itself. Running it again for the same version does nothing.`,
 // pending already.
 func proposeStarter(cmd *cobra.Command, registry string, p block.Plan) (*blockdraft.Draft, error) {
 	s, err := openDrafts(registry)
-	if err != nil {
-		return nil, err
+	var ds []blockdraft.Draft
+	if err == nil {
+		ds, err = s.List(cmd.Context())
 	}
-	ds, err := s.List(cmd.Context())
 	if err != nil {
 		return nil, err
 	}
