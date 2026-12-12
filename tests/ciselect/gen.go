@@ -59,6 +59,16 @@ var kindGroups = []group{
 	// profile platform with the catalog and its own operators, so each runs
 	// on its own runner and cluster.
 	{"starter-catalog-recovery", []string{"starter-catalog-recovery"}},
+	{"starter-catalog-data-hub", []string{"starter-catalog-data-hub"}},
+	{"starter-catalog-data-vcluster", []string{"starter-catalog-data-vcluster"}},
+	{"starter-catalog-data-temporary", []string{"starter-catalog-data-temporary"}},
+	{"starter-catalog-net-edge", []string{"starter-catalog-net-edge"}},
+	{"starter-catalog-net-runtime", []string{"starter-catalog-net-runtime"}},
+	{"starter-catalog-fullstack", []string{"starter-catalog-fullstack"}},
+	// The environment offering's own lifecycle and the full stack inside a
+	// vcluster environment each create environments of their own.
+	{"starter-catalog-env-lifecycle", []string{"environment-offerings-lifecycle"}},
+	{"starter-catalog-env-fullstack", []string{"environment-offerings-fullstack"}},
 	{"agent-infra", []string{"agent-infra"}},
 	{"agent-infra-refusals", []string{"agent-infra-refusals"}},
 	{"producers", []string{"producer-install", "producer-member"}},
