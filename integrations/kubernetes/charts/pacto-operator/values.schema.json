@@ -1027,6 +1027,330 @@
             "install": {
               "type": "boolean",
               "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed."
+            },
+            "rateLimit": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "backend": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "Redis"
+                      ]
+                    },
+                    "redis": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "tls": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "certificateRef": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "namespace": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "group": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "timeout": {
+                  "type": "string"
+                },
+                "failClosed": {
+                  "type": "boolean"
+                }
+              },
+              "description": "Envoy Gateway's global rate limit (rateLimit of config.envoyGateway). Needs install."
+            },
+            "extensionManager": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "resources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "version",
+                      "kind"
+                    ]
+                  }
+                },
+                "policyResources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "version",
+                      "kind"
+                    ]
+                  }
+                },
+                "backendResources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "version",
+                      "kind"
+                    ]
+                  }
+                },
+                "hooks": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "xdsTranslator": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "translation": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "listener": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "route": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "cluster": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "secret": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "pre": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z][A-Za-z]*$"
+                          }
+                        },
+                        "post": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z][A-Za-z]*$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "service": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "fqdn": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "hostname": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65535
+                        }
+                      },
+                      "required": [
+                        "hostname",
+                        "port"
+                      ]
+                    },
+                    "ip": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65535
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "port"
+                      ]
+                    },
+                    "tls": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "certificateRef": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "group": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        "clientCertificateRef": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "group": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "failOpen": {
+                  "type": "boolean"
+                },
+                "maxMessageSize": {
+                  "type": "string"
+                }
+              },
+              "description": "The extension server Envoy Gateway calls while it translates (extensionManager of config.envoyGateway): it may rewrite every route, listener and cluster, so a person confirms it. Needs install.",
+              "x-pacto-tier": "sensitive-person"
+            },
+            "extensionApis": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enableEnvoyPatchPolicy": {
+                  "type": "boolean"
+                },
+                "enableBackend": {
+                  "type": "boolean"
+                },
+                "disableLua": {
+                  "type": "boolean"
+                }
+              },
+              "description": "The extension APIs Envoy Gateway serves (extensionApis of config.envoyGateway). Needs install."
             }
           }
         },
@@ -1065,6 +1389,102 @@
             "credentialsSecret": {
               "type": "string",
               "description": "A Secret of static DNS provider keys. Refused under profile platform."
+            },
+            "env": {
+              "type": "array",
+              "description": "Environment variables of the external-dns container; a secretKeyRef is refused under profile platform. Needs install.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": {"type": "string", "minLength": 1},
+                  "value": {"type": "string"},
+                  "valueFrom": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "configMapKeyRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ]
+                      },
+                      "secretKeyRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ]
+                      },
+                      "fieldRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "fieldPath": {
+                            "type": "string"
+                          },
+                          "apiVersion": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "fieldPath"
+                        ]
+                      },
+                      "resourceFieldRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "resource": {
+                            "type": "string"
+                          },
+                          "containerName": {
+                            "type": "string"
+                          },
+                          "divisor": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "resource"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "extraArgs": {
+              "type": "array",
+              "description": "Extra arguments of external-dns; the flags the chart sets itself are refused. Needs install.",
+              "items": {"type": "string", "pattern": "^-"}
             }
           }
         },

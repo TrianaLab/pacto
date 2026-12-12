@@ -250,6 +250,9 @@ Controller arguments derived from values
 {{- if include "pacto-operator.idpGateway" . }}
 - --idp-gateway-chart={{ include "pacto-operator.pinnedChart" (list . "envoy-gateway") }}
 - --idp-gateway-class=pacto
+{{- with include "pacto-operator.gatewayValues" . }}
+- {{ printf "--idp-gateway-values=%s" . | quote }}
+{{- end }}
 {{- end }}
 {{- if include "pacto-operator.idpCertManager" . }}
 - --idp-cert-manager-chart={{ include "pacto-operator.pinnedChart" (list . "cert-manager") }}
@@ -1532,6 +1535,15 @@ messages predate the name). */}}
 {{- end }}
 {{- $dns := dig "externalDNS" dict (.Values.platform | default dict) }}
 {{- if $dns.credentialsSecret }}{{ fail "static DNS credentials (platform.externalDNS.credentialsSecret) are refused under profile platform: grant the zone through platform.externalDNS.serviceAccountAnnotations" }}{{ end }}
+{{- range $e := $dns.env | default list }}
+{{- with dig "valueFrom" "secretKeyRef" "name" "" $e }}{{ fail (printf "static DNS credentials (platform.externalDNS.env %s reads the Secret %s) are refused under profile platform: grant the zone through platform.externalDNS.serviceAccountAnnotations" $e.name .) }}{{ end }}
+{{- end }}
+{{- range $a := $dns.extraArgs | default list }}
+{{- if regexMatch "^--?(provider|source|domain-filter|regex-domain-filter|policy|registry|txt-owner-id)(=|$)" $a }}{{ fail (printf "platform.externalDNS.extraArgs %s: the chart sets that flag (provider, sources, platform.allowed.domains and ownerID)" $a) }}{{ end }}
+{{- end }}
+{{- if and (or $dns.env $dns.extraArgs) (not $dns.install) }}{{ fail "platform.externalDNS.env and extraArgs configure the external-dns platform.externalDNS.install installs: set it" }}{{ end }}
+{{- $gw := dig "gateway" dict (.Values.platform | default dict) }}
+{{- if and (or $gw.rateLimit $gw.extensionManager $gw.extensionApis) (not $gw.install) }}{{ fail "platform.gateway.rateLimit, extensionManager and extensionApis configure the Envoy Gateway platform.gateway.install installs: set it" }}{{ end }}
 {{- if $dns.install }}
 {{- if not $dns.provider }}{{ fail "platform.externalDNS.install needs platform.externalDNS.provider" }}{{ end }}
 {{- if not $allowed.domains }}{{ fail "platform.externalDNS.install needs platform.allowed.domains: external-dns manages records only under them" }}{{ end }}
@@ -1591,13 +1603,31 @@ installs the Flux CRDs); profileChecks refuses the other combinations.
 The external-dns chart values, as JSON: Gateway API routes and DNSEndpoints
 as sources, only the allowed domains, records removed with their source and
 owned by ownerID (the fullname by default) in the TXT registry, and the
-ServiceAccount's federated identity.
+ServiceAccount's federated identity, then the provider settings (env and extraArgs).
 */}}
 {{- define "pacto-operator.externalDNSValues" -}}
 {{- $d := .Values.platform.externalDNS }}
 {{- $v := dict "provider" (dict "name" $d.provider) "sources" (list "gateway-httproute" "crd") "domainFilters" .Values.platform.allowed.domains "policy" "sync" "registry" "txt" "txtOwnerId" ($d.ownerID | default (include "pacto-operator.fullname" .)) }}
 {{- with $d.serviceAccountAnnotations }}{{ $_ := set $v "serviceAccount" (dict "annotations" .) }}{{ end }}
+{{- with $d.env }}{{ $_ := set $v "env" . }}{{ end }}
+{{- with $d.extraArgs }}{{ $_ := set $v "extraArgs" . }}{{ end }}
 {{- toJson $v }}
+{{- end }}
+
+{{/*
+The Envoy Gateway chart values, as JSON: the rate limit, extension server and
+extension APIs set under platform.gateway, in the EnvoyGateway configuration
+(config.envoyGateway), and its checksum on the Envoy Gateway pod, which rolls
+the pod when they change (the upstream chart does not roll it when its
+ConfigMap changes). Empty when none is set.
+*/}}
+{{- define "pacto-operator.gatewayValues" -}}
+{{- $g := .Values.platform.gateway }}
+{{- $c := dict }}
+{{- range $k := list "rateLimit" "extensionManager" "extensionApis" }}
+{{- with index $g $k }}{{ $_ := set $c $k . }}{{ end }}
+{{- end }}
+{{- with $c }}{{ toJson (dict "config" (dict "envoyGateway" .) "deployment" (dict "pod" (dict "annotations" (dict "checksum/config" (toJson . | sha256sum))))) }}{{ end }}
 {{- end }}
 
 {{/*

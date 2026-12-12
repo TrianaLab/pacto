@@ -75,7 +75,6 @@ case "$FAMILY" in
   runtime) XRDS=(observabilities agentsandboxes models pactoinstallations) ;;
   *) echo "STARTER_NET_FAMILIES: no family $FAMILY (edge or runtime)" >&2; exit 2 ;;
 esac
-[ "$FAMILY" != runtime ] || command -v yq >/dev/null 2>&1 || fail "yq is required"
 TEAM_NS="$APP_NS"
 ENVS=(staging production)
 # env_ns ENV — the namespace of the hub environment ENV.
@@ -90,7 +89,7 @@ dump_net() {
   echo "--- network and runtime composites and what they composed ---"
   kubectl get "$(sc_kinds)" -A -o yaml 2>/dev/null || true
   kubectl get dnsendpoints.externaldns.k8s.io,opentelemetrycollectors.opentelemetry.io,sandboxtemplates.extensions.agents.x-k8s.io,sandboxwarmpools.extensions.agents.x-k8s.io,inferenceservices.serving.kserve.io,aigatewayroutes.aigateway.envoyproxy.io -A -o wide 2>/dev/null || true
-  kubectl -n "$NET_DNSNS" logs deploy/external-dns --tail=100 2>/dev/null || true
+  kubectl -n external-dns logs deploy/external-dns --tail=100 2>/dev/null || true
   kubectl -n "$NET_AINS" logs deploy/ai-gateway-controller --tail=100 2>/dev/null || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body

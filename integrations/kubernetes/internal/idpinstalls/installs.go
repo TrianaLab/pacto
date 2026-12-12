@@ -91,8 +91,12 @@ type Installer struct {
 	GatewayChart, CertManagerChart, ExternalDNSChart string
 	// ExternalDNSValues are the external-dns chart values the operator chart
 	// rendered: provider, sources, the allowed domains as domain filters and
-	// the ServiceAccount's federated identity.
+	// the ServiceAccount's federated identity and the provider settings.
 	ExternalDNSValues map[string]any
+	// GatewayValues are the Envoy Gateway chart values the operator chart
+	// rendered: the rate limit, extension server and extension APIs of its
+	// EnvoyGateway configuration. Nil applies the chart's defaults.
+	GatewayValues map[string]any
 	// GatewayClass is the public GatewayClass; the internal one is
 	// <GatewayClass>-internal. Empty creates neither.
 	GatewayClass string
@@ -120,7 +124,9 @@ func (i *Installer) run(ctx context.Context) error {
 	if err != nil || !flux {
 		return err
 	}
-	if err := i.sync(ctx, envoyGateway, i.GatewayChart); err != nil {
+	gw := envoyGateway
+	gw.values = i.GatewayValues
+	if err := i.sync(ctx, gw, i.GatewayChart); err != nil {
 		return err
 	}
 	if err := i.sync(ctx, certManager, i.CertManagerChart); err != nil {

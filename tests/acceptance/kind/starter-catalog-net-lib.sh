@@ -9,8 +9,8 @@
 # What a platform team adds for these offerings, each pinned:
 #   net_dns_zone        an in-cluster DNS zone for apps.e2e.test: etcd, a
 #                       CoreDNS that serves the zone from it, and the
-#                       upstream external-dns chart the operator chart pins
-#                       (files/external-dns/VERSION) with provider coredns;
+#                       operator chart's own external-dns
+#                       (platform.externalDNS) with provider coredns;
 #   net_otel_operator   the OpenTelemetry Operator;
 #   net_sandbox_runtime the agent-sandbox controller and gVisor (runsc) in
 #                       every kind node with RuntimeClass gvisor; kata has
@@ -108,7 +108,6 @@ net_platform_values() {
 # net_dns_zone — the zone apps.e2e.test, served in $NET_DNSNS from etcd by
 # CoreDNS, and external-dns writing DNSEndpoints into it. Sets NET_DNS_IP.
 net_dns_zone() {
-  local chart digest
   kubectl create namespace "$NET_DNSNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$NET_DNSNS" apply -f - >/dev/null <<YAML
 apiVersion: apps/v1
@@ -168,17 +167,17 @@ spec:
   ports: [{name: dns, port: 53, protocol: UDP}, {name: dns-tcp, port: 53, protocol: TCP}]
 YAML
   infra "roll out etcd and the zone's CoreDNS" kubectl -n "$NET_DNSNS" rollout status deploy/etcd deploy/zone --timeout=300s
-  chart="$(sed -n 's/^chart: //p' "$PACTO_CHART/files/external-dns/VERSION")"
-  digest="$(sed -n 's/^digest: //p' "$PACTO_CHART/files/external-dns/VERSION")"
-  # The operator chart's own external-dns values, with the in-cluster
-  # provider: platform.externalDNS takes no provider environment, so a
-  # self-hosted zone is installed beside it with the same chart.
-  infra "install external-dns with provider coredns" helm install external-dns "$chart@$digest" -n "$NET_DNSNS" \
-    --set provider.name=coredns --set 'sources={crd}' --set "domainFilters={$DOMAIN}" --set policy=sync \
-    --set registry=txt --set txtOwnerId=e2e --set interval=10s --set triggerLoopOnEvent=true \
-    --set 'env[0].name=ETCD_URLS' --set "env[0].value=http://etcd.$NET_DNSNS.svc:2379" --wait --timeout 300s
+  # The operator chart's own external-dns, its provider coredns reading the
+  # zone's etcd from its environment.
+  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
+    --set platform.externalDNS.install=true --set platform.externalDNS.provider=coredns \
+    --set 'platform.externalDNS.env[0].name=ETCD_URLS' --set "platform.externalDNS.env[0].value=http://etcd.$NET_DNSNS.svc:2379" \
+    --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.externalDNS (provider coredns) did not roll out"
+  eventually 200 hr_ready pacto-operator-external-dns \
+    || sc_fail "the HelmRelease pacto-operator-external-dns never read Ready: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
+  kubectl -n external-dns rollout status deploy/external-dns --timeout=180s >/dev/null || sc_fail "the chart's external-dns is not Ready"
   NET_DNS_IP="$(kubectl -n "$NET_DNSNS" get svc zone -o jsonpath='{.spec.clusterIP}')"
-  pass "the zone $DOMAIN is served at $NET_DNS_IP from etcd, external-dns (provider coredns) writes DNSEndpoints into it"
+  pass "the zone $DOMAIN is served at $NET_DNS_IP from etcd, the chart's external-dns (provider coredns) writes DNSEndpoints into it"
 }
 
 # net_resolve NAME — the A records of NAME in the zone, one per line, as a
@@ -239,10 +238,6 @@ YAML
 # team for (docs/setup/generic.md): Envoy Gateway's rate limit on Redis,
 # failing closed, and Envoy AI Gateway as its extension server, then KServe's
 # CRDs.
-# ponytail: Envoy Gateway runs from the operator's HelmRelease, whose values
-# take no rate limit or extension server (platform.gateway has no such
-# field), so the run patches the rendered config the way a platform team
-# would and restarts it; Flux keeps no drift detection on it.
 net_ai_gateway() {
   kubectl create namespace "$NET_AINS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$NET_AINS" apply -f - >/dev/null <<'YAML'
@@ -263,16 +258,25 @@ spec: {selector: {app: redis}, ports: [{port: 6379}]}
 YAML
   infra "install Envoy AI Gateway $AI_GATEWAY_VERSION" sh -c "helm install aieg-crd oci://docker.io/envoyproxy/ai-gateway-crds-helm --version $AI_GATEWAY_VERSION -n $NET_AINS --wait >/dev/null &&
     helm install aieg oci://docker.io/envoyproxy/ai-gateway-helm --version $AI_GATEWAY_VERSION -n $NET_AINS --wait --timeout 300s >/dev/null"
-  local cfg
-  cfg="$(kubectl -n "$GWNS" get configmap envoy-gateway-config -o jsonpath='{.data.envoy-gateway\.yaml}')"
-  [ -n "$cfg" ] || sc_fail "Envoy Gateway has no envoy-gateway-config to extend"
-  cfg="$(printf '%s\n' "$cfg" | yq -o yaml '
-    .extensionApis.enableBackend = true | .extensionApis.enableEnvoyPatchPolicy = true |
-    .rateLimit = {"backend": {"type": "Redis", "redis": {"url": "redis.'"$NET_AINS"'.svc.cluster.local:6379"}}, "failClosed": true} |
-    .extensionManager = {"hooks": {"xdsTranslator": {"translation": {"listener": {"includeAll": true}, "route": {"includeAll": true}, "cluster": {"includeAll": true}, "secret": {"includeAll": true}}, "post": ["Translation", "Cluster", "Route"]}},
-      "service": {"fqdn": {"hostname": "ai-gateway-controller.'"$NET_AINS"'.svc.cluster.local", "port": 1063}}}')"
-  kubectl -n "$GWNS" create configmap envoy-gateway-config --from-literal=envoy-gateway.yaml="$cfg" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$GWNS" rollout restart deploy/envoy-gateway >/dev/null
+  # The operator chart's own Envoy Gateway takes them (platform.gateway):
+  # the operator applies them to its HelmRelease and the pod rolls.
+  cat > "$WORK/net-gateway.yaml" <<YAML
+platform:
+  gateway:
+    rateLimit: {backend: {type: Redis, redis: {url: "redis.$NET_AINS.svc.cluster.local:6379"}}, failClosed: true}
+    extensionApis: {enableBackend: true, enableEnvoyPatchPolicy: true}
+    extensionManager:
+      hooks: {xdsTranslator: {translation: {listener: {includeAll: true}, route: {includeAll: true}, cluster: {includeAll: true}, secret: {includeAll: true}}, post: [Translation, Cluster, Route]}}
+      service: {fqdn: {hostname: "ai-gateway-controller.$NET_AINS.svc.cluster.local", port: 1063}}
+YAML
+  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values -f "$WORK/net-gateway.yaml" \
+    --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.gateway's rate limit and extension server did not roll out"
+  configured() {
+    kubectl -n "$GWNS" get configmap envoy-gateway-config -o jsonpath='{.data.envoy-gateway\.yaml}' | grep -q ai-gateway-controller &&
+      kubectl -n "$GWNS" get deploy envoy-gateway -o json | jq -e '.spec.template.metadata.annotations["checksum/config"]' >/dev/null
+  }
+  eventually 200 configured || sc_fail "Envoy Gateway never took platform.gateway's rate limit and extension server: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
+  eventually 100 hr_ready pacto-operator-envoy-gateway || sc_fail "the HelmRelease pacto-operator-envoy-gateway is not Ready after the upgrade"
   kubectl -n "$GWNS" rollout status deploy/envoy-gateway --timeout=180s >/dev/null || sc_fail "Envoy Gateway did not roll out with its rate limit and extension server"
   infra "install KServe's CRDs" helm install kserve-crd "https://github.com/kserve/kserve/releases/download/$KSERVE_VERSION/helm-chart-kserve-crd-minimal-$KSERVE_VERSION.tgz" -n "$NET_AINS" --wait
   pass "Envoy Gateway limits on Redis (failing closed) and calls Envoy AI Gateway $AI_GATEWAY_VERSION; KServe $KSERVE_VERSION's CRDs are served"
@@ -327,7 +331,7 @@ net_values() {
       echo "  - {name: tls, ref: \"$(ref certificate)\", configuration: provisioning, required: true, values: {host: $host, issuer: e2e-ca}}"
       echo "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {host: $host, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}"
       echo "  - {name: login, ref: \"$(ref oidc-auth)\", configuration: provisioning, required: true, values: {identityProvider: dex, route: route}}"
-      echo "  - {name: dns, ref: \"$(ref dns-record)\", configuration: provisioning, required: true, values: {name: $host, type: A, target: $target}}"
+      echo "  - {name: dns, ref: \"$(ref dns-record)\", configuration: provisioning, required: true, values: {name: rec-$1.$DOMAIN, type: A, target: $target}}"
       ;;
     runtime)
       echo "  - {name: otel, ref: \"$(ref observability)\", configuration: provisioning, required: true, values: {endpoint: \"https://otlp.$DOMAIN\", samplingRatio: 1}}"
@@ -512,7 +516,7 @@ net_check_oidc() {
 # net_check_dns ENV — the DNSEndpoint is published in the zone and the
 # name resolves to the record's target.
 net_check_dns() {
-  local env="$1" host="net-$1.$DOMAIN" want got
+  local env="$1" host="rec-$1.$DOMAIN" want got
   sc_ctx dns-record "$env" data_path
   [ "$env" = staging ] && want=192.0.2.10 || want=192.0.2.20
   resolves() { got="$(net_resolve "$host")"; [ "$got" = "$want" ]; }
@@ -729,8 +733,8 @@ net_retired() {
   case "$2" in
     edge)
       local got
-      no_record() { got="$(net_resolve "net-$env.$DOMAIN")"; [ -z "$got" ]; }
-      eventually 60 no_record || sc_fail "net-$env.$DOMAIN still resolves to $got"
+      no_record() { got="$(net_resolve "rec-$env.$DOMAIN")"; [ -z "$got" ]; }
+      eventually 60 no_record || sc_fail "rec-$env.$DOMAIN still resolves to $got"
       ;;
     runtime)
       [ -z "$(kubectl -n "$APP_NS" get pods -l agents.x-k8s.io/sandbox-template -o name)" ] || sc_fail "a sandbox pod is left"

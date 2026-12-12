@@ -115,6 +115,20 @@ platform:
     # contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, both
     # GatewayClasses and every Gateway and route.
     install: false
+    # -- Envoy Gateway's global rate limit, the `rateLimit` of its EnvoyGateway configuration
+    # (`config.envoyGateway` of the upstream chart), such as
+    # `{backend: {type: Redis, redis: {url: "redis.example.svc:6379"}}, failClosed: true}`. A
+    # BackendTrafficPolicy with a global limit needs it; the model offering's Envoy AI Gateway adapter
+    # needs it with `failClosed: true`. Needs install.
+    rateLimit: {}
+    # -- The extension server Envoy Gateway calls while it translates, the `extensionManager` of its
+    # EnvoyGateway configuration, such as the Envoy AI Gateway controller with its `hooks` and
+    # `service.fqdn`. Needs install.
+    extensionManager: {}
+    # -- The extension APIs Envoy Gateway serves, the `extensionApis` of its EnvoyGateway configuration,
+    # such as `{enableBackend: true, enableEnvoyPatchPolicy: true}`. Needs install. A change to
+    # rateLimit, extensionManager or extensionApis rolls the Envoy Gateway pod.
+    extensionApis: {}
   certManager:
     # -- Install upstream cert-manager (the chart pinned by digest in files/cert-manager/VERSION) through
     # Flux, with its CRDs. Needs profile platform and Flux (platform.flux.install or one already running); refused
@@ -141,6 +155,16 @@ platform:
     # -- A Secret of static DNS provider keys. Refused under profile platform: grant the zone through
     # `serviceAccountAnnotations` instead.
     credentialsSecret: ""
+    # -- Environment variables of the external-dns container (the upstream chart's `env`), the settings a
+    # provider reads from its environment, such as `[{name: ETCD_URLS, value: "http://etcd.dns:2379"}]`
+    # for provider `coredns`. A `valueFrom.secretKeyRef` is a static credential and is refused under
+    # profile platform. Needs install.
+    env: []
+    # -- Extra arguments of external-dns (the upstream chart's `extraArgs`), the settings a provider reads
+    # from its flags, such as `--rfc2136-host=dns.example` and `--rfc2136-zone=apps.example.com` for
+    # provider `rfc2136`. The flags the chart sets itself (provider, sources, domain filters, policy,
+    # registry and owner ID) are refused. Needs install.
+    extraArgs: []
   allowed:
     # -- DNS names a host an offering field closed with `x-pacto-allowed: domains`
     # may equal or sit under (no `*`). Needs profile platform. Empty allows no host.
