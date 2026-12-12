@@ -2,10 +2,10 @@
 # Kind acceptance of the starter catalog's network and runtime offerings
 # (#452 Lane J): each one, requested from the starter catalog as a team
 # would, provisions through its default adapter, reads Ready within its
-# time-to-Ready budget (fixtures/starter-catalog/budgets.tsv, hub), hands
-# the service its outputs and works on its data path in the hub's
-# environments staging (team-a) and production (team-prod); then it is
-# retired and nothing is left.
+# time-to-Ready budget (fixtures/starter-catalog/budgets.tsv, hub or
+# member), hands the service its outputs and works on its data path in the
+# hub's environments staging (team-a) and production (team-prod), or in a
+# joined member's environment qa; then it is retired and nothing is left.
 #
 # One install as idp-starter.sh makes it, with the platform settings every
 # starter-catalog scenario adds (starter-catalog-lib.sh: sc_platform_values)
@@ -34,6 +34,15 @@
 #            stub, kind having no GPU; no token is 401) and pacto (a child
 #            installation comes up in a cluster of its own, its dashboard
 #            answers and the parent lets go of its release).
+#   edge-member, runtime-member
+#            the same family in the environment qa backed by a joined member
+#            cluster (environment-lib.sh: joined_*): a second kind cluster on
+#            the kind docker network runs Pacto with profile platform, its
+#            own Crossplane and the family's starter catalog Configurations,
+#            and joins the hub through the registry once alice approves it;
+#            every step after the join runs in the member (shop in team-a,
+#            within the member budgets, oidc-auth's full login round trip)
+#            and at the end alice removes it.
 #
 # Retire: shop's next patch drops every configuration; its provision only
 # deletes; sc_retired finds nothing carrying shop's labels in the
@@ -42,7 +51,7 @@
 # adapter promises, and the run removes its cluster.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-starter-net}"
-STARTER_NET_FAMILIES="${STARTER_NET_FAMILIES:-edge runtime}"
+STARTER_NET_FAMILIES="${STARTER_NET_FAMILIES:-edge runtime edge-member runtime-member}"
 LOCAL_REG_PORT=5651
 NET_PUB_PORT=5653
 NET_DEX_PORT=5654
@@ -59,6 +68,10 @@ source "$(dirname "$0")/agent-lib.sh"
 source "$(dirname "$0")/starter-catalog-lib.sh"
 # shellcheck source=tests/acceptance/kind/starter-catalog-net-lib.sh
 source "$(dirname "$0")/starter-catalog-net-lib.sh"
+# shellcheck source=tests/acceptance/kind/member-request-lib.sh
+source "$(dirname "$0")/member-request-lib.sh"
+# shellcheck source=tests/acceptance/kind/environment-lib.sh
+source "$(dirname "$0")/environment-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 
 # Several families run one after another, each on a cluster of its own, as
@@ -69,20 +82,36 @@ if [ "$(wc -w <<<"$STARTER_NET_FAMILIES")" -gt 1 ]; then
   done
   exit 0
 fi
-FAMILY="$STARTER_NET_FAMILIES"
+FAMILY="${STARTER_NET_FAMILIES%-member}"
+# ENV_KIND is the environment kind the budgets read: hub, or member for a
+# family run in the joined member's environment qa.
+ENV_KIND=hub
+ENVS=(staging production)
+if [ "$FAMILY" != "$STARTER_NET_FAMILIES" ]; then
+  ENV_KIND=member
+  ENVS=("$JOINED_ENV")
+fi
+# NET_CONFIGURATIONS are the family's Configurations a member applies
+# (member_catalog): each offering's interface package and its adapters'.
 case "$FAMILY" in
-  edge) XRDS=(tlscertificates routes oidcauths dnsrecords) ;;
-  runtime) XRDS=(observabilities agentsandboxes models pactoinstallations) ;;
-  *) echo "STARTER_NET_FAMILIES: no family $FAMILY (edge or runtime)" >&2; exit 2 ;;
+  edge)
+    XRDS=(tlscertificates routes oidcauths dnsrecords)
+    NET_CONFIGURATIONS=(certificate certificate-cert-manager http-route http-route-gateway-api oidc-auth oidc-auth-envoy-gateway dns-record dns-record-external-dns)
+    ;;
+  runtime)
+    XRDS=(observabilities agentsandboxes models pactoinstallations)
+    NET_CONFIGURATIONS=(observability observability-otel-collector agent-sandbox agent-sandbox-gvisor agent-sandbox-kata model model-envoy-ai-gateway model-kserve pacto pacto-helm)
+    ;;
+  *) echo "STARTER_NET_FAMILIES: no family $STARTER_NET_FAMILIES (edge, runtime, edge-member or runtime-member)" >&2; exit 2 ;;
 esac
 TEAM_NS="$APP_NS"
-ENVS=(staging production)
-# env_ns ENV — the namespace of the hub environment ENV.
-env_ns() { if [ "$1" = staging ]; then echo "$TEAM_NS"; else echo "$SC_PROD_NS"; fi; }
+# env_ns ENV — the namespace of the environment ENV: production's is
+# team-prod, staging's and the member's qa team-a.
+env_ns() { if [ "$1" = production ]; then echo "$SC_PROD_NS"; else echo "$TEAM_NS"; fi; }
 # env_minor ENV — the minor of shop's versions for ENV.
-env_minor() { if [ "$1" = staging ]; then echo 0.1; else echo 0.2; fi; }
+env_minor() { case "$1" in staging) echo 0.1 ;; production) echo 0.2 ;; *) echo 0.3 ;; esac; }
 # child_port ENV — where the run forwards the child cluster of ENV.
-child_port() { if [ "$1" = staging ]; then echo 5660; else echo 5661; fi; }
+child_port() { if [ "$1" = production ]; then echo 5661; else echo 5660; fi; }
 
 dump_net() {
   dump_starter
@@ -92,21 +121,38 @@ dump_net() {
   kubectl -n external-dns logs deploy/external-dns --tail=100 2>/dev/null || true
   kubectl -n "$NET_AINS" logs deploy/ai-gateway-controller --tail=100 2>/dev/null || true
 }
+teardown() { delete_cluster; joined_teardown; }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_net; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_net; joined_diag; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
 
 section "STEP 1 (install): the cluster, one helm install with profile platform and the $FAMILY platform pieces"
+[ "$ENV_KIND" != member ] || joined_start
 idp_starter_install
 idp_starter_platform
+NET_KIND_CLUSTER="$CLUSTER"
+if [ "$ENV_KIND" = member ]; then
+  section "STEP 1 (member): a second cluster runs Pacto, alice approves it on the hub"
+  # The catalog is copied into the organization's registry from the hub; the
+  # member applies the Configurations its family needs (STEP 2).
+  starter_catalog_import
+  joinsign_build
+  joined_install
+  joined_join
+  # From here every helper reaches the member: kubectl, helm and pacto read
+  # KUBECONFIG, gVisor goes into its node and the organization's CI signs
+  # for it (idp_trust_ci trusts the run there).
+  export KUBECONFIG="$JOINED_KUBECONFIG"
+  NET_KIND_CLUSTER="$MEMBER_CLUSTER"
+fi
 net_platform_values
-net_compose_rbac
+starter_compose_rbac | kubectl apply -f - >/dev/null || sc_fail "granting Crossplane the starter Compositions' kinds failed"
 case "$FAMILY" in
   edge) net_dns_zone ;;
-  runtime) net_otel_operator; net_sandbox_runtime; net_ai_gateway ;;
+  runtime) net_otel_operator; CLUSTER="$NET_KIND_CLUSTER" net_sandbox_runtime; net_ai_gateway ;;
 esac
 
 section "STEP 2 (catalog): the starter catalog in $REG_HOST/acme"
-starter_catalog_import
+if [ "$ENV_KIND" = member ]; then member_catalog "${NET_CONFIGURATIONS[@]}"; else starter_catalog_import; fi
 sc_xrd_established "${XRDS[@]}"
 KATA_REF=""
 if [ "$FAMILY" = runtime ]; then
@@ -159,15 +205,14 @@ for env in "${ENVS[@]}"; do
     net_child_admin "$env" "$APP_NS" "$NET_CHILD_PORT"
   fi
   sc_stage "$NET_SVC" "$env" "$APP_NS"
-  net_deployer_services "$APP_NS"
   P="$(sc_deliver "$NET_SVC" "$env" "$APP_NS" "$m.0")"
   pass "$P handed shop's $FAMILY configurations in $env to the adapter"
   case "$FAMILY" in
     edge)
-      sc_ctx certificate "$env" ready; sc_ready_within certificate hub sc_xr_ready "$APP_NS" tlscertificates "$(net_xr "$env" tls)"
-      sc_ctx http-route "$env" ready; sc_ready_within http-route hub sc_xr_ready "$APP_NS" routes "$(net_xr "$env" route)"
-      sc_ctx oidc-auth "$env" ready; sc_ready_within oidc-auth hub sc_xr_ready "$APP_NS" oidcauths "$(net_xr "$env" login)"
-      sc_ctx dns-record "$env" ready; sc_ready_within dns-record hub sc_xr_ready "$APP_NS" dnsrecords "$(net_xr "$env" dns)"
+      sc_ctx certificate "$env" ready; sc_ready_within certificate "$ENV_KIND" sc_xr_ready "$APP_NS" tlscertificates "$(net_xr "$env" tls)"
+      sc_ctx http-route "$env" ready; sc_ready_within http-route "$ENV_KIND" sc_xr_ready "$APP_NS" routes "$(net_xr "$env" route)"
+      sc_ctx oidc-auth "$env" ready; sc_ready_within oidc-auth "$ENV_KIND" sc_xr_ready "$APP_NS" oidcauths "$(net_xr "$env" login)"
+      sc_ctx dns-record "$env" ready; sc_ready_within dns-record "$ENV_KIND" sc_xr_ready "$APP_NS" dnsrecords "$(net_xr "$env" dns)"
       # The outputs shop receives: the certificate's Secret, the client
       # Secret the login copied in and the record the composite reports.
       sc_ctx "$FAMILY" "$env" outputs
@@ -176,15 +221,15 @@ for env in "${ENVS[@]}"; do
       [ -n "$(xr dnsrecords "$(net_xr "$env" dns)" | jq -r '.status.record // empty')" ] || sc_fail "the dns-record composite reports no record"
       net_check_certificate "$env"
       net_check_route "$env"
-      if [ "$env" = staging ]; then net_check_oidc "$env"; fi
+      if [ "$env" != production ]; then net_check_oidc "$env"; fi
       net_check_dns "$env"
       ;;
     runtime)
-      sc_ctx observability "$env" ready; sc_ready_within observability hub sc_xr_ready "$APP_NS" observabilities "$(net_xr "$env" otel)"
-      sc_ctx agent-sandbox "$env" ready; sc_ready_within agent-sandbox hub sc_xr_ready "$APP_NS" agentsandboxes "$(net_xr "$env" sandbox)"
+      sc_ctx observability "$env" ready; sc_ready_within observability "$ENV_KIND" sc_xr_ready "$APP_NS" observabilities "$(net_xr "$env" otel)"
+      sc_ctx agent-sandbox "$env" ready; sc_ready_within agent-sandbox "$ENV_KIND" sc_xr_ready "$APP_NS" agentsandboxes "$(net_xr "$env" sandbox)"
       net_inference_stub "$env"
-      sc_ctx model "$env" ready; sc_ready_within model hub sc_xr_ready "$APP_NS" models "$(net_xr "$env" llm)"
-      sc_ctx pacto "$env" ready; sc_ready_within pacto hub sc_xr_ready "$APP_NS" pactoinstallations "$(net_xr "$env" child)"
+      sc_ctx model "$env" ready; sc_ready_within model "$ENV_KIND" sc_xr_ready "$APP_NS" models "$(net_xr "$env" llm)"
+      sc_ctx pacto "$env" ready; sc_ready_within pacto "$ENV_KIND" sc_xr_ready "$APP_NS" pactoinstallations "$(net_xr "$env" child)"
       sc_ctx observability "$env" outputs
       [ "$(xr observabilities "$(net_xr "$env" otel)" | jq -r .status.otlpEndpoint)" = "http://$(net_xr "$env" otel)-collector.$APP_NS.svc:4318" ] \
         || sc_fail "the composite reports another OTLP endpoint: $(xr observabilities "$(net_xr "$env" otel)" | jq -c .status)"
@@ -214,6 +259,10 @@ for env in "${ENVS[@]}"; do
   net_retired "$env" "$FAMILY"
 done
 APP_NS="$TEAM_NS"
+if [ "$ENV_KIND" = member ]; then
+  export KUBECONFIG="$HUB_KUBECONFIG"
+  joined_remove
+fi
 
 echo
-echo "STARTER CATALOG $FAMILY PASS"
+echo "STARTER CATALOG $STARTER_NET_FAMILIES PASS"

@@ -50,52 +50,13 @@ VCLUSTER_CHART=https://charts.loft.sh/charts/vcluster-0.38.0.tgz
 # $NET_SVC in ENV (pkg/delivery.ResourceName: no domain, no dash).
 net_xr() { echo "$NET_SVC-$2-$1"; }
 
-# net_compose_rbac — the kinds the network and runtime Compositions compose
-# or read, granted to Crossplane as starter_compose_rbac grants the others.
-net_compose_rbac() {
-  kubectl apply -f - >/dev/null <<'YAML'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: e2e-crossplane-compose-net
-  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
-rules:
-- apiGroups: [externaldns.k8s.io]
-  resources: [dnsendpoints]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [opentelemetry.io]
-  resources: [opentelemetrycollectors, instrumentations]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [extensions.agents.x-k8s.io]
-  resources: [sandboxtemplates, sandboxwarmpools]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [serving.kserve.io]
-  resources: [inferenceservices]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [aigateway.envoyproxy.io]
-  resources: [aiservicebackends, aigatewayroutes, backendsecuritypolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.envoyproxy.io]
-  resources: [backends, backendtrafficpolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [source.toolkit.fluxcd.io]
-  resources: [ocirepositories]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [helm.toolkit.fluxcd.io]
-  resources: [helmreleases]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [node.k8s.io]
-  resources: [runtimeclasses]
-  verbs: [get, list, watch]
-YAML
-}
-
 # net_platform_values — sc_platform_values with what these offerings add:
 # the model granite-3-1-8b allowed and Dex's client sent back to every
-# environment's host.
+# environment's host (staging and production on the hub, qa in a joined
+# member).
 net_platform_values() {
   local redirects ci
-  redirects="$(printf 'https://%s/oauth2/callback\n' "$HOST" "net-staging.$DOMAIN" "net-production.$DOMAIN" | jq -R . | jq -sc .)"
+  redirects="$(printf 'https://%s/oauth2/callback\n' "$HOST" "net-staging.$DOMAIN" "net-production.$DOMAIN" "net-qa.$DOMAIN" | jq -R . | jq -sc .)"
   ci="$(jq -nc --argjson r "$redirects" \
     '[{id: "pacto-dashboard", name: "Pacto dashboard", secretEnv: "PACTO_DASHBOARD_CLIENT_SECRET", redirectURIs: ["http://localhost:3000/auth/callback"]},
       {id: "invoices", name: "invoices", secretEnv: "PACTO_DASHBOARD_CLIENT_SECRET", redirectURIs: $r}]')"
@@ -424,23 +385,6 @@ net_artifact() {
   [ -n "$digest" ] || sc_fail "pushing the $1 deploy artifact of $NET_SVC $2 resolved no digest"
   # shellcheck disable=SC2034,SC2004  # SC_D is starter-catalog-lib.sh's associative array
   SC_D[$NET_SVC:$1:$2]="$digest"
-}
-
-# net_deployer_services ENS — the deployer account sc_stage writes may also
-# apply the Service of the artifact net_artifact pushes.
-net_deployer_services() {
-  kubectl "${HAND[@]}" -n "$1" apply -f - >/dev/null <<YAML || sc_fail "granting $NET_SVC-deployer Services in $1 failed"
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: $NET_SVC-deployer-services}
-rules: [{apiGroups: [""], resources: [services], verbs: ["*"]}]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: $NET_SVC-deployer-services}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $NET_SVC-deployer-services}
-subjects: [{kind: ServiceAccount, name: $NET_SVC-deployer}]
-YAML
 }
 
 # net_https ENV PATH [CURL_ARGS...] — curl https://net-ENV.$DOMAIN/PATH through

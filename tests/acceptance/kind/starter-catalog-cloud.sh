@@ -143,7 +143,7 @@ infra "roll out LocalStack" kubectl -n localstack rollout status deploy/localsta
 helm upgrade --install external-secrets external-secrets --repo https://charts.external-secrets.io --version "$SCD_ESO_VERSION" -n external-secrets --create-namespace \
   --set-json "extraEnv=[{\"name\":\"AWS_SECRETSMANAGER_ENDPOINT\",\"value\":\"$LS_URL\"},{\"name\":\"AWS_STS_ENDPOINT\",\"value\":\"$LS_URL\"}]" \
   --wait --timeout 600s >/dev/null || sc_fail "installing External Secrets Operator pointed at LocalStack failed"
-scd_compose_rbac | kubectl apply -f - >/dev/null || sc_fail "granting Crossplane the External Secrets kinds failed"
+starter_compose_rbac | kubectl apply -f - >/dev/null || sc_fail "granting Crossplane the External Secrets kinds failed"
 pass "LocalStack ${LOCALSTACK_IMG#*:} serves Secrets Manager and STS at $LS_URL; External Secrets Operator $SCD_ESO_VERSION reads AWS there"
 
 section "STEP 3 (offering): the organization binds the awsSecretsManager adapter in staging"

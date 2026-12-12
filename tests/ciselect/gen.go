@@ -65,6 +65,12 @@ var kindGroups = []group{
 	{"starter-catalog-net-edge", []string{"starter-catalog-net-edge"}},
 	{"starter-catalog-net-runtime", []string{"starter-catalog-net-runtime"}},
 	{"starter-catalog-fullstack", []string{"starter-catalog-fullstack"}},
+	// The same families in an environment backed by a joined member cluster:
+	// each creates a second kind cluster beside its hub, so each runs alone.
+	{"starter-catalog-data-member", []string{"starter-catalog-data-member"}},
+	{"starter-catalog-net-edge-member", []string{"starter-catalog-net-edge-member"}},
+	{"starter-catalog-net-runtime-member", []string{"starter-catalog-net-runtime-member"}},
+	{"starter-catalog-fullstack-member", []string{"starter-catalog-fullstack-member"}},
 	{"starter-catalog-cloud", []string{"starter-catalog-cloud"}},
 	// The environment offering's own lifecycle and the full stack inside a
 	// vcluster environment each create environments of their own.
