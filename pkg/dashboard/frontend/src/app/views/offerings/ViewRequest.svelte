@@ -17,7 +17,7 @@
   import { latest } from '../../kit/resource.svelte.ts';
   import { lbxSummary, fmt, detailHref } from '../../kit/kit.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { checkValues, configsOf, inputSchemaOf, requestEdit, requestSentence, requestResultHref, serviceChoices, serviceEnvs, usersOf, type Off, type SvcChoice, type SvcEnv } from '../../data/api/offerings.ts';
+  import { checkValues, configsOf, inputSchemaOf, requestEdit, requestSentence, requestResultHref, serviceChoices, serviceEnvs, teamOf, usersOf, type Off, type SvcChoice, type SvcEnv } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
   let { off, name, route }: { off: Off | null; name: string; route: Route } = $props();
@@ -90,7 +90,7 @@
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [off.n, detailHref('off', off.n)], ['Request']]} />
   <PageHeader title="Request {off.n}" />
-  {#if !off.requestable}<div class="callout warn" role="alert"><b>{off.n} is not available to you.</b> {off.prov === 'inferred' ? 'It was found running and is not offered yet: the platform team reviews it first.' : `Ask team ${off.owner || 'platform'} for access.`} <a href={detailHref('off', off.n)}>Open {off.n}</a></div>
+  {#if !off.requestable}<div class="callout warn" role="alert"><b>{off.n} is not available to you.</b> {off.prov === 'inferred' ? 'It was found running and is not offered yet: the platform team reviews it first.' : `Ask ${teamOf(off)} for access.`} <a href={detailHref('off', off.n)}>Open {off.n}</a></div>
   {:else}<ChangeFlow {flow} kind="service" name={svc || 'the service'} home={svc ? detailHref('svc', svc) : '#/offerings'} {sentences} edit={form} request next="Next" what={noun} />{/if}
   <Cli s="pacto block plan service/{svc || '<service>'} --set add_configuration_refs=…" mcp="pacto_block_plan" />
 {/if}

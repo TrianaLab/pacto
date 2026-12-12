@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -14,6 +14,15 @@ const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({ meta: 
 const pg = { kind: 'offering', key: 'postgresql', label: 'postgresql', owner: 'two owners', consumers: 8, hiddenConsumers: 2, lifecycle: 'deprecated' };
 const param = (p: Record<string, unknown>) => ({ configuration: 'c', required: true, sensitive: false, tier: 'contract', ...p });
 const provider = { service: { label: 'postgresql' }, version: '17.0.0', publisher: 'ci@acme', digest: 'sha256:ab', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql' }, parameters: [param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' })] };
+
+describe('an ownership conflict', () => {
+  it('keeps the fleet label out of the owner and names each team that claims the offering', () => {
+    const o = offOf({ kind: 'offering', key: 'postgresql', label: 'postgresql', owner: '2 owners claim it', ownerClaims: ['data', 'platform'] } as never);
+    expect([o.owner, o.owners, o.pub]).toEqual([undefined, ['data', 'platform'], '']);
+    expect(teamOf(o)).toBe('teams data and platform');
+    expect(teamOf(offOf({ kind: 'offering', key: 'cache', label: 'cache', owner: 'data' } as never))).toBe('team data');
+  });
+});
 
 describe('the catalog read', () => {
   beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });

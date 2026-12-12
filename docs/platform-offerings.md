@@ -50,6 +50,8 @@ Each offering row of `pacto fleet entities --kind offering`,
 
 - `owner`: the providers' owner, "2 owners claim it" when they disagree or
   "declared by contacts only" for one owner that names no team or DRI;
+- `ownerClaims`: when the providers disagree, each owner they claim, sorted,
+  so the dashboard can name the teams that must agree;
 - `lifecycle`: the worst lifecycle over the providers' current revisions,
   each the newest revision a target runs, else the newest readable one
   (`supported`, `deprecated` or `sunset`); `unknown` when a provider is

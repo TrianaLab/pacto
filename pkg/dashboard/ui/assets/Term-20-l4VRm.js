@@ -1,0 +1,1 @@
+import{Bi as e,Ca as t,Fa as n,Pa as r,aa as i,ga as a,ia as o,sa as s,xr as c}from"./index-yFP5lS87.js";var l=s(`<dfn class="term" tabindex="0"> </dfn>`);function u(s,u){n(u,!0);var d=l(),f=t(d,!0);a(()=>{e(d,`data-term`,u.k),o(f,u.text||c[u.k][0])}),i(s,d),r()}export{u as t};

@@ -1,1 +1,0 @@
-import{Na as e,Pa as t,Sa as n,ha as r,ia as i,oa as a,ra as o,xr as s,zi as c}from"./index-BYNSexYG.js";var l=a(`<dfn class="term" tabindex="0"> </dfn>`);function u(a,u){t(u,!0);var d=l(),f=n(d,!0);r(()=>{c(d,`data-term`,u.k),o(f,u.text||s[u.k][0])}),i(a,d),e()}export{u as t};

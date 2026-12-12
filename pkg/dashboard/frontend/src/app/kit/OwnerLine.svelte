@@ -7,10 +7,13 @@
   import { actor, canChange } from '../../lib/session.svelte.ts';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
+  import { claimSaid } from './kit.ts';
 
   export type Ask = { label: string; change: BlockChangeBody };
   // line: false draws only the ask, for a page whose header already shows the owner line (PageHeader owner)
-  let { owner, asks = [], line = true }: { owner: string; asks?: Ask[]; line?: boolean } = $props();
+  // claims: the teams that claim it when they disagree (an offering's providers): the line names them and asks them to
+  // agree in place of the owner sentence; what: how the sentence names it ('this offering')
+  let { owner, asks = [], line = true, claims = [], what = 'it' }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string } = $props();
   const team = $derived(owner.replace(/^team-/, ''));
   let said = $state('');
   let busy = $state(false);
@@ -28,6 +31,7 @@
   }
 </script>
 
-{#if actor().agent}{#if line}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
-{:else if canChange(owner)}{#if line}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
-{:else}{#if line}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn sm" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>Ask for this change</button>{:else if asks.length}<details class="ovm"><summary class="btn sm" data-ask="1">Ask for this change</summary><div class="ovm-l">{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {a.label[0].toLowerCase() + a.label.slice(1)}</button>{/each}</div></details>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimSaid(claims, what)}</span>{/if}
+{#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
+{:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
+{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn sm" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>Ask for this change</button>{:else if asks.length}<details class="ovm"><summary class="btn sm" data-ask="1">Ask for this change</summary><div class="ovm-l">{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {a.label[0].toLowerCase() + a.label.slice(1)}</button>{/each}</div></details>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

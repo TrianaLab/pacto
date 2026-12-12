@@ -188,7 +188,7 @@ describe('the catalog pages', () => {
   });
 
   it('follows a request from Requested to Ready on its own address, naming the resource and its Secret only as the provider reports them', () => {
-    show('#/offerings/requests/gifts.postgresql?draft=1', { svc: 'gifts', offering: 'postgresql', st: { uses: false, provisioning: [], owner: 'payments-leads' } });
+    show('#/offerings/requests/gifts.postgresql?draft=1', { svc: 'gifts', offering: 'postgresql', st: { uses: false, provisioning: [], owner: 'team payments-leads' } });
     expect(document.querySelector('[data-rq-at]')?.getAttribute('data-rq-at')).toBe('Requested');
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Waiting for team payments-leads to approve it in Review.');
     unmount(app!); app = undefined; document.body.innerHTML = '';

@@ -209,6 +209,10 @@ type EntityRef struct {
 	// DRI, and empty when none declares an owner. On an OFFERING list row it is
 	// the same over every provider's revisions.
 	Owner string `json:"owner,omitempty"`
+	// OwnerClaims names each owner an OFFERING list row's providers claim,
+	// sorted, set only when more than one does (Owner then reads "N owners claim
+	// it"), so a reader can name who must agree.
+	OwnerClaims []string `json:"ownerClaims,omitempty" doc:"On an offering list row whose providers name more than one owner: each of them, sorted. Absent when they agree"`
 	// Targets counts what a SERVICE reference runs on; Services counts the services
 	// an OWNER reference's revisions claim. Both are set only on list answers.
 	Targets  int `json:"targets,omitempty"`

@@ -613,8 +613,10 @@ api:
     "workload.repositoryUnknown": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "workload.source": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "currentRevision.importedFrom": {today: "none", home: {page: service, section: header}}
+    "currentRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "currentRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
     "ownerRevision.importedFrom": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "ownerRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
   ProductRevisionDetail:
     "breaks": {container: its fields have their own entries}
@@ -1088,12 +1090,16 @@ api:
     "version": {today: "RevisionEntity", home: {page: revision, section: header}}
     "workload": {today: "RevisionEntity / Capabilities", home: {page: revision, section: workload}}
     "currentRevision.importedFrom": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.ownerClaims": {today: "none", home: {page: revision, section: header}}
     "currentRevision.repositoryFacts": {today: "none", home: {page: revision, section: header}}
     "next.importedFrom": {today: "none", home: {page: revision, section: history}}
+    "next.ownerClaims": {today: "none", home: {page: revision, section: history}}
     "next.repositoryFacts": {today: "none", home: {page: revision, section: history}}
     "previous.importedFrom": {today: "none", home: {page: revision, section: history}}
+    "previous.ownerClaims": {today: "none", home: {page: revision, section: history}}
     "previous.repositoryFacts": {today: "none", home: {page: revision, section: history}}
     "service.importedFrom": {today: "none", home: {page: revision, section: header}}
+    "service.ownerClaims": {today: "none", home: {page: revision, section: header}}
     "service.repositoryFacts": {today: "none", home: {page: revision, section: header}}
   ProductTargetDetail:
     "cluster": {container: its fields have their own entries}
@@ -1310,8 +1316,10 @@ api:
     "stale": {today: "TargetEntity", home: {page: target, section: header}}
     "cluster.producedBy": {today: "none", home: {page: target, section: header}}
     "revision.importedFrom": {today: "none", home: {page: target, section: header}}
+    "revision.ownerClaims": {today: "none", home: {page: target, section: header}}
     "revision.repositoryFacts": {today: "none", home: {page: target, section: header}}
     "service.importedFrom": {today: "none", home: {page: target, section: header}}
+    "service.ownerClaims": {today: "none", home: {page: target, section: header}}
     "service.repositoryFacts": {today: "none", home: {page: target, section: header}}
   ProductOwnerDetail:
     "attention": {container: its fields have their own entries}
@@ -1715,8 +1723,10 @@ api:
     "source": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "caller.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "caller.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "caller.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "entity.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "entity.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "entity.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "provider.availability": {today: "none", home: {page: my-work, section: attention}}
     "provider.availabilityProvenance": {today: "none", home: {page: my-work, section: attention}}
@@ -1777,6 +1787,7 @@ api:
     "provider.version": {today: "none", home: {page: my-work, section: attention}}
     "provider.withGaps": {today: "none", home: {page: my-work, section: attention}}
     "provider.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "provider.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "provider.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "provider": {container: its fields have their own entries}
     "accepts": {today: "none", home: {page: my-work, section: attention}}
@@ -2253,6 +2264,7 @@ api:
     "relations.callers": {today: "none", home: {page: owner, section: relations}}
     "relations.offerings": {today: "none", home: {page: owner, section: offerings}}
     "owner.importedFrom": {today: "none", home: {page: owner, section: team}}
+    "owner.ownerClaims": {today: "none", home: {page: owner, section: team}}
     "owner.repositoryFacts": {today: "none", home: {page: owner, section: team}}
   PersonAnswer:
     "decisions": {container: its fields have their own entries}

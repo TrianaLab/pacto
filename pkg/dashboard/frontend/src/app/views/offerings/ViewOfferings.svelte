@@ -12,7 +12,7 @@
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
   import { facetsOf, groupsOf } from '../../data/api/canonical.ts';
-  import { factsOf, withFacts, requestHref, usedByText, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
+  import { factsOf, withFacts, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import type { Route } from '../../router.ts';
 
@@ -36,11 +36,11 @@
   const pk = $derived(pageParam('pk', Infinity, route.query));
   // the service Request a resource started from rides along on every card
   const svc = $derived(route.query.get('for') ?? route.query.get('svc') ?? '');
-  const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask team ${o.owner || PLATFORM} for access`);
+  const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask ${teamOf(o)} for access`);
 </script>
 
 {#snippet card(o: Off)}<article class="dcard" data-ent="off:{o.n}" use:seen={o}><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more">{o.summary}</p>{/if}<Shape {o} />
-    <p class="more" data-used-by={o.consumers}>Run by team {o.owner || PLATFORM} · {usedByText(o, mine)}</p>
+    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)} · {usedByText(o, mine)}</p>
     <div class="actions"><a class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</a></div></article>{/snippet}
 
 <PageHeader title="Offerings" asOf={catalog.asOf || undefined} />

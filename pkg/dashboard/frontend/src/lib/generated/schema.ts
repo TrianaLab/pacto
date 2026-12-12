@@ -6741,6 +6741,8 @@ export interface components {
             /** Format: int64 */
             owned?: number;
             owner?: string;
+            /** @description On an offering list row whose providers name more than one owner: each of them, sorted. Absent when they agree */
+            ownerClaims?: string[] | null;
             parentService?: string;
             /** @description On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted */
             publishers?: string[] | null;
@@ -12899,6 +12901,8 @@ export interface components {
             /** Format: int64 */
             owned?: number;
             owner?: string;
+            /** @description On an offering list row whose providers name more than one owner: each of them, sorted. Absent when they agree */
+            ownerClaims?: string[] | null;
             parentService?: string;
             /** @description On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted */
             publishers?: string[] | null;

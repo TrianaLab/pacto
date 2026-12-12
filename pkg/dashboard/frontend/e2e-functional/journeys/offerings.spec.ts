@@ -54,7 +54,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await page.evaluate(() => { location.hash = '#/offerings'; }); await settled(page);
     const card = view(page).locator('[data-ent="off:postgresql"] [data-used-by]');
     await card.scrollIntoViewIfNeeded();
-    await expect.poll(async () => (await card.innerText()).replace(/^Run by team [^·]+· /, ''), { timeout: 8000 }).toBe(used.replace(/\.$/, ''));
+    await expect.poll(async () => (await card.innerText()).replace(/^Run by teams? [^·]+· /, ''), { timeout: 8000 }).toBe(used.replace(/\.$/, ''));
   });
   test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already changes its settings, an unknown offering is said so and a value outside its range is refused with its code', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}/request?for=${SVC}`);

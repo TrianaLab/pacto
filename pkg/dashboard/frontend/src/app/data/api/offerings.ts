@@ -9,7 +9,8 @@ import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList,
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
-import { srcKind, complianceTone, fmt } from '../../kit/kit.ts';
+import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
+import { PLATFORM } from '../../../lib/session.svelte.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -20,8 +21,9 @@ export type Off = {
   n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; src: string; xrd: boolean;
   // an inferred offering's producer and summary, as the fleet read them
   producer?: string; summary?: string;
-  // a declared offering's owner team (Edit starts from it and its summary)
-  owner?: string;
+  // a declared offering's owner team (Edit starts from it and its summary); owners: each team its providers claim when
+  // they disagree, and owner is then absent (the fleet's 'N owners claim it' label is no team)
+  owner?: string; owners?: string[];
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // the catalogs its providers' current revisions were imported from
   from?: string[];
@@ -198,14 +200,17 @@ export function requestResultHref(svc: string, offering: string, ref = '', draft
 // What the fleet says of one service's use of an offering: whether it uses it, and what its provider reports in each
 // environment (phase, the resource's name and the Secret its keys are in). null: Pacto could not read it.
 type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers']['items']>[number]['provisioning']>[number];
+// owner: who owns the offering in words, 'team platform' or 'teams platform and data' (teamOf)
 export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string };
+// Who runs an offering in words: 'team data', 'teams platform and data' when its providers disagree, else team platform.
+export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
   const o = await offering(name).catch(() => null);
   if (!o) return null;
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
   if (d?.entity.kind !== 'offering') return null;
   const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
-  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: o.owner ?? '' };
+  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o) };
 }
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
@@ -238,11 +243,11 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   // a provider's service is left off the consumable list's wire (its budget): the consume snippet's ref names its repository
   const by = (c?.consumable?.providers ?? []).map((x) => (x.snippet?.ref ?? '').replace(/^oci:\/\//, '').split(/[@:]/)[0].split('/').pop() ?? '').filter(Boolean);
   return {
-    n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
+    n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || (r.ownerClaims?.length ? '' : r.owner) || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
-    summary: r.summary || undefined, owner: r.owner || undefined,
+    summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
   };
 }

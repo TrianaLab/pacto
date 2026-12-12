@@ -61,6 +61,12 @@ func TestOfferingRowOwners(t *testing.T) {
 	if got := rows["cache"].Owner; got != "a" {
 		t.Errorf("cache owner = %q", got)
 	}
+	if got := rows["postgresql"].OwnerClaims; !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("postgresql owner claims = %v", got)
+	}
+	if got := rows["cache"].OwnerClaims; got != nil {
+		t.Errorf("cache owner claims = %v, want none when one owner claims it", got)
+	}
 	// Providers that agree on an owner claim it once.
 	var c ownerClaimSet
 	c.merge(ownerClaimSet{keys: []string{"team:a"}, keyless: []contract.Owner{{Contacts: []contract.OwnerContact{{Type: "email", Value: "x@y"}}}}})

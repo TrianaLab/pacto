@@ -65,6 +65,20 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     expect(lines()).toEqual([AGENTS_PROPOSE]);
   });
 
+  it('names both teams when two claim what the page shows, and never splices the fleet label into Owned by team', async () => {
+    const { nav } = await import('./ui.svelte.ts');
+    const was = nav.hash;
+    nav.hash = '#/offerings/postgresql';
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'postgresql', owner: 'platform', claims: ['data', 'platform'] } });
+      flushSync();
+      expect(lines()).toEqual(['Two teams claim this offering: data and platform. Ask them to agree.']);
+      expect(document.body.textContent).not.toMatch(/Owned by team|owners claim it/);
+      expect(document.querySelector('[data-ask]')).toBeNull();
+    } finally { nav.hash = was; }
+  });
+
   it('without an owner the DelMenu keeps its own line', () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0') } });
