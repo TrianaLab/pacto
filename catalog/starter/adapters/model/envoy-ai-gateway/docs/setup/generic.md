@@ -13,8 +13,16 @@
 2. Install Envoy AI Gateway:
 
    ```bash
-   helm install aieg oci://docker.io/envoyproxy/ai-gateway-helm -n envoy-ai-gateway-system --create-namespace
+   helm install aieg-crd oci://docker.io/envoyproxy/ai-gateway-crds-helm --version v1.3.0 -n envoy-ai-gateway-system --create-namespace
+   helm install aieg oci://docker.io/envoyproxy/ai-gateway-helm --version v1.3.0 -n envoy-ai-gateway-system
    ```
+
+   Envoy Gateway must call it as its extension server and serve the
+   Backend API: add the values of
+   https://github.com/envoyproxy/ai-gateway/blob/v1.3.0/manifests/envoy-gateway-values.yaml
+   (`config.envoyGateway.extensionApis.enableBackend` and
+   `config.envoyGateway.extensionManager`) to the Envoy Gateway install of
+   step 1. Without them the gateway never accepts a model's route.
 
 3. Sync the provider key into the namespace of each service that claims a
    provider model with the secrets-store offering, as the Secret the

@@ -1,7 +1,7 @@
 # Class otel-collector of Observability: an OpenTelemetryCollector in the
 # XR's namespace that receives OTLP, deletes request and prompt bodies and
 # exports to the claim's backend, and an Instrumentation workloads opt into
-# with the annotation instrumentation.opentelemetry.io/inject-<language>.
+# with the annotation instrumentation.opentelemetry.io/inject-<language>. It reads Ready once every collector pod reads Ready.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -33,6 +33,11 @@ spec:
             {{- end }}
             {{- $_ := set $ready $k $ok }}
             {{- end }}
+            {{- /* The OpenTelemetry Operator writes no Ready condition: a collector is ready once every pod it targets reads Ready (status.scale.statusReplicas "N/N", N > 0). */}}
+            {{- with index $observed "collector" }}
+            {{- $pods := splitList "/" (toString (dig "resource" "status" "scale" "statusReplicas" "" .)) }}
+            {{- if and (eq (len $pods) 2) (gt (atoi (index $pods 0)) 0) (eq (index $pods 0) (index $pods 1)) }}{{ $_ := set $ready "collector" "True" }}{{ end }}
+            {{- end }}
             ---
             apiVersion: opentelemetry.io/v1beta1
             kind: OpenTelemetryCollector
@@ -41,7 +46,7 @@ spec:
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: collector
-                gotemplating.fn.crossplane.io/ready: "True"
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "collector" | default "False" | quote }}
             spec:
               mode: deployment
               config:

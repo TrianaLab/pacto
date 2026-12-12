@@ -2,7 +2,9 @@
 # pods run under the RuntimeClass kata, a SandboxWarmPool of warmPoolSize
 # ready sandboxes and a NetworkPolicy that denies all egress but the CIDRs
 # the claim allows. The agent-sandbox controller and the kata RuntimeClass
-# must exist. The image is pinned by digest; the tag names the release it
+# must exist: without either it composes nothing and reads Composed False
+# (RuntimeClassNotFound or SandboxAPINotServed). A warm pool reads Ready
+# once every sandbox it keeps runs. The image is pinned by digest; the tag names the release it
 # was read from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
@@ -35,8 +37,45 @@ spec:
             {{- end }}
             {{- $_ := set $ready $k $ok }}
             {{- end }}
+            {{- /* A warm pool is ready once every sandbox it keeps runs: only then did a pod start under the runtime. */}}
+            {{- with index $observed "warm-pool" }}
+            {{- if ge (int (dig "resource" "status" "readyReplicas" 0 .)) (int $spec.warmPoolSize) }}{{ $_ := set $ready "warm-pool" "True" }}{{ end }}
+            {{- end }}
             ---
-            apiVersion: extensions.agents.x-k8s.io/v1alpha1
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              runtime: {apiVersion: node.k8s.io/v1, kind: RuntimeClass, matchName: kata}
+              api: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, matchName: sandboxtemplates.extensions.agents.x-k8s.io}
+            {{- /* A cluster with no kata RuntimeClass cannot run the sandbox: compose nothing and say so, never a template no pod can start from. */}}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- if not (getExtraResources . "runtime") }}
+            {{- $reason = "RuntimeClassNotFound" }}
+            {{- $message = "the cluster has no RuntimeClass kata: install Kata Containers on the nodes that run sandboxes (docs/setup/generic.md)" }}
+            {{- else if not (getExtraResources . "api") }}
+            {{- $reason = "SandboxAPINotServed" }}
+            {{- $message = "the agent-sandbox SandboxTemplate API is not served: install the agent-sandbox controller and its extensions (docs/setup/generic.md)" }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: AgentSandbox
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            ---
+            apiVersion: extensions.agents.x-k8s.io/v1beta1
             kind: SandboxTemplate
             metadata:
               name: {{ $name }}
@@ -61,14 +100,14 @@ spec:
                         requests: {cpu: {{ printf "%dm" (int $spec.cpuMillis) | quote }}, memory: {{ printf "%dMi" (int $spec.memoryMiB) | quote }}}
                         limits: {cpu: {{ printf "%dm" (int $spec.cpuMillis) | quote }}, memory: {{ printf "%dMi" (int $spec.memoryMiB) | quote }}}
             ---
-            apiVersion: extensions.agents.x-k8s.io/v1alpha1
+            apiVersion: extensions.agents.x-k8s.io/v1beta1
             kind: SandboxWarmPool
             metadata:
               name: {{ $name }}
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: warm-pool
-                gotemplating.fn.crossplane.io/ready: "True"
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "warm-pool" | default "False" | quote }}
             spec:
               replicas: {{ $spec.warmPoolSize }}
               sandboxTemplateRef: {name: {{ $name }}}
@@ -101,3 +140,4 @@ spec:
             status:
               sandboxTemplate: {{ $name }}
               idleTimeoutMinutes: {{ $spec.idleTimeoutMinutes }}
+            {{- end }}

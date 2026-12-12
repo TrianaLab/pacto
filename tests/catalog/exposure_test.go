@@ -581,8 +581,9 @@ func compositionCase(c allowedCase) (renderCase, string) {
 		}
 		return renderCase{pkg: "oidc-auth", composition: "oidc", xr: oidcXR("team-a", c.Value), required: required}, "SecurityPolicy"
 	case schemax.AllowedModels:
-		// The value is the class, so the composition named after it.
-		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: required}, "AIGatewayRoute"
+		// The value is the class, so the composition named after it, on a
+		// cluster with the internal proxy it serves on.
+		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: append(required, internalProxy)}, "AIGatewayRoute"
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }

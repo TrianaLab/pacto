@@ -1,5 +1,6 @@
-# The installation object the Compositions read, as the render leg renders
-# with it: the allowed lists, which allow the models the adapter serves.
+# The installation objects the Compositions read, as the render leg renders
+# with them: the allowed lists, which allow the models the adapter serves,
+# and the merged proxy Service of GatewayClass pacto-internal.
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
@@ -7,3 +8,10 @@ data:
   models: |
     - gpt-oss-20b
     - granite-3-1-8b
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy-pacto-internal-conformance
+  namespace: envoy-gateway-system
+  labels: {gateway.envoyproxy.io/owning-gatewayclass: pacto-internal}

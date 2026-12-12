@@ -53,7 +53,7 @@ func renames() []renamed {
 	spec := "requestsPerMinute: 60, maxContextTokens: 8192, providerAuthRef: anthropic"
 	for adapter, classes := range map[string][]string{"kserve": {"gpt-oss-20b", "granite-3-1-8b"}, "envoy-ai-gateway": {"claude-sonnet-4-5"}} {
 		for _, class := range classes {
-			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists}, nil})
+			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists, internalProxy}, nil})
 		}
 	}
 	dnsAPI := "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: dnsendpoints.externaldns.k8s.io}"
@@ -85,8 +85,8 @@ func renames() []renamed {
 		{"observability", "otel-collector", "otel-collector", "endpoint: https://otlp.example.com, exporter: otlp, headersRef: otlp-auth, samplingRatio: 0.5", nil},
 		{"backup", "velero", "velero", backup, nil},
 		{"backup", "velero", "velero", backup + ", restore: {snapshot: nightly, targetNamespace: team-a-restore}", nil},
-		{"agent-sandbox", "gvisor", "gvisor", sandbox, nil},
-		{"agent-sandbox", "kata", "kata", sandbox, nil},
+		{"agent-sandbox", "gvisor", "gvisor", sandbox, []string{runtimeClass("gvisor"), sandboxAPI}},
+		{"agent-sandbox", "kata", "kata", sandbox, []string{runtimeClass("kata"), sandboxAPI}},
 		{"pacto", "pacto-installation", "helm", "profile: platform, registry: ghcr.io/acme/b, cluster: {kubeconfigRef: cluster-b-kubeconfig}, memberClusters: [eu-1], readerAuthRef: b-pull", []string{parentChart}},
 	} {
 		var seen []string
