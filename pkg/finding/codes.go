@@ -108,6 +108,7 @@ const (
 	CodeExternalVersionRequired       Code = "EXTERNAL_VERSION_REQUIRED"       // an external dependency with no ref and no version
 	CodeIdentityWithoutExternal       Code = "IDENTITY_WITHOUT_EXTERNAL"       // a dependency identity on a dependency that is not external
 	CodeInvalidExternalIdentity       Code = "INVALID_EXTERNAL_IDENTITY"       // an external system identity that does not parse
+	CodeInvalidWorkloadIdentity       Code = "INVALID_WORKLOAD_IDENTITY"       // a dependency identity that is no SPIFFE ID, or one without a ref
 	CodeEnvironmentExpired            Code = "ENVIRONMENT_EXPIRED"             // a temporary environment past its expires
 	// Values for a tiered offering (its configuration schema declares
 	// x-pacto-tier) outside its parameter space.
@@ -310,6 +311,7 @@ var registry = map[Code]codeMeta{
 	CodeExternalVersionRequired:        {CategoryInvalidDependency, SeverityError},
 	CodeIdentityWithoutExternal:        {CategoryInvalidDependency, SeverityError},
 	CodeInvalidExternalIdentity:        {CategoryInvalidReference, SeverityError},
+	CodeInvalidWorkloadIdentity:        {CategoryInvalidReference, SeverityError},
 	CodeEnvironmentExpired:             {CategoryOutdatedVersion, SeverityWarning},
 
 	// Family 1 — confirmed violations
