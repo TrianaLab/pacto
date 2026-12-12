@@ -339,6 +339,7 @@ nav:
       - Kubernetes:
           - Install the operator: integrations/kubernetes/installation.md
           - Run with least privilege: integrations/kubernetes/least-privilege.md
+          - Record changes made outside a plan: integrations/kubernetes/change-recorder.md
           - Choose an installation profile: integrations/kubernetes/profiles.md
           - Change Pacto's settings: integrations/kubernetes/settings.md
           - Owner policy: integrations/kubernetes/owner-policy.md

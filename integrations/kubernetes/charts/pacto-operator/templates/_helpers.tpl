@@ -190,6 +190,10 @@ Controller arguments derived from values
 {{- else }}
 - --metrics-bind-address=0
 {{- end }}
+{{- if include "pacto-operator.changeRecorder" . }}
+- --change-recorder-cert-dir=/etc/pacto/change-recorder
+- --change-recorder-own-namespaces={{ include "pacto-operator.changeRecorder.ownNamespaces" . | fromYamlArray | join "," }}
+{{- end }}
 {{- if or .Values.controller.watchNamespaces .Values.controller.watchNamespace }}
 - --watch-namespaces={{ include "pacto-operator.watchNamespaces" . | fromYamlArray | join "," }}
 {{- end }}
@@ -853,6 +857,11 @@ ports:
   {{- if .metrics }}
   - name: metrics
     containerPort: {{ .metrics }}
+    protocol: TCP
+  {{- end }}
+  {{- if .webhook }}
+  - name: webhook
+    containerPort: 9443
     protocol: TCP
   {{- end }}
   - name: health
@@ -1716,6 +1725,35 @@ Whether a cluster-scoped need remains, so the ClusterRole renders: no
 namespace list, the node agent, the dashboard with delivery on, a member or
 the adoption namespace selector.
 */}}
+{{/*
+Whether the change recorder is installed: changeRecorder.enabled with a
+registry its records go to. A namespace-scoped install (scope namespace)
+renders no cluster-scoped object, so no webhook configuration either.
+*/}}
+{{- define "pacto-operator.changeRecorder" -}}
+{{- if and .Values.changeRecorder.enabled .Values.registry (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The namespaces of Pacto's own controllers, whose writes the change recorder
+leaves out: the release, delivery and node agent namespaces.
+*/}}
+{{- define "pacto-operator.changeRecorder.ownNamespaces" -}}
+{{- list .Release.Namespace .Values.delivery.namespace .Values.nodeAgent.namespace | compact | uniq | toYaml }}
+{{- end }}
+
+{{/*
+A CEL expression true for a request a service account in those namespaces
+makes.
+*/}}
+{{- define "pacto-operator.changeRecorder.ownMatch" -}}
+{{- $out := list }}
+{{- range include "pacto-operator.changeRecorder.ownNamespaces" . | fromYamlArray }}
+{{- $out = append $out (printf "request.userInfo.username.startsWith('system:serviceaccount:%s:')" .) }}
+{{- end }}
+{{- join " || " $out }}
+{{- end }}
+
 {{- define "pacto-operator.clusterScoped" -}}
 {{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) (include "pacto-operator.namespaceGuard" .) (dig "gate" "namespaceSelector" "" (.Values.adoption | default dict)) }}true{{ end }}
 {{- end }}

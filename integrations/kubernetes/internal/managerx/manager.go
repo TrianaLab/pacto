@@ -15,6 +15,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
+	"sigs.k8s.io/controller-runtime/pkg/webhook"
 )
 
 // Settings are what a binary chooses about its manager.
@@ -25,16 +26,23 @@ type Settings struct {
 	LeaderElect      bool
 	LeaderElectionID string
 	Cache            cache.Options
+	// WebhookCertDir serves the webhook server on WebhookPort with the
+	// certificate there; empty configures none.
+	WebhookCertDir string
 	// QPS and Burst bound the client; zero keeps client-go's 20 and 30.
 	QPS   float32
 	Burst int
 }
 
-// Options are the manager options of s. No webhook server is configured: no
-// binary registers a webhook, and controller-runtime only starts one when
-// something asks the manager for it.
+// WebhookPort is where the webhook server listens.
+const WebhookPort = 9443
+
+// Options are the manager options of s. A webhook server is configured
+// only with WebhookCertDir (the operator's change recorder), and
+// controller-runtime only starts one when something asks the manager for
+// it.
 func (s Settings) Options() ctrl.Options {
-	return ctrl.Options{
+	o := ctrl.Options{
 		Scheme:                 s.Scheme,
 		Metrics:                s.Metrics.Options(),
 		HealthProbeBindAddress: s.ProbeAddr,
@@ -42,6 +50,10 @@ func (s Settings) Options() ctrl.Options {
 		LeaderElectionID:       s.LeaderElectionID,
 		Cache:                  s.Cache,
 	}
+	if s.WebhookCertDir != "" {
+		o.WebhookServer = webhook.NewServer(webhook.Options{Port: WebhookPort, CertDir: s.WebhookCertDir})
+	}
+	return o
 }
 
 // New builds the manager of s against the ambient cluster config, with the
