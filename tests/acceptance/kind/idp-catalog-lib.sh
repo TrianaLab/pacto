@@ -507,17 +507,26 @@ YAML
   # shortest window the apiserver issues a token for, 10 minutes.
   local bg=()
   [ -z "${IDP_BREAK_GLASS:-}" ] || bg=(--set delivery.breakGlass.enabled=true --set "delivery.breakGlass.namespaces[0]=$APP_NS" --set delivery.breakGlass.windowMinutes=10)
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" "${push[@]}" "${bg[@]}" \
-    --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
-    --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
-    --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
-    --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
-    --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-    --set delivery.publishers.registry=ghcr.io/acme \
-    --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
-    --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
+  idp_sets
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" -f "$WORK/values.yaml" "${IDP_SETS[@]}" "${push[@]}" "${bg[@]}" \
     --wait --timeout 420s >/dev/null || fail "the one helm install with profile platform did not roll out"
   pass "one helm install of $IDP_RELEASE with profile platform, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
+}
+
+# idp_sets — IDP_SETS, the helm arguments of that install beside its values
+# file ($WORK/values.yaml): profile platform, this build's images from the
+# node, the registry $REG_HOST/acme over plain HTTP and delivery with its
+# recorder. A joined member installs with the same (environment-lib.sh).
+idp_sets() {
+  IDP_SETS=(--set profile=platform
+    --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never
+    --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST"
+    --set controller.stabilizationWindow=5s --set delivery.createNamespace=false
+    --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never
+    --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s
+    --set delivery.publishers.registry=ghcr.io/acme
+    --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s
+    --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true)
 }
 
 # hr_ready NAME — the operator's HelmRelease NAME reads Ready, run as the
@@ -531,7 +540,13 @@ gc_accepted() { [ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$1" -
 issuer_ready() { [ "$(kubectl get clusterissuers.cert-manager.io e2e-ca -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
 
 # starter_compose_rbac — the ClusterRole a platform team adds so Crossplane
-# may compose the kinds the starter Compositions compose.
+# may compose every kind the starter Compositions compose (each adapter's
+# crossplane/composition-*.yaml) and read the RuntimeClasses agent-sandbox
+# checks: the core and apps kinds, the queue's Job, the data operators'
+# kinds (CloudNativePG, External Secrets, Velero), the gateway, certificate
+# and DNS kinds, the Flux source and release the cache and pacto adapters
+# run, the OpenTelemetry Operator's, agent-sandbox's and Envoy AI Gateway's
+# kinds and KServe's InferenceService. One role for every scenario.
 starter_compose_rbac() {
   cat <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
@@ -546,11 +561,20 @@ rules:
 - apiGroups: [apps]
   resources: [deployments]
   verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [batch]
+  resources: [jobs]
+  verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [networking.k8s.io]
   resources: [networkpolicies]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [postgresql.cnpg.io]
   resources: [clusters, scheduledbackups]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [external-secrets.io]
+  resources: [secretstores, externalsecrets]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [velero.io]
+  resources: [schedules, backups, restores]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [gateway.networking.k8s.io]
   resources: [gateways, httproutes]
@@ -559,8 +583,32 @@ rules:
   resources: [certificates]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [gateway.envoyproxy.io]
-  resources: [securitypolicies]
+  resources: [securitypolicies, backends, backendtrafficpolicies]
   verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [externaldns.k8s.io]
+  resources: [dnsendpoints]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [source.toolkit.fluxcd.io]
+  resources: [ocirepositories]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [helm.toolkit.fluxcd.io]
+  resources: [helmreleases]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [opentelemetry.io]
+  resources: [opentelemetrycollectors, instrumentations]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [extensions.agents.x-k8s.io]
+  resources: [sandboxtemplates, sandboxwarmpools]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [aigateway.envoyproxy.io]
+  resources: [aiservicebackends, aigatewayroutes, backendsecuritypolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [serving.kserve.io]
+  resources: [inferenceservices]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [node.k8s.io]
+  resources: [runtimeclasses]
+  verbs: [get, list, watch]
 YAML
 }
 

@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# Kind acceptance for the starter catalog's full-stack scenario on the hub's
-# own environments (#452 Lane J): staging in team-a and production in
-# team-prod, namespaces of the installation's cluster, the environment kind
-# every installation has with no environment offering. The same scenario
-# runs inside a vcluster environment the environment offering produces in
-# environment-offerings.sh, phase fullstack: together they run the whole
-# stack in both environment implementations Pacto installs into.
+# Kind acceptance for the starter catalog's full-stack scenario (#452 Lane
+# J) in two of the three environment implementations Pacto delivers into:
+# SC_FULLSTACK_ENV picks one.
+#   hub     the hub's own environments: staging in team-a and production in
+#           team-prod, namespaces of the installation's cluster, the
+#           environment kind every installation has with no environment
+#           offering (the default);
+#   member  the same staging and production inside a joined member cluster
+#           (environment-lib.sh: joined_*): a second kind cluster on the kind
+#           docker network runs Pacto with profile platform, its own
+#           Crossplane and the starter catalog Configurations orders needs,
+#           and joins the hub through the registry once alice approves it;
+#           every step runs in the member, the hub signs and lists it, and
+#           at the end alice removes it.
+# The third, a vcluster environment the environment offering produces, runs
+# the same scenario in environment-offerings.sh, phase fullstack.
 #
 # One install as idp-starter.sh makes it (idp_starter_install), the platform
 # settings every starter-catalog scenario adds (sc_platform_values) and the
@@ -34,6 +43,7 @@
 #      production but the data deletionPolicy Orphan keeps by design.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-starter-fullstack}"
+SC_FULLSTACK_ENV="${SC_FULLSTACK_ENV:-hub}"
 LOCAL_REG_PORT=5660
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -43,19 +53,29 @@ source "$(dirname "$0")/delivery-lib.sh"
 source "$(dirname "$0")/idp-catalog-lib.sh"
 # shellcheck source=tests/acceptance/kind/agent-lib.sh
 source "$(dirname "$0")/agent-lib.sh"
+# shellcheck source=tests/acceptance/kind/member-request-lib.sh
+source "$(dirname "$0")/member-request-lib.sh"
 # shellcheck source=tests/acceptance/kind/starter-catalog-lib.sh
 source "$(dirname "$0")/starter-catalog-lib.sh"
 # shellcheck source=tests/acceptance/kind/starter-catalog-data-lib.sh
 source "$(dirname "$0")/starter-catalog-data-lib.sh"
 # shellcheck source=tests/acceptance/kind/starter-catalog-fullstack-lib.sh
 source "$(dirname "$0")/starter-catalog-fullstack-lib.sh"
+# shellcheck source=tests/acceptance/kind/environment-lib.sh
+source "$(dirname "$0")/environment-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
-FS_ENV_KIND=hub
-# The hub install already runs CloudNativePG (idp_starter_install).
+case "$SC_FULLSTACK_ENV" in
+  hub | member) FS_ENV_KIND="$SC_FULLSTACK_ENV" ;;
+  *) echo "SC_FULLSTACK_ENV: no environment $SC_FULLSTACK_ENV (hub or member)" >&2; exit 2 ;;
+esac
+# The hub install and a joined member's run CloudNativePG already
+# (idp_starter_install, joined_install).
 FS_PLATFORM_ARGS=()
+teardown() { delete_cluster; joined_teardown; }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_starter; kubectl get "$(sc_kinds)" -A -o wide 2>/dev/null || true; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_starter; kubectl get "$(sc_kinds)" -A -o wide 2>/dev/null || true; joined_diag; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
 
+[ "$FS_ENV_KIND" != member ] || joined_start
 section "SETUP: one helm install with profile platform, the platform settings and the starter catalog"
 idp_starter_install
 idp_starter_platform
@@ -63,7 +83,27 @@ sc_platform_values
 starter_catalog_import
 sc_xrd_established postgresqls buckets caches queues routes tlscertificates observabilities backups
 
+if [ "$FS_ENV_KIND" = member ]; then
+  section "SETUP (member): a second cluster runs Pacto, alice approves it on the hub"
+  joinsign_build
+  joined_install
+  joined_join
+  # From here every helper reaches the member: kubectl, helm and pacto read
+  # KUBECONFIG, the service's image loads into its node and the
+  # organization's CI signs for it (sc_accept trusts the run there).
+  export KUBECONFIG="$JOINED_KUBECONFIG"
+  FS_KIND_CLUSTER="$MEMBER_CLUSTER"
+  sc_platform_values
+  # shellcheck disable=SC2086  # the names split on purpose
+  member_catalog $FS_CONFIGURATIONS
+fi
+
 fs_run
+
+if [ "$FS_ENV_KIND" = member ]; then
+  export KUBECONFIG="$HUB_KUBECONFIG"
+  joined_remove
+fi
 timing_end
 echo
-echo "STARTER CATALOG FULLSTACK (hub) PASS"
+echo "STARTER CATALOG FULLSTACK ($FS_ENV_KIND) PASS"

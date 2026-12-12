@@ -12,17 +12,20 @@
 # nothing of it is left.
 #
 # Every helper runs against the cluster KUBECONFIG names, so the same body
-# runs on the hub's own environments (starter-catalog-fullstack.sh) and
-# inside a vcluster environment the environment offering produced
-# (environment-offerings.sh, phase fullstack). Source it after lib.sh,
-# delivery-lib.sh, idp-catalog-lib.sh, agent-lib.sh, starter-catalog-lib.sh
-# and starter-catalog-data-lib.sh, with idp_starter_install and
-# starter_catalog_import done on the hub.
+# runs on the hub's own environments (starter-catalog-fullstack.sh), inside
+# a vcluster environment the environment offering produced
+# (environment-offerings.sh, phase fullstack) and inside a joined member
+# cluster (starter-catalog-fullstack.sh, SC_FULLSTACK_ENV=member). Source it
+# after lib.sh, delivery-lib.sh, idp-catalog-lib.sh, agent-lib.sh,
+# starter-catalog-lib.sh and starter-catalog-data-lib.sh, with
+# idp_starter_install and starter_catalog_import done on the hub.
 #
 # FS_ENV_KIND names the environment kind the time-to-Ready budgets read
-# (hub or vcluster); FS_STAGING_NS and FS_PROD_NS the namespaces of staging
-# and production; FS_NODE_AGENT is false where Velero runs no node agent
-# (a virtual cluster), so the backup copies objects only.
+# (hub, vcluster or member); FS_STAGING_NS and FS_PROD_NS the namespaces of
+# staging and production; FS_NODE_AGENT is false where Velero runs no node
+# agent (a virtual cluster), so the backup copies objects only; FS_KIND_CLUSTER
+# is the kind cluster the service's image is loaded into (default CLUSTER, the
+# hub, whose nodes a virtual cluster's pods run on).
 
 # The waits name local predicates eventually and always run (SC2329).
 # shellcheck disable=SC2329
@@ -41,24 +44,14 @@ fs_ns() { case "$1" in staging) echo "$FS_STAGING_NS" ;; production) echo "$FS_P
 # FS_ROWS lists orders' configurations as CONFIGURATION:OFFERING:PLURAL.
 FS_ROWS=(database:postgresql:postgresqls backups:bucket:buckets cache:cache:caches queue:queue:queues
   route:http-route:routes tls:certificate:tlscertificates telemetry:observability:observabilities snapshots:backup:backups)
+# FS_CONFIGURATIONS are the Configurations of orders' offerings and the
+# adapter each binds, as the catalog plan names them: what a member applies
+# (member_catalog, environment-lib.sh).
+# shellcheck disable=SC2034  # read by the scenarios that run fs_run in a member
+FS_CONFIGURATIONS="postgresql postgresql-cloudnativepg bucket bucket-seaweedfs cache cache-valkey queue queue-nats-jetstream
+  http-route http-route-gateway-api certificate certificate-cert-manager observability observability-otel-collector backup backup-velero"
 
 # --- the platform pieces -----------------------------------------------------------
-
-# fs_compose_rbac — the kinds the observability Composition composes, granted
-# to Crossplane beside the starter and data roles.
-fs_compose_rbac() {
-  cat <<'YAML'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: e2e-crossplane-compose-fullstack
-  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
-rules:
-- apiGroups: [opentelemetry.io]
-  resources: [opentelemetrycollectors, instrumentations]
-  verbs: [get, list, watch, create, update, patch, delete]
-YAML
-}
 
 # fs_platform [--cnpg] — what the platform team runs in the environment's
 # cluster beside the Pacto chart's gateway and cert-manager: the data
@@ -89,7 +82,6 @@ YAML
   fi
   eventually 60 issuer_ready || sc_fail "the ClusterIssuer e2e-ca is not Ready"
   starter_compose_rbac | kubectl apply -f - >/dev/null
-  fs_compose_rbac | kubectl apply -f - >/dev/null
   # ponytail: the DNS publisher is the dns-record family's (external-dns with
   # an in-cluster provider); fs_platform asks for it by name until the
   # integrator moves it into the shared lib.
@@ -136,7 +128,7 @@ fs_image() {
   printf 'FROM scratch\nCOPY orders /orders\nUSER 65532\nENTRYPOINT ["/orders"]\n' > "$1/Dockerfile.e2e"
   FS_IMAGE="localhost:5001/e2e-orders:$(cksum < "$1/orders" | cut -d' ' -f1)"
   infra "build $FS_IMAGE" docker build -q -f "$1/Dockerfile.e2e" -t "$FS_IMAGE" "$1" >/dev/null
-  infra "load $FS_IMAGE" load_images "$FS_IMAGE"
+  CLUSTER="${FS_KIND_CLUSTER:-$CLUSTER}" infra "load $FS_IMAGE" load_images "$FS_IMAGE"
 }
 
 # fs_create — pacto init orders --from http-postgres --language go with
@@ -517,8 +509,8 @@ fs_retire() {
 
 # fs_run — the whole scenario in the cluster KUBECONFIG names. FS_SIGN names
 # the command that has the organization's CI sign REPO@DIGEST... and the
-# installation trust it (default sc_accept_more), run once with both of
-# orders' deploy artifacts.
+# installation trust it (default sc_accept), run once with both of orders'
+# deploy artifacts.
 fs_run() {
   section "FULLSTACK ($FS_ENV_KIND): the platform pieces"
   fs_platform "${FS_PLATFORM_ARGS[@]}"
@@ -526,7 +518,7 @@ fs_run() {
   fs_create
   fs_artifact 0.1.0
   fs_retire_version
-  "${FS_SIGN:-sc_accept_more}" "acme/apps/$FS_SVC@$(fs_d 0.1.0)" "acme/apps/$FS_SVC@$(fs_d 0.2.0)"
+  "${FS_SIGN:-sc_accept}" "acme/apps/$FS_SVC@$(fs_d 0.1.0)" "acme/apps/$FS_SVC@$(fs_d 0.2.0)"
   fs_stage staging
   fs_stage production "$FS_STAGING_NS"
   section "FULLSTACK ($FS_ENV_KIND): staging, then production through the ladder"
@@ -541,18 +533,4 @@ fs_run() {
   section "FULLSTACK ($FS_ENV_KIND): retire orders"
   fs_retire
   pass "FULLSTACK ($FS_ENV_KIND): every piece worked together and nothing of orders is left"
-}
-
-# sc_accept_more REPO@DIGEST... — the organization's CI signs every starter
-# offering, the interfaces and adapters they bind and REPO@DIGEST... in one
-# signing run, and the installation trusts it (sc_accept's run, for
-# artifacts outside SC_D).
-# ponytail: sc_accept with extra references; the integrator may give
-# sc_accept an argument for them.
-sc_accept_more() {
-  local e refs=()
-  for e in "${SC_OFFERINGS[@]}"; do refs+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
-  mapfile -t -O "${#refs[@]}" refs < <(canonical_refs "${SC_OFFERINGS[@]}")
-  refs+=("$@")
-  idp_trust_ci "${refs[@]}"
 }

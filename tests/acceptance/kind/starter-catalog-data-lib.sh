@@ -11,9 +11,6 @@
 # takes kubectl arguments, default kubectl) and installs charts through
 # SCD_HELM (default helm), so the same check runs on the hub and, through a
 # member's kubeconfig, inside a member.
-#
-# ponytail: scd_pod is sc_pod (starter-catalog-lib.sh) with SCD_K in front;
-# the integrator may fold the two into one helper with a cluster argument.
 
 # The waits name local predicates eventually and always run (SC2329).
 # shellcheck disable=SC2329
@@ -51,38 +48,6 @@ SCD_NATSBOX_IMG="$(scd_catalog_image queue/nats-jetstream/crossplane/composition
 SCD_WEED_IMG="$(scd_catalog_image bucket/seaweedfs/crossplane/composition-bucket-seaweedfs.yaml 'chrislusf/seaweedfs:[^ ]*')"
 
 # --- what the platform team installs beside the data offerings ----------------
-
-# scd_compose_rbac — the kinds the data Compositions compose beyond the ones
-# starter_compose_rbac grants (idp-catalog-lib.sh): the queue's Job, the
-# cache's Flux source and release, secrets-store's External Secrets objects
-# and backup's Velero objects.
-# ponytail: belongs in starter_compose_rbac; kept here until the integrator
-# moves it.
-scd_compose_rbac() {
-  cat <<'YAML'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: e2e-crossplane-compose-data
-  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
-rules:
-- apiGroups: [batch]
-  resources: [jobs]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [source.toolkit.fluxcd.io]
-  resources: [ocirepositories]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [helm.toolkit.fluxcd.io]
-  resources: [helmreleases]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [external-secrets.io]
-  resources: [secretstores, externalsecrets]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [velero.io]
-  resources: [schedules, restores]
-  verbs: [get, list, watch, create, update, patch, delete]
-YAML
-}
 
 # scd_bao ARGS... — the OpenBao CLI in the dev server, as its root token.
 scd_bao() { scd_k -n openbao exec openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=root bao "$@"; }
@@ -130,7 +95,7 @@ scd_data_platform() {
     || sc_fail "OpenBao refused the policy e2e-read"
   scd_velero_store
   scd_velero "$agent"
-  scd_compose_rbac | scd_k apply -f - >/dev/null || sc_fail "granting Crossplane the data Compositions' kinds failed"
+  starter_compose_rbac | scd_k apply -f - >/dev/null || sc_fail "granting Crossplane the starter Compositions' kinds failed"
   pass "External Secrets Operator, OpenBao, Velero ($SCD_VELERO_VERSION) with the in-cluster store${cnpg:+ and CloudNativePG} run"
 }
 
@@ -299,32 +264,8 @@ scd_outputs() {
 
 # --- the data path ---------------------------------------------------------------
 
-# scd_pod NS NAME IMAGE ENV_FROM SCRIPT — run SCRIPT (sh -c) once in a pod
-# NAME of NS from IMAGE, reading ENV_FROM (space separated secret:NAME and
-# configmap:NAME, read whole), and print its log; a pod that fails, or does
-# not finish within five minutes, fails with its log. The pod runs in the
-# namespace the offering serves, which its NetworkPolicy admits.
-scd_pod() {
-  local ns="$1" name="$2" image="$3" envfrom="$4" script="$5" e from='[]' phase=""
-  for e in $envfrom; do
-    case "$e" in
-      secret:*) from="$(jq -c --arg n "${e#secret:}" '. + [{secretRef: {name: $n}}]' <<<"$from")" ;;
-      configmap:*) from="$(jq -c --arg n "${e#configmap:}" '. + [{configMapRef: {name: $n}}]' <<<"$from")" ;;
-      *) sc_fail "ENV_FROM entry $e is neither secret:NAME nor configmap:NAME" ;;
-    esac
-  done
-  scd_k -n "$ns" delete pod "$name" --ignore-not-found --wait=true >/dev/null 2>&1 || true
-  jq -n --arg n "$name" --arg ns "$ns" --arg i "$image" --arg s "$script" --argjson f "$from" '{
-    apiVersion: "v1", kind: "Pod", metadata: {name: $n, namespace: $ns, labels: {"e2e.pacto.trianalab.io/data-path": "true"}},
-    spec: {restartPolicy: "Never", automountServiceAccountToken: false,
-      containers: [{name: "check", image: $i, command: ["sh", "-c", $s], envFrom: $f}]}}' | scd_k apply -f - >/dev/null \
-    || sc_fail "creating the data-path pod $ns/$name failed"
-  finished() { phase="$(scd_k -n "$ns" get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null)"; [ "$phase" = Succeeded ] || [ "$phase" = Failed ]; }
-  eventually 100 finished || sc_fail "the data-path pod $ns/$name never finished ($phase): $(scd_k -n "$ns" describe pod "$name" 2>&1 | tail -20)"
-  [ "$phase" = Succeeded ] || sc_fail "the data-path pod $ns/$name failed: $(scd_k -n "$ns" logs "$name" 2>&1 | tail -40)"
-  scd_k -n "$ns" logs "$name" 2>&1
-  scd_k -n "$ns" delete pod "$name" --wait=false >/dev/null 2>&1 || true
-}
+# Each data-path pod runs through sc_pod (starter-catalog-lib.sh) in the
+# cluster SCD_K names.
 
 # scd_token — a value no earlier run or environment wrote.
 scd_token() { echo "e2e-$(date +%s)-$RANDOM$RANDOM"; }
@@ -334,8 +275,8 @@ scd_token() { echo "e2e-$(date +%s)-$RANDOM$RANDOM"; }
 scd_check_postgresql() {
   local t out
   t="$(scd_token)"
-  out="$(scd_pod "$1" "dp-${2:0:40}" "$SCD_PG_IMG" "secret:$2-app" \
-    "set -e; psql \"\$uri\" -v ON_ERROR_STOP=1 -qAtc \"CREATE TABLE IF NOT EXISTS e2e (k text PRIMARY KEY, v text); INSERT INTO e2e VALUES ('$t', '$t'); SELECT v FROM e2e WHERE k = '$t';\"")"
+  out="$(sc_pod "$1" "dp-${2:0:40}" "$SCD_PG_IMG" "secret:$2-app" \
+    "set -e; psql \"\$uri\" -v ON_ERROR_STOP=1 -qAtc \"CREATE TABLE IF NOT EXISTS e2e (k text PRIMARY KEY, v text); INSERT INTO e2e VALUES ('$t', '$t'); SELECT v FROM e2e WHERE k = '$t';\"" "${SCD_K:-kubectl}")"
   grep -qx "$t" <<<"$out" || sc_fail "postgresql $1/$2 did not read back the row it wrote: $out"
   echo "  postgresql $1/$2: wrote and read back $t"
 }
@@ -345,8 +286,8 @@ scd_check_postgresql() {
 scd_check_cache() {
   local t out
   t="$(scd_token)"
-  out="$(scd_pod "$1" "dp-${2:0:40}" "$SCD_VALKEY_IMG" "secret:$2-valkey-auth" \
-    "set -e; c() { valkey-cli -h $2.$1.svc -p 6379 --user default --pass \"\$password\" --no-auth-warning \"\$@\"; }; c SET e2e $t; c GET e2e")"
+  out="$(sc_pod "$1" "dp-${2:0:40}" "$SCD_VALKEY_IMG" "secret:$2-valkey-auth" \
+    "set -e; c() { valkey-cli -h $2.$1.svc -p 6379 --user default --pass \"\$password\" --no-auth-warning \"\$@\"; }; c SET e2e $t; c GET e2e" "${SCD_K:-kubectl}")"
   grep -qx "$t" <<<"$out" || sc_fail "cache $1/$2 did not GET back the value it SET: $out"
   echo "  cache $1/$2: SET and GET $t"
 }
@@ -357,10 +298,10 @@ scd_check_cache() {
 scd_check_queue() {
   local t c out
   t="$(scd_token)" c="e2e$RANDOM"
-  out="$(scd_pod "$1" "dp-${2:0:40}" "$SCD_NATSBOX_IMG" "configmap:$2-nats" \
+  out="$(sc_pod "$1" "dp-${2:0:40}" "$SCD_NATSBOX_IMG" "configmap:$2-nats" \
     "set -e; n() { nats --server \"\$NATS_URL\" \"\$@\"; }; n pub \"\$NATS_STREAM.e2e\" $t
      n consumer add \"\$NATS_STREAM\" $c --pull --deliver=all --ack=explicit --filter \"\$NATS_STREAM.e2e\" --defaults >/dev/null
-     n consumer next \"\$NATS_STREAM\" $c --count=1 --ack --raw")"
+     n consumer next \"\$NATS_STREAM\" $c --count=1 --ack --raw" "${SCD_K:-kubectl}")"
   grep -q "$t" <<<"$out" || sc_fail "queue $1/$2 did not deliver the message it took: $out"
   echo "  queue $1/$2: published and consumed $t"
 }
@@ -370,9 +311,9 @@ scd_check_queue() {
 scd_check_bucket() {
   local t out
   t="$(scd_token)"
-  out="$(scd_pod "$1" "dp-${2:0:40}" "$SCD_AWSCLI_IMG" "secret:$2-s3" \
+  out="$(sc_pod "$1" "dp-${2:0:40}" "$SCD_AWSCLI_IMG" "secret:$2-s3" \
     "set -e; export AWS_DEFAULT_REGION=us-east-1; aws configure set default.s3.addressing_style path
-     echo $t | aws s3 cp - \"s3://\$BUCKET/e2e/$t\"; echo LIST; aws s3 ls \"s3://\$BUCKET/e2e/\"; echo GET; aws s3 cp \"s3://\$BUCKET/e2e/$t\" -")"
+     echo $t | aws s3 cp - \"s3://\$BUCKET/e2e/$t\"; echo LIST; aws s3 ls \"s3://\$BUCKET/e2e/\"; echo GET; aws s3 cp \"s3://\$BUCKET/e2e/$t\" -" "${SCD_K:-kubectl}")"
   sed -n '/^LIST$/,/^GET$/p' <<<"$out" | grep -q "$t" || sc_fail "bucket $1/$2 does not list the object it put: $out"
   sed -n '/^GET$/,$p' <<<"$out" | grep -qx "$t" || sc_fail "bucket $1/$2 did not get back the object it put: $out"
   echo "  bucket $1/$2: put, listed and got e2e/$t"
@@ -388,7 +329,7 @@ scd_check_secrets() {
   synced() { scd_k -n "$1" get secret "$2-secrets" -o jsonpath='{.data.API_TOKEN}' 2>/dev/null | base64 -d 2>/dev/null | grep -q "$t"; }
   eventually 60 synced "$1" "$2" || sc_fail "secrets-store $1/$2 never synced the value written to OpenBao into $2-secrets"
   # shellcheck disable=SC2016  # expanded in the pod
-  out="$(scd_pod "$1" "dp-${2:0:40}" "$SCD_NATSBOX_IMG" "secret:$2-secrets" 'printf "%s\n" "$API_TOKEN"')"
+  out="$(sc_pod "$1" "dp-${2:0:40}" "$SCD_NATSBOX_IMG" "secret:$2-secrets" 'printf "%s\n" "$API_TOKEN"' "${SCD_K:-kubectl}")"
   grep -q "$t" <<<"$out" || sc_fail "a pod of $1 does not read the value secrets-store $1/$2 synced: $out"
   echo "  secrets-store $1/$2: wrote $t through OpenBao and read it from $2-secrets"
 }
@@ -429,8 +370,8 @@ scd_backup_now() {
 # objects (velero/backups/BACKUP/), read with the store's own client.
 scd_in_store() {
   local out
-  out="$(scd_pod velero "dp-store-$RANDOM" "$SCD_AWSCLI_IMG" "secret:velero-store-client" \
-    "set -e; aws configure set default.s3.addressing_style path; aws s3 ls s3://velero/backups/$1/")"
+  out="$(sc_pod velero "dp-store-$RANDOM" "$SCD_AWSCLI_IMG" "secret:velero-store-client" \
+    "set -e; aws configure set default.s3.addressing_style path; aws s3 ls s3://velero/backups/$1/" "${SCD_K:-kubectl}")"
   grep -q "$1" <<<"$out" || sc_fail "the in-cluster store holds nothing of the Velero Backup $1: $out"
 }
 

@@ -179,30 +179,34 @@ sc_signed_refs() {
   done
 }
 
-# sc_accept SVC... — the organization's CI signs, in one signing run, every
-# starter offering, the interfaces and adapters they bind and every deploy
-# artifact of SVC, and the installation trusts that run (idp_trust_ci). Sign
-# everything a scenario publishes before it calls this once: each run is its
-# own private Sigstore.
+# sc_accept SVC|REPO@DIGEST... — the organization's CI signs, in one signing
+# run, every starter offering, the interfaces and adapters they bind, every
+# deploy artifact recorded for each SVC (SC_D) and each REPO@DIGEST given as
+# is, and the installation KUBECONFIG names trusts that run (idp_trust_ci).
+# Sign everything a scenario publishes before it calls this once: each run
+# is its own private Sigstore.
 sc_accept() {
-  local e refs=()
+  local e a svcs=() refs=() ctx="$SC_CTX"
   sc_ctx catalog hub accept
   for e in "${SC_OFFERINGS[@]}"; do refs+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
   mapfile -t -O "${#refs[@]}" refs < <(canonical_refs "${SC_OFFERINGS[@]}")
-  mapfile -t -O "${#refs[@]}" refs < <(sc_signed_refs "$@")
+  for a in "$@"; do if [[ "$a" == *@* ]]; then refs+=("$a"); else svcs+=("$a"); fi; done
+  [ "${#svcs[@]}" = 0 ] || mapfile -t -O "${#refs[@]}" refs < <(sc_signed_refs "${svcs[@]}")
   idp_trust_ci "${refs[@]}"
   consumable() { offerings --consumable | jq -e --argjson want "$(printf '%s\n' "${SC_OFFERINGS[@]}" | jq -R . | jq -sc .)" \
     '[.offerings[].label] as $l | all($want[]; . as $o | $l | index($o))' >/dev/null; }
   eventually 60 consumable || sc_fail "the offerings the organization signed are not all consumable: $(offerings --consumable | jq -c '{offerings: [.offerings[].label], limitations}')"
   pass "signed by $CI_SUBJECT: ${SC_OFFERINGS[*]} are consumable"
+  SC_CTX="$ctx"
 }
 # The starter offerings, the list sc_accept signs.
 # shellcheck disable=SC2034  # read by sc_accept and the scenarios
 SC_OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster secrets-store agent-sandbox cache observability backup model pacto)
 
-# sc_stage SVC ENV NS [LEVEL] — the delivery pointer, the deployer account,
-# the Kustomization and the Stage SVC-ENV in NS, as flux (idp-catalog-lib.sh)
-# makes them for staging; carol may approve there.
+# sc_stage SVC ENV NS [LEVEL] — the delivery pointer, the deployer account
+# (which applies the Deployment, the Service a route's backend names and the
+# Pacto), the Kustomization and the Stage SVC-ENV in NS, as flux
+# (idp-catalog-lib.sh) makes them for staging; carol may approve there.
 sc_stage() {
   local svc="$1" env="$2" ns="$3" bg
   mapfile -t bg < <(break_glass)
@@ -229,6 +233,7 @@ kind: Role
 metadata: {name: $svc-deployer, namespace: $ns}
 rules:
   - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+  - {apiGroups: [""], resources: [services], verbs: ["*"]}
   - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
   - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
   - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
@@ -324,30 +329,33 @@ sc_ready_within() {
 
 # --- data path ---------------------------------------------------------------------
 
-# sc_pod NS NAME IMAGE ENV_FROM SCRIPT — run SCRIPT (sh -c) once in a pod NAME
-# of NS from IMAGE, reading ENV_FROM (as SC_ENV_FROM), and print its log; a
-# pod that fails, or does not finish within 5 minutes, fails with its log.
-# The pod runs in the namespace the offering serves, which its NetworkPolicy
-# admits.
+# sc_pod NS NAME IMAGE ENV_FROM SCRIPT [K] — run SCRIPT (sh -c) once in a pod
+# NAME of NS from IMAGE, reading ENV_FROM (space separated secret:NAME and
+# configmap:NAME, read whole), and print its log; a pod that fails, or does
+# not finish within 5 minutes, fails with its log. K is the cluster: a
+# command or function that takes kubectl arguments (default kubectl, the
+# cluster KUBECONFIG names; vc is a member's). The pod runs in the namespace
+# the offering serves, which its NetworkPolicy admits.
 sc_pod() {
-  local ns="$1" name="$2" image="$3" envfrom="$4" script="$5" e from='[]' phase
+  local ns="$1" name="$2" image="$3" envfrom="$4" script="$5" k="${6:-kubectl}" e from='[]' phase=""
   for e in $envfrom; do
     case "$e" in
       secret:*) from="$(jq -c --arg n "${e#secret:}" '. + [{secretRef: {name: $n}}]' <<<"$from")" ;;
       configmap:*) from="$(jq -c --arg n "${e#configmap:}" '. + [{configMapRef: {name: $n}}]' <<<"$from")" ;;
+      *) sc_fail "ENV_FROM entry $e is neither secret:NAME nor configmap:NAME" ;;
     esac
   done
-  kubectl -n "$ns" delete pod "$name" --ignore-not-found --wait=true >/dev/null 2>&1 || true
+  "$k" -n "$ns" delete pod "$name" --ignore-not-found --wait=true >/dev/null 2>&1 || true
   jq -n --arg n "$name" --arg ns "$ns" --arg i "$image" --arg s "$script" --argjson f "$from" '{
     apiVersion: "v1", kind: "Pod", metadata: {name: $n, namespace: $ns, labels: {"e2e.pacto.trianalab.io/data-path": "true"}},
     spec: {restartPolicy: "Never", automountServiceAccountToken: false,
-      containers: [{name: "check", image: $i, command: ["sh", "-c", $s], envFrom: $f}]}}' | kubectl apply -f - >/dev/null \
+      containers: [{name: "check", image: $i, command: ["sh", "-c", $s], envFrom: $f}]}}' | "$k" apply -f - >/dev/null \
     || sc_fail "creating the data-path pod $ns/$name failed"
-  done_() { phase="$(kubectl -n "$ns" get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null)"; [ "$phase" = Succeeded ] || [ "$phase" = Failed ]; }
-  eventually 100 done_ || sc_fail "the data-path pod $ns/$name never finished ($phase): $(kubectl -n "$ns" describe pod "$name" 2>&1 | tail -20)"
-  [ "$phase" = Succeeded ] || sc_fail "the data-path pod $ns/$name failed: $(kubectl -n "$ns" logs "$name" 2>&1 | tail -40)"
-  kubectl -n "$ns" logs "$name" 2>&1
-  kubectl -n "$ns" delete pod "$name" --wait=false >/dev/null 2>&1 || true
+  finished() { phase="$("$k" -n "$ns" get pod "$name" -o jsonpath='{.status.phase}' 2>/dev/null)"; [ "$phase" = Succeeded ] || [ "$phase" = Failed ]; }
+  eventually 100 finished || sc_fail "the data-path pod $ns/$name never finished ($phase): $("$k" -n "$ns" describe pod "$name" 2>&1 | tail -20)"
+  [ "$phase" = Succeeded ] || sc_fail "the data-path pod $ns/$name failed: $("$k" -n "$ns" logs "$name" 2>&1 | tail -40)"
+  "$k" -n "$ns" logs "$name" 2>&1
+  "$k" -n "$ns" delete pod "$name" --wait=false >/dev/null 2>&1 || true
 }
 
 # --- failure and recovery --------------------------------------------------------

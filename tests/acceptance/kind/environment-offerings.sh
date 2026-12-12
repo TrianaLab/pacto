@@ -122,22 +122,18 @@ source "$(dirname "$0")/starter-catalog-lib.sh"
 source "$(dirname "$0")/starter-catalog-data-lib.sh"
 # shellcheck source=tests/acceptance/kind/starter-catalog-fullstack-lib.sh
 source "$(dirname "$0")/starter-catalog-fullstack-lib.sh"
+# The produced environment's plumbing: the reads, the trust, the member and
+# a person's member request (environment-lib.sh).
+# shellcheck source=tests/acceptance/kind/environment-lib.sh
+source "$(dirname "$0")/environment-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures/environments"
 IDP_KIND_CONFIG="$FIX/kind.yaml" # a worker beside the control plane: room for the ci phase's two environments
-ENVNS=pacto-environments # the organization's shared member Secrets
 ENV=pr-482
 ENV2=pr-483 # the ci phase's second environment, beside ENV
-# envns ENV — the environment's own namespace its composite and vcluster live
-# in (delivery.EnvironmentNamespaceOf, for a short name).
-envns() { echo "pacto-env-$1"; }
 VCNS="$(envns "$ENV")"
-DETECTED=pacto-operator-detected
-VCXRD="vclusters.$GROUP"
 CLOUD_GROUP=e2e.pacto.trianalab.io
 CLOUD_XRD="environmentclouds.$CLOUD_GROUP"
-ENV_LABEL=pacto.trianalab.io/environment
-OP_LABEL=delivery.pacto.trianalab.io/environment
 # shellcheck disable=SC2034  # read by render.sh, which pacto ci --publish runs
 export PAUSE_IMG_REF="${PAUSE_IMG%@*}"
 
@@ -200,25 +196,6 @@ trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; dump_environments
 
 # --- reads -------------------------------------------------------------------
 
-# env_ops ENV — the environment Operations of ENV in the delivery namespace.
-env_ops() { kubectl -n "$DNS" get operations -l "$OP_LABEL=$1" -o json; }
-# env_op ENV ACTION — the newest Operation of ENV whose change is ACTION
-# (create, update or delete), empty for none.
-env_op() {
-  env_ops "$1" | jq -r --arg a "$2 environment $1" \
-    '[.items[] | select(.spec.reason | startswith($a))] | sort_by(.metadata.creationTimestamp) | last | .metadata.name // empty'
-}
-has_env_op() { [ -n "$(env_op "$@")" ]; }
-# wait_env_op ENV ACTION — prints the Operation once the promoter raised it.
-wait_env_op() {
-  eventually 120 has_env_op "$1" "$2" || fail "the promoter raised no $2 Operation of environment $1: $(env_ops "$1" | jq -c '[.items[] | {n: .metadata.name, r: .spec.reason, p: .status.phase}]')"
-  env_op "$1" "$2"
-}
-eop() { kubectl -n "$DNS" get operation "$1" -o json; }
-# composite KIND ENV — the composite of ENV the adapter wrote in ENV's own namespace.
-composite() { kubectl -n "$(envns "$2")" get "$1" -l "$ENV_LABEL=$2" -o json 2>/dev/null | jq -c '.items[0] // empty'; }
-composite_ready() { composite "$1" "$2" | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
-composite_gone() { [ -z "$(composite "$1" "$2")" ]; }
 # inventory — every claim, composite and managed resource in the cluster.
 inventory() { for c in claim composite managed; do kubectl get "$c" -A -o name 2>/dev/null || true; done | sort; }
 # unchanged BEFORE WHAT — the inventory is BEFORE, printed as the proof.
@@ -226,25 +203,6 @@ unchanged() {
   local now; now="$(inventory)"
   [ "$now" = "$1" ] || fail "$2 changed the cluster: before $(tr '\n' ' ' <<<"$1"), after $(tr '\n' ' ' <<<"$now")"
   echo "  $2: cluster unchanged"
-}
-clusters() { reg "$PACTO" cluster list --registry "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --output-format json; }
-# member_row UID — the row of UID in pacto cluster list.
-member_row() { clusters 2>/dev/null | jq -c --arg u "$1" 'first(.clusters[]? | select(.uid == $u)) // {}'; }
-row_is() { member_row "$1" | jq -e "$2" >/dev/null 2>&1; } # UID JQ_FILTER
-# signing_root — --trusted-root with the signing runs' root once one wrote
-# it: the plan verifies the CI's signatures as the hub does.
-signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
-# block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
-# JSON, read with the operator's detection; prints it, failing or not. Its
-# stderr follows only on a failure, where a refusal names its code: on
-# success client-go's throttling lines would land ahead of the JSON.
-block_plan() {
-  local name="$1" root err; shift
-  mapfile -t root < <(signing_root)
-  err="$(mktemp)"
-  (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
-    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || cat "$err"
-  rm -f "$err"
 }
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
@@ -335,39 +293,6 @@ payments_publish() {
     || { echo "$out" >&2; fail "pacto ci --publish of payments $1 failed"; }
   published "$1" || { echo "$out" >&2; fail "pacto ci --publish left no bundle or deploy artifact for payments $1"; }
 }
-# ci_sign REPO@DIGEST... — the organization's CI signs each, as $CI_SUBJECT.
-# Every keylesssign run is a Sigstore of its own, so each writes its root and
-# $KEYS/trusted_root.json holds the authorities of every run so far; trust
-# hands it to the hub and to the member.
-SIGN_RUNS=0
-ci_sign() {
-  SIGN_RUNS=$((SIGN_RUNS + 1))
-  "$SIGN_BIN" -root "$KEYS/root-$SIGN_RUNS.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" "$@" \
-    || fail "signing $* as $CI_SUBJECT failed"
-  jq -s '.[0] + {certificateAuthorities: (map(.certificateAuthorities // []) | add), timestampAuthorities: (map(.timestampAuthorities // []) | add),
-    tlogs: (map(.tlogs // []) | add), ctlogs: (map(.ctlogs // []) | add)}' "$KEYS"/root-*.json > "$KEYS/trusted_root.json" \
-    || fail "merging the trusted roots of the signing runs failed"
-}
-# trust [EXTRA_HELM_ARGS...] — the hub verifies publishers against every
-# signing run's root, the organization provisions it in pacto-environments
-# for the member (the vcluster composition reads it there), and the hub
-# names this build's member chart and its environment settings.
-trust() {
-  kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  kubectl -n "$ENVNS" create secret generic member-trusted-root --from-file=trusted_root.json="$KEYS/trusted_root.json" \
-    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  member_values
-  # The recorder's public key is the hub's pin signer: the promoter, and any
-  # reader of publishers.json, verify a produced cluster's automatic join
-  # under it, with no detection.
-  openssl pkey -in "$KEYS/recorder.pem" -pubout -out "$KEYS/recorder.pub" 2>/dev/null || fail "openssl could not derive the recorder's public key"
-  helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-    --set-file delivery.recorder.signing.publicKey="$KEYS/recorder.pub" \
-    --set platform.member.chart="$MEMBER_CHART" --set platform.member.chartDigest="$MEMBER_DIGEST" --set-json "platform.member.values=$MEMBER_VALUES" \
-    "$@" --wait --timeout 300s >/dev/null || fail "helm upgrade with the trusted root, the member chart and the environment settings did not roll out"
-  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
-  pass "the hub verifies publishers against $SIGN_RUNS signing run(s) of $CI_SUBJECT; the member reads the same root in $ENVNS"
-}
 # environment YAML for payments: NAME LIFETIME EXPIRES OFFERING_REF VALUES_JSON;
 # it accepts the major of the version OFFERING_REF is tagged with.
 env_entry() {
@@ -375,96 +300,18 @@ env_entry() {
   [ -z "$3" ] || printf '    expires: "%s"\n' "$3"
   printf '    owner: {team: team-payments}\n    offering:\n      ref: "%s"\n      compatibility: "^%s.0.0"\n      values: %s\n' "$4" "$(sed -E 's/.*:([0-9]+)\.[0-9]+\.[0-9]+@.*/\1/' <<<"$4")" "$5"
 }
-in_minutes() { date -u -d "+$1 minutes" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"$1"M +%Y-%m-%dT%H:%M:%SZ; }
 
-# eo_setup — the hub, the starter catalog copied, this build's operator
-# chart pushed and pinned as the member chart, and the publish key and
-# repository payments is published from. Sets OFFERINGS_SIGNED, the copied
+# eo_setup — the hub with the starter catalog and this build's member chart
+# (env_setup, environment-lib.sh). Sets OFFERINGS_SIGNED, the copied
 # offerings the organization's CI signs with the first payments version.
 eo_setup() {
-  section "SETUP (install): the cluster, its images and one helm install with profile platform"
-  TIMING_PHASE=install
-  idp_starter_install
-  section "SETUP (platform_ready): Crossplane, Flux, Envoy Gateway and cert-manager"
-  TIMING_PHASE=platform_ready
-  idp_starter_platform
-
-  section "SETUP (catalog): the starter catalog copied and the member chart pinned"
-  TIMING_PHASE=catalog
-  local tgz pushed plan="$WORK/catalog-plan.json" e
-  tgz="$(package_chart "$PACTO_CHART")"
-  pushed="$(helm push "$tgz" "oci://$LREG/charts" --plain-http 2>&1)" || fail "helm push of the operator chart failed: $pushed"
-  MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
-  MEMBER_DIGEST="$(awk '/^Digest:/ {print $2}' <<<"$pushed")"
-  [[ "$MEMBER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "helm push printed no chart digest: $pushed"
-  PACK="$(IDP_CATALOG_MIRROR=1 idp_catalog_push "$REG_HOST/upstream" "$PACK_VERSION" "$KEYS/upstream.key")"
-  idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
-  kubectl apply -f "$FIX/crossplane-compose-vcluster.yaml" >/dev/null
-  idp_configurations "$plan" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed"
-  kubectl wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
-    || fail "the Configurations never read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
-  kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$VCXRD" --timeout=120s >/dev/null \
-    || fail "the XRD $VCXRD never read Established"
-  VCLUSTER_REF="$(ref vcluster)"
+  local e
+  env_setup
   OFFERINGS_SIGNED=()
   for e in vcluster http-route certificate; do OFFERINGS_SIGNED+=("acme/$e@$(digest_at "acme/$e" "$(entry_version offering "$e")")"); done
   # The interfaces and adapters those offerings bind, accepted the same way.
   mapfile -t -O "${#OFFERINGS_SIGNED[@]}" OFFERINGS_SIGNED < <(canonical_refs vcluster http-route certificate)
-  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$WORK/sign.pem" 2>/dev/null || fail "openssl could not make the publish key"
-  REPO="$WORK/repo"
-  git init -q "$REPO"
-  pass "the starter catalog is copied, $VCXRD is served, the member chart is $MEMBER_CHART@$MEMBER_DIGEST"
 }
-
-# member_values — MEMBER_VALUES, the values the hub's member chart adds:
-# this build's images from the node, the registry over plain HTTP, the
-# namespaces of the environments it takes requests for created, and the
-# request signers listed so far (MEMBER_SIGNERS).
-MEMBER_SIGNERS='[]'
-MEMBER_EXTRA='{}'
-member_values() {
-  MEMBER_VALUES="$(jq -nc --arg op "$OP_REPO" --arg dl "$DL_REPO" --arg v "$VER" --arg reg "$REG_HOST" \
-    --argjson signers "$MEMBER_SIGNERS" --argjson extra "$MEMBER_EXTRA" \
-    '{global: {imageRegistry: ""}, image: {repository: $op, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
-      delivery: {image: {repository: $dl, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
-        environments: {createNamespaces: true}, identities: {signers: $signers}}} * $extra')"
-}
-
-# The people: the hub lists each request signer, and so does the member
-# through the hub's member values (the composition renders them into the
-# member's chart). joinsign_person lists a request signer on both, the
-# member first, and a decision signer (approve-intent) on the member alone.
-HUB_SIGNERS='[]'
-add_signer() { # hub|member ISSUER ROOT_FILE
-  local entry; entry="$(jq -nc --arg i "$2" --rawfile r "$3" '{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}')"
-  if [ "$1" = hub ]; then
-    HUB_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$HUB_SIGNERS")"
-    helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$HUB_SIGNERS" \
-      --wait --timeout 240s >/dev/null || fail "the hub did not take the signer of $2"
-    # The hub reads the member's requests from its next target snapshot: the
-    # member's intake rereads its signers every 30 seconds and wakes the
-    # snapshot publisher when their issuers change, so it does not wait the
-    # 5-minute interval. A request before it reads MemberTakesNoRequests or
-    # IssuerNotAccepted. A decision on an intent record never asks the hub
-    # which issuers the member takes, so only a request signer, listed on
-    # the member just before, waits for it.
-    if [ -n "${M_UID:-}" ]; then
-      eventually 120 row_is "$M_UID" "(.requests.issuers // []) | any(. == \"$2\")" \
-        || fail "the hub never read $M_UID taking requests signed under $2: $(member_row "$M_UID" | jq -c '.requests')"
-    fi
-  else
-    MEMBER_SIGNERS="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$MEMBER_SIGNERS")"
-    member_values
-    helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-json "platform.member.values=$MEMBER_VALUES" \
-      --wait --timeout 240s >/dev/null || fail "the hub did not take the member signer of $2"
-    eventually 100 member_lists_signer "$2" || fail "the member never listed the signer of $2"
-  fi
-}
-# member_lists_signer ISSUER — the member's published identity policy lists
-# a request signer of ISSUER (the chart renders delivery.identities.signers
-# there, in the delivery namespace, never in the promoter's Deployment).
-member_lists_signer() { vc -n pacto-delivery get configmap pacto-delivery-identities -o json 2>/dev/null | jq -e --arg i "$1" '.data["policy.json"] // "" | contains($i)' >/dev/null; }
-joinsign_run() { local cmd="$1"; shift; reg "$JOINSIGN" "$cmd" -registry "$REG_HOST/acme" -context "kind-$CLUSTER" "$@"; }
 
 # --- the produced cluster --------------------------------------------------------
 
@@ -481,74 +328,6 @@ created() {
   pass "$OP: create environment $1 raised by $(eop "$OP" | jq -r .spec.actor.user) for $CI_SUBJECT, concluded with no approval"
 }
 
-# member_up ENV — the composite of ENV reads Ready, its status names the
-# member's cluster id and key and every output the vcluster interface
-# requires; sets XR, M_UID, M_KEY and the vc kubeconfig.
-member_up() {
-  eventually 400 composite_ready "$VCXRD" "$1" || fail "the VCluster of $1 never read Ready: $(composite "$VCXRD" "$1" | jq -c .status)"
-  XR="$(composite "$VCXRD" "$1" | jq -r .metadata.name)"
-  M_UID="$(composite "$VCXRD" "$1" | jq -r '.status.cluster.uid // empty')"
-  M_KEY="$(composite "$VCXRD" "$1" | jq -r '.status.cluster.memberKeyID // empty')"
-  [ -n "$M_UID" ] && [ -n "$M_KEY" ] || fail "the VCluster $XR names no member cluster id or key: $(composite "$VCXRD" "$1" | jq -c .status.cluster)"
-  # The vcluster interface's outputs: every status path it requires.
-  local p status
-  status="$(composite "$VCXRD" "$1" | jq -c .status)"
-  while read -r p; do
-    jq -e --arg p "$p" 'getpath($p | split(".")) | . != null and . != ""' <<<"$status" >/dev/null \
-      || fail "the VCluster $XR lacks $p, an output the vcluster interface requires: $status"
-  done < <(sed -n 's/.*{path: \([a-zA-Z.]*\), required: true}.*/\1/p' "$_PACTO_ROOT/catalog/starter/interfaces/vcluster/pacto.yaml")
-  VC_KUBECONFIG="$WORK/$1.kubeconfig"
-  kubectl -n "$(envns "$1")" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
-  # The vcluster-small control plane (1 CPU) restarts under load, and a
-  # port-forward dies with the pod it reached: this one forwards again.
-  if [ -z "${VC_PF_LOOP:-}" ]; then
-    port_open "$LOCAL_VC_PORT" && fail "127.0.0.1:$LOCAL_VC_PORT already answers before the port-forward to $XR started"
-    ( trap - EXIT; while :; do kubectl -n "$(envns "$1")" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
-    VC_PF_LOOP=$!
-  fi
-  eventually 60 port_open "$LOCAL_VC_PORT" || fail "the port-forward to the virtual cluster $XR never opened"
-  pass "VCluster $XR is Ready in $(envns "$1"): member $M_UID, key sha256:$M_KEY"
-  kubeconfig_private "$XR-vcluster-kubeconfig" "$(composite "$VCXRD" "$1" | jq -r '.status.kubeconfigSecret // empty')"
-}
-
-# kubeconfig_private SECRET... — KB-S13-1, S-18: no ServiceAccount of the
-# Pacto chart and nothing in the service namespace may read a produced
-# cluster's admin kubeconfig in the environment's own namespace; only the
-# composition's installer there holds it: the promoter binds
-# pacto-composition-installer in that namespace for the compositions, which
-# compose no RBAC, and it installs the vcluster there.
-# The Flux controllers the chart vendors are not Pacto accounts: the member
-# HelmRelease's spec.kubeConfig is read by helm-controller itself, as Flux
-# reads every remote kubeconfig, before it impersonates the installer. Only
-# their exact accounts (files/flux/serviceaccount-*.yaml, pinned by
-# TestKubeconfigPrivacySkipsOnlyVendoredFlux) are skipped; any other account
-# in flux-system is checked.
-FLUX_VENDORED_SAS="flux-system:helm-controller flux-system:kustomize-controller flux-system:source-controller"
-kubeconfig_private() {
-  local s who ns sa ans
-  [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
-  for s in "$@"; do
-    # shellcheck disable=SC2046 # the -e pairs split on purpose
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vxF -e "$VCNS:pacto-composition-installer" $(printf -- '-e %s ' $FLUX_VENDORED_SAS)) "$APP_NS:default"; do
-      ns="${who%%:*}" sa="${who#*:}"
-      ans="$(kubectl auth can-i get "secret/$s" -n "$VCNS" --as "system:serviceaccount:$ns:$sa" \
-        --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
-      [ "$ans" = no ] || fail "$ns/$sa may read the produced cluster's kubeconfig Secret $VCNS/$s"
-    done
-  done
-  pass "no Pacto ServiceAccount and nothing in $APP_NS may read $* in $VCNS"
-}
-# vc ARGS... — kubectl against the virtual cluster through the port-forward.
-# member_diag — what the member's promoter did: its Stages, its placement
-# state and the tail of its log, printed before a member check fails.
-member_diag() {
-  echo "  -- member Stages:"; vc get stages.delivery.pacto.trianalab.io -A -o wide 2>&1 | sed 's/^/    /'
-  echo "  -- member placement state:"; vc -n pacto-delivery get configmap -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, d: (.data // {} | keys)}]' 2>&1 | sed 's/^/    /'
-  echo "  -- member Stage publisher verdicts:"; vc get stages.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", published: .status.published, verdicts: .status.publisher.verdicts}]' 2>&1 | sed 's/^/    /'
-  echo "  -- member placement rows:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | map({service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source, confirm})})' 2>&1 | sed 's/^/    /'
-  echo "  -- member namespace candidates and unread:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '{candidates: (.data["namespaces.json"] // "null" | fromjson), unread: (.data["unread.json"] // "null" | fromjson)}' 2>&1 | sed 's/^/    /'
-  echo "  -- member promoter log:"; vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=80 2>&1 | sed 's/^/    /'
-}
 # member_placed ENV DIGEST — the member's ladder placed payments' Stage in
 # ENV and its publisher check accepted DIGEST there: a request before either
 # is refused (NoStage, or the published gate fails), and that refusal is
@@ -568,24 +347,6 @@ member_placed() {
 # member_trust_row — what the hub reads of the member's recorder key and
 # streams, which verify the intent records a person approves.
 member_trust_row() { echo "  hub reads $M_UID: $(member_row "$M_UID" | jq -c '{state, recorderKey: (.recorderKey // null | if . then {name, keyId: (.keyId // .keyID), streams} else null end), streamsRepository, streams}')"; }
-vc_raw() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$VCNS.svc" "$@"; }
-vc_ready() { vc_raw get --raw /readyz </dev/null >/dev/null 2>&1; }
-# vc ARGS... — kubectl in the member. Its control plane may restart under a
-# loaded node (the port-forward loop reaches the new pod): a command first
-# waits for /readyz again, through one restart and its back-off, never a
-# sleep. The diagnostics set VC_NO_WAIT and read what answers.
-vc() {
-  [ -n "${VC_NO_WAIT:-}" ] || vc_ready || eventually 120 vc_ready || echo "  note: the virtual cluster $XR does not answer /readyz" >&2
-  vc_raw "$@"
-}
-
-# joined ENV OP — the member joined with no person: pacto cluster list reads
-# it approved by provision:<op> for ENV.
-joined() {
-  eventually 120 row_is "$M_UID" '.state == "approved" and .approver == "provision:'"$DNS/$2"'" and .provision.environment == "'"$1"'"' \
-    || fail "pacto cluster list does not read $M_UID approved by provision:$DNS/$2 for $1: $(member_row "$M_UID")"
-  pass "pacto cluster list: $M_UID approved by $(member_row "$M_UID" | jq -r .approver), environment $(member_row "$M_UID" | jq -r .provision.environment)"
-}
 
 # --- phases ------------------------------------------------------------------
 
@@ -617,7 +378,7 @@ phase_create() {
 
   section "CREATE (trust): the member verifies what it applies against the hub's trusted root"
   TIMING_PHASE=trust
-  member_namespace
+  member_namespace "$ENV"
   verified() { vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>/dev/null | jq -e 'any(.items[]; .spec.verify.secretRef == null and .spec.verify.trustedRootSecretRef.name != null)' >/dev/null; }
   eventually 120 verified || { member_diag; fail "the member created no OCIRepository verifying against a trusted root: $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, v: .spec.verify}]')"; }
   pass "the member's OCIRepository $(vc get ocirepositories.source.toolkit.fluxcd.io -A -o json | jq -r 'first(.items[] | select(.spec.verify.trustedRootSecretRef != null) | "\(.metadata.namespace)/\(.metadata.name) trustedRootSecretRef \(.spec.verify.trustedRootSecretRef.name)")')"
@@ -640,90 +401,18 @@ payments_route() {
   printf '  - {name: route, ref: "%s", configuration: provisioning, required: true, values: {host: %s, visibility: public, tls: {certificate: tls}}}\n' "$(ref http-route)" "$PAY_HOST"
   printf '  - {name: tls, ref: "%s", configuration: provisioning, required: true, values: {host: %s, issuer: e2e-ca}}\n' "$(ref certificate)" "$PAY_HOST"
 }
-# member_provisioning — the organization provisions, in pacto-environments,
-# the recorder key and the Evidence Server trust each produced cluster
-# provisions with, and the member allows the run's domain and issuer. The
-# member trusts the upstream key as the attester of adapters, as the hub
-# does: payments' route and tls render through the catalog's adapters, and
-# a member that lists no attester refuses every adapter's conformance proof
-# (AdapterNotConformant), so nothing would provision.
-member_provisioning() {
-  local pubs=() f
-  kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  openssl genpkey -algorithm ed25519 -out "$KEYS/member-recorder.pem" 2>/dev/null || fail "openssl could not generate the member recorder's key"
-  "$PACTO" evidence keygen --out "$KEYS/member-evidence" --key-id runtime >/dev/null || fail "pacto evidence keygen failed"
-  kubectl -n "$ENVNS" create secret generic member-recorder-key --from-file=key.pem="$KEYS/member-recorder.pem" \
-    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
-  kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" --rawfile k "$KEYS/upstream.pub" \
-    '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}},
-      blocks: {publishers: [{key: $k, kinds: ["interface", "adapter"], attests: ["adapter"]}]}}')"
-  pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
-}
-# member_namespace — the platform team creates the environment's namespace
-# in the member: Pacto places payments there by the environment's name, a
-# default placement that creates no namespace a person did not confirm.
-# With it the platform team lets the member's promoter keep the hub's trusted
-# root there (the Role delivery.publishers.trustedRootNamespaces renders on an
-# installation whose namespaces exist when it installs): the pointers it
-# creates verify against that copy.
-member_namespace() {
-  # The vcluster-small control plane restarts under load after the join, and
-  # the port-forward loop reaches it again once it is back.
-  eventually 180 vc_ready || fail "the virtual cluster $XR never answered again after the join"
-  vc create namespace "$ENV" --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "creating namespace $ENV in the member failed"
-  vc -n "$ENV" create role pacto-operator-delivery-trusted-root --verb=get,patch,delete --resource=secrets --resource-name=pacto-trusted-root \
-    --dry-run=client -o yaml | vc apply -f - >/dev/null || fail "granting the member's promoter the trusted root in $ENV failed"
-  vc -n "$ENV" create role pacto-operator-delivery-trusted-root-create --verb=create --resource=secrets --dry-run=client -o yaml | vc apply -f - >/dev/null \
-    || fail "granting the member's promoter the trusted root in $ENV failed"
-  local r
-  for r in pacto-operator-delivery-trusted-root pacto-operator-delivery-trusted-root-create; do
-    vc -n "$ENV" create rolebinding "$r" --role="$r" --serviceaccount=pacto-delivery:pacto-operator-delivery --dry-run=client -o yaml | vc apply -f - >/dev/null \
-      || fail "binding the member's promoter to $r in $ENV failed"
-  done
-}
-# member_package_diag — why the member's packages stall: their revisions'
-# conditions and, read from the host the vcluster syncs its pods to, the
-# member Crossplane's log. Every read may fail without ending the run.
-member_package_diag() {
-  local pod
-  echo "  -- member package revisions:"
-  { vc get configurationrevisions.pkg.crossplane.io -o json 2>/dev/null | jq -c '[.items[]? | {n: .metadata.name, c: [.status.conditions[]? | {type, status, reason, message}]}]' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
-  pod="$(kubectl -n "$VCNS" get pods -o name 2>/dev/null | grep -m1 -- '/crossplane-[^r].*-x-pacto-operator-system-x-' || true)"
-  echo "  -- member Crossplane log ($pod):"
-  { [ -n "$pod" ] && kubectl -n "$VCNS" logs "$pod" --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
-}
 # member_platform — what the platform team adds in the member, as on the hub:
-# the Configurations of the offerings it consumes, the ClusterIssuer e2e-ca and the
-# kinds the starter Compositions compose; then the member runs its adapter.
-# member_configurations — the Configurations of the offerings payments
-# consumes in the member, its route and certificate: each interface's
-# package, which installs its XRD, and the package of the adapter its
-# provisions render through, which installs the Composition they name. The
-# vcluster-small control plane (1 CPU, 1Gi) restarts under the CRDs of all
-# fifteen.
-member_configurations() {
-  idp_configurations "$WORK/catalog-plan.json" | awk '
-    /^---$/ { if (keep) printf "%s", doc; doc = ""; keep = 0; next }
-    { doc = doc $0 "\n" }
-    /^  name: (http-route|http-route-gateway-api|certificate|certificate-cert-manager)$/ { keep = 1 }
-    END { if (keep) printf "%s", doc }
-  ' | awk 'NR > 1 && /^apiVersion:/ { print "---" } { print }'
-}
+# the environment's namespace, the Configurations of the offerings payments
+# consumes there (its route and certificate: each interface's package and
+# its adapter's; the vcluster-small control plane, 1 CPU and 1Gi, restarts
+# under the CRDs of all fifteen), the kinds the starter Compositions compose
+# and the ClusterIssuer e2e-ca; then the member runs its adapter.
 member_platform() {
-  member_namespace
-  [ "$(member_configurations | grep -c '^kind: Configuration$')" = 4 ] \
-    || fail "the catalog plan holds no http-route and certificate Configurations with their adapters' packages: $(member_configurations)"
-  member_configurations | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
-  vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
-    || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
+  member_namespace "$ENV"
+  member_catalog http-route http-route-gateway-api certificate certificate-cert-manager
   vc -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" --dry-run=client -o yaml | vc apply -f - >/dev/null
   eventually 60 vc apply -f "$WORK/cluster-issuer.yaml" >/dev/null || fail "the member's cert-manager never accepted the ClusterIssuer e2e-ca"
-  starter_compose_rbac | vc apply -f - >/dev/null
-  member_adapter() { vc -n "$IDP_NS" get deploy "$ADAPTER" -o json 2>/dev/null | jq -e '.status.readyReplicas >= 1' >/dev/null; }
-  eventually 200 member_adapter || fail "the member never ran $ADAPTER: $(vc -n "$IDP_NS" get deploy -o wide 2>&1)"
-  pass "the member runs $ADAPTER; its Configurations, the ClusterIssuer e2e-ca and the compose role are in place"
+  pass "the member's ClusterIssuer e2e-ca is in place"
 }
 # route_up — payments' route and certificate read Ready in the member, a
 # person approving each member promote held for them, and GET
@@ -863,8 +552,7 @@ applied_after_break_glass() {
 
 phase_retire() {
   eo_setup
-  JOINSIGN="$WORK/joinsign"
-  (cd "$_PACTO_ROOT" && go build -o "$JOINSIGN" ./tests/acceptance/kind/joinsign) || fail "building joinsign failed"
+  joinsign_build
   section "RETIRE (declare): payments 0.9.0 declares $ENV expiring in $EXPIRES_IN, a route and its certificate"
   TIMING_PHASE=declare
   EXPIRES="$(in_minutes "${EXPIRES_IN%m}")"
@@ -1019,8 +707,7 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev
 
 phase_ci() {
   eo_setup
-  JOINSIGN="$WORK/joinsign"
-  (cd "$_PACTO_ROOT" && go build -o "$JOINSIGN" ./tests/acceptance/kind/joinsign) || fail "building joinsign failed"
+  joinsign_build
   section "CI (undeclared): pacto ci --publish --environment pr-999 publishes nothing"
   TIMING_PHASE=undeclared
   local entry
@@ -1322,18 +1009,6 @@ $e2"
 
 # --- the full-stack scenario inside a vcluster environment (fullstack) -------------
 
-# fs_member_configurations — the Configurations of the offerings orders
-# consumes, for the member: each interface's package and its adapter's.
-fs_member_configurations() {
-  idp_configurations "$WORK/catalog-plan.json" | awk -v want="$1" '
-    BEGIN { n = split(want, w, /[ \n]+/); for (i = 1; i <= n; i++) keep_name[w[i]] = 1 }
-    /^---$/ { if (keep) printf "%s", doc; doc = ""; keep = 0; next }
-    { doc = doc $0 "\n" }
-    /^  name: / { if ($2 in keep_name) keep = 1 }
-    END { if (keep) printf "%s", doc }
-  ' | awk 'NR > 1 && /^apiVersion:/ { print "---" } { print }'
-}
-
 # fs_hub_sign REPO@DIGEST... — the organization's CI signs, and the hub and
 # the member trust that run: kubectl and helm reach the hub whatever cluster
 # KUBECONFIG names for the scenario.
@@ -1347,10 +1022,6 @@ phase_fullstack() {
   section "FULLSTACK (environment): payments 0.9.0 declares $ENV, a vcluster-standard environment"
   TIMING_PHASE=declare
   local e1 op1
-  # orders' offerings and the adapter each binds, as the catalog plan names
-  # their Configurations.
-  local names="postgresql postgresql-cloudnativepg bucket bucket-seaweedfs cache cache-valkey queue queue-nats-jetstream
-    http-route http-route-gateway-api certificate certificate-cert-manager observability observability-otel-collector backup backup-velero"
   member_provisioning
   MEMBER_EXTRA="$(jq -c --arg a "$APP_NS" --arg p "$SC_PROD_NS" '. * {platform: {compositionInstaller: {namespaces: [$a, $p]}}}' <<<"$MEMBER_EXTRA")"
   TRUST_ARGS=(--set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust)
@@ -1366,13 +1037,8 @@ phase_fullstack() {
   joined "$ENV" "$op1"
 
   section "FULLSTACK (inside): the member's Configurations, its adapter and the scenario's kubeconfig"
-  [ "$(fs_member_configurations "$names" | grep -c '^kind: Configuration$')" = 16 ] \
-    || fail "the catalog plan does not hold the 16 Configurations of orders' offerings and adapters: $(fs_member_configurations "$names" | grep '^  name: ')"
-  fs_member_configurations "$names" | vc apply -f - >/dev/null || fail "applying orders' Configurations in the member failed"
-  vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
-    || { member_package_diag; fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"; }
-  member_adapter() { vc -n "$IDP_NS" get deploy "$ADAPTER" -o json 2>/dev/null | jq -e '.status.readyReplicas >= 1' >/dev/null; }
-  eventually 200 member_adapter || fail "the member never ran $ADAPTER: $(vc -n "$IDP_NS" get deploy -o wide 2>&1)"
+  # shellcheck disable=SC2086  # the names split on purpose
+  member_catalog $FS_CONFIGURATIONS
   # The scenario's kubectl, helm and pacto reach the member through the
   # port-forward member_up keeps open, by the name vcluster's certificate
   # holds; the hub stays reachable as HUB_KUBECONFIG.
