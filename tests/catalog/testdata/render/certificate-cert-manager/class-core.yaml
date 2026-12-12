@@ -1,0 +1,60 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: TLSCertificate
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: cert-manager.io/v1
+              kind: Certificate
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: certificate'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-tls
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: certificate
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: TLSCertificate
+          name: fixture
+          uid: 59ff2972-c51d-52b0-81b8-3fd02e841d14
+spec:
+    dnsNames:
+        - app.conformance.test
+    duration: 2160h
+    issuerRef:
+        group: cert-manager.io
+        kind: ClusterIssuer
+        name: conformance-ca
+    renewBefore: 720h
+    secretName: fixture-tls

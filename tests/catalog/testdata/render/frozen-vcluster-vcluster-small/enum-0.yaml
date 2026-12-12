@@ -1,0 +1,288 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: VCluster
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              name: fixture-member
+            - apiVersion: helm.toolkit.fluxcd.io/v2
+              kind: HelmRelease
+              name: fixture-vcluster
+            - apiVersion: protection.crossplane.io/v1beta1
+              kind: Usage
+              name: fixture-member-uses-vcluster
+            - apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              name: pacto-installer-fixture-member
+            - apiVersion: source.toolkit.fluxcd.io/v1
+              kind: OCIRepository
+              name: pacto-installer-fixture-vcluster
+status:
+    cluster:
+        oidcIssuer: https://fixture.fixture.svc
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: member, member-source, vcluster, and 1 more'
+          reason: Creating
+          status: "False"
+          type: Ready
+    kubeconfigSecret: fixture-kubeconfig
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: member
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-member
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: VCluster
+          name: fixture
+          uid: 905b253f-908e-57f6-98ed-0c676f135bb6
+spec:
+    chartRef:
+        kind: OCIRepository
+        name: pacto-installer-fixture-member
+    dependsOn:
+        - name: fixture-vcluster
+    install:
+        crds: CreateReplace
+        createNamespace: true
+        remediation:
+            retries: 5
+    interval: 10m
+    kubeConfig:
+        secretRef:
+            key: config
+            name: fixture-vcluster-kubeconfig
+    releaseName: pacto-operator
+    serviceAccountName: pacto-composition-installer
+    storageNamespace: pacto-operator-system
+    targetNamespace: pacto-operator-system
+    timeout: 10m
+    upgrade:
+        crds: CreateReplace
+        remediation:
+            remediateLastFailure: true
+            retries: 5
+    values:
+        platform:
+            certManager:
+                install: true
+            flux:
+                install: true
+            gateway:
+                install: true
+        profile: platform
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: member-source
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: pacto-installer-fixture-member
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: VCluster
+          name: fixture
+          uid: 905b253f-908e-57f6-98ed-0c676f135bb6
+spec:
+    interval: 1h
+    layerSelector:
+        mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+        operation: copy
+    ref:
+        digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    url: oci://registry.conformance.test/pacto-operator
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: member-uses-vcluster
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-member-uses-vcluster
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: VCluster
+          name: fixture
+          uid: 905b253f-908e-57f6-98ed-0c676f135bb6
+spec:
+    by:
+        apiVersion: helm.toolkit.fluxcd.io/v2
+        kind: HelmRelease
+        resourceRef:
+            name: fixture-member
+    of:
+        apiVersion: helm.toolkit.fluxcd.io/v2
+        kind: HelmRelease
+        resourceRef:
+            name: fixture-vcluster
+    replayDeletion: true
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: vcluster
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-vcluster
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: VCluster
+          name: fixture
+          uid: 905b253f-908e-57f6-98ed-0c676f135bb6
+spec:
+    chartRef:
+        kind: OCIRepository
+        name: pacto-installer-fixture-vcluster
+    install:
+        remediation:
+            retries: 5
+    interval: 10m
+    releaseName: fixture
+    serviceAccountName: pacto-composition-installer
+    timeout: 10m
+    upgrade:
+        remediation:
+            remediateLastFailure: true
+            retries: 5
+    values:
+        controlPlane:
+            distro:
+                k8s:
+                    apiServer:
+                        extraArgs:
+                            - --service-account-issuer=https://fixture.fixture.svc
+                            - --api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,https://fixture.fixture.svc
+                    enabled: true
+                    image:
+                        registry: ""
+                        repository: ghcr.io/loft-sh/kubernetes
+                        tag: v1.35.11@sha256:51bcfd77c1cfd3b436337c34186955954266e90dd8cbcf8b0aaff93447063315
+            proxy:
+                extraSANs:
+                    - fixture.fixture.svc
+            statefulSet:
+                image:
+                    registry: ""
+                    repository: ghcr.io/loft-sh/vcluster-oss
+                    tag: 0.38.0@sha256:d8214360f7c1c62eabce0f15ca39d5a701b95bfb82b4a4bc0e9233f591e7f3d4
+                persistence:
+                    volumeClaim:
+                        retentionPolicy: Retain
+                        size: 5Gi
+                probes:
+                    livenessProbe:
+                        failureThreshold: 18
+                        initialDelaySeconds: 60
+                        periodSeconds: 10
+                        timeoutSeconds: 10
+                    readinessProbe:
+                        failureThreshold: 30
+                        periodSeconds: 5
+                        timeoutSeconds: 10
+                    startupProbe:
+                        failureThreshold: 180
+                        periodSeconds: 10
+                        timeoutSeconds: 10
+                resources:
+                    limits:
+                        cpu: "1"
+                        memory: 2Gi
+                    requests:
+                        cpu: 500m
+                        memory: 512Mi
+        experimental:
+            deploy:
+                vcluster:
+                    manifests: |
+                        apiVersion: v1
+                        kind: Namespace
+                        metadata: {name: fixture}
+                        ---
+                        apiVersion: v1
+                        kind: ServiceAccount
+                        metadata: {name: pacto-composition-installer, namespace: fixture}
+                        ---
+                        apiVersion: rbac.authorization.k8s.io/v1
+                        kind: ClusterRoleBinding
+                        metadata: {name: pacto-composition-installer}
+                        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+                        subjects: [{kind: ServiceAccount, name: pacto-composition-installer, namespace: fixture}]
+        exportKubeConfig:
+            additionalSecrets:
+                - name: fixture-vcluster-kubeconfig
+                  server: https://fixture.fixture.svc:443
+        rbac:
+            clusterRole:
+                enabled: false
+        sync:
+            toHost:
+                configMaps:
+                    all: true
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: vcluster-source
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: pacto-installer-fixture-vcluster
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: VCluster
+          name: fixture
+          uid: 905b253f-908e-57f6-98ed-0c676f135bb6
+spec:
+    interval: 1h
+    layerSelector:
+        mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+        operation: copy
+    ref:
+        digest: sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f
+    url: oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart
