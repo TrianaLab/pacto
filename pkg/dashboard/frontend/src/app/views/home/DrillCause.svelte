@@ -38,9 +38,9 @@
   <p class="dc-why">{f0?.message ? sentenceOf(f0.message) : c.sentence}</p>
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if todo?.finding?.waits?.why}: <b>{todo.finding.waits.why}</b>{/if}</p>{/if}
   <p class="dc-owner">{who ? `The ${who} team will be asked to fix it.` : 'Its contract names no owner yet, so anyone who may change it can fix it.'}</p>
+  {#if c.next}<p class="dc-next"><b>Next step:</b> {c.next}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}<dt>Observed by</dt><dd>{f0.by || 'unknown'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd><dt>Check</dt><dd class="dc-code">{f0.code}</dd></dl>{/if}
-  {#if c.next}<p class="dc-next"><b>Next step:</b> {c.next}{#if c.cli && !c.next.includes(c.cli)}, then run <code>{c.cli}</code>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding.</p>{/if}
   <div class="dc-acts">
     {#if c.verb === 'accept' && pk.startsWith('range')}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
     {:else if !kind}<FixFlow {it} />{/if}
