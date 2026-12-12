@@ -105,14 +105,17 @@ var (
 	ErrNoXRD           = errors.New("no XRD maps to the offering or defines the adapter's target")
 	ErrAmbiguousSlug   = errors.New("two XRDs map to the offering")
 	ErrClassNotOffered = errors.New("the class is not in the offering's class enum")
-	ErrNotNamespaced   = errors.New("the XRD serves no namespaced kind")
+	ErrNotNamespaced   = errors.New("the XRD serves no claim, namespaced XR or cluster-scoped v2 XR")
 	ErrNoVersion       = errors.New("the XRD serves no referenceable version")
 )
 
 // Render is the object one intent change asks for: a Claim when the XRD that
-// maps to change.Offering names claimNames (legacy v1), else a namespaced XR
-// of a v2 XRD. classes is the class enum of the offering the intent pins: the
-// class selects the Composition only when it is listed there. ad is the
+// maps to change.Offering names claimNames (legacy v1), else an XR of a v2
+// XRD, namespaced or, for a Cluster XRD, cluster-scoped: named
+// delivery.ClusterResourceName and labelled adapterkit.LabelNamespace with
+// change's namespace, the one its Composition serves. classes is the class
+// enum of the offering the intent pins: the class selects the Composition
+// only when it is listed there. ad is the
 // producers file of the adapter the change renders through, nil for a
 // standalone offering: the XRD is then the one of its target kind, the
 // Composition its classes entry (an absent class reads as default) and
@@ -140,9 +143,14 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 	obj := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
 	obj.SetAPIVersion(f.gvr.GroupVersion().String())
 	obj.SetKind(f.kind)
-	obj.SetNamespace(change.Namespace)
-	obj.SetName(change.Name)
-	obj.SetLabels(Labels(change, svc, env))
+	ns, name := objectAt(f, change)
+	obj.SetNamespace(ns)
+	obj.SetName(name)
+	labels := Labels(change, svc, env)
+	if f.cluster {
+		labels[adapterkit.LabelNamespace] = change.Namespace
+	}
+	obj.SetLabels(labels)
 	obj.SetAnnotations(map[string]string{AnnotationDeletionPolicy: change.DeletionPolicy,
 		AnnotationIntentSeq: strconv.FormatInt(seq, 10), AnnotationIntentRecord: record})
 	// The paths are fixed and spec is a map, so setting a string never fails.
@@ -233,8 +241,10 @@ func BindIdentity(values map[string]any, field, serviceAccount string) (map[stri
 // rule of producer.ComposedSecretAllowed that producer.Allowed and the
 // conformance kit apply too. With no allowlist nothing is compared. known is false
 // when obj carries no composed resource refs Pacto reads: a Claim, whose
-// refs sit on its composite (ClaimComposite names it, and the caller passes
-// that composite as obj), or an XR that names none.
+// refs sit on its composite, or an XR that names none.
+//
+// ponytail: a Claim's composite is not followed; read it through
+// spec.resourceRef when the allowlist must hold for legacy XRDs too.
 func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string, connection string) (extra []string, known bool) {
 	if len(creates) == 0 {
 		return nil, true
@@ -264,31 +274,6 @@ func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string, 
 	return slices.Compact(extra), true
 }
 
-// ClaimComposite is the resource and name of the composite the Claim obj is
-// bound to (its spec.resourceRef), the resource read from the XRD of xrds
-// that defines the composite's kind; ok is false when obj is bound to none
-// (a v2 XR, or a Claim Crossplane has not bound yet) or no XRD defines it.
-// The composite is cluster-scoped, and its spec.resourceRefs name what it
-// composed.
-func ClaimComposite(obj *unstructured.Unstructured, xrds []unstructured.Unstructured) (gvr schema.GroupVersionResource, name string, ok bool) {
-	apiVersion, _, _ := unstructured.NestedString(obj.Object, "spec", "resourceRef", "apiVersion")
-	kind, _, _ := unstructured.NestedString(obj.Object, "spec", "resourceRef", "kind")
-	name, _, _ = unstructured.NestedString(obj.Object, "spec", "resourceRef", "name")
-	gv, err := schema.ParseGroupVersion(apiVersion)
-	if err != nil || kind == "" || name == "" {
-		return schema.GroupVersionResource{}, "", false
-	}
-	for i := range xrds {
-		group, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "group")
-		k, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "names", "kind")
-		plural, _, _ := unstructured.NestedString(xrds[i].Object, "spec", "names", "plural")
-		if group == gv.Group && k == kind && plural != "" {
-			return gv.WithResource(plural), name, true
-		}
-	}
-	return schema.GroupVersionResource{}, "", false
-}
-
 // Resource is the API resource and kind of the object Render writes for
 // offering, or for the adapter target t when the change renders through
 // one: the one its update and delete read.
@@ -298,11 +283,23 @@ func Resource(offering string, t *producer.AdapterTarget, xrds []unstructured.Un
 }
 
 // form is what the XRD of an offering makes Render write: the resource and
-// kind, and the Composition and connection Secret path (a Claim only).
+// kind, and the Composition and connection Secret path (a Claim only), and
+// whether the object is cluster-scoped (the XR of a Cluster v2 XRD).
 type form struct {
 	gvr                       schema.GroupVersionResource
 	kind                      string
 	compositionRef, secretRef []string
+	cluster                   bool
+}
+
+// objectAt is the namespace and name of the object of form f that change
+// writes: change's own, or for a cluster-scoped XR none and
+// delivery.ClusterResourceName.
+func objectAt(f form, change delivery.ProvisionChange) (ns, name string) {
+	if f.cluster {
+		return "", delivery.ClusterResourceName(change.Namespace, change.Name)
+	}
+	return change.Namespace, change.Name
 }
 
 // formOf is the form of the one XRD that maps to offering, or of the one
@@ -384,13 +381,13 @@ func shape(xrd *unstructured.Unstructured) (form, error) {
 			compositionRef: claimCompositionRef, secretRef: claimSecretRef}, nil
 	}
 	scope, _, _ := unstructured.NestedString(xrd.Object, "spec", "scope")
-	if xrd.GetAPIVersion() != "apiextensions.crossplane.io/v2" || (scope != "" && scope != "Namespaced") {
+	if xrd.GetAPIVersion() != "apiextensions.crossplane.io/v2" || (scope != "" && scope != "Namespaced" && scope != "Cluster") {
 		return form{}, fmt.Errorf("%w: %s", ErrNotNamespaced, xrd.GetName())
 	}
 	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "kind")
 	plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "plural")
 	return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: kind,
-		compositionRef: xrCompositionRef}, nil
+		compositionRef: xrCompositionRef, cluster: scope == "Cluster"}, nil
 }
 
 // referenceableVersion is the name of the XRD version that is served and

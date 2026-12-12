@@ -325,7 +325,7 @@ fs_promoted() {
   if [ -z "${FS_RETIRING:-}" ]; then
     for row in "${FS_ROWS[@]}"; do
       IFS=: read -r cfg off plural <<<"$row"
-      xr="$(sc_xr_name "$FS_SVC" "$cfg" "$env")"
+      xr="$(sc_xr_at "$ns" "$plural" "$(sc_xr_name "$FS_SVC" "$cfg" "$env")")"
       sc_ctx "$off" "$FS_ENV_KIND" "ready-$env"
       sc_ready_within "$off" "$FS_ENV_KIND" sc_xr_ready "$ns" "$plural" "$xr" >&2
     done
@@ -428,7 +428,8 @@ fs_https() {
 # back with its value.
 fs_backup_restore() {
   local env="$1" ns xr t b out op r
-  ns="$(fs_ns "$env")" xr="$(sc_xr_name "$FS_SVC" snapshots "$env")" t="$(scd_token)"
+  ns="$(fs_ns "$env")" t="$(scd_token)"
+  xr="$(sc_cluster_name "$ns" "$(sc_xr_name "$FS_SVC" snapshots "$env")")"
   sc_ctx backup "$FS_ENV_KIND" "backup-$env"
   kubectl -n "$ns" create configmap e2e-marker --from-literal=token="$t" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   b="$(scd_backup_now "$ns" "$xr" "$FS_NODE_AGENT")"

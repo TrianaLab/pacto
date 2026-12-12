@@ -11,16 +11,20 @@ The platform team installs Velero with at least one backup storage location
 
 ## What Pacto writes
 
-The Pacto Crossplane adapter writes a `Backup` claim in the service's
-namespace. Crossplane binds it to a cluster-scoped `XBackup` composite,
-which composes the backup tool's objects where the tool reads them, such as
-a Velero Schedule in the `velero` namespace. The claim reads `Ready` once
-the schedule is enabled, and its status carries the outputs below.
+A `Backup` is a cluster-scoped Crossplane v2 composite. For each service,
+configuration and environment that asks for a backup, the Pacto Crossplane
+adapter writes one `Backup`, named after the service's namespace and the
+request (`<namespace>-<service>-<configuration>-<environment>` and a hash)
+and labelled `pacto.trianalab.io/namespace` with the service's namespace.
+The composite composes the backup tool's objects where the tool reads them,
+such as a Velero Schedule in the `velero` namespace that backs up the
+service's namespace. The `Backup` reads `Ready` once the schedule is
+enabled, and its status carries the outputs below.
 
 An installation that applied an earlier `backup` package, whose namespaced
 `Backup` composite never read `Ready` on Crossplane v2, deletes that XRD
 (`backups.catalog.pacto.trianalab.io`) and its composites before it applies
-this one: the `Backup` claim takes the same resource name.
+this one: a CRD keeps the scope it was created with.
 
 ## Core
 
@@ -53,9 +57,9 @@ the backup came from or a new namespace a person names
 (`--target-namespace`); Pacto refuses any other namespace
 (`RestoreNotAllowed`). A restore that replaces objects lists them and waits
 for a person (`DestructiveNeedsPerson`). The adapter writes `spec.restore`
-on the `Backup` claim, Crossplane passes it to the composite, and the
-composition creates a Velero Restore in the `velero` namespace that maps the
-namespace and updates the objects already there; `status.restore` names it.
+on the service's `Backup`, and the composition creates a Velero Restore in
+the `velero` namespace that maps the namespace and updates the objects
+already there; `status.restore` names it.
 Velero restores whole backups, so this offering restores no point in time:
 for that, restore the `postgresql` offering. Pair the offering with
 `deletionPolicy: Orphan` on the claims it protects.

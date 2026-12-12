@@ -461,28 +461,24 @@ const fixtureName = "fixture"
 
 // composite is the composite of target, named fixtureName with the service
 // label Pacto writes on every composite, picking the Composition comp, with
-// spec. Of a Namespaced XRD (xrd, nil for none read) it sits in the
-// namespace fixtureName; of a LegacyCluster one it is cluster-scoped and
-// bound, as Crossplane binds it, to the claim fixtureName the adapter writes
-// in the namespace fixtureName (spec.claimRef and the claim labels).
+// spec. Of a Cluster XRD (xrd, nil for none read) it is cluster-scoped and
+// labelled LabelNamespace fixtureName, as the adapter writes it for a
+// service in the namespace fixtureName; else it sits in that namespace.
 func composite(target producer.AdapterTarget, comp string, spec map[string]any, xrd map[string]any) ([]byte, error) {
 	spec = maps.Clone(spec)
-	ref := map[string]any{"name": comp}
+	spec["crossplane"] = map[string]any{"compositionRef": map[string]any{"name": comp}}
 	labels := map[string]any{"pacto.trianalab.io/service": fixtureName}
 	meta := map[string]any{"name": fixtureName, "labels": labels}
-	if x := xrdShape(xrd); x.legacy {
-		spec["compositionRef"] = ref
-		spec["claimRef"] = map[string]any{"apiVersion": target.APIVersion, "kind": x.claim, "name": fixtureName, "namespace": fixtureName}
-		labels["crossplane.io/claim-name"], labels["crossplane.io/claim-namespace"] = fixtureName, fixtureName
+	if xrdShape(xrd).scope == "Cluster" {
+		labels[LabelNamespace] = fixtureName
 	} else {
-		spec["crossplane"] = map[string]any{"compositionRef": ref}
 		meta["namespace"] = fixtureName
 	}
 	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind, "metadata": meta, "spec": spec})
 }
 
-// xrdDefining is the XRD among the files of bundles that defines t, as its
-// claim or composite kind, nil for none.
+// xrdDefining is the XRD among the files of bundles that defines t, nil for
+// none.
 func xrdDefining(t producer.AdapterTarget, bundles ...Bundle) map[string]any {
 	for _, b := range bundles {
 		for _, p := range slices.Sorted(maps.Keys(b.Files)) {

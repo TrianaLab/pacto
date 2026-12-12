@@ -24,14 +24,15 @@ func (r rendered) named(kind string) map[string]map[string]any {
 // CloudNativePG recovery to the point in time, or an RDS restore.
 func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 	t.Parallel()
-	backup := backupXR("orders-backups-prod", "team-a", "velero", "method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, "+
+	backup := backupXR("team-a-orders-backups-prod-1a2b3c4d", "team-a", "velero", "method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, "+
 		"restore: {snapshot: nightly, targetNamespace: team-a-restore}")
 	r := render(t, renderCase{pkg: "backup", composition: "velero", xr: backup})
 	restore := r.composed["Restore"]
 	spec, _ := restore["spec"].(map[string]any)
 	meta, _ := restore["metadata"].(map[string]any)
 	if spec["backupName"] != "nightly" || spec["namespaceMapping"].(map[string]any)["team-a"] != "team-a-restore" ||
-		spec["existingResourcePolicy"] != "update" || fmt.Sprint(spec["includedNamespaces"]) != "[team-a]" || meta["namespace"] != "velero" {
+		spec["existingResourcePolicy"] != "update" || fmt.Sprint(spec["includedNamespaces"]) != "[team-a]" || meta["namespace"] != "velero" ||
+		!strings.HasPrefix(meta["name"].(string), "team-a-orders-backups-prod-1a2b3c4d-restore-") {
 		t.Fatalf("velero Restore %v", restore)
 	}
 	if st, _ := r.xr["status"].(map[string]any); st["restore"] != "velero/"+meta["name"].(string) {
@@ -70,7 +71,7 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 	t.Parallel()
 	xr := func(extra string) string {
-		return backupXR("b", "team-a", "velero", "schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, "+extra)
+		return backupXR("team-a-b-1a2b3c4d", "team-a", "velero", "schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, "+extra)
 	}
 	for method, want := range map[string]string{"csiSnapshot": "snapshotVolumes", "fileCopy": "defaultVolumesToFsBackup", "databaseNative": "excludedResources"} {
 		r := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method)})
@@ -78,11 +79,11 @@ func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 		if _, ok := s["spec"].(map[string]any)["template"].(map[string]any)[want]; !ok {
 			t.Fatalf("%s: schedule %v has no %s", method, s, want)
 		}
-		// Velero reads its objects in its own namespace only: the claim's
-		// namespace is what the Schedule backs up, never where it sits.
+		// Velero reads its objects in its own namespace only: the namespace
+		// the Backup labels is what the Schedule backs up, never where it sits.
 		meta := s["metadata"].(map[string]any)
-		if meta["namespace"] != "velero" || meta["name"] != "team-a-b" || fmt.Sprint(s["spec"].(map[string]any)["template"].(map[string]any)["includedNamespaces"]) != "[team-a]" ||
-			r.xr["status"].(map[string]any)["schedule"] != "velero/team-a-b" {
+		if meta["namespace"] != "velero" || meta["name"] != "team-a-b-1a2b3c4d" || fmt.Sprint(s["spec"].(map[string]any)["template"].(map[string]any)["includedNamespaces"]) != "[team-a]" ||
+			r.xr["status"].(map[string]any)["schedule"] != "velero/team-a-b-1a2b3c4d" {
 			t.Fatalf("%s: schedule %v, status %v", method, s, r.xr["status"])
 		}
 	}
@@ -94,11 +95,10 @@ func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 	}
 }
 
-// backupXR is the cluster-scoped XBackup composite Crossplane binds to the
-// Backup claim name in namespace ns, as the Pacto adapter writes the claim:
-// spec (YAML flow, without braces) and the Composition comp at
-// spec.compositionRef, the claim at spec.claimRef.
+// backupXR is the cluster-scoped Backup name the Pacto adapter writes for a
+// service in namespace ns, labelled with it: spec (YAML flow, without
+// braces) and the Composition comp.
 func backupXR(name, ns, comp, spec string) string {
-	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: XBackup\nmetadata: {name: " + name + "-x7k2p, labels: {pacto.trianalab.io/service: orders}}\n" +
-		"spec: {" + spec + ", compositionRef: {name: " + comp + "}, claimRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup, name: " + name + ", namespace: " + ns + "}}"
+	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: " + name + ", labels: {pacto.trianalab.io/service: orders, pacto.trianalab.io/namespace: " + ns + "}}\n" +
+		"spec: {" + spec + ", crossplane: {compositionRef: {name: " + comp + "}}}"
 }

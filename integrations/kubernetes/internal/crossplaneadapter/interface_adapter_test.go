@@ -317,17 +317,17 @@ func TestAdapterImplementsOf(t *testing.T) {
 }
 
 // TestRenderThroughAdapterRefusals: a target that is no API version, one
-// whose XRD serves no namespaced kind, and a nested value mapped under a
+// whose XRD serves a legacy cluster-scoped kind with no claim, and a nested value mapped under a
 // value that is no object are refused.
 func TestRenderThroughAdapterRefusals(t *testing.T) {
 	values := map[string]any{"class": "small"}
 	for name, ad := range map[string]*producer.Binding{
 		"no API version": {Target: &producer.AdapterTarget{APIVersion: "a/b/c", Kind: "PostgreSQLInstance"}, Classes: map[string]string{"small": "x"}},
-		"cluster scope":  {Target: &producer.AdapterTarget{APIVersion: "database.acme.io/v1beta1", Kind: "PostgreSQLInstance"}, Classes: map[string]string{"small": "x"}},
+		"legacy cluster": {Target: &producer.AdapterTarget{APIVersion: "database.acme.io/v1beta1", Kind: "PostgreSQLInstance"}, Classes: map[string]string{"small": "x"}},
 	} {
 		x := xrd(t, "xrd-v2.yaml")
-		if name == "cluster scope" {
-			_ = unstructured.SetNestedField(x.Object, "Cluster", "spec", "scope")
+		if name == "legacy cluster" {
+			_ = unstructured.SetNestedField(x.Object, "LegacyCluster", "spec", "scope")
 		}
 		if _, err := Render(adapterChange("small"), values, nil, ad, svc, "staging", 1, "r", []unstructured.Unstructured{x}); err == nil {
 			t.Errorf("%s: rendered", name)

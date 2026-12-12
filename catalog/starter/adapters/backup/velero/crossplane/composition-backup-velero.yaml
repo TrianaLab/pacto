@@ -1,7 +1,8 @@
 # The velero adapter of the backup interface: a Velero Schedule in the
-# velero namespace, where Velero reads it, that backs up the namespace of
-# the Backup claim into the claim's storage location, by CSI snapshot (with
-# the claim's VolumeSnapshotClass when it names one), file copy or
+# velero namespace, where Velero reads it, that backs up the service's
+# namespace (the pacto.trianalab.io/namespace label of the cluster-scoped
+# Backup) into the claim's storage location, by CSI snapshot (with the
+# claim's VolumeSnapshotClass when it names one), file copy or
 # (databaseNative) the namespace's objects only, keeping each backup for
 # retentionDays. A governed restore (spec.restore) composes a Velero Restore
 # of the named backup, or the newest one of the schedule, into the namespace
@@ -11,7 +12,7 @@ kind: Composition
 metadata:
   name: backup-velero
 spec:
-  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: XBackup}
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
   mode: Pipeline
   pipeline:
     - step: compose
@@ -25,10 +26,12 @@ spec:
             {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
             {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
-            {{- /* The composite is cluster-scoped: the claim the Pacto adapter wrote names
-                 the service's namespace and the use, and Crossplane binds it in claimRef. */}}
-            {{- $name := $xr.spec.claimRef.name }}
-            {{- $ns := $xr.spec.claimRef.namespace }}
+            {{- /* The Backup is cluster-scoped and unique per use: the Pacto adapter names it
+                 and labels it with the service's namespace, the one the Schedule includes.
+                 A Backup without that label composes nothing: Velero would back up every namespace. */}}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/namespace" }}
+            {{- if not $ns }}{{ fail "the Backup names no namespace in its pacto.trianalab.io/namespace label" }}{{ end }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
             {{- $ready := dict }}
@@ -45,7 +48,7 @@ spec:
             apiVersion: velero.io/v1
             kind: Schedule
             metadata:
-              name: {{ printf "%s-%s" $ns $name }}
+              name: {{ $name }}
               namespace: velero
               labels: {{ toJson $pactoLabels }}
               annotations:
@@ -83,7 +86,7 @@ spec:
             {{- $restore := "" }}
             {{- with $spec.restore }}
             {{- $rid := sha256sum (toJson .) | trunc 8 }}
-            {{- $restore = printf "%s-%s-restore-%s" $ns $name $rid }}
+            {{- $restore = printf "%s-restore-%s" $name $rid }}
             {{- $rphase := "" }}
             {{- with index $observed "restore" }}{{ $rphase = default "" .resource.status.phase }}{{ end }}
             ---
@@ -100,7 +103,7 @@ spec:
               {{- if .snapshot }}
               backupName: {{ .snapshot }}
               {{- else }}
-              scheduleName: {{ printf "%s-%s" $ns $name }}
+              scheduleName: {{ $name }}
               {{- end }}
               includedNamespaces: [{{ $ns }}]
               {{- if and .targetNamespace (ne .targetNamespace $ns) }}
@@ -112,9 +115,9 @@ spec:
             {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
-            kind: XBackup
+            kind: Backup
             status:
-              schedule: {{ printf "velero/%s-%s" $ns $name }}
+              schedule: {{ printf "velero/%s" $name }}
               phase: {{ $phase | quote }}
               {{- if $restore }}
               restore: {{ printf "velero/%s" $restore }}

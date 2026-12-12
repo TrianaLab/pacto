@@ -170,6 +170,11 @@ func TestLiveCompositeShape(t *testing.T) {
 		if ns != tc.ns || legacy != tc.legacyRef || v2 == tc.legacyRef || spec["storageGi"] != 20 {
 			t.Errorf("%s: namespace %q, spec %v", name, ns, spec)
 		}
+		// Only a Cluster XR names the namespace it serves in a label.
+		served, _ := obj["metadata"].(map[string]any)["labels"].(map[string]any)[LabelNamespace].(string)
+		if want := map[bool]string{true: "team-a"}[name == "v2 cluster-scoped"]; served != want {
+			t.Errorf("%s: %s %q, want %q", name, LabelNamespace, served, want)
+		}
 	}
 }
 

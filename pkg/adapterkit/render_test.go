@@ -235,42 +235,36 @@ func TestRandomFixtureKeepsWhatItCannotDraw(t *testing.T) {
 	}
 }
 
-// TestRenderLegacyCompositeIsBoundToItsClaim: the render leg's composite of
-// a LegacyCluster XRD (found among the bundles' files by its composite or
-// claim kind) is cluster-scoped, names its Composition at spec.compositionRef
-// and is bound to the claim fixture in the namespace fixture, as Crossplane
-// binds the composite of the claim the adapter writes.
-func TestRenderLegacyCompositeIsBoundToItsClaim(t *testing.T) {
-	const def = "apiVersion: apiextensions.crossplane.io/v1\nkind: CompositeResourceDefinition\nmetadata: {name: xbackups.catalog.pacto.trianalab.io}\n" +
-		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: XBackup, plural: xbackups}\n  claimNames: {kind: Backup, plural: backups}\n" +
+// TestRenderClusterCompositeNamesItsNamespace: the render leg's composite
+// of a Cluster XRD (found among the bundles' files by its kind) sits in no
+// namespace and names the one it serves in LabelNamespace, as the adapter
+// writes it; a Namespaced one sits in the namespace fixture.
+func TestRenderClusterCompositeNamesItsNamespace(t *testing.T) {
+	const def = "apiVersion: apiextensions.crossplane.io/v2\nkind: CompositeResourceDefinition\nmetadata: {name: backups.catalog.pacto.trianalab.io}\n" +
+		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: Backup, plural: backups}\n  scope: Cluster\n" +
 		"  versions: [{name: v1, served: true, referenceable: true}]\n"
 	b := Bundle{Files: map[string][]byte{"configuration/x.schema.json": []byte("{}"), "crossplane/xrd.yaml": []byte(def)}}
-	target := producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "XBackup"}
+	target := producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "Backup"}
 	xrd := xrdDefining(target, Bundle{}, b)
-	if xrd == nil || xrdDefining(producer.AdapterTarget{APIVersion: target.APIVersion, Kind: "Backup"}, b) == nil {
-		t.Fatal("the XRD defining XBackup and its claim Backup is not found")
+	if xrd == nil || xrdDefining(producer.AdapterTarget{APIVersion: target.APIVersion, Kind: "Bucket"}, b) != nil {
+		t.Fatal("the XRD defining Backup, and only it, is not found")
 	}
-	if xrdDefining(producer.AdapterTarget{APIVersion: target.APIVersion, Kind: "Bucket"}, b) != nil {
-		t.Fatal("an XRD of another kind is found")
-	}
-	raw, err := composite(target, "backup-velero", map[string]any{"schedule": "0 2 * * *"}, xrd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var xr map[string]any
-	if err := yaml.Unmarshal(raw, &xr); err != nil {
-		t.Fatal(err)
-	}
-	meta, spec := xr["metadata"].(map[string]any), xr["spec"].(map[string]any)
-	claim := map[string]any{"apiVersion": target.APIVersion, "kind": "Backup", "name": "fixture", "namespace": "fixture"}
-	switch {
-	case meta["namespace"] != nil:
-		t.Errorf("the legacy composite sits in namespace %v", meta["namespace"])
-	case spec["crossplane"] != nil || spec["compositionRef"].(map[string]any)["name"] != "backup-velero":
-		t.Errorf("the Composition is not at spec.compositionRef: %v", spec)
-	case fmt.Sprint(spec["claimRef"]) != fmt.Sprint(claim):
-		t.Errorf("claimRef %v, want %v", spec["claimRef"], claim)
-	case meta["labels"].(map[string]any)["crossplane.io/claim-namespace"] != "fixture":
-		t.Errorf("labels %v carry no claim namespace", meta["labels"])
+	for scope, want := range map[string]string{"Cluster": "", "Namespaced": "fixture"} {
+		xrd["spec"].(map[string]any)["scope"] = scope
+		raw, err := composite(target, "backup-velero", map[string]any{"schedule": "0 2 * * *"}, xrd)
+		var xr map[string]any
+		if err == nil {
+			err = yaml.Unmarshal(raw, &xr)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta, spec := xr["metadata"].(map[string]any), xr["spec"].(map[string]any)
+		labels := meta["labels"].(map[string]any)
+		served := map[bool]any{true: "fixture"}[scope == "Cluster"]
+		if ns, _ := meta["namespace"].(string); ns != want || labels[LabelNamespace] != served ||
+			spec["crossplane"].(map[string]any)["compositionRef"].(map[string]any)["name"] != "backup-velero" {
+			t.Errorf("%s: %v", scope, xr)
+		}
 	}
 }

@@ -114,7 +114,7 @@ func TestRenamedCompositionsComposeTheSame(t *testing.T) {
 			def := yamlDoc(t, filepath.Join(tree, "crossplane", c.oldPkg, "xrd.yaml"))["spec"].(map[string]any)
 			kind := def["names"].(map[string]any)["kind"].(string)
 			xr := func(comp, spec string) string {
-				if def["claimNames"] != nil {
+				if def["scope"] == "Cluster" {
 					return backupXR("orders-db-prod", "team-a", comp, spec)
 				}
 				return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: " + kind + "\nmetadata: {name: orders-db-prod, namespace: team-a, creationTimestamp: '2026-12-01T10:00:00Z', labels: {pacto.trianalab.io/service: orders}}\n" +

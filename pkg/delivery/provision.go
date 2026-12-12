@@ -273,6 +273,20 @@ func ResourceName(domain, service, configuration, environment string) string {
 	return name
 }
 
+// ClusterResourceName names the cluster-scoped resource that stands for the
+// resource name (ResourceName) in namespace ns, such as the composite of an
+// offering whose XRD is cluster-scoped: <ns>-<name> and an 8-hex hash of
+// ns/name, so it stays unique per namespace, service, configuration and
+// environment, cut to 54 characters before the hash so it fits a label value
+// (Crossplane labels what a composite composes with its name).
+func ClusterResourceName(ns, name string) string {
+	base := ns + "-" + name
+	if len(base) > 54 {
+		base = strings.TrimRight(base[:54], "-")
+	}
+	return base + "-" + hex8(ns+"/"+name)
+}
+
 func hex8(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:4])
