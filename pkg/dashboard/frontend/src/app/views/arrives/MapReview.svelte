@@ -8,7 +8,7 @@
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { api } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
-  import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { ClusterLabels } from '../../data/api/delivery.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -25,6 +25,9 @@
   let labels = $state<ClusterLabels>(null);
   void readClusterNames().then((c) => (clusters = c ?? []));
   void readClusterLabels().then((l) => (labels = l));
+  // the environment offering each environment runs on, from its published placement: a deleted one releases it
+  let offs = $state<Record<string, string> | null>(null);
+  void readEnvOfferings().then((o) => (offs = o));
   // an environment the draft deletes: where it runs goes once the map publishes, each placement Pacto wrote for it
   const goneEnvs = $derived(map && d ? map.rungs.filter((r) => !d.envs.some((e) => e.id === r.id)).map((r) => ({ r,
     stages: Math.max(0, ...map.ladders.flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
@@ -55,7 +58,7 @@
     } catch (e) { unErr = refusalOf(e); }
   }
   const discard = () => { if (!map) return; edSave(null); code = null; const x = edFrom(map); if (draft && onedit) onedit(x); else own = x; flow.reset(); };
-  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => (x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`)), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
+  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
 
 {#if map && d && (sentences.length || flow.published.length || flow.plans.length)}

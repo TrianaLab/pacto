@@ -9,7 +9,7 @@ import { pages } from '../arrives/index.ts';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
-import { mapOf, gateLift, edAddGate, edLoad, type PlatformMap } from '../../data/api/arrives.ts';
+import { mapOf, gateLift, type PlatformMap } from '../../data/api/arrives.ts';
 import { SETI } from '../../data/api/settings.ts';
 import { route as resolve, type Route } from '../../router.ts';
 
@@ -104,9 +104,6 @@ describe('a gate on a step', () => {
     expect(draft().pol['progressive-into-prod']).toEqual({ type: 'progressive', waves: 1, budget: 25 });
     expect(gateLift({ type: 'waves', rule: 'Moves in 4 waves, each verified before the next' }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
     expect(gateLift({ type: 'waves', rule: 'x', block: 'mine' }, 'prod')).toBeNull();
-    const stage = [{ type: 'waves', label: 'waves', state: 'clear', rule: 'Moves in 3 waves', stages: 1 }];
-    expect(edAddGate(edLoad(map), stage, 'web', 'dev>prod', 'waves', 'progressive-into-prod')?.[0]).toBe('GateAlreadyOnStep');
-    expect(edAddGate(edLoad(map), stage, 'web', 'dev>prod', 'waves', 'progressive-into-prod', true)).toBeNull();
   });
 
   it('adds an approval check from a team picked from the real teams, and names the kinds the step cannot take', async () => {

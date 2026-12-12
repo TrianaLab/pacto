@@ -217,20 +217,18 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   });
 });
 
-// The gate on a step, edited on Build's map (#600 M16 phase 8: Delivery opens the same panel read-only): the step's
-// marker opens its gates, and a gate opens with its rule and Edit gate
+// The gate on a step, edited on Path to production (#600 M16 phase 9: Delivery opens the same panel read-only): the
+// step's diamond opens its checks, a check opens with its rule and Edit gate edits it in place, into the shared draft
 const buildGate = async (page: Page, type: string, as = '') => {
-  await open(page, '#/build', { as });
+  await open(page, '#/build/path', { as });
   await view(page).locator('[data-mgate$=">prod"]').first().click();
   await view(page).locator(`.mt-card [data-gopen$="|${type}"]`).first().click();
   const card = view(page).locator('.mt-card');
   await expect(card, 'the gate opens its panel').toContainText('Set in');
   return card;
 };
-const openGate = async (page: Page) => {
-  return buildGate(page, 'readiness');
-};
-// each Continue of a Build flow waits for the next step to draw
+const openGate = async (page: Page) => buildGate(page, 'readiness');
+// each Continue of a create flow waits for the next step to draw
 const cont = async (page: Page, n: number) => {
   for (let i = 0; i < n; i++) {
     const at = Number(new URL(page.url()).hash.match(/step=(\d)/)?.[1] ?? 1);
@@ -238,34 +236,36 @@ const cont = async (page: Page, n: number) => {
     await expect(page).toHaveURL(new RegExp(`step=${at + 1}`));
   }
 };
+// the sticky unsaved changes bar every Build page draws opens the Review and publish drawer; Discard ends the draft
+const review = async (page: Page) => { await page.locator('[data-bk-bar] [data-cf-review]').click(); const d = page.locator('[data-cf-drawer]'); await expect(d).toBeVisible(); return d; };
+const discard = async (page: Page) => { const keep = page.locator('[data-cf-drawer] [data-cf-keep]'); if (await keep.count()) await keep.click(); await page.locator('[data-bk-discard]').click(); await expect(page.locator('[data-bk-bar]')).toHaveCount(0); };
+const noProblem = (d: Locator) => expect(d.locator('[data-tri="Problem"]'), 'the draft plans with no refusal').toHaveCount(0, { timeout: 15_000 });
 
 test.describe('CRUD: gates', () => {
-  test('[UC-PROMOTE] happy: Edit gate opens the gate form prefilled, a new threshold plans and names the keys it changes', async ({ page }) => {
+  test('[UC-PROMOTE] happy: Edit gate opens the rule prefilled and a new threshold goes into the draft the unsaved changes bar plans', async ({ page }) => {
     const d = await openGate(page);
     await d.locator('[data-gedit]').click();
-    await expect(page, 'Edit gate opens the create-a-gate form').toHaveURL(/goal=gate.*step=2|step=2.*goal=gate/);
-    await expect(view(page), 'the form says it edits the published gate').toContainText('Editing gate');
-    const min = view(page).getByLabel('Minimum readiness');
+    const min = d.locator('[data-grmin="g"]');
     await expect(min, 'the rule the step states is prefilled').not.toHaveValue('');
     await min.fill('95');
-    await cont(page, 2);
-    await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
-    await expect(view(page).getByRole('button', { name: /^Request approval$/ }), 'the reviewed plan asks for approval').toBeEnabled();
-    await view(page).locator('[data-cfstopedit]').click();
-    await expect(view(page), 'Stop editing leaves the published gate as it is').not.toContainText('Editing gate');
+    await d.locator('[data-gr-save="g"]').click();
+    await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' })).toBeVisible();
+    const r = await review(page);
+    await expect(r, 'the drawer names the check it changes').toContainText(/(Change|Set) the readiness minimum check /);
+    await noProblem(r);
+    await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
+    await discard(page);
   });
   test('[UC-PROMOTE] edge: Remove from this step takes the gate off in the draft and Review and publish plans the map without it', async ({ page }) => {
-    // the gate block itself, opened from the Build map: each step it is on has its Remove, into the shared draft
-    await open(page, '#/build?focus=gb:waves', { as: 'pat' });
+    // the gate block itself, opened on Path to production: each step it is on has its Remove, into the shared draft
+    await open(page, '#/build/path?focus=gb:waves', { as: 'pat' });
     const rm = view(page).locator('.mt-card [data-grm]').first();
     await rm.click();
     await expect(view(page).locator('.mt-card [role=status]'), 'the removal stays a draft').toContainText('in this draft');
-    await view(page).locator('.mt-card [data-greview]').click();
-    await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
-    await expect(view(page), 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
-    await expect(view(page).locator('[role=alert]'), 'the map without it plans with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
+    const r = await review(page);
+    await expect(r, 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
+    await noProblem(r);
+    await discard(page);
   });
 });
 
@@ -491,118 +491,105 @@ test.describe('CRUD: clusters and members', () => {
   }
 });
 
-test.describe('CRUD: environments, placements and environment offerings (Build environments)', () => {
-  // an environment is edited in its one panel (#600 M15i): Build › Environments lists it and opens the panel
-  const station = (page: Page, name: string) => view(page).locator('[data-env-open]').filter({ hasText: new RegExp(`^${name.replace('/', '\\/')}$`) });
-  const env = async (page: Page, name: string) => { await station(page, name).click(); const d = dlg(page); await expect(d.locator('.envp-def')).toHaveAttribute('open', ''); return d; };
+test.describe('CRUD: environments, placements and environment offerings (Path to production)', () => {
+  // an environment is edited in its one panel (#600 M15i): Path to production's station opens it, its definition first
+  const env = async (page: Page, name: string, as = '') => { await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`, { as }); const d = view(page).locator('.mt-card'); await expect(d.locator('.envp-def')).toHaveAttribute('open', ''); return d; };
   const STAGING = 'edge-cluster/staging';
   test('[UC-ENVIRONMENTS] happy: an environment on an environment offering names it, pinned by digest', async ({ page }) => {
-    await open(page, '#/build/environments');
     await expect((await env(page, STAGING)).locator('[data-led-off]'), 'the offering its placement pins').toHaveValue(/offerings\/vcluster@sha256:[a-f0-9]{64}$/);
   });
   test('[UC-ENVIRONMENTS] edge: changing an environment\'s offering plans its placement with the new target', async ({ page }) => {
-    await open(page, '#/build/environments');
     const f = (await env(page, STAGING)).locator('[data-led-off]');
     await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
-    await open(page, '#/build/environments?step=3');
-    await expect(view(page), 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`);
-    await expect(view(page).locator('[role=alert]'), 'the ladders and the placement plan with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await expect(view(page).locator('pre.code').first(), 'the plan shows its declarations').toBeVisible({ timeout: 15_000 });
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
+    const r = await review(page);
+    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`);
+    await noProblem(r);
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: changing where an environment runs plans its placement on each cluster it matches', async ({ page }) => {
-    await open(page, '#/build/environments');
     const f = (await env(page, 'test')).locator('[data-led-sel]');
     await f.fill('env=prod'); await f.blur();
-    await open(page, '#/build/environments?step=3');
-    await expect(view(page), 'the change names where it runs').toContainText('test runs on env=prod');
-    await expect(view(page).locator('[role=alert]'), 'the ladders and the placements plan with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
+    const r = await review(page);
+    await expect(r, 'the change names where it runs').toContainText('test runs on env=prod');
+    await noProblem(r);
+    await discard(page);
   });
-  // deleting staging on the edge cluster: its ladder moves to a new environment (a ladder keeps two), then it is deleted
-  // (the kernel refuses its publish while it offers redis, EnvironmentInUse, so step 4 offers no Discard: the draft ends with the page)
+  // deleting staging on the edge cluster: '+' puts a new environment on its ladder first (a ladder keeps two), staging
+  // leaves the ladder, then it is deleted; the drawer says what goes with it
   const deleteStaging = async (page: Page) => {
-    await open(page, '#/build/environments', { as: 'pat' });
-    await view(page).locator('[data-led-add]').click();
-    await expect(dlg(page), 'a new environment opens in its panel').toContainText('env-1');
-    await closes(page);
-    const lad = view(page).locator(`section[aria-label="Ladder ${STAGING} → prod"]`);
-    await pick(page, lad, /^Add an environment to /, /^env-1$/);
-    await expect(lad.locator('.ed-path'), 'the ladder takes the new environment').toContainText('env-1');
+    await open(page, `#/build/path?focus=${encodeURIComponent(`ins:${STAGING}>prod:0`)}`, { as: 'pat' });
+    await view(page).locator('[data-envc-name]').fill('env-e2e');
+    await view(page).locator('[data-envc-add]').click();
+    await open(page, `#/build/path?focus=${encodeURIComponent(`ladder:${STAGING}>prod`)}`, { as: 'pat' });
+    const lad = view(page).locator('.ladp');
+    await expect(lad.locator('.ed-path'), 'the ladder takes the new environment').toContainText('env-e2e');
     await lad.getByRole('button', { name: new RegExp(`^Remove ${STAGING.replace('/', '\\/')}`) }).click();
-    const d = await env(page, STAGING);
+    const d = await env(page, STAGING, 'pat');
     await d.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(d, 'the panel says the draft no longer holds it').toContainText(`Pacto reads no environment`);
-    await closes(page);
-    await expect(station(page, STAGING)).toHaveCount(0);
-    await open(page, '#/build/environments?step=3');
-    return view(page).locator('[data-edgone]');
+    await expect(d, 'the draft no longer holds it').toContainText(`Nothing called ${STAGING}`);
+    return review(page);
   };
   test('[UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires', async ({ page }) => {
-    const gone = await deleteStaging(page);
-    await expect(gone, 'the Stages into it retire with it').toContainText(/Retires (\d+ Stages?|the Stages) into edge-cluster\/staging/);
+    const r = await deleteStaging(page);
+    await expect(r, 'the Stages into it retire with it').toContainText(/Retires (\d+ Stages?|the Stages) into edge-cluster\/staging/);
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: deleting an environment removes where it ran once the ladders publish', async ({ page }) => {
-    const gone = await deleteStaging(page);
-    await expect(gone, 'its placements go once the ladders publish').toContainText('where it runs goes once the ladders publish: placement edge-cluster-staging');
+    const r = await deleteStaging(page);
+    await expect(r, 'its placements go once the platform map publishes').toContainText('Remove placement edge-cluster-staging once the map publishes');
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: deleting an environment on an environment offering releases the offering', async ({ page }) => {
-    const gone = await deleteStaging(page);
-    await expect(gone, 'it releases the environment offering').toContainText(/releasing the environment offering demo\.pacto\.local\/offerings\/vcluster@sha256:/);
+    const r = await deleteStaging(page);
+    await expect(r, 'it releases the environment offering').toContainText(/releasing the environment offering demo\.pacto\.local\/offerings\/vcluster@sha256:/);
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] happy: adding an environment on a vcluster plans the placement that pins its environment offering', async ({ page }) => {
-    await open(page, '#/build/new?goal=environment&step=1');
-    await view(page).getByLabel(/^Name$/).fill('preview-e2e');
-    await view(page).locator('[data-cff="where"][value="vcluster"]').check();
-    await view(page).locator('[data-cff="envOff"]').fill(`demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
-    await cont(page, 3);
-    // the create form is the guided form of the shared draft: it ends at the one Review and publish (#600 M15l)
-    await view(page).locator('[data-cfdraft]').click();
-    await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
-    await expect(view(page), 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
-    await expect(view(page).locator('pre.code').first(), 'the plan shows its declarations').toBeVisible({ timeout: 15_000 });
-    await open(page, '#/build/environments?step=4');
-    await expect(view(page).getByRole('button', { name: 'Publish the platform map' }), 'the reviewed plan can be published').toBeEnabled({ timeout: 15_000 });
-    await view(page).getByRole('button', { name: 'Discard' }).click();
+    await open(page, '#/build/path?focus=new:env', { as: 'pat' });
+    await view(page).locator('[data-envc-name]').fill('preview-e2e');
+    await view(page).locator('.envc summary').click();
+    await view(page).locator('[data-envc-off]').fill(`demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
+    // the create mode is the guided form of the shared draft: Add to draft, then the one Review and publish (#600 M16 phase 9)
+    await view(page).locator('[data-envc-add]').click();
+    const r = await review(page);
+    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
+    await noProblem(r);
+    await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
+    await discard(page);
   });
   // the product DRY audit (#600 M15l): every edit of the platform map is a draft edit the one Review and publish plans
   test('[UC-ENVIRONMENTS] edge: an environment\'s limits and a new placement are draft edits Review and publish plans', async ({ page }) => {
-    await open(page, '#/build/environments');
-    const d = await env(page, 'test');
+    const d = await env(page, 'test', 'pat');
     await d.locator('.envp-lim > summary').click();
     await d.locator('[data-env-lim="test|pods"]').fill('50'); await d.locator('[data-env-lim="test|pods"]').blur();
     // a joined cluster it is not placed on yet (the native select under the kit's combobox)
-    await d.locator('.plc-add select').evaluate((sel: HTMLSelectElement) => { const on = [...document.querySelectorAll<HTMLElement>('[role=dialog] [data-plc]')].map((x) => (x.dataset.plc ?? '').split('/')[0]); const o = [...sel.options].find((x) => !on.includes(x.value)); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } });
+    await d.locator('.plc-add select').evaluate((sel: HTMLSelectElement) => { const on = [...document.querySelectorAll<HTMLElement>('.mt-card [data-plc]')].map((x) => (x.dataset.plc ?? '').split('/')[0]); const o = [...sel.options].find((x) => !on.includes(x.value)); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } });
     await d.locator('[data-plc-add="test"]').click();
     await expect(d.locator('[data-plc] .more').filter({ hasText: 'added in this draft' }), 'the placement waits in the draft').toHaveCount(1);
-    await closes(page);
-    await open(page, '#/build/environments?step=3');
-    await expect(view(page), 'What changes names the limits').toContainText('Limits of test');
-    await expect(view(page), 'and the placement').toContainText(/Place test on cluster /);
-    await expect(view(page).locator('[role=alert]'), 'the ladders and the placement plan with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
+    const r = await review(page);
+    await expect(r, 'What changes names the limits').toContainText('Limits of test');
+    await expect(r, 'and the placement').toContainText(/Place test on cluster /);
+    await noProblem(r);
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
-    await open(page, '#/build?list=1');
+    await open(page, '#/build/advanced');
     await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout: waves and error budget');
-    await expect(view(page).getByRole('link', { name: 'Refusals' }), 'Refusals opens the refused changes').toHaveAttribute('href', '#/delivery/published');
-    await open(page, '#/build');
+    await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
-    await expect(page, 'New ladder adds one on Build > Environments').toHaveURL(/#\/build\/environments$/);
-    await expect(view(page).locator('[data-edl="ladder-1"]'), 'the new ladder opens its card').toBeVisible();
+    await expect(page, 'New ladder adds one and opens it').toHaveURL(/focus=ladder%3Aladder-1/);
+    await expect(view(page).locator('.ladp[data-ladp="ladder-1"]'), 'the new ladder opens its panel').toBeVisible();
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: Temporary environments have one address that lists them and caps how long they run', async ({ page }) => {
-    // edited on Build's map (#600 M16 phase 8: Delivery shows them read-only)
-    await open(page, '#/build?focus=env:temporary');
+    // edited on Path to production (#600 M16 phase 8: Delivery shows them read-only)
+    await open(page, '#/build/path?focus=env:temporary');
     const d = view(page).locator('.mt-card');
     await expect(d, 'their section of the environment panel opens').toContainText('Temporary environments');
     await expect(d.getByLabel('Longest a temporary environment runs'), 'the platform map caps them').toBeVisible();
   });
   test('[UC-ENVIRONMENTS] happy: Build environments reads where an environment is placed from its published placement', async ({ page }) => {
-    await open(page, '#/build/environments');
+    await open(page, '#/build/path');
     const l = await api(page, 'GET', '/api/block/list?kind=placement');
     const p = (l.body?.blocks ?? []).find((b: { values?: { environment?: string } }) => b.values?.environment === STAGING);
     expect(p, 'the installation publishes a placement for staging on the edge cluster').toBeTruthy();
@@ -623,11 +610,11 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await open(page, '#/');
     const { name } = await chosen(page);
     expect(name, 'the demo delivers a service into an environment').toBeTruthy();
-    await open(page, `#/build?focus=${encodeURIComponent('env:' + name)}`);
+    await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`);
     const b = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
     await expect(b.locator('.envp-def'), 'Build opens its definition first').toHaveAttribute('open', '');
     const f = b.locator('[data-env-name]'); await f.fill(`${name}-e2e`); await f.blur();
-    await expect(b.locator('[data-env-review]'), 'the rename is in the draft').toBeVisible();
+    await expect(page.locator('[data-bk-bar]'), 'the rename is in the draft').toContainText('1 unsaved change');
     // Delivery opens the same panel read-only, its live state first, and sends the edit to Path to production
     await open(page, `#/delivery?focus=${encodeURIComponent('env:' + name)}`);
     const d = view(page).locator(`.mt-card .envp[data-envp="${name}"]`);
@@ -635,11 +622,11 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await d.locator('.envp-def > summary').click();
     await expect(d.locator('[data-env-name]'), 'Delivery edits nothing').toHaveCount(0);
     await expect(d.getByRole('link', { name: 'Edit in Path to production' })).toBeVisible();
-    await open(page, `#/build?focus=${encodeURIComponent('env:' + name)}`);
+    await open(page, `#/build/path?focus=${encodeURIComponent('env:' + name)}`);
     await expect(b.locator('[data-env-name]'), 'the draft keeps the rename').toHaveValue(`${name}-e2e`);
-    await b.locator('[data-env-review]').click();
-    await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
-    await expect(view(page), 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
+    const r = await review(page);
+    await expect(r, 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
+    await discard(page);
   });
   test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
     await open(page, '#/');
@@ -660,8 +647,8 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
 
 test.describe('CRUD: Stages and autonomy', () => {
   test('[UC-AUTONOMY] happy: the proposed installation ladder opens its decision, which confirms it', async ({ page }) => {
-    await open(page, '#/build/environments');
-    await view(page).locator('a').filter({ hasText: /: proposed$/ }).first().click();
+    await open(page, '#/build/path');
+    await view(page).locator('[data-bk-proposed] a').first().click();
     await expect(page).toHaveURL(/#\/delivery\/decisions\//);
     await settled(page);
     const act = view(page).locator('[data-act]').first();
@@ -941,39 +928,45 @@ const openWaves = async (page: Page, as = '') => {
 };
 test.describe('CRUD: waves', () => {
   test('[UC-PROMOTE] happy: a progressive gate plans its waves, their sizes, the wait and the error budget it keeps', async ({ page }) => {
-    await open(page, '#/build/new?goal=gate&step=1');
-    await cont(page, 1);
-    await view(page).locator('[data-cfaddrule="progressive"]').click();
-    await view(page).locator('[data-cfwait="0"]').fill('5m');
-    await view(page).locator('[data-cfbudget="0"]').fill('25');
-    await cont(page, 2);
-    const pre = view(page).locator('pre.cf-code-pre');
+    // a step with no progressive rollout yet takes one from Add a check (#600 M16 phase 9)
+    await open(page, '#/build/path', { as: 'pat' });
+    await view(page).locator('[data-mgate$=">prod-us"]').first().click();
+    const card = view(page).locator('.mt-card');
+    const sel = card.locator('select[data-gsel]').first();
+    await sel.evaluate((x: HTMLSelectElement) => { x.value = 'progressive'; x.dispatchEvent(new Event('change', { bubbles: true })); });
+    await card.locator('[data-gadd]').first().click();
+    await card.getByLabel('Wait between waves (optional)').fill('5m');
+    await card.getByLabel('Error budget that must remain, percent (optional)').fill('25');
+    await card.locator('[data-gr-save]').click();
+    const r = await review(page);
+    await r.locator('summary', { hasText: 'Show the change (YAML)' }).click();
+    const pre = r.locator('pre.code').first();
     await expect(pre, 'the plan carries every percentage typed as the sizes of the waves before the last').toContainText(/sizes:\s*- 10%\s*- 50%/, { timeout: 15_000 });
     await expect(pre).toContainText('type: progressive');
     await expect(pre).toContainText('5m');
     await expect(pre).toContainText('25');
-    await expect(view(page).getByRole('button', { name: /^Request approval$/ }), 'the reviewed plan asks for approval').toBeEnabled();
+    await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled();
+    await discard(page);
   });
   test('[UC-PROMOTE] edge: Edit gate on the waves gate opens its waves prefilled and plans the change', async ({ page }) => {
     const d = await openWaves(page);
     await d.locator('[data-gedit]').click();
-    await expect(page, 'Edit gate opens the create-a-gate form').toHaveURL(/goal=gate.*step=2|step=2.*goal=gate/);
-    await expect(view(page), 'the form says it edits the published gate').toContainText('Editing gate');
-    await expect(view(page).getByLabel('Waves in percent'), 'the waves the gate block sets are prefilled').toHaveValue('10,50,100');
-    await expect(view(page).locator('[data-cfwait="0"]')).toHaveValue('10m');
-    await view(page).locator('[data-cfwait="0"]').fill('15m');
-    await cont(page, 2);
-    await expect(view(page).locator('[data-cfchanged]'), 'the plan names the keys it changes').toContainText(/Changes \S/, { timeout: 15_000 });
+    await expect(d.getByLabel('Waves, in percent'), 'the waves the gate block sets are prefilled').toHaveValue('10,50,100');
+    await expect(d.getByLabel('Wait between waves (optional)')).toHaveValue('10m');
+    await d.getByLabel('Wait between waves (optional)').fill('15m');
+    await d.locator('[data-gr-save="g"]').click();
+    const r = await review(page);
+    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout: waves and error budget check rollout/i);
+    await noProblem(r);
+    await discard(page);
   });
   test('[UC-PROMOTE] edge: Remove from this step on the waves gate takes it off in the draft and Review and publish plans the map without it', async ({ page }) => {
     const d = await openWaves(page, 'pat');
     await d.locator('[data-gremove]').click();
     await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' }), 'the removal stays a draft: nothing publishes from the gate').toContainText('off 1 step in this draft');
-    await d.locator('[data-greview]').click();
-    await expect(page).toHaveURL(/#\/build\/environments\?step=3/);
-    await expect(view(page), 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
-    await open(page, '#/build/environments?step=4');
-    await view(page).getByRole('button', { name: 'Discard' }).click();
+    const r = await review(page);
+    await expect(r, 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
+    await discard(page);
   });
 });
 

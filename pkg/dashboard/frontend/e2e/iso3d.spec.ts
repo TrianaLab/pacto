@@ -40,10 +40,10 @@ for (const vp of WIDTHS) {
       const problems: string[] = [];
       const pages = [...PAGES];
       // Build's one-ladder drill, at the first ladder the demo's platform map names
-      await open(page, '#/build');
+      await open(page, '#/build/path');
       const lid = await page.locator('.view.on .mt-lb[data-mhl]').first().getAttribute('data-mhl');
       expect(lid, 'the demo platform map has a ladder').toBeTruthy();
-      pages.push(`#/build?focus=ladder:${lid}`);
+      pages.push(`#/build/path?focus=ladder:${encodeURIComponent(lid!)}`);
       for (const h of pages) {
         await open(page, h);
         const st = await drawn(page, h);

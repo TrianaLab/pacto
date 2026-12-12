@@ -9,16 +9,14 @@ const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button'
 
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] happy: the Build map draws every ladder with its environments; Code shows the YAML', async ({ page }) => {
-    await open(page, '#/build');
-    await expect(view(page)).toContainText('Platform map');
-    await open(page, '#/build?mode=code');
-    await expect(view(page).getByLabel('Platform map declarations, YAML'), '?mode=code shows the YAML').toBeVisible();
-    await open(page, '#/build/environments');
-    await expect(view(page)).toContainText('Ladders');
-    await expect(view(page)).toContainText('Environments');
+    await open(page, '#/build/path');
+    await expect(view(page)).toContainText('Environments are where services run');
+    await expect(view(page).locator('.mt-lb[data-mhl]').first(), 'each ladder has its line').toBeVisible();
+    await open(page, '#/build/advanced');
+    await expect(view(page).getByLabel('Platform map declarations, YAML'), 'Advanced shows the YAML').toBeVisible();
   });
   test('[UC-ENVIRONMENTS] edge: reordering an environment changes the ladder and removing one asks first', async ({ page }) => {
-    await open(page, '#/build/environments');
+    await open(page, '#/build/path?focus=' + encodeURIComponent('ladder:test>prod-eu>prod-us'));
     {
       const mv = view(page).getByRole('button', { name: /^Move .* later$/ }).first();
       await expect(mv).toBeEnabled({ timeout: 3000 });
@@ -27,6 +25,63 @@ test.describe('UC-ENVIRONMENTS', () => {
     }
     const env = await api(page, 'GET', '/api/delivery/environments');
     expect(env.status).toBe(200);
+  });
+});
+
+// The Build journeys (#600 M16 phase 9), counted in clicks on visible navigation from a cold Home.
+test.describe('UC-ENVIRONMENTS: Build journeys', () => {
+  const counter = (page: Page) => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
+  test('[UC-ENVIRONMENTS] happy: J2 adds staging between test and prod on the main ladder and publishes it, checks staying into prod', async ({ page }) => {
+    await open(page, '#/', { as: 'pat' });
+    const c = counter(page);
+    await c.click(page.locator('.side a[href="#/build"]').first());
+    // Build opens on Path to production once the platform map is published, else on its home's job cards
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    await c.click(view(page).locator('[data-mins="test>prod|1"]'));
+    await view(page).locator('[data-envc-name]').fill('staging');
+    await expect(view(page).locator('#envc-nh'), 'the name check offers the staging that exists').toContainText('staging already exists');
+    await c.click(view(page).locator('[data-envc-use="staging"]'));
+    await expect(view(page).locator('.ladp .ed-chip .t1'), 'the ladder reads test, staging, prod').toHaveText(['test', 'staging', 'prod']);
+    // the checks stayed on the step into prod: the strip's step into prod still shows them
+    await c.click(view(page).locator('[data-gstep="test>prod|staging"]'));
+    const card = view(page).locator('.mt-card');
+    await expect(card, 'the checks stay on the way into prod, owned by the platform team').toContainText('Owned by team platform');
+    await expect(card.locator('[data-gopen="test>prod|person"]'), 'prod still asks for an approval').toBeVisible();
+    await c.click(page.locator('[data-bk-bar] [data-cf-review]'));
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d).toContainText('Ladder test → prod: test → staging → prod');
+    await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
+    await c.click(d.locator('[data-cf-publish]'));
+    await expect(page.locator('[data-cf-result]'), 'the publish answers').toBeVisible({ timeout: 15_000 });
+    expect(c.n(), 'J2 in 12 clicks or fewer').toBeLessThanOrEqual(12);
+  });
+  test('[UC-ENVIRONMENTS] happy: add staging and the platform team\'s approval on prod in 12 clicks or fewer', async ({ page }) => {
+    await open(page, '#/', { as: 'pat' });
+    const c = counter(page);
+    await c.click(page.locator('.side a[href="#/build"]').first());
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    await c.click(view(page).locator('[data-mins="test>prod|1"]'));
+    await view(page).locator('[data-envc-name]').fill('staging');
+    await c.click(view(page).locator('[data-envc-use="staging"]'));
+    await c.click(view(page).locator('[data-gstep="test>prod|staging"]'));
+    const card = view(page).locator('.mt-card');
+    // prod already asks for an approval (Add a check names why it cannot take a second one): its approvers change
+    await expect(card.locator('[data-gwhy="approval"]')).toContainText('Already on this step');
+    await c.click(card.locator('[data-gopen="test>prod|person"]'));
+    await c.click(card.locator('[data-gedit]'));
+    await c.click(card.locator('[data-appr-pick] + * [role=combobox]'));
+    await c.click(page.getByRole('option', { name: 'platform', exact: true }).first());
+    await expect(card.locator('[aria-label="Who approves"]')).toContainText('team platform');
+    await c.click(card.locator('[data-gr-save="g"]'));
+    await c.click(page.locator('[data-bk-bar] [data-cf-review]'));
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d, 'the draft holds the new path and the approval').toContainText('test → staging → prod');
+    await expect(d).toContainText(/approval check/);
+    await expect(d, 'no other ladder changes').not.toContainText('Ladder test → prod-eu');
+    await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
+    await c.click(d.locator('[data-cf-publish]'));
+    await expect(page.locator('[data-cf-result]')).toBeVisible({ timeout: 15_000 });
+    expect(c.n(), 'in 12 clicks or fewer').toBeLessThanOrEqual(12);
   });
 });
 
@@ -48,7 +103,7 @@ test.describe('UC-WELCOME', () => {
     await expect(view(page).locator('h1').first()).toBeVisible();
   });
   test('[UC-WELCOME] edge: Build says where your platform lives', async ({ page }) => {
-    await open(page, '#/build');
+    await open(page, '#/build/advanced');
     await expect(view(page).getByRole('link', { name: /where your platform lives/i })).toBeVisible({ timeout: 3000 });
   });
 });

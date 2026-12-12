@@ -326,9 +326,8 @@ test.describe('UC-AGENT', () => {
     await expect(ta).toBeVisible();
     expect(await ta.inputValue(), 'the prompt names an MCP tool').toMatch(/pacto_[a-z_]+/);
     await page.keyboard.press('Escape');
-    await open(page, '#/build');
-    await btn(page, /Code/).click();
-    await expect(dialog(page).or(view(page)).first()).toContainText(/pacto|apiVersion|kind:/);
+    await open(page, '#/build/advanced');
+    await expect(view(page).getByLabel('Platform map declarations, YAML')).toHaveValue(/ladders|environments/);
   });
   test('[UC-AGENT] edge: no prompt names a tool that does not exist', async ({ page }) => {
     await open(page, '#/delivery');

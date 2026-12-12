@@ -495,7 +495,7 @@ crud:
       # the gate panel on Path to production edits the gate block's rule in place, prefilled from the block, into the
       # shared draft the unsaved changes bar plans and publishes
       dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: ">Edit gate</button>"}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: Edit gate opens the gate form prefilled, a new threshold plans and names the keys it changes"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: Edit gate opens the rule prefilled and a new threshold goes into the draft the unsaved changes bar plans"
     delete:
       api: block-plan
       mcp: pacto_block_plan

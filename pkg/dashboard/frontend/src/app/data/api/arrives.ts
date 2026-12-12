@@ -634,19 +634,7 @@ export function edDeleteLadder(x: EdDraft, lid: string, services: number): EdErr
   if (services) return ['LadderInUse', `${services === 1 ? '1 service follows' : `${services} services follow`} it; give them another ladder first.`];
   x.ladders = x.ladders.filter((l) => l.id !== lid); return null;
 }
-// A gate put on a ladder's step in the draft, refused as the kernel refuses it: one gate per type on each step
-// (GateAlreadyOnStep). g is the step's gates as the draft graph draws them.
-// block is the gate block the step names (a gate the create form just published has its own name); unset, the type's name.
-// lift: the block sets a gate of the type the Stages there already run (gateLift), which it then names, so only a gate the
-// platform map sets counts as already on the step.
-export function edAddGate(d: EdDraft, g: Gate[], lid: string, seg: string, type: string, block = type, lift = false): EdErr | null {
-  if (g.some((x) => x.type === type && (!lift || !!x.block || x.state.startsWith('draft')))) return ['GateAlreadyOnStep', `${type} is already on this step: one gate per type on each step.`];
-  const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  if (l.drop?.[seg]?.includes(type)) { l.drop[seg] = l.drop[seg].filter((t) => t !== type); return null; }
-  l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), block] };
-  return null;
-}
-// the gate block for a gate type the palette drops: the published block that draws as it, else the type's name
+// the gate block a gate type is: the published block that draws as it, else the type's name
 export const blockFor = (m: Pick<NonNullable<PlatformMap>, 'blocks'>, type: string) => Object.entries(m.blocks ?? {}).find(([, t]) => t === type)?.[0] ?? type;
 // A gate taken off a ladder's step in the draft: one this draft put there leaves the draft, one the read gives is dropped.
 export function edDropGate(d: EdDraft, lid: string, seg: string, type: string, block?: string): EdErr | null {

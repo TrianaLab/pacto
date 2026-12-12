@@ -64,8 +64,8 @@ usecases:
   - id: UC-OFFER-AUTHOR
     title: Create, retire or delete an offering and its producer from the Build area
     kind: write
-    routes: [build-new, build-goal-offer]
-    actions: [+ New offering, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
+    routes: [build-offer, build-goal-offer]
+    actions: [Import a catalog, Import an interface, Import an adapter, + New offering, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block test]
@@ -169,10 +169,10 @@ usecases:
     stories: [511-S7]
     docs: [Deliver a change]
   - id: UC-ENVIRONMENTS
-    title: Lay out environments and gates on the Build map, reorder and remove them, read the generated Code
+    title: Lay out environments, ladders and gates on Path to production, insert, reorder and remove them, read the generated Code in Advanced
     kind: write
-    routes: [build, build-code, build-envs]
-    actions: [Visual, '{ } Code', + New gate, Public web service, Database for a service, postgresql, objectstore, redis, certificate, cache, observability, Form, Move, Remove test]
+    routes: [build, build-path, build-advanced]
+    actions: [Create, test, prod]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
     cli: [pacto delivery environments, pacto delivery lifecycle]
@@ -180,9 +180,9 @@ usecases:
     stories: [467, 511-S5]
     docs: [Deliver a change]
   - id: UC-BUILD-WRITE
-    title: Build writes on the Build map - drag a gate onto a line, create an offering, golden path, environment, ladder or gate through the block plan and publish
+    title: Build writes - a check on a step, an environment from '+', an offering, golden path, ladder or agent access through the block plan and publish
     kind: write
-    routes: [build, build-new, build-goal-offer]
+    routes: [build-path, build-offer, build-golden, build-goal-offer]
     stories: [510-S10]
   - id: UC-VERSION-HISTORY
     title: Read a contract's version history - filter by signer, range, jump and breaking, page its keys and environments, compare two revisions with ?compare=
@@ -240,7 +240,7 @@ usecases:
     title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
     kind: write
     routes: [settings]
-    actions: [Reset overrides to default, Adopt live, Add to default approvers, Download the chart, Revoke agent access authoring, + New agent access]
+    actions: [Reset overrides to default, Form, Adopt live, Add to default approvers, Download the chart, Revoke agent access authoring, + New agent access]
     sections: ['Settings:', 'Pacto observes itself']
     ops: [me, session, capabilities, delivery-breakglass]
     cli: [pacto dashboard, pacto login, pacto logout]
@@ -268,7 +268,7 @@ usecases:
   - id: UC-WELCOME
     title: First run - the old first-run address opens Home, and Build says where the platform lives
     kind: write
-    routes: [build]
+    routes: [build-advanced]
     sections: ['First run', 'Overview leads with the platform']
     stories: [510-S8, 515-S2]
     docs: [Install and upgrade]

@@ -7,7 +7,6 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import HlYaml from './HlYaml.svelte';
-  import AgentLine from './AgentLine.svelte';
   import MapReview from './MapReview.svelte';
   import { fcSize } from './arrives.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -55,13 +54,12 @@
 <Crumb parts={[['Build', '#/build?home=1'], ['Advanced']]} />
 <PageHeader title="Advanced">{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
-<section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks <span class="more">{map ? plural(blocks.length, 'block') : 'unknown: Pacto could not read the environments'}</span></h2>
+<section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}
   <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{plural(listed.length, 'block')}</p>
   <ul class="rows">{#each listed as b, i (i)}<li class:inf={b.found}><span class="t1"><a href={b.h}>{b.n}</a>{#if b.found} <span class="more">not offered yet</span>{/if}</span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/each}</ul></section>
-<section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code <span class="more">the platform map as declarations</span></h2>
+<section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code</h2><p class="more">The platform map as declarations.</p>
   {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => void flow.preview(), 600); }}></textarea></div>
     <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each flow.errs as e (e.code + e.message)}<li><span class="g g-err" aria-hidden="true">✕</span> {e.message} <span class="mono">{e.code}</span></li>{:else}{#if flow.plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{flow.busy ? 'Checking…' : 'Not checked yet: edit the declarations to check them.'}</li>{/if}{/each}</ul>
   {:else}<p class="more">Pacto could not read the platform map: its declarations are unknown.</p>{/if}</section>
-<AgentLine tools={['pacto_block_list', 'pacto_block_plan', 'pacto_block_publish']} note="the same builder over MCP; publishing needs agent access that proposes changes" />
 <p class="more bk-how">How it works: <a href="#/build/registry">where your platform lives, from GitOps to OCIOps</a></p>
 <MapReview {map} draft={d} onedit={(x) => (d = x)} code={draft} />

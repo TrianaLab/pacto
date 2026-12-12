@@ -24,7 +24,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, edAddGate, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -687,9 +687,6 @@ describe('the arrives-with routes (M10)', () => {
     expect(onStep()).toEqual([]);
     expect(edDiff(m, g)).toEqual(['Remove gate approval from web: dev → prod']);
     expect((mapDoc(edGraph(m, g), g).ladders as { gates?: unknown }[])[0].gates).toBeUndefined();
-    // putting it back undoes the drop rather than adding a second one
-    expect(edAddGate(g, [], 'web', 'dev>prod', 'approval')).toBeNull();
-    expect(edDiff(m, g)).toEqual([]);
     // the gate block a step's gate is, and the rule its edit starts from; a gate no block sets has none
     expect(gateEdit({ type: 'readiness', rule: 'Declared readiness at least 85 in production' })).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
     expect(gateEdit({ type: 'person', rule: 'A person approves', block: 'two-approvers' })).toEqual({ name: 'two-approvers', rule: { t: 'approval', n: 1, who: '' } });
@@ -744,15 +741,6 @@ describe('the arrives-with routes (M10)', () => {
     expect(edDiff(m, sel)).toEqual(['prod runs on region=eu']);
     expect(edErrors({ ...d, envs: [{ id: 'prod', name: 'prod', sel: 'eu' }] }, m).map((e) => e[0])).toContain('ParameterOutOfRange');
     expect(selMatch('region=eu', ['a', 'b'], new Map([['a', { region: 'eu' }], ['b', { region: 'us' }]]))).toEqual(['a']);
-    // a gate dragged onto a step (build: D-43): drawn on the step, written under the ladder, refused twice
-    const g = edFrom(m); const onStep = (x: typeof g) => edGraph(m, x).ladders[0].gates['staging>prod'] ?? [];
-    expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')).toBeNull();
-    expect(onStep(g).map((x) => x.type)).toContain('soak');
-    expect((mapDoc(edGraph(m, g), g).ladders as { gates: Record<string, string[]> }[])[0].gates['staging>prod']).toContain('soak');
-    expect(edDiff(m, g)).toEqual(['Gate soak on web: staging → prod']);
-    expect(edAddGate(g, onStep(g), 'web', 'staging>prod', 'soak')?.[0]).toBe('GateAlreadyOnStep');
-    expect(edDropGate(g, 'web', 'staging>prod', 'soak')).toBeNull();
-    expect(edDiff(m, g)).toEqual([]);
 
     sessionStorage.clear();
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));

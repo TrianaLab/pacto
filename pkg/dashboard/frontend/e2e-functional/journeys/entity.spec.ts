@@ -158,7 +158,7 @@ test.describe('UC-SERVICE', () => {
     await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
   });
   test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Models list', async ({ page }) => {
-    await open(page, '#/build?focus=ladder:test%3Eprod');
+    await open(page, '#/build/path?focus=ladder:test%3Eprod');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the ladder stands in isometric').toBeVisible();
     await expect(st.locator('[aria-label^="Platform map (environments in promotion order) test → prod"]'), 'the ladder model is named as the platform map').toHaveCount(1);

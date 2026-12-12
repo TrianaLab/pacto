@@ -706,7 +706,7 @@ routes:
       - '{ } Code'
       - Download zip
   - id: build
-    dashboard: '#/build'
+    dashboard: '#/build?home=1'
     landmarks:
       - id: title
         heading: h1
@@ -714,29 +714,10 @@ routes:
       - id: pacto-dashboard
         heading: h2:Pacto dashboard
         aboveFold: true
-      - id: blocks
-        heading: h2:Blocks
-        aboveFold: true
-      - id: platform-map
-        heading: h2:Platform map
-        aboveFold: true
-    relations:
-      - blocks left-of platform-map
     actions:
-      - 'Agent prompt: …'
-      - Visual
-      - '{ } Code'
-      - + New gate
-      - Public web service
-      - Database for a service
-      - postgresql
-      - objectstore
-      - redis
-      - certificate
-      - cache
-      - observability
-  - id: build-code
-    dashboard: '#/build?mode=code'
+      - Create
+  - id: build-path
+    dashboard: '#/build/path'
     landmarks:
       - id: title
         heading: h1
@@ -744,35 +725,43 @@ routes:
       - id: pacto-dashboard
         heading: h2:Pacto dashboard
         aboveFold: true
-      - id: blocks
-        heading: h2:Blocks
-        aboveFold: true
-      - id: draft-declarations-edit
-        heading: h2:Draft declarations edit them here; the map follows
-        aboveFold: true
-    relations:
-      - blocks left-of draft-declarations-edit
     actions:
       - 'Agent prompt: …'
-      - Visual
-      - '{ } Code'
-      - + New gate
-      - Public web service
-      - Database for a service
-      - postgresql
-      - objectstore
-      - redis
-      - certificate
-      - cache
-      - observability
-  - id: build-new
-    dashboard: '#/build/new?step=1'
+      - test
+      - prod
+  - id: build-offer
+    dashboard: '#/build/offer'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      - id: bring-in
+        heading: h2:Bring in what you already run
+      - id: unused
+        heading: h2:Not used by any offering yet
     actions:
-      - '{ } Code'
+      - Import a catalog
+      - Import an interface
+      - Import an adapter
+  - id: build-golden
+    dashboard: '#/build/golden-paths'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+  - id: build-advanced
+    dashboard: '#/build/advanced'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: all-blocks
+        heading: h2:All blocks
+        aboveFold: true
+      - id: code
+        heading: h2:Code
+    actions:
+      - 'Agent prompt: …'
   - id: build-goal-offer
     dashboard: '#/build/new?goal=offer&step=2'
     landmarks:
@@ -820,40 +809,6 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Remove imported catalog
-  - id: build-envs
-    dashboard: '#/build/environments'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: combined-graph-ladders
-        heading: h2:Combined graph ladders · environments
-        aboveFold: true
-      - id: ladders
-        heading: h2:Ladders
-        aboveFold: false
-      - id: environments
-        heading: h2:Environments
-        aboveFold: false
-      - id: group-targets-delivery
-        heading: h2:Group targets on Delivery by
-        aboveFold: false
-      - id: history
-        heading: h2:History and what Pacto writes ladder/platform-map
-        aboveFold: false
-    actions:
-      - 'Agent prompt: …'
-      - '{ } Code'
-      - test
-      - prod-eu
-      - prod-us
-      - prod
-      - edge-cluster/staging
-      - Form
-      - Move test earlier
-      - Move test later
-      - Remove test from test → prod
-      - Move prod earlier
   - id: delivery
     dashboard: '#/delivery'
     landmarks:

@@ -82,7 +82,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
 
 test.describe('UC-GP-CREATE', () => {
   test('[UC-GP-CREATE] happy: Create a service is in the Create menu and opens the golden path picker (M15l)', async ({ page }) => {
-    await open(page, '#/build');
+    await open(page, '#/build?home=1');
     await page.locator('[data-createm]').first().click();
     await page.getByRole('menuitem', { name: /^Create a service/ }).click();
     await expect(page).toHaveURL(/#\/offerings\?tab=golden-paths/);

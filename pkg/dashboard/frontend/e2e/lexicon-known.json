@@ -1,9 +1,6 @@
 {
   "audit": ["cli", "first-line", "hold"],
   "audit-chain": ["cli", "first-line", "hold"],
-  "build": ["first-line", "hold", "tool"],
-  "build-code": ["first-line", "hold", "tool"],
-  "build-new": ["first-line"],
   "build-registry": ["hold", "tool"],
   "compare": ["hold"],
   "contract": ["hold"],
@@ -17,13 +14,8 @@
   "settings": ["break-glass", "hold", "tool"],
   "target": ["code"],
   "x-agent-step1": ["tool"],
-  "x-build-env": ["first-line", "hold", "tool"],
-  "x-build-gate": ["first-line", "hold", "tool"],
-  "x-build-ladder": ["first-line", "hold", "tool"],
-  "x-build-list": ["first-line", "hold", "tool"],
   "x-contract-2": ["hold"],
   "x-contract-dep": ["hold"],
-  "x-gate-step1": ["hold"],
   "x-request-step4": ["cli"],
   "x-settings-breakglass": ["break-glass", "hold", "tool"],
   "x-sources-crossplane": ["hold"]

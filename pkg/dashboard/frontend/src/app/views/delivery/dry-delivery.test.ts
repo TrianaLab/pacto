@@ -13,7 +13,7 @@ import { gateName, GATE_WORDS, MAP_WORDS, NEW_LADDER } from '../../kit/vocab.ts'
 import { PAL_ACTIONS } from '../../palette.ts';
 import { gateLabel } from '../../data/api/delivery.ts';
 import {
-  mapOf, edFrom, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edAddGate, edDropGate,
+  mapOf, edFrom, edGraph, edDiff, mapDoc, edPlace, edUnplace, edPlacements, edLimit, edMaxLifetime, edAddEnvFrom, edDropGate,
   gateEdit, cfGoalHref, CF_GOALS, type PlatformMap,
 } from '../../data/api/arrives.ts';
 
@@ -85,7 +85,7 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
 describe('gates: one step view, every gate editable, one name per type (P5, P6, P7, P12, P18, P19)', () => {
   it('P5, P12: a gate goes on and off a step only in the gate panel, into the shared draft', () => {
     const m = map(); const d = edFrom(m);
-    expect(edAddGate(d, edGraph(m, d).ladders[0].gates['dev>prod'], 'web', 'dev>prod', 'window', 'office-hours')).toBeNull();
+    d.ladders[0].gates = { 'dev>prod': ['office-hours'] };
     expect(edGraph({ ...m, blocks: { 'office-hours': 'window' } }, d).ladders[0].gates['dev>prod'].map((g) => [g.type, g.block])).toEqual([['readiness', undefined], ['window', 'office-hours']]);
     expect((mapDoc(edGraph({ ...m, blocks: { 'office-hours': 'window' } }, d), d).ladders as { gates: Record<string, string[]> }[])[0].gates['dev>prod']).toContain('office-hours');
     expect(edDropGate(d, 'web', 'dev>prod', 'window', 'office-hours')).toBeNull();

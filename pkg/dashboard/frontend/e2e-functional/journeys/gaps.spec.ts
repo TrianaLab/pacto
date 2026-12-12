@@ -396,8 +396,9 @@ test.describe('UC-SECURITY-LENS', () => {
     await changes(page, view(page), () => btn(view(page), /^Notify \d+ owners?$/).click({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] happy: the ladders draw the vulnerabilities gate the production Stages declare', async ({ page }) => {
-    await open(page, '#/build');
-    await expect(view(page).getByRole('button', { name: /^Gate into .*: vulnerabilities$/ }).or(view(page).getByRole('button', { name: 'vulnerabilities' })).first()).toBeVisible({ timeout: 5000 });
+    await open(page, '#/build/path');
+    await view(page).locator('[data-mgate$=">prod"]').first().click();
+    await expect(view(page).locator('.mt-card [data-gopen$="|vuln"]').first()).toBeVisible({ timeout: 5000 });
   });
   test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
     await unknownEntity(page, '#/vulnerabilities/CVE-0000-00000');
@@ -406,19 +407,19 @@ test.describe('UC-SECURITY-LENS', () => {
 
 // ---- Build writes: drag a gate onto a line, create offering, golden path, environment, ladder or gate ----
 test.describe('UC-BUILD-WRITE', () => {
-  test('[UC-BUILD-WRITE] happy: drag a gate from the palette onto a line of the Build map', async ({ page }) => {
-    await open(page, '#/build');
-    await expect(view(page)).toContainText('Platform map');
-    {
-      const tile0 = view(page).locator('[data-gtile]').first();
-      if (!(await tile0.isVisible())) await view(page).locator('summary').filter({ hasText: /^Gates/ }).first().click({ timeout: 3000 });
-      const tile = view(page).locator('[data-gtile]').first(); const line = view(page).locator('[data-gdrop]').first();
-      await expect(tile, 'the Gates palette lists gate blocks').toBeVisible({ timeout: 3000 });
-      await changes(page, view(page), () => tile.dragTo(line, { force: true }));
-    }
-    { await open(page, '#/build'); const add = btn(view(page), '+ Add gate'); await view(page).locator('[data-gdrop]').first().click({ force: true, timeout: 3000 }); await expect(add, 'a selected line offers + Add gate (the keyboard path)').toBeEnabled({ timeout: 3000 }); }
+  test('[UC-BUILD-WRITE] happy: a step of Path to production takes a check and a \'+\' takes an environment, into the draft', async ({ page }) => {
+    await open(page, '#/build/path', { as: 'pat' });
+    await expect(view(page)).toContainText('Environments are where services run');
+    await view(page).locator('[data-mgate$=">prod-us"]').first().click();
+    const card = view(page).locator('.mt-card');
+    await selects(card.getByLabel('Add a check').filter({ visible: true }).first());
+    await changes(page, card, () => card.locator('[data-gadd]').first().click({ timeout: 3000 }));
+    await open(page, '#/build/path', { as: 'pat' });
+    await changes(page, view(page), () => view(page).locator('[data-mins]').first().click({ timeout: 3000 }));
+    await expect(view(page).locator('[data-envc-name]'), "'+' opens the environment panel's create mode").toBeVisible();
   });
-  // the goals are the product's own (gate.mjs fails a goal src/app does not name); ladders live on Build > Environments.
+  // the goals are the product's own (gate.mjs fails a goal src/app does not name); environments, ladders and gates live on
+  // Path to production.
   // Each walk fills what its goal needs (a pick, a name, a rule, an identity, an edit) and reaches Review and publish,
   // where the draft is planned through /api/block/plan and the plan can be published.
   // each Continue waits for the next step to draw before the next one is pressed
@@ -427,16 +428,17 @@ test.describe('UC-BUILD-WRITE', () => {
   const pickFirst = async (page: Page) => { const v = view(page); await expect(v.locator('[data-cftab="found"]')).toBeVisible(); await v.locator('[data-cfpick^="found|"]').first().click({ timeout: 8000 }); };
   // reaches Review and publish with the draft planned through /api/block/plan, and the plan can be published
   const planned = async (page: Page, plans: () => Promise<number>, publish: RegExp) => {
-    await expect(view(page)).toContainText(/Review and publish|Publish the platform map/);
+    await expect(page.locator('main')).toContainText(/Review and publish|Publish the platform map/);
     await expect.poll(plans, { timeout: 8000, message: 'the draft is planned through /api/block/plan' }).toBeGreaterThan(0);
-    await expect(btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
+    const drawer = page.locator('[data-cf-drawer]');
+    await expect((await drawer.count()) ? drawer.locator('[data-cf-publish]') : btn(view(page), publish), 'the plan can be published').toBeEnabled({ timeout: 8000 });
   };
   const walks: [string, (page: Page, plans: () => Promise<number>) => Promise<void>][] = [
-    // an environment is the guided form of the shared draft: it ends at the one Review and publish (#600 M15l)
-    ['an environment', async (page, plans) => { await open(page, '#/build/new?goal=environment&step=1'); await fld(view(page), /^Name$/).fill('perf-e2e'); await cont(page, 3); await view(page).locator('[data-cfdraft]').click({ timeout: 3000 }); await expect(page).toHaveURL(/build\/environments\?step=3/); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the platform map$/); }],
-    ['a gate', async (page, plans) => { await open(page, '#/build/new?goal=gate&step=1'); await cont(page, 1); await view(page).locator('[data-cfaddrule="progressive"]').click({ timeout: 3000 }); await cont(page, 2); await planned(page, plans, /^Request approval$/); }],
+    // an environment is the create mode of its panel, a gate a check on a step: both end at the one Review and publish
+    ['an environment', async (page, plans) => { await open(page, '#/build/path?focus=new:env', { as: 'pat' }); await view(page).locator('[data-envc-name]').fill('perf-e2e'); await view(page).locator('[data-envc-add]').click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
+    ['a gate', async (page, plans) => { await open(page, '#/build/path', { as: 'pat' }); await view(page).locator('[data-mgate$=">prod-us"]').first().click({ timeout: 3000 }); const card = view(page).locator('.mt-card'); await card.locator('select[data-gsel]').first().evaluate((x: HTMLSelectElement) => { x.value = 'runtime'; x.dispatchEvent(new Event('change', { bubbles: true })); }); await card.locator('[data-gadd]').first().click({ timeout: 3000 }); await card.locator('[data-gr-save]').click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
     ['an agent access', async (page, plans) => { await open(page, '#/build/new?goal=agent&step=1'); await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1); await planned(page, plans, /^Publish agents-read-only$/); }],
-    ['a ladder', async (page, plans) => { await open(page, '#/build/environments'); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await open(page, '#/build/environments?step=4'); await planned(page, plans, /^Publish the platform map$/); }],
+    ['a ladder', async (page, plans) => { await open(page, `#/build/path?focus=${encodeURIComponent('ladder:test>prod')}`, { as: 'pat' }); await view(page).getByRole('button', { name: /^Move .* later$/ }).and(view(page).locator(':enabled')).first().click({ timeout: 3000 }); await page.locator('[data-bk-bar] [data-cf-review]').click(); await planned(page, plans, /^(Publish|Send for approval)/); }],
   ];
   // the block flow publishes the plan reviewed, then the page reads again at once (pacto:refresh), never only on the poll
   test('[UC-BUILD-WRITE] happy: publishing an agent access through its block flow makes the page read again', async ({ page }) => {
@@ -491,37 +493,30 @@ test.describe('UC-BUILD-WRITE', () => {
   }
 });
 
-// ---- Build > Environments: edit, reorder, group; registry remove; code mode; first-run Production gate ----
+// ---- Path to production: reorder, insert, remove, follow a rule; code in Advanced ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, '#/build/environments', { as: 'pat' });
-    await expect(view(page)).toContainText('Ladders');
+    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>production')}`, { as: 'pat' });
     const v = view(page);
+    await expect(v.locator('.ladp')).toBeVisible();
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* earlier$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
     await changes(page, v, () => v.getByRole('button', { name: /^Remove .* from .*/ }).first().click({ timeout: 3000 }));
     // a select draws as the kit's combobox: the native select under it is hidden, so the visible control is the one to use
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
-    // adding a step acts at once and the select goes back to + add a step: the ladder's path is what changes
-    { const c = vis(/^Add an environment to /); const lb = await c.getAttribute('aria-controls'); await changes(page, v.locator('[data-edl]').first(), async () => { await c.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`).filter({ hasNotText: /already here|add a step/ }).first().click({ timeout: 3000 }); }); }
-    // a new environment opens in its one panel (#600 M15i), where it is named and placed
-    { await btn(v, '+ Add environment').click({ timeout: 3000 }); const d = dlg(page); await edits(fld(d, /^Name$/), 'perf-e2e'); await edits(fld(d, /^Runs on$/), 'region=eu'); await page.keyboard.press('Escape'); }
     await selects(vis('Services that follow it'));
-    // the Value field is the rule's: it shows once the ladder follows a domain, a team or a label
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
-    await selects(vis('Group targets by the cluster label'));
-    await changes(page, v, () => btn(v, '+ New ladder').click({ timeout: 3000 }));
-    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('[data-edl]').first(), 'Delete ladder is refused at its card with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
-    { await v.getByRole('button', { name: /^Gate into .*: / }).first().click({ timeout: 3000 }); await expect(dlg(page), 'the gate opens its panel: its rule and where it is set').toContainText('Set in', { timeout: 3000 }); await page.keyboard.press('Escape'); }
-    { await v.getByRole('button', { name: /^Why .*\?$/ }).first().click({ timeout: 3000 }); await dlg(page).locator('.envp-live > summary').click({ timeout: 3000 }); await edits(fld(page.locator('body'), /^Find a target or environment in /), 'eu'); }
-    await expect(v.getByRole('link', { name: 'Preview the impact' }), 'the edit walks to Preview the impact and Review and publish').toBeVisible({ timeout: 3000 });
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
+    // '+' between two steps opens the environment panel's create mode, named and placed there
+    { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
+    await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });
   });
   test('[UC-ENVIRONMENTS] edge: code mode shows the platform map as editable YAML and goes back to Visual', async ({ page }) => {
-    await open(page, '#/build?mode=code');
+    await open(page, '#/build/advanced');
     const y = view(page).getByLabel('Platform map declarations, YAML');
     await expect(y, 'the YAML is shown').toBeVisible({ timeout: 3000 });
     { await expect(y).toBeEditable({ timeout: 3000 }); await expect(y).toHaveValue(/ladder|environment|offering/i); }
-    await navigates(page, () => btn(view(page), 'Visual').click({ timeout: 3000 }));
+    await navigates(page, () => view(page).getByRole('link', { name: 'Build' }).first().click({ timeout: 3000 }));
   });
 });
 test.describe('UC-SHARE-CATALOG', () => {
@@ -534,10 +529,11 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: the create chooser names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
-    await open(page, '#/build/new?step=1');
-    await expect(view(page).getByRole('link', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
-    await expect(view(page)).not.toContainText('four short steps');
+  test('[UC-CONNECT-SOURCE] edge: the Create menu names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+    await open(page, '#/build?home=1');
+    await view(page).locator('[data-createm]').click({ timeout: 3000 });
+    await expect(page.getByRole('menuitem', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
+    await expect(page.locator('.create-l')).not.toContainText('four short steps');
   });
 });
 test.describe('UC-WELCOME', () => {
