@@ -3,6 +3,7 @@
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
   import PageHeader from '../../PageHeader.svelte';
+  import MenuButton from '../../kit/MenuButton.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -91,7 +92,7 @@
   const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
 </script>
 
-{#snippet actions()}<details class="aud-x"><summary class="btn">Export</summary><div class="aud-xm"><span class="aud-xb"><b>{unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></div></details><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
+{#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton><button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet stream()}
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>

@@ -41,7 +41,7 @@ J=()
 # t NAME CMD...: run a test, keep its full output for the summary, print its last line, pass its exit code through
 for o in large flat; do for r in delivery environments ladder; do J+=("vqa-$o-$r|ORG=$o R=$r OUT=\$ART/vqa-$o-$r.json t 'vqa $o $r' node vqa.mjs"); done; done
 # the full matrix in two jobs by route halves: one browser, one context per width x theme, VQA_P contexts at a time (default 8)
-VW="320,375,390,768,1024,1280,1440,1920"; [ -n "$FAST" ] && VW="390,1440" # FAST=1: the vqa matrix at 390 and 1440 only, no collapsed-sidebar pass (iteration tier; the full run is the gate)
+VW="320,375,390,768,1024,1280,1440,1920"; [ -n "$FAST" ] && VW="390,1280,1440" # FAST=1: the vqa matrix at 390, 1280 and 1440 only, no collapsed-sidebar pass (iteration tier; the full run is the gate)
 for k in 0 1; do J+=("vqa-full-$k|SHARD=$k/2 P=${VQA_P:-8} W=$VW OUT=\$ART/vqa-full-$k.json t 'vqa default full $k/2 W=$VW' node vqa.mjs"); done
 [ -z "$FAST" ] && J+=("vqa-navc|NAVC=c W=1024,1280,1440 LONG=0 OUT=\$ART/vqa-navc.json t 'vqa collapsed sidebar' node vqa.mjs")
 for o in "" large flat; do J+=("dlv-axe$o|ORG=$o t 'axe org=$o' node dlv-axe.mjs"); J+=("dlv-act$o|ORG=$o t 'act org=$o' node dlv-act.mjs"); J+=("sweep-dlv$o|echo 'sweep-dlv org=$o:'; ORG=$o node sweep-dlv.mjs 60 2>&1 | grep -A3 '^clicks'"); done

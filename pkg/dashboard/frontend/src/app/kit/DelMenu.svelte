@@ -9,6 +9,7 @@
   import AgentPrompt from '../AgentPrompt.svelte';
   import Copyable from './Copyable.svelte';
   import OwnerLine from './OwnerLine.svelte';
+  import MenuButton from './MenuButton.svelte';
   import { getContext } from 'svelte';
   import { canChange } from '../../lib/session.svelte.ts';
   import { openDialog } from '../ui.svelte.ts';
@@ -94,6 +95,6 @@
 {/if}{/snippet}
 
 {#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{/if}
-{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} />{/if}{#if extra}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra()}</div></details>{/if}
+{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} />{/if}{#if extra}<MenuButton label="⋯" aria="More actions">{@render extra()}</MenuButton>{/if}
 {:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
-{:else}<details class="ovm"><summary class="btn" aria-label="More actions">⋯</summary><div class="ovm-l">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</div></details>{/if}
+{:else}<MenuButton label="⋯" aria="More actions">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}

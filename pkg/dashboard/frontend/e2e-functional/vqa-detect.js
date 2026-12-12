@@ -122,12 +122,24 @@ window.__vqa = function () {
       const hit = segs.find((g) => !own(t, g.l) && (inR(g.a) || inR(g.b) || C.some((c, k) => cross(g.a, g.b, c, C[(k + 1) % 4]))) && shows(g));
       if (hit) add('overlap', t, `label "${t.textContent.trim().slice(0, 30)}" sits on a line (${desc(hit.l)}): move it clear of the line`); } }
   // 3) misalignment
+  // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
+  // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
+  // hand-rolled summary.btn kept its own display and sat off-centre; this is the check that catches the next one.
+  const labelBox = (el) => { let t = Infinity, b = -Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const rg = document.createRange(); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.nodeValue.trim() || !vis(n.parentElement) || srOnly(n.parentElement)) continue; rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) { t = Math.min(t, q.top); b = Math.max(b, q.bottom); } } return t < b ? { t, b } : null; };
+  for (const root of scope) for (const el of root.querySelectorAll('button, [role=button], a.btn, summary.btn')) {
+    if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], svg')) continue;
+    const r = el.getBoundingClientRect(); if (r.height < 14 || r.height > 64 || r.width < 8) continue;
+    const lb = labelBox(el); if (!lb) continue; const st = cs(el); const lh = parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.3;
+    if (lb.b - lb.t > lh * 1.6) continue; // a label that wraps is a row, not a control label
+    const gt = lb.t - (r.top + parseFloat(st.borderTopWidth)), gb = r.bottom - parseFloat(st.borderBottomWidth) - lb.b;
+    if (Math.abs(gt - gb) > 1) add('label-offcentre', el, `label off centre by ${(gt - gb).toFixed(1)}px (top gap ${gt.toFixed(1)}, bottom gap ${gb.toFixed(1)})`);
+  }
   for (const root of scope) for (const par of root.querySelectorAll('*')) {
     const kids = [...par.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length < 2) continue;
     const ps = cs(par); const flexRow = /flex/.test(ps.display) && !/column/.test(ps.flexDirection);
     // buttons in one row with different heights
-    const btns = kids.filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
-    if (btns.length > 1) { const rows = new Map(); for (const k of btns) { const r = k.getBoundingClientRect(); const key = Math.round((r.top + r.height / 2) / 8); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } for (const row of rows.values()) if (row.length > 1) { const hs = row.map((x) => x[1].height); const d = Math.max(...hs) - Math.min(...hs); if (d > 1 && d <= 8) add('btn-height', par, `buttons in a row differ by ${d.toFixed(1)}px (${hs.map((h) => h.toFixed(0)).join('/')})`); } }
+    const btns = kids.map((k) => (k.matches('details') && k.querySelector(':scope > summary.btn')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
+    if (btns.length > 1) { const rows = new Map(); for (const k of btns) { const r = k.getBoundingClientRect(); const key = Math.round((r.top + r.height / 2) / 8); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } for (const row of rows.values()) if (row.length > 1) { const hs = row.map((x) => x[1].height); const d = Math.max(...hs) - Math.min(...hs); if (d > 1 && d <= 8) add('btn-height', par, `buttons in a row differ by ${d.toFixed(1)}px (${hs.map((h) => h.toFixed(0)).join('/')})`); if (d <= 1 && flexRow) { const ms = row.map((x) => labelBox(x[0])).filter(Boolean).map((q) => (q.t + q.b) / 2); const m = ms.length > 1 ? Math.max(...ms) - Math.min(...ms) : 0; if (m > 1) add('btn-baseline', par, `button labels in a row sit ${m.toFixed(1)}px apart`); } } }
     // same-class siblings: top misaligned in a row, left misaligned in a column
     const byCls = new Map(); for (const k of kids) { const c = typeof k.className === 'string' ? k.className.trim() : ''; if (!c) continue; const key = k.tagName + '.' + c.split(/\s+/)[0]; (byCls.get(key) || byCls.set(key, []).get(key)).push(k); }
     for (const grp of byCls.values()) { if (grp.length < 2) continue; const rs = grp.map((k) => k.getBoundingClientRect());

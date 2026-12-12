@@ -129,7 +129,9 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .seg button[aria-pressed="true"] { background: var(--c-accent); color: var(--c-on-accent); }
 .chk { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
 .chk input { accent-color: var(--c-accent); inline-size: 16px; block-size: 16px; }
-.btn { min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer; }
+/* layout-complete on any element it lands on (button, a, summary, label): the label sits centred in its box */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; vertical-align: middle; line-height: 1.25; list-style: none; text-align: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer; }
+.btn::-webkit-details-marker { display: none; } .btn::marker { content: ''; }
 .btn:hover { background: var(--c-surface-hover); }
 .btn.primary { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
 .btn[aria-pressed="true"] { color: var(--c-accent); border-color: var(--c-accent); background: var(--c-accent-bg); }
@@ -1608,8 +1610,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .aud-axis { display: flex; justify-content: space-between; margin: 2px 0 0; } .aud-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; font-size: var(--text-xs); color: var(--c-text-2); } .aud-key span { display: inline-flex; align-items: center; gap: 6px; } .aud-sw { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: var(--radius-xs); }
 .aud-f { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: var(--sp-3) 0; } .aud-f .fld { flex: 0 1 12rem; min-width: 0; } .aud-f .aud-q { flex: 1 1 18rem; } .aud-f input { inline-size: 100%; }
 /* the Audit log's Export menu in the header (#600 M16 phase 11) */
-.aud-x { position: relative; } .aud-x > summary { list-style: none; } .aud-x > summary::-webkit-details-marker { display: none; }
-.aud-xm { position: absolute; inset-inline-end: 0; top: calc(100% + var(--sp-1)); z-index: 5; inline-size: min(24rem, 80vw); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); }
+.aud-xm { position: absolute; inset-inline-end: 0; top: calc(100% + var(--sp-1)); z-index: 5; inline-size: min(24rem, 80vw); max-inline-size: min(24rem, 80vw); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); }
 .aud-xb { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 720px) { .aud-xm { position: static; inline-size: auto; margin-top: var(--sp-2); } }
 .aud-list { list-style: none; margin: 0; padding: 0; } .aud-e { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--c-border); cursor: pointer; } .aud-e:hover { background: var(--c-surface-hover); }

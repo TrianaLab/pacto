@@ -15,7 +15,7 @@ const OUT = process.env.OUT || ENV.ART + '/vqa-out.json';
 const b = await chromium.launch();
 const results = []; const reports = []; // reports: report-only categories, listed, never failing
 async function combo(w, theme) {
-  const ctx = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : w < 1100 ? 1024 : 900 }, reducedMotion: 'reduce' }); await memServe(ctx);
+  const ctx = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : w < 1100 ? 1024 : w === 1280 ? 800 : 900 } /* 1280x800 and 1440x900: the layout detectors' two desktop sizes */, reducedMotion: 'reduce' }); await memServe(ctx);
   await ctx.addInitScript(DET);
   // the single-threaded test server drops connections under parallel load: retry a reset navigation (never a page error)
   ctx.on('page', (pg) => { const g0 = pg.goto.bind(pg); pg.goto = async (u, o) => { for (let i = 0; ; i++) { try { return await g0(u, o); } catch (e) { if (i === 3 || !/ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 500)); } } }; });
