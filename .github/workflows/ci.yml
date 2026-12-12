@@ -20,6 +20,11 @@ on:
   # Lets the heavy nightly legs (kind e2e, release dry-run) be invoked on demand so
   # they stay exercised between scheduled runs.
   workflow_dispatch:
+    inputs:
+      kind_only:
+        description: Run only the kind groups whose name starts with this (empty runs them all), such as starter-catalog for its repeatability gate
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -66,6 +71,7 @@ jobs:
           # A queued merge commit can carry several pull requests, so the change
           # is the queue's base to its head, not HEAD^1..HEAD.
           MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          KIND_ONLY: ${{ github.event.inputs.kind_only }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
             git fetch --no-tags --depth=1 origin "$MQ_BASE"
