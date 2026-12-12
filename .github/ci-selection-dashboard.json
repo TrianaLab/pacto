@@ -74,6 +74,7 @@
         "arrives"
       ],
       "specs": [
+        "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts"
       ]
     },
@@ -104,7 +105,9 @@
       "specs": [
         "e2e/csp.spec.ts",
         "e2e/delivery-vulnerability-gate.spec.ts",
+        "e2e/drawings.spec.ts",
         "e2e/offline-export.spec.ts",
+        "e2e/story.spec.ts",
         "e2e/webkit.spec.ts"
       ]
     },
@@ -119,6 +122,7 @@
         "entity"
       ],
       "specs": [
+        "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts"
       ]
     },
@@ -185,14 +189,18 @@
       "views": [
         "ops"
       ],
-      "specs": []
+      "specs": [
+        "e2e/drawings.spec.ts"
+      ]
     },
     "offerings": {
       "views": [
         "offerings"
       ],
       "specs": [
-        "e2e/iso3d.spec.ts"
+        "e2e/drawings.spec.ts",
+        "e2e/iso3d.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "owners": {
@@ -231,6 +239,7 @@
       ],
       "specs": [
         "e2e/csp.spec.ts",
+        "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/offline-export.spec.ts",
         "e2e/service-security.spec.ts",
@@ -284,7 +293,9 @@
       "views": [
         "entity"
       ],
-      "specs": []
+      "specs": [
+        "e2e/drawings.spec.ts"
+      ]
     },
     "vulnerabilities": {
       "views": [
@@ -304,6 +315,7 @@
     }
   },
   "anyRoute": [
+    "e2e/axe.spec.ts",
     "e2e/lexicon.spec.ts",
     "e2e/rich-fleet.spec.ts",
     "e2e/story-timing.spec.ts"

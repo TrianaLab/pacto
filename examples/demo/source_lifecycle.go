@@ -262,18 +262,18 @@ func (p demoContractEdits) Plan(ctx context.Context, c block.Change) (block.Plan
 // change that sets no edit path: a retire is its next version, as the
 // app's canonical planner drafts it; the tab imports nothing and copies no
 // catalog, so any other change names the start a live host plans it from.
-type demoCanonicalPlanner struct{ svc demoServicePlanner }
+type demoCanonicalPlanner struct{ life demoServicePlanner }
 
 func (p demoCanonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Start == nil && c.Action == block.ActionRetire {
-		return p.svc.Plan(ctx, c)
+		return p.life.Plan(ctx, c)
 	}
 	return block.Plan{}, block.NoStart(c)
 }
 
 func (p demoCanonicalPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
 	if pl.Change.Start == nil && pl.Change.Action == block.ActionRetire {
-		return p.svc.Publish(ctx, pl, a)
+		return p.life.Publish(ctx, pl, a)
 	}
 	return block.Ref{}, block.NoStart(pl.Change)
 }

@@ -292,12 +292,12 @@ func offeringRecord(inferredFrom string) []byte {
 // TestDemoAcceptMatchesApp pins its codes and their order to the app's
 // planner. It signs nothing. A retire is the offering's next version,
 // drafted from the fleet's current revision as a service's (svc).
-type demoOfferingPlanner struct{ svc demoServicePlanner }
+type demoOfferingPlanner struct{ life demoServicePlanner }
 
 // Plan is the declared offering c accepts, or the first check it fails.
 func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Start == nil && block.LifecycleChange(c) {
-		return o.svc.Plan(ctx, c)
+		return o.life.Plan(ctx, c)
 	}
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
@@ -369,7 +369,7 @@ func noInferredStart(c block.Change) string {
 // from the offering's folder.
 func (o demoOfferingPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	if p.Change.Start == nil && block.LifecycleChange(p.Change) {
-		return o.svc.Publish(ctx, p, a)
+		return o.life.Publish(ctx, p, a)
 	}
 	return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, dashboard.RequestPath, demoOfferingNoDraft)
 }
