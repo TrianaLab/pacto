@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -150,5 +152,61 @@ func TestStarterOfADevBuildIsNothing(t *testing.T) {
 	res, err := e.svc.ImportStarter(e.ctx(t), e.svc.BlockKernel(), c)
 	if err != nil || res.Outcome != StarterNone {
 		t.Fatal(res, err)
+	}
+}
+
+// starterFails is a registry client whose tag listings and writes fail in
+// the repositories ending in tags and write.
+type starterFails struct {
+	*publish.Client
+	tags, write string
+}
+
+func (f starterFails) Tags(ctx context.Context, repo string) ([]string, error) {
+	if f.tags != "" && strings.HasSuffix(repo, f.tags) {
+		return nil, errors.New("listing down")
+	}
+	return f.Client.Tags(ctx, repo)
+}
+
+func (f starterFails) Write(ctx context.Context, repo string, a publish.Artifact) (string, error) {
+	if f.write != "" && strings.HasSuffix(repo, f.write) {
+		return "", errors.New("write down")
+	}
+	return f.Client.Write(ctx, repo, a)
+}
+
+// TestStarterRefusals: each step that cannot proceed refuses, and a copy
+// whose record cannot be written says so.
+func TestStarterRefusals(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(e *catEnv, c *block.Change, bc *BlockCaller)
+		fail starterFails
+		code refusal.Code
+	}{
+		"no catalog start": {edit: func(_ *catEnv, c *block.Change, _ *BlockCaller) { c.Start = nil }, code: refusal.ArgumentInvalid},
+		"no version":       {edit: func(e *catEnv, c *block.Change, _ *BlockCaller) { c.Start.Catalog = &block.Ref{Repo: e.ref.Repo} }, code: refusal.ArgumentInvalid},
+		"no registry":      {edit: func(_ *catEnv, c *block.Change, _ *BlockCaller) { c.Registry = "" }, code: refusal.NoRegistry},
+		"unlisted imports": {fail: starterFails{tags: "/" + oci.StarterRepository}, code: refusal.RegistryUnreadable},
+		"unreadable key": {edit: func(_ *catEnv, _ *block.Change, bc *BlockCaller) { bc.Declare.Signing.Key = "/nonexistent/key.pem" },
+			code: refusal.SignerUnverified},
+		"unverified catalog": {edit: func(_ *catEnv, _ *block.Change, bc *BlockCaller) { bc.RunTrust.Key = writeOtherKey(t) },
+			code: refusal.BlockSignatureUnverified},
+		"copy record unwritten":   {fail: starterFails{write: "/postgresql"}, code: refusal.RegistryUnreadable},
+		"import record unwritten": {fail: starterFails{write: "/" + oci.StarterRepository}, code: refusal.RegistryUnreadable},
+	} {
+		e := newCatEnv(t, false)
+		c := e.change()
+		bc := BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}}
+		if tc.edit != nil {
+			tc.edit(e, &c, &bc)
+		}
+		if tc.fail.tags != "" || tc.fail.write != "" {
+			tc.fail.Client = e.reg.(*publish.Client)
+			e.svc.sys.publishRegistry = func() publish.Registry { return tc.fail }
+		}
+		if _, err := e.svc.ImportStarter(WithBlockCaller(t.Context(), bc), e.svc.BlockKernel(), c); !isRefusal(err, tc.code) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
