@@ -354,3 +354,51 @@ func TestRetireNamespaceReported(t *testing.T) {
 		}
 	}
 }
+
+// cachedDiscovery serves lists after an Invalidate and none before, as a
+// cache that missed a CRD installed after it was filled.
+type cachedDiscovery struct {
+	brokenDiscovery
+	after       []*metav1.APIResourceList
+	invalidated bool
+}
+
+func (c *cachedDiscovery) ServerGroupsAndResources() ([]*metav1.APIGroup, []*metav1.APIResourceList, error) {
+	if c.invalidated {
+		return nil, c.after, nil
+	}
+	return nil, nil, nil
+}
+func (c *cachedDiscovery) Fresh() bool { return !c.invalidated }
+func (c *cachedDiscovery) Invalidate() { c.invalidated = true }
+
+// TestDiscoveryKind: a nil discovery tells nothing; a cached one that
+// misses a kind is invalidated and read again.
+func TestDiscoveryKind(t *testing.T) {
+	if gvs, known := (*Discovery)(nil).Kind("XEnvironment"); gvs != nil || known {
+		t.Fatal("a nil discovery told something")
+	}
+	c := &cachedDiscovery{after: []*metav1.APIResourceList{apiList(gvkXEnvironment.GroupVersion().String(), "XEnvironment")}}
+	d := &Discovery{Client: c, Now: time.Now}
+	if gvs, known := d.Kind("XEnvironment"); !known || len(gvs) != 1 || gvs[0] != gvkXEnvironment.GroupVersion() || !c.invalidated {
+		t.Fatalf("%v %v", gvs, known)
+	}
+}
+
+// TestCompositeLeftEdges: a reference with no namespace names nothing to
+// wait for, a composite that cannot be read waits, and an operation that
+// never says when it ended is bound from its creation.
+func TestCompositeLeftEdges(t *testing.T) {
+	w, _, _, _, _ := lingeringWorld(t)
+	if why := w.envs.compositeLeft(context.Background(), "XEnvironment", "pr-482-env"); why != "" {
+		t.Fatalf("no namespace: %q", why)
+	}
+	w.fails["get/*v1.PartialObjectMetadata"] = true
+	if why := w.envs.compositeLeft(context.Background(), "XEnvironment", "pacto-env-pr-482/pr-482-env"); !strings.Contains(why, "could not be read: injected get failure") {
+		t.Fatalf("unread: %q", why)
+	}
+	created := metav1.NewTime(time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC))
+	if got := finishedAt(&dv1.Operation{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: created}}); !got.Equal(created.Time) {
+		t.Fatalf("finishedAt %v", got)
+	}
+}
