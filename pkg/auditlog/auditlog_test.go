@@ -387,3 +387,21 @@ func TestEventCodeFromAnnotation(t *testing.T) {
 		t.Fatalf("events = %+v", p.Events)
 	}
 }
+
+// TestOutsidePlanEventNamesWhere: a change recorded outside a plan reads its
+// action, environment and cluster from the record's annotations, so the
+// Audit log can badge it and say where it was seen.
+func TestOutsidePlanEventNamesWhere(t *testing.T) {
+	d := desc("o1", "outside-plan", "outsidePlanApplied", "kubectl:alice", "Deployment payments/payments", "", now.Add(-time.Hour))
+	d.Annotations[ociindex.AnnEnvironment] = "prod"
+	d.Annotations[ociindex.AnnCluster] = "eu-prod"
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/pacto-targets": {"o1": d}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/pacto-targets"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Reader{Index: ix, Paths: []string{"ghcr.io/acme/pacto-targets"}}.Read(Filter{}, nil)
+	if err != nil || len(p.Events) != 1 || p.Events[0].Action != "outsidePlanApplied" || p.Events[0].Environment != "prod" || p.Events[0].Cluster != "eu-prod" {
+		t.Fatalf("events = %+v %v", p.Events, err)
+	}
+}

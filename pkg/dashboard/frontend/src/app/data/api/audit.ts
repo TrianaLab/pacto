@@ -15,7 +15,12 @@ const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vn
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
 // The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
 const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded' };
-export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? a : 'stored');
+// A change made outside a plan (the change recorder, io.pacto.action outsidePlan<Outcome>): its outcome in plain words.
+const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
+export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
+export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (outsidePlan(a) ? 'changed' : a) : 'stored');
+// Where an event happened: its environment and the cluster it was seen on, when it names them.
+export const audWhere = (e: { environment?: string; cluster?: string }) => [e.environment, e.cluster && e.cluster !== e.environment ? `on ${e.cluster}` : ''].filter(Boolean).join(' ');
 // The version an event names: its first tag, without the action a record of the same version may append to keep its tag
 // apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
 const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;

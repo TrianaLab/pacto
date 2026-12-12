@@ -2105,6 +2105,8 @@ export interface components {
             action?: string;
             /** @description Who did it (io.pacto.actor), an agent on behalf of a person when so */
             actor?: string;
+            /** @description The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none */
+            cluster?: string;
             /** @description The refusal code a refused event cites (io.pacto.code) */
             code?: string;
             /** @description The subject is not in its repository: deleted or never pushed */

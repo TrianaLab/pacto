@@ -104,6 +104,9 @@ const (
 	// AnnEnvironment is the environment a record is about, when it is about
 	// one: a Stage's decision names the environment it moves the service into.
 	AnnEnvironment = "io.pacto.environment"
+	// AnnCluster is the cluster a record is about, when it is about one:
+	// the cluster an outside-plan record was seen on.
+	AnnCluster = "io.pacto.cluster"
 	AnnCreated     = "org.opencontainers.image.created"
 )
 
@@ -142,6 +145,8 @@ type Fields struct {
 	Verdict string
 	// Environment is the environment the record is about (AnnEnvironment), or "".
 	Environment string
+	// Cluster is the cluster the record is about (AnnCluster), or "".
+	Cluster string
 	// Code is the refusal code a refused record cites (AnnCode).
 	Code string
 }
@@ -161,7 +166,8 @@ type Options struct {
 	// kind from the artifact type (or media type), the time from AnnCreated,
 	// action, actor and object from AnnAction, AnnActor and AnnObject
 	// (AnnName when AnnObject is absent), the environment from
-	// AnnEnvironment and the refusal code from AnnCode.
+	// AnnEnvironment, the cluster from AnnCluster and the refusal code from
+	// AnnCode.
 	Classify func(Descriptor) Fields
 	// Verdict, when set, is the signature verdict of an entry inside the
 	// window: the caller's verifier, which may read the registry. It replaces
@@ -251,7 +257,7 @@ var evidenceActions = map[string]string{
 func defaultFields(d Descriptor) Fields {
 	a := d.Annotations
 	kind := cmp.Or(d.ArtifactType, d.MediaType)
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Code: a[AnnCode]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

@@ -48,6 +48,7 @@ func fleetAuditTool() *mcpsdk.Tool {
 		Name: "pacto_fleet_audit",
 		Description: "Read the Audit log: artifacts and referrers across every connected registry, filtered and paged newest first. Read-only. " +
 			"Every answer carries asOf, completeness, each registry's state, the facets and hidden. " +
+			"An event whose action starts with outsidePlan is a change made outside a plan (attempted, applied, not recorded or delayed), with the environment and cluster it was seen on. " +
 			"Page with cursor and page_size: pass nextCursor, with the same arguments, for the next page, newest first.",
 		Annotations: readOnly(true),
 		InputSchema: inputSchema(map[string]property{

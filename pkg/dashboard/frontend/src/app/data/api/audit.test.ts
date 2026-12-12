@@ -46,3 +46,17 @@ describe('the Audit log vocabulary', () => {
     expect(audWhen('not a time')).toBe('not a time');
   });
 });
+
+describe('outside a plan', () => {
+  it('reads a change recorder action in plain words and names where it was seen', async () => {
+    const { actWord, outsidePlan, audWhere } = await import('./audit.ts');
+    expect(outsidePlan('outsidePlanApplied')).toBe(true);
+    expect(outsidePlan('approved')).toBe(false);
+    expect(actWord('outsidePlanApplied')).toBe('changed');
+    expect(actWord('outsidePlanAttempted')).toBe('tried a change');
+    expect(actWord('outsidePlanSomethingNew')).toBe('changed');
+    expect(audWhere({ environment: 'prod', cluster: 'eu-prod' })).toBe('prod on eu-prod');
+    expect(audWhere({ cluster: 'eu-prod' })).toBe('on eu-prod');
+    expect(audWhere({ environment: 'prod' })).toBe('prod');
+  });
+});
