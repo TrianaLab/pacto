@@ -1,5 +1,5 @@
 import * as ENV from './env.mjs';
-// Discoverability of Create ▾ (offering, golden path, environment, gate…): 1 click from the Overview, 2 from any page (nav + button), and through Ctrl K.
+// Discoverability of Create ▾ (offering, golden path, environment, gate…): 1 click from the Overview, 2 from any page (nav + button; 3 once Build opens on Path to production: nav, crumb, button), and through Ctrl K.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
@@ -17,6 +17,8 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
     await p.goto(BASE + '&n=' + Math.random() + r); await ENV.booted(p, 60000); await p.waitForTimeout(700);
     if (w < 1000) { await p.click('#menu-btn'); await p.waitForTimeout(200); }
     await p.click('.side a[data-route=build]'); await p.waitForTimeout(500);
+    /* once the platform map is published Build opens on Path to production (#600 M16 phase 9): its crumb is Build's home, with Create */
+    if (!(await p.locator('#app [data-createm]').count())) { await p.click('#app a[href="#/build?home=1"]'); await p.waitForTimeout(500); }
     await openCreate(p, '#app'); await p.waitForTimeout(500); out.push(`${w} ${r} nav + Create ▾ -> New offering: ${await isChooser(p)}`);
   }
   for (const term of ['create', 'block', 'golden path', 'build']) {
@@ -62,7 +64,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
 jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every block and width in parallel */
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
   for (const term of ['my work', 'overview', 'home']) { await p.goto(BASE + '&n=' + Math.random() + '#/metrics'); await ENV.booted(p, 60000); await p.waitForTimeout(600); await p.keyboard.press('Control+k'); await p.fill('#sq', term); await p.waitForTimeout(200); const first = (await p.textContent('#sres [role=option]')).trim(); await p.keyboard.press('Enter'); await p.waitForTimeout(700); out.push(`${w} Ctrl K "${term}" -> Home (first "${first.slice(0, 30)}"): ${/^#\/(\?|$)/.test(await p.evaluate(() => location.hash)) && (await p.textContent('#title')) === 'Home'}`); }
-  await p.goto(BASE + '&n=' + Math.random() + '#/me'); await ENV.booted(p, 60000); await p.waitForTimeout(1200); out.push(`${w} #/me redirects to Home, which starts on your team with Waiting for you: ${(await p.evaluate(() => location.hash)) === '#/' && (await p.isVisible('#me-queue')) && /Your team/.test(await p.textContent('#show-row'))}`);
+  await p.goto(BASE + '&n=' + Math.random() + '#/me'); await ENV.booted(p, 60000); await p.waitForTimeout(1200); out.push(`${w} #/me redirects to Home, which starts on your team with Waiting for you: ${(await p.evaluate(() => location.hash)) === '#/' && (await p.isVisible('#me-queue')) && /Your team/.test(await p.textContent('[data-lbx="show"]'))}`);
   out.push(`${w} no global scope switch in the top bar: ${!(await p.locator('#scope, #scope-sel').count())}`);
   await p.goto(BASE + '&n=' + Math.random() + '#/?show=all'); await ENV.booted(p, 60000); await p.waitForTimeout(1200); out.push(`${w} Showing Everything shows the platform card and Waiting for you stays on top: ${(await p.isVisible('#ov-lead .ovblocks')) && (await p.isVisible('#wfy'))}`);
   out.push(`${w} Group by works with Everything: ${await p.isVisible('#seg-group')}`);
