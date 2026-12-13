@@ -615,7 +615,7 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 // NetworkPolicies render in: a map that does not read leaves every
 // environment allowing all, as with none.
 func serviceMap(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) {
-	if reg := cmp.Or(c.Registry, bc.Declare.Registry); reg != "" {
+	if reg := cmp.Or(c.Registry, bc.Declare.Registry); reg != "" && svc != nil { // a dashboard test runs with no service
 		bc.Map, bc.MapBase, _ = svc.InstalledMap(ctx, reg)
 	}
 }
