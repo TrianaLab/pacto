@@ -78,7 +78,9 @@ when it breaks one of these rules:
   adapter keys. The core never describes their content.
 - Every property carries `x-pacto-tier` and is listed in `required` or
   carries a `default`. A property that names another configuration
-  (`x-pacto-dependency`) needs neither: absent, it names none.
+  (`x-pacto-dependency`), a gateway service (`x-pacto-service`) or one of
+  the consumer's interfaces (`x-pacto-interface`) needs neither: absent, it
+  names none.
 - No property carries `x-pacto-owner`.
 - Every property but `class` and `extensions` is declared with the same type
   in the `v<major>` spec of the embedded XRD.

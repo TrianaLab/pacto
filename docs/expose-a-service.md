@@ -48,7 +48,7 @@ point at each other by name:
 ```yaml
 configurations:
   - name: route
-    ref: oci://ghcr.io/acme/pacto/http-route:2.0.0@sha256:<digest>
+    ref: oci://ghcr.io/acme/pacto/http-route:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {host: invoices.apps.acme.io, visibility: public, tls: {certificate: tls}, auth: {policy: login}}
   - name: tls
@@ -76,6 +76,109 @@ with `UIExposedWithoutLogin`. The offering page's "Expose the UI" switch fills t
 slots from the catalog and shows the composite declaration.
 A public route lands on the `pacto` GatewayClass and an `internal` one on
 `pacto-internal`, so an internal route never reaches the public proxy.
+
+## Share a gateway
+
+Each route above runs a Gateway of its own. To put many services behind one
+entry point with one certificate, create a gateway service and attach the
+routes to it.
+
+A gateway service runs no workload: it owns one configuration of the
+`gateway` offering. Create it from the `shared-gateway` golden path and
+place it in its environments like any other service. Its core sets the
+GatewayClass (`class`: `public` or `internal`) and the `listeners`, each a
+`protocol` (`http` or `https`), a `port` and a `hostname`. `tls.certificate`
+and `dns.record` name configurations of the same service:
+
+```yaml
+service: {name: edge-gw, version: 1.0.0}
+configurations:
+  - name: gateway
+    ref: oci://ghcr.io/acme/pacto/gateway:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values:
+      class: public
+      listeners:
+        - {protocol: https, port: 443, hostname: "*.apps.acme.io"}
+      tls: {certificate: edge-gw-tls}
+      dns: {record: edge-gw-dns}
+  - name: edge-gw-tls
+    ref: oci://ghcr.io/acme/pacto/certificate:2.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {host: edge.apps.acme.io, issuer: letsencrypt}
+  - name: edge-gw-dns
+    ref: oci://ghcr.io/acme/pacto/dns-record:2.1.0@sha256:<digest>
+    configuration: provisioning
+    values: {name: edge.apps.acme.io, type: CNAME}
+```
+
+A public gateway needs `tls.certificate`, or it is refused with
+`PublicGatewayWithoutTLS`. The `dns-record` configuration leaves `target`
+empty: the gateway points the record at the address it serves on.
+
+### Attach a route
+
+A route attaches to the gateway with two fields:
+
+- `gateway` names the gateway service. When the change is planned, Pacto
+  reads that service at the head of its repository in the same registry,
+  pins it by digest and lists it in the plan's impact. If the gateway moves
+  before you publish, the publish is refused with `PlanStale`. A name the
+  registry does not hold, or a service that owns no gateway, is refused with
+  `ParameterOutOfRange`.
+- `interface` names one of the service's `interfaces[]`, and the route
+  sends requests to that interface's `port`. An interface the service does
+  not declare, or one with no `port`, is refused with
+  `RoutePortNotAnInterface`.
+
+```yaml
+interfaces:
+  - {name: api, type: openapi, ref: interfaces/openapi.yaml, port: 8080}
+configurations:
+  - name: route-edge-gw
+    ref: oci://ghcr.io/acme/pacto/http-route:2.1.0@sha256:<digest>
+    configuration: provisioning
+    values: {gateway: edge-gw, interface: api, host: invoices.apps.acme.io, visibility: public}
+```
+
+A public route behind a gateway takes the gateway's certificate, so it needs
+no `tls` of its own; through a gateway with no certificate it is refused with
+`PublicRouteWithoutTLS`. The composition then composes only the HTTPRoute,
+attached to the shared Gateway of the gateway service in the same
+environment. Until that Gateway exists the route reads `Composed` False with
+the reason `GatewayMissing`.
+
+### From the CLI
+
+The same change as an edit of the service's published revision:
+
+```bash
+pacto block plan service/invoices --start revision:sha256:<digest> --registry ghcr.io/acme/pacto \
+  --set 'add_configuration_refs=[{"name":"route-edge-gw","ref":"oci://ghcr.io/acme/pacto/http-route:2.1.0@sha256:<digest>","configuration":"provisioning","values":{"gateway":"edge-gw","interface":"api","host":"invoices.apps.acme.io","visibility":"public"}}]'
+```
+
+`pacto_block_plan` takes the same change as `edit.add_configuration_refs`.
+
+While routes use a gateway, deleting or retiring the gateway service is
+refused with `VersionInUse`, naming how many routes still use it, such as
+`3 routes still use edge-gw`. A plan that changes the gateway service lists
+every route behind it in its impact.
+
+## Expose a gRPC interface
+
+The `grpc-route` offering exposes a gRPC interface the way `http-route`
+exposes an HTTP one, with a Gateway API GRPCRoute. It takes `host`,
+`visibility`, `tls`, `gateway`, `interface` and `port`, with the same rules:
+
+```yaml
+interfaces:
+  - {name: rpc, type: grpc, ref: interfaces/invoices.proto, port: 9090}
+configurations:
+  - name: rpc-edge-gw
+    ref: oci://ghcr.io/acme/pacto/grpc-route:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {gateway: edge-gw, interface: rpc, host: rpc.invoices.apps.acme.io, visibility: public}
+```
 
 ## The allowed lists
 
