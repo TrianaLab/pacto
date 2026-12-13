@@ -28,7 +28,7 @@ async function go(route) {
   await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${R(route)}`, { timeout: 30000 });
   await ENV.loaded(p, 45000).catch(() => {}); await p.waitForTimeout(300);
 }
-const text = (sel = '#app') => p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.innerText).join('\n'), sel);
+const text = (sel = '#app') => p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.innerText.trim() || e.textContent).join('\n'), sel); /* a section folded under More details draws no text: its words are still the page's */
 
 // The platform map (the ladder block: environments, their offerings, ladders and their gates) and the joined members.
 let G0 = null;
