@@ -122,10 +122,12 @@ YAML
 fs_image() {
   local arch
   arch="$(docker version -f '{{.Server.Arch}}')" || sc_fail "docker reports no server architecture"
-  (cd "$1" && GOWORK=off GOFLAGS=-mod=readonly CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o orders .) \
+  # The binary is orders.bin: the extension's package lives in orders/, so
+  # -o orders would write into that folder.
+  (cd "$1" && GOWORK=off GOFLAGS=-mod=readonly CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o orders.bin .) \
     || sc_fail "the extended skeleton in $1 does not build"
-  printf 'FROM scratch\nCOPY orders /orders\nUSER 65532\nENTRYPOINT ["/orders"]\n' > "$1/Dockerfile.e2e"
-  FS_IMAGE="localhost:5001/e2e-orders:$(cksum < "$1/orders" | cut -d' ' -f1)"
+  printf 'FROM scratch\nCOPY orders.bin /orders\nUSER 65532\nENTRYPOINT ["/orders"]\n' > "$1/Dockerfile.e2e"
+  FS_IMAGE="localhost:5001/e2e-orders:$(cksum < "$1/orders.bin" | cut -d' ' -f1)"
   infra "build $FS_IMAGE" docker build -q -f "$1/Dockerfile.e2e" -t "$FS_IMAGE" "$1" >/dev/null
   CLUSTER="${FS_KIND_CLUSTER:-$CLUSTER}" infra "load $FS_IMAGE" load_images "$FS_IMAGE"
 }

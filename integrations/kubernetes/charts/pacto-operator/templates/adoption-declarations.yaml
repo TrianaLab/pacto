@@ -34,7 +34,11 @@ rules:
 # The operator changes a Kustomization or a HelmRelease only to apply a
 # published adoption declaration (those annotations) and, with
 # adoption.flux.gate, to hold it (spec.suspend and the held annotation, which
-# the Flux gate's own policy narrows further).
+# the Flux gate's own policy narrows further). Its own platform installs
+# (profile platform: the HelmReleases in its namespace labelled
+# app.kubernetes.io/component idp-installs, before and after the change) are
+# not adoption targets: it applies their chart values, platform.gateway's
+# included.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -56,6 +60,10 @@ spec:
   matchConditions:
     - name: operator
       expression: "request.userInfo.username == '{{ $operator }}'"
+    - name: notPlatformInstall
+      expression: >-
+        !(request.namespace == '{{ .Release.Namespace }}' &&
+        [object, oldObject].all(o, has(o.metadata.labels) && o.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'idp-installs'))
   variables:
     - name: annotations
       expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"

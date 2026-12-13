@@ -1726,6 +1726,16 @@
                 "pattern": "^[a-z0-9]([a-z0-9._:-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$"
               }
             },
+            "dataNamespaces": {
+              "x-pacto-tier": "sensitive-person",
+              "type": "array",
+              "description": "Namespaces where the adapter may delete what a retire kept (a delete-data a person approved), bound by RoleBinding; pacto-env-* is refused; empty grants nothing.",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "maxLength": 63
+              }
+            },
             "liveTestGroups": {
               "x-pacto-tier": "sensitive-person",
               "type": "array",

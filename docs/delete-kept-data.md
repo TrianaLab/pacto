@@ -44,8 +44,12 @@ namespace while it still carries the service's and environment's labels and
 no controller owns it, then reports `Deleting` with nothing kept. It names
 any object it leaves. A delete-data cannot be undone.
 
-The adapter needs `get` and `delete` on the kinds your offerings compose.
-Grant them with a ClusterRole that carries the label
+The adapter needs `get` and `delete` on the kinds your offerings compose,
+in the namespaces your Stages run in. List those namespaces in the chart
+value `crossplane.adapter.dataNamespaces`: the chart binds the grant there
+with a RoleBinding, never cluster-wide, and refuses an environment's own
+namespace (`pacto-env-*`), which holds its cluster's admin kubeconfig.
+Grant the kinds with a ClusterRole that carries the label
 `pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"`:
 
 ```yaml

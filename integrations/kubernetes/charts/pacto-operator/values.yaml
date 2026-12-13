@@ -228,7 +228,9 @@ platform:
     # <fullname>-composition-installer ClusterRole: the account the
     # HelmReleases of the cache and pacto-installation starter compositions
     # run as. List each namespace a Cache or PactoInstallation composite is
-    # written in; each must exist, and none may be pacto-environments. The
+    # written in; each must exist, unless delivery.environments.createNamespaces
+    # is set, where the chart creates a missing one as Pacto would (kept), and
+    # none may be pacto-environments. The
     # promoter binds the same account in each environment's own namespace
     # (pacto-env-<environment>) for the vcluster composition. Only Crossplane
     # core and Pacto's own identities make the account act: an admission
@@ -276,6 +278,14 @@ crossplane:
     # break-glass run a live test there (`WrittenOutsideBlock`).
     liveTestGroups:
       - pacto:live-testers
+    # -- Namespaces where the adapter may delete what a retire kept, once a person
+    # approves a delete-data: the ClusterRole that aggregates the roles labelled
+    # `pacto.trianalab.io/aggregate-to-crossplane-adapter-data` is bound there by a
+    # RoleBinding, never cluster-wide. List the namespaces your Stages run in; each
+    # must exist. An environment's own namespace (`pacto-env-*`) is refused: it
+    # holds its cluster's admin kubeconfig. Empty grants nothing, so a delete-data
+    # reports what it could not delete.
+    dataNamespaces: []
     # -- Resource requests and limits for the adapter container. Empty uses the
     # built-in defaults.
     resources: {}

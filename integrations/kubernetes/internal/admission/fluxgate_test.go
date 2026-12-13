@@ -131,6 +131,27 @@ func TestAdoptionDeclarationsAdmissionNarrowsTheOperator(t *testing.T) {
 	}
 }
 
+// TestAdoptionDeclarationsLeaveThePlatformInstalls: the operator's own
+// platform installs, HelmReleases in its namespace labelled idp-installs,
+// take their chart values from it; the label elsewhere, or added by the
+// change, frees nothing.
+func TestAdoptionDeclarationsLeaveThePlatformInstalls(t *testing.T) {
+	op := as(operatorSA)
+	install := map[string]string{"app.kubernetes.io/component": "idp-installs"}
+	u := obj("helm.toolkit.fluxcd.io/v2", "HelmRelease", uniq("install"), install, map[string]any{"interval": "1m"})
+	u.SetNamespace("pacto-system")
+	u = mustCreate(t, admin, u)
+	allowed(t, mergePatch(op, u, `{"spec":{"values":{"config":{"envoyGateway":{"extensionApis":{"enableBackend":true}}}}}}`))
+
+	elsewhere := fluxObject(t, "helm.toolkit.fluxcd.io/v2", "HelmRelease", nil, install)
+	denied(t, mergePatch(op, elsewhere, `{"spec":{"interval":"2m"}}`), outOfBounds)
+
+	plain := obj("helm.toolkit.fluxcd.io/v2", "HelmRelease", uniq("install"), nil, map[string]any{"interval": "1m"})
+	plain.SetNamespace("pacto-system")
+	plain = mustCreate(t, admin, plain)
+	denied(t, mergePatch(op, plain, `{"metadata":{"labels":{"app.kubernetes.io/component":"idp-installs"}},"spec":{"interval":"2m"}}`), outOfBounds)
+}
+
 // TestAdoptionAnnotationsOnlyFromTheOperator: a person, an agent or a
 // GitOps tool applying Git never adds, changes or removes the gate or
 // delivery annotation of an Application, Kustomization or HelmRelease; the

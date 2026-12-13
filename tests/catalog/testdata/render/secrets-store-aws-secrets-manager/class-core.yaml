@@ -59,6 +59,12 @@ spec:
     target:
         creationPolicy: Owner
         name: fixture-secrets
+        template:
+            engineVersion: v2
+            mergePolicy: Merge
+            metadata:
+                labels:
+                    pacto.trianalab.io/service: fixture
 ---
 apiVersion: external-secrets.io/v1
 kind: SecretStore

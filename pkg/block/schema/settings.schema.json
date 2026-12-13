@@ -1187,6 +1187,16 @@
         "adapter": {
           "additionalProperties": false,
           "properties": {
+            "dataNamespaces": {
+              "description": "Namespaces where the adapter may delete what a retire kept (a delete-data a person approved), bound by RoleBinding; pacto-env-* is refused; empty grants nothing.",
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "type": "array",
+              "x-pacto-tier": "sensitive-person"
+            },
             "enabled": {
               "description": "Run Pacto's Crossplane provider adapter under profile platform while Crossplane is served, the Evidence Server runs and the delivery recorder is on.",
               "type": "boolean"

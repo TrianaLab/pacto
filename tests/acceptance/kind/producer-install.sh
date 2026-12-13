@@ -136,6 +136,15 @@ pass "$INSTALLER runs for identity $(identity)"
 section "case_install_by_digest_at_platform"
 TIMING_PHASE=install_by_digest
 PK_VALUES="$(jq -nc --arg p "$PROVIDER_KUBERNETES" --arg m "$HUB_UID" '{type: "provider", package: $p, install: [{member: $m}]}')"
+# The hub names its own installation key in the snapshot its recorder
+# publishes after the restart; until then its member list holds no hub and a
+# plan naming it is refused NotAMember. Wait for it, then publish.
+hub_listed() {
+  local p
+  p="$(plan_producer provider-kubernetes "$PK_VALUES" --version 1.4.1)"
+  ! jq -e 'any(.refusals[]?; .code == "NotAMember")' <<<"$p" >/dev/null
+}
+eventually 180 hub_listed || fail "the hub's member list never named this cluster, $HUB_UID: $(plan_producer provider-kubernetes "$PK_VALUES" --version 1.4.1 | jq -c '.refusals')"
 PK_DIGEST="$(publish_producer provider-kubernetes "$PK_VALUES" --version 1.4.1)"
 [[ "$PK_DIGEST" == sha256:* ]] || fail "publishing producer/provider-kubernetes printed no digest: $(cat "$WORK/publish-provider-kubernetes.out")"
 # This cluster advertises no environment, so whether it hosts production

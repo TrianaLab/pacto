@@ -541,7 +541,9 @@ joined_install() {
   VC_ARGS=()
   VC_HELM_ARGS=()
   XR="$MEMBER_CLUSTER"
-  CLUSTER="$MEMBER_CLUSTER" infra "load the images into the member" load_images "$OP_IMG" "$DL_IMG" "${PAUSE_IMG%@*}" \
+  # The dashboard image runs the member's Evidence Server too (dashboard.enabled
+  # false keeps only the dashboard itself off).
+  CLUSTER="$MEMBER_CLUSTER" infra "load the images into the member" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" \
     "${PACTO_CROSSPLANE_IMAGE%@*}" "${FLUX_IMAGES[@]}"
   local n
   for n in "$NS" "$DNS" "$APP_NS" "$SC_PROD_NS" "$JOINED_ENV"; do

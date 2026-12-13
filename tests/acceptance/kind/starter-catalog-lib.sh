@@ -59,7 +59,8 @@ SC_PROD_NS=team-prod
 # sc_platform_values [HELM_ARGS...] — the platform team's settings every
 # starter-catalog scenario needs, on top of idp_starter_install: SC_PROD_NS
 # exists, the composition installer account is rendered in APP_NS and
-# SC_PROD_NS (the cache and pacto compositions' HelmReleases run as it),
+# SC_PROD_NS (the cache and pacto compositions' HelmReleases run as it), the
+# Crossplane adapter may delete what a retire kept in both,
 # Dex may be claimed from both and HELM_ARGS add what a family needs (such
 # as platform.allowed.models).
 # shellcheck disable=SC2120  # HELM_ARGS are optional
@@ -76,6 +77,12 @@ platform:
         clientID: invoices
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS, $SC_PROD_NS]
+# A delete-data a person approved removes what a retire kept in the Stages'
+# namespaces: the adapter's data grant holds there only, never in an
+# environment's own namespace (kubeconfig_private).
+crossplane:
+  adapter:
+    dataNamespaces: [$APP_NS, $SC_PROD_NS]
 YAML
   helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values -f "$WORK/sc-values.yaml" "$@" \
     --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with the starter-catalog platform settings did not roll out"
