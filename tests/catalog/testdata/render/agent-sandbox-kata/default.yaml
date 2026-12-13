@@ -7,10 +7,10 @@ metadata:
 spec:
     crossplane:
         resourceRefs:
-            - apiVersion: extensions.agents.x-k8s.io/v1alpha1
+            - apiVersion: extensions.agents.x-k8s.io/v1beta1
               kind: SandboxTemplate
               name: fixture
-            - apiVersion: extensions.agents.x-k8s.io/v1alpha1
+            - apiVersion: extensions.agents.x-k8s.io/v1beta1
               kind: SandboxWarmPool
               name: fixture
             - apiVersion: networking.k8s.io/v1
@@ -23,12 +23,17 @@ status:
           status: "True"
           type: Responsive
         - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
           reason: ReconcileSuccess
           status: "True"
           type: Synced
         - lastTransitionTime: "2024-01-01T00:00:00Z"
-          reason: Available
-          status: "True"
+          message: 'Unready resources: warm-pool'
+          reason: Creating
+          status: "False"
           type: Ready
     idleTimeoutMinutes: 30
     sandboxTemplate: fixture
@@ -60,7 +65,7 @@ spec:
         - Ingress
         - Egress
 ---
-apiVersion: extensions.agents.x-k8s.io/v1alpha1
+apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxTemplate
 metadata:
     annotations:
@@ -106,7 +111,7 @@ spec:
                     runAsUser: 65532
             runtimeClassName: kata
 ---
-apiVersion: extensions.agents.x-k8s.io/v1alpha1
+apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxWarmPool
 metadata:
     annotations:

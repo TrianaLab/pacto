@@ -24,8 +24,9 @@ status:
           status: "True"
           type: Synced
         - lastTransitionTime: "2024-01-01T00:00:00Z"
-          reason: Available
-          status: "True"
+          message: 'Unready resources: collector'
+          reason: Creating
+          status: "False"
           type: Ready
     instrumentation: fixture/fixture
     otlpEndpoint: http://fixture-collector.fixture.svc:4318
