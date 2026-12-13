@@ -13,7 +13,7 @@ ok(/Idle/.test(kpi) && /Unallocated/.test(kpi) && /Managed services\s*Unknown/.t
 const curs = await p.$$eval('#app .cost-cur', (x) => x.map((g) => g.dataset.cur)); ok(curs.length > 0 && curs.every((c) => /^[A-Z]{3}$/.test(c)), `Metrics: one group per source currency (${curs.join(', ')})`);
 await p.go('#/metrics?lens=cost&window=30&by=service');
 const row = await p.evaluate(() => { const t = document.querySelector('#app')?.innerText || ''; const m = /payments-service\s*([A-Z]{3}[\s ][\d,.]+)/.exec(t); return m ? m[1].replace(/\s/g, ' ') : ''; });
-await p.go('#/services/payments-service');
+await p.go('#/services/payments-service?tab=cost'); /* the service's Cost tab */
 const sv = await txt('#app .cost-sec');
 ok(!!row && sv.replace(/\s/g, ' ').includes(row) && /from OpenCost on /.test(sv) && !SYM.test(sv), `service page: the figure Metrics lists for payments-service, from its OpenCost source (${row || 'no Metrics row'})`);
 await p.go('#/offerings/postgresql');

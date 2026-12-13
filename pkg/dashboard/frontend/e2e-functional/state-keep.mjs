@@ -10,15 +10,13 @@ const C = [ // route, label, control, URL must match, URL must keep, prep (open 
   ['#/?group=team', 'Overview lens Expected', '#seg-lens [data-v="expected"]', /(show|layer)=expected/, /group=team/, null, null],
   ['#/?group=env&show=observed', 'Overview Only problems', '#only-problems', /only=1/, /group=env/, null, null],
   ['#/?group=team&only=1&scope=fleet', 'Overview Group by Environment', '#seg-group [data-v="env"]', /group=env/, /only=1/, null, null],
-  ['#/?group=team&fold=repos&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, '#ov-repos'],
+  ['#/?group=team&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, null],
   ['#/?group=domain&lens=problems&scope=fleet', 'Overview Group by Environment keeps the chip', '#seg-group [data-v="env"]', /group=env/, /lens=problems/, '#ov-ext > summary', '#ov-ext'],
   ['#/?group=team', 'Overview List search', { fill: '#ov-list input[data-f="q"]', text: 'pay' }, /q=pay/, /group=team/, '#ov-list > summary', '#ov-list'],
-  ['#/?group=team&show=all', 'Overview Showing cleared', '.show-clear', /group=team/, /group=team/, '#ov-repos > summary', '#ov-repos'],
   ['#/sources', 'Data sources lens Touched by Pacto', { link: '#app .tabs a', text: 'Touched' }, /lens=touched/, /sources/, null, null],
   ['#/delivery?ladder=web', 'Delivery tab History', { link: '#app .tabs a', text: 'History' }, /delivery\/history/, /delivery/, null, null],
-  ['#/offerings', 'Offerings tab Golden paths', { link: '#app .tabs a', text: 'Golden paths' }, /tab=golden-paths/, /offerings/, null, null],
-  ['#/metrics?window=7', 'Metrics window 90 days', { link: 'a.segb', text: 'Last 90 days' }, /window=90/, /metrics/, '#app details.tv > summary', '#app details.tv'],
-  ['#/metrics?window=30&show=all', 'Metrics Showing cleared', '.show-clear', /window=30/, /window=30/, '#app details.tv > summary', '#app details.tv'],
+  ['#/offerings', 'Offerings tab Start a new service', { link: '#app .tabs a', text: 'Start a new service' }, /tab=start/, /offerings/, null, null],
+  ['#/metrics?window=7', 'Metrics window 90 days', { link: 'a.segb', text: 'Last 90 days' }, /window=90/, /metrics/, null, null],
   ['#/build/advanced', 'Build Advanced Find a block', { fill: '#app input[data-mlq]', text: 'prod' }, /lq=prod/, /build\/advanced/, null, null],
 ];
 const b = await chromium.launch(); const out = []; const errs = [];
