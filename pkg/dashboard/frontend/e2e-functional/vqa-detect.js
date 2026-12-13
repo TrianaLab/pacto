@@ -136,7 +136,7 @@ window.__vqa = function () {
     const rg = document.createRange(); rg.selectNodeContents(sp.firstChild); const q = rg.getBoundingClientRect(), b = box.getBoundingClientRect(); box.remove();
     const v = q.height ? (q.top - b.top) - (b.bottom - q.bottom) : 0; biasCache.set(k, v); return v; };
   for (const root of scope) for (const el of root.querySelectorAll('button, [role=button], a.btn, summary.btn')) {
-    if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], svg')) continue;
+    if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], svg, .metro')) continue; // a drawing's marks (the SVG models, Delivery's map) place their words on purpose
     const r = el.getBoundingClientRect(); if (r.height < 14 || r.height > 64 || r.width < 8) continue;
     const lb = labelBox(el); if (!lb) continue; const st = cs(el); const lh = parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.3;
     if (lb.b - lb.t > lh * 1.6) continue; // a label that wraps is a row, not a control label
