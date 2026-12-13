@@ -432,23 +432,16 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 	}, func(ctx context.Context, in *blockPublishSetInput) (*blockPublishSetOutput, error) {
 		return s.publishSet(ctx, w, in.Body)
 	})
+	s.registerBlockPreview(api, w)
 }
 
 // publishSet decodes every change of in first, then publishes them in
 // dependency order through w, one by one, under one change set id.
 func (s *Server) publishSet(ctx context.Context, w BlockWriter, in BlockPublishSetInput) (*blockPublishSetOutput, error) {
 	set := cmp.Or(in.ChangeSet, block.NewChangeSet())
-	subjects := make([]*DeclareWorkload, len(in.Changes))
-	plans := make([]block.Plan, len(in.Changes))
-	for i, item := range in.Changes {
-		if item.ChangeSet != "" && item.ChangeSet != set {
-			return nil, blockError(refusal.New(refusal.ArgumentInvalid, "changes["+strconv.Itoa(i)+"].changeSet", "every change of a set publishes under the set's changeSet: drop it from the change"))
-		}
-		subject, c, err := s.blockChange(ctx, item.BlockChangeInput)
-		if err != nil {
-			return nil, err
-		}
-		subjects[i], plans[i] = subject, block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: item.IntentDigest}
+	subjects, plans, err := s.decodeSet(ctx, in.Changes, set)
+	if err != nil {
+		return nil, err
 	}
 	steps, err := block.PublishSet(plans, in.ResumeFrom, func(i int, p block.Plan) (block.Ref, error) {
 		ref, _, err := w.Publish(requestFrom(ctx), subjects[i], p, set)
@@ -458,6 +451,24 @@ func (s *Server) publishSet(ctx context.Context, w BlockWriter, in BlockPublishS
 		return nil, blockError(err)
 	}
 	return &blockPublishSetOutput{Body: BlockPublishedSet{ChangeSet: set, Steps: steps}}, nil
+}
+
+// decodeSet decodes every reviewed change of a set under change set set,
+// each with its subject and as the plan its intent digest names.
+func (s *Server) decodeSet(ctx context.Context, changes []BlockPublishInput, set string) ([]*DeclareWorkload, []block.Plan, error) {
+	subjects := make([]*DeclareWorkload, len(changes))
+	plans := make([]block.Plan, len(changes))
+	for i, item := range changes {
+		if item.ChangeSet != "" && item.ChangeSet != set {
+			return nil, nil, blockError(refusal.New(refusal.ArgumentInvalid, "changes["+strconv.Itoa(i)+"].changeSet", "every change of a set publishes under the set's changeSet: drop it from the change"))
+		}
+		subject, c, err := s.blockChange(ctx, item.BlockChangeInput)
+		if err != nil {
+			return nil, nil, err
+		}
+		subjects[i], plans[i] = subject, block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: item.IntentDigest}
+	}
+	return subjects, plans, nil
 }
 
 // planView is plan p as the routes answer it, with the ticket that starts

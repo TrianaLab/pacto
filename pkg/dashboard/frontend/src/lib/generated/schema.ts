@@ -184,6 +184,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview reviewed service changes in an environment of their own
+         * @description Runs reviewed edits of published services in a temporary environment built from an environment offering before they publish: each change is planned again with the environment added and published, through the same path POST /api/block/publish takes, as a prerelease <version>-preview.<id>. The promoter provisions the environment from that declaration and retires it at expires. A reviewed change whose plan moved since is refused with PlanStale. The reviewed plans stay as they were: POST /api/block/publish/set publishes them unchanged afterwards. Read the environment as fleet entity environment/<environment> and follow GET /api/live/stream.
+         */
+        post: operations["block-preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/block/preview/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard a preview
+         * @description Publishes each preview revision again without the preview's environment, right after it, so nothing declares the environment and the promoter retires it. A person approves that retire, as every environment delete before its expires.
+         */
+        post: operations["block-preview-discard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/publish": {
         parameters: {
             query?: never;
@@ -2068,6 +2108,20 @@ export interface components {
             ladders: components["schemas"]["Block.MapLadder"][] | null;
             maxLifetime?: string;
         };
+        "Block.Preview": {
+            /** @description The change set every preview publish names */
+            changeSet: string;
+            /** @description The preview's environment, preview-<id>: read it as fleet entity environment/<name> */
+            environment: string;
+            /** @description When the promoter retires the environment, RFC 3339 */
+            expires: string;
+            /** @description The preview's id */
+            id: string;
+            /** @description The intent digests of the reviewed plans, in the order given: the ordered publish writes them unchanged */
+            reviewed: string[] | null;
+            /** @description Each previewed revision in publish order; steps[i] runs reviewed change i */
+            steps: components["schemas"]["Block.PublishStep"][] | null;
+        };
         "Block.PublishStep": {
             /** @description The refusal code of a failed block */
             code?: string;
@@ -2401,6 +2455,37 @@ export interface components {
             }[] | null;
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
+        };
+        BlockPreviewDiscardInput: {
+            /** @description The change set every discard publish names; a fresh one when absent */
+            changeSet?: string;
+            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered */
+            refs: string[] | null;
+        };
+        BlockPreviewInput: {
+            /** @description The change set every preview publish names; a fresh one when absent */
+            changeSet?: string;
+            /** @description The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services */
+            changes: components["schemas"]["BlockPublishInput"][] | null;
+            /** @description The environment offering the preview's environment is built from; the starter catalog's vcluster when absent */
+            offering?: components["schemas"]["BlockPreviewOffering"];
+            /**
+             * Format: int64
+             * @description How long the preview lives, in minutes: 15 to 4320 (72 hours), 240 when absent. At its end the promoter retires the environment
+             */
+            ttlMinutes?: number;
+        };
+        BlockPreviewOffering: {
+            /** @description With ref, the semver range of the offering versions the environment accepts */
+            compatibility?: string;
+            /** @description The environment offering in your view of the fleet, pinned to its newest revision; vcluster (the starter catalog's) when neither name nor ref is set */
+            name?: string;
+            /** @description The offering's OCI reference, in place of name; it takes compatibility */
+            ref?: string;
+            /** @description The values the environment sets on the offering's parameters, such as {"target": "in-cluster"} */
+            values?: {
+                [key: string]: unknown;
+            };
         };
         BlockPublishInput: {
             /** @description The dependency ranges accepted */
@@ -13734,6 +13819,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeliveryError"];
+                };
+            };
+        };
+    };
+    "block-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Block.Preview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-preview-discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockPreviewDiscardInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPublishedSet"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
                 };
             };
         };

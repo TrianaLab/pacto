@@ -679,6 +679,8 @@ func blockRows() []surfaceRow {
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
 	const pubSet = "POST /api/block/publish/set"
 	const whySet = "covered by pacto_block_publish: an ordered publish of several reviewed changes: the route takes them with their intent digests, MCP names the plans it keeps by intent_digests and the CLI repeats --plan"
+	const pv = "POST /api/block/preview"
+	const whyPreview = "covered by pacto_block_publish: with preview, MCP runs the plans intent_digests names, its preview object carrying offering (a name or an oci:// ref), compatibility, values and ttl_minutes; the CLI spells them --offering, --compatibility, --values and --ttl, the dashboard body.offering and body.ttlMinutes"
 	const whyInterface = "the CLI spells start.scratch.interfaces and start.external.interfaces --interface <name>:<port>/<protocol>: pacto_block_plan and the dashboard set them in start"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
 	const whyCLIPage = "the CLI pages with the index's own position; MCP and the dashboard carry it in an opaque cursor"
@@ -741,6 +743,17 @@ func blockRows() []surfaceRow {
 			{"", "", pubSet + " body.changeSet", whySet},
 			{"block publish --resume-from", "pacto_block_publish.resume_from", pubSet + " body.resumeFrom", ""},
 			{"", "pacto_block_publish.intent_digests", pubSet + " body.changes", whySet},
+			{"block preview --plan", "pacto_block_publish.preview", pv + " body.changes", whyPreview},
+			{"block preview --offering", "", pv + " body.offering", whyPreview},
+			{"block preview --compatibility", "", "", whyPreview},
+			{"block preview --values", "", "", whyPreview},
+			{"block preview --ttl", "", pv + " body.ttlMinutes", whyPreview},
+			{"block preview --change-set", "", pv + " body.changeSet", whyPreview},
+			{"block preview --discard", "pacto_block_publish.discard_preview", pv + "/discard body.refs", ""},
+			{"", "", pv + "/discard body.changeSet", whySet},
+			{"block preview --registry", "", "", "the CLI names the registry it reads the offering's fleet from; MCP and the dashboard read the caller's view"},
+			{"block preview --output", "", "", whyOutput},
+			{"block preview --trust-file", "", "", whyTrustFile},
 			{"block plan --interface", "", "", whyInterface},
 			{"block publish --interface", "", "", whyInterface},
 			{"block test --interface", "", "", whyInterface},
@@ -1546,6 +1559,7 @@ var jsonRuns = map[string][]string{
 	"fleet cost":              {},
 	"block plan":              {"service", "--start", "external:stripe"},
 	"block publish":           {"service", "--start", "external:stripe"},
+	"block preview":           {"--discard", "oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"ci":                      {"."},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},

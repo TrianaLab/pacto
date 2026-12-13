@@ -225,6 +225,7 @@ nav:
       - Provision with the first-party adapter: first-party-adapter.md
       - Start platform mode with the starter catalog: starter-catalog.md
       - Environment compositions: environment-compositions.md
+      - Preview a change: preview-a-change.md
       - Share building blocks between installations: share-building-blocks.md
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md

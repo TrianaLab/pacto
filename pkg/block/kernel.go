@@ -161,6 +161,9 @@ type Change struct {
 	Start          *Start
 	Edit           *Edit
 	OnBehalfOf     string
+	// Preview, on a service edit, is the preview the edited revision runs
+	// in: it publishes as a prerelease of that preview (PreviewVersion).
+	Preview string
 }
 
 // Affected is one consumer a change reaches and why.

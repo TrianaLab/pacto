@@ -264,7 +264,14 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	}
 	d.diff = *diff.Compare(ctx, b.Contract, nc, b.FS, mapFS(d.files))
 	d.from, d.to = b, &contract.Bundle{Contract: nc, FS: mapFS(d.files)}
-	return d, d.raise(newest, c.Edit.Set["version"])
+	if err := d.raise(newest, c.Edit.Set["version"]); err != nil || c.Preview == "" {
+		return d, err
+	}
+	// A preview's revision is a prerelease of the version the edit
+	// publishes, which never becomes the head the reviewed plan publishes over.
+	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview)
+	d.files[DefaultContractPath], _ = setYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	return d, nil
 }
 
 // raise sets d's version: the one the edit sets, checked against the bump

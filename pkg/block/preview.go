@@ -1,0 +1,205 @@
+package block
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"maps"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// A preview runs reviewed service changes in an environment of its own
+// before they publish: each change is planned again with a temporary
+// environment added (add_environments, the one way a service asks for an
+// environment), published through the kernel as a prerelease
+// <version>-preview.<id> of the version the change publishes, and the
+// promoter provisions the environment from that declaration and retires
+// it at its expires. The reviewed plans themselves stay as they were:
+// a prerelease never becomes a block's head while a release exists and an
+// edit plans from the newest release, so Publish writes the same plans,
+// with the same intent digests, afterwards.
+
+// The bounds of a preview's lifetime and its default.
+const (
+	PreviewMinTTL     = 15 * time.Minute
+	PreviewMaxTTL     = 72 * time.Hour
+	PreviewDefaultTTL = 4 * time.Hour
+)
+
+// PreviewEnvironmentPrefix starts the name of every preview's environment;
+// previewMarker joins a version and its preview id.
+const (
+	PreviewEnvironmentPrefix = "preview-"
+	previewMarker            = "-preview."
+	previewDiscarded         = ".discarded"
+)
+
+// previewID is the form of a preview id: lower-case letters and digits.
+var previewID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
+
+// NewPreviewID is a fresh preview id, 8 hex digits.
+func NewPreviewID() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b) // crypto/rand never fails on supported platforms
+	return hex.EncodeToString(b)
+}
+
+// PreviewEnvironment is the name of preview id's environment.
+func PreviewEnvironment(id string) string { return PreviewEnvironmentPrefix + id }
+
+// PreviewEntry is the environments[] entry preview id adds to every
+// service it runs: temporary, ending ttl after now (PreviewDefaultTTL when
+// zero), built from offering o. A ttl outside PreviewMinTTL..PreviewMaxTTL,
+// an id outside its form or an offering with no ref is refused.
+func PreviewEntry(id string, o contract.EnvironmentOffering, ttl time.Duration, now time.Time) (map[string]any, error) {
+	if ttl == 0 {
+		ttl = PreviewDefaultTTL
+	}
+	switch {
+	case !previewID.MatchString(id):
+		return nil, refusal.New(refusal.ArgumentInvalid, "preview", "a preview id is 1 to 16 lower-case letters and digits")
+	case ttl < PreviewMinTTL || ttl > PreviewMaxTTL:
+		return nil, refusal.New(refusal.ArgumentInvalid, "ttl", "a preview lives "+PreviewMinTTL.String()+" to "+PreviewMaxTTL.String()+"; "+ttl.String()+" is outside it")
+	case o.Ref == "" || o.Compatibility == "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "offering", "a preview environment is built from an environment offering: name its ref and compatibility")
+	}
+	offering := map[string]any{"ref": o.Ref, "compatibility": o.Compatibility}
+	if len(o.Values) > 0 {
+		offering["values"] = maps.Clone(o.Values)
+	}
+	return map[string]any{"name": PreviewEnvironment(id), "lifetime": contract.EnvironmentTemporary,
+		"expires": now.Add(ttl).UTC().Format(time.RFC3339), "offering": offering}, nil
+}
+
+// PreviewChanges are changes as preview id runs them: each a service edit
+// of a published revision with entry added to its add_environments and
+// published as preview id's prerelease. Any other change is refused: a new
+// block runs nowhere until it is promoted, so it publishes first and its
+// edits preview after. changes themselves are left as they were.
+func PreviewChanges(changes []Change, id string, entry map[string]any) ([]Change, error) {
+	out := make([]Change, len(changes))
+	for i, c := range changes {
+		at := "changes[" + strconv.Itoa(i) + "]"
+		switch {
+		case c.Kind != KindService || c.Action != "" && c.Action != ActionEdit:
+			return nil, refusal.New(refusal.ArgumentInvalid, at, "a preview runs edits of published services; "+string(c.Kind)+" "+c.Name+
+				" is no such edit: publish it first (a published block runs nowhere until it is promoted), then preview the edits that use it")
+		case c.Edit == nil || len(c.Edit.Set) == 0 || c.Edit.Accept != nil || c.Edit.Vulnerability != nil || c.Start != nil && c.Start.Revision == nil:
+			return nil, refusal.New(refusal.ArgumentInvalid, at, "service "+c.Name+" is no edit of a published revision: a new service publishes first "+
+				"(it runs nowhere until it is promoted), then its edits preview")
+		}
+		e := *c.Edit
+		e.Set = maps.Clone(c.Edit.Set)
+		prior, _ := e.Set["add_environments"].([]any)
+		e.Set["add_environments"] = append(append([]any(nil), prior...), entry)
+		c.Edit, c.Preview = &e, id
+		out[i] = c
+	}
+	return out, nil
+}
+
+// PreviewVersion is the version a preview id revision publishes: version as
+// a prerelease of the preview, or, when it edits from, a revision of the
+// same preview (its discard), the one right after from.
+func PreviewVersion(version, from, id string) string {
+	if strings.HasSuffix(from, previewMarker+id) {
+		return from + previewDiscarded
+	}
+	core, _, _ := strings.Cut(version, "+")
+	core, _, _ = strings.Cut(core, "-")
+	return core + previewMarker + id
+}
+
+// PreviewOf is the preview id of a revision version, false for a version
+// no preview published.
+func PreviewOf(version string) (string, bool) {
+	_, id, ok := strings.Cut(version, previewMarker)
+	id = strings.TrimSuffix(id, previewDiscarded)
+	return id, ok && previewID.MatchString(id)
+}
+
+// DiscardChange is the change that ends the preview of ref, a revision a
+// preview published: the same revision with the preview's environment
+// removed, published right after it. Once it is the service's newest
+// revision nothing declares the environment, and the promoter retires it.
+// A ref that names no preview revision by digest is refused.
+func DiscardChange(ref Ref) (Change, error) {
+	id, ok := PreviewOf(ref.Version)
+	if !ok || ref.Digest == "" || ref.Repo == "" {
+		return Change{}, refusal.New(refusal.ArgumentInvalid, "refs", "oci://"+ref.String()+" is no preview revision: pass the ref and digest a preview step answered")
+	}
+	pinned := Ref{Repo: ref.Repo, Digest: ref.Digest}
+	return Change{Kind: KindService, Name: path.Base(ref.Repo), Registry: path.Dir(ref.Repo), Start: &Start{Revision: &pinned}, Preview: id,
+		Edit: &Edit{Set: map[string]any{"remove_environments": []any{PreviewEnvironment(id)}}}}, nil
+}
+
+// Preview is what starting a preview wrote: its id, environment and end,
+// the change set its publishes name, every step (steps[i] runs reviewed
+// change i: a preview publishes services alone, which keep their order)
+// and the intent digests of the reviewed plans, which Publish writes
+// unchanged afterwards.
+type Preview struct {
+	ID          string        `json:"id" doc:"The preview's id"`
+	Environment string        `json:"environment" doc:"The preview's environment, preview-<id>: read it as fleet entity environment/<name>"`
+	Expires     string        `json:"expires" doc:"When the promoter retires the environment, RFC 3339"`
+	ChangeSet   string        `json:"changeSet" doc:"The change set every preview publish names"`
+	Steps       []PublishStep `json:"steps" doc:"Each previewed revision in publish order; steps[i] runs reviewed change i"`
+	Reviewed    []string      `json:"reviewed" doc:"The intent digests of the reviewed plans, in the order given: the ordered publish writes them unchanged"`
+}
+
+// RunPreview starts a preview of the reviewed plans in an environment
+// built from offering o that lives ttl, under change set set: each change
+// is derived (PreviewChanges), planned through plan and published in order
+// through publish (PublishSet), the same path every publish takes. The
+// first failure stops the rest.
+func RunPreview(reviewed []Plan, o contract.EnvironmentOffering, ttl time.Duration, set string, now time.Time,
+	plan func(i int, c Change) (Plan, error), publish func(i int, p Plan) (Ref, error)) (Preview, error) {
+	id := NewPreviewID()
+	entry, err := PreviewEntry(id, o, ttl, now)
+	if err != nil {
+		return Preview{}, err
+	}
+	changes := make([]Change, len(reviewed))
+	pv := Preview{ID: id, Environment: PreviewEnvironment(id), Expires: entry["expires"].(string), ChangeSet: set, Reviewed: make([]string, len(reviewed))}
+	for i, p := range reviewed {
+		changes[i], pv.Reviewed[i] = p.Change, p.IntentDigest
+	}
+	if changes, err = PreviewChanges(changes, id, entry); err != nil {
+		return Preview{}, err
+	}
+	plans := make([]Plan, len(changes))
+	for i, c := range changes {
+		if plans[i], err = plan(i, c); err != nil {
+			return Preview{}, err
+		}
+	}
+	pv.Steps, err = PublishSet(plans, 0, publish)
+	return pv, err
+}
+
+// DiscardPreview ends the previews of refs, revisions preview steps
+// published: each one's DiscardChange, planned through plan and published
+// in order through publish. The promoter retires each environment once
+// nothing declares it.
+func DiscardPreview(refs []string, plan func(c Change) (Plan, error), publish func(i int, p Plan) (Ref, error)) ([]PublishStep, error) {
+	if len(refs) == 0 || len(refs) > MaxPublishSet {
+		return nil, refusal.New(refusal.ArgumentInvalid, "refs", "a discard takes 1 to "+strconv.Itoa(MaxPublishSet)+" preview revisions")
+	}
+	plans := make([]Plan, len(refs))
+	for i, r := range refs {
+		c, err := DiscardChange(ParseRef(r))
+		if err == nil {
+			plans[i], err = plan(c)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return PublishSet(plans, 0, publish)
+}

@@ -1,0 +1,101 @@
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"reflect"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
+
+// vclusterFleet is a view holding the starter catalog's vcluster 2.0.0.
+func vclusterFleet(t *testing.T) *fleet.Query {
+	t.Helper()
+	c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "vcluster", Version: "2.0.0", Offering: "vcluster"},
+		Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
+		{Bundle: &contract.Bundle{Contract: c}, Domain: "acme", RequestedRef: "oci://reg.io/acme/vcluster:2.0.0", Digest: "sha256:ab"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fleet.NewQuery(snap)
+}
+
+// TestBlockPreviewRoute: a preview checks each reviewed change still plans
+// to its intent digest, then publishes each again with the preview's
+// environment added, under one change set, on the vcluster of the viewer's
+// view or the offering it names; a stale change, a block it cannot run, an
+// offering the view lacks or an unreadable fleet publishes nothing.
+func TestBlockPreviewRoute(t *testing.T) {
+	w := &fakeBlockWriter{}
+	q := vclusterFleet(t)
+	var fleetErr error
+	base := serveOptions(t, Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, fleetErr }, Auth: viewerAuth(true, AuthState{}),
+		Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
+	edit := func(digest string) BlockPublishInput {
+		return BlockPublishInput{BlockChangeInput: BlockChangeInput{Kind: "service", Name: "invoices", Edit: map[string]any{"summary": "s"}}, IntentDigest: digest}
+	}
+	var out block.Preview
+	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}, ChangeSet: "canvas-1", TTLMinutes: 60,
+		Offering: &BlockPreviewOffering{Values: map[string]any{"target": "in-cluster"}}}, http.StatusOK, &out)
+	got := w.got[0].Change
+	entry, _ := got.Edit.Set["add_environments"].([]any)
+	if out.ChangeSet != "canvas-1" || out.Environment != "preview-"+out.ID || len(out.Steps) != 1 || out.Steps[0].Status != block.StepPublished ||
+		!reflect.DeepEqual(out.Reviewed, []string{"sha256:i"}) || got.Preview != out.ID || len(entry) != 1 || w.sets[0] != "canvas-1" {
+		t.Fatalf("%+v %+v", out, got)
+	}
+	if o := entry[0].(map[string]any)["offering"].(map[string]any); o["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" || o["compatibility"] != "^2.0.0" ||
+		!reflect.DeepEqual(o["values"], map[string]any{"target": "in-cluster"}) {
+		t.Fatalf("%+v", o)
+	}
+	w.got = nil
+	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")},
+		Offering: &BlockPreviewOffering{Ref: "oci://reg.io/acme/eks@sha256:cd", Compatibility: "^1.0.0"}}, http.StatusOK, &out)
+	if len(w.got) != 1 || out.ChangeSet == "" {
+		t.Fatalf("%+v", out)
+	}
+	w.got = nil
+	bad := edit("sha256:i")
+	bad.Start = map[string]any{"nope": 1}
+	for _, c := range []struct {
+		in     BlockPreviewInput
+		status int
+	}{
+		{BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:other")}}, http.StatusUnprocessableEntity},
+		{BlockPreviewInput{Changes: []BlockPublishInput{{BlockChangeInput: BlockChangeInput{Kind: "ladder", Name: "web"}, IntentDigest: "sha256:i"}}}, http.StatusUnprocessableEntity},
+		{BlockPreviewInput{Changes: []BlockPublishInput{bad}}, http.StatusUnprocessableEntity},
+		{BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}, Offering: &BlockPreviewOffering{Name: "eks"}}, http.StatusNotFound},
+		{BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}, Offering: &BlockPreviewOffering{Ref: "oci://r/x@sha256:1"}}, http.StatusUnprocessableEntity},
+	} {
+		postJSON(t, base+"/api/block/preview", c.in, c.status, nil)
+	}
+	fleetErr = errors.New("down")
+	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}}, http.StatusServiceUnavailable, nil)
+	fleetErr, w.err = nil, errors.New("registry down")
+	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}}, http.StatusServiceUnavailable, nil)
+	if len(w.got) != 0 {
+		t.Fatalf("a refused preview published %+v", w.got)
+	}
+}
+
+// TestBlockPreviewDiscardRoute: a discard publishes each preview revision
+// again without its environment under one change set; a ref that names no
+// preview revision, a failed plan or an anonymous caller publishes nothing.
+func TestBlockPreviewDiscardRoute(t *testing.T) {
+	w := &fakeBlockWriter{}
+	opts := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
+	base := serveOptions(t, opts)
+	var out BlockPublishedSet
+	postJSON(t, base+"/api/block/preview/discard", BlockPreviewDiscardInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1-preview.ab@sha256:9"}, ChangeSet: "canvas-2"}, http.StatusOK, &out)
+	if out.ChangeSet != "canvas-2" || len(out.Steps) != 1 || !reflect.DeepEqual(w.got[0].Change.Edit.Set["remove_environments"], []any{"preview-ab"}) {
+		t.Fatalf("%+v %+v", out, w.got)
+	}
+	postJSON(t, base+"/api/block/preview/discard", BlockPreviewDiscardInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1@sha256:9"}}, http.StatusUnprocessableEntity, nil)
+	opts.Auth = viewerAuth(false, AuthState{})
+	postJSON(t, serveOptions(t, opts)+"/api/block/preview/discard", BlockPreviewDiscardInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1-preview.ab@sha256:9"}}, http.StatusForbidden, nil)
+}

@@ -572,6 +572,52 @@ pacto block plan <kind>[/<name>] [flags]
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
+### `pacto block preview`
+
+Runs the plans pacto block plan -o json saved (--plan, repeated), each an
+edit of a published service, in a temporary environment built from an
+environment offering: each edit is planned again with the environment added
+and published, signed by you, as a prerelease &lt;version&gt;-preview.&lt;id&gt;. The
+promoter provisions the environment from that declaration and retires it at
+the end of --ttl. The reviewed plans stay as they were: pacto block publish
+--plan publishes them unchanged afterwards.
+
+--discard ends a preview early: each revision it published is published
+again without the environment, and a person approves the retire.
+
+```
+pacto block preview [flags]
+```
+
+**Examples:**
+
+```
+  # Preview two reviewed edits on the starter catalog's vcluster for two hours
+  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
+
+  # Read the preview's environment
+  pacto fleet entity environment preview-1a2b3c4d
+
+  # Discard it
+  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:...
+```
+
+**Flags:**
+
+```
+      --change-set string      the change set every publish names; a fresh one when unset
+      --compatibility string   with an oci:// --offering, the semver range of its versions the environment accepts
+      --discard stringArray    end a preview: a revision it published, oci://repo:version@digest; repeat it for more
+  -h, --help[=true|false]      help for preview
+      --offering string        the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
+  -o, --output string          output: text or json (default "text")
+      --plan stringArray       a reviewed plan pacto block plan -o json printed; repeat it for more
+      --registry string        the registry the services are published to, as host/path
+      --trust-file string      a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
+      --ttl duration           how long the preview lives, 15m to 72h (default 4h0m0s)
+      --values string          the values the environment sets on the offering's parameters, as one JSON object
+```
+
 ### `pacto block publish`
 
 Publishes the plan pacto block plan printed: --plan reads its JSON (-o json),

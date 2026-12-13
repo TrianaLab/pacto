@@ -1,0 +1,59 @@
+package cli
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// TestBlockPreview: --plan runs each reviewed edit again with the preview's
+// environment added and publishes it under one change set; --discard ends a
+// preview; neither or both flags, a plan file with no intent, unreadable
+// --values, a block it cannot run, an offering no fleet holds and a caller
+// that cannot be built publish nothing.
+func TestBlockPreview(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	edit := writeFile(t, "edit.json", `{"kind":"service","name":"invoices","change":{"Kind":"service","Name":"invoices","Edit":{"Set":{"summary":"s"}}},"intentDigest":"sha256:i"}`)
+	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
+	out, errOut, err := w.run(t, append([]string{"preview", "--plan", edit, "--values", `{"target":"in-cluster"}`, "--ttl", "1h", "--change-set", "canvas-1", "-o", "json"}, oci...)...)
+	var pv block.Preview
+	if err != nil || json.Unmarshal([]byte(out), &pv) != nil || pv.ChangeSet != "canvas-1" || pv.Environment != "preview-"+w.published.Preview ||
+		len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || w.approval.ChangeSet != "canvas-1" || !strings.Contains(errOut, `"changeSet":"canvas-1"`) {
+		t.Fatalf("%v %s %s", err, out, errOut)
+	}
+	entry := w.published.Edit.Set["add_environments"].([]any)[0].(map[string]any)
+	if o := entry["offering"].(map[string]any); o["ref"] != "oci://r/vcluster@sha256:ab" || o["values"].(map[string]any)["target"] != "in-cluster" {
+		t.Fatalf("%+v", entry)
+	}
+	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
+		!strings.Contains(out, "read it with: pacto fleet entity environment preview-") {
+		t.Fatalf("%v %s", err, out)
+	}
+	out, _, err = w.run(t, "preview", "--discard", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d")
+	if err != nil || !strings.HasPrefix(out, "change set cs-") || w.published.Edit.Set["remove_environments"] == nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--change-set", "a b"}, oci...)...); err == nil || !strings.Contains(out, "0 failed service/invoices") {
+		t.Fatalf("a failed step: %v %s", err, out)
+	}
+	noIntent := writeFile(t, "none.json", `{"kind":"service","name":"x","change":{"Kind":"service","Name":"x"}}`)
+	ladder := writeFile(t, "ladder.json", `{"kind":"ladder","name":"web","change":{"Kind":"ladder","Name":"web"},"intentDigest":"sha256:i"}`)
+	for _, args := range [][]string{{}, {"--plan", edit, "--discard", "oci://x:1.0.0-preview.ab@sha256:d"}, {"--plan", noIntent}, {"--plan", "/nonexistent.json"},
+		append([]string{"--plan", edit, "--values", "["}, oci...), append([]string{"--plan", ladder}, oci...), {"--discard", "oci://r/acme/invoices:1.0.0@sha256:d"}} {
+		if _, _, err := w.run(t, append([]string{"preview"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if _, _, err := w.run(t, "preview", "--plan", edit); !isCode(err, refusal.NoRegistry) {
+		t.Errorf("an offering read from no registry: %v", err)
+	}
+	for _, args := range [][]string{{"--plan", edit}, {"--discard", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d"}} {
+		if _, _, err := w.run(t, append([]string{"preview", "--trust-file", "/nonexistent.yaml"}, args...)...); err == nil {
+			t.Errorf("%v: a caller that cannot be built", args)
+		}
+	}
+}

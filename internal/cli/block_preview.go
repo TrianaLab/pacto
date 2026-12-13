@@ -1,0 +1,167 @@
+package cli
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// previewArgs are pacto block preview's own flags.
+type previewArgs struct {
+	plans, discard       []string
+	offering, compatible string
+	values, changeSet    string
+	ttl                  time.Duration
+}
+
+func newBlockPreviewCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
+	var a blockArgs
+	var p previewArgs
+	cmd := &cobra.Command{
+		Use:   "preview",
+		Short: "Run reviewed service edits in a temporary environment before they publish",
+		Long: `Runs the plans pacto block plan -o json saved (--plan, repeated), each an
+edit of a published service, in a temporary environment built from an
+environment offering: each edit is planned again with the environment added
+and published, signed by you, as a prerelease <version>-preview.<id>. The
+promoter provisions the environment from that declaration and retires it at
+the end of --ttl. The reviewed plans stay as they were: pacto block publish
+--plan publishes them unchanged afterwards.
+
+--discard ends a preview early: each revision it published is published
+again without the environment, and a person approves the retire.`,
+		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
+  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
+
+  # Read the preview's environment
+  pacto fleet entity environment preview-1a2b3c4d
+
+  # Discard it
+  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:...`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return p.run(cmd, svc, v, d, &a)
+		},
+	}
+	f := cmd.Flags()
+	f.StringArrayVar(&p.plans, "plan", nil, "a reviewed plan pacto block plan -o json printed; repeat it for more")
+	f.StringArrayVar(&p.discard, "discard", nil, "end a preview: a revision it published, oci://repo:version@digest; repeat it for more")
+	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")
+	f.StringVar(&p.compatible, "compatibility", "", "with an oci:// --offering, the semver range of its versions the environment accepts")
+	f.StringVar(&p.values, "values", "", "the values the environment sets on the offering's parameters, as one JSON object")
+	f.DurationVar(&p.ttl, "ttl", block.PreviewDefaultTTL, "how long the preview lives, 15m to 72h")
+	f.StringVar(&p.changeSet, "change-set", "", "the change set every publish names; a fresh one when unset")
+	f.StringVar(&a.req.Registry, "registry", "", "the registry the services are published to, as host/path")
+	f.StringVarP(&a.output, "output", "o", "text", "output: text or json")
+	trustFileFlag(f, &a.trustFile)
+	return cmd
+}
+
+// run starts a preview of the --plan files, or discards the --discard
+// revisions, through the kernel, one publish per step.
+func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs) error {
+	if (len(p.plans) == 0) == (len(p.discard) == 0) {
+		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass the reviewed plans to preview (--plan) or the revisions of a preview to discard (--discard)")
+	}
+	set := cmp.Or(p.changeSet, block.NewChangeSet())
+	k := d.blockKernel(svc)
+	approval := block.Approval{ChangeSet: set}
+	ctxFor := func(c block.Change) (context.Context, error) {
+		bc, err := a.caller(cmd, svc, d, c)
+		return app.WithBlockCaller(cmd.Context(), bc), err
+	}
+	plan := func(c block.Change) (block.Plan, error) {
+		ctx, err := ctxFor(c)
+		if err != nil {
+			return block.Plan{}, err
+		}
+		return k.PlanChange(ctx, c)
+	}
+	publish := func(_ int, pl block.Plan) (block.Ref, error) {
+		ctx, _ := ctxFor(pl.Change) // plan built the caller of this same change
+		r, err := k.Publish(ctx, pl, approval)
+		auditChangeSet(ctx, pl, r, approval, err)
+		return r, err
+	}
+	if len(p.discard) > 0 {
+		steps, err := block.DiscardPreview(p.discard, plan, publish)
+		if err != nil {
+			return err
+		}
+		return printPublishSet(cmd, v, a.output, set, steps)
+	}
+	reviewed := make([]block.Plan, len(p.plans))
+	for i, f := range p.plans {
+		pl, err := a.publishPlan(f, nil)
+		if err == nil && pl.IntentDigest == "" {
+			err = refusal.New(refusal.ArgumentInvalid, "--plan", f+" holds no intent digest: save the plan pacto block plan -o json printed")
+		}
+		if err != nil {
+			return err
+		}
+		reviewed[i] = pl
+	}
+	ctx, err := ctxFor(reviewed[0].Change)
+	if err != nil {
+		return err
+	}
+	o, err := p.environmentOffering(ctx, svc, cmp.Or(reviewed[0].Change.Registry, a.req.Registry))
+	if err != nil {
+		return err
+	}
+	pv, err := block.RunPreview(reviewed, o, p.ttl, set, time.Now(), func(_ int, c block.Change) (block.Plan, error) { return plan(c) }, publish)
+	if err != nil {
+		return err
+	}
+	return printPreview(cmd, v, a.output, pv)
+}
+
+// environmentOffering is the offering --offering names: an oci://
+// reference as given, else the one named (vcluster when unset) in the
+// caller's fleet, read from registry.
+func (p previewArgs) environmentOffering(ctx context.Context, svc *app.Service, registry string) (contract.EnvironmentOffering, error) {
+	var values map[string]any
+	if p.values != "" {
+		if err := json.Unmarshal([]byte(p.values), &values); err != nil {
+			return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "--values", "--values is one JSON object: "+err.Error())
+		}
+	}
+	o := contract.EnvironmentOffering{Ref: p.offering, Compatibility: p.compatible}
+	var err error
+	if !strings.HasPrefix(p.offering, contract.OCIScheme) {
+		o, err = svc.PreviewOffering(ctx, registry, p.offering)
+	}
+	o.Values = values
+	return o, err
+}
+
+// printPreview prints a preview: its environment, its end and each step,
+// and fails when a step failed.
+func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview) error {
+	var err error
+	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
+		err = fmt.Errorf("%s/%s failed: %s: discard what published with --discard, then preview again", pv.Steps[i].Kind, pv.Steps[i].Name, pv.Steps[i].Error)
+	}
+	if blockJSON(v, output) {
+		return printJSONExit(cmd, pv, err)
+	}
+	w := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(w, "preview %s: environment %s until %s, change set %s\n", pv.ID, pv.Environment, pv.Expires, pv.ChangeSet)
+	for i, s := range pv.Steps {
+		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
+	}
+	_, _ = fmt.Fprintf(w, "read it with: pacto fleet entity environment %s\n", pv.Environment)
+	return err
+}
