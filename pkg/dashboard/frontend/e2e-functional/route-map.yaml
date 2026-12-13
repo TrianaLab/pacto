@@ -38,9 +38,6 @@ routes:
       - id: by-domain
         heading: h2:Domains by attention domain
         aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
-        aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
@@ -65,9 +62,6 @@ routes:
       - id: by-team
         heading: h2:Teams by attention team
         aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
-        aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
@@ -91,9 +85,6 @@ routes:
         aboveFold: true
       - id: by-cluster
         heading: 'h2:Environments in promotion order · their clusters: hub, members · Add a cluster'
-        aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
         aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
@@ -130,9 +121,6 @@ routes:
       - id: by-domain
         heading: h2:Domains by attention domains
         aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
-        aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
@@ -161,9 +149,6 @@ routes:
       - id: by-domain
         heading: h2:Domains by attention domain
         aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
-        aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
@@ -187,9 +172,6 @@ routes:
         aboveFold: true
       - id: by-domain
         heading: h2:Domains by attention domain
-        aboveFold: false
-      - id: repositories
-        heading: h2:Which repositories publish contracts, and is their CI connected?
         aboveFold: false
       - id: externals
         heading: h2:Which outside systems do the services depend on, and who owns them?
@@ -278,8 +260,6 @@ routes:
       - Restart
       - Scale
       - Rotate secret
-      - Pause delivery
-      - Resume delivery
       - Roll back
       - Restore
   - id: service-declare
@@ -304,8 +284,6 @@ routes:
       - Restart
       - Scale
       - Rotate secret
-      - Pause delivery
-      - Resume delivery
       - Roll back
   - id: service-changes
     dashboard: '#/services/postgresql/changes?compare=17.0.1..17.1.0'
@@ -338,9 +316,6 @@ routes:
         aboveFold: true
       - id: around
         heading: h2:What is around payments-reconciler
-        aboveFold: false
-      - id: needs-you
-        heading: h2:To do
         aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
@@ -375,9 +350,6 @@ routes:
       - id: around
         heading: h2:What is around payments-reconciler
         aboveFold: false
-      - id: needs-you
-        heading: h2:To do
-        aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -408,13 +380,9 @@ routes:
         aboveFold: true
       - id: offer-need
         heading: h2:What does payments-reconciler offer, and what does it need?
-        aboveFold: false
-        anyFold: true
+        aboveFold: true
       - id: around
         heading: h2:What is around payments-reconciler
-        aboveFold: false
-      - id: needs-you
-        heading: h2:To do
         aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
@@ -486,18 +454,14 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: team
-        heading: h2:Team
+      - id: members
+        heading: h2:Members
+        aboveFold: true
+      - id: what-does-payments
+        heading: h2:What does payments run?
         aboveFold: true
       - id: relies-whom-rely
         heading: h2:Who relies on payments, and whom does it rely on?
-        aboveFold: true
-      - id: pacto-did
-        heading: h2:What Pacto did last hours
-      - id: needs-attention
-        heading: h2:Needs attention
-      - id: waiting-team
-        heading: h2:Needs you
         aboveFold: false
       - id: every-service-owns
         heading: h2:Every service it owns
@@ -505,17 +469,12 @@ routes:
       - id: audit-log
         heading: h2:Audit log events about payments, newest
         aboveFold: false
-    relations:
-      - team left-of relies-whom-rely
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
-      - Prompt to fix all of these
       - Why?
       - Message owner
-      - Approve
       - Details
-      - Confirm placement
       - Previous page
       - Next page
   - id: person
@@ -562,6 +521,9 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: offerings
+        heading: h2:Offerings you can add
+        aboveFold: true
     actions:
       - Request
   - id: golden-paths
@@ -569,6 +531,9 @@ routes:
     landmarks:
       - id: title
         heading: h1
+        aboveFold: true
+      - id: golden-paths
+        heading: h2:Golden paths
         aboveFold: true
     actions:
       - Start from it
@@ -604,8 +569,6 @@ routes:
     actions:
       - Change owner
       - Copy reference
-      - Retire offering
-      - Delete offering
       - '{ } Code'
   - id: offering-accept
     dashboard: '#/build/offer/s3-bucket?accept=1'
@@ -615,7 +578,7 @@ routes:
         aboveFold: true
       - id: pending-drafts
         heading: h2:Pending drafts
-        optional: true
+        aboveFold: true
       - id: uses-where-resources
         heading: h2:Who uses s3-bucket, and where do its resources run?
         aboveFold: true
@@ -624,7 +587,6 @@ routes:
       - Declare
       - Copy reference
       - '{ } Code'
-      - History
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
@@ -681,8 +643,6 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Change owner
-      - Retire golden path
-      - Delete golden path
       - '{ } Code'
       - Copy
       - History
@@ -963,12 +923,18 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: time-prod
+        heading: h2:Time to prod
+        aboveFold: true
+      - id: changes-stopped-before
+        heading: h2:Changes stopped before they reached consumers
+        aboveFold: true
       - id: each-change-newest
         heading: h2:Each change by its newest gate verdict
-        aboveFold: true
+        aboveFold: false
       - id: services-had-most
         heading: h2:Which services had the most breaking changes caught?
-        aboveFold: true
+        aboveFold: false
       - id: fleet-getting-easier
         heading: h2:Is the fleet getting easier to check?
         aboveFold: false
@@ -978,7 +944,6 @@ routes:
     relations:
       - each-change-newest left-of services-had-most
       - fleet-getting-easier left-of long-from-publish
-    actions: []
   - id: metrics-runs
     dashboard: '#/metrics/runs?metric=leadTime'
     landmarks:
@@ -1029,8 +994,6 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Connect a data source
-      - Add a cluster
-      - What Pacto found at install
       - Connect it
       - hub-eu-westcontrol plane
   - id: sources-connect
@@ -1071,8 +1034,6 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Connect a data source
-      - Add a cluster
-      - What Pacto found at install
       - Connect it
       - hub-eu-westcontrol plane
   - id: source
@@ -1103,25 +1064,10 @@ routes:
       - id: pacto-dashboard
         heading: h2:Pacto dashboard
         aboveFold: true
-      - id: installation-helm-release
-        heading: h2:Installation Helm release pacto · revision…
-        aboveFold: false
-      - id: agents-agent-access
-        heading: h2:Agents agent access, one document per set of agent identities
-        aboveFold: false
-      - id: audit-log
-        heading: h2:Audit log events about the installation settings, newest
-        aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Reset overrides to default
       - '{ } Code'
-      - Form
-      - Adopt live
       - Add to default approvers
-      - Download the chart
-      - Revoke agent access authoring
-      - + New agent access
   - id: audit
     dashboard: '#/audit'
     landmarks:
@@ -1133,7 +1079,7 @@ routes:
         aboveFold: true
       - id: events-newest-first
         heading: h2:events newest first
-        aboveFold: false
+        aboveFold: true
     actions:
       - 'Agent prompt: …'
       - Save this view
@@ -1153,7 +1099,7 @@ routes:
         aboveFold: true
       - id: chain
         heading: h2:chain…
-        aboveFold: false
+        aboveFold: true
     actions:
       - 'Agent prompt: …'
       - Save this view
