@@ -69,14 +69,17 @@ test('every route of the use-case catalog has an address to open', () => {
 // pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
 type Served = { path: string; start: number; end: number; total?: number };
-type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
+type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number; src: string }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
 /** Records every API path the app asks where boot.js routes it (Playwright never sees a wasm-served fetch), with the
  *  total a paged read states. */
-// recordShifts keeps every layout shift no input caused, with its time, so a route's shift after it drew can be summed.
+// recordShifts keeps every layout shift no input caused, with its time and what moved (the first element and how far),
+// so a route's shift after it drew can be summed and named.
 function recordShifts() {
   const w = window as unknown as Win; w.__shifts = [];
-  new PerformanceObserver((l) => { for (const e of l.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) w.__shifts!.push({ t: e.startTime, v: e.value }); }).observe({ type: 'layout-shift', buffered: true });
+  type Src = { node?: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly };
+  const what = (x?: Src) => { const n = x?.node; if (!(n instanceof Element)) return ''; const r = (q: DOMRectReadOnly) => `${Math.round(q.x)},${Math.round(q.y)}`; return `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${n.classList[0] ? '.' + n.classList[0] : ''} ${r(x!.previousRect)} -> ${r(x!.currentRect)}`; };
+  new PerformanceObserver((l) => { for (const e of l.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: Src[] })[]) if (!e.hadRecentInput) w.__shifts!.push({ t: e.startTime, v: e.value, src: what(e.sources?.[0]) }); }).observe({ type: 'layout-shift', buffered: true });
 }
 
 function recordServed() {
@@ -236,7 +239,8 @@ for (const level of LEVELS) {
         const mark = await page.evaluate(() => (window as unknown as Win).__served!.length);
         const errMark = errors.length;
         const start = Date.now();
-        await page.evaluate((h) => { location.hash = h; }, e.dashboard);
+        // the hash takes on the next frame: until then the route before still reads as drawn
+        await page.evaluate((h) => new Promise((r) => { location.hash = h; requestAnimationFrame(() => requestAnimationFrame(r)); }), e.dashboard);
         let drawn = -1;
         let drawnAt = Infinity;
         try {
@@ -255,8 +259,9 @@ for (const level of LEVELS) {
           ...readProblems(served),
         ];
         if (ASSERT && level <= 100 && drawn > budget) problems.push(`drew in ${drawn} ms, budget ${budget} ms (${ROUTE_BUDGET} ms on the reference machine)`);
-        const shift = await page.evaluate((at) => (window as unknown as Win).__shifts!.filter((x) => x.t >= at).reduce((n, x) => n + x.v, 0), drawnAt);
-        if (shift > SHIFT_BUDGET) problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET}`);
+        const moved = await page.evaluate((at) => (window as unknown as Win).__shifts!.filter((x) => x.t >= at), drawnAt);
+        const shift = moved.reduce((n, x) => n + x.v, 0);
+        if (shift > SHIFT_BUDGET) problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET} (${moved.map((x) => x.src).filter(Boolean).slice(0, 3).join('; ')})`);
         for (const w of WIDTHS.slice(1)) {
           await page.setViewportSize(w);
           await relaid(page);
