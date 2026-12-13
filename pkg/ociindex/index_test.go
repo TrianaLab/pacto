@@ -496,6 +496,20 @@ func TestDefaultFieldsActionFallback(t *testing.T) {
 	}
 }
 
+// TestDefaultFieldsDecisionKind: a signed delivery operation or approval
+// record (a sigstore bundle whose predicate type is Pacto's) reads as a
+// decision, the kind Delivery's History and pacto fleet audit list; every
+// other sigstore bundle stays a signature.
+func TestDefaultFieldsDecisionKind(t *testing.T) {
+	const bundle = "application/vnd.dev.sigstore.bundle.v0.3+json"
+	for pred, want := range map[string]string{"delivery.pacto.trianalab.io/operation/v1": KindDecision, "delivery.pacto.trianalab.io/approval/v1": KindDecision,
+		"delivery.pacto.trianalab.io/operation-request/v1": bundle, "https://slsa.dev/provenance/v1": bundle, "": bundle} {
+		if got := defaultFields(Descriptor{ArtifactType: bundle, Annotations: map[string]string{"dev.sigstore.bundle.predicateType": pred, AnnAction: "promote"}}); got.Kind != want || got.Action != "promote" {
+			t.Errorf("%q: %+v", pred, got)
+		}
+	}
+}
+
 // TestTagSchemaIndexIsNoEntry: the image index under a sha256-<hex> tag is
 // the registry's listing of referrers, so it is never indexed as an artifact.
 func TestTagSchemaIndexIsNoEntry(t *testing.T) {

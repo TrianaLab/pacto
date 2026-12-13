@@ -254,9 +254,21 @@ var evidenceActions = map[string]string{
 	"application/vnd.openvex+json":       "vexAttached",
 }
 
+// KindDecision is the kind a signed delivery decision reads as: an operation
+// or approval record is a sigstore bundle, and its predicate type, not its
+// artifact type, says it is a decision (Delivery's History lists this kind).
+const KindDecision = "application/vnd.pacto.decision.v1+json"
+
+// decisionPredicates are the predicate types (pkg/delivery) of the records
+// that read as KindDecision, under the annotation pkg/deliveryrecord writes.
+var decisionPredicates = map[string]bool{"delivery.pacto.trianalab.io/operation/v1": true, "delivery.pacto.trianalab.io/approval/v1": true}
+
 func defaultFields(d Descriptor) Fields {
 	a := d.Annotations
 	kind := cmp.Or(d.ArtifactType, d.MediaType)
+	if decisionPredicates[a["dev.sigstore.bundle.predicateType"]] {
+		kind = KindDecision
+	}
 	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
