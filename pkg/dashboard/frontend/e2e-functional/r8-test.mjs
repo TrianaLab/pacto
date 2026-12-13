@@ -42,12 +42,12 @@ ok(g.gap >= 0 && g.gap <= 80, `Delivery: the first station starts right under th
 await p.click('#lm-host .lm-nb >> nth=0'); await p.waitForTimeout(800);
 ok(/focus=env/.test(await p.hash()) && (await p.locator('#lm-host .mt-card').count()) === 1, 'Delivery zooms like Build');
 await p.click('#lm-host .mt-close'); await p.waitForTimeout(800); ok(!/focus=/.test(await p.hash()), '… and exits the same way');
-await p.go('#/build'); ok((await p.locator('#cvb .metro .mt-map').count()) === 1, 'Build draws the same metro component');
+await p.go('#/build/path'); ok((await p.locator('#app .metro .mt-map').count()) === 1, 'Build (Path to production) draws the same metro component');
 
-// the live part starts in the first screen
+// the live part starts in the first screen: Home's to do list, Delivery's To decide (the ladders follow it, as drawn), the full-screen map
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const q = w === 1440 ? p : await open(w, h);
-  for (const [r, sel, name] of [['#/', '#home-now', 'Home: Now'], ['#/delivery', '#lm-host .mt-map, #lm-host .lm-flow, #lm-host .mt-list', 'Delivery: the live map'], ['#/?full=1', '#mapwrap .graph', 'Fleet map: the map']]) {
+  for (const [r, sel, name] of [['#/', '#me-queue', 'Home: To do'], ['#/delivery', '#dl-decide', 'Delivery: To decide'], ['#/?full=1', '#mapwrap .graph', 'Fleet map: the map']]) {
     await q.go(r); await q.evaluate(() => scrollTo(0, 0));
     const top = await q.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().height > 0); return e ? Math.round(e.getBoundingClientRect().top) : 99999; }, sel);
     ok(top < h, `${w} ${name} starts in the first screen (top ${top} < ${h})`);
@@ -61,7 +61,7 @@ ok((await p.locator('#app .srcmap').count()) === 1 && (await p.locator('#app .sr
 const groups = await p.$$eval('#app .srcmap .sg .h4', (x) => x.map((e) => e.textContent.trim().toLowerCase()));
 ok(['clusters', 'delivery', 'provisioning', 'portals', 'registry', 'ci', 'observability', 'pacto installations'].every((n) => groups.some((x) => x.startsWith(n))), `groups by role around it (${groups.join(', ')})`);
 ok((await p.locator('#app .srcmap .src-c').count()) === 12 && (await p.$$eval('#app .srcmap .src-c', (x) => x.every((e) => /connected|partial|installed|Unknown/.test(e.textContent)))), 'each kind of the twelve shows its status in words');
-ok((await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).count()) === 1 && (await p.locator('#app .ph a', { hasText: 'Add a cluster' }).count()) === 1, 'two buttons: Connect a data source and Add a cluster');
+ok((await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).count()) === 1 && !(await p.locator('#app .ph a', { hasText: 'Add a cluster' }).count()), 'one Connect flow: Connect a data source, no second Add a cluster button');
 ok(!(await p.locator('#app .int-sec, #app .src-grid, #app .cov, #app table').count()), 'no duplicate cards, sections or tables');
 const c = await p.evaluate(() => { const m = document.querySelector('.srcmap').getBoundingClientRect(), k = document.querySelector('.sm-core').getBoundingClientRect(); return { x: (k.left + k.width / 2 - m.left) / m.width, y: (k.top + k.height / 2 - m.top) / m.height }; });
 ok(Math.abs(c.x - 0.5) <= 0.1 && c.y >= 1 / 3 && c.y <= 2 / 3, `Sources: Pacto sits in the middle of the diagram (x ${Math.round(c.x * 100)}%, y ${Math.round(c.y * 100)}%)`);
@@ -76,7 +76,7 @@ let ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.vio
 await p.go('#/sources?focus=src:k8s');
 const card = p.locator('.src-zoom .mt-card'); const nI = Number((await text('[data-srcz="k8s"]')).match(/· (\d+)/)?.[1] || 0);
 ok(nI > 6 && (await card.locator('.src-i').count()) === 6 && (await p.textContent('#src-qn')).includes(`+${nI - 6} more`), `more than six instances: six shown and +N more (${nI})`);
-ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: 'Disconnect' }).count()) === 6, 'each source names Fix and Disconnect');
+ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: /^(Disconnect|Ask for this change)$/ }).count()) === 6, 'each source names Fix and Disconnect (Ask for this change for whoever may not)');
 await p.fill('[data-srcq]', 'egress'); await p.waitForTimeout(200);
 ok((await card.locator('.src-i').count()) === 1 && /1 instance match "egress"/.test(await p.textContent('#src-qn')), 'search narrows the instances');
 ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the instance list ${ax.violations.map((v) => v.id).join(',') || 0}`);
