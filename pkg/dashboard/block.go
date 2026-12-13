@@ -622,9 +622,9 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		if in.Provider != "" && !slices.Contains(idx.Providers, in.Provider) {
 			return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+in.Provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
 		}
-		out.Provider, out.Steps = in.Provider, string(b.Files["docs/setup/"+in.Provider+".md"])
+		out.Provider, out.Steps = in.Provider, block.RedactSecrets(string(b.Files["docs/setup/"+in.Provider+".md"]))
 	case "code":
-		out.Declarations = string(b.Files["pacto.yaml"])
+		out.Declarations = block.RedactSecrets(string(b.Files["pacto.yaml"])) // a block published before the scan renders no secret
 	case "suite":
 		out.Suite = b.Suite
 	case "":

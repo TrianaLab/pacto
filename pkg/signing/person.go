@@ -86,12 +86,7 @@ func VerifyPersonRecord(policy delivery.ClassPolicy, what string, open func(veri
 		return "", at, "", "a " + what + " was not counted: " + err.Error()
 	}
 	class, _ := delivery.ClassifySigner(signer, nil)
-	id, source, err := delivery.ApproverIdentity(signer.Issuer, signer.Subject, policy)
-	if err == nil {
-		if code, why := delivery.KeylessRefusal(id, source); code != "" {
-			err = errors.New(why)
-		}
-	}
+	id, err := PersonApprover(signer, policy)
 	switch {
 	case err != nil:
 		return id.User, at, class, "a " + what + " signed by " + signer.Subject + " was not counted: " + err.Error()
@@ -99,6 +94,23 @@ func VerifyPersonRecord(policy delivery.ClassPolicy, what string, open func(veri
 		return id.User, at, class, "a " + what + " claiming approver " + named + " is signed as " + id.User + " and was not counted"
 	}
 	return id.User, at, class, ""
+}
+
+// PersonApprover is the user policy maps signer, a verified keyless
+// identity, to when policy lets it approve as a person
+// (delivery.ApproverIdentity), and why not otherwise: an agent or a
+// workload (delivery.KeylessRefusal, AgentsMayNotApprove) or an issuer
+// policy has no signer for. Every reader of a person's signature judges
+// the signer through it: a person's record (VerifyPersonRecord) and the
+// person who grants a block's secret exceptions (publish.SecretApprover).
+func PersonApprover(signer delivery.PublisherIdentity, policy delivery.ClassPolicy) (delivery.Identity, error) {
+	id, source, err := delivery.ApproverIdentity(signer.Issuer, signer.Subject, policy)
+	if err == nil {
+		if code, why := delivery.KeylessRefusal(id, source); code != "" {
+			err = errors.New(why)
+		}
+	}
+	return id, err
 }
 
 // VerifyJoinRecord opens bundle, a join record, as VerifyPersonRecord does

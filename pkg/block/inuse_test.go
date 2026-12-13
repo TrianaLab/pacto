@@ -76,6 +76,13 @@ func TestInUseNilKeepsRefusal(t *testing.T) {
 	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check yet what uses a block of kind ladder") {
 		t.Fatal(r)
 	}
+	// A catalog in use names the blocks that came from it.
+	cat := specOf(KindCatalog)
+	k = NewKernel(Options{Uses: (&usesPort{uses: []Use{{Place: "offering pg"}}}).read})
+	if r := k.inUse(t.Context(), cat, Change{Kind: KindCatalog, Name: "starter", Registry: "reg.io/acme", Action: ActionDelete}); r == nil ||
+		r.Code != refusal.CatalogInUse || !strings.Contains(r.Message, "offering pg come from") {
+		t.Fatal(r)
+	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
 	if r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
 		t.Fatal(r)

@@ -297,7 +297,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // in the code enum every tool repeats, measures 494.5 KB; Lane G4's
 // ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
 // that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
-const toolsListCeiling = 496_800
+// Merging main's SecretInBlock (#665) over the starter-catalog end-to-end
+// codes (DataKept and the delete-data arguments) measures 497.3 KB, so the
+// ceiling keeps about 0.9 KB of headroom again.
+const toolsListCeiling = 498_200
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -624,5 +627,19 @@ func TestUncataloguedRefusalStaysInSchema(t *testing.T) {
 	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
 	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "FutureCode: m") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestCallFailedKeepsAKnownCode: a failure worded "Code: why" with a code
+// from the catalog keeps that code; CallFailed in the prefix stays CallFailed.
+func TestCallFailedKeepsAKnownCode(t *testing.T) {
+	if r := failed("pacto_block_publish", string(refusal.SecretInBlock)+": values.yaml line 3"); r.Code != refusal.SecretInBlock || r.Path != "pacto_block_publish" {
+		t.Fatalf("%+v", r)
+	}
+	if r := failed("pacto_fleet_get", string(refusal.CallFailed)+": down"); r.Code != refusal.CallFailed {
+		t.Fatalf("%+v", r)
+	}
+	if r := failed("pacto_fleet_get", "NotACode: down"); r.Code != refusal.CallFailed {
+		t.Fatalf("%+v", r)
 	}
 }

@@ -697,7 +697,7 @@ func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest
 	case "setup":
 		return blockSetup(b, idx, a.Provider)
 	case "code":
-		return map[string]any{"ref": ref, "declarations": string(b.Files["pacto.yaml"])}, nil
+		return map[string]any{"ref": ref, "declarations": block.RedactSecrets(string(b.Files["pacto.yaml"]))}, nil
 	case "graph":
 		if focus != "" {
 			card, rf := block.FocusOf(b, focus)
@@ -759,7 +759,7 @@ func blockSetup(b block.Block, idx block.SetupIndex, provider string) (any, erro
 	if !slices.Contains(idx.Providers, provider) {
 		return nil, refusal.New(refusal.ArgumentInvalid, "provider", "the block has no setup steps for "+provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
 	}
-	return map[string]any{"ref": b.Ref.String(), "provider": provider, "steps": string(b.Files["docs/setup/"+provider+".md"])}, nil
+	return map[string]any{"ref": b.Ref.String(), "provider": provider, "steps": block.RedactSecrets(string(b.Files["docs/setup/"+provider+".md"]))}, nil
 }
 
 // blockTest runs the suite on the block a.ref pins or on the draft of the

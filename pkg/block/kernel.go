@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/anypath"
@@ -170,7 +171,12 @@ type Plan struct {
 	// Files are the draft's other files, by path, when it writes more than
 	// its declarations (a wrapped workload's schema and composition), and
 	// Params the parameter schema it drafts, nil when it drafts none.
-	Files       map[string][]byte
+	Files map[string][]byte
+	// Content is what the artifact carries beyond its declarations and
+	// files when the planner writes more than it drafts (a folder's whole
+	// bundle on pacto push and pacto publish): the secret scan reads it,
+	// nothing else does.
+	Content     map[string][]byte
 	Params      schemax.Doc
 	Diff        diff.Result
 	Impact      []Affected
@@ -534,6 +540,11 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	if err != nil {
 		return planned, err
 	}
+	if !removes(c) {
+		if refused := k.scanPlan(&planned); len(refused) > 0 {
+			return secretRefused(planned, refused), &refused[0]
+		}
+	}
 	k.producerImpact(ctx, &planned)
 	if !removes(c) {
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
@@ -778,6 +789,18 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	}
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
+	}
+	if !removes(p.Change) {
+		// The scan runs again on what is written: a plan file can be
+		// edited between plan and publish, and an exception expires.
+		// Only a person grants an exception: an agent's publish counts none.
+		approve := func() string { return "the person who publishes the plan" }
+		if a.Agent {
+			approve = nil
+		}
+		if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
+			return Ref{}, &refused[0]
+		}
 	}
 	pl, spec, err := k.planner(p.Kind)
 	if err != nil {

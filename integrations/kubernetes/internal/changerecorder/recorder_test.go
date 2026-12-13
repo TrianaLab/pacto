@@ -272,7 +272,8 @@ func TestLoadKeepsAdmissionInstant(t *testing.T) {
 	r.Now = time.Now
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go func() { _ = r.Start(ctx) }()
+	stopped := make(chan struct{})
+	go func() { _ = r.Start(ctx); close(stopped) }()
 	wh := &webhook.Admission{Handler: r}
 	srv := httptest.NewServer(wh)
 	defer srv.Close()
@@ -318,10 +319,15 @@ func TestLoadKeepsAdmissionInstant(t *testing.T) {
 		t.Fatalf("only %.0f writes per minute were sent", float64(writes)/elapsed.Minutes())
 	}
 	cancel()
-	time.Sleep(50 * time.Millisecond) // Start returns
+	<-stopped // count only once the recorder has stopped
 	dropped := int(testutil.ToFloat64(droppedTotal) - before)
 	s.mu.Lock()
-	recorded := len(s.got)
+	recorded := 0
+	for _, p := range s.got {
+		if p.Outcome != delivery.OutsidePlanNotRecorded { // a drop summary records no write of its own
+			recorded++
+		}
+	}
 	s.mu.Unlock()
 	if total := recorded + dropped + len(r.q()) + len(r.buffer); total != writes {
 		t.Fatalf("recorded %d + dropped %d + queued %d + kept %d != %d", recorded, dropped, len(r.q()), len(r.buffer), writes)

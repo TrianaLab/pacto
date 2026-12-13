@@ -110,6 +110,10 @@ type Runner struct {
 	Namespace, State string
 	// Pull reads an offering bundle by its digest reference.
 	Pull func(ctx context.Context, ref string) (*contract.Bundle, error)
+	// SecretApprover answers who may grant the secret exceptions a bundle
+	// it reads carries (settingsdecl.SecretApprover); nil is nobody, so an
+	// exception never covers a secret.
+	SecretApprover func(ctx context.Context, repo, digest string) string
 	// Settings reads the verified settings declaration a child Pacto
 	// installation starts with from its registry (settingsdecl.Seed): values
 	// and digest, nil and "" when none is published, or why one is refused.
@@ -782,6 +786,9 @@ func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange)
 	if err != nil {
 		return offeringSchema{}, "", fmt.Errorf("read the offering %s: %w", ref, err)
 	}
+	if r := block.SecretsIn(b.FS, r.approver(ctx, ref)); r != nil { // an offering pushed around the kernel
+		return offeringSchema{}, "the offering " + ref + ": " + string(r.Code) + ": " + r.Error(), nil
+	}
 	s, err := readOffering(b)
 	if err != nil {
 		return offeringSchema{}, err.Error(), nil
@@ -791,6 +798,18 @@ func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange)
 	}
 	r.offerings[ref] = s
 	return s, "", nil
+}
+
+// approver is who may grant the secret exceptions of the bundle ref
+// (repository@digest) pins, asked only when an exception names a finding.
+func (r *Runner) approver(ctx context.Context, ref string) block.SecretApprover {
+	return func() string {
+		repo, digest, ok := strings.Cut(ref, "@")
+		if r.SecretApprover == nil || !ok {
+			return ""
+		}
+		return r.SecretApprover(ctx, repo, digest)
+	}
 }
 
 // adapter reads the adapter bundle c renders through, once per digest, by
@@ -812,6 +831,9 @@ func (r *Runner) adapter(ctx context.Context, c delivery.ProvisionIntentChange) 
 	b, err := r.Pull(ctx, ref)
 	if err != nil {
 		return nil, "", fmt.Errorf("read the adapter %s: %w", ref, err)
+	}
+	if r := block.SecretsIn(b.FS, r.approver(ctx, ref)); r != nil { // an adapter pushed around the kernel
+		return nil, "the adapter " + ref + ": " + string(r.Code) + ": " + r.Error(), nil
 	}
 	s, err := readAdapter(b)
 	if err != nil {

@@ -79,7 +79,7 @@ func TestCatalogImmutable(t *testing.T) {
 // TestCatalogPassesTheBlockSuite: every bundle entry of the built pack
 // passes the block conformance suite (no check fails; check 1 stays not
 // run, as no signature is verified at build), and an entry that changes to
-// carry a credential in a file fails check 5.
+// carry a credential in a file fails check 15 (no secrets).
 func TestCatalogPassesTheBlockSuite(t *testing.T) {
 	built, err := source(t).Build(t.Context(), "registry.test/acme", "1.2.0", t.TempDir(), fakeXpkg)
 	if err != nil {
@@ -112,7 +112,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 		built.Bundles[e.Path()] = changed
 		built.Pack.Entries[i].Ref = e.Repo() + "@" + d
 	}
-	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 5 (sensitive) [ParameterSensitive] docs/leak.md") {
+	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 15 (no secrets) [SecretInBlock] docs/leak.md:1") {
 		t.Fatalf("a credential in bucket's files: %v", err)
 	}
 }
