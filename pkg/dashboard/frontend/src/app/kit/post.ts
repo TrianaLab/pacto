@@ -45,7 +45,7 @@ export function enhanceSelects(root: ParentNode = document) {
     const wrap = document.createElement('span'); wrap.className = `dd${sel.id ? ' dd-for-' + sel.id : ''}`;
     // constant markup: only the generated id goes in
     wrap.innerHTML = `<span class="dd-btn" role="combobox" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}-lb" id="${id}-cb"><span class="dd-v"></span>${CHEVRON}</span><span class="dd-lb" role="listbox" id="${id}-lb" tabindex="-1" hidden></span>`;
-    const cb = wrap.firstElementChild as HTMLElement, lb = wrap.lastElementChild as HTMLElement; document.body.appendChild(lb); // the popup lives on its own layer at the end of the page (fixed), not inside the card it serves
+    const cb = wrap.firstElementChild as HTMLElement, lb = wrap.lastElementChild as HTMLElement; (sel.closest('main') ?? document.body).appendChild(lb); // the popup lives on its own layer at the end of the page (fixed), not inside the card it serves; in the page's main landmark when the field is, so its options are never content outside every landmark
     const lby = sel.getAttribute('aria-labelledby');
     if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
     if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); // also inside a disabled fieldset
@@ -91,7 +91,7 @@ export function enhanceDatalists(root: ParentNode = document) {
   for (const inp of root.querySelectorAll<HTMLInputElement>('input[list]:not([data-dl])')) {
     const dl = document.getElementById(inp.getAttribute('list')!) as HTMLDataListElement | null; if (!dl) continue; const id = 'dd' + ++DD_SEQ; inp.dataset.dl = id; inp.removeAttribute('list');
     inp.autocomplete = 'off'; inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list'); inp.setAttribute('aria-expanded', 'false'); inp.setAttribute('aria-controls', id + '-lb');
-    const lb = document.createElement('span'); lb.className = 'dd-lb'; lb.id = id + '-lb'; lb.setAttribute('role', 'listbox'); lb.setAttribute('aria-label', inp.getAttribute('aria-label') || inp.labels?.[0]?.textContent?.trim() || 'Suggestions'); lb.hidden = true; document.body.appendChild(lb);
+    const lb = document.createElement('span'); lb.className = 'dd-lb'; lb.id = id + '-lb'; lb.setAttribute('role', 'listbox'); lb.setAttribute('aria-label', inp.getAttribute('aria-label') || inp.labels?.[0]?.textContent?.trim() || 'Suggestions'); lb.hidden = true; (inp.closest('main') ?? document.body).appendChild(lb);
     let act = -1, shown: { v: string; t: string }[] = [];
     const all = () => [...dl.options].map((o) => ({ v: o.value, t: (o.textContent || '').trim() }));
     const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const below = innerHeight - r.bottom - 8; lb.style.maxBlockSize = Math.max(120, Math.min(320, below)) + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = r.bottom + 4 + 'px'; lb.style.bottom = ''; };
@@ -198,7 +198,7 @@ export function installPost() {
   mo.observe(document.body, { childList: true, subtree: true });
   run();
   // popups whose select is gone
-  const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
+  const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb, main > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
   const ondown = (e: PointerEvent) => { if (DD_OPEN && !(e.target as Element).closest('.dd, .dd-lb')) DD_OPEN(false); };
   let truncT: ReturnType<typeof setTimeout> | undefined;
   const onresize = () => { DD_OPEN?.(false); clearTimeout(truncT); truncT = setTimeout(() => { titleTruncated(); markScrollers(); eqActions(); }, 200); };
