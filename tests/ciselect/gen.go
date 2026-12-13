@@ -95,6 +95,10 @@ var kindGroups = []group{
 	{"profiles", []string{"profiles", "dashboard", "least-privilege"}},
 	{"security-attacks", []string{"security-attacks"}},
 	{"operator", []string{"reconcile", "evidence", "export-helm", "starter-catalog"}},
+	// The declarative ports (Lane N) beside their bash originals, each on
+	// its own runner as its original.
+	{"starter-catalog-yaml", []string{"starter-catalog-yaml"}},
+	{"starter-catalog-recovery-yaml", []string{"starter-catalog-recovery-yaml"}},
 	{"crossplane", []string{"crossplane-provisioning", "idp-starter-vcluster"}},
 	// brownfield-crossplane installs the platform team's own Crossplane before
 	// Pacto, an install no other scenario shares.
@@ -124,9 +128,13 @@ var (
 
 const kindDir = "tests/acceptance/kind"
 
+// scenarioRunner runs the declarative scenarios (ci.mk SCENARIO_RUN).
+const scenarioRunner = kindDir + "/scenario"
+
 var (
 	ruleRe    = regexp.MustCompile(`^test-acceptance-kind-([a-z0-9-]+):`)
-	scriptRe  = regexp.MustCompile(`bash (tests/acceptance/kind/[A-Za-z0-9_.-]+\.sh)`)
+	scriptRe  = regexp.MustCompile(`(?:bash|\$\(SCENARIO_RUN\)) (tests/acceptance/kind/[A-Za-z0-9_./-]+\.(?:sh|yaml))`)
+	profileRe = regexp.MustCompile(`(?m)^profile: *([a-z0-9-]+)`)
 	shRe      = regexp.MustCompile(`[A-Za-z0-9_.-]+\.sh\b`)
 	rootRe    = regexp.MustCompile(`\$\{?(?:_PACTO_ROOT|ROOT)\}?"?/([A-Za-z0-9_./-]+)`)
 	hereRe    = regexp.MustCompile(`(?:\$\{?HERE\}?|dirname "\$0"\)"?(?: && pwd\))?)"?/([A-Za-z0-9_./-]+)`)
@@ -247,6 +255,13 @@ func scriptInputs(root, script string) inputs {
 			continue
 		}
 		code := dropComments(string(b))
+		// A declarative scenario runs on the runner and reads its profile.
+		if strings.HasSuffix(s, ".yaml") {
+			in.Go = append(in.Go, scenarioRunner)
+			for _, mm := range profileRe.FindAllStringSubmatch(code, -1) {
+				queue = append(queue, path.Join(path.Dir(s), "profiles", mm[1]+".yaml"))
+			}
+		}
 		for _, name := range shRe.FindAllString(code, -1) {
 			p := path.Join(kindDir, name)
 			if p != path.Join(kindDir, "lib.sh") && exists(root, p) {

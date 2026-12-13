@@ -1,0 +1,550 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const defaultTimeout = 10 * time.Minute
+
+func (r *Runner) dispatch(ctx context.Context, cur *cursor, s *scope, a Action) error {
+	switch {
+	case a.Harness != "":
+		return r.harness(ctx, s, a)
+	case len(a.Run) > 0, len(a.Pacto) > 0, a.Get != nil:
+		res, err := r.source(ctx, s, sourceOf(a))
+		if err != nil {
+			return err
+		}
+		if cur.echo {
+			r.printf("%s\n", res.combined())
+		}
+		return r.finish(s, a, res)
+	case a.Apply != nil:
+		return r.apply(ctx, s, a)
+	case a.Write != nil:
+		return r.write(s, a)
+	case a.Use != "":
+		params, err := s.expandMap(a.With)
+		if err != nil {
+			return err
+		}
+		return r.actions(ctx, cur, s.with(params), r.sc.Macros[a.Use])
+	case a.Pass != "":
+		msg, err := s.Expand(a.Pass)
+		if err != nil {
+			return err
+		}
+		r.printf("  PASS: %s\n", msg)
+		cur.report.Passes = append(cur.report.Passes, msg)
+		return nil
+	case a.Check != nil:
+		return r.holds(ctx, s, *a.Check)
+	case a.Wait != nil:
+		return r.wait(ctx, s, a.Wait)
+	case a.Always != nil:
+		return r.always(ctx, s, a.Always)
+	}
+	return r.dispatchTyped(ctx, s, a)
+}
+
+// dispatchTyped runs the domain steps.
+func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
+	switch {
+	case a.Artifact != nil:
+		return r.artifact(ctx, s, a)
+	case a.Sign != nil:
+		return r.sign(ctx, s, a.Sign)
+	case a.Deliver != nil:
+		return r.deliver(ctx, s, a)
+	case a.Pod != nil:
+		res, err := r.pod(ctx, s, a.Pod, a.Cluster)
+		if err != nil {
+			return err
+		}
+		return r.finish(s, a, res)
+	case len(a.Kill) > 0:
+		return r.kill(ctx, s, a.Kill)
+	case a.PortForward != nil:
+		return r.portForward(ctx, s, a.PortForward)
+	case a.Retired != nil:
+		return r.retired(ctx, s, a.Retired)
+	case a.DeleteKept != nil:
+		return r.deleteKept(ctx, s, a.DeleteKept)
+	}
+	return fmt.Errorf("action has no kind")
+}
+
+// sourceOf is the check an action that reads something is.
+func sourceOf(a Action) Check {
+	return Check{Run: a.Run, Pacto: a.Pacto, Get: a.Get, As: a.As, Cluster: a.Cluster, Dir: a.Dir, Expect: a.Expect, Because: a.Because}
+}
+
+// finish checks an action's output against its expectation and saves it.
+func (r *Runner) finish(s *scope, a Action, res Result) error {
+	if err := expect(a.Expect, res); err != nil {
+		return err
+	}
+	return r.save(s, a.Save, res)
+}
+
+// save puts an output into the var Save names.
+func (r *Runner) save(s *scope, sv *Save, res Result) error {
+	if sv == nil {
+		return nil
+	}
+	name, err := s.Expand(sv.Var)
+	if err != nil {
+		return err
+	}
+	v := strings.TrimSpace(res.Stdout)
+	switch {
+	case sv.Regex != "":
+		m := regexp.MustCompile(sv.Regex).FindStringSubmatch(res.combined())
+		if m == nil {
+			return fail("the output holds a match of %s to save as %s", res.combined(), sv.Regex, name)
+		}
+		v = m[len(m)-1]
+	case sv.Path != "":
+		if v, err = jsonPathOf(res.Stdout, sv.Path); err != nil {
+			return err
+		}
+	}
+	if sv.Format != "" {
+		f, err := s.Expand(sv.Format)
+		if err != nil {
+			return err
+		}
+		v = strings.ReplaceAll(f, "{}", v)
+	}
+	s.saved[name] = v
+	return nil
+}
+
+// harness runs one line of the bash toolbox with the scenario's libs
+// sourced, under set -euo pipefail, and reads the exported vars back.
+func (r *Runner) harness(ctx context.Context, s *scope, a Action) error {
+	f, err := os.CreateTemp("", "scenario-exports-")
+	if err != nil {
+		return err
+	}
+	_ = f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	var b strings.Builder
+	b.WriteString("set -euo pipefail\n")
+	for _, lib := range r.sc.Harness.Libs {
+		fmt.Fprintf(&b, "source %q\n", filepath.Join(r.kindDir, lib))
+	}
+	b.WriteString(a.Harness + "\n")
+	fmt.Fprintf(&b, "for __v in %s; do printf '%%s\\0%%s\\0' \"$__v\" \"${!__v-}\"; done > %q\n", strings.Join(r.sc.Harness.Exports, " "), f.Name())
+	r.printf("  harness: %s\n", a.Harness)
+	res := r.cmd.Run(ctx, Cmd{Argv: []string{"bash", "-c", b.String()}, Env: s.environ(), Stream: true})
+	if !res.ok() {
+		c := &claim{what: fmt.Sprintf("the harness line `%s` exits 0", a.Harness), got: fmt.Sprintf("exit %d: %s", res.Exit, reasonLines(res))}
+		c.infra = res.Exit == 75 || strings.Contains(res.Stderr, "INFRASTRUCTURE FAILED")
+		return c
+	}
+	raw, _ := os.ReadFile(f.Name())
+	parts := strings.Split(string(raw), "\x00")
+	for i := 0; i+1 < len(parts); i += 2 {
+		s.saved[parts[i]] = parts[i+1]
+	}
+	return r.save(s, a.Save, res)
+}
+
+// reasonLines are the FAIL, ERR and INFRASTRUCTURE lines of a harness
+// output, or its tail.
+func reasonLines(res Result) string {
+	var keep []string
+	for _, l := range strings.Split(res.combined(), "\n") {
+		if strings.Contains(l, "FAIL") || strings.Contains(l, "ERR:") || strings.Contains(l, "INFRASTRUCTURE") {
+			keep = append(keep, strings.TrimSpace(l))
+		}
+	}
+	if len(keep) == 0 {
+		return tail(res.combined(), 1500)
+	}
+	return strings.Join(keep, " | ")
+}
+
+// command builds a process: argv expanded, the identity's kubectl flags or
+// kubeconfig, the cluster's kubeconfig, and for pacto the registry proxy
+// (the reg wrapper: the forwarded registry reached as the host the cluster
+// reads).
+func (r *Runner) command(ctx context.Context, s *scope, argv []string, pacto bool, as, cluster, dir string, extra map[string]string) (Cmd, error) {
+	head, err := s.expandAll([]string{dir, r.sc.Clusters[cluster]})
+	if err != nil {
+		return Cmd{}, err
+	}
+	args, err := s.expandAll(argv)
+	if err != nil {
+		return Cmd{}, err
+	}
+	env, err := s.expandMap(extra)
+	if err != nil {
+		return Cmd{}, err
+	}
+	if pacto {
+		reg, err := s.expandAll([]string{"${PACTO}", "${LREG}", "${REG_HOST}"})
+		if err != nil {
+			return Cmd{}, err
+		}
+		args = append([]string{reg[0]}, args...)
+		env["HTTP_PROXY"], env["NO_PROXY"], env["no_proxy"], env["PACTO_INSECURE_REGISTRIES"] = "http://"+reg[1], "", "", reg[2]
+	}
+	if cluster != "" {
+		env["KUBECONFIG"] = head[1]
+	}
+	flags, kubeconfig, err := r.identity(ctx, s, as, cluster)
+	if err != nil {
+		return Cmd{}, err
+	}
+	if kubeconfig != "" {
+		env["KUBECONFIG"] = kubeconfig
+	}
+	if len(flags) > 0 && len(args) > 0 && args[0] == "kubectl" {
+		args = append(append([]string{"kubectl"}, flags...), args[1:]...)
+	}
+	if head[0] != "" {
+		if err := os.MkdirAll(head[0], 0o755); err != nil {
+			return Cmd{}, err
+		}
+	}
+	all := s.environ()
+	for _, k := range sortedKeys(env) {
+		all = append(all, k+"="+env[k])
+	}
+	return Cmd{Argv: args, Env: all, Dir: head[0]}, nil
+}
+
+// kubectl runs kubectl with args (already expanded) on the default cluster
+// or cluster.
+func (r *Runner) kubectl(ctx context.Context, s *scope, cluster, stdin string, args ...string) (Result, error) {
+	c, err := r.command(ctx, s, nil, false, "", cluster, "", nil)
+	if err != nil {
+		return Result{}, err
+	}
+	c.Argv, c.Stdin = append([]string{"kubectl"}, args...), stdin
+	return r.cmd.Run(ctx, c), nil
+}
+
+// kubeJSON reads kubectl get ARGS -o json; nil when it is not there.
+func (r *Runner) kubeJSON(ctx context.Context, s *scope, args ...string) (map[string]any, error) {
+	res, err := r.kubectl(ctx, s, "", "", append(append([]string{"get"}, args...), "-o", "json")...)
+	if err != nil || !res.ok() {
+		return nil, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(res.Stdout), &m); err != nil {
+		return nil, fmt.Errorf("kubectl get %s answered no JSON: %w", strings.Join(args, " "), err)
+	}
+	return m, nil
+}
+
+func (r *Runner) apply(ctx context.Context, s *scope, a Action) error {
+	body, err := r.render(s, a.Apply.Manifest, a.Apply.Template, a.With)
+	if err != nil {
+		return err
+	}
+	c, err := r.command(ctx, s, []string{"kubectl", "apply", "-f", "-"}, false, a.As, a.Cluster, "", a.Env)
+	if err != nil {
+		return err
+	}
+	c.Stdin = body
+	res := r.cmd.Run(ctx, c)
+	if a.Expect == nil && !res.ok() {
+		return fail("kubectl apply of the manifest succeeds", res.combined())
+	}
+	return r.finish(s, a, res)
+}
+
+// render expands inline content, or the named template with params.
+func (r *Runner) render(s *scope, inline, template string, with map[string]string) (string, error) {
+	params, err := s.expandMap(with)
+	if err != nil {
+		return "", err
+	}
+	if template != "" {
+		inline = r.sc.Templates[template]
+	}
+	return s.with(params).Expand(inline)
+}
+
+func (r *Runner) write(s *scope, a Action) error {
+	body, err := r.render(s, a.Write.Content, a.Write.Template, a.With)
+	if err != nil {
+		return err
+	}
+	path, err := s.Expand(a.Write.Path)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(body), 0o644)
+}
+
+// pod runs a data-path probe: a pod of image running script under sh -c,
+// reading envFrom (secret:NAME, configmap:NAME); its log is the output and
+// it succeeds when the pod does. A pod that never finishes fails.
+func (r *Runner) pod(ctx context.Context, s *scope, p *Pod, cluster string) (Result, error) {
+	ns, err := s.Expand(p.Namespace)
+	if err != nil {
+		return Result{}, err
+	}
+	fields, err := s.expandAll([]string{p.Name, p.Image, p.Script})
+	if err != nil {
+		return Result{}, err
+	}
+	name, image, script := fields[0], fields[1], fields[2]
+	from, err := r.envFrom(s, p.EnvFrom)
+	if err != nil {
+		return Result{}, err
+	}
+	pod := map[string]any{
+		"apiVersion": "v1", "kind": "Pod",
+		"metadata": map[string]any{"name": name, "namespace": ns, "labels": map[string]string{"e2e.pacto.trianalab.io/data-path": "true"}},
+		"spec": map[string]any{"restartPolicy": "Never", "automountServiceAccountToken": false,
+			"containers": []any{map[string]any{"name": "check", "image": image, "command": []string{"sh", "-c", script}, "envFrom": from}}},
+	}
+	manifest, _ := json.Marshal(pod)
+	if _, err := r.kubectl(ctx, s, cluster, "", "-n", ns, "delete", "pod", name, "--ignore-not-found", "--wait=true"); err != nil {
+		return Result{}, err
+	}
+	if res, _ := r.kubectl(ctx, s, cluster, string(manifest), "apply", "-f", "-"); !res.ok() {
+		return Result{}, fail("the data-path pod %s/%s is created", res.combined(), ns, name)
+	}
+	phase := ""
+	deadline := r.now().Add(5 * time.Minute)
+	for phase != "Succeeded" && phase != "Failed" {
+		if r.now().After(deadline) {
+			res, _ := r.kubectl(ctx, s, cluster, "", "-n", ns, "describe", "pod", name)
+			return Result{}, fail("the data-path pod %s/%s finishes within 5m", res.combined(), ns, name)
+		}
+		if err := r.sleep(ctx, 3*time.Second); err != nil {
+			return Result{}, err
+		}
+		res, _ := r.kubectl(ctx, s, cluster, "", "-n", ns, "get", "pod", name, "-o", "jsonpath={.status.phase}")
+		phase = strings.TrimSpace(res.Stdout)
+	}
+	logs, _ := r.kubectl(ctx, s, cluster, "", "-n", ns, "logs", name)
+	_, _ = r.kubectl(ctx, s, cluster, "", "-n", ns, "delete", "pod", name, "--wait=false")
+	out := Result{Stdout: logs.Stdout, Stderr: logs.Stderr}
+	if phase == "Failed" {
+		out.Exit = 1
+	}
+	return out, nil
+}
+
+func (r *Runner) envFrom(s *scope, list []string) ([]any, error) {
+	from := []any{}
+	for _, e := range list {
+		e, err := s.Expand(e)
+		if err != nil {
+			return nil, err
+		}
+		kind, name, _ := strings.Cut(e, ":")
+		switch kind {
+		case "secret":
+			from = append(from, map[string]any{"secretRef": map[string]string{"name": name}})
+		case "configmap":
+			from = append(from, map[string]any{"configMapRef": map[string]string{"name": name}})
+		default:
+			return nil, fmt.Errorf("envFrom entry %s is neither secret:NAME nor configmap:NAME", e)
+		}
+	}
+	return from, nil
+}
+
+// kill deletes pods mid-way without waiting: a failure injection. A target
+// that matches nothing is no error (the bash helpers ignored it too), but
+// the deleted pods are printed.
+func (r *Runner) kill(ctx context.Context, s *scope, targets []KillTarget) error {
+	for _, t := range targets {
+		f, err := s.expandAll([]string{t.Namespace, t.Selector, t.Names})
+		if err != nil {
+			return err
+		}
+		args := []string{"pods", "-n", f[0]}
+		if t.AllNamespaces {
+			args = []string{"pods", "-A"}
+		}
+		if f[1] != "" {
+			args = append(args, "-l", f[1])
+		}
+		list, err := r.kubeJSON(ctx, s, args...)
+		if err != nil {
+			return err
+		}
+		names := regexp.MustCompile(f[2])
+		for _, it := range items(list) {
+			ns, name := str(it, "metadata", "namespace"), str(it, "metadata", "name")
+			if !names.MatchString(name) {
+				continue
+			}
+			_, _ = r.kubectl(ctx, s, "", "", "-n", ns, "delete", "pod", name, "--wait=false")
+			r.printf("  killed %s/%s\n", ns, name)
+		}
+	}
+	return nil
+}
+
+// portForward keeps kubectl port-forward running until the run ends,
+// unless the local port answers already.
+func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward) error {
+	f, err := s.expandAll([]string{p.Namespace, p.Target, p.Local, p.Remote})
+	if err != nil {
+		return err
+	}
+	addr := "127.0.0.1:" + f[2]
+	if r.dial(addr) {
+		return nil
+	}
+	c, err := r.command(ctx, s, []string{"kubectl", "-n", f[0], "port-forward", f[1], f[2] + ":" + f[3]}, false, "", "", "", nil)
+	if err != nil {
+		return err
+	}
+	stop, err := r.cmd.Start(c)
+	if err != nil {
+		return err
+	}
+	r.stops = append(r.stops, stop)
+	for i := 0; i < 30; i++ {
+		if r.dial(addr) {
+			return nil
+		}
+		if err := r.sleep(ctx, time.Second); err != nil {
+			return err
+		}
+	}
+	return fail("the port-forward to %s/%s answers on %s", "nothing answered after 30s", f[0], f[1], addr)
+}
+
+// identity is how an action reaches the API server: kubectl flags (hand,
+// break-glass) or a kubeconfig impersonating a person who logged in now.
+func (r *Runner) identity(ctx context.Context, s *scope, as, cluster string) ([]string, string, error) {
+	switch as {
+	case "":
+		return nil, "", nil
+	case "hand":
+		return []string{"--as=kind-break-glass", "--as-group=pacto:break-glass", "--as-group=system:masters"}, "", nil
+	case "break-glass":
+		res, err := r.kubectl(ctx, s, cluster, "", "auth", "whoami", "-o", "json")
+		if err != nil {
+			return nil, "", err
+		}
+		var who struct {
+			Status struct {
+				UserInfo struct {
+					Username string   `json:"username"`
+					Groups   []string `json:"groups"`
+				} `json:"userInfo"`
+			} `json:"status"`
+		}
+		if json.Unmarshal([]byte(res.Stdout), &who) != nil {
+			return nil, "", fail("kubectl auth whoami names the admin", res.combined())
+		}
+		flags := []string{"--as=" + who.Status.UserInfo.Username, "--as-group=pacto:break-glass"}
+		for _, g := range who.Status.UserInfo.Groups {
+			if g != "system:authenticated" {
+				flags = append(flags, "--as-group="+g)
+			}
+		}
+		return flags, "", nil
+	}
+	spec, err := s.Expand(strings.TrimPrefix(as, "person:"))
+	if err != nil {
+		return nil, "", err
+	}
+	user, group, _ := strings.Cut(spec, ":")
+	kc, err := r.personKubeconfig(ctx, s, cluster, user, group)
+	return nil, kc, err
+}
+
+// personKubeconfig writes a kubeconfig impersonating user in group, logged
+// in now, through the admin's client certificate.
+func (r *Runner) personKubeconfig(ctx context.Context, s *scope, cluster, user, group string) (string, error) {
+	res, err := r.kubectl(ctx, s, cluster, "", "config", "view", "--raw", "--minify", "-o", "json")
+	if err != nil {
+		return "", err
+	}
+	var cfg struct {
+		Clusters []struct {
+			Cluster map[string]any `json:"cluster"`
+		} `json:"clusters"`
+		Users []struct {
+			User map[string]any `json:"user"`
+		} `json:"users"`
+	}
+	if json.Unmarshal([]byte(res.Stdout), &cfg) != nil || len(cfg.Clusters) == 0 || len(cfg.Users) == 0 {
+		return "", fail("kubectl config view names a cluster and a user to impersonate %s through", res.combined(), user)
+	}
+	groups := []string{}
+	if group != "" {
+		groups = append(groups, group)
+	}
+	u := map[string]any{
+		"client-certificate-data": cfg.Users[0].User["client-certificate-data"],
+		"client-key-data":         cfg.Users[0].User["client-key-data"],
+		"as":                      user, "as-groups": groups,
+		"as-user-extra": map[string][]string{"delivery.pacto.trianalab.io/auth-time": {r.now().UTC().Format("2006-01-02T15:04:05Z")}},
+	}
+	kc := map[string]any{
+		"apiVersion": "v1", "kind": "Config", "current-context": "c",
+		"clusters": []any{map[string]any{"name": "kind", "cluster": cfg.Clusters[0].Cluster}},
+		"users":    []any{map[string]any{"name": user, "user": u}},
+		"contexts": []any{map[string]any{"name": "c", "context": map[string]string{"cluster": "kind", "user": user}}},
+	}
+	b, _ := json.Marshal(kc)
+	work, err := s.Expand("${WORK}")
+	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(work, "person-"+user+"-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	_, err = f.Write(b)
+	return f.Name(), err
+}
+
+// items are the objects of a kubectl list.
+func items(list map[string]any) []map[string]any {
+	raw, _ := list["items"].([]any)
+	out := make([]map[string]any, 0, len(raw))
+	for _, it := range raw {
+		if m, ok := it.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// str reads a nested string field, empty when it is not one.
+func str(m map[string]any, path ...string) string {
+	var cur any = m
+	for _, p := range path {
+		mm, ok := cur.(map[string]any)
+		if !ok {
+			return ""
+		}
+		cur = mm[p]
+	}
+	switch v := cur.(type) {
+	case string:
+		return v
+	case nil:
+		return ""
+	}
+	b, _ := json.Marshal(cur)
+	return string(bytes.TrimSpace(b))
+}

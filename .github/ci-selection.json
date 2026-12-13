@@ -1165,6 +1165,47 @@
           "tests/acceptance/kind/starter-catalog-recovery.sh"
         ]
       },
+      "starter-catalog-recovery-yaml": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "integrations/kubernetes/Dockerfile",
+          "release/mirror/push.sh",
+          "tests/acceptance/kind/agent-lib.sh",
+          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/fixtures/starter-catalog/**",
+          "tests/acceptance/kind/idp-catalog-lib.sh",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/profiles/idp-starter.yaml",
+          "tests/acceptance/kind/scenarios/starter-catalog-recovery.yaml",
+          "tests/acceptance/kind/starter-catalog-lib.sh"
+        ]
+      },
+      "starter-catalog-yaml": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "integrations/kubernetes/Dockerfile",
+          "release/mirror/push.sh",
+          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/idp-catalog-lib.sh",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml",
+          "tests/acceptance/kind/scenarios/starter-catalog.yaml"
+        ]
+      },
       "upgrade": {
         "paths": [
           "integrations/kubernetes/Dockerfile",
@@ -1414,6 +1455,18 @@
           "evidence",
           "export-helm",
           "starter-catalog"
+        ]
+      },
+      {
+        "name": "starter-catalog-yaml",
+        "scenarios": [
+          "starter-catalog-yaml"
+        ]
+      },
+      {
+        "name": "starter-catalog-recovery-yaml",
+        "scenarios": [
+          "starter-catalog-recovery-yaml"
         ]
       },
       {

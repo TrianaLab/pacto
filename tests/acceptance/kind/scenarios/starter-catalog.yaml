@@ -1,0 +1,166 @@
+# The starter catalog on a fresh install (#452 Lane I), the declarative port
+# of starter-catalog.sh: one helm install with a registry imports the starter
+# catalog's canonical offerings through the one block path, a platform
+# offering of the same name is kept, a rerun changes nothing and an upgrade
+# only proposes the newer catalog.
+#
+# The catalog is built from catalog/starter with cmd/gencatalogpack and pushed
+# to <registry>/upstream signed with an upstream test key, as Pacto's release
+# publishes it; the chart points starterCatalog.ref at it and trusts that key
+# (starterCatalog.trustKey), as an installation reading a mirror does. Before
+# the install the platform already publishes its own postgresql offering.
+name: starter-catalog-yaml
+summary: one helm install imports the starter catalog through the block path, keeps the platform's own offering, a rerun writes nothing and an upgrade waits for a person
+profile: operator
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-starter-catalog}
+  NS: pacto-system
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5695"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  REGISTRY: ${REG_HOST}/demo
+  JOBS: app.kubernetes.io/component=starter-catalog
+
+steps:
+  - name: upstream
+    title: an upstream publishes the starter catalog 9.9.0, signed with its key
+    do:
+      - harness: ed25519_key "$KEYS" upstream
+      - harness: idp_catalog_push "$REG_HOST/upstream" 9.9.0 "$KEYS/upstream.key"
+        save: PACK
+      - pass: the catalog is at ${PACK}
+
+  - name: platform_offering
+    title: the platform already publishes its own postgresql offering
+    do:
+      - write:
+          path: ${WORK}/own/pacto.yaml
+          content: |
+            pactoVersion: "2.6"
+            service:
+              name: postgresql
+              version: 0.9.0
+              offering: postgresql
+              summary: The platform team's own PostgreSQL
+              owner:
+                team: team-platform
+            workload: service
+            state:
+              type: stateful
+              persistence:
+                scope: shared
+                durability: persistent
+              dataCriticality: high
+      - pacto: [push, "oci://${REGISTRY}/postgresql:0.9.0", -p, "${WORK}/own"]
+        save: {var: OWN, regex: 'sha256:[0-9a-f]{64}'}
+        because: the platform's postgresql is published
+      - pass: ${REGISTRY}/postgresql:0.9.0 is ${OWN}
+
+  - name: fresh
+    title: one helm install imports the starter catalog
+    do:
+      - run: [helm, upgrade, --install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "registry=${REGISTRY}", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, "starterCatalog.ref=${PACK}", --set-file, "starterCatalog.trustKey=${KEYS}/upstream.pub", --wait, --timeout, 300s]
+        because: the pacto-operator chart rolls out
+      - wait:
+          timeout: 9m
+          check:
+            get: {kind: jobs, namespace: "${NS}", selector: "${JOBS}"}
+            expect: {json: [{path: "{.items[*].status.succeeded}", contains: ["1"]}]}
+            because: the starter catalog Job succeeds
+      - get: {kind: jobs, namespace: "${NS}", selector: "${JOBS}"}
+        save: {var: JOB, path: "{.items[0].metadata.name}"}
+      - pass: the Job ${JOB} imported the catalog
+      - check:
+          tags: demo/postgresql
+          expect: {equals: '["0.9.0"]'}
+          because: the platform's postgresql gained no tags
+      - check:
+          digest: demo/postgresql:0.9.0
+          expect: {equals: "${OWN}"}
+          because: the platform's postgresql was not overwritten
+      - pass: the platform's own postgresql is kept, same tags, same digest
+      - check:
+          all:
+            - not: {tags: demo/bucket, expect: {equals: "[]"}}
+              because: the starter offering bucket is copied into ${REGISTRY}
+            - not: {tags: demo/queue, expect: {equals: "[]"}}
+              because: the starter offering queue is copied into ${REGISTRY}
+            - not: {tags: demo/cache, expect: {equals: "[]"}}
+              because: the starter offering cache is copied into ${REGISTRY}
+            - not: {tags: demo/certificate, expect: {equals: "[]"}}
+              because: the starter offering certificate is copied into ${REGISTRY}
+      - pass: the canonical offerings are copied into ${REGISTRY}
+      - run: [oras, manifest, fetch, --plain-http, "${LREG}/demo/pacto-starter-catalog:9.9.0"]
+        expect:
+          json:
+            - {path: '{.annotations.io\.pacto\.action}', equals: imported}
+            - {path: '{.annotations.io\.pacto\.actor}', equals: Pacto}
+            - {path: '{.annotations.io\.pacto\.object}', equals: the starter catalog 9.9.0}
+        because: the import is recorded as Pacto imported the starter catalog 9.9.0
+      - pass: "the Audit log reads: Pacto imported the starter catalog 9.9.0"
+      - wait:
+          timeout: 3m
+          check:
+            pacto: [fleet, offerings, --discover, "${REGISTRY}", --local, "", --output-format, json]
+            expect:
+              json:
+                - {path: '{range .offerings[?(@.label=="bucket")].publishers[*]}{@}{"\n"}{end}', lines: true, contains: [Pacto starter catalog]}
+                - {path: '{range .offerings[?(@.label=="postgresql")].publishers[*]}{@}{"\n"}{end}', lines: true, notContains: [Pacto starter catalog]}
+            because: pacto fleet offerings lists bucket with the starter publisher and postgresql as the platform's
+      - pass: pacto fleet offerings lists bucket with the publisher Pacto starter catalog, and postgresql as the platform's
+
+  - name: rerun
+    title: the Job run again changes nothing
+    do:
+      - run: [kubectl, -n, "${NS}", delete, job, "${JOB}", --wait]
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      - wait:
+          timeout: 9m
+          check:
+            get: {kind: jobs, namespace: "${NS}", selector: "${JOBS}"}
+            expect: {json: [{path: "{.items[*].status.succeeded}", contains: ["1"]}]}
+            because: the starter catalog Job runs again
+      - run: [kubectl, -n, "${NS}", logs, "job/${JOB}"]
+        expect: {contains: [was imported already]}
+        because: the rerun reads the import and does nothing else
+      - check:
+          tags: demo/pacto-starter-catalog
+          expect: {equals: '["9.9.0"]'}
+          because: the rerun recorded no other import
+      - pass: the rerun reads the import and writes nothing
+
+  - name: upgrade
+    title: a newer catalog waits for a person
+    do:
+      - harness: idp_catalog_push "$REG_HOST/upstream" 9.10.0 "$KEYS/upstream.key"
+        save: NEXT
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values, --set, "starterCatalog.ref=${NEXT}", --wait, --timeout, 300s]
+        because: the upgrade rolls out
+      - wait:
+          timeout: 9m
+          check:
+            get: {kind: jobs, namespace: "${NS}", selector: "${JOBS}"}
+            expect: {json: [{path: '{.items[?(@.metadata.name!="${JOB}")].status.succeeded}', contains: ["1"]}]}
+            because: the upgrade's starter catalog Job succeeds
+      - pacto: [block, drafts, --registry, "${REGISTRY}", -o, json]
+        expect:
+          json:
+            - {path: '{.drafts[?(@.author=="Pacto")].kind}', equals: offering}
+            - {path: '{.drafts[?(@.author=="Pacto")].change.Start.Catalog.Repo}', matches: '^\S*starter-catalog$'}
+        because: the newer catalog is one pending draft by Pacto
+      - check:
+          tags: demo/pacto-starter-catalog
+          expect: {equals: '["9.9.0"]'}
+          because: the upgrade recorded no import by itself
+      - pass: the starter catalog 9.10.0 waits as a pending draft a person publishes; nothing was applied
+
+diagnostics:
+  - run: [kubectl, -n, "${NS}", get, "jobs,pods", -l, "${JOBS}", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", logs, -l, "${JOBS}", --tail=200]
+    expect: {exit: any}

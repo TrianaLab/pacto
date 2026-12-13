@@ -1,0 +1,42 @@
+# Profile operator: a kind cluster with this build's operator, delivery and
+# dashboard images loaded, the pacto CLI, the chart packaged from the working
+# tree and the in-cluster registry forwarded to LREG. The harness lines are
+# the transitional bridge to the bash toolbox (lib.sh, delivery-lib.sh);
+# Lane N item 3 replaces them with typed Go steps.
+vars:
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  KEYS: ${WORK}/keys
+harness:
+  libs: [lib.sh, delivery-lib.sh, idp-catalog-lib.sh]
+  exports: [KUBECONFIG, PACTO_CHART]
+setup:
+  - name: cluster
+    title: create the cluster and build the images and pacto
+    do:
+      - harness: release_version kubernetes
+        save: VER
+      - harness: release_version core
+        save: CORE
+      - harness: build_pacto
+        save: PACTO
+      - harness: package_chart "$PACTO_CHART"
+        save: OP_CHART
+      # One line, so the cluster is created while the images build.
+      - harness: cluster_start_bg; load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images; ensure_cluster
+      - harness: infra "load the images into the cluster" load_images "$OP_IMG" "$DASH_IMG"
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+      - run: [mkdir, -p, "${KEYS}"]
+  - name: registry
+    title: the in-cluster registry, forwarded
+    do:
+      - harness: install_registry
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+diagnostics:
+  - harness: dump_diag "$NS"
+teardown:
+  - harness: pkill -f "kubectl.*port-forward" 2>/dev/null || true
+  - harness: keep_or_teardown "$NS" "$CLUSTER" delete_cluster

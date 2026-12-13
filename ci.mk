@@ -14,8 +14,8 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
-       verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       verify-k8s-standalone ci-scenario-runner ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
 # ── Monorepo CI matrix (go.work) ─────────────────────────────────────
@@ -36,8 +36,19 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # (test-skeleton-smoke), so ci-gates skips it. Every flag comes before the
 # packages: go test hands anything after the first flag that follows a
 # package to the test binary, so packages listed after -timeout never ran.
-ci-gates:
+ci-gates: ci-scenario-runner
 	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/...
+
+# The declarative kind runner's own unit tests, on fakes, at 100% coverage
+# (it lives under /tests/, which ci-test's gate excludes), and every scenario
+# file it runs validated (TestScenarioFilesValidate).
+SCENARIO_COVER = $${RUNNER_TEMP:-/tmp}/scenario-cover.out
+ci-scenario-runner:
+	@go test ./tests/acceptance/kind/scenario/ -count=1 -coverprofile=$(SCENARIO_COVER)
+	@total=$$(go tool cover -func=$(SCENARIO_COVER) | grep '^total:' | awk '{print $$NF}'); \
+	if [ "$$total" != "100.0%" ]; then echo "FAIL: tests/acceptance/kind/scenario coverage is $$total, expected 100.0%"; \
+		go tool cover -func=$(SCENARIO_COVER) | grep -v '100.0%'; exit 1; fi; \
+	echo "    tests/acceptance/kind/scenario coverage: 100.0%"
 
 # The golden-path skeleton smoke (tests/catalog TestSkeletonSmoke): builds a
 # skeleton's image from its Dockerfile and runs it against a real PostgreSQL or
@@ -167,7 +178,7 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
 	test-acceptance-kind-producer-install test-acceptance-kind-producer-member \
 	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks \
-	test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud \
+	test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud \
 	test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost \
 	test-acceptance-kind-brownfield-crossplane \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
@@ -524,6 +535,19 @@ test-acceptance-kind-export-helm:
 # changes nothing and an upgrade only proposes the newer catalog.
 test-acceptance-kind-starter-catalog:
 	bash tests/acceptance/kind/starter-catalog.sh
+
+# Declarative kind scenarios (Lane N): tests/acceptance/kind/scenario runs a
+# YAML file under tests/acceptance/kind/scenarios, with typed steps, bounded
+# waits, a budget for the whole run, every failure naming the scenario, step,
+# context and expectation, and a JSON report. Each runs beside the bash
+# scenario it ports until that one is deleted.
+SCENARIO_RUN = go run ./tests/acceptance/kind/scenario run
+
+test-acceptance-kind-starter-catalog-yaml:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/starter-catalog.yaml
+
+test-acceptance-kind-starter-catalog-recovery-yaml:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/starter-catalog-recovery.yaml
 
 # Declarative, staged adoption (#632) on Argo CD: an Application delivered from
 # an in-cluster Git host moves gate -> OCIOps -> revert through two annotations,

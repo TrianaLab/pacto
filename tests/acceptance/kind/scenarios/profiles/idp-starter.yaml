@@ -1,0 +1,30 @@
+# Profile idp-starter: the install idp-starter.sh makes (idp_starter_install,
+# idp_starter_platform in idp-catalog-lib.sh): the kind cluster, MetalLB,
+# CloudNativePG, the registry, the run's certificate authority and keys and
+# one helm install with profile platform, its Flux, Crossplane, Envoy Gateway,
+# cert-manager and Dex. In a CI group that shares its cluster, a scenario
+# after the first that keys the same install reuses it (lib.sh
+# shared_install). The harness lines are the transitional bridge to the bash
+# toolbox (docs: tests/acceptance/kind/scenario); Lane N item 3 replaces
+# them with typed Go steps.
+vars:
+  NS: pacto-operator-system
+  CATALOG_ORG: acme
+  BUDGETS: fixtures/starter-catalog/budgets.tsv
+harness:
+  libs: [lib.sh, delivery-lib.sh, idp-catalog-lib.sh, agent-lib.sh]
+  exports: [WORK, KEYS, PACTO, SIGN_BIN, REG_HOST, LREG, REG_PF_PID, KUBECONFIG, PACTO_CHART, VER, OP_REPO, DL_REPO, DASH_IMG,
+    _IDP_KEY, _IDP_REUSED, IDP_NS, IDP_RELEASE, APP_NS, OTHER_NS, DNS, DOMAIN, HOST, DEX_ISSUER, SOURCE, CI_SUBJECT, PAUSE_IMG,
+    FLUX_LAYER_TYPE, GROUP, ADAPTER, PACK_VERSION, GWNS]
+setup:
+  - name: install
+    title: one helm install with profile platform, Dex and the registry
+    do:
+      - harness: idp_starter_install
+      - harness: idp_starter_platform
+diagnostics:
+  - harness: dump_diag "$NS"
+  - harness: dump_starter
+teardown:
+  - harness: pkill -f "kubectl.*port-forward" 2>/dev/null || true
+  - harness: keep_or_teardown "$NS" "$CLUSTER" delete_cluster

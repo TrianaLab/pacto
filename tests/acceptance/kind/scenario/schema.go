@@ -1,0 +1,732 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Scenario is one declarative kind scenario: what it installs (a profile and
+// its own setup), the steps that prove its claims, the cleanup it asserts
+// and what it dumps when a step fails. A file names everything it does; the
+// runner decides nothing on its own.
+type Scenario struct {
+	Name    string `yaml:"name"`
+	Summary string `yaml:"summary"`
+	// Profile names tests/acceptance/kind/scenarios/profiles/<profile>.yaml,
+	// whose vars, harness, templates, macros, setup, diagnostics and
+	// teardown come before the scenario's own.
+	Profile string `yaml:"profile,omitempty"`
+	// Budget bounds the whole run, setup to cleanup: past it the step that
+	// is running fails, named, before CI's step timeout kills the run.
+	Budget Duration `yaml:"budget"`
+	// Vars are expanded when used, so a var may name a value a later action
+	// saves. The process environment is the fallback.
+	Vars Vars `yaml:"vars,omitempty"`
+	// Clusters name, per cluster, the kubeconfig an action with that
+	// cluster reads (KUBECONFIG); an action without one reads the default.
+	Clusters  map[string]string   `yaml:"clusters,omitempty"`
+	Harness   Harness             `yaml:"harness,omitempty"`
+	Templates map[string]string   `yaml:"templates,omitempty"`
+	Macros    map[string][]Action `yaml:"macros,omitempty"`
+
+	Setup       []Step   `yaml:"setup,omitempty"`
+	Steps       []Step   `yaml:"steps"`
+	Cleanup     []Step   `yaml:"cleanup,omitempty"`
+	Diagnostics []Action `yaml:"diagnostics,omitempty"`
+	Teardown    []Action `yaml:"teardown,omitempty"`
+
+	file string
+}
+
+// Vars keep their declaration order: a var may refer to one declared before.
+type Vars struct {
+	Keys   []string
+	Values map[string]string
+}
+
+// UnmarshalYAML reads a mapping of strings in order.
+func (v *Vars) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return fmt.Errorf("line %d: vars is a mapping of names to strings", n.Line)
+	}
+	v.Values = map[string]string{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, val := n.Content[i].Value, n.Content[i+1]
+		if val.Kind != yaml.ScalarNode {
+			return fmt.Errorf("line %d: var %s is not a string", val.Line, k)
+		}
+		v.set(k, val.Value)
+	}
+	return nil
+}
+
+func (v *Vars) set(k, val string) {
+	if v.Values == nil {
+		v.Values = map[string]string{}
+	}
+	if _, ok := v.Values[k]; !ok {
+		v.Keys = append(v.Keys, k)
+	}
+	v.Values[k] = val
+}
+
+// Harness is the transitional bridge to the bash toolbox: a harness action
+// sources Libs (relative to tests/acceptance/kind) and runs one line, and
+// the variables named in Exports flow back into the scenario's vars.
+type Harness struct {
+	Libs    []string `yaml:"libs,omitempty"`
+	Exports []string `yaml:"exports,omitempty"`
+}
+
+// Step is one named claim. Its context (offering, environment, ...) and its
+// name are printed with every failure inside it.
+type Step struct {
+	Name    string            `yaml:"name"`
+	Title   string            `yaml:"title,omitempty"`
+	Context map[string]string `yaml:"context,omitempty"`
+	Do      []Action          `yaml:"do"`
+}
+
+// Action is one typed thing a step does. Exactly one kind field is set; the
+// common fields below it qualify it.
+type Action struct {
+	Harness     string            `yaml:"harness,omitempty"`
+	Run         []string          `yaml:"run,omitempty"`
+	Pacto       []string          `yaml:"pacto,omitempty"`
+	Get         *Get              `yaml:"get,omitempty"`
+	Apply       *Apply            `yaml:"apply,omitempty"`
+	Write       *Write            `yaml:"write,omitempty"`
+	Artifact    *Artifact         `yaml:"artifact,omitempty"`
+	Sign        *Sign             `yaml:"sign,omitempty"`
+	Deliver     *Deliver          `yaml:"deliver,omitempty"`
+	Pod         *Pod              `yaml:"pod,omitempty"`
+	Kill        []KillTarget      `yaml:"kill,omitempty"`
+	PortForward *PortForward      `yaml:"portForward,omitempty"`
+	Retired     *Retired          `yaml:"retired,omitempty"`
+	DeleteKept  *DeleteKept       `yaml:"deleteKept,omitempty"`
+	Wait        *Wait             `yaml:"wait,omitempty"`
+	Always      *Wait             `yaml:"always,omitempty"`
+	Check       *Check            `yaml:"check,omitempty"`
+	Use         string            `yaml:"use,omitempty"`
+	Pass        string            `yaml:"pass,omitempty"`
+	With        map[string]string `yaml:"with,omitempty"`
+	Dir         string            `yaml:"dir,omitempty"`
+	As          string            `yaml:"as,omitempty"`
+	Cluster     string            `yaml:"cluster,omitempty"`
+	Env         map[string]string `yaml:"env,omitempty"`
+	Stdin       string            `yaml:"stdin,omitempty"`
+	Timeout     Duration          `yaml:"timeout,omitempty"`
+	Expect      *Expect           `yaml:"expect,omitempty"`
+	Save        *Save             `yaml:"save,omitempty"`
+	Because     string            `yaml:"because,omitempty"`
+}
+
+// Get reads Kubernetes objects as JSON (kubectl get -o json).
+type Get struct {
+	Kind          string `yaml:"kind"`
+	Name          string `yaml:"name,omitempty"`
+	Namespace     string `yaml:"namespace,omitempty"`
+	Selector      string `yaml:"selector,omitempty"`
+	AllNamespaces bool   `yaml:"allNamespaces,omitempty"`
+}
+
+// Apply applies a manifest (kubectl apply -f -): inline, or a template.
+type Apply struct {
+	Manifest string `yaml:"manifest,omitempty"`
+	Template string `yaml:"template,omitempty"`
+}
+
+// Write writes a file: inline content, or a template.
+type Write struct {
+	Path     string `yaml:"path"`
+	Content  string `yaml:"content,omitempty"`
+	Template string `yaml:"template,omitempty"`
+}
+
+// Artifact pushes a deploy artifact: Files as one gzipped tar layer of
+// MediaType, with Annotations, to Ref in the forwarded registry (oras).
+// Saves its digest.
+type Artifact struct {
+	Ref         string            `yaml:"ref"`
+	MediaType   string            `yaml:"mediaType"`
+	Files       map[string]string `yaml:"files"`
+	Annotations map[string]string `yaml:"annotations,omitempty"`
+}
+
+// Sign has the organization's CI sign, in one run, the copied Offerings
+// with the canonical interfaces and adapters that bind them, plus Refs
+// (REPO@DIGEST), and the installation trust that run (harness idp_trust_ci).
+type Sign struct {
+	Offerings []string `yaml:"offerings,omitempty"`
+	Refs      []string `yaml:"refs,omitempty"`
+}
+
+// Deliver runs Version of Service in Environment through its Stage: the
+// artifact is tagged, the Stage publishes it, the promote concludes
+// Succeeded (Approver answering each hold) and, unless NoProvision, the
+// provision Operation concludes Succeeded/Unverified. Saves the provision
+// (or the promote) Operation.
+type Deliver struct {
+	Service     string `yaml:"service"`
+	Environment string `yaml:"environment"`
+	Namespace   string `yaml:"namespace"`
+	Version     string `yaml:"version"`
+	Artifact    string `yaml:"artifact"`
+	Contract    string `yaml:"contract,omitempty"`
+	Repository  string `yaml:"repository"`
+	Approver    string `yaml:"approver,omitempty"`
+	NoProvision bool   `yaml:"noProvision,omitempty"`
+}
+
+// Pod runs Script once in a pod (a data-path probe) and reads its log; the
+// probe succeeds when the pod does.
+type Pod struct {
+	Namespace string   `yaml:"namespace"`
+	Name      string   `yaml:"name"`
+	Image     string   `yaml:"image"`
+	EnvFrom   []string `yaml:"envFrom,omitempty"`
+	Script    string   `yaml:"script"`
+}
+
+// KillTarget deletes pods without waiting (a failure injection): by label
+// selector, by a name regex, in one namespace or all.
+type KillTarget struct {
+	Namespace     string `yaml:"namespace,omitempty"`
+	Selector      string `yaml:"selector,omitempty"`
+	Names         string `yaml:"names,omitempty"`
+	AllNamespaces bool   `yaml:"allNamespaces,omitempty"`
+}
+
+// PortForward keeps a kubectl port-forward open for the rest of the run,
+// unless the local port already answers.
+type PortForward struct {
+	Namespace string `yaml:"namespace"`
+	Target    string `yaml:"target"`
+	Local     string `yaml:"local"`
+	Remote    string `yaml:"remote"`
+}
+
+// Retired: the retire Operation concluded and nothing of Service is left in
+// Environment but what its plan lists as kept (and what that owns).
+type Retired struct {
+	Namespace   string `yaml:"namespace"`
+	Service     string `yaml:"service"`
+	Environment string `yaml:"environment"`
+	Operation   string `yaml:"operation"`
+}
+
+// DeleteKept: for each configuration, Proposer plans and proposes the
+// delete-data of what the retire kept, Approver approves it, and in the end
+// nothing of Service is left in Environment.
+type DeleteKept struct {
+	Namespace      string   `yaml:"namespace"`
+	Service        string   `yaml:"service"`
+	Environment    string   `yaml:"environment"`
+	Configurations []string `yaml:"configurations"`
+	Proposer       string   `yaml:"proposer"`
+	Approver       string   `yaml:"approver"`
+	EvidenceURL    string   `yaml:"evidenceURL"`
+}
+
+// Wait polls Check until it holds (wait) or for as long as it must keep
+// holding (always). Budget names a time-to-Ready budget instead of Timeout.
+type Wait struct {
+	Timeout  Duration `yaml:"timeout,omitempty"`
+	For      Duration `yaml:"for,omitempty"`
+	Interval Duration `yaml:"interval,omitempty"`
+	Budget   *Budget  `yaml:"budget,omitempty"`
+	Check    Check    `yaml:"check"`
+}
+
+// Budget is one row of the budgets file (BUDGETS): offering, environment
+// kind, seconds.
+type Budget struct {
+	Offering    string `yaml:"offering"`
+	Environment string `yaml:"environment"`
+}
+
+// Check reads one thing and holds when Expect holds on it. Exactly one of
+// the sources (or All/Any/Not) is set.
+type Check struct {
+	Run        []string    `yaml:"run,omitempty"`
+	Pacto      []string    `yaml:"pacto,omitempty"`
+	Get        *Get        `yaml:"get,omitempty"`
+	Tags       string      `yaml:"tags,omitempty"`
+	Digest     string      `yaml:"digest,omitempty"`
+	File       string      `yaml:"file,omitempty"`
+	Operations *Operations `yaml:"operations,omitempty"`
+	HTTP       *HTTP       `yaml:"http,omitempty"`
+	All        []Check     `yaml:"all,omitempty"`
+	Any        []Check     `yaml:"any,omitempty"`
+	Not        *Check      `yaml:"not,omitempty"`
+	As         string      `yaml:"as,omitempty"`
+	Cluster    string      `yaml:"cluster,omitempty"`
+	Dir        string      `yaml:"dir,omitempty"`
+	Expect     *Expect     `yaml:"expect,omitempty"`
+	Because    string      `yaml:"because,omitempty"`
+}
+
+// Operations lists the Operations of Stage of one type moving to a digest
+// (matched on To's digest, whatever scheme the promoter writes), one name a
+// line.
+type Operations struct {
+	Namespace string `yaml:"namespace"`
+	Stage     string `yaml:"stage"`
+	Type      string `yaml:"type"`
+	To        string `yaml:"to"`
+}
+
+// HTTP is one request (the dashboard API, /mcp): it holds when the status
+// is Status (default 200); the body is its output.
+type HTTP struct {
+	Method  string            `yaml:"method,omitempty"`
+	URL     string            `yaml:"url"`
+	Headers map[string]string `yaml:"headers,omitempty"`
+	Body    string            `yaml:"body,omitempty"`
+	Status  int               `yaml:"status,omitempty"`
+}
+
+// Expect is what an output must show. Exit is success (the default),
+// failure or any. Contains, NotContains and Matches read stdout and stderr
+// together; Equals and Lines read stdout; JSON reads stdout from its first
+// line that opens an object or array.
+type Expect struct {
+	Exit        string       `yaml:"exit,omitempty"`
+	Contains    []string     `yaml:"contains,omitempty"`
+	NotContains []string     `yaml:"notContains,omitempty"`
+	Matches     []string     `yaml:"matches,omitempty"`
+	Equals      *string      `yaml:"equals,omitempty"`
+	Lines       *int         `yaml:"lines,omitempty"`
+	JSON        []JSONExpect `yaml:"json,omitempty"`
+}
+
+// JSONExpect evaluates a kubectl-style JSONPath on the output: its result
+// (list items joined by spaces) must equal, match or be empty, and its items
+// (words, or lines) contain or not contain values, number Count or hold
+// none twice.
+type JSONExpect struct {
+	Path        string   `yaml:"path"`
+	Equals      *string  `yaml:"equals,omitempty"`
+	Contains    []string `yaml:"contains,omitempty"`
+	NotContains []string `yaml:"notContains,omitempty"`
+	Matches     string   `yaml:"matches,omitempty"`
+	Empty       *bool    `yaml:"empty,omitempty"`
+	Count       *int     `yaml:"count,omitempty"`
+	Distinct    bool     `yaml:"distinct,omitempty"`
+	// Lines makes each line one item instead of each word (values with
+	// spaces: a range over a list with {"\n"} after each).
+	Lines bool `yaml:"lines,omitempty"`
+}
+
+// Save names the var an action's output is saved to: its trimmed stdout,
+// the first match of Regex, or the result of a JSONPath, then put into
+// Format where it reads {}.
+type Save struct {
+	Var    string `yaml:"var"`
+	Regex  string `yaml:"regex,omitempty"`
+	Path   string `yaml:"path,omitempty"`
+	Format string `yaml:"format,omitempty"`
+}
+
+// UnmarshalYAML takes a bare var name or the mapping.
+func (s *Save) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		s.Var = n.Value
+		return nil
+	}
+	type plain Save
+	return n.Decode((*plain)(s))
+}
+
+// Duration reads "90s", "5m".
+type Duration time.Duration
+
+// UnmarshalYAML parses a Go duration.
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	v, err := time.ParseDuration(n.Value)
+	if err != nil {
+		return fmt.Errorf("line %d: %w", n.Line, err)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// Load reads a scenario file and its profile and validates them.
+func Load(path string) (*Scenario, error) {
+	sc, err := decode(path)
+	if err != nil {
+		return nil, err
+	}
+	if sc.Profile != "" {
+		p, err := decode(filepath.Join(filepath.Dir(path), "profiles", sc.Profile+".yaml"))
+		if err != nil {
+			return nil, fmt.Errorf("profile %s: %w", sc.Profile, err)
+		}
+		sc = merge(p, sc)
+	}
+	if err := sc.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return sc, nil
+}
+
+func decode(path string) (*Scenario, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	var sc Scenario
+	if err := dec.Decode(&sc); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	sc.file = path
+	return &sc, nil
+}
+
+// merge puts the profile first: its vars, templates, macros and setup come
+// before the scenario's, which wins a name both declare; its diagnostics
+// and teardown run after the scenario's.
+func merge(p, sc *Scenario) *Scenario {
+	out := *sc
+	out.Vars = Vars{}
+	for _, v := range []Vars{p.Vars, sc.Vars} {
+		for _, k := range v.Keys {
+			out.Vars.set(k, v.Values[k])
+		}
+	}
+	out.Harness.Libs = appendNew(p.Harness.Libs, sc.Harness.Libs)
+	out.Harness.Exports = appendNew(p.Harness.Exports, sc.Harness.Exports)
+	out.Templates = mergeMap(p.Templates, sc.Templates)
+	out.Macros = mergeMap(p.Macros, sc.Macros)
+	out.Clusters = mergeMap(p.Clusters, sc.Clusters)
+	out.Setup = append(append([]Step{}, p.Setup...), sc.Setup...)
+	out.Diagnostics = append(append([]Action{}, sc.Diagnostics...), p.Diagnostics...)
+	out.Teardown = append(append([]Action{}, sc.Teardown...), p.Teardown...)
+	return &out
+}
+
+func appendNew(a, b []string) []string {
+	out := append([]string{}, a...)
+	for _, s := range b {
+		if !contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func mergeMap[V any](a, b map[string]V) map[string]V {
+	out := map[string]V{}
+	for k, v := range a {
+		out[k] = v
+	}
+	for k, v := range b {
+		out[k] = v
+	}
+	return out
+}
+
+var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// Validate checks what can be checked before anything runs: names, that
+// every action has one kind, that templates and macros it names exist and
+// that every regex compiles.
+func (sc *Scenario) Validate() error {
+	var errs []error
+	if !nameRe.MatchString(sc.Name) {
+		errs = append(errs, fmt.Errorf("name %q is not a lowercase dashed name", sc.Name))
+	}
+	if sc.Budget <= 0 {
+		errs = append(errs, errors.New("budget is required: the whole run's bound, under CI's step timeout"))
+	}
+	if len(sc.Steps) == 0 {
+		errs = append(errs, errors.New("steps is empty: a scenario proves at least one claim"))
+	}
+	for name, body := range sc.Macros {
+		errs = append(errs, sc.validateActions("macro "+name, body)...)
+	}
+	seen := map[string]bool{}
+	for phase, steps := range map[string][]Step{"setup": sc.Setup, "steps": sc.Steps, "cleanup": sc.Cleanup} {
+		for i, st := range steps {
+			where := fmt.Sprintf("%s[%d] %s", phase, i, st.Name)
+			if !nameRe.MatchString(strings.ReplaceAll(st.Name, "_", "-")) {
+				errs = append(errs, fmt.Errorf("%s: a step needs a name", where))
+			}
+			if seen[phase+"/"+st.Name] {
+				errs = append(errs, fmt.Errorf("%s: two steps of %s are named %s", where, phase, st.Name))
+			}
+			seen[phase+"/"+st.Name] = true
+			if len(st.Do) == 0 {
+				errs = append(errs, fmt.Errorf("%s: do is empty", where))
+			}
+			errs = append(errs, sc.validateActions(where, st.Do)...)
+		}
+	}
+	if err := sc.checkRefs(); err != nil {
+		errs = append(errs, err)
+	}
+	errs = append(errs, sc.validateActions("diagnostics", sc.Diagnostics)...)
+	errs = append(errs, sc.validateActions("teardown", sc.Teardown)...)
+	return errors.Join(errs...)
+}
+
+func (sc *Scenario) validateActions(where string, actions []Action) []error {
+	var errs []error
+	for i, a := range actions {
+		w := fmt.Sprintf("%s action %d (%s)", where, i, a.kind())
+		if n := a.kinds(); n != 1 {
+			errs = append(errs, fmt.Errorf("%s: an action has exactly one kind, this one has %d", w, n))
+			continue
+		}
+		errs = append(errs, sc.validateAction(w, a)...)
+	}
+	return errs
+}
+
+func (sc *Scenario) validateAction(w string, a Action) []error {
+	var errs []error
+	tmpl := ""
+	switch {
+	case a.Apply != nil:
+		tmpl = a.Apply.Template
+		if (a.Apply.Manifest == "") == (tmpl == "") {
+			errs = append(errs, fmt.Errorf("%s: apply takes a manifest or a template", w))
+		}
+	case a.Write != nil:
+		tmpl = a.Write.Template
+		if a.Write.Path == "" || (a.Write.Content == "") == (tmpl == "") {
+			errs = append(errs, fmt.Errorf("%s: write takes a path and content or a template", w))
+		}
+	case a.Use != "":
+		if _, ok := sc.Macros[a.Use]; !ok {
+			errs = append(errs, fmt.Errorf("%s: no macro %s", w, a.Use))
+		}
+	case a.Wait != nil:
+		errs = append(errs, validateWait(w, a.Wait, false)...)
+	case a.Always != nil:
+		errs = append(errs, validateWait(w, a.Always, true)...)
+	case a.Check != nil:
+		errs = append(errs, validateCheck(w, *a.Check)...)
+	}
+	if tmpl != "" {
+		if _, ok := sc.Templates[tmpl]; !ok {
+			errs = append(errs, fmt.Errorf("%s: no template %s", w, tmpl))
+		}
+	}
+	if a.As != "" && !validIdentity(a.As) {
+		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, a.As))
+	}
+	if a.Cluster != "" {
+		if _, ok := sc.Clusters[a.Cluster]; !ok {
+			errs = append(errs, fmt.Errorf("%s: no cluster %s", w, a.Cluster))
+		}
+	}
+	errs = append(errs, validateExpect(w, a.Expect)...)
+	if a.Save != nil {
+		errs = append(errs, validateRegex(w, a.Save.Regex)...)
+	}
+	return errs
+}
+
+func validateWait(w string, wt *Wait, always bool) []error {
+	var errs []error
+	switch {
+	case always && wt.For <= 0:
+		errs = append(errs, fmt.Errorf("%s: always needs for, how long the check keeps holding", w))
+	case !always && wt.Timeout <= 0 && wt.Budget == nil:
+		errs = append(errs, fmt.Errorf("%s: wait needs a timeout or a budget", w))
+	}
+	return append(errs, validateCheck(w, wt.Check)...)
+}
+
+func validateCheck(w string, c Check) []error {
+	var errs []error
+	if n := c.sources(); n != 1 {
+		return []error{fmt.Errorf("%s: a check has exactly one source, this one has %d", w, n)}
+	}
+	for _, sub := range append(append([]Check{}, c.All...), c.Any...) {
+		errs = append(errs, validateCheck(w, sub)...)
+	}
+	if c.Not != nil {
+		errs = append(errs, validateCheck(w, *c.Not)...)
+	}
+	if c.As != "" && !validIdentity(c.As) {
+		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, c.As))
+	}
+	return append(errs, validateExpect(w, c.Expect)...)
+}
+
+func validateExpect(w string, e *Expect) []error {
+	if e == nil {
+		return nil
+	}
+	var errs []error
+	switch e.Exit {
+	case "", "success", "failure", "any":
+	default:
+		errs = append(errs, fmt.Errorf("%s: exit %q is success, failure or any", w, e.Exit))
+	}
+	for _, m := range e.Matches {
+		errs = append(errs, validateRegex(w, m)...)
+	}
+	for _, j := range e.JSON {
+		errs = append(errs, validateRegex(w, j.Matches)...)
+		if _, err := newJSONPath(j.Path); err != nil {
+			errs = append(errs, fmt.Errorf("%s: json path %q: %w", w, j.Path, err))
+		}
+	}
+	return errs
+}
+
+func validateRegex(w, re string) []error {
+	if _, err := regexp.Compile(re); err != nil {
+		return []error{fmt.Errorf("%s: %w", w, err)}
+	}
+	return nil
+}
+
+func validIdentity(as string) bool {
+	if as == "hand" || as == "break-glass" {
+		return true
+	}
+	user, _, _ := strings.Cut(strings.TrimPrefix(as, "person:"), ":")
+	return strings.HasPrefix(as, "person:") && user != ""
+}
+
+func (a Action) kindList() []string {
+	var k []string
+	add := func(set bool, name string) {
+		if set {
+			k = append(k, name)
+		}
+	}
+	add(a.Harness != "", "harness")
+	add(len(a.Run) > 0, "run")
+	add(len(a.Pacto) > 0, "pacto")
+	add(a.Get != nil, "get")
+	add(a.Apply != nil, "apply")
+	add(a.Write != nil, "write")
+	add(a.Artifact != nil, "artifact")
+	add(a.Sign != nil, "sign")
+	add(a.Deliver != nil, "deliver")
+	add(a.Pod != nil, "pod")
+	add(len(a.Kill) > 0, "kill")
+	add(a.PortForward != nil, "portForward")
+	add(a.Retired != nil, "retired")
+	add(a.DeleteKept != nil, "deleteKept")
+	add(a.Wait != nil, "wait")
+	add(a.Always != nil, "always")
+	add(a.Check != nil, "check")
+	add(a.Use != "", "use")
+	add(a.Pass != "", "pass")
+	return k
+}
+
+func (a Action) kinds() int { return len(a.kindList()) }
+
+// kind names the action for failures: its one kind, or what was wrong.
+func (a Action) kind() string {
+	if k := a.kindList(); len(k) == 1 {
+		return k[0]
+	}
+	return "invalid"
+}
+
+func (c Check) sources() int {
+	n := 0
+	for _, set := range []bool{len(c.Run) > 0, len(c.Pacto) > 0, c.Get != nil, c.Tags != "", c.Digest != "", c.File != "",
+		c.Operations != nil, c.HTTP != nil, len(c.All) > 0, len(c.Any) > 0, c.Not != nil} {
+		if set {
+			n++
+		}
+	}
+	return n
+}
+
+var (
+	refRe      = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(\}|:-|:)`)
+	builtinVar = []string{"WORK", "SCENARIO", "rc"}
+)
+
+// checkRefs: every ${NAME} outside harness lines names a var, an export, a
+// macro parameter, a saved value or a builtin, or has a default. A name a
+// save builds from parameters (C_${svc}_${ver}) is matched as a pattern.
+func (sc *Scenario) checkRefs() error {
+	var tree any
+	b, _ := json.Marshal(sc)
+	_ = json.Unmarshal(b, &tree)
+	defined := map[string]bool{}
+	for _, n := range append(append(append([]string{}, sc.Vars.Keys...), sc.Harness.Exports...), builtinVar...) {
+		defined[n] = true
+	}
+	var patterns []*regexp.Regexp
+	var refs []string
+	var walk func(v any, key string)
+	walk = func(v any, key string) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, sub := range t {
+				if k == "Harness" {
+					continue
+				}
+				if with, ok := sub.(map[string]any); ok && k == "With" {
+					for p := range with {
+						defined[p] = true
+					}
+				}
+				walk(sub, k)
+			}
+		case []any:
+			for _, sub := range t {
+				walk(sub, key)
+			}
+		case string:
+			if key == "Var" {
+				if strings.Contains(t, "${") {
+					patterns = append(patterns, regexp.MustCompile("^"+regexp.MustCompile(`\$\{[^}]*\}`).ReplaceAllString(regexp.QuoteMeta(t), ".+")+"$"))
+				}
+				defined[t] = true
+			}
+			for _, m := range refRe.FindAllStringSubmatch(t, -1) {
+				if m[2] == "}" {
+					refs = append(refs, m[1])
+				}
+			}
+		}
+	}
+	walk(tree, "")
+	var missing []string
+	for _, r := range refs {
+		known := defined[r]
+		for _, p := range patterns {
+			known = known || p.MatchString(r)
+		}
+		if !known && !contains(missing, r) {
+			missing = append(missing, r)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("undefined variables (no var, export, parameter or save names them): %s", strings.Join(missing, ", "))
+	}
+	return nil
+}

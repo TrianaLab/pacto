@@ -1,0 +1,484 @@
+# Failure and recovery of starter-catalog offerings (#452 Lane J, item b), the
+# declarative port of starter-catalog-recovery.sh. On the bucket and queue
+# offerings (their adapters compose plain Kubernetes objects, so no other
+# operator runs): a request survives its provisioners being killed mid-way, a
+# reconcile after Ready changes nothing, a second consumer of the same
+# offerings in the same namespace works and is isolated, a request with
+# invalid parameters is refused before anything exists, and retiring leaves
+# nothing but the data a stateful offering's deletionPolicy Orphan keeps by
+# design, which a person-approved delete-data then removes.
+#
+# shop and shop2 come from the worker-queue golden path, each asking for a
+# queue (jobs) and a bucket (files); shop runs in staging (team-a) and
+# production (team-prod), shop2 in staging beside it.
+name: starter-catalog-recovery-yaml
+summary: a starter-catalog request survives its provisioners dying, stays put on reconcile, is isolated from a second consumer, is refused before anything exists when invalid and leaves nothing once retired
+profile: idp-starter
+# The CI step allows 60 minutes: past 55 the step that is running fails named.
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-starter-recovery}
+  LOCAL_REG_PORT: "5651"
+  SC_PROD_NS: team-prod
+  SC_EV_PORT: "5679"
+  SC_TIMINGS: ${RUNNER_TEMP:-/tmp}/starter-catalog-timings.tsv
+  # The nats-jetstream adapter's own nats-box, so the check pulls nothing new;
+  # curl signs S3 requests itself (--aws-sigv4).
+  NATS_BOX: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
+  CURL_IMG: docker.io/curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+harness:
+  libs: [starter-catalog-lib.sh]
+
+templates:
+  # shop's configurations: a queue and a bucket.
+  shop-values: |
+    configurations:
+      - {name: jobs, ref: "${ref:queue}", configuration: provisioning, required: true, values: {retentionHours: ${retention}}}
+      - {name: files, ref: "${ref:bucket}", configuration: provisioning, required: true, values: {quotaGi: ${quota}}}
+  # The delivery pointer: admission lets only the GitOps controller or
+  # break-glass create it, so the harness writes it as the organization's
+  # GitOps repository would, under break-glass.
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${svc}
+      namespace: ${ns}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-${env}}
+    spec:
+      interval: 1m
+      url: oci://${REG_HOST}/acme/apps/${svc}-${env}
+      insecure: true
+      ref: {tag: unreleased}
+  # The deployer account, the Kustomization and the Stage svc-env, written by
+  # hand (break-glass) as sc_stage writes them.
+  stage: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${svc}-deployer, namespace: ${ns}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: ${svc}-deployer, namespace: ${ns}}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+      - {apiGroups: [""], resources: [services], verbs: ["*"]}
+      - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+      - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${svc}-deployer, namespace: ${ns}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ${svc}-deployer}
+    subjects: [{kind: ServiceAccount, name: ${svc}-deployer}]
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${svc}, namespace: ${ns}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${svc}}
+      path: ./
+      prune: true
+      targetNamespace: ${ns}
+      serviceAccountName: ${svc}-deployer
+      wait: true
+      timeout: 5m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}-${env}, namespace: ${ns}}
+    spec:
+      service: {name: ${svc}}
+      environment: ${env}
+      applyRef: {kind: OCIRepository, name: ${svc}}
+      workload: {kind: Deployment, name: ${svc}}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}-${env}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-${user}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: ${user}}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${user}-edit, namespace: ${ns}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: ${user}}]
+
+macros:
+  # create svc ver values: pacto init from the worker-queue golden path the
+  # catalog copied, its signature checked as the starter catalog's (a signed
+  # golden path writes its Dockerfile with no prompt), then pacto push;
+  # saves C_<svc>_<ver>, the contract reference.
+  create:
+    - pacto: [init, "${svc}", --from, "${ref:worker-queue}", --language, go, --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${values}", --set, "service.version=${ver}"]
+      dir: ${WORK}/${svc}-${ver}
+    - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${WORK}/${svc}-${ver}/${svc}"]
+      save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
+  # artifact svc env ver: the deploy artifact for env, held at
+  # acme/apps/<svc>-<env>:held-<ver> until deliver tags it; saves
+  # D_<svc>_<env>_<ver>.
+  artifact:
+    - artifact:
+        ref: ${LREG}/acme/apps/${svc}-${env}:held-${ver}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files:
+          deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: ${svc}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: ${svc}}}
+              template:
+                metadata: {labels: {app: ${svc}}, annotations: {version: "${ver}"}}
+                spec:
+                  containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+          pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: ${svc}, labels: {delivery.pacto.trianalab.io/environment: ${env}}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${C_${svc}_${ver}}"}
+              target: {workloadRef: {name: ${svc}, kind: Deployment}}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_${svc}_${ver}}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${svc}_${env}_${ver}
+  # approver user ns: user may plan deliveries and edit ns, so the chart's
+  # aggregated -edit role lets them record an Approval there.
+  approver:
+    - apply: {template: planner}
+    - wait:
+        timeout: 180s
+        check:
+          run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${ns}", "--as=${user}"]
+          expect: {equals: "yes"}
+          because: edit lets ${user} create an Approval in ${ns} (the chart's -edit role is aggregated)
+  # stage svc env ns: the delivery pointer, the deployer, the Kustomization
+  # and the Stage; carol may approve there.
+  stage:
+    - apply: {template: pointer}
+      as: break-glass
+      because: creating the delivery pointer OCIRepository ${ns}/${svc} under break-glass is allowed
+    - apply: {template: stage}
+      as: hand
+    - use: approver
+      with: {user: carol}
+  # deliver svc env ns ver: saves the provision Operation as OP.
+  deliver:
+    - deliver: {service: "${svc}", environment: "${env}", namespace: "${ns}", version: "${ver}", repository: "acme/apps/${svc}-${env}",
+        artifact: "${D_${svc}_${env}_${ver}}", contract: "${C_${svc}_${ver}}"}
+      save: OP
+  ready:
+    - wait:
+        budget: {offering: "${offering}", environment: hub}
+        check:
+          get: {kind: "${plural}.${GROUP}", name: "${xr}", namespace: "${ns}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+          because: the composite ${ns}/${xr} reads Ready
+  # After a kill the adapter and Crossplane serve again.
+  serving:
+    - run: [kubectl, -n, "${NS}", rollout, status, "deploy/${ADAPTER}", --timeout=240s]
+      because: ${ADAPTER} comes back after it was killed
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/crossplane, --timeout=240s]
+      because: Crossplane comes back after it was killed
+  # queue-roundtrip ns xr payload pattern: publish payload to the stream the
+  # composite's ConfigMap names and read it back.
+  queue-roundtrip:
+    - pod:
+        namespace: ${ns}
+        name: check-${xr}
+        image: ${NATS_BOX}
+        envFrom: ["configmap:${xr}-nats"]
+        script: nats --server "$$NATS_URL" pub "$$NATS_STREAM.check" '${payload}' && nats --server "$$NATS_URL" stream get "$$NATS_STREAM" --last-for "$$NATS_STREAM.check" -j
+      expect: {matches: ["${pattern}"]}
+      because: the message ${payload} published to ${xr} is read back
+  # bucket-roundtrip ns xr cred key: with cred's credentials, put key into
+  # xr's bucket, list it and read it back.
+  bucket-roundtrip:
+    - pod:
+        namespace: ${ns}
+        name: check-${xr}
+        image: ${CURL_IMG}
+        envFrom: ["secret:${cred}-s3"]
+        script: |
+          set -e
+          s() { curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$$AWS_ACCESS_KEY_ID:$$AWS_SECRET_ACCESS_KEY" "$$@"; }
+          echo '${key}-body' > /tmp/obj
+          s -T /tmp/obj 'http://${xr}.${ns}.svc:8333/${xr}/${key}'
+          s 'http://${xr}.${ns}.svc:8333/${xr}?list-type=2' | grep -q '<Key>${key}</Key>'
+          s 'http://${xr}.${ns}.svc:8333/${xr}/${key}'
+      expect: {contains: ["${key}-body"]}
+      because: the object ${key} put into ${xr} is listed and read back
+  # reconcile-noop ns plural xr: the adapter and Crossplane restart (each
+  # re-applies what it owns) and for a minute the composite's generation and
+  # spec and every composed object's generation stay as they were.
+  reconcile-noop:
+    - get: {kind: "${plural}.${GROUP}", name: "${xr}", namespace: "${ns}"}
+      save: {var: SNAP_XR, path: "{.metadata.generation} {.spec}"}
+    - get: {kind: "all,secrets,configmaps,pvc,networkpolicies,jobs", namespace: "${ns}", selector: "crossplane.io/composite=${xr}"}
+      save: {var: SNAP_COMPOSED, path: '{range .items[*]}{.kind}/{.metadata.name}/{.metadata.generation} {end}'}
+    - run: [kubectl, -n, "${NS}", rollout, restart, "deploy/${ADAPTER}", deploy/crossplane]
+    - use: serving
+    - always:
+        for: 60s
+        check:
+          all:
+            - get: {kind: "${plural}.${GROUP}", name: "${xr}", namespace: "${ns}"}
+              expect: {json: [{path: "{.metadata.generation} {.spec}", equals: "${SNAP_XR}"}]}
+              because: the composite ${ns}/${xr} keeps its generation and spec
+            - get: {kind: "all,secrets,configmaps,pvc,networkpolicies,jobs", namespace: "${ns}", selector: "crossplane.io/composite=${xr}"}
+              expect: {json: [{path: '{range .items[*]}{.kind}/{.metadata.name}/{.metadata.generation} {end}', equals: "${SNAP_COMPOSED}"}]}
+              because: every object ${ns}/${xr} composed keeps its generation
+    - pass: a reconcile of ${ns}/${xr} after Ready changed nothing
+  # retire env ns: shop 0.2.0 asks for nothing; both deletes are planned
+  # Orphan (both offerings are stateful), what the retire keeps is listed,
+  # then dave proposes the delete-data, carol approves and nothing is left.
+  retire:
+    - use: deliver
+      with: {svc: shop, ver: 0.2.0}
+    - get: {kind: operation, name: "${OP}", namespace: "${ns}"}
+      expect:
+        json:
+          - path: '{.status.plan.provision.changes[?(@.action=="delete")].deletionPolicy}'
+            equals: Orphan Orphan
+      because: the retire ${ns}/${OP} plans two Orphan deletes
+    - retired: {namespace: "${ns}", service: shop, environment: "${env}", operation: "${OP}"}
+    - use: approver
+      with: {user: dave}
+    - deleteKept: {namespace: "${ns}", service: shop, environment: "${env}", configurations: [jobs, files], proposer: dave, approver: carol,
+        evidenceURL: "http://127.0.0.1:${SC_EV_PORT}"}
+
+setup:
+  - name: platform
+    title: the platform settings and the starter catalog every starter-catalog scenario adds
+    do:
+      - harness: sc_platform_values
+      - harness: starter_catalog_import
+      - harness: sc_xrd_established buckets queues
+      - harness: golden_path_trust
+      - write: {path: "${WORK}/shop.yaml", template: shop-values}
+        with: {quota: "1", retention: "168"}
+      - write: {path: "${WORK}/retire.yaml", content: "configurations: []\nenvironments: []\n"}
+
+steps:
+  - name: refused_first
+    title: invalid parameters are refused before anything exists
+    context: {offering: bucket, environment: hub}
+    do:
+      - write: {path: "${WORK}/invalid.yaml", template: shop-values}
+        with: {quota: "100000", retention: "24"}
+      - pacto: [init, shop, --from, "${ref:worker-queue}", --language, go, --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+          --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/invalid.yaml", --set, service.version=0.3.0]
+        dir: ${WORK}/invalid
+        expect: {exit: failure, matches: ["ParameterOutOfRange.*quotaGi", "ParameterOutOfRange.*retentionHours"]}
+        because: pacto init with quotaGi 100000 and retentionHours 24 is refused ParameterOutOfRange for both
+      - check:
+          tags: acme/shop
+          expect: {equals: "[]"}
+          because: the refused create published nothing to acme/shop
+      - check:
+          get: {kind: "${kinds:${GROUP}}", allNamespaces: true}
+          expect: {json: [{path: "{.items[*].metadata.name}", count: 0}]}
+          because: no composite exists after the refused create
+      - pass: pacto init refuses ParameterOutOfRange for quotaGi and retentionHours; nothing is published and no composite exists
+      # Unverified (no template key), the golden path's Dockerfile waits for
+      # a person: TemplateFileSensitive, nothing written.
+      - pacto: [init, shop, --from, "${ref:worker-queue}", --language, go, --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+          --values, "${WORK}/shop.yaml", --set, service.version=0.3.0]
+        dir: ${WORK}/unverified
+        expect: {exit: any, contains: [only a person approves, Dockerfile]}
+        because: pacto init from an unverified golden path asks a person before it writes its Dockerfile
+      - check:
+          not: {file: "${WORK}/unverified/shop/pacto.yaml"}
+          because: the unverified create wrote no contract
+      - pass: pacto init from an unverified golden path is refused TemplateFileSensitive for its Dockerfile; nothing is written
+
+  - name: publish
+    title: shop and shop2 published, their artifacts and the offerings signed by the organization's CI
+    context: {offering: catalog, environment: hub}
+    do:
+      - use: create
+        with: {svc: shop, ver: 0.1.0, values: "${WORK}/shop.yaml"}
+      - use: create
+        with: {svc: shop, ver: 0.2.0, values: "${WORK}/retire.yaml"}
+      - use: create
+        with: {svc: shop2, ver: 0.1.0, values: "${WORK}/shop.yaml"}
+      - use: artifact
+        with: {svc: shop, env: staging, ver: 0.1.0}
+      - use: artifact
+        with: {svc: shop, env: production, ver: 0.1.0}
+      - use: artifact
+        with: {svc: shop, env: staging, ver: 0.2.0}
+      - use: artifact
+        with: {svc: shop, env: production, ver: 0.2.0}
+      - use: artifact
+        with: {svc: shop2, env: staging, ver: 0.1.0}
+      - sign:
+          offerings: [postgresql, bucket, queue, http-route, certificate, oidc-auth, dns-record, vcluster, secrets-store, agent-sandbox, cache,
+            observability, backup, model, pacto]
+          refs:
+            - acme/apps/shop-staging@${D_shop_staging_0.1.0}
+            - acme/apps/shop-production@${D_shop_production_0.1.0}
+            - acme/apps/shop-staging@${D_shop_staging_0.2.0}
+            - acme/apps/shop-production@${D_shop_production_0.2.0}
+            - acme/apps/shop2-staging@${D_shop2_staging_0.1.0}
+      - wait:
+          timeout: 180s
+          check:
+            pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --consumable, --output-format, json]
+            expect:
+              json:
+                - path: "{.offerings[*].label}"
+                  contains: [postgresql, bucket, queue, http-route, certificate, oidc-auth, dns-record, vcluster, secrets-store, agent-sandbox, cache,
+                    observability, backup, model, pacto]
+            because: the offerings the organization signed are all consumable
+      - pass: signed by ${CI_SUBJECT}; every starter offering is consumable
+      - use: stage
+        with: {svc: shop, env: staging, ns: "${APP_NS}"}
+      - use: stage
+        with: {svc: shop2, env: staging, ns: "${APP_NS}"}
+      - use: stage
+        with: {svc: shop, env: production, ns: "${SC_PROD_NS}"}
+
+  - name: killed_mid_provision
+    title: the provisioners die mid-way and shop still converges
+    context: {offering: "queue,bucket", environment: hub}
+    do:
+      - use: deliver
+        with: {svc: shop, env: staging, ns: "${APP_NS}", ver: 0.1.0}
+      - wait:
+          timeout: 180s
+          check:
+            any:
+              - get: {kind: "queues.${GROUP}", name: shop-jobs-staging, namespace: "${APP_NS}"}
+              - get: {kind: "buckets.${GROUP}", name: shop-files-staging, namespace: "${APP_NS}"}
+            because: the adapter writes a composite of shop after ${OP}
+      - check:
+          not:
+            all:
+              - get: {kind: "queues.${GROUP}", name: shop-jobs-staging, namespace: "${APP_NS}"}
+                expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+              - get: {kind: "buckets.${GROUP}", name: shop-files-staging, namespace: "${APP_NS}"}
+                expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: both composites read Ready before the kill
+          because: something is still provisioning when the provisioners are killed
+      - kill:
+          - {namespace: "${NS}", selector: "app.kubernetes.io/name=${ADAPTER}"}
+          - {namespace: "${NS}", names: "^(${ADAPTER}|crossplane)-"}
+          - {allNamespaces: true, selector: pkg.crossplane.io/function}
+      - use: serving
+      - use: ready
+        with: {offering: queue, plural: queues, xr: shop-jobs-staging, ns: "${APP_NS}"}
+      - use: ready
+        with: {offering: bucket, plural: buckets, xr: shop-files-staging, ns: "${APP_NS}"}
+      - check:
+          get: {kind: "${kinds:${GROUP}}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=shop,pacto.trianalab.io/environment=staging"}
+          expect: {json: [{path: '{.items[*].metadata.labels.pacto\.trianalab\.io/configuration}', distinct: true, count: 2}]}
+          because: shop holds one composite per configuration in staging
+      - check:
+          operations: {namespace: "${APP_NS}", stage: shop-staging, type: provision, to: "${C_shop_0.1.0}"}
+          expect: {lines: 1}
+          because: the kill raised one provision Operation of shop 0.1.0
+      - pass: killed mid-provision, shop-jobs-staging and shop-files-staging read Ready with one composite each and one provision Operation (${OP})
+
+  - name: data_path
+    title: a message through the queue and an object through the bucket
+    context: {offering: "queue,bucket", environment: hub}
+    do:
+      - use: queue-roundtrip
+        with: {ns: "${APP_NS}", xr: shop-jobs-staging, payload: order-1, pattern: "order-1|b3JkZXItMQ"}
+      - use: bucket-roundtrip
+        with: {ns: "${APP_NS}", xr: shop-files-staging, cred: shop-files-staging, key: invoice-1}
+      - pass: queue shop-jobs-staging and bucket shop-files-staging answer
+
+  - name: reconcile_noop
+    title: a reconcile after Ready changes nothing
+    context: {offering: "queue,bucket", environment: hub}
+    do:
+      - use: reconcile-noop
+        with: {ns: "${APP_NS}", plural: queues, xr: shop-jobs-staging}
+      - use: reconcile-noop
+        with: {ns: "${APP_NS}", plural: buckets, xr: shop-files-staging}
+
+  - name: second_consumer
+    title: shop2 beside shop, with its own queue and bucket
+    context: {offering: "queue,bucket", environment: hub}
+    do:
+      - use: deliver
+        with: {svc: shop2, env: staging, ns: "${APP_NS}", ver: 0.1.0}
+      - use: ready
+        with: {offering: queue, plural: queues, xr: shop2-jobs-staging, ns: "${APP_NS}"}
+      - use: ready
+        with: {offering: bucket, plural: buckets, xr: shop2-files-staging, ns: "${APP_NS}"}
+      - use: queue-roundtrip
+        with: {ns: "${APP_NS}", xr: shop2-jobs-staging, payload: order-2, pattern: "order-2|b3JkZXItMg"}
+      - use: bucket-roundtrip
+        with: {ns: "${APP_NS}", xr: shop2-files-staging, cred: shop2-files-staging, key: invoice-2}
+      - pod:
+          namespace: ${APP_NS}
+          name: count-shop2-jobs-staging
+          image: ${NATS_BOX}
+          envFrom: ["configmap:shop2-jobs-staging-nats"]
+          script: nats --server "$$NATS_URL" stream info "$$NATS_STREAM" -j
+        expect: {json: [{path: "{.state.messages}", equals: "1"}]}
+        because: shop2's stream holds only its own order-2
+      - pod:
+          namespace: ${APP_NS}
+          name: check-shop-files-staging
+          image: ${CURL_IMG}
+          envFrom: ["secret:shop2-files-staging-s3"]
+          script: |
+            echo stolen > /tmp/obj
+            curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$$AWS_ACCESS_KEY_ID:$$AWS_SECRET_ACCESS_KEY" -T /tmp/obj 'http://shop-files-staging.${APP_NS}.svc:8333/shop-files-staging/stolen-1'
+        expect: {exit: failure}
+        because: shop2's credentials are refused by shop's bucket
+      - pass: shop2's queue and bucket work; its stream holds only its own message and its credentials are refused by shop's bucket
+
+  - name: production
+    title: shop runs in production too
+    context: {offering: "queue,bucket", environment: production}
+    do:
+      - use: deliver
+        with: {svc: shop, env: production, ns: "${SC_PROD_NS}", ver: 0.1.0}
+      - use: ready
+        with: {offering: queue, plural: queues, xr: shop-jobs-production, ns: "${SC_PROD_NS}"}
+      - use: ready
+        with: {offering: bucket, plural: buckets, xr: shop-files-production, ns: "${SC_PROD_NS}"}
+      - use: queue-roundtrip
+        with: {ns: "${SC_PROD_NS}", xr: shop-jobs-production, payload: order-p, pattern: "order-p|b3JkZXItcA"}
+      - use: bucket-roundtrip
+        with: {ns: "${SC_PROD_NS}", xr: shop-files-production, cred: shop-files-production, key: invoice-p}
+      - pass: production shop-jobs-production and shop-files-production are Ready and answer
+
+  - name: retire
+    title: shop 0.2.0 asks for nothing and nothing is left
+    context: {offering: "queue,bucket", environment: "staging,production"}
+    do:
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${SC_EV_PORT}", remote: "8686"}
+      - use: retire
+        with: {env: staging, ns: "${APP_NS}"}
+      - use: retire
+        with: {env: production, ns: "${SC_PROD_NS}"}
+      - check:
+          get: {kind: "queues.${GROUP}", name: shop2-jobs-staging, namespace: "${APP_NS}"}
+          because: retiring shop left shop2's queue
+
+diagnostics:
+  - run: [kubectl, get, "${kinds:${GROUP}}", -A, -o, wide]
+    expect: {exit: any}
