@@ -277,6 +277,18 @@ func TestProvisioningNotReadyNamesReason(t *testing.T) {
 	}
 }
 
+// TestResolveStagesFindsNone: no finder, an item with no action and a
+// Stage the finder does not find leave every action as it was.
+func TestResolveStagesFindsNone(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed)}))
+	items := provisioningItems(t, q)
+	ResolveStages(t.Context(), items, nil)
+	ResolveStages(t.Context(), append(items, AttentionItem{}), func(context.Context, string, string) (string, string, bool) { return "", "", false })
+	if a := items[0].NextAction; a.Args != nil || a.stage == nil {
+		t.Errorf("a Stage nobody found completed the action: %+v", a)
+	}
+}
+
 // TestProvisionNextAction: a failed resource's fix is a provision Operation
 // on the Stage of its consumer in its environment. The call names its tool
 // only once ResolveStages found that Stage, with the exact arguments; a
@@ -293,11 +305,6 @@ func TestProvisionNextAction(t *testing.T) {
 	KeepServedTools(unresolved, all)
 	if a := unresolved[0].NextAction; a.Tool != "" || a.Args != nil || a.CLI == "" {
 		t.Errorf("a Stage nobody found named a tool: %+v", a)
-	}
-	ResolveStages(t.Context(), items, nil)
-	ResolveStages(t.Context(), append(items, AttentionItem{}), func(context.Context, string, string) (string, string, bool) { return "", "", false })
-	if a := items[0].NextAction; a.Args != nil || a.stage == nil {
-		t.Errorf("a Stage nobody found completed the action: %+v", a)
 	}
 	var asked [][2]string
 	items = append(items, items[0]) // the same Stage twice is asked once
