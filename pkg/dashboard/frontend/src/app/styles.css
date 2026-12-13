@@ -1345,7 +1345,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .tk-held:has(.g-err) { border-color: var(--c-err-border); background: var(--c-err-bg); }
 .tk-r { flex-basis: 100%; color: var(--c-text-2); }
 .tk-a { color: var(--c-accent); display: inline-flex; }
-.tk-p { flex-basis: 100%; display: block; block-size: 3px; border-radius: var(--radius-2); background: var(--c-border); overflow: hidden; }
+.tk:has(.tk-p) { position: relative; } .tk-p { position: absolute; inset-inline: 8px; inset-block-end: 2px; display: block; block-size: 3px; border-radius: var(--radius-2); background: var(--c-border); overflow: hidden; }
 .tk-p i { display: block; block-size: 100%; background: var(--c-accent); transition: inline-size .9s cubic-bezier(.3,.7,.25,1); }
 .tk-moving { border-color: var(--c-accent); animation: lm-glow 1.8s ease-in-out infinite; }
 .tk.moved { animation: upd 2.4s ease-out; }
@@ -2063,3 +2063,6 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 /* Delivery Now (#600 M16): Waiting and Moving now side by side under To decide, as drawn; one column when narrow or alone */
 .dl-c2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 var(--sp-4); align-items: start; }
 .fold-b { display: inline-grid; } .fold-b > span { grid-area: 1 / 1; } .fold-b > .fold-off { visibility: hidden; } /* kit/FoldBtn: one size for both labels */
+/* a fold's marker keeps one width open and closed (the two glyphs differ in width in some fonts, so the trigger jumped) */
+.map-leg > summary, .mq-done summary { list-style: none; } .map-leg > summary::-webkit-details-marker, .mq-done summary::-webkit-details-marker { display: none; }
+.map-leg > summary::before, .mq-done summary::before { content: '▸'; display: inline-block; inline-size: 1em; text-align: center; } .map-leg[open] > summary::before, .mq-done[open] summary::before { content: '▾'; }

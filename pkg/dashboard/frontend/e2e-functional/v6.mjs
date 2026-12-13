@@ -34,7 +34,7 @@ await viaDrawer('#app [data-ap-prev] >> nth=0', 'create flow step'); await p.key
 await p.keyboard.press('?'); await p.waitForTimeout(200); ok(!(await p.$('.dlg [data-connect]')), 'keys dialog has no connect'); await p.keyboard.press('Escape');
 await p.goto(BASE + '#/sources'); await p.waitForTimeout(800); ok(!(await p.$('#connect')), 'no connect card on Data sources');
 await p.goto(BASE + '&n=' + Math.random() + '#/glossary'); /* the old address, loaded */ await p.waitForFunction(() => /Connect your agent/.test(document.querySelector('#dlg-root')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); ok((await p.textContent('#dlg-root')).includes('Connect your agent to Pacto once'), 'glossary prompt entry'); await p.keyboard.press('Escape');
-await p.goto(BASE + '#/'); await p.waitForTimeout(1500); await viaDrawer('#me-queue [data-ap-prev]', 'my work');
+await p.goto(BASE + '#/'); await p.waitForSelector('#me-queue [data-ap-prev]', { state: 'visible', timeout: 30000 }).catch(() => {}); /* the to do list draws once the attention answer is read: slower on a loaded runner */ await viaDrawer('#me-queue [data-ap-prev]', 'my work');
 } catch (e) { crash(e); }
 
 // Set up panels: each Copy copies only its command, for the chosen provider; the prompt button is a task prompt
