@@ -22,6 +22,11 @@ SC_CTX="offering=- environment=- step=setup"
 sc_ctx() { SC_CTX="offering=$1 environment=$2 step=$3"; TIMING_PHASE="$1/$2/$3"; }
 # sc_fail MESSAGE... — fail naming the offering, the environment and the step.
 sc_fail() { fail "[$SC_CTX] $*"; }
+# Any command that stops a scenario under set -e names itself, where it ran
+# and the step, also inside a function or a command substitution
+# (errtrace): no exit is silent, whatever the scenario's EXIT trap prints.
+set -o errtrace
+trap 'echo "  ERR: exit $? at ${BASH_SOURCE[0]##*/}:$LINENO: $BASH_COMMAND [${SC_CTX:-}]" >&2' ERR
 
 # --- the starter catalog on the installation ---------------------------------
 

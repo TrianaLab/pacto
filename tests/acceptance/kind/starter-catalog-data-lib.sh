@@ -85,19 +85,15 @@ scd_data_platform() {
     -n openbao --create-namespace --set server.dev.enabled=true --set server.dev.devRootToken=root --set injector.enabled=false \
     --wait --timeout 600s
   eventually 60 scd_k -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=10s >/dev/null || sc_fail "OpenBao never read Ready"
-  # Retried: a produced member's control plane restarts under load and the
-  # port-forward to it reconnects a moment later.
-  bao_k8s_auth() { scd_bao auth list -format=json | jq -e 'has("kubernetes/")' >/dev/null 2>&1 || scd_bao auth enable kubernetes >/dev/null 2>&1; }
-  eventually 120 bao_k8s_auth || sc_fail "OpenBao did not enable its Kubernetes auth method"
+  scd_bao auth list -format=json | jq -e 'has("kubernetes/")' >/dev/null 2>&1 || scd_bao auth enable kubernetes >/dev/null \
+    || sc_fail "OpenBao did not enable its Kubernetes auth method"
   # The API server OpenBao reviews tokens with is the one its own pod reads.
   # shellcheck disable=SC2016  # expanded in the pod
-  bao_k8s_config() { scd_k -n openbao exec openbao-0 -- sh -c 'BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=root bao write auth/kubernetes/config kubernetes_host="https://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT"' >/dev/null 2>&1; }
-  eventually 60 bao_k8s_config || sc_fail "OpenBao did not take its Kubernetes auth configuration"
-  bao_policy() {
-    printf 'path "secret/data/e2e/*" { capabilities = ["read"] }\n' |
-      scd_k -n openbao exec -i openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=root bao policy write e2e-read - >/dev/null 2>&1
-  }
-  eventually 60 bao_policy || sc_fail "OpenBao refused the policy e2e-read"
+  scd_k -n openbao exec openbao-0 -- sh -c 'BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=root bao write auth/kubernetes/config kubernetes_host="https://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT"' >/dev/null \
+    || sc_fail "OpenBao did not take its Kubernetes auth configuration"
+  printf 'path "secret/data/e2e/*" { capabilities = ["read"] }\n' |
+    scd_k -n openbao exec -i openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=root bao policy write e2e-read - >/dev/null \
+    || sc_fail "OpenBao refused the policy e2e-read"
   scd_velero_store
   scd_velero "$agent"
   starter_compose_rbac | scd_k apply -f - >/dev/null || sc_fail "granting Crossplane the starter Compositions' kinds failed"

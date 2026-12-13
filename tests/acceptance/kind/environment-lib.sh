@@ -179,17 +179,34 @@ joinsign_build() {
 
 # vc ARGS... — kubectl in the member. A produced member is reached through
 # the port-forward loop member_up keeps (VC_ARGS names its server and the
-# name its certificate holds) and its control plane may restart under a
-# loaded node: a command first waits for /readyz again, through one restart
-# and its back-off, never a sleep. A joined member is its kind kubeconfig.
+# name its certificate holds): a command first waits for /readyz, never a
+# sleep. A joined member is its kind kubeconfig.
 # The diagnostics set VC_NO_WAIT and read what answers.
 VC_ARGS=()
 VC_HELM_ARGS=()
 vc_raw() { kubectl --kubeconfig "$VC_KUBECONFIG" "${VC_ARGS[@]}" "$@"; }
 vc_ready() { vc_raw get --raw /readyz </dev/null >/dev/null 2>&1; }
+# kubectl's port-forward exits on any stream error (an exec or a watch that
+# the far end closes), and member_up's loop starts it again a second later:
+# a command that lands in that gap is refused before it reaches the member,
+# so vc runs it again once the forward answers (only for that refusal; any
+# other error is the command's own). The control plane itself keeps running.
 vc() {
-  [ -n "${VC_NO_WAIT:-}" ] || vc_ready || eventually 120 vc_ready || echo "  note: the member $XR does not answer /readyz" >&2
-  vc_raw "$@"
+  local try err rc
+  for try in 1 2 3 4 5; do
+    [ -n "${VC_NO_WAIT:-}" ] || vc_ready || eventually 120 vc_ready || echo "  note: the member $XR does not answer /readyz" >&2
+    err="$(mktemp)"
+    rc=0
+    vc_raw "$@" 2>"$err" || rc=$?
+    if [ "$rc" -ne 0 ] && [ "$try" -lt 5 ] && grep -qE 'connect: connection refused|The connection to the server .* was refused' "$err"; then
+      rm -f "$err"
+      sleep 1
+      continue
+    fi
+    cat "$err" >&2
+    rm -f "$err"
+    return "$rc"
+  done
 }
 # vc_helm ARGS... — helm in the member.
 vc_helm() { helm --kubeconfig "$VC_KUBECONFIG" "${VC_HELM_ARGS[@]}" "$@"; }
@@ -359,8 +376,8 @@ member_up() {
   VC_ARGS=(--server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$VCNS.svc")
   VC_HELM_ARGS=(--kube-apiserver "https://127.0.0.1:$LOCAL_VC_PORT" --kube-tls-server-name "$XR.$VCNS.svc")
   kubectl -n "$VCNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
-  # A vcluster control plane restarts under load, and a port-forward dies
-  # with the pod it reached: this one forwards again.
+  # kubectl's port-forward exits on a stream error: this loop forwards
+  # again, and vc retries a command refused in the gap.
   if [ -z "${VC_PF_LOOP:-}" ]; then
     port_open "$LOCAL_VC_PORT" && sc_fail "127.0.0.1:$LOCAL_VC_PORT already answers before the port-forward to $XR started"
     ( trap - EXIT; while :; do kubectl -n "$VCNS" port-forward "svc/$XR" "$LOCAL_VC_PORT:443" >/dev/null 2>&1 || true; sleep 1; done ) &
