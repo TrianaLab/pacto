@@ -82,6 +82,10 @@ function recordShifts() {
   new PerformanceObserver((l) => { for (const e of l.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: Src[] })[]) if (!e.hadRecentInput) w.__shifts!.push({ t: e.startTime, v: e.value, src: what(e.sources?.[0]) }); }).observe({ type: 'layout-shift', buffered: true });
 }
 
+// SAYS: the headings and opening sentences in view, with their heights and the drill's width, to name what changed
+// when a route moves after it drew
+const SAYS = () => `[${document.querySelector('[role=dialog] .dstage')?.clientWidth ?? innerWidth}px] ` + [...document.querySelectorAll('main .view.on h1, [role=dialog] h2, [role=dialog] .lede')].map((e) => `${(e as HTMLElement).innerText.trim()} (${(e as HTMLElement).offsetHeight}px)`).join(' | ').slice(0, 400);
+
 function recordServed() {
   const w = window as unknown as Win & { __pactoServe?: unknown };
   type Res = { status: number; body: string };
@@ -243,10 +247,12 @@ for (const level of LEVELS) {
         await page.evaluate((h) => new Promise((r) => { location.hash = h; requestAnimationFrame(() => requestAnimationFrame(r)); }), e.dashboard);
         let drawn = -1;
         let drawnAt = Infinity;
+        let words = '';
         try {
           await loaded(page);
           drawn = Date.now() - start;
           drawnAt = await page.evaluate(() => performance.now());
+          words = await page.evaluate(SAYS);
         } catch {
           failures.push(`${e.id} (${e.dashboard}): never finished drawing`);
         }
@@ -261,7 +267,7 @@ for (const level of LEVELS) {
         if (ASSERT && level <= 100 && drawn > budget) problems.push(`drew in ${drawn} ms, budget ${budget} ms (${ROUTE_BUDGET} ms on the reference machine)`);
         const moved = await page.evaluate((at) => (window as unknown as Win).__shifts!.filter((x) => x.t >= at), drawnAt);
         const shift = moved.reduce((n, x) => n + x.v, 0);
-        if (shift > SHIFT_BUDGET) problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET} (${moved.map((x) => x.src).filter(Boolean).slice(0, 3).join('; ')})`);
+        if (shift > SHIFT_BUDGET) { const now = await page.evaluate(SAYS); problems.push(`moved after it drew at 1280x800: layout shift ${shift.toFixed(3)}, budget ${SHIFT_BUDGET} (${moved.map((x) => x.src).filter(Boolean).slice(0, 3).join('; ')})${now !== words ? `; its words changed from "${words}" to "${now}"` : `; its words stayed "${words}"`}`); }
         for (const w of WIDTHS.slice(1)) {
           await page.setViewportSize(w);
           await relaid(page);

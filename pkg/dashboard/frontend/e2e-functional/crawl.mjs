@@ -36,6 +36,8 @@ const MAP = yaml.load(fs.readFileSync(path.join(HERE, 'route-map.yaml'), 'utf8')
 // the flow, focus, lens and second-entity URLs the route map does not carry (blind audit 2026-12-03, suite change 6)
 MAP.routes.push(...yaml.load(fs.readFileSync(path.join(HERE, 'extra-routes.yaml'), 'utf8')).routes);
 const BASELINE = path.join(HERE, 'controls-baseline.json');
+// what each control opened on the baseline, read before the crawl so a slow opener is waited for
+const OPENS = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 const KNOWN = yaml.load(fs.readFileSync(path.join(HERE, 'known-defects.yaml'), 'utf8'))?.crawler || [];
 const VPS = (process.env.W || '1440,390').split(',').map((w) => (w === '390' ? { w: 390, h: 844 } : { w: +w, h: 900 }));
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
@@ -278,6 +280,8 @@ async function crawlRoute(ctx, r, vp) {
           const [h0, h1] = await p.evaluate(() => [window.__h0[0], location.hash]).catch(() => ['', '']);
           if (fx.nav && h0 && unsigned(h0) === unsigned(h1)) fx.nav = false;
         }
+        // a control the baseline opens something with may open it once its plan is read: a loaded runner waits up to 3 s for it
+        if (!fx.nav && OPENS[`${r.id}@${vp.w}`]?.[rec.key]?.opens) for (let i = 0; i < 12 && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 1)); i++) await p.waitForTimeout(250);
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
         // a glossary term, and an isometric model with no link (focusable as in the 3D copy), answer hover and focus, before
         // any click, with what they are: the term's sentence in the one #gloss-tip, the model's card in its stage's .iso-tip
