@@ -441,6 +441,9 @@ YAML
   e2e_ca "$KEYS" e2e-ca 365
   e2e_leaf "$KEYS" e2e-ca dex "pacto-dex.$NS.svc"
   kubectl -n "$NS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" >/dev/null
+  # The same authority as a ConfigMap, which the identity provider's entry
+  # names (caConfigMapRef): the gateway's proxy trusts Dex through it.
+  kubectl -n "$NS" create configmap e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" >/dev/null
   kubectl -n "$NS" create secret tls dex-tls --cert="$KEYS/dex.crt" --key="$KEYS/dex.key" >/dev/null
   ed25519_key "$KEYS" upstream
   ed25519_key "$KEYS" org
@@ -504,6 +507,7 @@ platform:
         clientID: invoices
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS]
+        caConfigMapRef: {name: e2e-ca, key: ca.crt}
 YAML
   # IDP_DASHBOARD_PUSH set: the dashboard gets a push credential of its own
   # for the registry, so its /mcp stores the drafts agents plan as pending
@@ -589,7 +593,7 @@ rules:
   resources: [schedules, backups, restores]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [gateway.networking.k8s.io]
-  resources: [gateways, httproutes]
+  resources: [gateways, httproutes, backendtlspolicies]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [cert-manager.io]
   resources: [certificates]

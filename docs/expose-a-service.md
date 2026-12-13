@@ -28,6 +28,9 @@ platform:
         clientID: invoices
         clientSecret: {name: corp-sso-client, key: client-secret}
         namespaces: [invoices]
+        # Only for a provider behind a private certificate authority: a
+        # ConfigMap in the release namespace with its PEM certificate.
+        caConfigMapRef: {name: corp-sso-ca, key: ca.crt}
 ```
 
 - `platform.gateway.install` installs Envoy Gateway through Flux, pinned by

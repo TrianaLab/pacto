@@ -82,6 +82,7 @@ platform:
         clientID: invoices
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS, $SC_PROD_NS]
+        caConfigMapRef: {name: e2e-ca, key: ca.crt}
 # A delete-data a person approved removes what a retire kept in the Stages'
 # namespaces: the adapter's data grant holds there only, never in an
 # environment's own namespace (kubeconfig_private).

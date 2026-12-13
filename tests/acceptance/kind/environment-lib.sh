@@ -652,6 +652,7 @@ YAML
   # The secrets the hub's install read, and the member's own recorder key.
   local pubs=() f
   vc -n "$NS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" --dry-run=client -o yaml | vc apply -f - >/dev/null
+  vc -n "$NS" create configmap e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" --dry-run=client -o yaml | vc apply -f - >/dev/null
   vc -n "$NS" create secret tls dex-tls --cert="$KEYS/dex.crt" --key="$KEYS/dex.key" --dry-run=client -o yaml | vc apply -f - >/dev/null
   for f in "$KEYS"/evidence/*.pub; do pubs+=("--from-file=$f"); done
   vc -n "$NS" create secret generic pacto-operator-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | vc apply -f - >/dev/null

@@ -64,6 +64,9 @@ spec:
               api: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, matchName: securitypolicies.gateway.envoyproxy.io}
               {{- if not $reason }}
               secret: {apiVersion: v1, kind: Secret, matchName: {{ $idp.clientSecretName }}, namespace: pacto-operator-system}
+              {{- with $idp.caConfigMapName }}
+              ca: {apiVersion: v1, kind: ConfigMap, matchName: {{ . }}, namespace: pacto-operator-system}
+              {{- end }}
               {{- end }}
             {{- $secret := "" }}
             {{- if not $reason }}
@@ -79,6 +82,25 @@ spec:
             {{- else if and $spec.claims (not $idp.jwksURI) }}
             {{- $reason = "JWKSUnknown" }}
             {{- $message = printf "claims need the jwksURI of identity provider %s in platform.allowed.identityProviders" $spec.identityProvider }}
+            {{- end }}
+            {{- end }}
+            {{- /* A provider behind a private CA (caConfigMapRef): the proxy reaches its
+                 token endpoint through a Backend whose BackendTLSPolicy trusts that CA,
+                 copied into the XR's namespace, where the policy's references are. */}}
+            {{- $ca := "" }}
+            {{- $idpHost := "" }}
+            {{- $idpPort := 443 }}
+            {{- if and (not $reason) $idp.caConfigMapName }}
+            {{- with getExtraResources . "ca" }}
+            {{- $ca = dig "resource" "data" (toString $idp.caConfigMapKey) "" (index . 0) }}
+            {{- end }}
+            {{- $u := urlParse (toString $idp.issuer) }}
+            {{- $hostPort := splitList ":" $u.host }}
+            {{- $idpHost = index $hostPort 0 }}
+            {{- if gt (len $hostPort) 1 }}{{ $idpPort = atoi (index $hostPort 1) }}{{ end }}
+            {{- if not $ca }}
+            {{- $reason = "CertificateAuthorityUnread" }}
+            {{- $message = printf "the certificate authority of identity provider %s (ConfigMap pacto-operator-system/%s, key %s) cannot be read" $spec.identityProvider $idp.caConfigMapName $idp.caConfigMapKey }}
             {{- end }}
             {{- end }}
             {{- if $reason }}
@@ -118,6 +140,44 @@ spec:
                 gotemplating.fn.crossplane.io/ready: "True"
             data:
               client-secret: {{ $secret }}
+            {{- if $ca }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $name }}-oidc-ca
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: idp-ca
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              ca.crt: {{ $ca | quote }}
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: Backend
+            metadata:
+              name: {{ $name }}-oidc-idp
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: idp-backend
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              endpoints: [{fqdn: {hostname: {{ $idpHost | quote }}, port: {{ $idpPort }}}}]
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: BackendTLSPolicy
+            metadata:
+              name: {{ $name }}-oidc-idp
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: idp-tls
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              targetRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: {{ $name }}-oidc-idp}]
+              validation:
+                caCertificateRefs: [{group: "", kind: ConfigMap, name: {{ $name }}-oidc-ca}]
+                hostname: {{ $idpHost | quote }}
+            {{- end }}
             ---
             apiVersion: gateway.envoyproxy.io/v1alpha1
             kind: SecurityPolicy
@@ -130,7 +190,11 @@ spec:
             spec:
               targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $spec.route }}}]
               oidc:
-                provider: {issuer: {{ $idp.issuer | quote }}}
+                provider:
+                  issuer: {{ $idp.issuer | quote }}
+                  {{- if $ca }}
+                  backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: {{ $name }}-oidc-idp, port: {{ $idpPort }}}]
+                  {{- end }}
                 clientID: {{ $idp.clientID | quote }}
                 clientSecret: {name: {{ $name }}-oidc-client}
                 {{- if $spec.claims }}

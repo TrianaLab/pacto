@@ -1643,7 +1643,13 @@ ConfigMap changes). Empty when none is set.
 {{- $g := .Values.platform.gateway }}
 {{- $c := dict }}
 {{- range $k := list "rateLimit" "extensionManager" "extensionApis" }}
-{{- with index $g $k }}{{ $_ := set $c $k . }}{{ end }}
+{{- with index $g $k }}{{ $_ := set $c $k (deepCopy .) }}{{ end }}
+{{- end }}
+{{- /* An identity provider behind a private CA is reached through a Backend
+(the oidc-auth composition's), which Envoy Gateway serves only with its
+Backend API on. */}}
+{{- range (dig "allowed" "identityProviders" list (.Values.platform | default dict)) }}
+{{- if .caConfigMapRef }}{{ $_ := set $c "extensionApis" (merge (dict "enableBackend" true) (index $c "extensionApis" | default dict)) }}{{ end }}
 {{- end }}
 {{- with $c }}{{ toJson (dict "config" (dict "envoyGateway" .) "deployment" (dict "pod" (dict "annotations" (dict "checksum/config" (toJson . | sha256sum))))) }}{{ end }}
 {{- end }}

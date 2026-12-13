@@ -5230,6 +5230,28 @@
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "caConfigMapRef": {
+                    "additionalProperties": false,
+                    "description": "A ConfigMap in the release namespace holding the PEM certificate authority the provider's TLS certificate chains to; the gateway's proxy trusts it for the token exchange.",
+                    "properties": {
+                      "key": {
+                        "maxLength": 253,
+                        "minLength": 1,
+                        "pattern": "^[-._a-zA-Z0-9]+$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 253,
+                        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "key"
+                    ],
+                    "type": "object"
+                  },
                   "clientID": {
                     "maxLength": 256,
                     "minLength": 1,

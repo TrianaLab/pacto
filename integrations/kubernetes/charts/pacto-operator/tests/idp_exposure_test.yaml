@@ -321,6 +321,19 @@ tests:
           path: spec.template.spec.containers[0].args
           content: '--idp-gateway-values={"config":{"envoyGateway":{"extensionApis":{"enableBackend":true},"extensionManager":{"service":{"fqdn":{"hostname":"ai-gateway-controller.ai.svc.cluster.local","port":1063}}},"rateLimit":{"backend":{"redis":{"url":"redis.ai:6379"},"type":"Redis"},"failClosed":true}}},"deployment":{"pod":{"annotations":{"checksum/config":"1caa57d8eec19504ca5db7ac5fffcc19386add118bbba1d1b842461f18b12a73"}}}}'
 
+  - it: turns on Envoy Gateway's Backend API when an identity provider names a CA
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.gateway.install: true
+      platform.allowed.identityProviders:
+        - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, caConfigMapRef: {name: corp-ca, key: ca.crt}}
+    asserts:
+      - matchRegex:
+          path: 'spec.template.spec.containers[0].args[?(@ =~ /^--idp-gateway-values/)]'
+          pattern: '"extensionApis":\{"enableBackend":true\}'
+
   - it: passes no Envoy Gateway values when none is set
     template: templates/deployment.yaml
     set: {profile: platform, platform.flux.install: true, platform.gateway.install: true}

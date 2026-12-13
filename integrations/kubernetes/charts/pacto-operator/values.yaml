@@ -177,12 +177,17 @@ platform:
     issuers: []
     # -- Identity providers an offering field closed with
     # `x-pacto-allowed: identity-providers` may name. Needs profile platform. Each
-    # entry is `{name, issuer, clientID, clientSecret: {name, key}, namespaces: [], jwksURI}`:
+    # entry is `{name, issuer, clientID, clientSecret: {name, key}, namespaces: [], jwksURI, caConfigMapRef: {name, key}}`:
     # `issuer` an https:// URL, the client Secret in the release namespace,
     # `namespaces` the namespaces the oidc-auth composition may copy that
-    # secret into (default none) and the optional `jwksURI` (https://) the
+    # secret into (default none), the optional `jwksURI` (https://) the
     # composition verifies ID tokens against when a route admits users by
-    # claims. Only the names leave the release namespace.
+    # claims, and the optional `caConfigMapRef`, a ConfigMap in the release
+    # namespace holding the PEM certificate authority the provider's TLS
+    # certificate chains to (a provider behind a private CA): the gateway's
+    # proxy trusts it for the token exchange (a Backend and a BackendTLSPolicy
+    # the oidc-auth composition writes), and the chart turns on Envoy
+    # Gateway's Backend API. Only the names leave the release namespace.
     identityProviders: []
     # -- Model classes an offering field closed with `x-pacto-allowed: models`
     # may take (the model starter's `class`): the models this installation's
