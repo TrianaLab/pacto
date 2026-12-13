@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 
@@ -228,6 +229,20 @@ type Outputs struct {
 	// Status is an adapter's projection of its interface's status: the XR
 	// status path each core status path is read from.
 	Status map[string]string `json:"status,omitempty" yaml:"status,omitempty" doc:"The XR status path each core status path is read from"`
+	// Endpoint is where a consumer's workload reaches what an adapter
+	// makes: a default-deny environment allows the consumer's egress there.
+	Endpoint *Endpoint `json:"endpoint,omitempty" yaml:"endpoint,omitempty" doc:"Where a consumer's workload reaches what the adapter makes, for its egress NetworkPolicy"`
+}
+
+// Endpoint is the port and protocol a consumer reaches an adapter's
+// instance on, and the pods (Selector, in any namespace) or the address
+// range (CIDR) it runs at; with neither, the egress the port allows goes
+// anywhere. A port left out is the interface's network port.
+type Endpoint struct {
+	Port     int               `json:"port,omitempty" yaml:"port,omitempty" minimum:"1" maximum:"65535" doc:"The port a consumer connects to; the interface's network port when absent"`
+	Protocol string            `json:"protocol,omitempty" yaml:"protocol,omitempty" enum:"TCP,UDP,SCTP" doc:"The transport protocol; TCP when absent"`
+	Selector map[string]string `json:"selector,omitempty" yaml:"selector,omitempty" doc:"The labels of the pods that serve it, in any namespace"`
+	CIDR     string            `json:"cidr,omitempty" yaml:"cidr,omitempty" doc:"The address range it is reached at, outside the cluster"`
 }
 
 // SecretNamePlaceholder stands, in Outputs.Secret, for the claim's
@@ -406,6 +421,27 @@ func (o Outputs) valid(adapter bool) error {
 		if from == "" || !adapter && !slices.Contains(o.Keys, k) {
 			return fmt.Errorf("%s: outputs.keyMap maps %s, which is no key of outputs.keys, or from no Secret key", OfferingFile, k)
 		}
+	}
+	return o.Endpoint.valid()
+}
+
+// valid is what the decoder cannot say about an endpoint: a port in
+// range, a NetworkPolicy protocol, and pods or an address range, never
+// both.
+func (e *Endpoint) valid() error {
+	if e == nil {
+		return nil
+	}
+	_, _, cidrErr := net.ParseCIDR(e.CIDR)
+	switch {
+	case e.Port < 0 || e.Port > 65535:
+		return fmt.Errorf("%s: outputs.endpoint.port %d is outside 1-65535", OfferingFile, e.Port)
+	case e.Protocol != "" && !slices.Contains([]string{"TCP", "UDP", "SCTP"}, e.Protocol):
+		return fmt.Errorf("%s: outputs.endpoint.protocol %q is none of TCP, UDP and SCTP", OfferingFile, e.Protocol)
+	case e.CIDR != "" && len(e.Selector) > 0:
+		return fmt.Errorf("%s: outputs.endpoint names pods (selector) or an address range (cidr), never both", OfferingFile)
+	case e.CIDR != "" && cidrErr != nil:
+		return fmt.Errorf("%s: outputs.endpoint.cidr %q is no address range", OfferingFile, e.CIDR)
 	}
 	return nil
 }

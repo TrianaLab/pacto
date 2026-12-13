@@ -153,6 +153,14 @@ const (
 	// workload from the version, or the connection Secrets the version gives,
 	// so pacto.manifests is Unknown for a person and the patch stays.
 	ConnectionContainersUnread Code = "ConnectionContainersUnread"
+	// A connection a default-deny environment must allow needs a port the interface, route or adapter does not declare.
+	NoPortForPolicy Code = "NoPortForPolicy"
+	// An external dependency in a default-deny environment with no cidrs and no CNI that enforces FQDN policies.
+	NoEgressTarget Code = "NoEgressTarget"
+	// Egress Pacto cannot narrow to its target (a warning): an adapter endpoint with no pods or range, or an external dependency only an FQDN policy reaches.
+	EgressUnenforceable Code = "EgressUnenforceable"
+	// A call Pacto observed that the default-deny environment would deny, since no contract declares it.
+	WouldDenyObservedFlow Code = "WouldDenyObservedFlow"
 
 	// Provision family: the provision gate.
 	OfferingNotAccepted        Code = "OfferingNotAccepted"
@@ -602,6 +610,10 @@ var catalog = []Entry{
 	{Code: RenderDiffers, Family: FamilyApply, Meaning: "Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ", Next: "fix the render, or commit the new golden render when the change is meant", MCP: "pacto_block_test"},
 	{Code: ConnectionContainerAmbiguous, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and the workload has several containers, none named like the service", Next: "rename the container that takes the connection Secrets to the service name and publish again", MCP: explain},
 	{Code: ConnectionContainersUnread, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and could not read the workload's containers, or the Secrets, from the version", Next: "make the version and its offerings readable, with the workload as a plain manifest, or accept the unknown as a person", MCP: explain},
+	{Code: NoPortForPolicy, Family: FamilyApply, Meaning: "Pacto checked the port a NetworkPolicy allows a connection on and the interface, route or adapter it reaches declares none", Next: "give the interface a port in interfaces[], name an interface with a port in the route, or give the adapter's outputs.endpoint a port", MCP: "pacto_block_plan"},
+	{Code: NoEgressTarget, Family: FamilyApply, Meaning: "Pacto checked where a service's egress to an external dependency goes and the dependency names no cidrs, and the cluster reports no CNI that enforces FQDN policies", Next: "list the address ranges of the dependency in dependencies[].cidrs", MCP: "pacto_block_plan"},
+	{Code: EgressUnenforceable, Family: FamilyApply, Meaning: "Pacto checked the egress it renders against its target and the policy cannot narrow it there: the adapter's endpoint names no pods or address range, or only the CNI's FQDN policy reaches the dependency", Next: "give the adapter's outputs.endpoint a selector or cidr, or write the CNI's FQDN policy for the dependency", MCP: "pacto_block_plan"},
+	{Code: WouldDenyObservedFlow, Family: FamilyApply, Meaning: "Pacto checked the calls it observed against the connections the contracts declare and one is undeclared, so the default-deny NetworkPolicy would deny it", Next: "declare the dependency in the caller's contract (Connect on the canvas), or stop the call before default deny is on", MCP: "pacto_block_plan"},
 
 	// provision
 	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},

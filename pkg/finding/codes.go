@@ -127,6 +127,10 @@ const (
 	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
 	CodePublicGatewayWithoutTLS     Code = Code(refusal.PublicGatewayWithoutTLS)     // a public gateway with no TLS
 	CodeRoutePortNotAnInterface     Code = Code(refusal.RoutePortNotAnInterface)     // a route naming no interface of its service with a port
+	CodeNoPortForPolicy             Code = Code(refusal.NoPortForPolicy)             // a connection a default-deny environment allows with no port
+	CodeNoEgressTarget              Code = Code(refusal.NoEgressTarget)              // an external dependency with no cidrs to allow egress to
+	CodeEgressUnenforceable         Code = Code(refusal.EgressUnenforceable)         // egress a NetworkPolicy cannot narrow to its target
+	CodeWouldDenyObservedFlow       Code = Code(refusal.WouldDenyObservedFlow)       // an observed call default deny would deny
 	CodeReplicasNeedPersistence     Code = Code(refusal.ReplicasNeedPersistence)     // more than one cache replica with no persistence
 	CodeParameterNotBelow           Code = Code(refusal.ParameterNotBelow)           // a parameter not below the one its x-pacto-below names
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
@@ -273,6 +277,10 @@ var registry = map[Code]codeMeta{
 	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
 	CodePublicGatewayWithoutTLS:        {CategoryConfigurationViolation, SeverityError},
 	CodeRoutePortNotAnInterface:        {CategoryConfigurationViolation, SeverityError},
+	CodeNoPortForPolicy:                {CategoryConfigurationViolation, SeverityError},
+	CodeNoEgressTarget:                 {CategoryConfigurationViolation, SeverityError},
+	CodeEgressUnenforceable:            {CategoryConfigurationViolation, SeverityWarning},
+	CodeWouldDenyObservedFlow:          {CategoryRuntimeDrift, SeverityError},
 	CodeReplicasNeedPersistence:        {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotBelow:              {CategoryConfigurationViolation, SeverityError},
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},

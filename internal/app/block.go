@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,7 +67,42 @@ func blockFacts(ctx context.Context) block.Facts {
 	bc := BlockCallerOf(ctx)
 	f := bc.Facts
 	f.Map = bc.Map
+	f.Flows, f.FlowsRead = observedFlows(bc.Declare.Fleet)
 	return f
+}
+
+// callSources are the kinds of fleet source that observe calls between
+// services.
+var callSources = []string{fleet.SourceKindMira, fleet.SourceKindMesh, fleet.SourceKindTraces, fleet.SourceKindOTLPReceiver}
+
+// observedFlows are the calls snap observed between services, each saying
+// whether a contract declares it, and whether a source that observes calls
+// was read: without one, no call is known to run.
+func observedFlows(snap *fleet.FleetSnapshot) ([]block.Flow, bool) {
+	if snap == nil || !slices.ContainsFunc(snap.Sources, func(s fleet.SourceState) bool {
+		return slices.Contains(callSources, s.Kind) && s.Status != fleet.SourceUnavailable
+	}) {
+		return nil, false
+	}
+	name := func(k fleet.ServiceKey) string {
+		if rec := snap.Services[k]; rec != nil {
+			return rec.Name
+		}
+		return string(k)
+	}
+	declared := map[[2]fleet.ServiceKey]bool{}
+	for _, rel := range snap.Relationships {
+		if rel.Provenance == fleet.ProvenanceDeclared || rel.Provenance == fleet.ProvenanceDeclaredObserved {
+			declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}] = true
+		}
+	}
+	var out []block.Flow
+	for _, rel := range snap.Relationships {
+		if rel.Provenance == fleet.ProvenanceObserved || rel.Provenance == fleet.ProvenanceDeclaredObserved {
+			out = append(out, block.Flow{From: name(rel.FromService), To: name(rel.ToService), Declared: declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}]})
+		}
+	}
+	return out, true
 }
 
 // errNoPlatformMap is why availability is unknown when the caller names no

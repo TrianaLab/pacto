@@ -39,6 +39,8 @@ type ChangeArgs struct {
 	OnBehalfOf string         `json:"on_behalf_of"`
 	// AcceptVulnerability is the vulnerability a service owner accepts.
 	AcceptVulnerability *AcceptVulnerability `json:"accept_vulnerability"`
+	// Origin is the surface that drew the change: canvas, or empty.
+	Origin string `json:"origin"`
 }
 
 // startArgs is a change's start: exactly one key, each the
@@ -132,7 +134,10 @@ func (a ChangeArgs) goldenPathOptions(start *Start) error {
 // no known key or more than one.
 func (a ChangeArgs) Change() (Change, error) {
 	c := Change{Kind: Kind(a.Kind), Name: a.Name, Registry: a.Registry, Version: a.Version, Owner: a.Owner,
-		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf}
+		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf, Origin: a.Origin}
+	if a.Origin != "" && a.Origin != OriginCanvas {
+		return c, refusal.New(refusal.ArgumentInvalid, "origin", "origin is "+OriginCanvas+" or empty, never "+a.Origin)
+	}
 	start, err := startOf(a.Start)
 	if err != nil {
 		return c, err

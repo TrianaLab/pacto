@@ -110,6 +110,10 @@ WrittenOutsideBlock
 RenderDiffers
 ConnectionContainerAmbiguous
 ConnectionContainersUnread
+NoPortForPolicy
+NoEgressTarget
+EgressUnenforceable
+WouldDenyObservedFlow
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy

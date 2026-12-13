@@ -147,6 +147,18 @@ var ServiceOfferings = []string{"gateway"}
 // validation ignores it.
 const InterfaceKeyword = "x-pacto-interface"
 
+// GRPCRouteOffering is the route offering that sends only to a grpc
+// interface; every other route offering (http-route) sends to any
+// interface but a grpc one.
+const GRPCRouteOffering = "grpc-route"
+
+// RouteFits says a route of offering may send to an interface of
+// interfaceType: a gRPC route to a grpc interface, an HTTP route to any
+// other.
+func RouteFits(offering, interfaceType string) bool {
+	return (offering == GRPCRouteOffering) == (interfaceType == "grpc")
+}
+
 // BelowKeyword, on a numeric property, names a sibling property its value
 // must stay below, each read with its default when unset. JSON Schema
 // validation ignores it.

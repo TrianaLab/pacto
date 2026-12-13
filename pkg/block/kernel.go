@@ -135,7 +135,8 @@ type Edit struct {
 
 // Change is one change to a block: its kind and name, the registry it is
 // published under, the version and owner a person sets, where its draft
-// starts or what edit it makes, and for whom an agent runs it.
+// starts or what edit it makes, for whom an agent runs it and the surface
+// that drew it.
 type Change struct {
 	Kind           Kind
 	Name, Registry string
@@ -144,7 +145,13 @@ type Change struct {
 	Start          *Start
 	Edit           *Edit
 	OnBehalfOf     string
+	// Origin is the surface that drew the change, OriginCanvas or "": an
+	// environment a canvas ladder change adds denies by default.
+	Origin string
 }
+
+// OriginCanvas is the Origin of a change the dashboard's canvas drew.
+const OriginCanvas = "canvas"
 
 // Affected is one consumer a change reaches and why.
 type Affected struct {
@@ -556,6 +563,8 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		var refused []refusal.Refusal
 		planned.Render, refused = k.renderOf(ctx, planned)
 		planned.Refusals = append(planned.Refusals, refused...)
+		k.planNetwork(ctx, &planned)
+		annotateFrom(planned.Render, NodeID(planned.Kind, planned.Name))
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
 		}

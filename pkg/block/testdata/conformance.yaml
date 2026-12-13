@@ -171,6 +171,46 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: RoutePortNotAnInterface
+  - name: no port for a network policy
+    kinds: [service]
+    input: "in an environment whose placement sets limits.defaultDeny, a dependency on a provider interface with no port, a route naming an interface with no port, or a data offering whose adapter endpoint names no port"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: NoPortForPolicy
+    admission: n/a
+    after_apply: n/a
+    kind: NoPortForPolicy
+  - name: no egress target
+    kinds: [service]
+    input: "in a default-deny environment, an external dependency with no cidrs while the cluster reports no CNI that enforces FQDN policies"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: NoEgressTarget
+    admission: n/a
+    after_apply: n/a
+    kind: NoEgressTarget
+  - name: egress unenforceable
+    kinds: [service]
+    input: "in a default-deny environment, a data offering whose adapter endpoint names no pods or address range, or an external dependency only an FQDN policy reaches (a warning)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EgressUnenforceable
+    admission: n/a
+    after_apply: n/a
+    kind: EgressUnenforceable
+  - name: would deny an observed flow
+    kinds: [service, ladder]
+    input: "an observed call no contract declares, in an environment whose placement denies by default or a ladder change that turns defaultDeny on"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: WouldDenyObservedFlow
+    admission: n/a
+    after_apply: n/a
+    kind: WouldDenyObservedFlow
   - name: UI exposed without login
     kinds: [service, offering]
     fixture: ui-without-login

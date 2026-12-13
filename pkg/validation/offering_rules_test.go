@@ -306,8 +306,20 @@ func TestInterfaceKeywordRefusesARouteToNoInterface(t *testing.T) {
 	}
 	errs := run(map[string]any{"interface": "rpc"}, api, contract.Interface{Name: "rpc", Type: "grpc"})
 	if len(errs) != 1 || errs[0].Code != string(refusal.RoutePortNotAnInterface) ||
-		errs[0].Message != "configuration database: interface: rpc is none of the service's interfaces with a port. Next: name one of api" {
+		errs[0].Message != "configuration database: interface: rpc is none of the service's interfaces with a port a http-route sends to. Next: name one of api" {
 		t.Fatalf("an interface with no port: %+v", errs)
+	}
+	// An HTTP route never sends to a grpc interface, nor a gRPC route to an
+	// openapi one.
+	rpc := contract.Interface{Name: "rpc", Type: "grpc", Port: 9090}
+	if errs := run(map[string]any{"interface": "rpc"}, api, rpc); len(errs) != 1 || !strings.HasSuffix(errs[0].Message, "Next: name one of api") {
+		t.Fatalf("an http route to a grpc interface: %+v", errs)
+	}
+	grpc := offeringBundle("grpc-route", "grpc-route", schema, nil)
+	c, fsys := offeringConsumer(map[string]any{"interface": "api"}, "{}\n", "{}\n")
+	c.Interfaces = []contract.Interface{api, rpc}
+	if _, inline := runOffering(t, c, fsys, grpc); len(inline.Errors) != 1 || !strings.HasSuffix(inline.Errors[0].Message, "Next: name one of rpc") {
+		t.Fatalf("a grpc route to an openapi interface: %+v", inline.Errors)
 	}
 	errs = run(map[string]any{"interface": "api"})
 	if len(errs) != 1 || !strings.HasSuffix(errs[0].Message, "Next: declare an interface with a port in interfaces[] and name it here") {

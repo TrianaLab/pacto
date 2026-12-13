@@ -276,6 +276,16 @@ type CanonicalInterface struct {
 	Outputs    InterfaceOutputs    `yaml:"outputs" json:"outputs"`
 	Conditions []string            `yaml:"conditions" json:"conditions"`
 	Creates    []InterfaceResource `yaml:"creates" json:"creates"`
+	// Network is the port and protocol a consumer reaches every adapter on;
+	// nil when the interface names none.
+	Network *InterfaceNetwork `yaml:"network,omitempty" json:"network,omitempty"`
+}
+
+// InterfaceNetwork is a canonical interface's port and protocol (TCP when
+// empty).
+type InterfaceNetwork struct {
+	Port     int    `yaml:"port" json:"port"`
+	Protocol string `yaml:"protocol,omitempty" json:"protocol,omitempty"`
 }
 
 // CoreConfiguration is the configuration of a canonical interface that
@@ -479,6 +489,9 @@ type Dependency struct {
 	// "host/corp-legacy.example". Only on an external dependency with no Ref,
 	// and needed only when Name is not an alias the external catalog knows.
 	Identity string `yaml:"identity,omitempty" json:"identity,omitempty"`
+	// CIDRs are the address ranges an external dependency is reached at
+	// (pactoVersion 2.6), which a default-deny environment allows egress to.
+	CIDRs []string `yaml:"cidrs,omitempty" json:"cidrs,omitempty"`
 	// Requires is the behavior this service relies on from the provider's
 	// interfaces (pactoVersion 2.2); see [Unmet].
 	Requires []Requirement `yaml:"requires,omitempty" json:"requires,omitempty"`

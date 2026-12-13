@@ -322,8 +322,10 @@ func SameHost(a, b string) bool {
 
 // checkInterfaceRefs refuses each inline value of cfg for a root property
 // of r's offering schema closed with x-pacto-interface that names none of
-// c's interfaces with a port: RoutePortNotAnInterface, naming the
-// interfaces that fit. The port of the one it names fills the sibling the
+// c's interfaces with a port, or one of a type the route does not send to
+// (a gRPC route to a grpc interface, an HTTP route to any other,
+// schemax.RouteFits): RoutePortNotAnInterface, naming the interfaces that
+// fit. The port of the one it names fills the sibling the
 // keyword names when the claim renders (delivery).
 func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract, cfg contract.Configuration, r ResolvedConfigRef) {
 	doc, offering, _ := offeringDoc(r)
@@ -333,7 +335,7 @@ func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract
 	props, _ := asMap(doc)["properties"].(map[string]any)
 	var fit []string
 	for _, i := range c.Interfaces {
-		if i.Port > 0 {
+		if i.Port > 0 && schemax.RouteFits(r.Offering.Service.Offering, i.Type) {
 			fit = append(fit, i.Name)
 		}
 	}
@@ -347,6 +349,6 @@ func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract
 			next = "name one of " + strings.Join(fit, ", ")
 		}
 		res.AddError(path, string(refusal.RoutePortNotAnInterface), "configuration "+cfg.Name+": "+k+": "+name+
-			" is none of the service's interfaces with a port. Next: "+next)
+			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next)
 	}
 }

@@ -793,6 +793,8 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", whyOrphan, "orphan"),
 		alike("block publish", "", "", whyOrphan, "orphan"),
 		alike("block test", "", "", whyOrphan, "orphan"),
+		[]surfaceRow{{"", "pacto_block_plan.origin", plan + " body.origin", "the canvas names itself as a change's origin, so an environment it adds denies by default; the CLI draws no canvas"},
+			{"", "", pub + " body.origin", whyPub}},
 		[]surfaceRow{{"block plan --accept-vulnerability", "pacto_block_plan.accept_vulnerability", plan + " body.acceptVulnerability", whyException},
 			{"block publish --accept-vulnerability", "", pub + " body.acceptVulnerability", whyPub}},
 		alike("block plan", "", "", whyException, "until", "reason"),

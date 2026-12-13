@@ -430,6 +430,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
 				" (version defaults to the bump the change needs; a contract it references is oci://). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
+			"origin":       {Type: "string", Enum: []string{block.OriginCanvas}, Description: "canvas for a change a canvas drew: an environment it adds denies by default"},
 			"detail":       detailProp(),
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
 				"answers it again, planning nothing; with detail full, what the cut left out"},

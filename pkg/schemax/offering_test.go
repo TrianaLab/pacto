@@ -237,3 +237,11 @@ func TestNodeAtFollowsListItems(t *testing.T) {
 		}
 	}
 }
+
+// TestRouteFits: a gRPC route sends only to a grpc interface, an HTTP
+// route to any other.
+func TestRouteFits(t *testing.T) {
+	if !RouteFits(GRPCRouteOffering, "grpc") || RouteFits(GRPCRouteOffering, "openapi") || !RouteFits("http-route", "openapi") || RouteFits("http-route", "grpc") {
+		t.Fatal("RouteFits")
+	}
+}
