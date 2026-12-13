@@ -5,7 +5,8 @@ import type { Act, Frame } from './frames.types.ts';
 
 export type StoryFrame = Pick<Frame, 'act' | 'pace' | 'done' | 'skip'> & { id: string };
 type Phase = 'acting' | 'settling' | 'holding' | 'done';
-export interface State { frame: string; phase: Phase; detected: boolean }
+// skipped: the frame the reader skipped whose action did not happen (the coach says so on the next frame)
+export interface State { frame: string; phase: Phase; detected: boolean; skipped: string | null }
 export interface StoryStorage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
 export const STORAGE_KEY = 'pacto-demo-story';
@@ -58,15 +59,15 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
   let index = Math.max(0, frames.findIndex((f) => f.id === frame));
   let detectedAt = 0;
   let quietFrom = 0;
-  const state: State = { frame: frames[index].id, phase: 'acting', detected: false };
+  const state: State = { frame: frames[index].id, phase: 'acting', detected: false, skipped: null };
 
   const emit = () => {
     if (storage) state.phase === 'done' ? storage.removeItem(STORAGE_KEY) : storage.setItem(STORAGE_KEY, JSON.stringify(story ? { story, frame: state.frame } : { frame: state.frame }));
     onChange?.({ ...state });
   };
-  const enter = (i: number) => {
+  const enter = (i: number, skipped: string | null = null) => {
     index = i;
-    Object.assign(state, { frame: frames[i].id, phase: 'acting', detected: false });
+    Object.assign(state, { frame: frames[i].id, phase: 'acting', detected: false, skipped });
     emit();
   };
   const detect = () => {
@@ -97,19 +98,25 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
     jumpToAct,
     // Any key, pointer or wheel input restarts the settle quiet.
     inputAt: (t = now()) => { quietFrom = Math.max(detectedAt, t); },
-    // Skip performs the frame's own action, then honours the frame's pace.
+    // Skip performs the frame's own action, then honours the frame's pace. Only a state really reached is detected:
+    // an action that did not happen moves on, and the next frame says the step was skipped.
     async skip() {
       const f = frames[index], at = index;
       if (state.phase === 'done') return;
       if (f.pace === 'button') return next();
       await f.skip();
       // the reader may have gone on while the action ran (it was detected, then Next): that frame is not detected by it
-      if (index === at && (state.phase as Phase) !== 'done' && !state.detected) detect(); // the await may have left it
+      if (index !== at || (state.phase as Phase) === 'done' || state.detected) return; // the await may have left it
+      if (f.done()) detect();
+      else if (index + 1 < frames.length) enter(index + 1, f.id);
+      else leave();
     },
     tick() {
       const f = frames[index];
       if (state.phase === 'acting' && f.pace !== 'button' && f.done()) detect();
       else if (state.phase === 'settling' && now() - quietFrom >= SETTLE_MS) next();
+      // a held frame whose state was undone (Back closed the editor) waits for its action again
+      else if (state.phase === 'holding' && f.pace === 'hold' && !f.done()) { Object.assign(state, { detected: false, phase: 'acting' }); emit(); }
     },
   };
 

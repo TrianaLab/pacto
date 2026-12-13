@@ -8,8 +8,9 @@ export interface Frame {
   id: string;
   act: Act;
   // What the world must hold before the frame opens: 1 nothing, 2 the reader's Fix published, 3 also its promote
-  // waiting at prod (a frame opened from its own link performs what the reader would have done).
-  world: 1 | 2 | 3;
+  // waiting at prod, 4 also its approval written (a frame opened from its own link performs what the reader would have
+  // done). The short demos number their own worlds (demos.ts).
+  world: 1 | 2 | 3 | 4;
   route(world: number): string;
   narration: string;
   action: string;

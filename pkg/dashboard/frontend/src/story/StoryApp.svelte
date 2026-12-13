@@ -40,6 +40,10 @@
   // ticks the frame's control has been missing or hidden: past WAIT_TICKS the coach says the story waits for it
   let unseen = $state(0);
   const WAIT_TICKS = 15;
+  // the engine is bringing the world to the frame (world() runs): the coach says so instead of waiting for the page
+  let preparing = $state(false);
+  // the hash the frame lives on, once applied: a reader who wandered off is offered the way back to it
+  let home = $state('');
   let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);
   let sentence = $state<HTMLElement | null>(null);
   let dock = $state<HTMLElement | null>(null);
@@ -106,19 +110,42 @@
 
   async function enter(s: State) {
     const f = frameOf(s.frame);
-    announce = f.act === 'open' ? '' : f.narration;
+    announce = f.act === 'open' ? '' : s.skipped ? `Skipped: ${frameOf(s.skipped).action} It did not happen. ${f.narration}` : f.narration;
     unseen = 0;
-    history.replaceState(history.state, '', `${location.pathname}?${query(f.id)}${location.hash}`);
+    home = '';
+    writeFrame(f.id);
     await tick();
     if (!current(f.id)) return;
     // Focus goes to the sentence, unless the visitor is already on the control it names.
     if (f.act !== 'open' && f.act !== 'end' && !f.target()?.contains(document.activeElement)) sentence?.focus();
-    await ready;
-    await cur.world(f.world);
+    preparing = true;
+    try {
+      await ready;
+      await cur.world(f.world);
+    } finally {
+      if (current(f.id)) preparing = false;
+    }
     if (!current(f.id)) return;
     const route = f.route(f.world);
     if (route && location.hash !== route) location.hash = route;
+    home = route || location.hash;
+    unseen = 0;
   }
+  // The address names the frame the story is on (?frame), in the history entry the reader is at.
+  function writeFrame(id: string) { history.replaceState(history.state, '', `${location.pathname}?${query(id)}${location.hash}`); }
+  // Browser Back and Forward change the query with the hash, which fires popstate and no hashchange: the dashboard
+  // routes on hashchange, so the story hands it one. The address keeps the frame the story is on; Back from the first
+  // step to a bare address returns to the opening.
+  function popped() {
+    if (!view || view.phase === 'done') return;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    const first = story.frames.find((f) => f.act !== 'open');
+    if ((!location.hash || location.hash === '#') && frame === first) return story.back();
+    writeFrame(view.frame);
+  }
+  // The way back to the frame's page, offered once the story waits and the reader is elsewhere.
+  const takeBack = $derived(!!home && unseen >= WAIT_TICKS && !preparing ? () => { unseen = 0; location.hash = home; } : null);
+  function hashed() { if (home && location.hash === home) unseen = 0; }
 
   // Leaving at any frame opens the full dashboard over the whole world.
   async function left() {
@@ -164,7 +191,8 @@
   // fromScroll: the window scrolled under a shown spotlight, which follows at once instead of gliding behind.
   function measure(fromScroll = false) {
     const f = frame;
-    const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : ((view.detected ? f.result() : null) ?? f.target());
+    // once detected, the result only: the control the reader already used is never pointed at again
+    const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : view.detected ? f.result() : f.target();
     raised = !!el && !!document.querySelector('#dlg-root .dlg');
     mark(el);
     if (coachHost) place(coachHost, phone?.matches ? el : null);
@@ -177,7 +205,8 @@
     if (!r || !shown) {
       rect = null;
       if (coachHost) float(coachHost, null);
-      unseen = f && f.act !== 'open' && f.act !== 'end' && view && !view.detected && view.phase !== 'done' ? unseen + 1 : 0;
+      // only the timer counts: a smooth scroll fires dozens of scroll events in a moment
+      if (!fromScroll) unseen = f && f.act !== 'open' && f.act !== 'end' && view && !view.detected && view.phase !== 'done' && !preparing ? unseen + 1 : 0;
       return;
     }
     unseen = 0;
@@ -187,12 +216,27 @@
     const top = parseFloat(cs.scrollPaddingTop) || 0, room = innerHeight - (parseFloat(cs.scrollPaddingBottom) || 0);
     const t = Math.max(r.top, top), b = Math.min(r.bottom, room);
     const next = { top: t, left: r.left, width: r.width, height: Math.max(0, b - t) };
-    if (coachHost) float(coachHost, next);
+    if (coachHost) float(coachHost, around(el, next));
     if (rect && rect.top === next.top && rect.left === next.left && rect.width === next.width && rect.height === next.height) return;
     instant = fromScroll && !!rect;
     rect = next;
   }
 
+  // What the coach must not cover besides the spotlit element: the list an input has open, and the dialog it sits in
+  // (the coach stands beside the whole dialog, never over its fields and buttons).
+  type Box = { top: number; left: number; width: number; height: number };
+  function around(el: Element, r: Box): Box {
+    const join = (a: Box, b: DOMRect): Box => {
+      const top = Math.min(a.top, b.top), left = Math.min(a.left, b.left);
+      return { top, left, width: Math.max(a.left + a.width, b.right) - left, height: Math.max(a.top + a.height, b.bottom) - top };
+    };
+    let out = r;
+    const list = el.getAttribute('aria-expanded') === 'true' ? document.getElementById(el.getAttribute('aria-controls') ?? '') : null;
+    if (list && list.getClientRects().length) out = join(out, list.getBoundingClientRect());
+    const dlg = el.closest('#dlg-root .dlg') ?? (raised ? document.querySelector('#dlg-root .dlg') : null);
+    if (dlg) out = join(out, dlg.getBoundingClientRect());
+    return out;
+  }
   // On a wider screen the coach line stands next to what it points at: under it when there
   // is room, else above it, else in its strip at the foot of the window, which the scroll
   // keeps clear. It never covers the spotlit element. A new place fades in, never slides.
@@ -200,8 +244,13 @@
   // where the coach stands now: 'dock', or its place beside the target; a target that moves a little leaves it there
   let at0: 'dock' | { x: number; y: number } | '' = '';
   function float(host: HTMLElement, r: { top: number; left: number; width: number; height: number } | null) {
-    if (!r || phone?.matches) {
-      if (host.dataset.float && phone?.matches) { host.removeAttribute('style'); delete host.dataset.float; at0 = ''; }
+    if (phone?.matches) {
+      if (host.dataset.float) { host.removeAttribute('style'); delete host.dataset.float; at0 = ''; }
+      return;
+    }
+    // nothing to point at: the coach goes back to its strip at the foot, never left over what the page shows now
+    if (!r) {
+      if (at0 !== 'dock' && host.dataset.float) { host.removeAttribute('style'); host.dataset.float = 'dock'; at0 = 'dock'; }
       return;
     }
     const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
@@ -214,7 +263,9 @@
     const p = below + h <= innerHeight - 8 ? { x, y: below, w, h } : above >= top + 4 ? { x, y: above, w, h } : side(host, r, top);
     if (!p) host.style.width = `${w}px`;
     const at = p ? { x: p.x, y: p.y } : 'dock' as const;
-    if (at === at0 || (p && typeof at0 === 'object' && Math.abs(p.x - at0.x) < 24 && Math.abs(p.y - at0.y) < 24 && !covers(at0, p.h, p.w, r))) return;
+    // a target that moves a little leaves it there; so does the switch to the result once detected, unless it would cover it
+    // (the reader's hand is on its Next)
+    if (at === at0 || (p && typeof at0 === 'object' && !covers(at0, p.h, p.w, r) && ((Math.abs(p.x - at0.x) < 24 && Math.abs(p.y - at0.y) < 24) || !!view?.detected))) return;
     at0 = at;
     if (!p) { host.removeAttribute('style'); host.dataset.float = 'dock'; }
     else { Object.assign(host.style, { position: 'fixed', top: `${p.y}px`, left: `${p.x}px`, width: `${p.w}px` }); host.dataset.float = 'next'; }
@@ -278,7 +329,7 @@
     if (lit) return true;
     if (still < 2) return false;
     // A few nudges at most: two controls a chrome's height apart could trade places forever.
-    if (nudges >= 3) return (lit = true);
+    if (nudges >= 1) return (lit = true);
     const lines = [top, room].filter((l) => l > 0 && l < innerHeight);
     for (const c of document.querySelectorAll('#shell-wrap :is(a[href], button, input, select, textarea, summary, [tabindex="0"])')) {
       const b = c.getBoundingClientRect();
@@ -286,7 +337,8 @@
       if (line === undefined || c.contains(el) || el.contains(c) || stuck(c)) continue;
       // Whole pixels past the line: a fraction of a pixel scrolls nowhere and still overlaps.
       const d = [Math.ceil(b.bottom - line) + 1, Math.floor(b.top - line) - 1].sort((x, y) => Math.abs(x) - Math.abs(y)).find(fits);
-      if (d === undefined) continue;
+      // a nudge under 16 px reads as a jitter: the overlap is left
+      if (d === undefined || Math.abs(d) < 16) continue;
       nudges++;
       still = 0;
       scrollBy(0, d);
@@ -375,10 +427,14 @@
     for (const ev of INPUT) window.addEventListener(ev, input, { capture: true, passive: true });
     const scrolled = () => measure(true);
     window.addEventListener('scroll', scrolled, true);
+    window.addEventListener('popstate', popped);
+    window.addEventListener('hashchange', hashed);
     return () => {
       clearInterval(timer);
       for (const ev of INPUT) window.removeEventListener(ev, input, { capture: true });
       window.removeEventListener('scroll', scrolled, true);
+      window.removeEventListener('popstate', popped);
+      window.removeEventListener('hashchange', hashed);
     };
   });
 
@@ -413,7 +469,7 @@
     // The scroll padding keeps a focused control, and what the story points at, out from
     // under the top bar and the coach. The room goes at the foot of the dashboard's own
     // page, so its sidebar still runs to the window bottom there.
-    root.scrollPaddingTop = 'var(--navbar-h)';
+    root.scrollPaddingTop = 'calc(var(--navbar-h) + var(--story-bar, 0px))';
     // A coach that stands next to its target still keeps its strip at the foot, where it goes when there is no room beside.
     const ro = new ResizeObserver(() => {
       const h = phone?.matches || !coachHost ? el.offsetHeight : Math.max(el.offsetHeight, coachHost.offsetHeight + 16);
@@ -446,7 +502,9 @@
       <div class="sx-dock" class:raised data-over-dialog={raised ? '' : undefined} bind:this={dock}>
         <div class="sx-coach-host" bind:this={coachHost}>
           <Coach
-            narration={frame.narration} detected={view.detected ? frame.detected : null} waiting={unseen >= WAIT_TICKS} {canSkip} {canNext}
+            narration={frame.narration} detected={view.detected ? frame.detected : null} {canSkip} {canNext}
+            waiting={preparing ? 'Getting the engine ready…' : unseen >= WAIT_TICKS ? 'Waiting for the page to show it.' : null}
+            ontakeback={takeBack} skipped={view.skipped ? frameOf(view.skipped).action : null}
             bind:sentence onskip={() => story.skip()} onnext={next}
           />
         </div>
@@ -469,6 +527,8 @@
   }
   /* The coach's room at the foot of the dashboard's page (--story-dock, set above). */
   :global(#main::after) { content: ''; display: block; block-size: var(--story-dock, 0); }
+  /* The dashboard's own receipts stand above the coach's strip, never over its Next. */
+  :global(html[data-story] #toast) { inset-block-end: calc(var(--story-dock, 0px) + 16px); }
   /* A finger gets 44px targets in the story's chrome too, as the dashboard gives its own. */
   @media (pointer: coarse) {
     :global(#pacto-story-root :is(button, a[href])) { min-block-size: 44px; min-inline-size: 44px; }

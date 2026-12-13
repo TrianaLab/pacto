@@ -361,3 +361,75 @@ describe('the spotlight shows only what the reader can see', () => {
     expect(q('[data-testid="story-spotlight"]')).not.toBeNull();
   });
 });
+
+describe('the story survives a curious reader (demo QA, #600 M16 phase 13b-1)', () => {
+  it('a Skip whose action did not happen moves on and says so, never "Detected"', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    const stories = [{ ...tour(async () => {}), frames: fixture().map((f) => (f.id === 'callers' ? { ...f, skip: async () => {} } : f)) }];
+    open({ stories });
+    await vi.advanceTimersByTimeAsync(300);
+    byText('Skip')!.click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(location.search).toBe('?frame=refused');
+    expect(q('[data-testid="story-detected"]')).toBeNull();
+    expect(q('[data-testid="story-skipped"]')?.textContent).toBe('Skipped: Action of callers. It did not happen.');
+  });
+
+  it('browser Back re-routes the dashboard and the address keeps the current frame', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers#/fixture/callers');
+    open();
+    await vi.advanceTimersByTimeAsync(300);
+    const hashes: string[] = [];
+    const on = () => hashes.push(location.hash);
+    window.addEventListener('hashchange', on);
+    history.replaceState(null, '', '/demo/?frame=proposal#/elsewhere');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.removeEventListener('hashchange', on);
+    expect(hashes, 'the dashboard routes on hashchange only').toEqual(['#/elsewhere']);
+    expect(location.search).toBe('?frame=callers');
+  });
+
+  it('a story scroll does not count as waiting: only the timer does', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    document.body.innerHTML = '';
+    open();
+    await vi.advanceTimersByTimeAsync(200);
+    for (let i = 0; i < 40; i++) window.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(q('[data-testid="story-waiting"]')).toBeNull();
+  });
+
+  it('a reader who left the step is offered the way back once the story waits', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers#/fixture/callers');
+    document.body.innerHTML = '';
+    open();
+    await vi.advanceTimersByTimeAsync(300);
+    location.hash = '#/somewhere-else';
+    await vi.advanceTimersByTimeAsync(4000);
+    const back = q('[data-testid="story-take-back"]');
+    expect(back?.textContent).toBe('Take me back');
+    back!.click();
+    expect(location.hash).toBe('#/fixture/callers');
+  });
+
+  it('while the engine prepares the step the coach says so, never that the page is missing', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    document.body.innerHTML = '';
+    let finish = () => {};
+    open({ world: vi.fn(() => new Promise<void>((r) => { finish = r; })) });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(q('[data-testid="story-waiting"]')?.textContent).toBe('Getting the engine ready…');
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(q('[data-testid="story-waiting"]')?.textContent).toBe('Waiting for the page to show it.');
+  });
+
+  it('once detected the spotlight goes to the result only, never back to the control', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    document.getElementById('r-callers')!.remove();
+    open();
+    flags.callers = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q('#t-callers')!.hasAttribute('data-story-target')).toBe(false);
+  });
+});

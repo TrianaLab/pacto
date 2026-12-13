@@ -145,6 +145,30 @@ describe('story engine', () => {
     expect(s.state).toMatchObject({ frame: 'refused', detected: false });
   });
 
+  it('a Skip whose action did not happen detects nothing: it moves on and says the step was skipped', async () => {
+    const frames = table();
+    frames[3] = { ...frames[3], skip: async () => {} }; // the control was not on the page: nothing happened
+    const s = createStory({ frames, frame: 'refused' });
+    await s.skip();
+    expect(s.state).toMatchObject({ frame: 'why', phase: 'acting', detected: false, skipped: 'refused' });
+    frames.flags.why = true;
+    s.tick();
+    s.next();
+    expect(s.state.skipped, 'the note goes with the next frame').toBeNull();
+  });
+
+  it('a held frame whose state is undone (Back closed the editor) is no longer detected', () => {
+    const frames = table();
+    const s = createStory({ frames, frame: 'callers' });
+    frames.flags.callers = true;
+    s.tick();
+    expect(s.canNext()).toBe(true);
+    frames.flags.callers = false;
+    s.tick();
+    expect(s.state).toMatchObject({ frame: 'callers', phase: 'acting', detected: false });
+    expect(s.canNext()).toBe(false);
+  });
+
   it('TestOneStoryKeepsEveryFrame', () => {
     const s = createStory({ frames: table(), frame: 'published' });
     expect(s.frames.map((f) => f.id)).toContain('why');

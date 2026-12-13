@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The demo bar: in the page flow above the app, never floating. Act names with
+  // The demo bar: fixed at the top of the window above the app, so a story scroll never takes Back and Leave away;
+  // its slot keeps its room in the page flow and its height is --story-bar, under which the app's top bar sticks. Act names with
   // their dots (a name jumps to the act's first frame), Leave, Back and Next. On a
   // phone it folds to "Pacto · Approve · 4 of 6".
   import Logo from './Logo.svelte';
@@ -21,10 +22,20 @@
     onreplay: () => void;
   }
   let { names, acts, act, at, total, ended, canNext, onjump, onleave, onback, onnext, onreplay }: Props = $props();
+  let bar = $state<HTMLElement | null>(null);
+  $effect(() => {
+    const el = bar;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const ro = new ResizeObserver(() => root.setProperty('--story-bar', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); root.removeProperty('--story-bar'); };
+  });
   const NAME = $derived<Record<Act, string>>({ open: 'Opening', end: 'Explore', ...names });
 </script>
 
-<div class="sx-bar" role="region" aria-label="Pacto demo" data-testid="story-bar">
+<div class="sx-slot"></div>
+<div class="sx-bar" role="region" aria-label="Pacto demo" data-testid="story-bar" bind:this={bar}>
   <span class="sx-brand"><Logo /> Pacto demo</span>
   <nav class="sx-acts" aria-label="Story chapters">
     {#each acts as a (a.act)}
@@ -51,7 +62,10 @@
 </div>
 
 <style>
+  .sx-slot { block-size: var(--story-bar, 0); }
+  /* above the spotlight's veil (--z-topbar) and the app's top bar, under the dashboard's dialogs */
   .sx-bar {
+    position: fixed; inset-block-start: 0; inset-inline: 0; z-index: calc(var(--z-topbar) + 1);
     display: flex; align-items: center; gap: var(--sp-4);
     padding: var(--sp-2) var(--sp-4);
     background: var(--c-surface); color: var(--c-text);

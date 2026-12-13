@@ -5,20 +5,26 @@
   interface Props {
     narration: string;
     detected: string | null;
-    // what the frame points at has not shown for a while: the story says it waits instead of pointing at nothing
-    waiting?: boolean;
+    // what the story waits for, instead of pointing at nothing: the engine getting the step ready, or the page
+    waiting?: string | null;
+    // the reader left the step's page: the way back to it
+    ontakeback?: (() => void) | null;
+    // the action of the step before, skipped without happening
+    skipped?: string | null;
     canSkip: boolean;
     canNext: boolean;
     sentence?: HTMLElement | null;
     onskip: () => void;
     onnext: () => void;
   }
-  let { narration, detected, waiting = false, canSkip, canNext, sentence = $bindable(null), onskip, onnext }: Props = $props();
+  let { narration, detected, waiting = null, ontakeback = null, skipped = null, canSkip, canNext, sentence = $bindable(null), onskip, onnext }: Props = $props();
 </script>
 
 <div class="sx-coach" data-testid="story-coach">
   <p class="sx-sentence" tabindex="-1" bind:this={sentence} data-testid="story-narration">{narration}</p>
-  {#if waiting && !detected}<span class="sx-wait" role="status" data-testid="story-waiting">Waiting for the page to show it.</span>{/if}
+  {#if skipped}<span class="sx-wait" data-testid="story-skipped">Skipped: {skipped} It did not happen.</span>{/if}
+  {#if waiting && !detected}<span class="sx-wait" role="status" data-testid="story-waiting">{waiting}</span>{/if}
+  {#if waiting && !detected && ontakeback}<button type="button" class="btn sm" data-testid="story-take-back" onclick={ontakeback}>Take me back</button>{/if}
   <span class="sx-side">
     {#if detected}<span class="sx-detected" data-testid="story-detected">Detected: {detected} ✓</span>{/if}
     {#if canSkip}<button type="button" class="btn sm" onclick={onskip}>Skip</button>{/if}

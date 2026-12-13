@@ -58,6 +58,9 @@
   .sx-pick { appearance: none; display: flex; flex-direction: column; gap: var(--sp-1); width: 100%; height: 100%; min-height: var(--touch-min); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); color: var(--c-text-3); font: inherit; font-size: var(--text-xs); text-align: left; cursor: pointer; }
   .sx-pick:hover { background: var(--c-surface-hover); }
   .sx-pick.primary { border-color: var(--c-accent); }
+  /* the demo that is starting is the one marked, not the first */
+  .sx-pick.primary:disabled:not([aria-busy='true']) { border-color: var(--c-border); }
+  .sx-pick[aria-busy='true'] { border-color: var(--c-accent); }
   .sx-pick:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   .sx-pick strong { font-family: var(--font-display); font-size: var(--text-sm); color: var(--c-text); }
 </style>
