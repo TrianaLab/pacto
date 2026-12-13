@@ -317,6 +317,21 @@ net_artifact() {
   SC_D[$NET_SVC:$1:$2]="$digest"
 }
 
+# net_pub_forward — forward $NET_PUB_PORT to Envoy Gateway's proxy Service
+# for the GatewayClass pacto, once (call it outside a subshell): Envoy
+# Gateway runs it only once a Gateway of the class exists, which shop's
+# http-route composes.
+NET_PUB_FORWARDED=""
+net_pub_forward() {
+  [ -z "$NET_PUB_FORWARDED" ] || return 0
+  pub_svc() { kubectl -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[*].metadata.name}' 2>/dev/null; }
+  eventually 100 test -n "$(pub_svc)" || sc_fail "Envoy Gateway runs no proxy Service for the GatewayClass pacto"
+  local svc
+  svc="$(pub_svc)"
+  pf_tcp "$GWNS" "svc/${svc%% *}" "$NET_PUB_PORT" 443 >/dev/null
+  NET_PUB_FORWARDED=1
+}
+
 # net_https ENV PATH [CURL_ARGS...] — curl https://net-ENV.$DOMAIN/PATH through
 # the public proxy forwarded on $NET_PUB_PORT, Dex on $NET_DEX_PORT, trusting
 # only the run's certificate authority.

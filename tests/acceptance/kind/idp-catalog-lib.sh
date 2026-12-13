@@ -72,7 +72,17 @@ repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tag
 idp_catalog_push() {
   local out dir="${IDP_CATALOG_DIR:-$_PACTO_ROOT/catalog/starter}"
   if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
-    bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    # The charts are large and kubectl's port-forward to the registry can drop
+    # under that load: the push is retried over a fresh one (it is idempotent).
+    mirror_push() {
+      curl -fsS -o /dev/null --max-time 3 "http://$LREG/v2/" 2>/dev/null || {
+        kill "${REG_PF_PID:-}" 2>/dev/null || true
+        REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)" || return 1
+      }
+      bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null
+    }
+    local try
+    for try in 1 2 3; do mirror_push && break; [ "$try" != 3 ] || fail "mirroring the starter catalog's charts failed"; done
     rm -rf "$WORK/starter-mirrored" && cp -R "$dir" "$WORK/starter-mirrored"
     dir="$WORK/starter-mirrored"
     grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
@@ -255,7 +265,9 @@ YAML
 approve_hold() {
   local decision
   decision="$(field "$APP_NS" "$1" plan.floor.decision)"
-  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
+  # A VerifyUnknown hold comes after the version shipped: only accept-unknown
+  # (or reject) answers it, whatever the plan's floor asked before it applied.
+  [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
   reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
     --decision "$decision" --note "the kind run approves" >/dev/null \
     || fail "carol could not approve $APP_NS/$1"

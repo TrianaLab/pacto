@@ -908,9 +908,13 @@ isolated() {
   local ns2 xr2 pid out sa
   ns2="$(envns "$1")" xr2="$(composite "$VCXRD" "$1" | jq -r .metadata.name)"
   out="$(vc get namespaces -o name)"
-  for n in "$ns2" "$APP_NS" "$OTHER_NS" "$ENVNS"; do
+  for n in "$ns2" "$APP_NS" "$OTHER_NS"; do
     ! grep -qx "namespace/$n" <<<"$out" || fail "the hub's namespace $n is visible inside $XR: $out"
   done
+  # The member's own chart creates a pacto-environments of its own (profile
+  # platform always does): only the hub's, by its UID, must not show.
+  [ "$(vc get namespace "$ENVNS" -o jsonpath='{.metadata.uid}' 2>/dev/null)" != "$(kubectl get namespace "$ENVNS" -o jsonpath='{.metadata.uid}')" ] \
+    || fail "the hub's namespace $ENVNS is visible inside $XR"
   vc create namespace iso --dry-run=client -o yaml | vc apply -f - >/dev/null
   vc -n iso run iso --image="${PAUSE_IMG%@*}" --restart=Never >/dev/null 2>&1 || fail "running a pod inside $XR failed"
   synced() { [ "$(kubectl get pods -A -l vcluster.loft.sh/namespace=iso -o json | jq -r '[.items[].metadata.namespace] | unique | join(",")')" = "$VCNS" ]; }

@@ -32,7 +32,7 @@
 #   hub        the hub's two environments: data from the worker-queue golden
 #              path, its six configurations, delivered to staging (team-a)
 #              and production (team-prod), each environment reading its own
-#              environment file (jobs maxMessageKiB 1024 and 256); the full
+#              environment file (jobs maxMessageKiB 256 and 1024); the full
 #              data path in staging, backup with its restore, the lighter one
 #              in production; then data 0.2.0 drops every configuration and
 #              both environments retire them; what each retire kept is
@@ -150,7 +150,7 @@ phase_hub() {
   local p
   p="$(sc_deliver "$SVC" staging "$APP_NS" 0.1.0)"
   scd_ready hub "$APP_NS" "$SVC" staging
-  [ "$(queue_max "$APP_NS" staging)" = 1024 ] || sc_fail "the staging queue takes $(queue_max "$APP_NS" staging) KiB, not its environment file's 1024"
+  [ "$(queue_max "$APP_NS" staging)" = 256 ] || sc_fail "the staging queue takes $(queue_max "$APP_NS" staging) KiB, not its environment file's 256"
   scd_data_paths "$APP_NS" "$SVC" staging full "$SVC-staging"
   pass "$p: staging provisioned the six, the data path works, backup restored the team's volume"
 
@@ -158,7 +158,7 @@ phase_hub() {
   sc_ctx data production deliver
   p="$(sc_deliver "$SVC" production "$SC_PROD_NS" 0.1.0)"
   scd_ready hub "$SC_PROD_NS" "$SVC" production
-  [ "$(queue_max "$SC_PROD_NS" production)" = 256 ] || sc_fail "the production queue takes $(queue_max "$SC_PROD_NS" production) KiB, not its environment file's 256"
+  [ "$(queue_max "$SC_PROD_NS" production)" = 1024 ] || sc_fail "the production queue takes $(queue_max "$SC_PROD_NS" production) KiB, not its environment file's 1024"
   scd_data_paths "$SC_PROD_NS" "$SVC" production light
   pass "$p: production provisioned the six and the data path works"
 

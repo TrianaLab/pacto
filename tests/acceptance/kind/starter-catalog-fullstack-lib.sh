@@ -151,7 +151,8 @@ fs_create() {
   cp "$_PACTO_ROOT/tests/acceptance/kind/fullstack/wire.go.txt" "$FS_DIR/wire.go"
   fs_image "$FS_DIR"
   local n
-  n="$(awk '/^configurations:/ { c = 1; next } c && /^[a-z]/ { c = 0 } c && /^  - name: / { n++ } END { print n + 0 }' "$FS_DIR/pacto.yaml")"
+  # Each entry of configurations starts a list item, whichever key Pacto writes first.
+  n="$(awk '/^configurations:/ { c = 1; next } c && /^[a-z]/ { c = 0 } c && /^  - / { n++ } END { print n + 0 }' "$FS_DIR/pacto.yaml")"
   [ "$n" = "${#FS_ROWS[@]}" ] || sc_fail "orders 0.1.0 holds $n configurations, want ${#FS_ROWS[@]}: $(cat "$FS_DIR/pacto.yaml")"
   pass "orders 0.1.0 from http-postgres (Go) with a cache, a queue, a route, its certificate, telemetry and backups; image $FS_IMAGE"
 }

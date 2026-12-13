@@ -187,12 +187,9 @@ consumable() {
 eventually 60 consumable || sc_fail "the offerings the organization signed are not all consumable: $(offerings --consumable | jq -c '{offerings: [.offerings[].label], limitations}')"
 pass "published shop for ${ENVS[*]} and the versions that retire it; signed by $CI_SUBJECT, the offerings are consumable"
 
-if [ "$FAMILY" = edge ]; then
-  PUB_SVC="$(kubectl -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[0].metadata.name}')"
-  [ -n "$PUB_SVC" ] || fail "Envoy Gateway runs no proxy Service for the GatewayClass pacto"
-  pf_tcp "$GWNS" "svc/$PUB_SVC" "$NET_PUB_PORT" 443 >/dev/null
-  pf_tcp "$IDP_NS" svc/pacto-dex "$NET_DEX_PORT" 5554 >/dev/null
-fi
+# The public proxy is forwarded once its Service exists (net_pub_forward):
+# Envoy Gateway runs one only for a Gateway, which shop's route composes.
+[ "$FAMILY" != edge ] || pf_tcp "$IDP_NS" svc/pacto-dex "$NET_DEX_PORT" 5554 >/dev/null
 
 for env in "${ENVS[@]}"; do
   APP_NS="$(env_ns "$env")"
@@ -219,6 +216,7 @@ for env in "${ENVS[@]}"; do
       kubectl -n "$APP_NS" get secret "$(net_xr "$env" tls)-tls" "$(net_xr "$env" login)-oidc-client" >/dev/null \
         || sc_fail "the certificate or login Secret shop receives is missing"
       [ -n "$(xr dnsrecords "$(net_xr "$env" dns)" | jq -r '.status.record // empty')" ] || sc_fail "the dns-record composite reports no record"
+      net_pub_forward
       net_check_certificate "$env"
       net_check_route "$env"
       if [ "$env" != production ]; then net_check_oidc "$env"; fi

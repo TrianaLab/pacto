@@ -154,6 +154,14 @@ add_signer() { # hub|member ISSUER ROOT_FILE
         --set-json "platform.member.values=$MEMBER_VALUES" --wait --timeout 240s >/dev/null || sc_fail "the hub did not take the member signer of $2"
     fi
     eventually 100 member_lists_signer "$2" || sc_fail "the member never listed the signer of $2"
+    # The promoter and the recorder read the signers when they start (the
+    # chart rolls them on a change): until the new ones run, the old
+    # recorder records an intent that names no approvals repository, which
+    # no decision signer can answer.
+    local d
+    for d in pacto-operator-delivery pacto-operator-delivery-recorder; do
+      vc -n pacto-delivery rollout status "deploy/$d" --timeout=240s >/dev/null || sc_fail "the member's $d did not roll out with the signer of $2"
+    done
   fi
 }
 # member_lists_signer ISSUER — the member's published identity policy lists
@@ -469,7 +477,12 @@ member_apply() {
     [ "$i" != 300 ] || { member_diag; sc_fail "the promote of $SVC $version in $ENV never concluded: $(promote | jq -c '.status | {phase, outcome, reason}')"; }
     sleep 3
   done
-  promote | jq -e '.status.outcome == "Succeeded"' >/dev/null || { member_diag; sc_fail "the promote of $SVC $version in $ENV concluded $(promote | jq -c '.status | {outcome, reason, message}')"; }
+  # An autonomous Stage may promote the same CI-signed version itself while
+  # alice's request is in flight: her promote then finds the pointer already
+  # moved to it (PointerMoved), and the version runs all the same.
+  runs_digest() { [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ]; }
+  promote | jq -e '.status.outcome == "Succeeded"' >/dev/null || { promote | jq -e '.status.reason == "PointerMoved"' >/dev/null && runs_digest; } \
+    || { member_diag; sc_fail "the promote of $SVC $version in $ENV concluded $(promote | jq -c '.status | {outcome, reason, message}')"; }
   pass "$SVC $version applied in $ENV on $M_UID after alice's request ($op)"
 }
 # member_provisions_settle BUNDLE — bob decides every provision the member

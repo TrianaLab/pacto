@@ -70,7 +70,7 @@ spec:
                 template:
                   engineVersion: v2
                   mergePolicy: Merge
-                  metadata: {labels: {{ toJson $pactoLabels }}}
+                  metadata: {labels: {{ $pactoLabels | toJson }}}
               data:
                 {{- range $spec.entries }}
                 - {secretKey: {{ .name }}, remoteRef: {key: {{ .remoteRef | quote }}}}
