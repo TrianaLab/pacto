@@ -23,6 +23,10 @@
   $effect(() => { const p = pathOf(); if (fig && ISO_DETAIL.test(p)) fig.offer({ label: `${spec.center.label} in context`, build: () => focusScene(spec, p.startsWith('/golden-paths/') ? 'golden-path' : p.startsWith('/people/') ? 'owner' : null) }); });
   const id = 'f' + ++focusSeq;
   let cw0 = $state(0);
+  // the box's width as soon as it is in the page, so the first draw is already the measured one: bind:clientWidth
+  // answers a frame later (and never inside a closed fold), and a drawing that grows after it reads as drawn shifts
+  // the page under the reader
+  const seen = (n: HTMLElement) => { if (n.clientWidth) cw0 = n.clientWidth; };
   const W0 = $derived(Math.max(280, width ?? cw0));
   const narrow = $derived(W0 < 640);
   const WORD: Record<string, string> = { ok: 'fine', warn: 'warning', err: 'problem', unknown: 'unknown', inferred: 'inferred' };
@@ -106,7 +110,7 @@
 </script>
 
 
-<div class="focusd" data-focus={id} role="group" aria-label="{spec.center.label} in context" bind:clientWidth={cw0}><svg class="fsvg" width={layout.W} height={layout.H} viewBox="0 0 {layout.W} {layout.H}" data-fit={fit ? '' : undefined} aria-hidden="false">
+<div class="focusd" data-focus={id} role="group" aria-label="{spec.center.label} in context" use:seen bind:clientWidth={cw0}><svg class="fsvg" width={layout.W} height={layout.H} viewBox="0 0 {layout.W} {layout.H}" data-fit={fit ? '' : undefined} aria-hidden="false">
 <!-- a wrapped label's lines keep the space they broke at between them, so the label reads as one text (a key: value pair) -->
 {#snippet tsp(lines: string[], x: number, y: number, lh: number)}{#each lines as l, i (i)}{#if i}{' '}{/if}<tspan {x} y={y + i * lh}>{l}</tspan>{/each}{/snippet}
 
