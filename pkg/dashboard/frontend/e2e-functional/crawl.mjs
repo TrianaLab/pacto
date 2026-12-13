@@ -214,11 +214,18 @@ async function crawlRoute(ctx, r, vp) {
   const ENVW = /^(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|prod-[a-z]+|eu-prod|us-west)$/;
   for (const c of todo) { const e = ctls.filter((x) => x.key === c.key && ENVW.test(x.label.trim())).map((x) => x.label.trim()); if (e.length) c.envs = [...new Set(e)]; }
   let dirty = false; const endSeen = new Set();
+  // a decision the demo's live promoter made since this boot (Delivery's Moving now) has a name a fresh boot never
+  // made: its link is followed in the same boot, as a person follows it, never by reloading on its address
+  const sameBoot = async (h) => {
+    const rec = { route: r.id, vp: vp.w, key: 'link-target:' + h, kind: 'link-target', label: h };
+    try { await p.evaluate((x) => { location.hash = x.slice(1); }, h); await p.waitForFunction(() => { const v = document.querySelector('main .view.on'); return !!v && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 15000 }); await p.waitForTimeout(300); const t = await p.evaluate(() => document.querySelector('main .view.on')?.innerText || ''); const m = t.match(NOT_THERE); rec.eff = m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    return rec;
+  };
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
-    if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
+    if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (/^#\/delivery\/decisions\//.test(h) && !linkTargets.has(h)) { linkTargets.set(h, { done: true }); results.push(await sameBoot(h)); dirty = true; } else if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
     if (dirty && !parent) { if (!(await load())) return; await p.evaluate(() => window.__ctl.unfold()); dirty = false; }
     // a reloaded page may still be drawing its list (Home's items land after its heading): the control is looked for up to 3 s
     let el = null; for (let i = 0; i < 12 && !el; i++) { if (i) await p.waitForTimeout(250); el = (await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth])).asElement(); }
@@ -349,6 +356,7 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
   const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
+    if (from.done) continue; // followed in its own boot (sameBoot)
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
     const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
     try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
