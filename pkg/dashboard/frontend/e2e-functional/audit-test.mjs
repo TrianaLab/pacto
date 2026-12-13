@@ -16,7 +16,7 @@ const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-e
 ok(new RegExp(`^pacto-audit_action-[a-z0-9-]+_\\d{4}-\\d\\d-\\d\\d\\.ndjson$`).test(fn), `the file name carries the filters and the date (${fn})`);
 ok(body.length === cnt && body.every((l) => { const o = JSON.parse(l); return /^sha256:[0-9a-f]{64}$/.test(o.digest); }), `NDJSON is exactly the applied filters, each row with its digest (${body.length} rows)`);
 const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="csv"]')]); ok(/\.csv$/.test(dl2.suggestedFilename()) && /digest/.test(fs.readFileSync(await dl2.path(), 'utf8').split('\n')[0]), 'CSV export too');
-ok(/pacto fleet audit verify/.test(await p.textContent('.aud-x')), 'one line says pacto fleet audit verify re-checks the file');
+ok(/pacto fleet audit verify/.test(await p.textContent('.aud-xm')), /* the open menu floats on its own layer (kit/ovm.ts) */ 'one line says pacto fleet audit verify re-checks the file');
 const dig = (await p.locator('.aud-e .aud-dig').first().textContent()).trim(); ok(/^sha256:[0-9a-f]{64}$/.test(dig), 'the digest is whole');
 await p.go('#/audit?q=' + dig); ok(await p.locator('.aud-e').count() >= 1 && (await p.locator('.aud-e .aud-dig').allTextContents()).every((d) => d.trim() === dig), 'search by digest finds that event');
 await p.go('#/audit'); const down = (await p.textContent('.aud-comp')).match(/([\w.-]+) · Unknown/)?.[1];

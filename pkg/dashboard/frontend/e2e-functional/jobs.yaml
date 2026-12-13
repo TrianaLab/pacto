@@ -306,7 +306,7 @@ jobs:
   - job: claim-test
     file: claim-test.mjs
     class: data-bound
-    checks: 'one consumer path: Use in a service, Use an offering, Ctrl K and Home; metric figures agree (ladderOf)'
+    checks: 'one consumer path: Request, Use an offering, Ctrl K and Home; metric figures agree (ladderOf)'
     routes:
       - golden-paths
       - metrics

@@ -220,8 +220,9 @@ window.__vqa = function () {
     const dx = (tl + tr) / 2 - (L + R) / 2, dy = (tt + tb) / 2 - (T + B) / 2; if (Math.abs(dx) > 2 || Math.abs(dy) > 2) add('off-center-label', bt, `label off centre by ${dx.toFixed(1)}px x, ${dy.toFixed(1)}px y`); }
   // duplicate-action: the same action (same target: href or data-* action attributes) rendered twice on the page, e.g. the header
   // "{ } Code" and the rail "{ } Code". label-inconsistency: one action shown with different labels on the same page.
+  // A page's primary that is the first row of its own to-do list (a service's Fix) is that row's action raised, not a second one.
   { const ACT = window.__actions(scope); const byT = new Map(); for (const a of ACT) if (a.target) (byT.get(a.target) || byT.set(a.target, []).get(a.target)).push(a);
-    for (const [t, L] of byT) { if (L.length > 1 && !L.every((a) => a.list)) add('duplicate-action', L[1].el, `"${L[1].label}" duplicates "${L[0].label}" on the same page (${t})`);
+    for (const [t, L] of byT) { if (L.length > 1 && !L.every((a) => a.list || a.el.matches('.ph-actions .btn.primary'))) add('duplicate-action', L[1].el, `"${L[1].label}" duplicates "${L[0].label}" on the same page (${t})`);
       const labels = [...new Set(L.map((a) => a.label))]; if (labels.length > 1 && !L.every((a) => a.list)) add('label-inconsistency', L[0].el, `one action, ${labels.length} labels: ${labels.map((x) => `"${x}"`).join(' vs ')}`); } }
   // mobile-only / desktop-only controls: a sheet's Close (outside any dialog) or a full-width short button at desktop; key hints at phone width
   { const desk = innerWidth >= 1024;

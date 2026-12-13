@@ -6,12 +6,13 @@
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
-const OPS = ['Promote', 'Restart', 'Scale', 'Rotate secret', 'Pause delivery', 'Resume delivery', 'Roll back', 'Restore', 'Break-glass'];
+const OPS = ['Promote', 'Restart', 'Scale', 'Rotate secret', 'Freeze', 'Unfreeze', 'Roll back', 'Restore'];
 
-await p.go('#/services/payments-worker');
-const labels = await p.locator('.ops [data-op]').allTextContents();
-ok(labels.join() === OPS.join(), `a service shows the Operations group in its order (${labels.join(', ')})`);
-await p.click('.ops [data-op^="scale-override|"]'); await p.waitForTimeout(800);
+// operations live on the Stage page only (#600 M16 phase 7)
+await p.go('#/stages/payments-worker/prod');
+const labels = (await p.locator('main [data-op]').allTextContents()).map((x) => x.trim());
+ok(labels.join() === OPS.join(), `a Stage shows its operations in their order (${labels.join(', ')})`);
+await p.click('main [data-op^="scale-override|"]'); await p.waitForTimeout(800);
 const d = await p.textContent('#dlg-root');
 ok(/reverts after/.test(d) && /agents may prepare/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who may run it and the Stage it acts on');
 ok(/pacto delivery propose --stage payments-worker --type delivery\.pacto\.trianalab\.io\/scale-override --replicas/.test(d) && !/kubectl/.test(d), 'Scale: its Code is the delivery operation, never kubectl');
@@ -26,7 +27,7 @@ ok(/^Scale of payments-worker in prod (confirmed|waits for an approval|requested
 await p.go('#/delivery?focus=env:prod');
 ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .env-stages a[href^="#/stages/"]').count() > 0, 'the Delivery environment zoom borrows no service for Operations: it lists its Stages, each holding its own');
 
-await p.go('#/settings'); const s = await p.textContent('#app');
+await p.go('#/settings/advanced'); const s = await p.textContent('#app');
 ok(/observe/.test(s) && /govern/.test(s) && /platform/.test(s) && /Scope/.test(s), 'Settings: one write scale observe, govern, platform and a separate Scope');
 await p.click('#user-btn'); ok(/Pacto mode: govern/.test(await p.textContent('#prof-level')), 'the User menu names the Pacto mode'); await p.keyboard.press('Escape');
 await done('ops');

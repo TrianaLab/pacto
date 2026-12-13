@@ -38,12 +38,12 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     const sc = await p.evaluate(() => { const e = document.querySelector('.cv-ed'); return { ox: e.scrollWidth > e.clientWidth + 1, h: document.documentElement.scrollWidth > innerWidth + 1 }; });
     ok(!sc.ox && !sc.h, `${w} advanced: the Code wraps without horizontal scroll (${JSON.stringify(sc)})`);
     const errs = async (edit) => { await ta.fill(edit); await p.waitForTimeout(700); await p.waitForFunction(() => !/Checking/.test(document.querySelector('#cv-errs')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); return p.locator('#cv-errs').innerText(); };
-    { const t = await errs(src.replace('- name: web-x\n', '- name: web-y\n')); ok(/Valid/.test(t) && !/ArgumentInvalid/.test(t), `${w} advanced: the edited YAML is planned as written (${t.slice(0, 120)})`); }
+    { const t = await errs(src.replaceAll('web-x', 'web-y')); /* the name and every reference to it (a services rule names its ladder) */ ok(/Valid/.test(t) && !/ArgumentInvalid/.test(t), `${w} advanced: the edited YAML is planned as written (${t.slice(0, 120)})`); }
     { const t = await errs(src + 'oops\n'); ok(/ArgumentInvalid/.test(t) && /line \d+: expected key: value, read oops/.test(t), `${w} advanced: a line Pacto cannot read is refused at that line`); }
     await p.evaluate(() => sessionStorage.clear());
   } catch (e) { ok(false, `${w} advanced: ${e.message.split('\n')[0]}`); }
   try {
-    await p.go('#/settings?code=1'); const pre = p.locator('#app .fc-code pre.code');
+    await p.go('#/settings/advanced?code=1'); const pre = p.locator('#app .fc-code pre.code');
     ok((await pre.getAttribute('aria-label')) === 'settings.yaml' && (await pre.getAttribute('tabindex')) === '0' && (await pre.innerText()).trim().length > 0, `${w} settings: Code is the settings declaration, focusable`);
     await p.click('#app .fc-code button:has-text("Copy")'); await p.waitForTimeout(200); ok((await clip(p)).trim() === (await pre.innerText()).trim(), `${w} settings: Copy copies exactly the YAML`);
     if (w === 1440) await p.scan(`${w} settings Code`);

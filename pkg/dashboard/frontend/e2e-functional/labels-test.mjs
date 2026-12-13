@@ -21,7 +21,7 @@ await p.locator('[data-cfpick="starter|postgresql"]').first().click(); await p.w
 await p.evaluate(() => { location.hash = '#/build/new?goal=offer&step=4'; }); await p.waitForFunction(() => document.querySelector('.cf-form')?.dataset.cfstep === '4', null, { timeout: 10000 }).catch(() => {});
 await p.click('.kd-hist .lbl > summary').catch(() => {}); const lt = await p.locator('.kd-hist .lbl pre').first().textContent().catch(() => '');
 ok(LBL.every((k) => lt.includes(k)) && lt.includes('pacto.trianalab.io/block: postgresql'), 'offer review: every object it creates carries Pacto\'s labels and its source annotation');
-await p.go('#/offerings/postgresql'); await p.click('.kd-hist .lbl > summary').catch(() => {}); const lo = await p.locator('.kd-hist .lbl pre').first().textContent().catch(() => '');
+await p.go('#/offerings/postgresql?tab=history'); await p.click('.kd-hist .lbl > summary').catch(() => {}); const lo = await p.locator('.kd-hist .lbl pre').first().textContent().catch(() => '');
 ok(LBL.every((k) => lo.includes(k)) && /pacto\.trianalab\.io\/source: \S+postgresql/.test(lo), 'offering page: the labels name its own reference');
 
 // Touched by Pacto

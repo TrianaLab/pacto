@@ -21,7 +21,7 @@ const kids = await p.$$eval('#app a[href^="#/services/"]', (A) => [...new Set(A.
 let behind = 0; const bad = [];
 for (const s of kids.slice(0, 8)) {
   const d = await detail('service', s).catch(() => null); const b = d?.service?.origin?.behind;
-  await p.go(`#/services/${encodeURIComponent(s)}`); const n = await p.locator('#app .gp-behind').innerText().catch(() => '');
+  await p.go(`#/services/${encodeURIComponent(s)}`); const n = await p.locator('#app .gp-behind').textContent().catch(() => '') ?? ''; /* under More details, closed */
   if (b) { behind++; if (!n.includes(`(${b.version} → ${b.newest})`) || !n.includes(b.upgrade)) bad.push(`${s}: behind ${b.version} → ${b.newest} but the page says "${n.slice(0, 80)}"`); }
   else if (n) bad.push(`${s}: says it is behind, the answer does not`);
 }

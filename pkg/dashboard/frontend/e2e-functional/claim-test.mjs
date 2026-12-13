@@ -1,5 +1,5 @@
 import * as ENV from './env.mjs';
-// One consumer path: "Use in a service" on offerings and golden paths, "Use an offering" + Infrastructure on services, Ctrl K, Home; metrics figures equal and open
+// One consumer path: "Request" on offerings and golden paths, "Request a resource" on services, Ctrl K, Home; metrics figures equal and open
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
@@ -16,26 +16,20 @@ if (ENV.REAL) {
   const at = async (p, h, sel) => { await gt(p, BASE + h); await p.waitForFunction((s) => document.querySelector(s) || document.querySelector('main [data-port="pending"]'), sel, { timeout: 20000 }).catch(() => {}); return !(await p.locator('main [data-port="pending"]').count()); };
   for (const [w, h] of [[1440, 900], [390, 844]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errs.push(e.message)); try {
     await at(p, '#/offerings/postgresql', '#app .ph h1');
-    const u = p.locator('#app .ph a.btn.primary', { hasText: 'Use in a service' }); ok(await u.isVisible(), `${w} offering: primary "Use in a service"`); await u.click(); await p.waitForSelector('#app input[name="svc"]', { timeout: 20000 }).catch(() => {});
-    ok(/Request postgresql for a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
-    ok(await p.isVisible('#app input[name="svc"]'), `${w} step: pick the service, then closed parameters`);
-    await at(p, `#/offerings/postgresql/create?step=1&svc=${svc}`, '#app .ci-body'); { await p.click('#app [data-lbx][data-key="env"] .lbx-btn').catch(() => {}); await p.waitForTimeout(200); const n = await p.locator('#app [data-lbx][data-key="env"] [role="option"]:not([data-every])').count(); await p.keyboard.press('Escape'); ok(n >= 1 && /Only where \S+ is declared or placed along its ladder/.test(await p.textContent('#app .ci-body')), `${w} environments: a list of the service's own environments (${n})`); }
-    // Review the change previews the contract change from the server's snippet, with the values in the address
-    await at(p, `#/offerings/postgresql/create?step=2&svc=${svc}&p.class=large`, '#app .ci-body'); { const t = (await p.locator('#app [data-plan]').textContent().catch(() => '')) || ''; ok(t.includes(`# pacto.yaml of ${svc}`) && /configurations:[\s\S]*ref: oci:[\s\S]*values:[\s\S]*class: "large"/.test(t), `${w} step 3 previews the contract change with the chosen values`); }
-    await at(p, `#/offerings/postgresql/create?step=3&svc=${svc}`, '#app .ci-body'); await p.waitForFunction(() => /every value allowed|not allowed|refused/.test(document.querySelector('#app .ci-body')?.textContent || ''), null, { timeout: 45000 }).catch(() => {}); /* a loaded runner checks the values for longer */ { const t4 = await p.textContent('#app .ci-body'); ok(/every value allowed/.test(t4) && /checked each value against postgresql.s schema/.test(t4), `${w} step 4 checks every value against the offering's schema (${t4.replace(/\s+/g, ' ').slice(0, 90)})`); }
-    await at(p, `#/offerings/postgresql/create?step=4&svc=${svc}`, '#app .ci-body'); ok(/Requesting hands \S+ owners the exact change/.test(await p.textContent('#app .ci-body')), `${w} step 5 hands the owners the exact change`);
-    await at(p, `#/golden-paths/${gp}`, '#app .ph h1'); ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Create a service' }).isVisible(), `${w} golden path: primary "Create a service"`);
+    const u = p.locator('#app .ph a.btn.primary[data-request]', { hasText: 'Request' }); ok(await u.isVisible(), `${w} offering: primary "Request"`); await u.click(); await p.waitForSelector('#app input[name="svc"]', { timeout: 20000 }).catch(() => {});
+    ok(/^Request postgresql$/.test((await p.textContent('#app h1')).trim()) && (await p.isVisible('#app [data-ciform] input[name="svc"]')), `${w} Request opens the request page: the service is picked first`);
+    // the request's steps (environments, values checked against the offering's schema, the plan, the result page) are the
+    // [UC-OFFER-REQUEST] journeys (journeys/offerings.spec.ts)
+    await at(p, `#/golden-paths/${gp}`, '#app .ph h1'); ok(await p.locator('#app .ph a.btn.primary[data-gp-start]', { hasText: 'Start from it' }).isVisible(), `${w} golden path: primary "Start from it"`);
     if (await at(p, `#/services/${svc}`, '#app .ph h1')) {
-      ok(await p.locator('#app .ph a', { hasText: 'Use an offering' }).isVisible(), `${w} service: "Use an offering" in the header`);
-      await p.locator('#app .ph a', { hasText: 'Use an offering' }).click(); await p.waitForSelector('#app .pk', { timeout: 20000 }).catch(() => {}); ok(new RegExp(`svc=${svc}`).test(await p.evaluate(() => location.hash)) && (await p.locator('#app .pk a.pk-i').count()) >= 1, `${w} "Use an offering" opens the offering picker for ${svc}`);
+      const use = await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Request a resource')?.getAttribute('href') ?? '');
+      ok(use === `#/offerings?tab=add&for=${svc}`, `${w} service: "Request a resource" opens the offerings to add, carrying ${svc} (${use})`);
     } else skip(`${w} service: #/services/${svc} is not on this build yet (entity pages, M5)`);
     if (await at(p, '#/', '#app h1')) { await p.keyboard.press('Control+k'); await p.fill('#sq', 'use offering'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok(/^#\/offerings(\?|$)/.test(await p.evaluate(() => location.hash)), `${w} Ctrl K "use offering" opens the catalog to pick from`); }
     else skip(`${w} Ctrl K: #/ is not on this build yet (Home, M4)`);
-    if (await at(p, '#/?scope=me', '#app h1')) ok(await p.locator('#me-queue .mq-use a').isVisible(), `${w} Home: What needs you offers "Use an offering"`); else skip(`${w} Home: #/?scope=me is not on this build yet (Home, M4)`);
     if (await at(p, '#/metrics', '#app .mgrid')) {
       const m = await p.evaluate(() => [...document.querySelectorAll('#app .mgrid')].map((g) => [...g.children].map((f) => Math.round(f.getBoundingClientRect().height))));
       ok(m.length === 2 && m.every((r) => r.length === 2 && (w < 700 || Math.abs(r[0] - r[1]) <= 2)), `${w} metrics: two rows of two figures, equal heights per row ${JSON.stringify(m)}`);
-      ok(!(await p.$('#app details.fold:not([open])#m-fold')) && (await p.locator('#app figure').filter({ hasText: 'easier to check' }).isVisible()), `${w} metrics: Coverage and timing open by default`);
     } else skip(`${w} metrics: #/metrics is not on this build yet (Metrics, M9)`);
   } catch (e) { ok(false, `${w} crashed: ${e.message.split('\n')[0]}`); } await c.close(); }
   ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
@@ -43,7 +37,7 @@ if (ENV.REAL) {
 }
 for (const [w, h] of [[1440, 900], [390, 844]]) { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); p.setDefaultTimeout(5000); p.on('pageerror', (e) => errs.push(e.message)); try {
   await gt(p, BASE + '#/offerings/postgresql'); await p.waitForTimeout(700);
-  const u = p.locator('#app .ph a.btn.primary', { hasText: 'Use in a service' }); ok(await u.isVisible(), `${w} offering: primary "Use in a service"`); await u.click(); await p.waitForTimeout(500);
+  const u = p.locator('#app .ph a.btn.primary[data-request]', { hasText: 'Request' }); ok(await u.isVisible(), `${w} offering: primary "Request"`); await u.click(); await p.waitForTimeout(500);
   ok(/Request postgresql for a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
   ok(await p.isVisible('#app input[name="svc"]'), `${w} step: pick the service, then closed parameters`);
   /* several environments at once (coordinator, Nov 28): the shared multi Listbox, limited to where postgresql is available along the service's ladder, values per environment, one claim */

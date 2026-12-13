@@ -7,9 +7,9 @@
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
-await p.go('#/sources?focus=src:crossplane'); const c = p.locator('.mt-card'); await c.getByText('provider-aws 1.14.0').first().waitFor({ timeout: 20000 }).catch(() => {});
+await p.go('&as=pat#/sources?focus=src:crossplane'); /* pat, of the platform team that owns the producers */ const c = p.locator('.mt-card'); await c.getByText('provider-aws 1.14.0').first().waitFor({ timeout: 20000 }).catch(() => {});
 const t = await c.innerText();
-ok(/provider-aws 1\.14\.0 · sha256:/.test(t) && /cloudnative-pg 0\.23\.0 · sha256:/.test(t) && /signed by \S+ · used by postgresql/.test(t) && /hub-eu-west\s*: healthy/.test(t), 'Producers: each one per cluster with version, digest, signer, what uses it and health');
+ok(/provider-aws\s+1\.14\.0/.test(t) && /cloudnative-pg\s+0\.23\.0/.test(t) && (await c.locator('.prod-l2 .mono[title*="sha256:"]').count()) >= 2 /* the digest in the version's tooltip */ && /signed by \S+ · used by postgresql/.test(t) && /hub-eu-west\s*: healthy/.test(t), 'Producers: each one per cluster with version, digest, signer, what uses it and health');
 ok(/eu-prod\s*: missing, needed/.test(t) && (await c.locator('button', { hasText: 'Install on missing clusters' }).count()) >= 1, 'a producer missing where an offering needs it says so and offers to install it');
 await p.click('[data-prinstall]'); const ref = p.locator('[data-pi="ref"]');
 const plan = async (v) => { await ref.fill(v); await p.click('[data-pigo]'); await p.locator('#pi-e .mono, #pi-e [role=alert]').first().waitFor({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(300); return p.locator('#pi-e').innerText(); };
@@ -25,7 +25,7 @@ ok(/Pacto may create only the claims of accepted offerings/.test(t), "Pacto's ow
 await p.click('[data-del="producer:provider-aws"]'); await p.locator('#dlg-root .callout').first().waitFor({ timeout: 15000 }).catch(() => {});
 { const d = await p.locator('#dlg-root .callout').first().innerText().catch(() => ''); ok(/BlockInUse/.test(d) && /postgresql/.test(d), `deleting a producer an offering uses is refused: BlockInUse with the offering (${d.slice(0, 90)})`); }
 await p.keyboard.press('Escape');
-await p.go('#/offerings/postgresql'); await p.evaluate(() => document.querySelectorAll('#app details').forEach((d) => (d.open = true))); await p.waitForTimeout(300);
+await p.go('#/offerings/postgresql?tab=built'); /* How it is built */ await p.evaluate(() => document.querySelectorAll('#app details').forEach((d) => (d.open = true))); await p.waitForTimeout(300);
 ok(/Pacto creates the request; \S+'s producer creates the resource with its own cloud identity, limited to what this offering allows/.test(await p.locator('#app').innerText()), 'the offering page says who creates what, with which identity');
 await p.go('#/sources?focus=src:crossplane'); await p.scan('Crossplane');
 await done('producers and cloud identity');

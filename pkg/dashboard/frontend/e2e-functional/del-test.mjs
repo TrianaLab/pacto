@@ -26,10 +26,13 @@ await Promise.all(([[1440, 900], [390, 844]]).map((v0) => [v0]).map(async ([[w, 
     if (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) bad.push(tag + ': menu causes horizontal scroll');
     await item.click(); await p.waitForTimeout(300); const dlg = await p.textContent('#dlg-root .dlg');
     if (!/Impact|Services|Consumers|In use|What goes back|Blocks from it/.test(dlg)) bad.push(tag + ': no impact');
-    if (!(await p.locator('#dlg-root .dlg [data-ap-prev]').count())) bad.push(tag + ': no agent prompt'); if (!(await p.locator('#dlg-root .dlg details summary', { hasText: 'Code' }).count())) bad.push(tag + ': no Code');
-    const confirm = p.locator('#dlg-root .dlg [data-act^="del:"]');
+    /* Withdraw request opens the acting kit's one confirm directly (M15l services P17): its plan and impact, no second step */
+    const kit = label === 'Withdraw request';
+    if (!kit && !(await p.locator('#dlg-root .dlg [data-ap-prev]').count())) bad.push(tag + ': no agent prompt'); if (!kit && !(await p.locator('#dlg-root .dlg details summary', { hasText: 'Code' }).count())) bad.push(tag + ': no Code');
+    if (kit && !/What will happen/.test(dlg)) bad.push(tag + ': no plan');
+    const confirm = p.locator(kit ? '#dlg-root .dlg [data-confirm^="withdraw:"]' : '#dlg-root .dlg [data-act^="del:"]');
     if (code) { if (!dlg.includes(code)) bad.push(tag + ': refusal code missing ' + code); if (await confirm.count()) bad.push(tag + ': refused deletion still offers confirm'); await p.keyboard.press('Escape'); return; }
-    if (!(await confirm.count())) { bad.push(tag + ': no confirm'); return; } await confirm.click(); await p.waitForTimeout(250); await p.click('#dlg-root [data-confirm]'); await p.waitForTimeout(500);
+    if (!(await confirm.count())) { bad.push(tag + ': no confirm'); return; } await confirm.click(); await p.waitForTimeout(250); if (!kit) await p.click('#dlg-root [data-confirm]'); await p.waitForTimeout(500);
     if (!(await p.isVisible('#toast [data-undo]'))) bad.push(tag + ': no undo'); if (!(await p.locator('.del-st').count())) bad.push(tag + ': no status after confirm');
     await p.click('#toast [data-undo]'); await p.waitForTimeout(500); if (await p.locator('.del-st').count()) bad.push(tag + ': undo did not restore'); }); }
   await step(`${w} no page errors`, async () => { if (errs.length) bad.push(`${w} page errors: ${errs.join(' | ')}`); }); await p.context().close(); })); /* parallel: each iteration has its own page */
