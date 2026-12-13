@@ -528,8 +528,9 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 // the tab keeps; a request from Offerings, or a Fix of a dependency's range,
 // as the service's next revision, read by every page at once (the promoter
 // carries a Fix up the service's Stages, the demo story's chapters 2 and 3); a
-// new offering from the starter catalog, listed in Offerings at once (the
-// "Offer something to teams" demo); anything else answers the reference a
+// new offering from the starter catalog or one that implements an interface,
+// listed in Offerings at once (the "Offer something to teams" demo); anything
+// else answers the reference a
 // live host would write.
 func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool, error) {
 	folds := w.tab != nil && w.tab.onRevision != nil
@@ -539,7 +540,7 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 		return w.tab.publish(now, who), false, nil
 	case folds && (fix || isRequest(now.Change)):
 		return w.nextRevision(now, who, fix)
-	case folds && startsFromStarter(now.Change):
+	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
 		rev, err := starterRevision(now, who)
 		if err == nil {
 			err = w.tab.onRevision(rev)

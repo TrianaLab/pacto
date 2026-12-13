@@ -14,6 +14,7 @@ import { plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import type { Route } from '../../router.ts';
+import type { Iface } from './canonical.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates, vulnRuleWords } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
@@ -78,8 +79,10 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list. What Pacto
 // inferred (src 'found', key: its fleet key) is declared through the one Declare dialog, never the four steps.
-export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
-export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean> };
+export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
+// From an interface (#600 M16 phase 13b-2): ifaceRef is the interface the offering implements, pinned by digest, and
+// adapters the adapter each environment binds ('' every environment, then one per environment that overrides it)
+export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own' | 'iface'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string; ownMode?: '' | 'have' | 'build'; tried?: Record<number, boolean>; ifaceRef?: string; adapters?: Record<string, string> };
 // A unit that runs and nobody declared: an inferred service's group, as the cluster groups its workloads. kind says how
 // Pacto wraps it (a Helm release, or the objects of a labelled group); found marks the units Found in your clusters lists.
 export type Release = { cluster: string; ns: string; name: string; kind: 'helm' | 'objects'; found: boolean };
@@ -125,6 +128,11 @@ export const STARTER_SRC: Record<string, string> = {
   backup: 'Velero with CSI snapshots, or the database\'s own backup', model: 'KServe + vLLM, or an AI gateway to Anthropic, OpenAI or Bedrock',
   pacto: 'Pacto Helm chart, by digest', bucket: 'SeaweedFS', queue: 'NATS JetStream',
 };
+// From an interface: each interface the catalog holds with an adapter, as a card; an offering built on it is the same
+// thing on every platform, with the adapter each environment binds picked in Where can teams use it.
+export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
+  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, i.fam].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
+}));
 export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
@@ -183,22 +191,27 @@ export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
   if (d.pick && taken) out.push({ step: 1, f: 'name', code: 'NameTaken', msg: `${d.name} is already in the catalog: change it with Edit on its page, or pick another name.` });
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
+  if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'AdapterRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
 }
 
 // The change POST /api/block/plan and /api/block/publish take for the draft.
 export function cfChange(d: CfDraft) {
-  return { kind: cfKind(d.goal), name: d.name, version: d.version, ...(d.owner ? { owner: d.owner } : {}), start: d.pick?.start ?? {} };
+  const base = { kind: cfKind(d.goal), name: d.name, version: d.version, ...(d.owner ? { owner: d.owner } : {}) };
+  // From an interface: the offering's binding, the same edit paths pacto block plan --implements --set takes
+  if (d.pick?.src === 'iface') return { ...base, edit: { implements: d.ifaceRef ?? '', ...Object.fromEntries(Object.entries(d.adapters ?? {}).filter(([, r]) => r).map(([e, r]) => (e ? [`adapters.${e}.ref`, r] : ['adapter', r]))) } };
+  return { ...base, start: d.pick?.start ?? {} };
 }
 // The draft as declarations for the Code view: the plan's own once Pacto planned it, the change it sends until then.
 export function cfYaml(d: CfDraft, planned?: string): string {
   if (planned) return planned;
   const c = cfChange(d);
   const q = (v: unknown) => JSON.stringify(v);
-  const start = Object.entries(c.start).map(([k, v]) => `  ${k}: ${q(v)}`);
+  const [key, m] = 'edit' in c ? ['edit', c.edit] : ['start', c.start];
+  const lines = Object.entries(m).map(([k, v]) => `  ${k}: ${q(v)}`);
   return [`# the change pacto block plan ${c.kind} sends; the declarations come from the plan`, `kind: ${c.kind}`, `name: ${q(c.name || '<name>')}`, `version: ${q(c.version)}`,
-    ...(d.owner ? [`owner: ${q(d.owner)}`] : []), start.length ? 'start:' : 'start: {}', ...start].join('\n') + '\n';
+    ...(d.owner ? [`owner: ${q(d.owner)}`] : []), lines.length ? `${key}:` : `${key}: {}`, ...lines].join('\n') + '\n';
 }
 
 type Installation = components['schemas']['Fleet.Installation'];

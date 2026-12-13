@@ -2,7 +2,7 @@
 // guiding motion as the long tour (frames.ts). Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action.
 //   delivery     ship a change through Delivery: see it wait at prod, read why, approve it, watch it move, find the record
-//   offer        offer something to teams: Build > Offer something > + New offering > a starter > the steps > Publish > Offerings
+//   offer        offer something to teams: Build > Offer something > + New offering > an interface and its name > the adapter > Publish > Offerings
 //   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Uses and Requested by
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 import { api } from '../lib/api.ts';
@@ -100,26 +100,38 @@ export const DELIVERY: Story = {
 };
 
 // ---- Offer something to teams ----
-const STARTER = 'queue'; // a starter offering the demo's platform does not offer yet
-const starterTab = () => q<HTMLElement>('#app [data-cftab="starter"]');
-const starterCard = () => q<HTMLElement>(`#app [data-cfpick="starter|${STARTER}"]`);
-const pickedStarter = () => !!q(`#app .cf-card.on [data-cfpick="starter|${STARTER}"]`);
+// Build > Offer something > + New offering, built from an interface (#600 M16 phase 13b-2): the starter catalog's queue
+// interface, the adapter that builds it in every environment, then Review and publish; teams find it in Offerings.
+const IFACE = 'queue'; // a starter interface the demo's platform imported, with its adapter
+const NEWOFF = 'jobs-queue'; // the starter catalog's own queue offering already takes the name queue
+const ifaceTab = () => q<HTMLElement>('#app [data-cftab="iface"]');
+const ifaceCard = () => q<HTMLElement>(`#app [data-cfpick="iface|${IFACE}"]`);
+const pickedIface = () => !!q(`#app .cf-card.on [data-cfpick="iface|${IFACE}"]`);
+const nameInput = () => q<HTMLInputElement>('#app [data-cff="name"]');
+const named = () => nameInput()?.value === NEWOFF;
+const adapterSel = () => q<HTMLSelectElement>('#app [data-cfadapter="default"]');
+const adapterPicked = () => !!adapterSel()?.value;
 const cfStep = () => q<HTMLElement>('#app [data-cfstep]')?.dataset.cfstep ?? '';
 const nextBtn = () => q<HTMLElement>('#app [data-cfnext]');
 const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
 const publishBtn = () => q<HTMLButtonElement>('#app [data-cfpublish]');
 const toCatalog = () => q<HTMLElement>('#app .peak a[href="#/offerings"]');
-const offCard = () => q<HTMLElement>(`#app [data-ent="off:${STARTER}"]`);
+const offCard = () => q<HTMLElement>(`#app [data-ent="off:${NEWOFF}"]`);
 const onNew = () => path() === '/build/new';
+// the reader's own moves, for a skip: type into a field, pick the first option, press Continue until a step
+const typeIn = (i: HTMLInputElement | null, v: string) => { if (i) { i.focus(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } };
+const choose = (sel: HTMLSelectElement | null) => { const o = sel?.querySelector<HTMLOptionElement>('option:not([value=""])'); if (sel && o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } };
+async function continueTo(step: string) { for (let i = 0; i < 3 && cfStep() !== step; i++) { const s = cfStep(); click(nextBtn()); await until(() => cfStep() !== s); } }
+async function pickIface() { if (!pickedIface()) { click(ifaceTab()); await until(ifaceCard); click(ifaceCard()); await until(pickedIface); } }
 
 export const OFFER: Story = {
-  id: 'offer', title: 'Offer something to teams', line: 'Build a new offering from the starter catalog and publish it for every team.',
-  acts: { build: 'Build', pick: 'Start', steps: 'Steps', publish: 'Publish', see: 'Offerings' },
+  id: 'offer', title: 'Offer something to teams', line: 'Build a new offering from an interface, with the adapter each environment uses, and publish it for every team.',
+  acts: { build: 'Build', pick: 'Start', built: 'How it is built', publish: 'Publish', see: 'Offerings' },
   recap: [
     ['Build', 'Offer something to teams > + New offering'],
-    ['Start', `${STARTER}, from the starter catalog Pacto ships`],
-    ['Steps', 'what teams choose, where they can use it and who owns it'],
-    ['Publish', `${STARTER} 0.1.0, signed as you`],
+    ['Start', `${NEWOFF}, from the ${IFACE} interface teams ask for on every platform`],
+    ['How it is built', 'the adapter that builds it in every environment'],
+    ['Publish', `${NEWOFF} 0.1.0, signed as you`],
     ['Offerings', 'teams can request it now'],
   ],
   world: async () => { await actAs('pat'); },
@@ -136,7 +148,7 @@ export const OFFER: Story = {
     }),
     step({
       id: 'new', act: 'build', pace: 'hold', action: 'Start a new offering.', detected: 'New offering opened',
-      narration: 'It lists what teams can request today. Start a new offering.',
+      narration: 'It lists what teams can request today, the starter catalog included. Start a new offering.',
       route: () => stay(path() === '/build/offer' || onNew(), '#/build/offer'),
       target: () => q<HTMLElement>('#app [data-bk-newo]'),
       done: onNew,
@@ -144,32 +156,32 @@ export const OFFER: Story = {
       result: () => q<HTMLElement>('#app [role=tablist]'),
     }),
     step({
-      id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${STARTER} under Starters.`, detected: `${STARTER} picked`,
-      narration: `An offering starts from what Pacto found running, a starter or your own chart. Open Starters and pick ${STARTER}: Pacto ships it with an adapter for every environment.`,
+      id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${IFACE} under Interface and name it ${NEWOFF}.`, detected: `${NEWOFF} from ${IFACE}`,
+      narration: `Build it from an interface: what teams ask for, the same on every platform. Open Interface, pick ${IFACE} and name yours ${NEWOFF}: the starter catalog's own ${IFACE} offering already takes that name.`,
       route: () => stay(onNew(), '#/build/new?goal=offer&step=1'),
-      target: () => (starterTab()?.getAttribute('aria-selected') === 'true' ? starterCard() : starterTab()),
-      done: pickedStarter,
-      result: () => q<HTMLElement>('#app [data-cfnext]'),
-      async skip() { click(starterTab()); await until(starterCard); click(starterCard()); await until(pickedStarter); },
+      target: () => (pickedIface() ? nameInput() : ifaceTab()?.getAttribute('aria-selected') === 'true' ? ifaceCard() : ifaceTab()),
+      done: () => pickedIface() && named(),
+      result: nextBtn,
+      async skip() { await pickIface(); typeIn(nameInput(), NEWOFF); await until(named); },
     }),
     step({
-      id: 'steps', act: 'steps', pace: 'hold', action: 'Continue to Review and publish.', detected: 'ready to publish',
-      narration: 'Continue through the steps: what teams can choose, where they can use it and who owns it. Pacto fills in your team.',
+      id: 'adapter', act: 'built', pace: 'hold', action: 'Continue, then pick the adapter for every environment.', detected: 'adapter picked',
+      narration: `Continue to Where can teams use it. An adapter builds ${IFACE} on your platform: pick the one for every environment. A different adapter in one environment overrides it where you need it.`,
       route: () => stay(onNew(), '#/build/new?goal=offer&step=1'),
-      target: nextBtn,
-      done: () => cfStep() === '4',
-      result: publishBtn,
-      async skip() { for (let i = 0; i < 3 && cfStep() !== '4'; i++) { const s = cfStep(); click(nextBtn()); await until(() => cfStep() !== s); } },
+      target: () => (cfStep() === '3' ? adapterSel() : nextBtn()),
+      done: () => cfStep() === '3' && adapterPicked(),
+      result: nextBtn,
+      async skip() { await continueTo('3'); await until(adapterSel); choose(adapterSel()); await until(adapterPicked); },
     }),
     step({
-      id: 'publish', act: 'publish', pace: 'hold', action: `Publish ${STARTER}.`, detected: `${STARTER} published`,
-      narration: 'Pacto planned it and found nothing to refuse. Publish it: Pacto asks you to sign in again, then publishes it as you.',
-      route: () => stay(onNew(), '#/build/new?goal=offer&step=1'),
-      target: () => signin() ?? publishBtn(),
+      id: 'publish', act: 'publish', pace: 'hold', action: `Review and publish ${NEWOFF}.`, detected: `${NEWOFF} published`,
+      narration: 'Continue to Review and publish: Pacto plans it and finds nothing to refuse. Publish it: Pacto asks you to sign in again, then publishes it as you.',
+      route: () => stay(onNew(), '#/build/new?goal=offer&step=3'),
+      target: () => (cfStep() === '3' ? nextBtn() : signin() ?? publishBtn()),
       done: () => cfStep() === '5',
       result: toCatalog,
       async skip() {
-        if (!publishBtn() && !signin()) { await goto('#/build/new?goal=offer&step=1', starterTab); click(starterTab()); await until(starterCard); click(starterCard()); await until(pickedStarter); for (let i = 0; i < 3 && cfStep() !== '4'; i++) { const st = cfStep(); click(nextBtn()); await until(() => cfStep() !== st); } }
+        await continueTo('4');
         await until(() => publishBtn() && !publishBtn()!.disabled);
         click(publishBtn());
         await until(() => signin() || cfStep() === '5');
@@ -178,8 +190,8 @@ export const OFFER: Story = {
       },
     }),
     step({
-      id: 'see', act: 'see', pace: 'hold', action: 'See it in Offerings.', detected: `${STARTER} in Offerings`,
-      narration: `Open Offerings, the catalog teams read: ${STARTER} is there for every team to request.`,
+      id: 'see', act: 'see', pace: 'hold', action: 'See it in Offerings.', detected: `${NEWOFF} in Offerings`,
+      narration: `Open Offerings, the catalog teams read: ${NEWOFF} is there for every team to request, built the same way everywhere.`,
       route: () => stay(cfStep() === '5' || path() === '/offerings', '#/offerings'),
       target: () => toCatalog() ?? q<HTMLElement>('.side a[href="#/offerings"]'),
       done: () => path() === '/offerings' && !!offCard(),
@@ -187,7 +199,7 @@ export const OFFER: Story = {
       async skip() { location.hash = '#/offerings'; await until(offCard); },
     }),
     bookend({ id: 'explore', act: 'end', world: 1, route: '#/offerings', action: 'Explore freely.',
-      narration: `You built ${STARTER} in Build and published it: teams find it in Offerings. Build is yours now, with the same data.` }),
+      narration: `You built ${NEWOFF} from an interface in Build and published it: teams find it in Offerings. Build is yours now, with the same data.` }),
   ],
 };
 

@@ -24,7 +24,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -670,6 +670,25 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfErrs(d, false, true).map((e) => [e.step, e.code])).toEqual([[1, 'NameTaken']]);
     // a golden path published for the first time names its owner team too
     expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
+  });
+
+  it('builds an offering from an interface: the interface pinned and the adapter each environment binds, as pacto block plan --implements --set (13b-2)', () => {
+    const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
+    expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
+    const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };
+    expect(cfErrs(d).map((e) => [e.step, e.code]), 'every environment needs an adapter').toEqual([[3, 'AdapterRequired']]);
+    const done = { ...d, adapters: { '': 'oci://r/adapters/queue/nats@sha256:b', prod: 'oci://r/adapters/queue/nats@sha256:b', test: '' } };
+    expect(cfErrs(done)).toEqual([]);
+    expect(cfChange(done)).toEqual({ kind: 'offering', name: 'orders-queue', version: '0.1.0', owner: 'platform',
+      edit: { implements: 'oci://r/interfaces/queue@sha256:a', adapter: 'oci://r/adapters/queue/nats@sha256:b', 'adapters.prod.ref': 'oci://r/adapters/queue/nats@sha256:b' } });
+    expect(cfYaml(done)).toContain('edit:\n  implements: "oci://r/interfaces/queue@sha256:a"');
+  });
+
+  it('names the starter catalog an offering came from, and the platform\'s own one of a starter\'s name replaces it (13b-2)', () => {
+    expect(starterNote({ n: 'queue', prov: 'declared', from: ['starter-catalog'] })).toBe('Published by the Pacto starter catalog.');
+    expect(starterNote({ n: 'postgresql', prov: 'declared' })).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
+    expect(starterNote({ n: 'redis', prov: 'declared' })).toBe('');
+    expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
   });
 
   it('gives the interface, adapter and catalog their one Import in Offer something, and links starters to a remote catalog (#600 M15l D3, D13)', () => {

@@ -28,7 +28,8 @@ if (ENV.REAL) W.splice(0, W.length,
   ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
   ['offering request (claim)', real('#/offerings/postgresql/request?for=invoices'), null, null],
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
-  ['offering from a starter', '#/build/new?goal=offer&step=1', null, pick('starter', 'starter|queue')], // postgresql is in the demo's catalog already (NameTaken)
+  // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
+  ['offering from an interface', '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
   ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, null],
   // Path to production as alice, who may not publish the platform map: a rename on a ladder, then Ask for this change
   ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-name]').first().fill('web-x'); await p.locator('.mt-card [data-ld-name]').first().press('Tab'); }],
@@ -50,6 +51,7 @@ await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]])
     if (/step=done|step=7\b|js=4|\/create\?step=6|^#\/offerings\/requests\//.test(h0) || (await p.locator('#app .peak, #app .del-st, #app .cf-done').count())) break;
     if (ENV.REAL && /goal=offer/.test(h0) && /step=2/.test(h0) && (await p.locator('[data-cff="version"]').count()) && !(await p.locator('[data-cff="version"]').inputValue())) { await p.fill('[data-cff="version"]', '9.9.9'); await p.press('[data-cff="version"]', 'Tab'); }
     if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cff="owner"]').count()) && !(await p.locator('[data-cff="owner"]').inputValue())) { await p.fill('[data-cff="owner"]', 'payments'); await p.keyboard.press('Escape'); await p.locator('[data-cff="owner"]').blur(); }
+    if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cfadapter="default"]').count()) && !(await p.locator('[data-cfadapter="default"]').inputValue())) await p.locator('[data-cfadapter="default"]').selectOption({ index: 1 });
     if (ENV.REAL && /goal=agent/.test(h0) && /step=3/.test(h0)) { const id = p.locator('.cf-form input:visible').first(); if (await id.count() && !(await id.inputValue())) { await id.fill('oidc:agent@acme.example'); await id.press('Tab'); } }
     if (!ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && !(await p.locator('[data-cfenv]:checked').count())) { await p.click('[data-cfenv="staging"]'); await p.waitForTimeout(300); } /* an offering needs one environment */
     let el = null; for (const s of PRIMARY) { const l = p.locator(s).filter({ visible: true }).first(); if (await l.count()) { el = l; break; } }

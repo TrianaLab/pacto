@@ -409,13 +409,16 @@ test.describe('the short demos', () => {
     expect(held.filter((x) => x.stage === SERVICE && x.namespace === 'prod'), 'nothing of payments-service waits at prod').toEqual([]);
   });
 
-  test('offer something to teams: a new offering built from a starter in Build is published and listed in Offerings', async ({ page }) => {
+  test('offer something to teams: a new offering built from an interface in Build is published and listed in Offerings', async ({ page }) => {
     test.setTimeout(420_000);
     const problems: string[] = [];
-    expect(await walkDemo(page, 'offer', problems)).toEqual(['build', 'new', 'pick', 'steps', 'publish', 'see']);
+    expect(await walkDemo(page, 'offer', problems)).toEqual(['build', 'new', 'pick', 'adapter', 'publish', 'see']);
     expect(problems).toEqual([]);
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
-    await expect(app(page).locator('[data-ent="off:queue"] [data-request="queue"]')).toBeVisible({ timeout: T });
+    await expect(app(page).locator('[data-ent="off:jobs-queue"] [data-request="jobs-queue"]')).toBeVisible({ timeout: T });
+    // built from the interface with the adapter picked, as Build's page of it says
+    await page.evaluate(() => { location.hash = '#/build/offer/jobs-queue?tab=built'; });
+    await expect(app(page).locator('#off-impl [data-impl-adapters]')).toContainText('queue', { timeout: T });
   });
 
   test('request infrastructure: the request goes Ready and the service uses the offering', async ({ page }) => {

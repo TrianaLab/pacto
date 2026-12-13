@@ -85,6 +85,19 @@ export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
   }).catch(() => []);
 }
 
+// What a new offering built on interface n needs (#600 M16 phase 13b-2, From an interface): the interface's reference
+// pinned by digest, as an offering that implements it binds it, and the adapters it may bind. null when no offering Pacto
+// reads implements it yet, so its pinned reference is unknown.
+export async function interfaceStart(n: string): Promise<{ ref: string; adapters: AdapterChoice[] } | null> {
+  const c = await readCanonical('interface', n).catch(() => null);
+  for (const o of c?.facts.offerings ?? []) {
+    const d = await cached(`canonical:off:${o}`, () => Promise.resolve().then(() => api.fleetEntityDetail('offering', o)).catch(() => null));
+    const ref = d?.entity.implementation?.interface.ref ?? '';
+    if (ref.includes('@sha256:')) return { ref, adapters: await adapterChoices(n) };
+  }
+  return null;
+}
+
 // The categories and families the filters offer, from the interfaces read, sorted.
 export function facetsOf(ifaces: readonly Iface[] | null): { cats: string[]; fams: string[] } {
   const s = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();

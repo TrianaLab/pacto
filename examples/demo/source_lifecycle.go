@@ -1,7 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"io/fs"
 	"maps"
 	"path"
 	"slices"
@@ -119,13 +122,22 @@ func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 // drafts it from the newest published one.
 func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 	b := p.bundle(c)
-	if b == nil {
+	var files map[string][]byte
+	var err error
+	switch ref, implements := c.Edit.Set["implements"].(string); {
+	case b == nil && implements:
+		files, err = p.implementing(c, ref)
+		if err != nil {
+			return block.Plan{}, err
+		}
+	case b == nil:
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to bind")
-	}
-	files := adapterkit.FilesOf(b.FS)
-	v, err := semver.NewVersion(b.Contract.Service.Version)
-	if err == nil {
-		files[contractFile], err = producer.SetYAML(b.RawYAML, []string{"service", "version"}, v.IncPatch().String())
+	default:
+		files = adapterkit.FilesOf(b.FS)
+		var v *semver.Version
+		if v, err = semver.NewVersion(b.Contract.Service.Version); err == nil {
+			files[contractFile], err = producer.SetYAML(b.RawYAML, []string{"service", "version"}, v.IncPatch().String())
+		}
 	}
 	if err == nil {
 		files[producer.OfferingFile], err = producer.EditBinding(files[producer.OfferingFile], c.Edit.Set)
@@ -148,6 +160,36 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 		}
 	}
 	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// implementing is a new offering c names that implements the interface ref
+// pins, as the app's binding planner drafts it (internal/app,
+// bindingPlanner.implement): its own contract, named, versioned and owned
+// as c says, and a byte copy of the interface's core. An unpinned ref, or
+// one the tab holds no interface at, is refused.
+func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string][]byte, error) {
+	if !strings.Contains(ref, "@sha256:") {
+		return nil, refusal.New(refusal.OfferingRefNotPinned, "implements", ref+" names no digest: pin the interface the offering implements")
+	}
+	ib := p.byRef[contract.OCIScheme+contract.TrimOCIScheme(ref)]
+	if ib == nil || ib.Contract.Interface == nil || ib.Contract.SchemaOf(contract.CoreConfiguration) == "" {
+		return nil, refusal.New(refusal.AdapterInterfaceMismatch, "implements", ref+" is no interface the tab holds")
+	}
+	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
+	data, err := fs.ReadFile(ib.FS, core)
+	if err != nil {
+		return nil, refusal.New(refusal.InterfaceInvalid, "implements", ref+": reading its core "+core)
+	}
+	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  owner: {team: %s}\n  offering: %s\n  implements:\n    ref: %s\nconfigurations:\n  - name: %s\n    schema: %s\n    required: true\n",
+		contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), cmp.Or(c.Owner, "platform"), c.Name, ref, contract.CoreConfiguration, core)
+	return map[string][]byte{contractFile: []byte(text), core: data}, nil
+}
+
+// implementsInterface says c plans an offering that implements an
+// interface (Build > Offer something > + New offering, From an interface),
+// which the tab lists in Offerings once a person publishes it.
+func implementsInterface(c block.Change) bool {
+	return editsBinding(c) && c.Edit.Set["implements"] != nil
 }
 
 // editsBinding says c sets a path of an offering's binding rather than
