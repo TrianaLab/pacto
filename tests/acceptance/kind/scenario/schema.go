@@ -504,6 +504,24 @@ func (sc *Scenario) validateActions(where string, actions []Action) []error {
 }
 
 func (sc *Scenario) validateAction(w string, a Action) []error {
+	errs := sc.validateKind(w, a)
+	if a.As != "" && !validIdentity(a.As) {
+		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, a.As))
+	}
+	if a.Cluster != "" {
+		if _, ok := sc.Clusters[a.Cluster]; !ok {
+			errs = append(errs, fmt.Errorf("%s: no cluster %s", w, a.Cluster))
+		}
+	}
+	errs = append(errs, validateExpect(w, a.Expect)...)
+	if a.Save != nil {
+		errs = append(errs, validateRegex(w, a.Save.Regex)...)
+	}
+	return errs
+}
+
+// validateKind checks the fields of the action's one kind.
+func (sc *Scenario) validateKind(w string, a Action) []error {
 	var errs []error
 	tmpl := ""
 	switch {
@@ -532,18 +550,6 @@ func (sc *Scenario) validateAction(w string, a Action) []error {
 		if _, ok := sc.Templates[tmpl]; !ok {
 			errs = append(errs, fmt.Errorf("%s: no template %s", w, tmpl))
 		}
-	}
-	if a.As != "" && !validIdentity(a.As) {
-		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, a.As))
-	}
-	if a.Cluster != "" {
-		if _, ok := sc.Clusters[a.Cluster]; !ok {
-			errs = append(errs, fmt.Errorf("%s: no cluster %s", w, a.Cluster))
-		}
-	}
-	errs = append(errs, validateExpect(w, a.Expect)...)
-	if a.Save != nil {
-		errs = append(errs, validateRegex(w, a.Save.Regex)...)
 	}
 	return errs
 }
@@ -665,6 +671,7 @@ func (c Check) sources() int {
 
 var (
 	refRe      = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(\}|:-|:)`)
+	paramRe    = regexp.MustCompile(`\$\{[^}]*\}`)
 	builtinVar = []string{"WORK", "SCENARIO", "rc"}
 )
 
@@ -675,53 +682,14 @@ func (sc *Scenario) checkRefs() error {
 	var tree any
 	b, _ := json.Marshal(sc)
 	_ = json.Unmarshal(b, &tree)
-	defined := map[string]bool{}
+	w := &refWalker{defined: map[string]bool{}}
 	for _, n := range append(append(append([]string{}, sc.Vars.Keys...), sc.Harness.Exports...), builtinVar...) {
-		defined[n] = true
+		w.defined[n] = true
 	}
-	var patterns []*regexp.Regexp
-	var refs []string
-	var walk func(v any, key string)
-	walk = func(v any, key string) {
-		switch t := v.(type) {
-		case map[string]any:
-			for k, sub := range t {
-				if k == "Harness" {
-					continue
-				}
-				if with, ok := sub.(map[string]any); ok && k == "With" {
-					for p := range with {
-						defined[p] = true
-					}
-				}
-				walk(sub, k)
-			}
-		case []any:
-			for _, sub := range t {
-				walk(sub, key)
-			}
-		case string:
-			if key == "Var" {
-				if strings.Contains(t, "${") {
-					patterns = append(patterns, regexp.MustCompile("^"+regexp.MustCompile(`\$\{[^}]*\}`).ReplaceAllString(regexp.QuoteMeta(t), ".+")+"$"))
-				}
-				defined[t] = true
-			}
-			for _, m := range refRe.FindAllStringSubmatch(t, -1) {
-				if m[2] == "}" {
-					refs = append(refs, m[1])
-				}
-			}
-		}
-	}
-	walk(tree, "")
+	w.walk(tree, "")
 	var missing []string
-	for _, r := range refs {
-		known := defined[r]
-		for _, p := range patterns {
-			known = known || p.MatchString(r)
-		}
-		if !known && !contains(missing, r) {
+	for _, r := range w.refs {
+		if !w.known(r) && !contains(missing, r) {
 			missing = append(missing, r)
 		}
 	}
@@ -729,4 +697,61 @@ func (sc *Scenario) checkRefs() error {
 		return fmt.Errorf("undefined variables (no var, export, parameter or save names them): %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+// refWalker collects, over a scenario as JSON, the names it defines (with
+// keys, save vars) and the names it refers to.
+type refWalker struct {
+	defined  map[string]bool
+	patterns []*regexp.Regexp
+	refs     []string
+}
+
+func (w *refWalker) walk(v any, key string) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, sub := range t {
+			if k == "Harness" {
+				continue
+			}
+			if with, ok := sub.(map[string]any); ok && k == "With" {
+				for p := range with {
+					w.defined[p] = true
+				}
+			}
+			w.walk(sub, k)
+		}
+	case []any:
+		for _, sub := range t {
+			w.walk(sub, key)
+		}
+	case string:
+		w.str(t, key)
+	}
+}
+
+func (w *refWalker) str(t, key string) {
+	if key == "Var" {
+		if strings.Contains(t, "${") {
+			parts := paramRe.Split(t, -1)
+			for i := range parts {
+				parts[i] = regexp.QuoteMeta(parts[i])
+			}
+			w.patterns = append(w.patterns, regexp.MustCompile("^"+strings.Join(parts, ".+")+"$"))
+		}
+		w.defined[t] = true
+	}
+	for _, m := range refRe.FindAllStringSubmatch(t, -1) {
+		if m[2] == "}" {
+			w.refs = append(w.refs, m[1])
+		}
+	}
+}
+
+func (w *refWalker) known(name string) bool {
+	known := w.defined[name]
+	for _, p := range w.patterns {
+		known = known || p.MatchString(name)
+	}
+	return known
 }

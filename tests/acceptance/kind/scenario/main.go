@@ -107,10 +107,7 @@ func run(ctx context.Context, file, report string, cmd Commander, stdout, stderr
 
 // repoRoot is the directory above the scenario file holding go.mod.
 func repoRoot(file string) (string, error) {
-	dir, err := filepath.Abs(filepath.Dir(file))
-	if err != nil {
-		return "", err
-	}
+	dir, _ := filepath.Abs(filepath.Dir(file))
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
 			return dir, nil

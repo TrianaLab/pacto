@@ -30,7 +30,6 @@ type Runner struct {
 	vars    *scope
 	report  *Report
 	stops   []func()
-	persons map[string]string
 }
 
 // Failure names everything about a claim that did not hold: the scenario,
@@ -129,8 +128,7 @@ func newRunner(sc *Scenario, cmd Commander, out io.Writer, root string) *Runner 
 			}
 			return err == nil
 		},
-		vars:    newScope(sc.Vars),
-		persons: map[string]string{},
+		vars: newScope(sc.Vars),
 	}
 	r.vars.fn = r.resolveFn
 	r.report = &Report{Scenario: sc.Name, File: sc.file, Result: "running"}
@@ -162,7 +160,7 @@ type cursor struct {
 func (r *Runner) Run(parent context.Context) error {
 	start := r.now()
 	r.report.Started = start
-	ctx, cancel := context.WithDeadline(parent, start.Add(time.Duration(r.sc.Budget)))
+	ctx, cancel := context.WithTimeout(parent, time.Duration(r.sc.Budget))
 	defer cancel()
 	if _, ok := r.vars.lookupOK("WORK"); !ok {
 		dir, err := os.MkdirTemp("", "scenario-"+r.sc.Name+"-")
@@ -185,17 +183,14 @@ func (r *Runner) Run(parent context.Context) error {
 		r.stops[i]()
 	}
 	r.report.Seconds = r.now().Sub(start).Seconds()
+	if err != nil {
+		// phases only ever return a Failure: action names every error.
+		r.report.Result, r.report.Failure = "fail", err.(*Failure)
+		return err
+	}
 	r.report.Result = "pass"
-	var f *Failure
-	if errors.As(err, &f) {
-		r.report.Result, r.report.Failure = "fail", f
-	} else if err != nil {
-		r.report.Result = "fail"
-	}
-	if err == nil {
-		r.printf("\nSCENARIO %s PASS\n", r.sc.Name)
-	}
-	return err
+	r.printf("\nSCENARIO %s PASS\n", r.sc.Name)
+	return nil
 }
 
 func (r *Runner) phases(ctx context.Context) error {

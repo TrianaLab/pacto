@@ -250,17 +250,38 @@ func expect(e *Expect, res Result) error {
 	if res.Err != nil && res.Exit == -1 {
 		return res.Err
 	}
-	switch e.Exit {
-	case "", "success":
-		if !res.ok() {
-			return fail("exit 0", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()))
-		}
-	case "failure":
-		if res.ok() {
-			return fail("a non-zero exit", "exit 0: "+res.combined())
+	if err := expectExit(e.Exit, res); err != nil {
+		return err
+	}
+	if err := expectText(e, res.combined()); err != nil {
+		return err
+	}
+	out := strings.TrimSpace(res.Stdout)
+	if e.Equals != nil && out != *e.Equals {
+		return fail("the output is %q", out, *e.Equals)
+	}
+	if e.Lines != nil && len(fieldsBy(out, "\n")) != *e.Lines {
+		return fail("the output has %d lines", out, *e.Lines)
+	}
+	for _, j := range e.JSON {
+		if err := expectJSON(j, res.Stdout); err != nil {
+			return err
 		}
 	}
-	all := res.combined()
+	return nil
+}
+
+func expectExit(exit string, res Result) error {
+	switch {
+	case (exit == "" || exit == "success") && !res.ok():
+		return fail("exit 0", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()))
+	case exit == "failure" && res.ok():
+		return fail("a non-zero exit", "exit 0: "+res.combined())
+	}
+	return nil
+}
+
+func expectText(e *Expect, all string) error {
 	for _, want := range e.Contains {
 		if !strings.Contains(all, want) {
 			return fail("the output contains %q", all, want)
@@ -274,20 +295,6 @@ func expect(e *Expect, res Result) error {
 	for _, re := range e.Matches {
 		if !regexp.MustCompile(re).MatchString(all) {
 			return fail("the output matches %s", all, re)
-		}
-	}
-	out := strings.TrimSpace(res.Stdout)
-	if e.Equals != nil && out != *e.Equals {
-		return fail("the output is %q", out, *e.Equals)
-	}
-	if e.Lines != nil {
-		if n := len(fieldsBy(out, "\n")); n != *e.Lines {
-			return fail("the output has %d lines", out, *e.Lines)
-		}
-	}
-	for _, j := range e.JSON {
-		if err := expectJSON(j, res.Stdout); err != nil {
-			return err
 		}
 	}
 	return nil
@@ -312,27 +319,36 @@ func expectJSON(j JSONExpect, stdout string) error {
 	if j.Lines {
 		items = fieldsBy(got, "\n")
 	}
-	at := func(what string, args ...any) error {
-		return fail("%s %s", got, j.Path, fmt.Sprintf(what, args...))
+	if why := jsonMismatch(j, got, items); why != "" {
+		return fail("%s %s", got, j.Path, why)
 	}
+	return nil
+}
+
+// jsonMismatch says what about a JSONPath result does not hold, or "".
+func jsonMismatch(j JSONExpect, got string, items []string) string {
 	switch {
 	case j.Equals != nil && got != *j.Equals:
-		return at("is %q", *j.Equals)
+		return fmt.Sprintf("is %q", *j.Equals)
 	case j.Matches != "" && !regexp.MustCompile(j.Matches).MatchString(got):
-		return at("matches %s", j.Matches)
+		return "matches " + j.Matches
 	case j.Empty != nil && (got == "") != *j.Empty:
-		return at("is empty: %t", *j.Empty)
+		return fmt.Sprintf("is empty: %t", *j.Empty)
 	case j.Count != nil && len(items) != *j.Count:
-		return at("holds %d items", *j.Count)
+		return fmt.Sprintf("holds %d items", *j.Count)
 	}
+	return itemsMismatch(j, items)
+}
+
+func itemsMismatch(j JSONExpect, items []string) string {
 	for _, want := range j.Contains {
 		if !contains(items, want) {
-			return at("holds %q", want)
+			return fmt.Sprintf("holds %q", want)
 		}
 	}
 	for _, bad := range j.NotContains {
 		if contains(items, bad) {
-			return at("does not hold %q", bad)
+			return fmt.Sprintf("does not hold %q", bad)
 		}
 	}
 	if j.Distinct {
@@ -340,11 +356,11 @@ func expectJSON(j JSONExpect, stdout string) error {
 		sort.Strings(sorted)
 		for i := 1; i < len(sorted); i++ {
 			if sorted[i] == sorted[i-1] {
-				return at("holds %q once", sorted[i])
+				return fmt.Sprintf("holds %q once", sorted[i])
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
 func newJSONPath(path string) (*jsonpath.JSONPath, error) {

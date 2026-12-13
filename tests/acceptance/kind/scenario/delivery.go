@@ -70,10 +70,7 @@ func (o *operation) summary() string {
 }
 
 func (r *Runner) getOp(ctx context.Context, s *scope, ns, name string) (*operation, error) {
-	res, err := r.kubectl(ctx, s, "", "", "-n", ns, "get", "operation", name, "-o", "json")
-	if err != nil {
-		return nil, err
-	}
+	res := r.kubectl(ctx, s, "", "", "-n", ns, "get", "operation", name, "-o", "json")
 	var op operation
 	if !res.ok() || json.Unmarshal([]byte(res.Stdout), &op) != nil {
 		return nil, fail("the Operation %s/%s can be read", res.combined(), ns, name)
@@ -117,10 +114,7 @@ func (r *Runner) artifact(ctx context.Context, s *scope, a Action) error {
 	if err != nil {
 		return err
 	}
-	tgz, err := tarball(files)
-	if err != nil {
-		return err
-	}
+	tgz := tarball(files)
 	path := filepath.Join(os.TempDir(), fmt.Sprintf("artifact-%d.tgz", r.now().UnixNano()))
 	if err := os.WriteFile(path, tgz, 0o644); err != nil {
 		return err
@@ -130,33 +124,27 @@ func (r *Runner) artifact(ctx context.Context, s *scope, a Action) error {
 	for _, k := range sortedKeys(ann) {
 		args = append(args, "--annotation", k+"="+ann[k])
 	}
-	c, err := r.command(ctx, s, nil, false, "", "", "", nil)
-	if err != nil {
-		return err
-	}
-	c.Argv = append(args, f[0], path+":"+f[1])
-	res := r.cmd.Run(ctx, c)
+	res := r.exec(ctx, s, "", "", append(args, f[0], path+":"+f[1])...)
 	if !res.ok() || !strings.HasPrefix(strings.TrimSpace(res.Stdout), "sha256:") {
 		return fail("oras pushes the artifact %s and names its digest", res.combined(), f[0])
 	}
 	return r.save(s, a.Save, res)
 }
 
-// tarball is files as one gzipped tar, in name order.
-func tarball(files map[string]string) ([]byte, error) {
+// tarball is files as one gzipped tar, in name order (writes to memory do
+// not fail).
+func tarball(files map[string]string) []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	for _, name := range sortedKeys(files) {
 		body := []byte(files[name])
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
-			return nil, err
-		}
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
 		_, _ = tw.Write(body)
 	}
 	_ = tw.Close()
 	_ = gz.Close()
-	return buf.Bytes(), nil
+	return buf.Bytes()
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -220,42 +208,49 @@ func (r *Runner) entryVersion(kind, name string) (string, error) {
 // catalog version, pinned by digest; ${kinds:GROUP} every composite kind of
 // GROUP the cluster serves, comma separated.
 func (r *Runner) resolveFn(fn, arg string) (string, error) {
-	ctx := context.Background()
 	switch fn {
 	case "ref":
-		v, err := r.entryVersion("offering", arg)
-		if err == nil && v == "" {
-			v, err = r.entryVersion("template", arg)
-		}
-		if err != nil || v == "" {
-			return "", fmt.Errorf("the starter catalog lists no offering or golden path %s (%v)", arg, err)
-		}
-		f, err := r.vars.expandAll([]string{"${REG_HOST}", "${CATALOG_ORG}"})
-		if err != nil {
-			return "", err
-		}
-		d, err := r.digestOf(ctx, r.vars, f[1]+"/"+arg+":"+v)
-		if err != nil || d == "" {
-			return "", fmt.Errorf("%s/%s:%s has no digest in the registry (%v)", f[1], arg, v, err)
-		}
-		return fmt.Sprintf("oci://%s/%s/%s:%s@%s", f[0], f[1], arg, v, d), nil
+		return r.refOf(arg)
 	case "kinds":
-		list, err := r.kubeJSON(ctx, r.vars, "compositeresourcedefinitions.apiextensions.crossplane.io")
-		if err != nil || list == nil {
-			return "", fmt.Errorf("the cluster's XRDs could not be read (%v)", err)
-		}
-		var kinds []string
-		for _, it := range items(list) {
-			if str(it, "spec", "group") == arg {
-				kinds = append(kinds, str(it, "spec", "names", "plural")+"."+arg)
-			}
-		}
-		if len(kinds) == 0 {
-			return "", fmt.Errorf("the cluster serves no composite kind of %s", arg)
-		}
-		return strings.Join(kinds, ","), nil
+		return r.kindsOf(arg)
 	}
 	return "", fmt.Errorf("no resolver %s", fn)
+}
+
+func (r *Runner) refOf(name string) (string, error) {
+	v, err := r.entryVersion("offering", name)
+	if err == nil && v == "" {
+		v, err = r.entryVersion("template", name)
+	}
+	if err != nil || v == "" {
+		return "", fmt.Errorf("the starter catalog lists no offering or golden path %s (%v)", name, err)
+	}
+	f, err := r.vars.expandAll([]string{"${REG_HOST}", "${CATALOG_ORG}"})
+	if err != nil {
+		return "", err
+	}
+	d, err := r.digestOf(context.Background(), r.vars, f[1]+"/"+name+":"+v)
+	if err != nil || d == "" {
+		return "", fmt.Errorf("%s/%s:%s has no digest in the registry (%v)", f[1], name, v, err)
+	}
+	return fmt.Sprintf("oci://%s/%s/%s:%s@%s", f[0], f[1], name, v, d), nil
+}
+
+func (r *Runner) kindsOf(group string) (string, error) {
+	list, err := r.kubeJSON(context.Background(), r.vars, "compositeresourcedefinitions.apiextensions.crossplane.io")
+	if err != nil || list == nil {
+		return "", fmt.Errorf("the cluster's XRDs could not be read (%v)", err)
+	}
+	var kinds []string
+	for _, it := range items(list) {
+		if str(it, "spec", "group") == group {
+			kinds = append(kinds, str(it, "spec", "names", "plural")+"."+group)
+		}
+	}
+	if len(kinds) == 0 {
+		return "", fmt.Errorf("the cluster serves no composite kind of %s", group)
+	}
+	return strings.Join(kinds, ","), nil
 }
 
 // sign: the organization's CI signs every copied offering, the canonical
@@ -317,7 +312,7 @@ func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	if err != nil {
 		return err
 	}
-	if res, _ := r.run(ctx, s, "oras", "tag", "--plain-http", lreg+"/"+repo+"@"+digest, ver); !res.ok() {
+	if res := r.exec(ctx, s, "", "", "oras", "tag", "--plain-http", lreg+"/"+repo+"@"+digest, ver); !res.ok() {
 		return fail("oras tags %s %s for %s", res.combined(), svc, ver, env)
 	}
 	err = r.poll(ctx, 270*time.Second, 3*time.Second, fmt.Sprintf("%s %s reaches status.published of %s/%s", svc, ver, ns, stage), func() (bool, string, error) {
@@ -332,7 +327,7 @@ func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	if err != nil {
 		return err
 	}
-	if err := r.concluded(ctx, s, ns, op, approver, "Succeeded/"); err != nil {
+	if _, err := r.concluded(ctx, s, ns, op, approver, "Succeeded/"); err != nil {
 		return err
 	}
 	st, err := r.kubeJSON(ctx, s, "stage", stage, "-n", ns)
@@ -349,21 +344,11 @@ func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	if err != nil {
 		return err
 	}
-	if err := r.concluded(ctx, s, ns, p, approver, "Succeeded/Unverified"); err != nil {
+	if _, err := r.concluded(ctx, s, ns, p, approver, "Succeeded/Unverified"); err != nil {
 		return err
 	}
 	r.printf("  delivered %s %s to %s: promote %s, provision %s\n", svc, ver, env, op, p)
 	return r.save(s, a.Save, Result{Stdout: p})
-}
-
-// run runs a command with already expanded args.
-func (r *Runner) run(ctx context.Context, s *scope, args ...string) (Result, error) {
-	c, err := r.command(ctx, s, nil, false, "", "", "", nil)
-	if err != nil {
-		return Result{}, err
-	}
-	c.Argv = args
-	return r.cmd.Run(ctx, c), nil
 }
 
 // waitOperation prints the first Operation of stage of typ moving to ref.
@@ -381,37 +366,42 @@ func (r *Runner) waitOperation(ctx context.Context, s *scope, ns, stage, typ, re
 }
 
 // concluded settles an Operation and checks its outcome starts with want.
-func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, want string) error {
+func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, want string) (*operation, error) {
 	op, err := r.settle(ctx, s, ns, name, approver)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !strings.HasPrefix(op.outcome(), want) {
-		return fail("%s/%s concludes %s", op.summary(), ns, name, want)
+		return nil, fail("%s/%s concludes %s", op.summary(), ns, name, want)
 	}
-	return nil
+	return op, nil
 }
 
 // settle waits up to four minutes for an Operation to conclude, approver
 // answering each hold once: an Operation can be held twice, before it
-// applies and after (VerifyUnknown), and each hold asks its own question.
+// applies and after (VerifyUnknown), and each hold asks its own question. An
+// approval that fails ends the wait.
 func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string) (*operation, error) {
 	var op *operation
+	var approveErr error
 	approved := ""
 	err := r.poll(ctx, 4*time.Minute, 3*time.Second, fmt.Sprintf("%s/%s concludes", ns, name), func() (bool, string, error) {
 		var err error
 		if op, err = r.getOp(ctx, s, ns, name); err != nil {
-			return false, err.Error(), err
+			return false, err.Error(), nil
 		}
 		if op.Status.Phase == "Held" && op.Status.Question != approved {
 			r.printf("  %s is held (%s): %s approves\n", name, op.Status.Question, approver)
-			if err := r.approve(ctx, s, ns, name, approver, op); err != nil {
-				return false, "", err
+			if approveErr = r.approve(ctx, s, ns, name, approver, op); approveErr != nil {
+				return true, "", nil
 			}
 			approved = op.Status.Question
 		}
 		return op.Status.Phase == "Concluded", op.summary(), nil
 	})
+	if approveErr != nil {
+		return nil, approveErr
+	}
 	return op, err
 }
 
@@ -520,43 +510,13 @@ func (r *Runner) retired(ctx context.Context, s *scope, rt *Retired) error {
 	if err != nil {
 		return err
 	}
-	var kept, orphaned []string
-	for _, c := range op.Status.Plan.Provision.Changes {
-		if c.Action != "delete" || c.DeletionPolicy != "Orphan" {
-			continue
-		}
-		orphaned = append(orphaned, c.Name)
-		if len(c.Kept) == 0 {
-			return fail("the retire %s/%s lists what %s keeps", op.summary(), ns, opName, c.Configuration)
-		}
-		for _, k := range c.Kept {
-			kept = append(kept, keptRef(k))
-		}
-		named := false
-		for _, n := range op.Status.Plan.Provision.Notes {
-			named = named || n.Code == "DATA_KEPT" && n.Configuration == c.Configuration && strings.Contains(n.Next, "--type delete-data")
-		}
-		if !named {
-			return fail("the retire %s/%s names the delete-data for what %s keeps", op.summary(), ns, opName, c.Configuration)
-		}
+	kept, orphaned, err := keptBy(op, ns+"/"+opName)
+	if err != nil {
+		return err
 	}
-	sort.Strings(kept)
 	err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("retiring %s in %s leaves nothing but what its result lists as kept (%s)", svc, env, strings.Join(kept, " ")), func() (bool, string, error) {
-		left, err := r.left(ctx, s, ns, svc, env)
-		if err != nil {
-			return false, "", err
-		}
-		var rest []string
-		for _, ref := range left {
-			ok, err := r.keptOrOwned(ctx, s, ns, kept, ref)
-			if err != nil {
-				return false, "", err
-			}
-			if !ok {
-				rest = append(rest, ref)
-			}
-		}
-		return len(rest) == 0, strings.Join(rest, " "), nil
+		rest, err := r.notKept(ctx, s, ns, svc, env, kept)
+		return len(rest) == 0, strings.Join(rest, " "), err
 	})
 	if err != nil {
 		return err
@@ -574,6 +534,53 @@ func (r *Runner) retired(ctx context.Context, s *scope, rt *Retired) error {
 	}
 	r.printf("  PASS: retiring %s in %s left nothing but what its result lists as kept: %s\n", svc, env, strings.Join(kept, " "))
 	return nil
+}
+
+// keptBy reads a retire's Orphan deletes: what each keeps (as Kind/name)
+// and the composites they orphan. Each must list what it keeps and carry a
+// DATA_KEPT note naming the delete-data that removes it.
+func keptBy(op *operation, name string) (kept, orphaned []string, err error) {
+	for _, c := range op.Status.Plan.Provision.Changes {
+		if c.Action != "delete" || c.DeletionPolicy != "Orphan" {
+			continue
+		}
+		orphaned = append(orphaned, c.Name)
+		if len(c.Kept) == 0 {
+			return nil, nil, fail("the retire %s lists what %s keeps", op.summary(), name, c.Configuration)
+		}
+		for _, k := range c.Kept {
+			kept = append(kept, keptRef(k))
+		}
+		named := false
+		for _, n := range op.Status.Plan.Provision.Notes {
+			named = named || n.Code == "DATA_KEPT" && n.Configuration == c.Configuration && strings.Contains(n.Next, "--type delete-data")
+		}
+		if !named {
+			return nil, nil, fail("the retire %s names the delete-data for what %s keeps", op.summary(), name, c.Configuration)
+		}
+	}
+	sort.Strings(kept)
+	return kept, orphaned, nil
+}
+
+// notKept is what is left of a service in an environment that neither is
+// kept nor belongs to something kept.
+func (r *Runner) notKept(ctx context.Context, s *scope, ns, svc, env string, kept []string) ([]string, error) {
+	left, err := r.left(ctx, s, ns, svc, env)
+	if err != nil {
+		return nil, err
+	}
+	var rest []string
+	for _, ref := range left {
+		ok, err := r.keptOrOwned(ctx, s, ns, kept, ref)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			rest = append(rest, ref)
+		}
+	}
+	return rest, nil
 }
 
 // controlledByComposite: a controller owner of the object is a composite of
@@ -598,76 +605,90 @@ func (r *Runner) deleteKept(ctx context.Context, s *scope, dk *DeleteKept) error
 	if err != nil {
 		return err
 	}
-	ns, svc, env, proposer, approver, evidence := f[0], f[1], f[2], f[3], f[4], f[5]
+	d := deleteData{ns: f[0], svc: f[1], env: f[2], proposer: f[3], approver: f[4], evidence: f[5]}
 	for _, cfg := range dk.Configurations {
-		as := func(verb string, extra ...string) (Result, error) {
-			c, err := r.command(ctx, s, append([]string{"delivery", verb, "-n", ns, "--stage", svc + "-" + env, "--type", "delete-data",
-				"--configuration", cfg, "--output-format", "json"}, extra...), true, "person:"+proposer+":"+ns, "", "", map[string]string{"PACTO_EVIDENCE_SOURCE_URL": evidence})
-			if err != nil {
-				return Result{}, err
-			}
-			return r.cmd.Run(ctx, c), nil
-		}
-		plan, err := as("plan")
-		if err != nil {
+		if err := r.deleteData(ctx, s, d, cfg); err != nil {
 			return err
 		}
-		if !plan.ok() {
-			return fail("%s plans the delete-data of %s", plan.combined(), proposer, cfg)
-		}
-		keptOut, err := jsonPathOf(plan.Stdout, "{.provision.changes[0].kept[*]}")
-		if err != nil {
-			return err
-		}
-		kept := strings.Fields(keptOut)
-		if len(kept) == 0 {
-			return fail("the delete-data plan of %s lists what the retire kept", plan.Stdout, cfg)
-		}
-		if err := expect(&Expect{JSON: []JSONExpect{{Path: "{.floor.human}", Equals: ptr("true")},
-			{Path: `{.verdicts[?(@.gate=="pacto.destructive")].citation.code}`, Contains: []string{"DestructiveNeedsPerson"}}}}, plan); err != nil {
-			return fail("the delete-data of %s waits for a person (DestructiveNeedsPerson)", plan.Stdout, cfg)
-		}
-		out, err := as("propose", "--reason", "the kind run deletes what the retire kept")
-		if err != nil {
-			return err
-		}
-		opName, _ := jsonPathOf(out.Stdout, "{.operation.metadata.name}")
-		if !out.ok() || opName == "" {
-			return fail("%s proposes the delete-data of %s and names its Operation", out.combined(), proposer, cfg)
-		}
-		if err := r.concluded(ctx, s, ns, opName, approver, "Succeeded/"); err != nil {
-			return err
-		}
-		op, err := r.getOp(ctx, s, ns, opName)
-		if err != nil {
-			return err
-		}
-		approvedBy := false
-		for _, ap := range op.Status.Approvals {
-			approvedBy = approvedBy || ap.By == approver && ap.Decision == "approve"
-		}
-		if !approvedBy {
-			return fail("the delete-data %s/%s ran with an approval by %s", op.summary(), ns, opName, approver)
-		}
-		err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("the delete-data %s/%s deletes %s", ns, opName, strings.Join(kept, " ")), func() (bool, string, error) {
-			for _, k := range kept {
-				if res, err := r.kubectl(ctx, s, "", "", "-n", ns, "get", k); err != nil || res.ok() {
-					return false, k + " is still there", err
-				}
-			}
-			return true, "", nil
-		})
-		if err != nil {
-			return err
-		}
-		r.printf("  PASS: delete-data %s/%s (%s proposed, %s approved) deleted what retiring %s kept: %s\n", ns, opName, proposer, approver, cfg, strings.Join(kept, " "))
 	}
-	err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("nothing of %s is left in %s once what the retire kept was deleted", svc, env), func() (bool, string, error) {
-		left, err := r.left(ctx, s, ns, svc, env)
+	err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("nothing of %s is left in %s once what the retire kept was deleted", d.svc, d.env), func() (bool, string, error) {
+		left, err := r.left(ctx, s, d.ns, d.svc, d.env)
 		return len(left) == 0, strings.Join(left, " "), err
 	})
 	if err == nil {
-		r.printf("  PASS: nothing of %s is left in %s\n", svc, env)
+		r.printf("  PASS: nothing of %s is left in %s\n", d.svc, d.env)
+	}
+	return err
+}
+
+type deleteData struct{ ns, svc, env, proposer, approver, evidence string }
+
+// asProposer runs pacto delivery VERB for the delete-data of cfg as the
+// proposer, the Evidence Server forwarded for the reports it plans from.
+func (r *Runner) asProposer(ctx context.Context, s *scope, d deleteData, cfg, verb string, extra ...string) (Result, error) {
+	c, err := r.command(ctx, s, append([]string{"delivery", verb, "-n", d.ns, "--stage", d.svc + "-" + d.env, "--type", "delete-data",
+		"--configuration", cfg, "--output-format", "json"}, extra...), true, "person:"+d.proposer+":"+d.ns, "", "", map[string]string{"PACTO_EVIDENCE_SOURCE_URL": d.evidence})
+	if err != nil {
+		return Result{}, err
+	}
+	return r.cmd.Run(ctx, c), nil
+}
+
+// planDeleteData: the proposer's plan lists what the retire kept and waits
+// for a person; returns what it lists.
+func (r *Runner) planDeleteData(ctx context.Context, s *scope, d deleteData, cfg string) ([]string, error) {
+	plan, err := r.asProposer(ctx, s, d, cfg, "plan")
+	if err != nil {
+		return nil, err
+	}
+	keptOut, _ := jsonPathOf(plan.Stdout, "{.provision.changes[0].kept[*]}")
+	kept := strings.Fields(keptOut)
+	if !plan.ok() || len(kept) == 0 {
+		return nil, fail("%s plans the delete-data of %s, listing what the retire kept", plan.combined(), d.proposer, cfg)
+	}
+	if err := expect(&Expect{JSON: []JSONExpect{{Path: "{.floor.human}", Equals: ptr("true")},
+		{Path: `{.verdicts[?(@.gate=="pacto.destructive")].citation.code}`, Contains: []string{"DestructiveNeedsPerson"}}}}, plan); err != nil {
+		return nil, fail("the delete-data of %s waits for a person (DestructiveNeedsPerson)", plan.Stdout, cfg)
+	}
+	return kept, nil
+}
+
+// deleteData plans, proposes and has approved the delete-data of one
+// configuration, and waits for what it listed to go.
+func (r *Runner) deleteData(ctx context.Context, s *scope, d deleteData, cfg string) error {
+	kept, err := r.planDeleteData(ctx, s, d, cfg)
+	if err != nil {
+		return err
+	}
+	out, err := r.asProposer(ctx, s, d, cfg, "propose", "--reason", "the kind run deletes what the retire kept")
+	if err != nil {
+		return err
+	}
+	opName, _ := jsonPathOf(out.Stdout, "{.operation.metadata.name}")
+	if !out.ok() || opName == "" {
+		return fail("%s proposes the delete-data of %s and names its Operation", out.combined(), d.proposer, cfg)
+	}
+	op, err := r.concluded(ctx, s, d.ns, opName, d.approver, "Succeeded/")
+	if err != nil {
+		return err
+	}
+	approvedBy := false
+	for _, ap := range op.Status.Approvals {
+		approvedBy = approvedBy || ap.By == d.approver && ap.Decision == "approve"
+	}
+	if !approvedBy {
+		return fail("the delete-data %s/%s ran with an approval by %s", op.summary(), d.ns, opName, d.approver)
+	}
+	err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("the delete-data %s/%s deletes %s", d.ns, opName, strings.Join(kept, " ")), func() (bool, string, error) {
+		for _, k := range kept {
+			if r.kubectl(ctx, s, "", "", "-n", d.ns, "get", k).ok() {
+				return false, k + " is still there", nil
+			}
+		}
+		return true, "", nil
+	})
+	if err == nil {
+		r.printf("  PASS: delete-data %s/%s (%s proposed, %s approved) deleted what retiring %s kept: %s\n", d.ns, opName, d.proposer, d.approver, cfg, strings.Join(kept, " "))
 	}
 	return err
 }

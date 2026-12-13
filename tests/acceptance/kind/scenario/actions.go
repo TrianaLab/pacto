@@ -73,7 +73,7 @@ func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
 	case len(a.Kill) > 0:
 		return r.kill(ctx, s, a.Kill)
 	case a.PortForward != nil:
-		return r.portForward(ctx, s, a.PortForward)
+		return r.portForward(ctx, s, a.PortForward, a.Cluster)
 	case a.Retired != nil:
 		return r.retired(ctx, s, a.Retired)
 	case a.DeleteKept != nil:
@@ -202,15 +202,8 @@ func (r *Runner) command(ctx context.Context, s *scope, argv []string, pacto boo
 	if cluster != "" {
 		env["KUBECONFIG"] = head[1]
 	}
-	flags, kubeconfig, err := r.identity(ctx, s, as, cluster)
-	if err != nil {
+	if args, err = r.as(ctx, s, as, cluster, args, env); err != nil {
 		return Cmd{}, err
-	}
-	if kubeconfig != "" {
-		env["KUBECONFIG"] = kubeconfig
-	}
-	if len(flags) > 0 && len(args) > 0 && args[0] == "kubectl" {
-		args = append(append([]string{"kubectl"}, flags...), args[1:]...)
 	}
 	if head[0] != "" {
 		if err := os.MkdirAll(head[0], 0o755); err != nil {
@@ -226,20 +219,29 @@ func (r *Runner) command(ctx context.Context, s *scope, argv []string, pacto boo
 
 // kubectl runs kubectl with args (already expanded) on the default cluster
 // or cluster.
-func (r *Runner) kubectl(ctx context.Context, s *scope, cluster, stdin string, args ...string) (Result, error) {
+func (r *Runner) kubectl(ctx context.Context, s *scope, cluster, stdin string, args ...string) Result {
+	return r.exec(ctx, s, cluster, stdin, append([]string{"kubectl"}, args...)...)
+}
+
+// exec runs argv (already expanded) with the scope's environment; a cluster
+// whose kubeconfig does not expand is a failed run.
+func (r *Runner) exec(ctx context.Context, s *scope, cluster, stdin string, argv ...string) Result {
 	c, err := r.command(ctx, s, nil, false, "", cluster, "", nil)
 	if err != nil {
-		return Result{}, err
+		return Result{Exit: -1, Err: err, Stderr: err.Error()}
 	}
-	c.Argv, c.Stdin = append([]string{"kubectl"}, args...), stdin
-	return r.cmd.Run(ctx, c), nil
+	c.Argv, c.Stdin = argv, stdin
+	return r.cmd.Run(ctx, c)
 }
 
 // kubeJSON reads kubectl get ARGS -o json; nil when it is not there.
 func (r *Runner) kubeJSON(ctx context.Context, s *scope, args ...string) (map[string]any, error) {
-	res, err := r.kubectl(ctx, s, "", "", append(append([]string{"get"}, args...), "-o", "json")...)
-	if err != nil || !res.ok() {
-		return nil, err
+	res := r.kubectl(ctx, s, "", "", append(append([]string{"get"}, args...), "-o", "json")...)
+	if res.Err != nil {
+		return nil, res.Err
+	}
+	if !res.ok() {
+		return nil, nil
 	}
 	var m map[string]any
 	if err := json.Unmarshal([]byte(res.Stdout), &m); err != nil {
@@ -316,27 +318,25 @@ func (r *Runner) pod(ctx context.Context, s *scope, p *Pod, cluster string) (Res
 			"containers": []any{map[string]any{"name": "check", "image": image, "command": []string{"sh", "-c", script}, "envFrom": from}}},
 	}
 	manifest, _ := json.Marshal(pod)
-	if _, err := r.kubectl(ctx, s, cluster, "", "-n", ns, "delete", "pod", name, "--ignore-not-found", "--wait=true"); err != nil {
-		return Result{}, err
-	}
-	if res, _ := r.kubectl(ctx, s, cluster, string(manifest), "apply", "-f", "-"); !res.ok() {
+	r.kubectl(ctx, s, cluster, "", "-n", ns, "delete", "pod", name, "--ignore-not-found", "--wait=true")
+	if res := r.kubectl(ctx, s, cluster, string(manifest), "apply", "-f", "-"); !res.ok() {
 		return Result{}, fail("the data-path pod %s/%s is created", res.combined(), ns, name)
 	}
 	phase := ""
 	deadline := r.now().Add(5 * time.Minute)
 	for phase != "Succeeded" && phase != "Failed" {
 		if r.now().After(deadline) {
-			res, _ := r.kubectl(ctx, s, cluster, "", "-n", ns, "describe", "pod", name)
+			res := r.kubectl(ctx, s, cluster, "", "-n", ns, "describe", "pod", name)
 			return Result{}, fail("the data-path pod %s/%s finishes within 5m", res.combined(), ns, name)
 		}
 		if err := r.sleep(ctx, 3*time.Second); err != nil {
 			return Result{}, err
 		}
-		res, _ := r.kubectl(ctx, s, cluster, "", "-n", ns, "get", "pod", name, "-o", "jsonpath={.status.phase}")
+		res := r.kubectl(ctx, s, cluster, "", "-n", ns, "get", "pod", name, "-o", "jsonpath={.status.phase}")
 		phase = strings.TrimSpace(res.Stdout)
 	}
-	logs, _ := r.kubectl(ctx, s, cluster, "", "-n", ns, "logs", name)
-	_, _ = r.kubectl(ctx, s, cluster, "", "-n", ns, "delete", "pod", name, "--wait=false")
+	logs := r.kubectl(ctx, s, cluster, "", "-n", ns, "logs", name)
+	r.kubectl(ctx, s, cluster, "", "-n", ns, "delete", "pod", name, "--wait=false")
 	out := Result{Stdout: logs.Stdout, Stderr: logs.Stderr}
 	if phase == "Failed" {
 		out.Exit = 1
@@ -390,7 +390,7 @@ func (r *Runner) kill(ctx context.Context, s *scope, targets []KillTarget) error
 			if !names.MatchString(name) {
 				continue
 			}
-			_, _ = r.kubectl(ctx, s, "", "", "-n", ns, "delete", "pod", name, "--wait=false")
+			r.kubectl(ctx, s, "", "", "-n", ns, "delete", "pod", name, "--wait=false")
 			r.printf("  killed %s/%s\n", ns, name)
 		}
 	}
@@ -399,7 +399,7 @@ func (r *Runner) kill(ctx context.Context, s *scope, targets []KillTarget) error
 
 // portForward keeps kubectl port-forward running until the run ends,
 // unless the local port answers already.
-func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward) error {
+func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward, cluster string) error {
 	f, err := s.expandAll([]string{p.Namespace, p.Target, p.Local, p.Remote})
 	if err != nil {
 		return err
@@ -408,10 +408,11 @@ func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward) erro
 	if r.dial(addr) {
 		return nil
 	}
-	c, err := r.command(ctx, s, []string{"kubectl", "-n", f[0], "port-forward", f[1], f[2] + ":" + f[3]}, false, "", "", "", nil)
+	c, err := r.command(ctx, s, nil, false, "", cluster, "", nil)
 	if err != nil {
 		return err
 	}
+	c.Argv = []string{"kubectl", "-n", f[0], "port-forward", f[1], f[2] + ":" + f[3]}
 	stop, err := r.cmd.Start(c)
 	if err != nil {
 		return err
@@ -428,6 +429,22 @@ func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward) erro
 	return fail("the port-forward to %s/%s answers on %s", "nothing answered after 30s", f[0], f[1], addr)
 }
 
+// as applies an identity to a command: its kubectl flags, or its
+// kubeconfig in env.
+func (r *Runner) as(ctx context.Context, s *scope, as, cluster string, args []string, env map[string]string) ([]string, error) {
+	flags, kubeconfig, err := r.identity(ctx, s, as, cluster)
+	if err != nil {
+		return nil, err
+	}
+	if kubeconfig != "" {
+		env["KUBECONFIG"] = kubeconfig
+	}
+	if len(flags) > 0 && len(args) > 0 && args[0] == "kubectl" {
+		args = append(append([]string{"kubectl"}, flags...), args[1:]...)
+	}
+	return args, nil
+}
+
 // identity is how an action reaches the API server: kubectl flags (hand,
 // break-glass) or a kubeconfig impersonating a person who logged in now.
 func (r *Runner) identity(ctx context.Context, s *scope, as, cluster string) ([]string, string, error) {
@@ -437,10 +454,7 @@ func (r *Runner) identity(ctx context.Context, s *scope, as, cluster string) ([]
 	case "hand":
 		return []string{"--as=kind-break-glass", "--as-group=pacto:break-glass", "--as-group=system:masters"}, "", nil
 	case "break-glass":
-		res, err := r.kubectl(ctx, s, cluster, "", "auth", "whoami", "-o", "json")
-		if err != nil {
-			return nil, "", err
-		}
+		res := r.kubectl(ctx, s, cluster, "", "auth", "whoami", "-o", "json")
 		var who struct {
 			Status struct {
 				UserInfo struct {
@@ -472,10 +486,7 @@ func (r *Runner) identity(ctx context.Context, s *scope, as, cluster string) ([]
 // personKubeconfig writes a kubeconfig impersonating user in group, logged
 // in now, through the admin's client certificate.
 func (r *Runner) personKubeconfig(ctx context.Context, s *scope, cluster, user, group string) (string, error) {
-	res, err := r.kubectl(ctx, s, cluster, "", "config", "view", "--raw", "--minify", "-o", "json")
-	if err != nil {
-		return "", err
-	}
+	res := r.kubectl(ctx, s, cluster, "", "config", "view", "--raw", "--minify", "-o", "json")
 	var cfg struct {
 		Clusters []struct {
 			Cluster map[string]any `json:"cluster"`
