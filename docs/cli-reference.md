@@ -704,6 +704,53 @@ pacto block publish [<kind>[/<name>]] [flags]
       --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
 ```
 
+### `pacto block starter`
+
+Imports the starter catalog Pacto's release publishes (its canonical
+interfaces, adapters, offerings and golden paths) into --registry through
+the catalog start of the offering kind, as pacto block plan offering
+--start catalog and pacto block publish --plan do. The operator runs it
+once per version on install (starterCatalog.import), signed with the
+installation key.
+
+With no import recorded in &lt;registry&gt;/pacto-starter-catalog it copies the
+catalog by digest, keeping every entry whose repository already holds a
+version (what the platform published under a name always wins), and
+records "Pacto imported the starter catalog &lt;version&gt;" for the Audit log.
+Once a version was imported, a newer one is stored as a pending draft a
+person reviews and publishes (pacto block drafts); it is never published
+by itself. Running it again for the same version does nothing.
+
+```
+pacto block starter [flags]
+```
+
+**Examples:**
+
+```
+  # Import the starter catalog of this Pacto version, signed with the installation key
+  pacto block starter --registry ghcr.io/acme --sign-key installation.pem
+
+  # Import from a mirror re-signed by your organization
+  pacto block starter --registry ghcr.io/acme --sign-key installation.pem \
+    --catalog registry.acme.io/mirror/starter-catalog:4.7.0 --trust-key mirror.pub
+```
+
+**Flags:**
+
+```
+      --catalog string           the catalog pack, as <repository>:<version> (default: the Pacto starter catalog of this version)
+  -h, --help[=true|false]        help for starter
+  -o, --output string            output: text or json (default "text")
+      --registry string          the installation registry the catalog is copied into, as host/path
+      --rekor-url string         a Rekor transparency log the key signatures are recorded in (default: none)
+      --sign-key string          the installation key file the import and what it rewrites are signed with
+      --trust-issuer string      the OIDC issuer of --trust-publisher (default GitHub Actions)
+      --trust-key string         a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow
+      --trust-publisher string   a keyless identity the catalog is signed by (default the Pacto release workflow)
+      --trusted-root string      Sigstore trusted root JSON the catalog's keyless signatures are verified with (default: public-good Sigstore)
+```
+
 ### `pacto block test`
 
 Runs the conformance suite on the block the reference pins: its identity and

@@ -970,6 +970,7 @@ const whyInstall = "person only: a person installs members; an agent reads candi
 // the reason. Every other command has rows in surfaceRows, so a new command
 // forces a choice: map it, or add it here with a reason.
 var excludedFromSurfaces = map[string]string{
+	"block starter":            "the operator's own install-time Job, signed with the installation key; people and agents copy a catalog with pacto block plan --start catalog, which every surface maps",
 	"agent":                    "a long-running host daemon that reports what runs on its node; the other surfaces read what it reports",
 	"delivery targets publish": "signs with a local key and pushes a target snapshot, a pipeline step the other surfaces never take",
 	"cluster approve":          "a person's signed decision; agents never approve (#452)",

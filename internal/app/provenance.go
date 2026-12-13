@@ -291,7 +291,7 @@ func (p *ProvenanceChecker) withAcceptances(read func(ctx context.Context, repo,
 	}
 }
 
-// importOf is the newest accepted import record among refs, read within
+// importOf is the newest accepted or copied import record among refs, read within
 // one registry call's time; nil when none is attached or it cannot be read.
 // ponytail: an unread record shows no import; the copy's own signature
 // check still speaks for the bytes.
@@ -307,7 +307,7 @@ func (p *ProvenanceChecker) importOf(ctx context.Context, repo string, refs []fl
 	}
 	cctx, cancel := context.WithTimeout(ctx, provenanceCallTimeout)
 	defer cancel()
-	a, err := newestAcceptance(cctx, p.reg, repo, digests)
+	a, err := newestAcceptance(cctx, p.reg, repo, digests, importAccepted, importCopied)
 	if err != nil || a.State == "" {
 		return nil
 	}

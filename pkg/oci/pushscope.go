@@ -64,6 +64,11 @@ const (
 	// publishes or withdraws one (pkg/blockdraft/registry). Nothing that
 	// decides reads it.
 	DraftsRepository = "pacto-drafts"
+	// StarterRepository holds one signed record per starter catalog version
+	// the installation imported, tagged with that version (pacto block
+	// starter): the Audit log reads it, and the newest tag says what an
+	// upgrade proposes over.
+	StarterRepository = "pacto-starter-catalog"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

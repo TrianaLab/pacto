@@ -73,7 +73,7 @@ var kindGroups = []group{
 	{"multi-cluster", []string{"multi-cluster", "observation", "upgrade"}},
 	{"profiles", []string{"profiles", "dashboard", "least-privilege"}},
 	{"security-attacks", []string{"security-attacks"}},
-	{"operator", []string{"reconcile", "evidence", "export-helm"}},
+	{"operator", []string{"reconcile", "evidence", "export-helm", "starter-catalog"}},
 	{"crossplane", []string{"crossplane-provisioning", "idp-starter-vcluster"}},
 	// brownfield-crossplane installs the platform team's own Crossplane before
 	// Pacto, an install no other scenario shares.

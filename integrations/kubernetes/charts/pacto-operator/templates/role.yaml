@@ -118,6 +118,15 @@ rules:
     resourceNames: [{{ include "pacto-operator.fullname" . }}-approver-signers]
   {{- end }}
   {{- end }}
+  {{- if include "pacto-operator.starterImport" . }}
+  # The starter catalog import (starterCatalog.import): one Job per Pacto
+  # version, applied once at start (server-side apply, so patch). Its pod
+  # runs the dashboard image with the installation key mounted and no
+  # ServiceAccount token. Kubernetes cannot scope create by name.
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get, patch]
+  {{- end }}
   {{- if include "pacto-operator.dashboardEnabled" . }}
   # Dashboard lifecycle: its ServiceAccount, Service, merged OCI credentials
   # Secret and Deployment.

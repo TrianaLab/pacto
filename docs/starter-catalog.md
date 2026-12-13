@@ -2,15 +2,16 @@
 
 With `profile: platform`, the platform team publishes the offerings developers
 consume and the golden paths they start from. Each Pacto release also
-publishes a starter catalog: signed offerings and golden paths you copy into
-your registry, so developers have something to consume on the first day.
+publishes a starter catalog: signed canonical interfaces, adapters, offerings
+and golden paths, so developers have something to consume on the first day.
+An installation with a `registry` imports it on first install; see
+[What a fresh install holds](#what-a-fresh-install-holds).
 
-The catalog is optional. Once copied, its entries are ordinary bundles in
-your registry: the same [registry discovery](operational-graph-reference.md),
-acceptance rules, gates and adapter apply to them as to anything your team
-writes. Pacto shows only who signed each one. Platform mode works with no catalog
-at all: `pacto block list --kind offering` then answers an empty, complete
-list.
+Once imported, its entries are ordinary bundles in your registry: the same
+[registry discovery](operational-graph-reference.md), acceptance rules, gates
+and adapter apply to them as to anything your team writes. Platform mode works
+with no catalog at all: set `starterCatalog.import=false` and
+`pacto block list --kind offering` answers an empty, complete list.
 
 ## What it holds
 
@@ -59,6 +60,53 @@ digest. The vcluster chart has no upstream OCI release, so each Pacto
 release mirrors its upstream archive byte for byte to
 `ghcr.io/trianalab/pacto/mirror/vcluster-chart` and the Compositions pin
 that digest.
+
+## What a fresh install holds
+
+When you install the operator chart with `registry` set, the operator runs a
+Job once that imports the starter catalog of its own Pacto version into that
+registry. The Job runs `pacto block starter`, which plans the catalog start of
+the offering kind and publishes that plan, the same path as the manual copy
+below, signed with the installation key:
+
+- Every offering in [What it holds](#what-it-holds) lands at
+  `<registry>/<name>` with its canonical interface and adapters, so the
+  Offerings list and `pacto fleet offerings` show them right after the
+  install.
+- An offering your platform already published under the same name is kept,
+  whatever its version, and so is every other entry whose repository holds a
+  version. Your own offering of an interface always wins by name.
+- The import is recorded in `<registry>/pacto-starter-catalog`, signed with
+  the installation key, and the Audit log reads it as
+  "Pacto imported the starter catalog `<version>`".
+- Running the Job again changes nothing: the record says the version is
+  imported.
+
+After an upgrade, the Job of the new version finds the earlier import and
+writes nothing. It stores the newer catalog as a pending draft by `Pacto`
+instead, which a person reviews and publishes:
+
+```bash
+pacto block drafts --registry ghcr.io/acme/pacto
+pacto block publish --pending <id> --registry ghcr.io/acme/pacto
+```
+
+The upgrade never applies the newer catalog by itself.
+
+The chart values that control the import:
+
+| Value | Default | What it does |
+|---|---|---|
+| `starterCatalog.import` | `true` | Import the starter catalog on first install. `false` skips it |
+| `starterCatalog.ref` | `""` | The catalog to import, as `<repository>:<version>`, such as a mirror |
+| `starterCatalog.trustKey` | `""` | The PEM public key a mirror at `ref` is signed with. Empty verifies the Pacto release workflow |
+
+The Job runs the dashboard image with the installation key mounted and no
+ServiceAccount token, and pushes with
+`dashboard.declare.registryCredentials` when you set it, else with the
+operator's workload identity. Under profile observe it does not run. To hide
+an imported offering, replace its adapter per environment or publish your own
+of the same interface, use the block flow, as with any offering.
 
 ## Before you start
 
@@ -119,7 +167,7 @@ the entry untagged and the next plan copies it again. The publish prints
 each entry's action, where it landed and its organization index entry.
 
 The copy writes with the credentials of the person who runs
-`pacto block publish`; Pacto records nothing as itself.
+`pacto block publish`.
 
 The plan also holds one Crossplane `Configuration` per package it copies,
 after its first document. Apply them once the publish succeeds:
@@ -196,7 +244,8 @@ Offerings list shows the publisher as one muted line under the offering name,
 with the signer, issuer and signature status in its provenance mark. The
 label is the GitHub owner of a workflow identity, an email, `key:` and the
 first 12 hex digits of a public key's fingerprint, `unsigned` or
-`not checked`. The label names who signed; whether your installation accepts
+`not checked`. An offering the installation imported on first install reads
+`Pacto starter catalog`. The label names who signed; whether your installation accepts
 that signer is the acceptance, read separately.
 
 ```text
