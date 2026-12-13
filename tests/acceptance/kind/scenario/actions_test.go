@@ -42,9 +42,10 @@ steps:
 	}
 	c := f.call(t, "print-it")
 	script := c.Argv[2]
-	if c.Argv[0] != "bash" || !c.Stream || !strings.HasPrefix(script, "set -euo pipefail\nsource ") || !strings.Contains(script, "lib.sh") ||
-		!strings.Contains(script, `print-it "$X"`) || !strings.Contains(script, "for __v in KUBECONFIG EMPTY;") {
-		t.Errorf("script %q", script)
+	env := strings.Join(c.Env, "\n")
+	if c.Argv[0] != "bash" || !c.Stream || !strings.HasPrefix(script, "set -euo pipefail\n") || !strings.Contains(env, "SCENARIO_LIBS=") ||
+		!strings.Contains(env, "/lib.sh") || !strings.Contains(script, `print-it "$X"`) || !strings.Contains(env, "SCENARIO_EXPORT_NAMES=KUBECONFIG EMPTY") {
+		t.Errorf("script %q env %q", script, env)
 	}
 	if !strings.Contains(tr.out.String(), "PASS: /kc /path/to/bin") {
 		t.Errorf("exports and save: %s", tr.out.String())

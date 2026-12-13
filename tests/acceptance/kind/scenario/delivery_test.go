@@ -251,8 +251,12 @@ func TestSignAndResolvers(t *testing.T) {
 	if fl := tr.failure(t); fl != nil {
 		t.Fatal(fl)
 	}
-	line := f.call(t, "idp_trust_ci").Argv[2]
-	for _, want := range []string{"idp_trust_ci 'acme/interfaces/queue@sha256:interfaces_queue_manifests_1.0.0'", "'acme/adapters/queue/nats@sha256:", "'acme/queue@sha256:queue_manifests_1.2.0'", "'acme/apps/shop@sha256:d'"} {
+	call := f.call(t, "idp_trust_ci")
+	if !strings.Contains(call.Argv[2], `idp_trust_ci "$@"`) || call.Argv[3] != "scenario" {
+		t.Errorf("sign script %q", call.Argv[2])
+	}
+	line := strings.Join(call.Argv[4:], " ")
+	for _, want := range []string{"acme/interfaces/queue@sha256:interfaces_queue_manifests_1.0.0", "acme/adapters/queue/nats@sha256:", "acme/queue@sha256:queue_manifests_1.2.0", "acme/apps/shop@sha256:d"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("sign line lacks %q: %s", want, line)
 		}

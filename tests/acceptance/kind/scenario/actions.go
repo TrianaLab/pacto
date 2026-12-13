@@ -17,7 +17,7 @@ const defaultTimeout = 10 * time.Minute
 func (r *Runner) dispatch(ctx context.Context, cur *cursor, s *scope, a Action) error {
 	switch {
 	case a.Harness != "":
-		return r.harness(ctx, s, a)
+		return r.harness(ctx, s, a, nil)
 	case len(a.Run) > 0, len(a.Pacto) > 0, a.Get != nil:
 		res, err := r.source(ctx, s, sourceOf(a))
 		if err != nil {
@@ -129,23 +129,29 @@ func (r *Runner) save(s *scope, sv *Save, res Result) error {
 }
 
 // harness runs one line of the bash toolbox with the scenario's libs
-// sourced, under set -euo pipefail, and reads the exported vars back.
-func (r *Runner) harness(ctx context.Context, s *scope, a Action) error {
+// sourced, under set -euo pipefail, and reads the exported vars back. args
+// reach the line as "$@", as argv: a value is never quoted into the script.
+func (r *Runner) harness(ctx context.Context, s *scope, a Action, args []string) error {
 	f, err := os.CreateTemp("", "scenario-exports-")
 	if err != nil {
 		return err
 	}
 	_ = f.Close()
 	defer func() { _ = os.Remove(f.Name()) }()
-	var b strings.Builder
-	b.WriteString("set -euo pipefail\n")
-	for _, lib := range r.sc.Harness.Libs {
-		fmt.Fprintf(&b, "source %q\n", filepath.Join(r.kindDir, lib))
+	// The libs, the export names and the exports file reach the script
+	// through its environment, never quoted into it.
+	libs := make([]string, len(r.sc.Harness.Libs))
+	for i, lib := range r.sc.Harness.Libs {
+		libs[i] = filepath.Join(r.kindDir, lib)
 	}
-	b.WriteString(a.Harness + "\n")
-	fmt.Fprintf(&b, "for __v in %s; do printf '%%s\\0%%s\\0' \"$__v\" \"${!__v-}\"; done > %q\n", strings.Join(r.sc.Harness.Exports, " "), f.Name())
+	script := "set -euo pipefail\n" +
+		"while IFS= read -r __l; do [ -z \"$__l\" ] || source \"$__l\"; done <<< \"$SCENARIO_LIBS\"\n" +
+		a.Harness + "\n" +
+		"for __v in $SCENARIO_EXPORT_NAMES; do printf '%s\\0%s\\0' \"$__v\" \"${!__v-}\"; done > \"$SCENARIO_EXPORTS\"\n"
+	env := append(s.environ(), "SCENARIO_LIBS="+strings.Join(libs, "\n"),
+		"SCENARIO_EXPORT_NAMES="+strings.Join(r.sc.Harness.Exports, " "), "SCENARIO_EXPORTS="+f.Name())
 	r.printf("  harness: %s\n", a.Harness)
-	res := r.cmd.Run(ctx, Cmd{Argv: []string{"bash", "-c", b.String()}, Env: s.environ(), Stream: true})
+	res := r.cmd.Run(ctx, Cmd{Argv: append([]string{"bash", "-c", script, "scenario"}, args...), Env: env, Stream: true})
 	if !res.ok() {
 		c := &claim{what: fmt.Sprintf("the harness line `%s` exits 0", a.Harness), got: fmt.Sprintf("exit %d: %s", res.Exit, reasonLines(res))}
 		c.infra = res.Exit == 75 || strings.Contains(res.Stderr, "INFRASTRUCTURE FAILED")

@@ -288,11 +288,7 @@ func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 	if err != nil {
 		return err
 	}
-	line := "idp_trust_ci"
-	for _, ref := range append(refs, extra...) {
-		line += " '" + ref + "'"
-	}
-	return r.harness(ctx, s, Action{Harness: line})
+	return r.harness(ctx, s, Action{Harness: `idp_trust_ci "$@"`}, append(refs, extra...))
 }
 
 // deliver runs one version of a service in an environment through its

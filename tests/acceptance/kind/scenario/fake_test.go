@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -40,7 +39,15 @@ func (f *fake) on(match string, results ...Result) *fake {
 	return f
 }
 
-var exportsRe = regexp.MustCompile(`done > "([^"]+)"`)
+// exportsOf is the harness exports file a call's environment names.
+func exportsOf(env []string) []string {
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, "SCENARIO_EXPORTS="); ok {
+			return []string{e, v}
+		}
+	}
+	return nil
+}
 
 func (f *fake) Run(ctx context.Context, c Cmd) Result {
 	f.mu.Lock()
@@ -50,7 +57,7 @@ func (f *fake) Run(ctx context.Context, c Cmd) Result {
 		return Result{Exit: -1, Err: ctx.Err()}
 	}
 	joined := strings.Join(c.Argv, " ") + " " + c.Stdin
-	if m := exportsRe.FindStringSubmatch(joined); m != nil {
+	if m := exportsOf(c.Env); m != nil {
 		var b strings.Builder
 		for k, v := range f.exports {
 			b.WriteString(k + "\x00" + v + "\x00")
