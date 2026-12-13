@@ -19,6 +19,18 @@ func TestBlockPreview(t *testing.T) {
 	w := &blockWorld{}
 	edit := writeFile(t, "edit.json", `{"kind":"service","name":"invoices","change":{"Kind":"service","Name":"invoices","Edit":{"Set":{"summary":"s"}}},"intentDigest":"sha256:i"}`)
 	oci := []string{"--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0"}
+	previewPublishes(t, w, edit, oci)
+	out, _, err := w.run(t, "preview", "--discard", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d")
+	if err != nil || !strings.HasPrefix(out, "change set cs-") || w.published.Edit.Set["remove_environments"] == nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	previewRefuses(t, w, edit, oci)
+}
+
+// previewPublishes: --plan publishes the reviewed edit under the change set
+// named, on the offering and values given, in json and in text.
+func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
+	t.Helper()
 	out, errOut, err := w.run(t, append([]string{"preview", "--plan", edit, "--values", `{"target":"in-cluster"}`, "--ttl", "1h", "--change-set", "canvas-1", "-o", "json"}, oci...)...)
 	var pv block.Preview
 	if err != nil || json.Unmarshal([]byte(out), &pv) != nil || pv.ChangeSet != "canvas-1" || pv.Environment != "preview-"+w.published.Preview ||
@@ -33,11 +45,14 @@ func TestBlockPreview(t *testing.T) {
 		!strings.Contains(out, "read it with: pacto fleet entity environment preview-") {
 		t.Fatalf("%v %s", err, out)
 	}
-	out, _, err = w.run(t, "preview", "--discard", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d")
-	if err != nil || !strings.HasPrefix(out, "change set cs-") || w.published.Edit.Set["remove_environments"] == nil {
-		t.Fatalf("%v %s", err, out)
-	}
-	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit, "--change-set", "a b"}, oci...)...); err == nil || !strings.Contains(out, "0 failed service/invoices") {
+}
+
+// previewRefuses: a failed step, neither or both flags, a plan file with no
+// intent, unreadable --values, a block it cannot run, an offering no fleet
+// holds and a caller that cannot be built fail the command.
+func previewRefuses(t *testing.T, w *blockWorld, edit string, oci []string) {
+	t.Helper()
+	if out, _, err := w.run(t, append([]string{"preview", "--plan", edit, "--change-set", "a b"}, oci...)...); err == nil || !strings.Contains(out, "0 failed service/invoices") {
 		t.Fatalf("a failed step: %v %s", err, out)
 	}
 	noIntent := writeFile(t, "none.json", `{"kind":"service","name":"x","change":{"Kind":"service","Name":"x"}}`)

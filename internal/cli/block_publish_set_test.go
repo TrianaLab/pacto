@@ -19,17 +19,9 @@ func TestBlockPublishSet(t *testing.T) {
 	svc, _, _ := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "json")
 	ladder, _, _ := w.run(t, "plan", "ladder/web", "--set", "environments.dev.offerings=[]", "-o", "json")
 	svcFile, ladderFile := writeFile(t, "svc.json", svc), writeFile(t, "ladder.json", ladder)
-	out, errOut, err := w.run(t, "publish", "--plan", svcFile, "--plan", ladderFile, "--change-set", "canvas-1", "-o", "json")
-	var got struct {
-		ChangeSet string              `json:"changeSet"`
-		Steps     []block.PublishStep `json:"steps"`
-	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.ChangeSet != "canvas-1" || len(got.Steps) != 2 || got.Steps[0].Kind != block.KindLadder ||
-		got.Steps[1].Status != block.StepPublished || w.approval.ChangeSet != "canvas-1" || strings.Count(errOut, `"changeSet":"canvas-1"`) != 2 {
-		t.Fatalf("%v %s %s", err, out, errOut)
-	}
+	publishSetInOrder(t, w, svcFile, ladderFile)
 	stage := writeFile(t, "stage.json", `{"kind":"stage","name":"web-prod","change":{"Kind":"stage","Name":"web-prod"},"intentDigest":"sha256:s"}`)
-	out, _, err = w.run(t, "publish", "--plan", stage, "--plan", svcFile, "--change-set", "canvas-2")
+	out, _, err := w.run(t, "publish", "--plan", stage, "--plan", svcFile, "--change-set", "canvas-2")
 	if err == nil || !strings.Contains(err.Error(), "--change-set canvas-2 --resume-from 1") || !strings.Contains(out, "0 published service/stripe oci://") || !strings.Contains(out, "1 failed stage/web-prod") {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -40,15 +32,37 @@ func TestBlockPublishSet(t *testing.T) {
 	if out, _, err := w.run(t, "publish", "--plan", ladderFile, "--plan", svcFile, "--trust-file", "/nonexistent.yaml"); err == nil || !strings.Contains(out, "0 failed ladder/web") {
 		t.Fatalf("a caller that cannot be built published: %v %s", err, out)
 	}
+	publishSetRefuses(t, w, svcFile)
+	_, errOut, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-3")
+	if err != nil || !strings.Contains(errOut, `"changeSet":"canvas-3"`) || !strings.Contains(errOut, `"via":"cli"`) {
+		t.Fatalf("%v %s", err, errOut)
+	}
+}
+
+// publishSetInOrder: the service and the ladder it needs publish ladder
+// first under change set canvas-1, which both audit records name.
+func publishSetInOrder(t *testing.T, w *blockWorld, svcFile, ladderFile string) {
+	t.Helper()
+	out, errOut, err := w.run(t, "publish", "--plan", svcFile, "--plan", ladderFile, "--change-set", "canvas-1", "-o", "json")
+	var got struct {
+		ChangeSet string              `json:"changeSet"`
+		Steps     []block.PublishStep `json:"steps"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.ChangeSet != "canvas-1" || len(got.Steps) != 2 || got.Steps[0].Kind != block.KindLadder ||
+		got.Steps[1].Status != block.StepPublished || w.approval.ChangeSet != "canvas-1" || strings.Count(errOut, `"changeSet":"canvas-1"`) != 2 {
+		t.Fatalf("%v %s %s", err, out, errOut)
+	}
+}
+
+// publishSetRefuses: a plan file with no intent, an unreadable plan file and
+// a --resume-from with no change set publish nothing.
+func publishSetRefuses(t *testing.T, w *blockWorld, svcFile string) {
+	t.Helper()
 	noIntent := writeFile(t, "none.json", `{"kind":"service","name":"x","change":{"Kind":"service","Name":"x"}}`)
 	for _, args := range [][]string{{"--plan", svcFile, "--plan", noIntent}, {"--plan", svcFile, "--plan", "/nonexistent.json"}, {"--plan", svcFile, "--resume-from", "1"}} {
 		if _, _, err := w.run(t, append([]string{"publish"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: %v", args, err)
 		}
-	}
-	_, errOut, err = w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--change-set", "canvas-3")
-	if err != nil || !strings.Contains(errOut, `"changeSet":"canvas-3"`) || !strings.Contains(errOut, `"via":"cli"`) {
-		t.Fatalf("%v %s", err, errOut)
 	}
 }
 

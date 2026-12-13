@@ -54,12 +54,31 @@ func edit() Change {
 	return Change{Kind: KindService, Name: "invoices", Registry: "r", Edit: &Edit{Set: map[string]any{"summary": "s", "add_environments": []any{"pr-1"}}}}
 }
 
+// TestPreviewChangesRefuses: a block of another kind, a delete, a new
+// service that sets fields, an inferred start, an accept, an edit that sets
+// nothing and an inferred golden path are refused at their index.
+func TestPreviewChangesRefuses(t *testing.T) {
+	entry := map[string]any{"name": "preview-ab"}
+	for i, bad := range []Change{
+		{Kind: KindOffering, Name: "pg"},
+		{Kind: KindService, Name: "x", Action: ActionDelete},
+		{Kind: KindService, Name: "x", Start: &Start{Scratch: &Scratch{}}, Edit: &Edit{Set: map[string]any{"summary": "s"}}},
+		{Kind: KindService, Name: "x", Start: &Start{Inferred: &Ref{}}},
+		{Kind: KindService, Name: "x", Edit: &Edit{Set: map[string]any{"summary": "s"}, Accept: []AcceptRange{}}},
+		{Kind: KindService, Name: "x", Edit: &Edit{Set: map[string]any{"summary": "s"}, Vulnerability: &AcceptVulnerability{}}},
+		{Kind: KindService, Name: "x"},
+		{Kind: KindGoldenPath, Name: "x", Start: &Start{Inferred: &Ref{}}},
+	} {
+		if _, err := PreviewChanges([]Change{edit(), bad}, "ab", entry); !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "changes[1]") {
+			t.Errorf("%d: %v", i, err)
+		}
+	}
+}
+
 // TestPreviewChanges: each edit of a published service, new service and
 // service created from a golden path gets the entry added to its
 // add_environments and the preview's id, leaving the reviewed change as it
-// was; a block of another kind, a delete, an edit with a new start, an
-// accept, an edit that sets nothing and an inferred golden path are
-// refused at their index.
+// was (TestPreviewChangesRefuses has the changes refused).
 func TestPreviewChanges(t *testing.T) {
 	gp := Change{Kind: KindGoldenPath, Name: "gw", Start: &Start{GoldenPath: &Ref{Repo: "r/shared-gateway"}}, Edit: &Edit{Values: map[string]any{"pg": map[string]any{}}}}
 	reviewed := []Change{edit(), {Kind: KindService, Name: "orders", Start: &Start{Revision: &Ref{Digest: "sha256:1"}}, Edit: &Edit{Set: map[string]any{"summary": "o"}}},
@@ -83,20 +102,6 @@ func TestPreviewChanges(t *testing.T) {
 	}
 	if !reflect.DeepEqual(reviewed[0], before) || reviewed[1].Preview != "" || reviewed[2].Edit != nil {
 		t.Fatalf("the reviewed change moved: %+v", reviewed[0].Edit)
-	}
-	for i, bad := range []Change{
-		{Kind: KindOffering, Name: "pg"},
-		{Kind: KindService, Name: "x", Action: ActionDelete},
-		{Kind: KindService, Name: "x", Start: &Start{Scratch: &Scratch{}}, Edit: &Edit{Set: map[string]any{"summary": "s"}}},
-		{Kind: KindService, Name: "x", Start: &Start{Inferred: &Ref{}}},
-		{Kind: KindService, Name: "x", Edit: &Edit{Set: map[string]any{"summary": "s"}, Accept: []AcceptRange{}}},
-		{Kind: KindService, Name: "x", Edit: &Edit{Set: map[string]any{"summary": "s"}, Vulnerability: &AcceptVulnerability{}}},
-		{Kind: KindService, Name: "x"},
-		{Kind: KindGoldenPath, Name: "x", Start: &Start{Inferred: &Ref{}}},
-	} {
-		if _, err := PreviewChanges([]Change{edit(), bad}, "ab", entry); !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "changes[1]") {
-			t.Errorf("%d: %v", i, err)
-		}
 	}
 }
 
@@ -166,6 +171,26 @@ func TestDiscardChange(t *testing.T) {
 // order, answering its id, environment, end, change set, steps and the
 // reviewed intent digests; a bad entry, a change it cannot run or a plan
 // that fails publishes nothing.
+// TestRunPreviewRefuses: a ttl out of bounds and a change no preview runs
+// are refused, and a plan that fails publishes nothing.
+func TestRunPreviewRefuses(t *testing.T) {
+	reviewed := []Plan{{Kind: KindService, Change: edit(), IntentDigest: "sha256:reviewed"}}
+	plan := func(_ int, c Change) (Plan, error) { return Plan{Kind: c.Kind, Name: c.Name, Change: c}, nil }
+	var published []Plan
+	publish := func(_ int, p Plan) (Ref, error) { published = append(published, p); return Ref{}, nil }
+	if _, err := RunPreview(reviewed, vcluster, time.Minute, "cs-1", previewNow, plan, publish); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatalf("ttl: %v", err)
+	}
+	if _, err := RunPreview([]Plan{{Kind: KindOffering}}, vcluster, 0, "cs-1", previewNow, plan, publish); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatalf("an offering: %v", err)
+	}
+	published = nil
+	boom := errors.New("boom")
+	if _, err := RunPreview(reviewed, vcluster, 0, "cs-1", previewNow, func(int, Change) (Plan, error) { return Plan{}, boom }, publish); !errors.Is(err, boom) || published != nil {
+		t.Fatalf("a failed plan: %v %v", err, published)
+	}
+}
+
 func TestRunPreview(t *testing.T) {
 	reviewed := []Plan{{Kind: KindService, Change: edit(), IntentDigest: "sha256:reviewed"}}
 	var planned []Change
@@ -186,17 +211,6 @@ func TestRunPreview(t *testing.T) {
 	}
 	if reviewed[0].IntentDigest != "sha256:reviewed" || reviewed[0].Change.Preview != "" {
 		t.Fatal("the reviewed plan moved")
-	}
-	if _, err := RunPreview(reviewed, vcluster, time.Minute, "cs-1", previewNow, plan, publish); !isCode(err, refusal.ArgumentInvalid) {
-		t.Fatalf("ttl: %v", err)
-	}
-	if _, err := RunPreview([]Plan{{Kind: KindOffering}}, vcluster, 0, "cs-1", previewNow, plan, publish); !isCode(err, refusal.ArgumentInvalid) {
-		t.Fatalf("an offering: %v", err)
-	}
-	published = nil
-	boom := errors.New("boom")
-	if _, err := RunPreview(reviewed, vcluster, 0, "cs-1", previewNow, func(int, Change) (Plan, error) { return Plan{}, boom }, publish); !errors.Is(err, boom) || published != nil {
-		t.Fatalf("a failed plan: %v %v", err, published)
 	}
 }
 

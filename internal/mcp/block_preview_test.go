@@ -72,6 +72,22 @@ func TestBlockPublishPreview(t *testing.T) {
 	s := loggedSession(t, jsonLogger(&strings.Builder{}), server)
 	publish := func(args map[string]any) *mcpsdk.CallToolResult { return blockCall(t, s, "pacto_block_publish", args) }
 
+	previewPublishesDrafts(t, publish, pl)
+	m := blockAnswer(t, publish(map[string]any{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "change_set": "canvas-2", "on_behalf_of": "ana"}))
+	if m["changeSet"] != "canvas-2" || len(pl.published) != 3 || pl.published[2].Change.Edit.Set["remove_environments"] == nil {
+		t.Fatalf("%v %+v", m, pl.published)
+	}
+	if m = blockAnswer(t, publish(map[string]any{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "on_behalf_of": "ana"})); !strings.HasPrefix(m["changeSet"].(string), "cs-") {
+		t.Fatalf("%v", m)
+	}
+	previewRefuses(t, publish, pl, mode, &failCaller)
+}
+
+// previewPublishesDrafts: a preview on the view's vcluster publishes the
+// reviewed edit as a draft with the preview's environment added, under the
+// change set named; one on an oci:// offering publishes too.
+func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolResult, pl *previewPlanner) {
+	t.Helper()
 	m := blockAnswer(t, publish(map[string]any{"intent_digest": "sha256:orders", "change_set": "canvas-1", "on_behalf_of": "ana",
 		"preview": map[string]any{"values": map[string]any{"target": "in-cluster"}, "ttl_minutes": 60}}))
 	pv, _ := m["preview"].(map[string]any)
@@ -86,13 +102,14 @@ func TestBlockPublishPreview(t *testing.T) {
 	if pv, _ = m["preview"].(map[string]any); pv == nil || len(pl.published) != 2 {
 		t.Fatalf("%v", m)
 	}
-	m = blockAnswer(t, publish(map[string]any{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "change_set": "canvas-2", "on_behalf_of": "ana"}))
-	if m["changeSet"] != "canvas-2" || len(pl.published) != 3 || pl.published[2].Change.Edit.Set["remove_environments"] == nil {
-		t.Fatalf("%v %+v", m, pl.published)
-	}
-	if m = blockAnswer(t, publish(map[string]any{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "on_behalf_of": "ana"})); !strings.HasPrefix(m["changeSet"].(string), "cs-") {
-		t.Fatalf("%v", m)
-	}
+}
+
+// previewRefuses: an offering the view lacks, a block it cannot run, a
+// preview that needs a person, a ref that names no preview, no person acted
+// for, a caller that cannot plan, an unreadable view and no view write
+// nothing.
+func previewRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolResult, pl *previewPlanner, mode *BlockMode, failCaller *bool) {
+	t.Helper()
 	n := len(pl.published)
 	for _, args := range []map[string]any{
 		{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana", "preview": map[string]any{"offering": "eks"}},
@@ -107,7 +124,7 @@ func TestBlockPublishPreview(t *testing.T) {
 	if r := structuredRefusal(t, publish(map[string]any{"discard_preview": []any{"oci://x:1.0.0-preview.ab@sha256:9"}})); r == nil || r.Path != "on_behalf_of" {
 		t.Errorf("no on_behalf_of: %+v", r)
 	}
-	failCaller = true
+	*failCaller = true
 	for _, args := range []map[string]any{
 		{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana", "preview": map[string]any{}},
 		{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "on_behalf_of": "ana"},
@@ -116,7 +133,7 @@ func TestBlockPublishPreview(t *testing.T) {
 			t.Errorf("%v: %s", args, contentText(res))
 		}
 	}
-	failCaller = false
+	*failCaller = false
 	mode.view = func(context.Context, *mcpsdk.CallToolRequest) (*fleet.Query, error) {
 		return nil, errors.New("view down")
 	}

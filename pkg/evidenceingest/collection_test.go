@@ -59,12 +59,20 @@ func TestTargetsCollectionMapsTargets(t *testing.T) {
 	}
 }
 
+// provisioningMapped says ps is everyRecord's one provisioning record, every
+// field read.
+func provisioningMapped(ps []fleet.RawProvisioning) bool {
+	if len(ps) != 1 {
+		return false
+	}
+	p := ps[0]
+	return p.Digest == "sha256:cc" && p.UsageNotReported && slices.Equal(p.Mismatches, []string{"spec.size"}) && p.ExpiresAt != nil &&
+		p.ExpiresAt.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) && p.Reason == "renewal pending" && len(p.Objects) == 1 && p.Objects[0].Kind == "Claim"
+}
+
 func TestTargetsCollectionMapsRecords(t *testing.T) {
 	col := everyRecord(t)
-	if len(col.Provisioning) != 1 || col.Provisioning[0].Digest != "sha256:cc" || !col.Provisioning[0].UsageNotReported ||
-		!slices.Equal(col.Provisioning[0].Mismatches, []string{"spec.size"}) || col.Provisioning[0].ExpiresAt == nil ||
-		!col.Provisioning[0].ExpiresAt.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || col.Provisioning[0].Reason != "renewal pending" ||
-		len(col.Provisioning[0].Objects) != 1 || col.Provisioning[0].Objects[0].Kind != "Claim" {
+	if !provisioningMapped(col.Provisioning) {
 		t.Errorf("provisioning = %+v", col.Provisioning)
 	}
 	if len(col.Usage) != 1 || col.Usage[0].Digest != "sha256:dd" {

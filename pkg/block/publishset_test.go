@@ -46,6 +46,46 @@ func TestKernelPublishRefusesAMalformedChangeSet(t *testing.T) {
 // TestPublishSet: the blocks publish in dependency order, kinds of one rank
 // in the order given and an unknown kind last; the first failure stops the
 // rest, and a retry from the failed step skips what landed and resumes.
+// stepStatus is each step as name=status.
+func stepStatus(steps []PublishStep) (out []string) {
+	for _, s := range steps {
+		out = append(out, s.Name+"="+s.Status)
+	}
+	return out
+}
+
+// TestPublishSetResumes: a set resumed at the failed step skips the steps
+// before it, and a step that writes nothing fails with no code.
+func TestPublishSetResumes(t *testing.T) {
+	plans := []Plan{{Kind: KindStage, Name: "web-prod"}, {Kind: KindService, Name: "gateway"}, {Kind: KindService, Change: Change{Name: "checkout"}},
+		{Kind: "custom", Name: "x"}, {Kind: KindOffering, Name: "postgresql"}, {Kind: KindLadder, Name: "web"}, {Kind: KindPolicy, Name: "p"}}
+	var seen []string
+	fail := "checkout"
+	publish := func(i int, p Plan) (Ref, error) {
+		name := plans[i].Name + plans[i].Change.Name
+		seen = append(seen, name)
+		if name == fail {
+			return Ref{}, refusal.New(refusal.PlanStale, "intentDigest", "moved")
+		}
+		return Ref{Repo: "r/" + name, Version: "1.0.0", Digest: "sha256:" + name}, nil
+	}
+	seen, fail = nil, ""
+	steps, _ := PublishSet(plans, 3, func(i int, p Plan) (Ref, error) {
+		if _, err := publish(i, p); err != nil {
+			return Ref{}, err
+		}
+		return Ref{}, errors.New("no write")
+	})
+	if !slices.Equal(seen, []string{"checkout"}) || steps[3].Code != "" || steps[4].Status != StepSkipped {
+		t.Fatalf("%v %+v", seen, steps)
+	}
+	seen = nil
+	steps, _ = PublishSet(plans, 3, publish)
+	if !slices.Equal(seen, []string{"checkout", "p", "web-prod", "x"}) || steps[0].Status != StepSkipped || steps[6].Status != StepPublished {
+		t.Fatalf("%v %+v", seen, steps)
+	}
+}
+
 func TestPublishSet(t *testing.T) {
 	plans := []Plan{{Kind: KindStage, Name: "web-prod"}, {Kind: KindService, Name: "gateway"}, {Kind: KindService, Change: Change{Name: "checkout"}},
 		{Kind: "custom", Name: "x"}, {Kind: KindOffering, Name: "postgresql"}, {Kind: KindLadder, Name: "web"}, {Kind: KindPolicy, Name: "p"}}
@@ -67,35 +107,11 @@ func TestPublishSet(t *testing.T) {
 	if !slices.Equal(seen, want) {
 		t.Fatalf("published %v, want %v", seen, want)
 	}
-	status := func(steps []PublishStep) (out []string) {
-		for _, s := range steps {
-			out = append(out, s.Name+"="+s.Status)
-		}
-		return out
-	}
-	if got := status(steps); !slices.Equal(got, []string{"web=published", "postgresql=published", "gateway=published", "checkout=failed", "p=skipped", "web-prod=skipped", "x=skipped"}) {
+	if got := stepStatus(steps); !slices.Equal(got, []string{"web=published", "postgresql=published", "gateway=published", "checkout=failed", "p=skipped", "web-prod=skipped", "x=skipped"}) {
 		t.Fatal(got)
 	}
-	if s := steps[0]; s.Ref != "oci://r/web:1.0.0@sha256:web" || s.Digest != "sha256:web" {
-		t.Fatalf("%+v", s)
-	}
-	if s := steps[3]; s.Code != refusal.PlanStale || s.Error == "" || s.Ref != "" {
-		t.Fatalf("%+v", s)
-	}
-	seen, fail = nil, ""
-	steps, _ = PublishSet(plans, 3, func(i int, p Plan) (Ref, error) {
-		if _, err := publish(i, p); err != nil {
-			return Ref{}, err
-		}
-		return Ref{}, errors.New("no write")
-	})
-	if !slices.Equal(seen, []string{"checkout"}) || steps[3].Code != "" || steps[4].Status != StepSkipped {
-		t.Fatalf("%v %+v", seen, steps)
-	}
-	seen = nil
-	steps, _ = PublishSet(plans, 3, publish)
-	if !slices.Equal(seen, []string{"checkout", "p", "web-prod", "x"}) || steps[0].Status != StepSkipped || steps[6].Status != StepPublished {
-		t.Fatalf("%v %+v", seen, steps)
+	if s, f := steps[0], steps[3]; s.Ref != "oci://r/web:1.0.0@sha256:web" || s.Digest != "sha256:web" || f.Code != refusal.PlanStale || f.Error == "" || f.Ref != "" {
+		t.Fatalf("%+v %+v", s, f)
 	}
 }
 

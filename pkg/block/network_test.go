@@ -254,6 +254,18 @@ func TestDataEndpoints(t *testing.T) {
 	if in, _ := ReadNetwork(c, "production", files.read); in.Endpoints["db"].Port != 5433 {
 		t.Fatalf("%+v", in.Endpoints)
 	}
+}
+
+// TestDataEndpointsUnread: an adapter, its contract or its interface that
+// does not read is a note and no endpoint; an interface with no network
+// leaves the port out.
+func TestDataEndpointsUnread(t *testing.T) {
+	const iface = "pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.0.0}\n"
+	cnpg := map[string]string{
+		"cnpg#producers.yaml": "producer: p\ntarget: {apiVersion: a/v1, kind: PostgreSQL}\noutputs: {endpoint: {selector: {cnpg.io/podRole: instance}}}\n",
+		"cnpg#pacto.yaml":     "pactoVersion: \"2.6\"\nservice: {name: cnpg, version: 1.0.0, implements: {ref: 'pgi@sha256:d', adapter: cnpg}}\n",
+	}
+	files := bundles(cnpg)
 	for name, broken := range map[string]bundles{
 		"adapter unread":   {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg": "fail"},
 		"adapter contract": {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": "{not"},

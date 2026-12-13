@@ -49,10 +49,7 @@ func TestBlockPreviewRoute(t *testing.T) {
 		!reflect.DeepEqual(out.Reviewed, []string{"sha256:i"}) || got.Preview != out.ID || len(entry) != 1 || w.sets[0] != "canvas-1" {
 		t.Fatalf("%+v %+v", out, got)
 	}
-	if o := entry[0].(map[string]any)["offering"].(map[string]any); o["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" || o["compatibility"] != "^2.0.0" ||
-		!reflect.DeepEqual(o["values"], map[string]any{"target": "in-cluster"}) {
-		t.Fatalf("%+v", o)
-	}
+	assertVclusterOffering(t, entry[0])
 	w.got = nil
 	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")},
 		Offering: &BlockPreviewOffering{Ref: "oci://reg.io/acme/eks@sha256:cd", Compatibility: "^1.0.0"}}, http.StatusOK, &out)
@@ -80,6 +77,16 @@ func TestBlockPreviewRoute(t *testing.T) {
 	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}}, http.StatusServiceUnavailable, nil)
 	if len(w.got) != 0 {
 		t.Fatalf("a refused preview published %+v", w.got)
+	}
+}
+
+// assertVclusterOffering: the environment entry a preview added names the
+// view's vcluster at its digest and compatibility, with the values given.
+func assertVclusterOffering(t *testing.T, entry any) {
+	t.Helper()
+	if o := entry.(map[string]any)["offering"].(map[string]any); o["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" || o["compatibility"] != "^2.0.0" ||
+		!reflect.DeepEqual(o["values"], map[string]any{"target": "in-cluster"}) {
+		t.Fatalf("%+v", o)
 	}
 }
 

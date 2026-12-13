@@ -432,21 +432,15 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
-	case len(p.Objects) > MaxProvisionObjects:
-		return fmt.Errorf("%d objects exceed the limit of %d", len(p.Objects), MaxProvisionObjects)
 	}
-	for _, o := range p.Objects {
-		if err := o.Validate(); err != nil {
-			return err
-		}
+	if err := validProvisionedObjects(p.Objects); err != nil {
+		return err
 	}
 	if err := validProvisionReason(p.Reason); err != nil {
 		return err
 	}
-	for _, m := range p.Mismatches {
-		if !mismatchPath.MatchString(m) {
-			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
-		}
+	if i := slices.IndexFunc(p.Mismatches, func(m string) bool { return !mismatchPath.MatchString(m) }); i >= 0 {
+		return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", p.Mismatches[i])
 	}
 	if p.Cluster != nil {
 		if err := p.Cluster.Validate(); err != nil {
@@ -454,6 +448,20 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
+}
+
+// validProvisionedObjects bounds a provisioning report's composed objects:
+// at most MaxProvisionObjects, each valid.
+func validProvisionedObjects(objs []ProvisionedObject) error {
+	if len(objs) > MaxProvisionObjects {
+		return fmt.Errorf("%d objects exceed the limit of %d", len(objs), MaxProvisionObjects)
+	}
+	for _, o := range objs {
+		if err := o.Validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validProvisionReason bounds a provisioning report's reason: printable text
