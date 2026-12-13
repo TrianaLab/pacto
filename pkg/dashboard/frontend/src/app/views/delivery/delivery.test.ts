@@ -494,13 +494,13 @@ describe('Delivery pages', () => {
     // machine strings (the operation's own words, the signer) sit under Details
     expect(document.querySelector('details.dec-det .dec-facts')!.textContent).toContain('Proposed by');
     // Withdraw sits under More and opens the acting kit's one confirm directly (M15l services P17)
-    const del = document.querySelector<HTMLButtonElement>('.ph .ph-del[data-del]')!;
+    const del = document.querySelector<HTMLButtonElement>('.ovm-i[data-del]')!;
     expect(del.textContent).toBe('Withdraw request');
     expect(del.dataset.act).toBe('withdraw:pay/payments-promote-2');
     expect(document.querySelector('.code-btn')).not.toBeNull();
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');
-    expect(document.querySelector('.ph-del')).toBeNull();
+    expect(document.querySelector('[data-del]')).toBeNull();
     // a withdrawn day-2 request asks again with changes through its Stage's dialog of the same type (M13c2; operations
     // live on the Stage page only since #600 M16 phase 7)
     const D0 = decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!;

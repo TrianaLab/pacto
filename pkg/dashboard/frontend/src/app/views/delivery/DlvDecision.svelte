@@ -36,7 +36,7 @@
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
   {#snippet actions()}{#each D.acts.filter(([a]) => !a.startsWith('approve:')) as [a, l] (a)}<button type="button" class="btn" data-act={a}>{l}</button>{/each}{/snippet}
   {#snippet primary()}{#each D.acts.filter(([a]) => a.startsWith('approve:')) as [a, l] (a)}<button type="button" class="btn primary" data-act={a}>{l}</button>{/each}{/snippet}
-  {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="btn ph-del" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
+  {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="ovm-i" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
