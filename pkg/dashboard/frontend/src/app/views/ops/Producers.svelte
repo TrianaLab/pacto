@@ -168,7 +168,7 @@
 {/if}{/snippet}
 
 <h3 class="h4">Producers <span class="more">{page ? `${page.blocks?.length ?? 0} installed` + (page.hidden ? `, and ${page.hidden} you cannot see` : '') : ''}</span></h3>
-{#if page === undefined}<p class="more" role="status">Pacto is reading the producers it installs…</p>
+{#if page === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading the producers it installs…</p>
 {:else if page === null}<p class="more" role="status">The producers Pacto installs are unknown: {err}.</p>
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>
   <span class="t1"><b>{b.name}</b> <span class="mono more" title={d?.producer ?? b.ref}>{d?.version ?? ''}</span></span>
@@ -191,7 +191,7 @@
 </details>
 
 <h3 class="h4">Cloud identity <span class="more">Pacto never holds cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
-{#if !withId.length}<p class="more">{page && Object.keys(det).length === (page.blocks?.length ?? 0) ? 'No producer names a cloud identity yet.' : 'Pacto is reading the cloud identity of each producer…'}</p>
+{#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}<p class="more" aria-busy={reading && page !== null ? 'true' : undefined}>{reading ? 'Pacto is reading the cloud identity of each producer…' : 'No producer names a cloud identity yet.'}</p>
 {:else}
   <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">

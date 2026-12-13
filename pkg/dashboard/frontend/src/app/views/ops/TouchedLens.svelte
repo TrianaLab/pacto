@@ -25,7 +25,7 @@
   const shown = $derived(O.filter((o) => (!rel || o.rel === rel) && (!qv.trim() || `${o.kind} ${o.name} ${o.where} ${o.via}`.toLowerCase().includes(qv.trim().toLowerCase()))));
 </script>
 
-{#if page === undefined}<p class="more" role="status">Pacto is reading the objects it touches…</p>
+{#if page === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading the objects it touches…</p>
 {:else if page === null}<div class="empty" role="status"><b>What Pacto touches is unknown</b>Pacto could not read it: {err}.</div>
 {:else}
   <Fig question="How does Pacto relate to each object?" answer="Pacto writes labels only on what it manages or owns." key={false}>

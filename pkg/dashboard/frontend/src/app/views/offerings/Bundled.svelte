@@ -49,7 +49,7 @@
 
 <section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h">Bundled offerings <span class="more">{B ? plural(B.length, 'offering') : B === null ? 'unknown' : ''}</span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
-  {#if B === undefined}<p class="more" role="status">Pacto is reading what it bundles…</p>
+  {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>
   {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a>{#if canChange(PLATFORM)}<button type="button" data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" disabled={busy} onclick={() => remove(b)}>×</button>{/if}</li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
   <div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button></div>
