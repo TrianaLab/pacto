@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
@@ -105,5 +106,31 @@ func TestFleetAuditToolErrorsAreToolErrors(t *testing.T) {
 		if !res.IsError || !strings.Contains(resultText(t, res), c.want) {
 			t.Fatalf("args %v = %s, want %q", c.args, resultText(t, res), c.want)
 		}
+	}
+}
+
+// An outside-plan record (a write a cluster saw made outside a plan) reads through pacto_fleet_audit with its action,
+// which starts with outsidePlan, and the environment and cluster it was seen on.
+func TestFleetAuditToolReadsAnOutsidePlanRecord(t *testing.T) {
+	at := time.Now().UTC().Add(-time.Hour)
+	rec := ociindex.Descriptor{Digest: "sha256:" + strings.Repeat("c", 64), ArtifactType: "outside-plan",
+		Annotations: map[string]string{
+			ociindex.AnnObject: "orders", ociindex.AnnAction: delivery.OutsidePlanActionPrefix + "Applied", ociindex.AnnActor: "bob@acme.io",
+			ociindex.AnnEnvironment: "prod", ociindex.AnnCluster: "eu-prod", ociindex.AnnCreated: at.Format(time.RFC3339),
+		}}
+	ix := ociindex.New(auditTags{"r": rec}, ociindex.Options{})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/x"); err != nil {
+		t.Fatal(err)
+	}
+	rd := &auditlog.Reader{Index: ix, Paths: []string{"ghcr.io/acme/x"}}
+	var p auditlog.Page
+	decode(t, callToolOn(t, mustNew("test", Authoring{}, auditModes(t, rd, staticFleet(buildFleetQuery(t)), nil)), "pacto_fleet_audit",
+		map[string]any{"env": "prod"}), &p)
+	if p.Total != 1 || len(p.Events) != 1 {
+		t.Fatalf("page = %+v", p)
+	}
+	e := p.Events[0]
+	if !strings.HasPrefix(e.Action, delivery.OutsidePlanActionPrefix) || e.Environment != "prod" || e.Cluster != "eu-prod" || e.Object != "orders" || e.Actor != "bob@acme.io" {
+		t.Fatalf("outside-plan event = %+v", e)
 	}
 }
