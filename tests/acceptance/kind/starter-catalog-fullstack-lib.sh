@@ -141,7 +141,10 @@ fs_image() {
 fs_create() {
   sc_ctx http-postgres "$FS_ENV_KIND" create
   fs_values > "$WORK/orders.yaml"
-  FS_DIR="$(sc_create "$FS_SVC" 0.1.0 "$WORK/orders.yaml" http-postgres)"
+  # Not in a command substitution: sc_create records the contract it
+  # published in SC_C, which a subshell would drop.
+  sc_create "$FS_SVC" 0.1.0 "$WORK/orders.yaml" http-postgres > "$WORK/orders.dir"
+  FS_DIR="$(cat "$WORK/orders.dir")"
   if [ ! -f "$FS_DIR/main.go" ] || [ ! -f "$FS_DIR/go.sum" ] || ! grep -q '^module example.com/service$' "$FS_DIR/go.mod"; then
     sc_fail "pacto init --language go wrote no Go skeleton in $FS_DIR"
   fi
@@ -505,9 +508,11 @@ fs_outside_plan() {
 # --- retire ------------------------------------------------------------------------------
 
 # fs_retire_version — orders 0.2.0 asks for nothing and runs the pause
-# image: published with 0.1.0, so one signing run covers both.
+# image: published with 0.1.0, so one signing run covers both. It keeps the
+# golden path's environments without their files, which set values for the
+# database and backups it no longer declares (ENVIRONMENT_UNKNOWN_CONFIGURATION).
 fs_retire_version() {
-  printf 'configurations: []\n' > "$WORK/orders-retire.yaml"
+  printf 'configurations: []\nenvironments:\n  - {name: staging}\n  - {name: production}\n' > "$WORK/orders-retire.yaml"
   sc_create "$FS_SVC" 0.2.0 "$WORK/orders-retire.yaml" http-postgres >/dev/null
   fs_artifact 0.2.0 bare
 }

@@ -346,6 +346,19 @@ func TestCompositionInstallerListedNamespaceReads(t *testing.T) {
 	claimed := secretIn(cacheNS, uniq("values"))
 	claimed.Labels = map[string]string{"crossplane.io/composite": "sec"}
 	installerRefused(t, alice.Create(ctx, claimed))
+	// An operator a composition drives copies its custom resource's labels,
+	// the composed one included, onto the child it controls: Crossplane
+	// never adopts it, so it is that controller's write. A controller
+	// reference to a composite of the catalog stays guarded.
+	yes := true
+	child := secretIn(cacheNS, uniq("synced"))
+	child.Labels = map[string]string{"crossplane.io/composite": "sec"}
+	child.OwnerReferences = []metav1.OwnerReference{{APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret", Name: "sec", UID: "uid-es", Controller: &yes}}
+	allowed(t, alice.Create(ctx, child))
+	posing := secretIn(cacheNS, uniq("posing"))
+	posing.Labels = map[string]string{"crossplane.io/composite": "sec"}
+	posing.OwnerReferences = []metav1.OwnerReference{{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "Cache", Name: "sec", UID: "uid-xr", Controller: &yes}}
+	installerRefused(t, alice.Create(ctx, posing))
 	installerRefused(t, alice.Create(ctx, helmReleaseIn(cacheNS, installer)))
 	reserved := composedSource(cacheNS, "pacto-installer-"+uniq("cache"))
 	reserved.SetLabels(nil)

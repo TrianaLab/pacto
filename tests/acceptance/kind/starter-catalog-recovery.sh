@@ -56,7 +56,7 @@ NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_
 NATS_BOX=natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
 CURL_IMG=docker.io/curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_starter; kubectl get "$(sc_kinds)" -A -o wide 2>/dev/null || true; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; echo "== exit $rc at [${SC_CTX:-}]" >&2; [ $rc -ne 0 ] && { echo "FAILED AT [$SC_CTX]" >&2; dump_diag "$NS"; dump_starter; kubectl get "$(sc_kinds)" -A -o wide 2>/dev/null || true; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 section "SETUP: one helm install with profile platform, the platform settings and the starter catalog"
 idp_starter_install
@@ -156,6 +156,9 @@ sc_ctx bucket hub reconcile_noop; sc_reconcile_noop "$APP_NS" buckets "$FILES"
 
 section "STEP 5 (second_consumer): shop2 beside shop, with its own queue and bucket"
 sc_ctx queue,bucket hub second_consumer
+# Two runs ended right after this step's time-to-Ready with no FAIL line,
+# no ERR line and no EXIT trap line: trace the step to name what ended it.
+set -x
 sc_deliver shop2 staging "$APP_NS" 0.1.0 >/dev/null
 JOBS2="$(sc_xr_name shop2 jobs staging)" FILES2="$(sc_xr_name shop2 files staging)"
 sc_ready_within queue hub sc_xr_ready "$APP_NS" queues "$JOBS2"
@@ -170,6 +173,7 @@ messages() { sc_pod "$APP_NS" "count-$1" "$NATS_BOX" "configmap:$1-nats" 'nats -
 if bucket_roundtrip "$APP_NS" "$FILES" "$FILES2" stolen-1 >/dev/null 2>&1; then
   sc_fail "shop2's credentials wrote into shop's bucket $FILES"
 fi
+set +x
 pass "shop2's queue and bucket work; its stream holds only its own message and its credentials are refused by shop's bucket"
 
 section "STEP 6 (production): shop runs in production too"

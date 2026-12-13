@@ -150,7 +150,7 @@ func (r *ApprovalRecorder) stageApprovals(ctx context.Context, op *dv1.Operation
 	if err != nil {
 		return r.backoff(ctx, op, err)
 	}
-	s := &onStage{ApprovalRecorder: r, stage: stage, anchor: anchor, op: op, approvalsRef: stage.Status.Stream.Approvals,
+	s := &onStage{ApprovalRecorder: r, stage: stage, anchor: anchor, op: op, approvalsRef: r.intentApprovals(ctx, stage),
 		at: delivery.RecordStage{Cluster: r.ClusterID, Namespace: stage.Namespace, Name: stage.Name, UID: cmp.Or(op.Status.StageUID, string(stage.UID))}}
 	if err := s.intent(ctx); err != nil {
 		return r.backoff(ctx, op, err)
@@ -176,6 +176,22 @@ func (r *ApprovalRecorder) stageApprovals(ctx context.Context, op *dv1.Operation
 		res.RequeueAfter = r.Poll
 	}
 	return res, err
+}
+
+// intentApprovals is the approvals reference an intent recorded now names:
+// the stream's, or, when it takes keyless approvals and the recorder has not
+// anchored their repository yet (a recorder that just started reconciles
+// Stages and operations at once), the anchor made here, so the intent never
+// names none while people can approve. An anchor that cannot be made leaves
+// it empty, as the stream is: approvals then wait for the repository, and
+// the operation's own records never do.
+func (r *ApprovalRecorder) intentApprovals(ctx context.Context, stage *dv1.Stage) string {
+	ref, err := r.approvals(ctx, stage.Status.Stream)
+	if err != nil {
+		ctrl.LoggerFrom(ctx).Info("the approvals repository could not be anchored, so the intent names none", "stage", stage.Name, "error", err.Error())
+		return stage.Status.Stream.Approvals
+	}
+	return ref
 }
 
 // backoff logs a failure and tries again after Poll; a nil err is a

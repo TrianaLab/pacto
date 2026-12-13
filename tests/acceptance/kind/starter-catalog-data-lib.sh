@@ -392,7 +392,13 @@ scd_volume() {
   scd_k -n "$1" apply -f - >/dev/null <<YAML || sc_fail "creating the volume e2e-volume in $1 failed"
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: {name: e2e-volume, namespace: $1}
+metadata:
+  name: e2e-volume
+  namespace: $1
+  # kind's local-path provisioner writes a hostPath volume by default, which
+  # Velero's file copy skips ("hostPath ... not supported for pod volume
+  # backup"); a local volume it copies.
+  annotations: {volumeType: local}
 spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 64Mi}}}
 ---
 apiVersion: v1
@@ -469,6 +475,18 @@ scd_data_path() {
   esac
 }
 
+# scd_xr NS PLURAL SVC CONFIG ENV — the composite of CONFIG of SVC in ENV:
+# the one its labels name (a member's hand-off adds its domain's hash to the
+# name, delivery.ResourceName), else the name the hub gives it (sc_xr_at).
+scd_xr() {
+  local n
+  n="$(scd_k -n "$1" get "$2.$GROUP" -o json \
+    -l "pacto.trianalab.io/service=$3,pacto.trianalab.io/configuration=$4,pacto.trianalab.io/environment=$5" 2>/dev/null |
+    jq -r '.items[0].metadata.name // empty' 2>/dev/null)" || n=""
+  [ -n "$n" ] || n="$(sc_xr_at "$1" "$2" "$(sc_xr_name "$3" "$4" "$5")")"
+  echo "$n"
+}
+
 # scd_ready ENV_KIND NS SVC ENV — every data composite of SVC in ENV reads
 # Ready within its offering's budget in ENV_KIND, and gives the service its
 # outputs.
@@ -478,7 +496,10 @@ scd_ready() {
     IFS=: read -r o cfg plural <<<"$row"
     xr="$(sc_xr_at "$ns" "$plural" "$(sc_xr_name "$svc" "$cfg" "$env")")"
     sc_ctx "$o" "$env" ready
-    xr_ready_here() { scd_k -n "$ns" get "$plural.$GROUP" "$xr" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
+    xr_ready_here() {
+      xr="$(scd_xr "$ns" "$plural" "$svc" "$cfg" "$env")"
+      scd_k -n "$ns" get "$plural.$GROUP" "$xr" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1
+    }
     sc_ready_within "$o" "$kind" xr_ready_here
     sc_ctx "$o" "$env" outputs
     scd_outputs "$o" "$ns" "$xr"
@@ -493,7 +514,7 @@ scd_data_paths() {
   local ns="$1" svc="$2" env="$3" level="$4" stage="${5:-}" row o cfg plural xr
   for row in "${SCD_ROWS[@]}"; do
     IFS=: read -r o cfg plural <<<"$row"
-    xr="$(sc_xr_at "$ns" "$plural" "$(sc_xr_name "$svc" "$cfg" "$env")")"
+    xr="$(scd_xr "$ns" "$plural" "$svc" "$cfg" "$env")"
     sc_ctx "$o" "$env" data-path
     if [ "$o" = backup ] && [ "$level" = full ] && [ -n "$stage" ]; then
       scd_check_backup_restore "$ns" "$xr" "$stage" "$env"

@@ -346,8 +346,16 @@ tests:
           value: "!(request.resource.resource in ['configmaps', 'secrets', 'helmreleases', 'kustomizations', 'serviceaccounts']) && (request.operation == 'DELETE' ? oldObject : object).metadata.name.startsWith('pacto-installer-')"
         documentIndex: 2
       - equal:
+          path: spec.variables[10].name
+          value: delegated
+        documentIndex: 2
+      - matchRegex:
           path: spec.variables[10].expression
-          value: "request.namespace.startsWith('pacto-env-') || variables.composed || variables.installs || variables.reserved"
+          pattern: "^!request.namespace.startsWith\\('pacto-env-'\\) && request.operation != 'DELETE' && .*!r.apiVersion.startsWith\\('catalog.pacto.trianalab.io/'\\)"
+        documentIndex: 2
+      - equal:
+          path: spec.variables[11].expression
+          value: "request.namespace.startsWith('pacto-env-') || variables.composed && !variables.delegated || variables.installs || variables.reserved"
         documentIndex: 2
       - matchRegex:
           path: spec.validations[1].expression
@@ -367,7 +375,7 @@ tests:
             resources: [serviceaccounts, serviceaccounts/token]
         documentIndex: 2
       - equal:
-          path: spec.variables[11].expression
+          path: spec.variables[12].expression
           value: "request.resource.resource == 'serviceaccounts' && (has(request.subResource) && request.subResource == 'token' ? request.userInfo.username.startsWith('system:node:') && 'system:nodes' in request.userInfo.groups : request.userInfo.username == 'system:serviceaccount:kube-system:service-account-controller')"
         documentIndex: 2
   - it: no installer policy reads a param, with Flux installed by the chart or not, so a cluster without the Flux CRDs keeps every write outside Pacto's namespaces

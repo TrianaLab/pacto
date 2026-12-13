@@ -203,10 +203,21 @@ subjects: [{kind: User, name: "system:serviceaccount:$2:pacto-composition-instal
 YAML
 }
 
-# net_environments — the golden path's environments, staging and production,
-# each with no values file: its files set values for its own database and
-# backups, which these configurations replace (ENVIRONMENT_UNKNOWN_CONFIGURATION).
-net_environments() { printf 'environments:\n  - {name: staging}\n  - {name: production}\n'; }
+# net_environments — the environments shop runs in, each with no values
+# file (the golden path's files set values for its own database and
+# backups, which these configurations replace: ENVIRONMENT_UNKNOWN_CONFIGURATION).
+# On the hub those are the golden path's staging and production; a member
+# family runs in the joined member's environment, which the contract must
+# declare too (EnvironmentNotDeclared), persistent and owned by the team.
+net_environments() {
+  local e
+  echo "environments:"
+  if [ "$ENV_KIND" = member ]; then
+    for e in "${ENVS[@]}"; do echo "  - {name: $e, lifetime: persistent, owner: {team: $APP_NS}}"; done
+  else
+    printf '  - {name: staging}\n  - {name: production}\n'
+  fi
+}
 
 # net_values ENV FAMILY — the configurations $NET_SVC asks for in ENV, for
 # FAMILY: edge (certificate, http-route behind oidc-auth, dns-record) or

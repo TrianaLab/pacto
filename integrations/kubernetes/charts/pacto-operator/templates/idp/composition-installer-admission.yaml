@@ -59,7 +59,13 @@ with their own Flux sources, HelmReleases, Kustomizations, Secrets and
 ConfigMaps (sec-c p12 fixM), so the rule guards only what the installer runs
 or reads: a HelmRelease or Kustomization that runs as it, an object that
 carries crossplane.io/composite and a Flux source whose name starts with
-pacto-installer-. The same writers alone write those; a team's own objects
+pacto-installer-. An object another controller owns (its controller
+reference, before and after the write, names no composite of the Pacto
+catalog) is that controller's child, not a composed object: an operator a
+composition drives (External Secrets, the OpenTelemetry Operator) copies its
+custom resource's labels, crossplane.io/composite included, onto the
+Secret, ConfigMap or ServiceAccount it writes, and Crossplane never adopts
+an object another controller controls, so it is admitted as before. The same writers alone write those; a team's own objects
 are admitted as before. A release that runs as the installer, Crossplane's
 included, reads its values from its own spec, never from valuesFrom or
 postBuild.substituteFrom, and its chart or manifests from a pacto-installer-
@@ -234,8 +240,15 @@ spec:
       expression: >-
         !(request.resource.resource in ['configmaps', 'secrets', 'helmreleases', 'kustomizations', 'serviceaccounts']) &&
         (request.operation == 'DELETE' ? oldObject : object).metadata.name.startsWith('{{ $reserved }}')
+    - name: delegated
+      expression: >-
+        !request.namespace.startsWith('pacto-env-') && request.operation != 'DELETE' &&
+        has(object.metadata.ownerReferences) &&
+        object.metadata.ownerReferences.exists(r, has(r.controller) && r.controller && !r.apiVersion.startsWith('catalog.pacto.trianalab.io/')) &&
+        (oldObject == null || has(oldObject.metadata.ownerReferences) &&
+        oldObject.metadata.ownerReferences.exists(r, has(r.controller) && r.controller && !r.apiVersion.startsWith('catalog.pacto.trianalab.io/')))
     - name: guarded
-      expression: "request.namespace.startsWith('pacto-env-') || variables.composed || variables.installs || variables.reserved"
+      expression: "request.namespace.startsWith('pacto-env-') || variables.composed && !variables.delegated || variables.installs || variables.reserved"
     - name: kube
       expression: >-
         request.resource.resource == 'serviceaccounts' && (has(request.subResource) && request.subResource == 'token' ?

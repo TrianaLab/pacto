@@ -241,6 +241,41 @@ func TestIntentRecordWrittenOnceAfterAdmission(t *testing.T) {
 	}
 }
 
+// TestIntentNamesApprovalsBeforeTheStageIsAnchored: an intent recorded
+// before the recorder anchored the stream's approvals repository (both
+// controllers start at once) names the anchor it makes itself, so a
+// person's decision can answer it; an anchor that cannot be made leaves
+// it empty and the intent is recorded all the same.
+func TestIntentNamesApprovalsBeforeTheStageIsAnchored(t *testing.T) {
+	signer := []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".+"}}
+	for name, down := range map[string]bool{"anchored here": false, "repository down": true} {
+		t.Run(name, func(t *testing.T) {
+			re, ar, _ := heldRecEnv(t)
+			re.rec.Policy.Signers = signer
+			re.setStage(func(s *delivery.StageStatus) { s.Stream.Approvals = "" })
+			if down {
+				re.reg.fault = func(r *http.Request) bool {
+					return strings.Contains(r.URL.Path, "/delivery/streams-approvals/") || strings.Contains(r.URL.Path, "/delivery/approvals/")
+				}
+			}
+			re.recordApprovals(ar)
+			ref := re.getOp("p1").Status.IntentRecord
+			if ref == nil {
+				t.Fatal("no intent record")
+			}
+			var st delivery.IntentStatement
+			statementAt(t, ref.Ref, &st)
+			want := deliveryrecord.AnchorRef(re.rec.Store.Approvals, "cid/prod/payments-prod")
+			if down {
+				want = ""
+			}
+			if st.Predicate.Approvals != want {
+				t.Fatalf("the intent names approvals %q, want %q", st.Predicate.Approvals, want)
+			}
+		})
+	}
+}
+
 func TestRecorderAnchorsApprovalsRepository(t *testing.T) {
 	signer := []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".+"}}
 	re := newRecEnv(t)
