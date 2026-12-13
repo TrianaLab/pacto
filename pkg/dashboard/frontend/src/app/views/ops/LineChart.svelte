@@ -1,15 +1,18 @@
 <script lang="ts">
-  // lineChart(): percent series on one axis with a crosshair and a tip per bucket. A bucket the server has
+  // lineChart(): percent (or hour) series on one axis with a crosshair and a tip per bucket. A bucket the server has
   // no figure for is a gap in the line, never a 0.
   type Series = { name: string; col: string; dash?: boolean; pts: (number | null)[] };
   let { series, labels, id = 'lc', yfmt = (v: number) => v + '%' }: { series: Series[]; labels: string[]; id?: string; yfmt?: (v: number) => string } = $props();
   const W = 640, H = 220, L = 40, R = 120, B = 26;
   const all = $derived(series.flatMap((s) => s.pts.filter((p): p is number => p != null)));
-  const lo = $derived(Math.max(0, Math.floor((Math.min(...all) - 5) / 10) * 10));
-  const hi = $derived(Math.min(100, Math.ceil((Math.max(...all) + 3) / 10) * 10));
+  // a percent series tops out at 100; any other (hours) takes its ceiling from the data, its gridlines a round step apart
+  const pct = $derived(yfmt(1).endsWith('%'));
+  const step = $derived(pct ? 10 : Math.max(10, Math.ceil((Math.max(...all, 0) - Math.min(...all, 0)) / 60) * 10));
+  const lo = $derived(Math.max(0, Math.floor((Math.min(...all) - 5) / step) * step));
+  const hi = $derived(pct ? Math.min(100, Math.ceil((Math.max(...all) + 3) / 10) * 10) : Math.ceil((Math.max(...all) + step / 3) / step) * step);
   const x = (i: number) => L + (i * (W - L - R)) / Math.max(1, labels.length - 1);
   const y = (v: number) => H - B - ((v - lo) / Math.max(1, hi - lo)) * (H - B - 10);
-  const ticks = $derived(Array.from({ length: Math.floor((hi - lo) / 10) + 1 }, (_, k) => lo + k * 10));
+  const ticks = $derived(Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, k) => lo + k * step));
   const lastOf = (s: Series) => { for (let i = s.pts.length - 1; i >= 0; i--) if (s.pts[i] != null) return i; return -1; };
   const first = (s: Series) => s.pts.find((p) => p != null);
   const label = $derived(series.filter((se) => lastOf(se) >= 0).map((se) => `${se.name} from ${yfmt(first(se) as number)} to ${yfmt(se.pts[lastOf(se)] as number)}`).join('; '));

@@ -515,6 +515,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .fork { display: inline-flex; flex-direction: column; gap: var(--sp-2); padding-left: 14px; border-left: 2px solid var(--c-text-3); }
 @media (max-width: 640px) { .flow { flex-direction: column; align-items: stretch; } .flow .arrow { flex: 0 0 22px; inline-size: 2px; block-size: 22px; margin: 2px auto; } .flow .arrow::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top: 7px solid var(--c-text-3); border-bottom: 0; } .flow .arrow.dash { border-top: 0; border-left: 2px dashed var(--c-text-3); inline-size: 0; } .stn { max-inline-size: none; } .fork { padding-left: 10px; } }
 .svgfig { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
+.svgfig.lc { max-inline-size: 640px; } /* a line chart never scales past its drawn size: alone on a wide page its text would double */
 .svgfig text { font-family: var(--font-sans); fill: var(--c-text-2); }
 .svgfig a:focus-visible circle, .svgfig a:hover circle { stroke: var(--c-accent); stroke-width: 3; }
 .legend2 { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); font-size: var(--text-xs); color: var(--c-text-2); margin-top: var(--sp-2); }

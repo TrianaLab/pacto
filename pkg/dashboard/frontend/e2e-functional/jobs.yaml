@@ -74,12 +74,18 @@ jobs:
   - job: vqa-full-0
     file: vqa.mjs
     class: generic
-    checks: detector matrix, route half 0/2, every width and theme, overlays and long values
+    checks: >-
+      detector matrix, route half 0/2, every width and theme, overlays and long values; label-offcentre (1px between
+      the top and bottom gaps) at 1280x800 and 1440x900 in both themes, chart-text-size at 1440 and 1920, a clip where an
+      ellipsis cannot paint
     routes: ROUTES (REAL_ROUTES when REAL=1), OVERLAYS
   - job: vqa-full-1
     file: vqa.mjs
     class: generic
-    checks: detector matrix, route half 1/2, every width and theme, overlays and long values
+    checks: >-
+      detector matrix, route half 1/2, every width and theme, overlays and long values; label-offcentre (1px between
+      the top and bottom gaps) at 1280x800 and 1440x900 in both themes, chart-text-size at 1440 and 1920, a clip where an
+      ellipsis cannot paint
     routes: ROUTES (REAL_ROUTES when REAL=1), OVERLAYS
   - job: vqa-navc
     file: vqa.mjs

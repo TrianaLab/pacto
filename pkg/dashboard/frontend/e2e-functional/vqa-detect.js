@@ -59,6 +59,7 @@ window.__vqa = function () {
   const atoms = [];
   const isect = (a, b) => { const l = Math.max(a.left, b.left), t = Math.max(a.top, b.top), r = Math.min(a.right, b.right), bt = Math.min(a.bottom, b.bottom); return r - l > 0.5 && bt - t > 0.5 ? { left: l, top: t, right: r, bottom: bt, width: r - l, height: bt - t } : null; };
   const clipRect = (el) => { let R = null; for (let a = el; a && a !== document.body; a = a.parentElement) { if (a instanceof SVGElement && a.tagName !== 'svg') continue; const s = cs(a); if (/hidden|clip|auto|scroll/.test(s.overflowX + s.overflowY)) { const r = a.getBoundingClientRect(); R = R ? isect(R, r) || { left: 0, top: 0, right: 0, bottom: 0 } : r; } if (s.position === 'fixed') break; } return R; };
+  const ellipsisWorks = (s, dir) => s.textOverflow === 'ellipsis' && !/flex|grid/.test(s.display) && dir !== 'left';
   // 1) text spill/clip/truncation
   for (const root of scope) {
     const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.data.trim() ? 1 : 2) });
@@ -78,8 +79,10 @@ window.__vqa = function () {
       if (over > 1) {
         if (inScroller(c, dir === 'bottom' ? 'y' : 'x')) continue;
         const hidden = /hidden|clip/.test(s.overflowX + s.overflowY);
-        if (hidden && s.textOverflow === 'ellipsis' || s.webkitLineClamp && s.webkitLineClamp !== 'none') { if (!c.closest('[title]') && !c.querySelector('[title]') && !pe.closest('[title]')) add('trunc-no-title', c, `ellipsis without title (${Math.round(over)}px hidden)`); }
-        else add(hidden ? 'clip' : 'spill', c, `text ${dir} by ${Math.round(over)}px`);
+        // an ellipsis counts only where it can paint: a block box whose line is cut at its inline end (#600 M16 13b-1: a
+        // flex button with the ellipsis rule cut its label on both edges, and the title it carried hid the cut)
+        if (hidden && ellipsisWorks(s, dir) || s.webkitLineClamp && s.webkitLineClamp !== 'none') { if (!c.closest('[title]') && !c.querySelector('[title]') && !pe.closest('[title]')) add('trunc-no-title', c, `ellipsis without title (${Math.round(over)}px hidden)`); }
+        else add(hidden ? 'clip' : 'spill', c, `text ${dir} by ${Math.round(over)}px` + (s.textOverflow === 'ellipsis' ? ` (ellipsis never paints: display ${s.display}, white-space ${s.whiteSpace})` : ''));
       }
     }
     // controls as atoms
@@ -87,6 +90,7 @@ window.__vqa = function () {
     // ellipsis elements truncated without title
     for (const el of root.querySelectorAll('*')) {
       const s = cs(el); if (s.textOverflow !== 'ellipsis' && (!s.webkitLineClamp || s.webkitLineClamp === 'none')) continue; if (!vis(el)) continue;
+      if (s.textOverflow === 'ellipsis' && /flex|grid/.test(s.display) && el.scrollWidth > el.clientWidth + 1 && /hidden|clip/.test(s.overflowX)) { add('clip', el, `ellipsis on a ${s.display} box never paints (${el.scrollWidth}>${el.clientWidth}): the text is cut, title or not`); continue; }
       if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) { if (!el.closest('[title]') && !el.querySelector('[title]') && !el.closest('a[aria-label],button[aria-label]')) add('trunc-no-title', el, `truncated ${el.scrollWidth}>${el.clientWidth}`); }
     }
   }
@@ -121,6 +125,16 @@ window.__vqa = function () {
           if (!after.some((e) => { const m = e.getScreenCTM(); if (!m) return false; const q = new DOMPoint(p.x, p.y).matrixTransform(m.inverse()); return e.isPointInFill(q); })) return true; } return false; };
       const hit = segs.find((g) => !own(t, g.l) && (inR(g.a) || inR(g.b) || C.some((c, k) => cross(g.a, g.b, c, C[(k + 1) % 4]))) && shows(g));
       if (hit) add('overlap', t, `label "${t.textContent.trim().slice(0, 30)}" sits on a line (${desc(hit.l)}): move it clear of the line`); } }
+  // 2c) chart-text-size (#600 M16 phase 13b-1): a chart or drawing scaled past its drawn size renders its words huge (the
+  // Time to prod chart alone on a wide page read about 24px). Every svg text renders at 14px or less, measured as its
+  // font size times the drawing's scale; a display figure (data-display: a ring's big number) keeps its own size, never
+  // scaled up.
+  for (const root of scope) for (const t of root.querySelectorAll('svg text')) {
+    if (!vis(t) || !t.textContent.trim() || t.closest('[aria-hidden="true"] svg, [data-vqa-overlay]')) continue;
+    const m = t.getScreenCTM(); if (!m) continue;
+    const fs = parseFloat(cs(t).fontSize), k = Math.hypot(m.a, m.b), px = fs * k;
+    if (t.closest('[data-display]') ? k > 1.05 : px > 14.5) add('chart-text-size', t, `drawing text renders at ${px.toFixed(1)}px (font ${fs}px x scale ${k.toFixed(2)}): "${t.textContent.trim().slice(0, 30)}"`);
+  }
   // 3) misalignment
   // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A

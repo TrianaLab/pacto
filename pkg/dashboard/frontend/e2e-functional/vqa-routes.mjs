@@ -130,6 +130,7 @@ export const MOCK_ROUTES = `#/
 #/delivery?focus=env:production
 #/sources?focus=src:core
 #/stages/payments-api/production
+#/stages/invoices/prod
 #/services/payments-api/contract
 #/metrics?lens=cost&window=30
 #/offerings?as=viewer
