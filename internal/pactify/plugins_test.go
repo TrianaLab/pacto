@@ -278,7 +278,7 @@ func TestTemplateSensitiveFiles(t *testing.T) {
 	if _, err := (&planner{r: &Result{}}).addFile("the golden path", "/etc/hosts", nil); !strings.Contains(fmt.Sprint(err), "cannot write") {
 		t.Errorf("escape: %v", err)
 	}
-	if Copied("template/variables.schema.json") || Copied("PACTO.YAML") || !Copied("README.md") {
+	if Copied("template/variables.schema.json") || Copied("PACTO.YAML") || Copied("pacto.inferred.yaml") || !Copied("README.md") {
 		t.Error("Copied")
 	}
 }

@@ -33,8 +33,10 @@ var dropped = []string{"service.summary", "service.lifecycle", "service.offering
 
 // notCopied are the path files a created service does not get: its contract is
 // created, its lock pins the path's references, a bundle never holds its
-// .pactoignore and its variables are rendered into the files they bind.
-var notCopied = []string{"pacto.yaml", "pacto.lock", ignore.IgnoreFileName, block.VariablesFile}
+// .pactoignore, its variables are rendered into the files they bind, and
+// the inferred record publishing added describes the path's folder (its
+// skeletons), never the service.
+var notCopied = []string{"pacto.yaml", "pacto.lock", ignore.IgnoreFileName, block.VariablesFile, contract.InferredRecordFile}
 
 // Copied reports whether a service created from a golden path gets the
 // path's file name.

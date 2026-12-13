@@ -204,6 +204,21 @@ unchanged() {
   [ "$now" = "$1" ] || fail "$2 changed the cluster: before $(tr '\n' ' ' <<<"$1"), after $(tr '\n' ' ' <<<"$now")"
   echo "  $2: cluster unchanged"
 }
+# signing_root — --trusted-root with the signing runs' root once one wrote
+# it: the plan verifies the CI's signatures as the hub does.
+signing_root() { [ ! -f "$KEYS/trusted_root.json" ] || printf '%s\n' --trusted-root "$KEYS/trusted_root.json"; }
+# block_plan NAME [ARGS...] — pacto block plan environment-offering/NAME as
+# JSON, read with the operator's detection; prints it, failing or not. Its
+# stderr follows only on a failure, where a refusal names its code: on
+# success client-go's throttling lines would land ahead of the JSON.
+block_plan() {
+  local name="$1" root err; shift
+  mapfile -t root < <(signing_root)
+  err="$(mktemp)"
+  (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
+    --detected "k8s:$NS/$DETECTED" "${root[@]}" -o json "$@" 2>"$err") || cat "$err"
+  rm -f "$err"
+}
 # block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
 # with no intent (it plans, then publishes), read with the operator's
 # detection; prints its JSON and keeps its exit status. Its stderr follows

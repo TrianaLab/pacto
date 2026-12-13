@@ -10,8 +10,8 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:243c06b49b4bec03b2d2deecb1eb273d181e5c261903d5a838bc5ac18b75e076
-    ref: agent-service
+    digest: <the path's bundle digest>
+    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-service:2.0.0
     skeleton: java
 capabilities:
   - type: health

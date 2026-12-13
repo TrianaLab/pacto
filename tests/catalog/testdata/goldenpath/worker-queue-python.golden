@@ -15,8 +15,8 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:59602f9d75706159446adad6fc9634a0503b9488ade2d6834a417694f816bf88
-    ref: worker-queue
+    digest: <the path's bundle digest>
+    ref: oci://ghcr.io/trianalab/pacto/catalog/worker-queue:2.0.0
     skeleton: python
 capabilities:
   - type: health

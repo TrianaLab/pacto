@@ -1056,7 +1056,7 @@ jobs:
   ci-gates:
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1075,6 +1075,18 @@ jobs:
       - name: Pull the image crossplane render runs
         run: for _ in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
       - run: make ci-gates
+        env:
+          RENDER_ACTUAL_DIR: ${{ runner.temp }}/render-actual
+      # A golden that differs leaves what CI rendered, at the golden's path,
+      # so a person reviews the real diff and commits it from CI's output.
+      - name: Upload the renders that differ from their goldens
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: render-actual
+          path: ${{ runner.temp }}/render-actual
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The golden-path skeletons teams start from: each one's image is built from
   # its own Dockerfile and run against a real PostgreSQL (http-postgres) or

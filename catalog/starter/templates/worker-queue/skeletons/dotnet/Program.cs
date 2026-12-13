@@ -8,7 +8,7 @@ using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 using NATS.Net;
 
-static void Handle(NatsJSMsg<string> msg) => Console.WriteLine($"handled {msg.Subject}: {msg.Data}");
+static void Handle(INatsJSMsg<string> msg) => Console.WriteLine($"handled {msg.Subject}: {msg.Data}");
 
 var stream = Environment.GetEnvironmentVariable("JOBS_NATS_STREAM")!;
 await using var nats = new NatsClient(Environment.GetEnvironmentVariable("JOBS_NATS_URL")!);

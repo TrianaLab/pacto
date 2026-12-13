@@ -326,12 +326,12 @@ member_retired() {
   pass "retiring $SVC in $ENV left nothing in the member but the data its stateful configurations keep"
 }
 
-# carol_approves OP — carol approves the environment Operation OP in the
-# promoter's namespace with the decision its plan asks.
+# carol_approves OP [NOTE] — carol approves the environment Operation OP in
+# the promoter's namespace with the decision its plan asks.
 carol_approves() {
   kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   reg env KUBECONFIG="$(person carol team-data)" "$PACTO" delivery approve "$1" -n "$DNS" --keyless=false \
-    --decision "$(field "$DNS" "$1" plan.floor.decision)" --note "the kind run retires $ENV" >/dev/null \
+    --decision "$(field "$DNS" "$1" plan.floor.decision)" --note "${2:-the kind run retires $ENV}" >/dev/null \
     || sc_fail "carol could not approve $DNS/$1"
 }
 
@@ -368,6 +368,12 @@ phase_env() {
   produced_trust
   local create
   create="$(wait_env_op "$ENV" create)"
+  # Only a temporary environment is created with no person: a persistent
+  # one waits for carol, of the owning team.
+  if [ "$lifetime" != temporary ]; then
+    eventually 60 held "$DNS" "$create" || sc_fail "the create of the persistent $ENV was not held for a person: $(eop "$create" | jq -c .status)"
+    carol_approves "$create" "the kind run creates the persistent $ENV"
+  fi
   wait_concluded "$DNS" "$create" Succeeded/Unverified
   sc_ctx vcluster "$ENV" ready
   sc_ready_within vcluster "$ENV_KIND" composite_ready "$VCXRD" "$ENV"

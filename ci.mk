@@ -33,9 +33,11 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
 # gate. The golden-path skeleton smoke builds images and is its own leg
-# (test-skeleton-smoke), so ci-gates skips it.
+# (test-skeleton-smoke), so ci-gates skips it. Every flag comes before the
+# packages: go test hands anything after the first flag that follows a
+# package to the test binary, so packages listed after -timeout never ran.
 ci-gates:
-	go test ./tests/architecture/... -timeout 20m -skip TestSkeletonSmoke ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/...
+	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/...
 
 # The golden-path skeleton smoke (tests/catalog TestSkeletonSmoke): builds a
 # skeleton's image from its Dockerfile and runs it against a real PostgreSQL or

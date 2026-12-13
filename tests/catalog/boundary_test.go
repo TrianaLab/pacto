@@ -278,8 +278,27 @@ func renderGolden(t *testing.T, path string, got []byte) {
 		t.Fatalf("no golden %s: run UPDATE_GOLDEN=1 go test ./tests/catalog -run TestStarterRenderBoundaries", path)
 	}
 	if !bytes.Equal(want, got) {
-		t.Errorf("%s differs (UPDATE_GOLDEN=1 rewrites it):\n%s", path, got)
+		t.Errorf("%s differs (UPDATE_GOLDEN=1 rewrites it; the render is at %s):\n%s", path, writeActual(t, path, got), got)
 	}
+}
+
+// writeActual writes got, what a golden at path should hold, under
+// $RENDER_ACTUAL_DIR (a temporary folder when unset) at the same path, so
+// CI uploads what it rendered and a person commits it once reviewed.
+func writeActual(t *testing.T, path string, got []byte) string {
+	t.Helper()
+	dir := os.Getenv("RENDER_ACTUAL_DIR")
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "pacto-render-actual")
+	}
+	out := filepath.Join(dir, "tests", "catalog", filepath.Clean(path))
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, got, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // field is one boundary field of a fixture: its path inside the values and

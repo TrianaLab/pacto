@@ -58,9 +58,13 @@ func TestStarterGoldenPathsStart(t *testing.T) {
 				t.Run(e.Name+"/"+sk.ID+"/"+v, func(t *testing.T) {
 					t.Parallel()
 					dir := filepath.Join(t.TempDir(), "orders")
+					// From the published coordinate, as a team starts: the
+					// path reads as pacto push published it (inferred record
+					// included), not as the folder holds it.
+					ref := contract.OCIScheme + catalogsrc.Repo(catalogsrc.SourceBase, e) + ":" + e.Version
 					_, err := (&app.Service{BundleStore: treeStore{source(t)}}).InitFrom(t.Context(), app.InitOptions{Dir: dir, Owner: "checkout"},
 						// A person approves the CI workflow agent-service writes.
-						app.InitFrom{From: from, Skeleton: sk.ID, Variables: variants[v], ConfirmSensitive: func([]string) bool { return true }})
+						app.InitFrom{From: ref, Skeleton: sk.ID, Variables: variants[v], ConfirmSensitive: func([]string) bool { return true }})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -220,7 +224,8 @@ func goldenPathGolden(t *testing.T, path, dir string) {
 		fmt.Fprintf(&b, "== %s\n", rel)
 		if rel == "pacto.yaml" || strings.HasPrefix(rel, "environments/") {
 			raw, _ := os.ReadFile(p)
-			b.Write(datedExpiry.ReplaceAll(raw, []byte("${1}<dated by the run>")))
+			raw = datedExpiry.ReplaceAll(raw, []byte("${1}<dated by the run>"))
+			b.Write(originDigest.ReplaceAll(raw, []byte("${1}<the path's bundle digest>")))
 		}
 		return nil
 	})
@@ -231,6 +236,11 @@ func goldenPathGolden(t *testing.T, path, dir string) {
 // readiness section's): the golden holds a placeholder, so it never goes
 // stale at midnight.
 var datedExpiry = regexp.MustCompile(`(?m)^(\s*expires: )"\d{4}-\d{2}-\d{2}"$`)
+
+// originDigest is service.origin.digest: the digest of the path's bundle as
+// pacto push reads it, whose inferred record names the commit the tree is
+// at, so it moves with every commit; the golden holds a placeholder.
+var originDigest = regexp.MustCompile(`(?m)^(  origin:\n    digest: )sha256:[0-9a-f]{64}$`)
 
 // treeStore is a bundle store that serves the starter tree's entries at
 // their published coordinates, so a contract started from a golden path

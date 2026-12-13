@@ -22,8 +22,8 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:cb47a902d19c44c8915c2fdfac8e3f32e81c02ee1fb2765019be30e4a5ad6892
-    ref: http-postgres
+    digest: <the path's bundle digest>
+    ref: oci://ghcr.io/trianalab/pacto/catalog/http-postgres:1.1.0
     skeleton: java
 capabilities:
   - type: health
