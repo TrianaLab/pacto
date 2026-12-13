@@ -33,7 +33,10 @@ change of its own.
 
 In each environment that denies by default, a service's plan renders these
 policies, and under profile platform the promoter creates them in the
-namespace beside the service's Flux objects:
+namespace beside the service's Flux objects. On every pass the promoter
+keeps them as the service's edges render them now: a policy whose edge
+changed is updated, and one whose edge is gone is deleted. A NetworkPolicy
+Pacto did not create is never touched:
 
 | Connection | Policy | Allows |
 |---|---|---|
@@ -48,8 +51,10 @@ A consumer's pods carry `pacto.trianalab.io/service` and one
 `to.pacto.trianalab.io/<provider>-<interface>` label per interface they
 require; a label name past 63 characters keeps its first 54 and adds an
 8-hex hash. The promoter adds these labels to every pod template through a
-HelmRelease postRenderer. A deploy artifact of plain manifests sets them on
-its own pods. A shared gateway's pods carry `pacto.trianalab.io/service`
+HelmRelease postRenderer, on the pods of Deployments, StatefulSets,
+DaemonSets, Jobs and CronJobs. A Job that already ran keeps its labels
+until the chart replaces it. A deploy artifact of plain manifests sets them
+on its own pods. A shared gateway's pods carry `pacto.trianalab.io/service`
 through the Gateway's `spec.infrastructure.labels`.
 
 The adapters of the `postgresql`, `cache`, `queue` and `bucket` offerings
@@ -62,7 +67,13 @@ outputs:
 
 `selector` names the serving pods in any namespace and `cidr` names an
 address range outside the cluster. A port the endpoint leaves out comes from
-the interface's `interface.network`.
+the interface's `interface.network`, which the `postgresql`, `cache` and
+`queue` interfaces set to 5432, 6379 and 4222 over TCP.
+
+A provider, offering or adapter is read only by a reference pinned by
+digest. One named by tag alone is not read: the plan carries a note, and
+the egress to a provider read that way goes on every port, in the plan and
+on the promoter alike.
 
 ## The would-be-denied preview
 
@@ -75,8 +86,19 @@ environment that denies by default, and on a ladder plan that turns
 the call.
 
 The observed calls come from a fleet source that records calls, such as a
-service mesh or a trace store. With none, the plan carries a note that the
-list is partial.
+service mesh or a trace store. A call whose ends run as targets of one
+environment counts only in that environment; a call whose environment is
+unknown counts in every environment. With no such source, the plan carries
+a note that the list is partial.
+
+## Reach an external dependency by name
+
+An external dependency with `cidrs` gets an egress policy to those ranges.
+One without them is refused with `NoEgressTarget`, unless the detection the
+plan reads (`--detected`) reports a CNI that enforces FQDN policies, the
+Cilium network policy API: then the plan carries the
+`EgressUnenforceable` warning, and the CNI's FQDN policy allows the
+egress.
 
 ## Refusals
 
@@ -102,6 +124,11 @@ comes from:
 | `<consumer>-><provider>/<interface>` | A dependency edge, such as `checkout->ledger/api` |
 | `*-><provider>/<interface>` | The provider's half of every edge to that interface |
 | `route:<service>/<configuration>` | A route edge, such as `route:checkout/public` |
+| `environment/<name>` | An environment, such as the installer account of a temporary one |
+| `settings/<key>` | An installation setting, such as `settings/delivery.publishers.trustedRoot` on the trusted root Secret |
+
+The promoter's own objects carry it too: the Flux objects and the deployer
+account of a service name `service/<service>`.
 
 To list what one edge renders, filter the `render` of a JSON plan from
 `pacto block plan -o json`, `pacto_block_plan` or `POST /api/block/plan`:

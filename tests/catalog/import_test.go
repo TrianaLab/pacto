@@ -465,7 +465,7 @@ func TestStarterBindingGate(t *testing.T) {
 	}
 
 	// A second offering of the interface: --implements copies its core.
-	iface := "oci://" + si.registry + "/interfaces/postgresql:1.0.0@" + headDigest(t, si.reg, si.registry+"/interfaces/postgresql:1.0.0")
+	iface := "oci://" + si.registry + "/interfaces/postgresql:1.1.0@" + headDigest(t, si.reg, si.registry+"/interfaces/postgresql:1.1.0")
 	p, err = k.PlanChange(ctx, block.Change{Kind: block.KindOffering, Name: "postgresql-dedicated", Registry: si.registry, Owner: "platform",
 		Edit: &block.Edit{Set: map[string]any{"implements": iface, "adapter": got.Adapter}}})
 	if err != nil {

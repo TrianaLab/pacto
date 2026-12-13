@@ -8,12 +8,12 @@
 # version. go run ./cmd/gencatalogpack build packs this tree.
 name: starter-catalog
 entries:
-  - {name: postgresql, kind: interface, path: interfaces/postgresql, version: 1.0.0}
+  - {name: postgresql, kind: interface, path: interfaces/postgresql, version: 1.1.0}
   - {name: vcluster, kind: interface, path: interfaces/vcluster, version: 1.0.0}
   - {name: model, kind: interface, path: interfaces/model, version: 1.0.0}
   - {name: bucket, kind: interface, path: interfaces/bucket, version: 1.0.0}
-  - {name: queue, kind: interface, path: interfaces/queue, version: 1.0.0}
-  - {name: cache, kind: interface, path: interfaces/cache, version: 1.0.0}
+  - {name: queue, kind: interface, path: interfaces/queue, version: 1.1.0}
+  - {name: cache, kind: interface, path: interfaces/cache, version: 1.1.0}
   - {name: certificate, kind: interface, path: interfaces/certificate, version: 1.0.0}
   - {name: dns-record, kind: interface, path: interfaces/dns-record, version: 1.1.0}
   - {name: http-route, kind: interface, path: interfaces/http-route, version: 1.1.0}
@@ -65,8 +65,8 @@ entries:
   - {name: pacto, kind: offering, path: offerings/pacto, version: 2.0.0}
   - {name: gateway, kind: offering, path: offerings/gateway, version: 1.0.0}
   - {name: grpc-route, kind: offering, path: offerings/grpc-route, version: 1.0.0}
-  - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.1.0}
-  - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.0.0}
+  - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.2.0}
+  - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.1.0}
   - {name: agent-service, kind: template, path: templates/agent-service, version: 2.0.0}
   - {name: shared-gateway, kind: template, path: templates/shared-gateway, version: 1.0.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 2.0.0}

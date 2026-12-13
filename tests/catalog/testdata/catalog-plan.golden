@@ -38,12 +38,12 @@ copy package crossplane/agent-sandbox-kata:1.0.0
 copy package crossplane/pacto-helm:1.0.0
 copy package crossplane/gateway-gateway-api:1.0.0
 copy package crossplane/grpc-route-gateway-api:1.0.0
-copy interface interfaces/postgresql:1.0.0
+copy interface interfaces/postgresql:1.1.0
 copy interface interfaces/vcluster:1.0.0
 copy interface interfaces/model:1.0.0
 copy interface interfaces/bucket:1.0.0
-copy interface interfaces/queue:1.0.0
-copy interface interfaces/cache:1.0.0
+copy interface interfaces/queue:1.1.0
+copy interface interfaces/cache:1.1.0
 copy interface interfaces/certificate:1.0.0
 copy interface interfaces/dns-record:1.1.0
 copy interface interfaces/http-route:1.1.0
@@ -95,8 +95,8 @@ rewrite offering model:2.0.0
 rewrite offering pacto:2.0.0
 rewrite offering gateway:1.0.0
 rewrite offering grpc-route:1.0.0
-copy template http-postgres:1.1.0
-copy template worker-queue:2.0.0
+copy template http-postgres:1.2.0
+copy template worker-queue:2.1.0
 copy template agent-service:2.0.0
 copy template shared-gateway:1.0.0
 ImageConfig pacto-catalog-starter-catalog <host>/upstream/catalog/ -> <host>/startercatalogplan/
