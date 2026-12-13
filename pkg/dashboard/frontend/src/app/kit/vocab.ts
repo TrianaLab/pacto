@@ -125,7 +125,8 @@ export const PACTO_COMMANDS = ['agent', 'block', 'ci', 'cluster', 'completion', 
 export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['digest', /sha256:/],
   ['service-account', /system:serviceaccount:/],
-  ['cli', new RegExp(`\\bpacto (?:${PACTO_COMMANDS.join('|')})\\b`)],
+  // a literal (PACTO_COMMANDS, vocab.test.ts checks they agree), so the list never ships in the first load
+  ['cli', /\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
   ['tool', /\bpacto_[a-z_]+/],
   ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
   ['gate-id', GATE_ID],

@@ -177,11 +177,13 @@ describe('Frame', () => {
     d.remove();
   });
 
-  it('opens the palette with Ctrl K and navigates to a result', () => {
+  it('opens the palette with Ctrl K and navigates to a result', async () => {
     palette.items = [{ k: 'Service', t: 'payments-service', h: '#/services/payments-service' }];
     app = mount(Frame, { target: document.body, props });
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     flushSync();
+    // the palette loads when it opens, outside the first-load budget
+    await vi.waitFor(() => expect(document.querySelector('#sq')).not.toBeNull());
     const inp = document.querySelector('#sq') as HTMLInputElement;
     inp.value = 'pay';
     inp.dispatchEvent(new Event('input', { bubbles: true }));

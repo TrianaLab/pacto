@@ -5,7 +5,8 @@
   import type { Snippet } from 'svelte';
   import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import Palette from './Palette.svelte';
+  // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
+  const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import GlossaryDialog from './GlossaryDialog.svelte';
   import ConnectDialog from './ConnectDialog.svelte';
@@ -277,6 +278,6 @@
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
   {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}</div><div id="search">{#if ui.palette}<Palette />{/if}</div>
+{/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

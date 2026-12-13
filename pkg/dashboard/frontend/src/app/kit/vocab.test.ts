@@ -66,6 +66,7 @@ describe('the cli rule (13b-2)', () => {
   it('names every pacto command the CLI reference documents, and no other', () => {
     const doc = readFileSync(join(__dirname, '../../../../../../docs/cli-reference.md'), 'utf8');
     expect(PACTO_COMMANDS).toEqual([...new Set([...doc.matchAll(/^## `pacto ([a-z-]+)/gm)].map((m) => m[1]))].sort());
+    expect(cli.source).toBe(`\\bpacto (?:${PACTO_COMMANDS.join('|')})\\b`);
   });
   it('flags a CLI line, never an entity named pacto beside a word', () => {
     expect(cli.test('run pacto block plan offering/x')).toBe(true);
