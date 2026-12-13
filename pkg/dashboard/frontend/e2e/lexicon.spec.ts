@@ -46,7 +46,9 @@ function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
     // the page keeps its H1 under an open dialog (the drill, the Declare panel make it inert): it still names the page
     const h1 = [...main.querySelectorAll('h1')].filter((h) => h.checkVisibility?.({ visibilityProperty: true })).map((h) => (h as HTMLElement).innerText.trim());
     const first = frame ? '' : ((main.querySelector('h1 ~ p.purpose, .ph + p, h1 ~ p') as HTMLElement | null)?.innerText ?? '').trim();
-    return { text: join(text), bare: join(bare), h1: frame ? ['frame'] : h1, first };
+    // a machine string lives in one text node: bare keeps each node on its own line, so an entity named pacto beside
+    // its parameters (the starter catalog's Pacto offering) never reads as a CLI line across two nodes
+    return { text: join(text), bare: bare.join('\n'), h1: frame ? ['frame'] : h1, first };
   }, frame);
 }
 

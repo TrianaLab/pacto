@@ -70,9 +70,10 @@ test.describe('CRUD: offerings and golden paths', () => {
     await expect(d, 'the impact names the services created from it').toContainText('Services created from it');
     // the kernel deletes it only when it reads everything that uses it: the demo's fleet is read in part (a pending
     // cluster), so it refuses with its code and publishes nothing; with every use read, the delete publishes
-    const pub = d.locator(`[data-act-del="mgp:${GP}"]`);
-    await expect(pub.or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (await pub.count()) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
+    // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
+    const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[role=alert] b.mono');
+    await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    if (!(await refused.count())) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
     else { await expect(d.locator('[role=alert]')).toContainText(/GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });

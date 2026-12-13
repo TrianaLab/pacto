@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SIG, sigOf, advIds, agentSaid } from './vocab.ts';
+import { SIG, sigOf, advIds, agentSaid, MACHINE, PACTO_COMMANDS } from './vocab.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { complianceTone, complianceWord, swTone, money } from './kit.ts';
@@ -58,5 +58,19 @@ describe('agent sentence (M16 phase 11)', () => {
     expect(agentSaid(['pacto_block_plan'], ['test'])).toBe('can draft changes in test; a person approves each one');
     expect(agentSaid(['pacto_block_plan'], ['test', 'staging', 'prod'])).toBe('can draft changes in test, staging and prod; a person approves each one');
     expect(agentSaid(['pacto_block_plan'])).toBe('can draft changes; a person approves each one');
+  });
+});
+
+describe('the cli rule (13b-2)', () => {
+  const cli = MACHINE.find(([r]) => r === 'cli')![1];
+  it('names every pacto command the CLI reference documents, and no other', () => {
+    const doc = readFileSync(join(__dirname, '../../../../../../docs/cli-reference.md'), 'utf8');
+    expect(PACTO_COMMANDS).toEqual([...new Set([...doc.matchAll(/^## `pacto ([a-z-]+)/gm)].map((m) => m[1]))].sort());
+  });
+  it('flags a CLI line, never an entity named pacto beside a word', () => {
+    expect(cli.test('run pacto block plan offering/x')).toBe(true);
+    expect(cli.test('pacto fleet entities --kind offering')).toBe(true);
+    expect(cli.test('oidc-auth Used by 0 services pacto provided by pacto')).toBe(false);
+    expect(cli.test('pacto\ncluster. kubeconfigEntry'), 'two text nodes never make one CLI line').toBe(false);
   });
 });
