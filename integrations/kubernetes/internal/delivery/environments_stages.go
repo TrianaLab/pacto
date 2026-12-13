@@ -284,6 +284,9 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		return nil
 	}
 	applier, upstream, why := r.stageInputs(ctx, st, svc, e, name, refs)
+	if why == "" && r.CreateAppliers && applier.Name == name {
+		why = r.syncNetwork(ctx, st, svc, e) // the edges may have changed since the Flux objects were created
+	}
 	if why != "" {
 		row.Reason = why
 		return nil

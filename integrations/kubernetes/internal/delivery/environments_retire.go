@@ -15,6 +15,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -242,6 +243,8 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 		return rbacv1.SchemeGroupVersion.WithKind(kind)
 	case kindPacto:
 		return gvkPacto
+	case kindNetworkPolicy:
+		return networkingv1.SchemeGroupVersion.WithKind(kind)
 	}
 	return fluxGVK(kind)
 }

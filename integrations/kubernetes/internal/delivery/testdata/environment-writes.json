@@ -219,7 +219,11 @@
     "create RoleBinding production/payments-deployer",
     "create RoleBinding staging/payments-deployer",
     "create ServiceAccount production/payments-deployer",
-    "create ServiceAccount staging/payments-deployer"
+    "create ServiceAccount staging/payments-deployer",
+    "delete NetworkPolicy staging/payments-to-fraud",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update NetworkPolicy staging/payments-to-ledger-api"
   ],
   "TestDeployerOnlyAfterConfirmation": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -1274,6 +1278,11 @@
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestSyncNetworkLeavesForeignPolicies": [
+    "create NetworkPolicy staging/payments-to-ledger",
+    "delete NetworkPolicy staging/payments-to-ledger",
+    "update NetworkPolicy staging/payments-to-ledger"
   ],
   "TestSyncRootRefSkipsGoneOrReplacedPointer": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",

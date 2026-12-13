@@ -95,7 +95,8 @@ func TestDeployerObjects(t *testing.T) {
 	want := map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "d-pacto-operator-delivery-deployer"}
 	subject := map[string]any{"kind": "ServiceAccount", "name": "payments-deployer", "namespace": "payments-staging"}
 	if rb["kind"] != "RoleBinding" || dig(rb, "metadata", "name") != "payments-deployer" || !reflect.DeepEqual(rb["roleRef"], want) ||
-		!reflect.DeepEqual(rb["subjects"], []any{subject}) || dig(rb, "metadata", "labels").(map[string]any)[ManagedLabel] != "pacto" {
+		!reflect.DeepEqual(rb["subjects"], []any{subject}) || dig(rb, "metadata", "labels").(map[string]any)[ManagedLabel] != "pacto" ||
+		dig(sa, "metadata", "annotations").(map[string]any)[block.AnnotationFrom] != "service/payments" {
 		t.Fatalf("role binding %v", rb)
 	}
 }
@@ -136,6 +137,7 @@ func TestTrustedRootObject(t *testing.T) {
 	if o["apiVersion"] != "v1" || o["kind"] != "Secret" || dig(o, "metadata", "name") != TrustedRootSecretName ||
 		dig(o, "metadata", "namespace") != "payments-staging" ||
 		!reflect.DeepEqual(dig(o, "metadata", "labels"), map[string]any{ManagedLabel: ManagedBy}) ||
+		dig(o, "metadata", "annotations").(map[string]any)[block.AnnotationFrom] != TrustedRootFrom ||
 		dig(o, "data", "trusted_root.json") != "eyJyb290IjoxfQ==" {
 		t.Fatalf("secret %v", o)
 	}

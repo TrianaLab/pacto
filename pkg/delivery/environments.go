@@ -510,12 +510,17 @@ type FluxApplierInput struct {
 // pointer's trusted root from its own namespace.
 const TrustedRootSecretName = "pacto-trusted-root"
 
+// TrustedRootFrom is the block.AnnotationFrom of the trusted root Secret:
+// the installation setting that writes it, whichever service shares it.
+const TrustedRootFrom = "settings/delivery.publishers.trustedRoot"
+
 // TrustedRootObject is the Secret TrustedRootSecretName in namespace holding
-// root, the public Sigstore trusted root, under the key Flux reads.
+// root, the public Sigstore trusted root, under the key Flux reads,
+// annotated TrustedRootFrom.
 func TrustedRootObject(namespace string, root []byte) map[string]any {
 	return map[string]any{"apiVersion": "v1", "kind": "Secret",
 		"metadata": map[string]any{"name": TrustedRootSecretName, "namespace": namespace,
-			"labels": map[string]any{ManagedLabel: ManagedBy}},
+			"labels": map[string]any{ManagedLabel: ManagedBy}, "annotations": map[string]any{block.AnnotationFrom: TrustedRootFrom}},
 		"data": map[string]any{"trusted_root.json": base64.StdEncoding.EncodeToString(root)}}
 }
 
@@ -631,13 +636,15 @@ func EnvironmentMetadata(environment string) map[string]any {
 // who can publish a version could have a ClusterRoleBinding applied with no
 // person asked.
 func DeployerObjects(service, namespace, clusterRole string) []map[string]any {
-	return boundAccount(deployerName(service), namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": service})
+	return boundAccount(deployerName(service), namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": service},
+		block.NodeID(block.KindService, service))
 }
 
 // boundAccount is the ServiceAccount name in namespace and its RoleBinding
-// to clusterRole, both labelled labels.
-func boundAccount(name, namespace, clusterRole string, labels map[string]any) []map[string]any {
-	meta := map[string]any{"name": name, "namespace": namespace, "labels": labels}
+// to clusterRole, both labelled labels and annotated block.AnnotationFrom
+// from.
+func boundAccount(name, namespace, clusterRole string, labels map[string]any, from string) []map[string]any {
+	meta := map[string]any{"name": name, "namespace": namespace, "labels": labels, "annotations": map[string]any{block.AnnotationFrom: from}}
 	return []map[string]any{
 		{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": meta},
 		{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": maps.Clone(meta),
@@ -651,10 +658,11 @@ func boundAccount(name, namespace, clusterRole string, labels map[string]any) []
 // (EnvironmentNamespaceOf).
 const InstallerAccount = "pacto-composition-installer"
 
-// InstallerObjects are the installer identity of the environment namespace
-// ns: InstallerAccount and its RoleBinding to clusterRole, which reaches ns
-// alone. The promoter binds it with bind on that one ClusterRole, never
-// escalate.
-func InstallerObjects(namespace, clusterRole string) []map[string]any {
-	return boundAccount(InstallerAccount, namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy})
+// InstallerObjects are the installer identity of environment's namespace
+// (EnvironmentNamespaceOf): InstallerAccount and its RoleBinding to
+// clusterRole, which reaches that namespace alone, annotated
+// block.AnnotationFrom environment/<environment>. The promoter binds it
+// with bind on that one ClusterRole, never escalate.
+func InstallerObjects(environment, clusterRole string) []map[string]any {
+	return boundAccount(InstallerAccount, EnvironmentNamespaceOf(environment), clusterRole, map[string]any{ManagedLabel: ManagedBy}, "environment/"+environment)
 }
