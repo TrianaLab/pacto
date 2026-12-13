@@ -44,6 +44,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.signedAt` | `string` | no |  |  | SignedAt is the verified signing time of that record (RFC 3339). Only the recorder sets it. |
 | `status` | `object` | no |  |  | Status names the approval's signed record. Only the recorder writes it. |
 | `status.record` | `object` | no |  |  | Record is the approval's signed record, once the recorder wrote it. |
+| `status.record.approvals` | `string` | no |  |  | Approvals is, for an intent record, the approvals repository anchor it names (empty: it names none, so no keyless decision answers it). |
 | `status.record.digest` | `string` | yes |  |  | Digest is the record id: the sha256 of its signed payload. |
 | `status.record.ref` | `string` | yes |  |  | Ref is where it is: &lt;repository&gt;@<manifest digest>. |
 
@@ -184,6 +185,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.environment.values` | `string` | no |  |  |  |
 | `status.guarded` | `boolean` | no |  |  | Guarded says the promoter found its admission policies guarding the cluster when it admitted this operation. The promoter admits nothing otherwise, so it is always true. A record from an earlier promoter or another cluster may lack it, and its actor and approvers are then only what their writers claimed. |
 | `status.intentRecord` | `object` | no |  |  | IntentRecord is the signed record of this operation's intent, written once the promoter admitted it. Only the recorder writes it. |
+| `status.intentRecord.approvals` | `string` | no |  |  | Approvals is, for an intent record, the approvals repository anchor it names (empty: it names none, so no keyless decision answers it). |
 | `status.intentRecord.digest` | `string` | yes |  |  | Digest is the record id: the sha256 of its signed payload. |
 | `status.intentRecord.ref` | `string` | yes |  |  | Ref is where it is: &lt;repository&gt;@<manifest digest>. |
 | `status.message` | `string` | no |  |  |  |

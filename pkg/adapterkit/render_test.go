@@ -268,3 +268,43 @@ func TestRenderClusterCompositeNamesItsNamespace(t *testing.T) {
 		}
 	}
 }
+
+// TestAsServed: a required Secret's stringData reaches the renderer as the
+// API server serves it, base64 data beside any data it had; everything else,
+// and a stream with no stringData or one that does not parse, is untouched.
+func TestAsServed(t *testing.T) {
+	plain := []byte("apiVersion: v1\nkind: ConfigMap\ndata: {a: b}\n")
+	if got := asServed(plain); string(got) != string(plain) {
+		t.Fatalf("a stream with no stringData changed: %s", got)
+	}
+	broken := []byte("kind: Secret\nstringData: [unclosed\n")
+	if got := asServed(broken); string(got) != string(broken) {
+		t.Fatalf("a stream that does not parse changed: %s", got)
+	}
+	in := []byte("---\n---\napiVersion: v1\nkind: Secret\nmetadata: {name: s}\ndata: {old: b2xk}\nstringData: {secret: conformance}\n---\n" +
+		"kind: Note\nstringData: {keep: me}\n")
+	dec := yaml.NewDecoder(strings.NewReader(string(asServed(in))))
+	var docs []map[string]any
+	for {
+		var d map[string]any
+		if err := dec.Decode(&d); err != nil {
+			break
+		}
+		docs = append(docs, d)
+	}
+	if len(docs) != 2 {
+		t.Fatalf("docs = %v", docs)
+	}
+	data, _ := docs[0]["data"].(map[string]any)
+	if _, has := docs[0]["stringData"]; has || data["secret"] != "Y29uZm9ybWFuY2U=" || data["old"] != "b2xk" {
+		t.Fatalf("secret = %v", docs[0])
+	}
+	if _, has := docs[1]["stringData"]; !has {
+		t.Fatalf("a non-Secret lost its stringData: %v", docs[1])
+	}
+	// A Secret with stringData and no data gets data.
+	got := string(asServed([]byte("kind: Secret\nstringData: {k: v}\n")))
+	if !strings.Contains(got, "k: dg==") || strings.Contains(got, "stringData") {
+		t.Fatalf("got %s", got)
+	}
+}

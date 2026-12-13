@@ -5,10 +5,12 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math/rand/v2"
 	"path"
@@ -129,7 +131,7 @@ func render(ctx context.Context, iface, adapter Bundle, fixtures func() []Fixtur
 		}
 		if err == nil {
 			var out []byte
-			if out, err = run(ctx, xr, comps[comp], adapter.Files[RequiredFile]); err == nil {
+			if out, err = run(ctx, xr, comps[comp], asServed(adapter.Files[RequiredFile])); err == nil {
 				rep.Rendered = append(rep.Rendered, f.Name)
 				for _, r := range judgeRender(ic.Interface, doc, out) {
 					refuse(r.Code, f.Name, f.Name+": "+r.Message)
@@ -664,4 +666,45 @@ func SeedOf(adapterDigest string) int64 {
 		s = s<<8 | int64(h[i])
 	}
 	return s
+}
+
+// asServed is the required objects as the API server serves them: a
+// Secret's stringData folded into data, base64-encoded, as a write does.
+// A render reads them as served, and a required file keeps a credential
+// out of the bundle's bytes in stringData (the block secret scan reads an
+// encoded value as one). A stream with no stringData, or one that does not
+// parse, is returned as it is, for the renderer to refuse.
+func asServed(stream []byte) []byte {
+	if !bytes.Contains(stream, []byte("stringData")) {
+		return stream
+	}
+	var out bytes.Buffer
+	dec := yaml.NewDecoder(bytes.NewReader(stream))
+	for {
+		var doc map[string]any
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			return out.Bytes()
+		}
+		if err != nil {
+			return stream
+		}
+		if doc == nil {
+			continue
+		}
+		if sd, ok := doc["stringData"].(map[string]any); ok && doc["kind"] == "Secret" {
+			data, _ := doc["data"].(map[string]any)
+			if data == nil {
+				data = map[string]any{}
+			}
+			for k, v := range sd {
+				data[k] = base64.StdEncoding.EncodeToString([]byte(fmt.Sprint(v)))
+			}
+			doc["data"] = data
+			delete(doc, "stringData")
+		}
+		b, _ := yaml.Marshal(doc) // ponytail: a decoded document always marshals
+		out.WriteString("---\n")
+		out.Write(b)
+	}
 }

@@ -218,9 +218,32 @@ func validate(t *testing.T, resources []byte, xrd string) (string, error) {
 		writeFile(t, ext, filepath.Base(f), string(b))
 	}
 	res := writeFile(t, dir, "resources.yaml", string(resources))
-	out, err := exec.CommandContext(t.Context(), "crossplane", "resource", "validate", "--cache-dir", validateCache, ext, res).CombinedOutput()
-	return string(out), err
+	run := func() (string, error) {
+		out, err := exec.CommandContext(t.Context(), "crossplane", "resource", "validate", "--cache-dir", validateCache, ext, res).CombinedOutput()
+		return string(out), err
+	}
+	// The first validate downloads Crossplane's schemas into the shared
+	// cache; parallel renders that start before it finishes would each
+	// download and write the same files and read one another's halves
+	// ("cannot load schemas ... cannot parse YAML manifest"). The legs wait
+	// for one validate to fill the cache, then validate at once.
+	validateWarm.Lock()
+	if !validateWarmed {
+		out, err := run()
+		validateWarmed = err == nil
+		validateWarm.Unlock()
+		return out, err
+	}
+	validateWarm.Unlock()
+	return run()
 }
+
+// validateWarm guards validateWarmed: whether a validate has filled
+// validateCache yet.
+var (
+	validateWarm   sync.Mutex
+	validateWarmed bool
+)
 
 // redactSecrets is the render out with each Secret's values replaced by
 // "<generated>", its keys kept: a composition draws a fresh credential on
