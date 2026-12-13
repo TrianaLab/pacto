@@ -87,6 +87,10 @@ function queryMove(path: string, q: URLSearchParams): string | null {
     const t = q.get('tab'); q.delete('tab');
     return t === 'golden-paths' ? '#/offerings?' + new URLSearchParams({ ...Object.fromEntries(q), tab: 'start' }) : t === 'offerings' ? '#/offerings' + (q.size ? '?' + q : '') : '#/build/offer';
   }
+  // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering on its Offerings page
+  // (?accept=1 offers a found one, ?bind=<env> opens a binding) lands on Build's page of the same offering
+  const oe = path.match(/^\/offerings\/([^/]+)\/?$/);
+  if (oe && oe[1] !== 'requests' && (q.has('accept') || q.has('bind'))) { if (q.has('bind')) q.set('tab', 'built'); return '#/build/offer/' + oe[1] + '?' + q; }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });

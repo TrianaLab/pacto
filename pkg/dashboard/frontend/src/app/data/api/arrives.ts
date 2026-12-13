@@ -12,7 +12,7 @@ import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
-import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog } from './offerings.ts';
+import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates, vulnRuleWords } from './vulns.ts';
@@ -107,6 +107,15 @@ export function cfFound(goal: string, cat: FoundCatalog | null, where: Record<st
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
 export type Starter = { name: string; kind: 'offering' | 'template'; version: string };
 export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|template), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
+// The starter catalog's own name (its pack's name: line), the catalog an offering copied from it was imported from, and
+// how a page names it. A platform's own offering of a starter's name wins: its page says it replaces the starter one.
+export const STARTER_CATALOG = (starterSrc as string).match(/^name: ([a-z0-9-]+)$/m)?.[1] ?? 'starter-catalog';
+export const STARTER_LABEL = 'Pacto starter catalog';
+export const fromStarter = (o: Pick<Off, 'from'>) => !!o.from?.includes(STARTER_CATALOG);
+export function starterNote(o: Pick<Off, 'n' | 'from' | 'prov'>): string {
+  if (fromStarter(o)) return `Published by the ${STARTER_LABEL}.`;
+  return o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own ${o.n}: it replaces the ${STARTER_LABEL}'s ${o.n}.` : '';
+}
 // What runs behind each starter offering, the STARTER src: the producer its Crossplane package composes
 // (catalog/starter/crossplane/<name>), product copy a palette tile's title names
 export const STARTER_SRC: Record<string, string> = {

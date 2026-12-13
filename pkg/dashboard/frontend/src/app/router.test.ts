@@ -121,6 +121,8 @@ const DELETED: [from: string, to: string][] = [
   ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings/agents'],
   ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
   ['#/offerings/postgresql/create?step=1&svc=gifts', '#/offerings/postgresql/request?step=1&svc=gifts'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
+  // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
+  ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.

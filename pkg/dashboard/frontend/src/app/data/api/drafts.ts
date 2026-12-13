@@ -25,7 +25,8 @@ const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.n
 // Needs you, so a draft's link always opens a page that shows it (#600 M15l): a service, an offering, a golden path, an
 // interface and an adapter open their own; settings and agent access open Settings, a source Data sources; every other
 // kind (a gate, a ladder, a placement, a kind Pacto does not know yet) opens Build, which lists them.
-const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
+// an offering and a golden path are changed on their Build page (#600 M16 phase 13b-2), so their drafts are listed there
+const PAGE: Record<string, string> = { service: 'services', offering: 'build/offer', 'golden-path': 'build/golden-paths', interface: 'interfaces', adapter: 'adapters' };
 const OWNER: Record<string, string> = { settings: '#/settings', 'agent-access': '#/settings?open=set-agents', source: '#/sources' };
 export const ownPage = (d: Pick<Draft, 'kind' | 'name'>) => (d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '');
 export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => ownPage(d) || OWNER[d.kind] || '#/build';

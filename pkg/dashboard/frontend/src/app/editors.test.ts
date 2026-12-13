@@ -72,12 +72,12 @@ describe('one editor per kind', () => {
 // The catalog's one surface per action (#600 M15l): what the DRY audit found edited, accepted or deleted in two places has
 // one component each now, and a second component carrying the same control fails here.
 const ONE: [what: string, sig: RegExp, only: string[]][] = [
-  ['an adapter binding', /data-bind-ref=/, ['views/offerings/Impl.svelte']],
+  ['an adapter binding', /data-bind-ref=/, ['views/arrives/ImplEdit.svelte']],
   ["an offering's availability outside the Build map", /data-avail-on=/, ['views/arrives/AvailEdit.svelte']],
-  ['what a golden path bundles', /dependencies\.\$\{/, ['views/offerings/Bundled.svelte']],
+  ['what a golden path bundles', /dependencies\.\$\{/, ['views/arrives/Bundled.svelte']],
   // every Accept links to the create flow's Found pick (cfAcceptHref) or opens the dialog in place; both end in Declare
   ['accepting a found offering or template (the one Declare dialog)', /offeringAcceptance|accept: g\.key|pacto-accept-(gp|offering)/, ['kit/Declare.svelte']],
-  ["a golden path's lifecycle (its page only, never the Create a service wizard)", /gpDel\(/, ['views/offerings/ViewGoldenPath.svelte']],
+  ["a golden path's lifecycle (its Build page only, never the Create a service wizard)", /gpDel\(/, ['views/arrives/BuildGoldenPage.svelte']],
   // only accepted offerings are made available: a starter is imported through the create flow first (D13)
   ["a starter made available in an environment before it is imported", /role: 'starter catalog'/, []],
   // one Import of each catalog kind: Build > Offer something (D3, #600 M16 phase 9); every other page links to it
@@ -91,5 +91,50 @@ describe('one surface per catalog action', () => {
   it('fails a second binding editor', () => {
     const fake = { rel: 'views/offerings/ViewSecondBinding.svelte', src: '<input data-bind-ref="prod">' };
     expect([...files, fake].filter((f) => ONE[0][1].test(f.src) && !ONE[0][2].includes(f.rel)).map((f) => f.rel)).toEqual([fake.rel]);
+  });
+});
+
+// Build builds, Offerings consumes (#600 M16 phase 13b-2): every page the Offerings routes draw (#/offerings*,
+// #/golden-paths*) only reads, through every component it imports. Its one flow is Request (or Start from it on a golden
+// path); everything that changes an offering, its interface, its adapters or a golden path is reached from Build.
+const EDITS: [what: string, sig: RegExp][] = [
+  ...Object.entries(SIG).map(([k, re]): [string, RegExp] => [`the ${k} editor`, re]),
+  ...ONE.map(([what, re]): [string, RegExp] => [what, re]),
+  ['a removal (Retire or Delete)', /\bdels=\{(?!edit)|<DelMenu\b/],
+  ['the owner editor', /<OwnerEdit\b/],
+  ['the accept dialog', /<Declare\b/],
+  ['pending drafts with Review and publish', /<PendingDrafts\b/],
+  ['availability', /<AvailEdit\b/],
+  ['an interface or adapter action', /<CanonEdit\b/],
+  ['what a golden path bundles', /<Bundled\b/],
+  ['a change flow', /<ChangeFlow\b|createBlockFlow\(/],
+];
+const bySrc = new Map(files.map((f) => [f.rel, f.src]));
+// a component and every .svelte it imports, by path relative to the app
+function closure(rel: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(rel) || !bySrc.has(rel)) return seen;
+  seen.add(rel);
+  const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+  for (const m of bySrc.get(rel)!.matchAll(/from '(\.{1,2}\/[^']+\.svelte)'/g)) closure(join(dir, m[1]).split('\\').join('/'), seen);
+  return seen;
+}
+// the Offerings area's pages (views/offerings/index.ts) and the one flow each may start
+const offeringsPages = [...readFileSync(join(APP, 'views/offerings/index.ts'), 'utf8').matchAll(/import \w+ from '\.\/(\w+\.svelte)'/g)].map((m) => 'views/offerings/' + m[1]);
+const FLOW: Record<string, RegExp> = { 'views/offerings/ViewRequest.svelte': /<ChangeFlow\b|createBlockFlow\(/, 'views/offerings/ViewCreateService.svelte': /<ChangeFlow\b|createBlockFlow\(/ };
+const editorsOn = (page: string) => [...closure(page)].flatMap((rel) => EDITS.filter(([, re]) => re.test(bySrc.get(rel)!) && !(rel === page && FLOW[page]?.source === re.source)).map(([what]) => `${rel}: ${what}`));
+describe('Build builds, Offerings consumes', () => {
+  it('draws no editor on any Offerings route, only Request and Start from it', () => {
+    expect(offeringsPages.length).toBeGreaterThan(4);
+    for (const p of offeringsPages) expect(editorsOn(p), p).toEqual([]);
+  });
+  it('fails an Offerings page that draws an editor', () => {
+    bySrc.set('views/offerings/ViewOffering.svelte', bySrc.get('views/offerings/ViewOffering.svelte') + '<OwnerEdit kind="offering" name="x" />');
+    try { expect(editorsOn('views/offerings/ViewOffering.svelte')).toContain('views/offerings/ViewOffering.svelte: the owner editor'); }
+    finally { bySrc.set('views/offerings/ViewOffering.svelte', files.find((f) => f.rel === 'views/offerings/ViewOffering.svelte')!.src); }
+  });
+  it('reaches each kind\'s editor from Build: the offering\'s and the golden path\'s Build pages carry them', () => {
+    const offer = [...closure('views/arrives/BuildOfferPage.svelte')], gp = [...closure('views/arrives/BuildGoldenPage.svelte')];
+    for (const c of ['views/arrives/ImplEdit.svelte', 'views/arrives/CanonEdit.svelte', 'views/arrives/AvailEdit.svelte', 'views/entity/OwnerEdit.svelte', 'kit/Declare.svelte']) expect(offer, c).toContain(c);
+    for (const c of ['views/arrives/Bundled.svelte', 'views/entity/OwnerEdit.svelte']) expect(gp, c).toContain(c);
   });
 });

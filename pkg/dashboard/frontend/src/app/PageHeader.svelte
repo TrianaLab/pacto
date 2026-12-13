@@ -17,7 +17,8 @@
   // the object this page is about, as a block key (#/services/<name> is service:<name>): while a publish of it is not
   // served yet, the header says Changing, as every zone that names it does
   const KIND: Record<string, string> = { services: 'service', offerings: 'offering', 'golden-paths': 'golden-path', interfaces: 'interface', adapters: 'adapter' };
-  const subject = $derived.by(() => { const [pg, nm] = nav.hash.split('?')[0].replace(/^#\/?/, '').split('/'); return KIND[pg] && nm ? `${KIND[pg]}:${decodeURIComponent(nm)}` : ''; });
+  // (Build's page of an offering or golden path, #/build/offer/<name>, is about the same object)
+  const subject = $derived.by(() => { const seg = nav.hash.split('?')[0].replace(/^#\/?/, '').split('/'), [pg, nm] = seg[0] === 'build' && seg[2] ? [seg[1] === 'offer' ? 'offerings' : seg[1], seg[2]] : seg; return KIND[pg] && nm ? `${KIND[pg]}:${decodeURIComponent(nm)}` : ''; });
   // mid: a control the page puts in the header row before its actions
   // status: the chips beside the title (a state, a tag); sub: the facts before the as-of (owner, kind, where it runs);
   // tail: what follows the as-of (Home's sources count); lead: what stands before the title (a person's avatar);

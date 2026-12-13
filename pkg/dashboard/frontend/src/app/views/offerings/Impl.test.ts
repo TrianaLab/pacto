@@ -5,6 +5,7 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import Impl from './Impl.svelte';
+import ImplEdit from '../arrives/ImplEdit.svelte';
 import ViewChooser from './ViewChooser.svelte';
 import PortLines from '../changes/PortLines.svelte';
 import { ui } from '../../ui.svelte.ts';
@@ -39,13 +40,16 @@ it('How it is built: one node per adapter with where it serves and what it write
   expect(cs[0]).toContain('portable');
   expect(cs[1]).toContain('tied to cloudnativepg');
   expect(t.querySelector('[data-portability] li:nth-child(2) .stw')!.getAttribute('title')).toContain('EXTENSION_NOT_PORTABLE');
+  // the Offerings page draws it read only: no editor, and its owner changes it in Build (#600 M16 phase 13b-2)
+  expect(t.querySelectorAll('button, [data-canon], [data-bind-edit]')).toHaveLength(0);
+  expect(t.querySelector('#impl-h')!.textContent).toContain('its owner changes it in Build');
 });
 
 it('plans the binding of one environment with its edit path and publishes the reviewed plan', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: 'x', files: { 'producers.yaml': 'adapters:\n  prod: {}\n' }, intentDigest: 'sha256:b', refusals: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/postgresql:17.2.0@sha256:c', draft: false } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
-  const t = at(Impl as never, { impl, name: 'postgresql' });
+  const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
   const ref = q<HTMLInputElement>('[data-bind-ref="prod"]');
@@ -64,7 +68,7 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
     facts: { interface: 'postgresql', adapter: 'cloudnativepg', offerings: ['postgresql'] }, bindings: [] };
   const t = at(ViewChooser as never, { canon, name: 'cloudnativepg', kind: 'adapter' });
   expect(t.querySelector('h1')?.textContent).toBe('postgresql-cloudnativepg');
-  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings/postgresql?tab=built']);
+  expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql?tab=built']);
   expect(t.querySelectorAll('button')).toHaveLength(0);
   const none = at(ViewChooser as never, { canon: { ...canon, facts: { offerings: [] } }, name: 'x', kind: 'interface' });
   expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/offer#unused');
@@ -85,7 +89,7 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
-  at(Impl as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
+  at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql in prod' });
   await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['the default adapter', 'aws-rds']));
 });
@@ -96,7 +100,7 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
   it(`shows the offering plan's ${code} refusal in the binding edit`, async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code, path: 'adapters.prod', message: `refused ${code}` }] } as never);
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
-    const t = at(Impl as never, { impl, name: 'postgresql' });
+    const t = at(ImplEdit as never, { impl, name: 'postgresql' });
     t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
     const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
     ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();

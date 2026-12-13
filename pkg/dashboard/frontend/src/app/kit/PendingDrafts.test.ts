@@ -21,7 +21,7 @@ it('lists the drafts of its object with Review and publish and Withdraw, and Bui
   expect([...a.querySelectorAll('[data-act]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d1', 'draft-withdraw:d1']);
   expect([...b.querySelectorAll('[data-act^="draft-publish:"]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d3']);
   // the Needs-you row opens the page that lists it
-  expect(draftNeeds(list as never).map((n) => n.href)).toEqual(['#/services/pay', '#/golden-paths/http', '#/build']);
+  expect(draftNeeds(list as never).map((n) => n.href)).toEqual(['#/services/pay', '#/build/golden-paths/http', '#/build']);
 });
 
 it('draws nothing when nothing is pending or the drafts cannot be read', async () => {

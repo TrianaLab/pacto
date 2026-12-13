@@ -1,14 +1,14 @@
 <script lang="ts">
   // #/build/offer, Offer something to teams (#600 M16 phase 9): the offerings your platform publishes as cards, each opening
-  // its page (How it is built is edited there); + New offering; Bring in what you already run (what Pacto found running and
+  // its Build page (#/build/offer/<name>, where it and How it is built are changed, #600 M16 phase 13b-2); + New offering; Bring in what you already run (what Pacto found running and
   // nobody offers yet, the starter catalog and Import a catalog); and the interfaces and adapters no offering uses yet,
   // each imported and edited here. ?import=interface|adapter|catalog opens that import at once.
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import ImportCatalog from './ImportCatalog.svelte';
-  import ImportCanonical from '../offerings/ImportCanonical.svelte';
+  import ImportCanonical from './ImportCanonical.svelte';
   import MapReview from './MapReview.svelte';
-  import CanonEdit from '../offerings/CanonEdit.svelte';
+  import CanonEdit from './CanonEdit.svelte';
   import { plural } from '../../kit/kit.ts';
   import { cfHref, cfAcceptHref, STARTER, STARTER_SRC, readMap, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -33,7 +33,7 @@
 <p class="purpose">What teams can request, such as a database, and how it is built.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings are unknown, not none.</div>
 {:else}
-  <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/offerings/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span class="more">Used by {plural(o.consumers, 'service')}</span></li>{:else}<li class="more">No offering yet: + New offering starts one.</li>{/each}</ul>
+  <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span class="more">Used by {plural(o.consumers, 'service')}</span></li>{:else}<li class="more">No offering yet: + New offering starts one.</li>{/each}</ul>
   {#if cat.offTotal > offered.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
     <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{o.summary || o.src || 'found running'}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)}>Offer it</a></span></li>{:else}<li class="more">Pacto found nothing running that nobody offers.</li>{/each}</ul>

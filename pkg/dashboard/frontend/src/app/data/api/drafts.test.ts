@@ -36,7 +36,8 @@ describe('agent drafts in Needs you', () => {
     expect(draftHref({ kind: 'agent-access', name: 'reviewers' })).toBe('#/settings?open=set-agents');
     expect(draftHref({ kind: 'source', name: 'argo' })).toBe('#/sources');
     expect(draftHref({ kind: 'policy', name: 'prod-gate' })).toBe('#/build');
-    expect(draftHref({ kind: 'golden-path', name: 'web' })).toBe('#/golden-paths/web');
+    expect(draftHref({ kind: 'golden-path', name: 'web' })).toBe('#/build/golden-paths/web');
+    expect(draftHref({ kind: 'offering', name: 'pg' })).toBe('#/build/offer/pg');
     expect(draftHref({ kind: 'something-new', name: 'x' })).toBe('#/build');
     expect(draftHref({ kind: 'adapter', name: 'pg' })).toBe('#/adapters/pg');
     expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);

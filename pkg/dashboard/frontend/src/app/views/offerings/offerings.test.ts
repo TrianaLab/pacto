@@ -15,9 +15,10 @@ const dlvEnvs = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { deliveryEnvironments: (q: unknown) => dlvEnvs(q), fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { pages } = await import('./index.ts');
+const { pages: buildPages } = await import('../arrives/index.ts');
 const { viewAt } = await import('../../testdata/pages.ts');
 const { route } = await import('../../router.ts');
-const { default: CanonEdit } = await import('./CanonEdit.svelte');
+const { default: CanonEdit } = await import('../arrives/CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
 const { shapeOf, requestEdit, requestSentence, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
@@ -40,7 +41,8 @@ describe('the catalog pages', () => {
     if (r.kind !== 'area') throw new Error('not an area: ' + hash);
     // the name and kind each page's load would read from the address
     const [s0, name = ''] = r.route.seg;
-    app = mount(viewAt(pages, r.route), { target: document.body, props: { route: r.route, name, kind: s0 === 'interfaces' ? 'interface' : 'adapter', ...props } });
+    const build = s0 === 'build';
+    app = mount(viewAt(build ? buildPages : pages, r.route), { target: document.body, props: { route: r.route, name: build ? r.route.seg[2] : name, kind: s0 === 'interfaces' ? 'interface' : 'adapter', ...props } });
     flushSync();
   };
 
@@ -301,8 +303,10 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent)).toEqual(['Overview', 'How it is built', 'History']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
     expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 (1 yours).');
-    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
-    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
+    // the Offerings page only reads: no owner editor and no removal, and Edit in Build for whoever may change it (13b-2)
+    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Copy reference', 'Show in Audit log']);
+    expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
+    expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
@@ -326,8 +330,19 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
   });
 
+  it("Build's page of an offering carries its editors in the same shell, and links back to how teams see it (13b-2)", async () => {
+    show('#/build/offer/postgresql', { page: page() });
+    expect(document.querySelector('h1')?.textContent).toBe('postgresql');
+    expect([...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'Offer something', 'postgresql']);
+    expect([...document.querySelectorAll('.tabs a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql', '#/build/offer/postgresql?tab=built', '#/build/offer/postgresql?tab=history']);
+    expect(document.querySelector('[data-see-teams]')?.getAttribute('href')).toBe('#/offerings/postgresql');
+    expect(document.querySelector('[data-request]'), 'Request is the Offerings page\'s').toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull());
+    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
+  });
+
   it('opens Delete with what uses the offering, plans it through the kernel and publishes the plan reviewed; a refusal shows its code', async () => {
-    show('#/offerings/postgresql', { page: page() });
+    show('#/build/offer/postgresql', { page: page() });
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     document.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     flushSync();
@@ -338,7 +353,7 @@ describe('the catalog pages', () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
     declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
     declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
-    show('#/offerings/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
+    show('#/build/offer/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
     // the one Declare dialog (M15l services P3) opens from a shared ?accept=1 address, drawn in the Frame
     const fr = document.createElement('div'); document.body.append(fr);
     const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
@@ -356,7 +371,7 @@ describe('the catalog pages', () => {
     expect(dq('.callout.ok')?.textContent).toContain('draft-1');
     unmount(app!); app = undefined;
     declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
-    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
+    show('#/build/offer/xbucket?accept=1', { page: page(inf, null) });
     await settle();
     dq<HTMLButtonElement>('[data-declare-plan]')!.click();
     await settle();
@@ -381,19 +396,31 @@ describe('the catalog pages', () => {
     show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
     expect(document.querySelector('.ph .asof')?.textContent).toBe('inferred from Backstage (backstage.acme.example)');
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Offer it in Build']);
+    expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/golden-paths/springboot-service');
+    expect(document.body.textContent).not.toContain('No golden path named');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/build/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Declare']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1&use=springboot-service');
-    expect(document.body.textContent).not.toContain('No golden path named');
     frame.caps = caps;
   });
 
   it('draws a golden path page: what it starts from, what it created, how a developer uses it, Retire and Delete last under More', async () => {
     const t = { ...gp.d.service.template, createdServices: { total: 1, items: [{ label: 'gift-cards', status: 'Unknown' }] }, unresolvedRequirements: { items: [{ ref: 'database' }] } };
-    show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
+    const g = { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } };
+    // the Offerings page reads: Start from it, Edit in Build, no removal and no Bundled editor (13b-2)
+    show('#/golden-paths/http-service', { gp: g });
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'What does http-service start from, and what did it create?', 'How a developer uses it', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Edit in Build', 'Start from it', '{ } Code']);
+    expect(document.querySelector('[data-del], [data-owedit]')).toBeNull();
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/build/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'What does http-service start from, and what did it create?', 'How a developer uses it', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Start from it', 'More', '{ } Code']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
     expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');

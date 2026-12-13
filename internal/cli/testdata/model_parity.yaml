@@ -334,20 +334,20 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "dels={del}"}
+      dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "data-request={name}"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Change owner plans the offering's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
-      dashboard: {route: "#/offerings/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
+      dashboard: {route: "#/build/offer/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/offerings/<name>", file: kit/del.ts, marker: "label: 'Delete offering'"}
+      dashboard: {route: "#/build/offer/<name>", file: kit/del.ts, marker: "label: 'Delete offering'"}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first"
 
   golden-path:
@@ -364,20 +364,20 @@ crud:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "dels={gpDel("}
+      dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "data-gp-start={name}"}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > Golden paths lists paths"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Change owner plans the golden path's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
-      dashboard: {route: "#/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"team\""}
+      dashboard: {route: "#/build/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"team\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/golden-paths/<name>", file: kit/del.ts, marker: "label: 'Delete golden path'"}
+      dashboard: {route: "#/build/golden-paths/<name>", file: kit/del.ts, marker: "label: 'Delete golden path'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes"
 
   environment-offering:
@@ -840,27 +840,27 @@ crud:
       mcp: pacto_block_publish
       cli: block plan
       # Import copies another installation's published interface into your registry by digest (start import)
-      dashboard: {route: "#/build/offer?import=interface", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      dashboard: {route: "#/build/offer?import=interface", file: views/arrives/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/Impl.svelte, marker: "<CanonEdit kind=\"interface\""}
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"interface\""}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Change owner plans the interface's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
-      dashboard: {route: "#/offerings/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
+      dashboard: {route: "#/build/offer/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
       # Retire is the interface's next version marked deprecated; Delete is refused while anything uses it (BlockInUse)
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/CanonEdit.svelte, marker: "label: `Delete ${kind}`"}
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/CanonEdit.svelte, marker: "label: `Delete ${kind}`"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes"
 
   adapter:
@@ -871,27 +871,27 @@ crud:
       mcp: pacto_block_publish
       cli: block plan
       # Import copies another installation's published adapter into your registry by digest (start import)
-      dashboard: {route: "#/build/offer?import=adapter", file: views/offerings/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
+      dashboard: {route: "#/build/offer?import=adapter", file: views/arrives/ImportCanonical.svelte, marker: "start: { import: ref.trim() }"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/Impl.svelte, marker: "<CanonEdit kind=\"adapter\""}
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"adapter\""}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] edge: an unknown interface is said so; an adapter's old address offers the offerings that bind it"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Change owner plans the adapter's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
-      dashboard: {route: "#/offerings/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
+      dashboard: {route: "#/build/offer/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"summary\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
       # Retire is the adapter's next version marked deprecated; Delete is refused while anything uses it (BlockInUse)
-      dashboard: {route: "#/offerings/<name>", file: views/offerings/CanonEdit.svelte, marker: "label: `Delete ${kind}`"}
+      dashboard: {route: "#/build/offer/<name>", file: views/arrives/CanonEdit.svelte, marker: "label: `Delete ${kind}`"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes"
 
   vulnerability-exception:
