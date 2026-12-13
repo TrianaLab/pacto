@@ -385,6 +385,11 @@ func TestDeliveryToolErrors(t *testing.T) {
 	if !res.IsError || !strings.Contains(resultText(t, res), "refused: PlanStale") || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a stale propose returns the fresh plan as an error: %s", resultText(t, res))
 	}
+	api.err = errors.New("connection reset")
+	res = callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || !strings.Contains(resultText(t, res), "connection reset") || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a failed propose after planning returns the fresh plan as an error: %s", resultText(t, res))
+	}
 	api.plan = delivery.PlanAnswer{}
 	for _, tool := range []string{"pacto_delivery_operation_plan", "pacto_delivery_operation_propose"} {
 		if res := callToolOn(t, server, tool, map[string]any{"namespace": "prod", "stage": "s"}); !res.IsError {

@@ -443,16 +443,14 @@ type Kernel struct {
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
 
 // planner is kind's planner and row; a kind with no row or no planner is
-// ArgumentInvalid, naming the kinds that have both. A pending row is
-// ArgumentInvalid too, naming the story that fills it: no planner plans it,
-// even one registered for it.
+// ArgumentInvalid, naming the kinds that have both. A pending row counts as
+// one with no planner, even one registered for it (tests/architecture's
+// block guard keeps every row filled).
 func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	var names []string
 	for _, s := range Kinds() {
-		if s.Kind == kind && s.Pending != "" {
-			return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", "kind "+string(kind)+" is not available yet: story "+s.Pending+" fills it")
-		}
 		p, ok := k.o.Planners[s.Kind]
+		ok = ok && s.Pending == ""
 		if ok && s.Kind == kind {
 			return p, s, nil
 		}

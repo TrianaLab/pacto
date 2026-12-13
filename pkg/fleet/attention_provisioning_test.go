@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -293,15 +294,21 @@ func TestProvisionNextAction(t *testing.T) {
 	if a := unresolved[0].NextAction; a.Tool != "" || a.Args != nil || a.CLI == "" {
 		t.Errorf("a Stage nobody found named a tool: %+v", a)
 	}
-	var asked [2]string
-	ResolveStages(items, func(service, env string) (string, string, bool) {
-		asked = [2]string{service, env}
+	ResolveStages(t.Context(), items, nil)
+	ResolveStages(t.Context(), append(items, AttentionItem{}), func(context.Context, string, string) (string, string, bool) { return "", "", false })
+	if a := items[0].NextAction; a.Args != nil || a.stage == nil {
+		t.Errorf("a Stage nobody found completed the action: %+v", a)
+	}
+	var asked [][2]string
+	items = append(items, items[0]) // the same Stage twice is asked once
+	ResolveStages(t.Context(), items, func(_ context.Context, service, env string) (string, string, bool) {
+		asked = append(asked, [2]string{service, env})
 		return "shop", "notifier-prod", true
 	})
 	KeepServedTools(items, all)
 	want := &NextAction{Verb: "provision", Tool: "pacto_delivery_operation_plan", CLI: "pacto delivery plan --type provision --stage notifier-prod -n shop",
 		Args: &OperationArgs{Type: "delivery.pacto.trianalab.io/provision", Namespace: "shop", Stage: "notifier-prod"}}
-	if asked != [2]string{"notifier", "production"} || !reflect.DeepEqual(items[0].NextAction, want) {
+	if !slices.Equal(asked, [][2]string{{"notifier", "production"}}) || !reflect.DeepEqual(items[0].NextAction, want) || !reflect.DeepEqual(items[1].NextAction, want) {
 		t.Errorf("asked %v, action %+v", asked, items[0].NextAction)
 	}
 	KeepServedTools(items, NoTools)
