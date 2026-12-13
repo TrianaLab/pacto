@@ -1,4 +1,4 @@
-# Profile idp-starter: the install idp-starter.sh makes (idp_starter_install,
+# Profile platform-starter: the install idp-starter.sh makes (idp_starter_install,
 # idp_starter_platform in idp-catalog-lib.sh): the kind cluster, MetalLB,
 # CloudNativePG, the registry, the run's certificate authority and keys and
 # one helm install with profile platform, its Flux, Crossplane, Envoy Gateway,

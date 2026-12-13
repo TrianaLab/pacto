@@ -1182,7 +1182,7 @@
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/scenarios/profiles/idp-starter.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml",
           "tests/acceptance/kind/scenarios/starter-catalog-recovery.yaml",
           "tests/acceptance/kind/starter-catalog-lib.sh"
         ]

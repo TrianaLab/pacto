@@ -13,7 +13,7 @@
 # production (team-prod), shop2 in staging beside it.
 name: starter-catalog-recovery-yaml
 summary: a starter-catalog request survives its provisioners dying, stays put on reconcile, is isolated from a second consumer, is refused before anything exists when invalid and leaves nothing once retired
-profile: idp-starter
+profile: platform-starter
 # The CI step allows 60 minutes: past 55 the step that is running fails named.
 budget: 55m
 vars:
