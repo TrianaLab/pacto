@@ -204,6 +204,12 @@ func TestNameTakenByAnotherBlock(t *testing.T) {
 	if err := plan(broken, KindOffering); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatal(err)
 	}
+	// An environment offering is published as the offering it is: its
+	// offering's repository is its own.
+	offering := (&fakeRegistry{}).add(Block{Ref: pinned("reg.io/acme/pg"), Kind: KindOffering, Name: "pg"})
+	if err := plan(offering, KindEnvironmentOffering); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestNameInvalidReplacesTemplateName: a new block named what no contract
