@@ -48,7 +48,7 @@
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), can.length, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown.</p>{/if}
 {#if tab === 'start'}
-  <p class="more">A golden path is a template for starting a new service.</p>
+  <h2 class="vh">Golden paths</h2><p class="more">A golden path is a template for starting a new service.</p>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard" data-ent="gp:{g.n}"><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
     <div class="actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create" data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
@@ -57,7 +57,7 @@
   {#if cats.length || fams.length}<div class="bar off-filt" aria-label="Filter by interface">{#if cats.length}<Fsegs key="cat" opts={cats.map((c) => [c, c])} />{/if}{#if fams.length}<Fsegs key="fam" opts={fams.map((c) => [c, c])} />{/if}</div>{/if}
   {#if can.length === 0 && (fcat || ffam)}<div class="empty"><b>No offering implements {fcat || ffam}</b><span>Pick another category or family, or clear the filter.</span> <a class="btn" href={withQ('#/offerings', { cat: '', fam: '' })}>Clear the filter</a></div>
   {:else if can.length === 0}<div class="empty"><b>Nothing to request yet</b><span>Your platform team offers databases, caches and queues in Build.</span></div>
-  {:else}{#each groupsOf(can) as g (g.label)}{#if g.label}<h3 class="h5 off-grp" data-grp={g.label}>{g.label} <span class="more">{plural(g.items.length, 'offering')}</span></h3>{/if}<div class="cards offcards">{#each g.items as o (o.key)}{@render card(o)}{/each}</div>{/each}{/if}
+  {:else}<h2 class="vh">Offerings you can add</h2>{#each groupsOf(can) as g (g.label)}{#if g.label}<h3 class="h5 off-grp" data-grp={g.label}>{g.label} <span class="more">{plural(g.items.length, 'offering')}</span></h3>{/if}<div class="cards offcards">{#each g.items as o (o.key)}{@render card(o)}{/each}</div>{/each}{/if}
   <Pager k="pk" n={catalog.offTotal} per={LIMIT} p={pk} label="Offerings" unit="declared offerings" />
   {#if cannot.length}<details class="md" data-not-available={cannot.length}><summary>Not available to you ({fmt(cannot.length)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul></details>{/if}
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
