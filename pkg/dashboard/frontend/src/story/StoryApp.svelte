@@ -44,6 +44,8 @@
   let preparing = $state(false);
   // the hash the frame lives on, once applied: a reader who wandered off is offered the way back to it
   let home = $state('');
+  // the reader is elsewhere than the frame's page (read on each measure: the address is no state)
+  let away = $state(false);
   let rect = $state<{ top: number; left: number; width: number; height: number } | null>(null);
   let sentence = $state<HTMLElement | null>(null);
   let dock = $state<HTMLElement | null>(null);
@@ -144,7 +146,7 @@
     writeFrame(view.frame);
   }
   // The way back to the frame's page, offered once the story waits and the reader is elsewhere.
-  const takeBack = $derived(!!home && unseen >= WAIT_TICKS && !preparing ? () => { unseen = 0; location.hash = home; } : null);
+  const takeBack = $derived(away && unseen >= WAIT_TICKS && !preparing ? () => { unseen = 0; location.hash = home; } : null);
   function hashed() { if (home && location.hash === home) unseen = 0; }
 
   // Leaving at any frame opens the full dashboard over the whole world.
@@ -191,6 +193,7 @@
   // fromScroll: the window scrolled under a shown spotlight, which follows at once instead of gliding behind.
   function measure(fromScroll = false) {
     const f = frame;
+    away = !!home && location.hash !== home;
     // once detected, the result only: the control the reader already used is never pointed at again
     const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : view.detected ? f.result() : f.target();
     raised = !!el && !!document.querySelector('#dlg-root .dlg');

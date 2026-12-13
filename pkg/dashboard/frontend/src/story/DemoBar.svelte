@@ -63,9 +63,10 @@
 
 <style>
   .sx-slot { block-size: var(--story-bar, 0); }
-  /* above the spotlight's veil (--z-topbar) and the app's top bar, under the dashboard's dialogs */
+  /* above the spotlight's veil, the app's top bar and the dashboard's dialogs and their backdrop: Back, Leave and Next stay
+     in reach whatever the page opens (the dialogs open below it) */
   .sx-bar {
-    position: fixed; inset-block-start: 0; inset-inline: 0; z-index: calc(var(--z-topbar) + 1);
+    position: fixed; inset-block-start: 0; inset-inline: 0; z-index: var(--z-skip);
     display: flex; align-items: center; gap: var(--sp-4);
     padding: var(--sp-2) var(--sp-4);
     background: var(--c-surface); color: var(--c-text);

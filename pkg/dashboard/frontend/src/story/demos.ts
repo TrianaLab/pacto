@@ -7,7 +7,7 @@
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 import { api } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
-import { actAs, approve, approved, approveHeld, bookend, both, goto, path, q, stay, until, verdict } from './frames.ts';
+import { actAs, approve, approved, approveHeld, bookend, goto, path, q, stay, until, verdict } from './frames.ts';
 
 type Step = Omit<Frame, 'world' | 'route' | 'result' | 'skip'> & { world?: Frame['world']; route: () => string; result?: () => Element | null; skip?: () => Promise<void> };
 // a step of a short demo: its world is the demo's first unless it names one, its result its target unless it names one,
@@ -31,8 +31,6 @@ const onDecision = () => !!decision && location.hash.split('?')[0] === decision;
 const where = () => q<HTMLElement>('#app figure:has(.flow .stn)');
 const dAudit = () => (onDecision() ? q<HTMLElement>(`#app a[href^="#/audit?q=${DSVC}"]`) : null);
 const gates = () => q<HTMLElement>('#app section[aria-labelledby="dg-h"]');
-// the confirm dialog, whole: its button stays at its foot, so the reader reads what it confirms first
-const confirmDlg = () => q<HTMLElement>('[data-confirm]')?.closest<HTMLElement>('#dlg-root .dlg') ?? null;
 
 export const DELIVERY: Story = {
   id: 'delivery', title: 'Ship a change through Delivery', line: 'See a change wait at prod, read why, approve it and watch it move on.',
@@ -61,14 +59,14 @@ export const DELIVERY: Story = {
       id: 'why', act: 'why', pace: 'button', action: 'Read why it waits.', detected: '',
       narration: 'The decision says in one line why it waits: prod needs a person from team payments-leads, and you are on that team. The gates it passed are listed under it.',
       route: () => stay(onDecision(), decision),
-      // the sentence and the gates it names, so the coach goes under the list, never over it
-      target: () => both(verdict(), gates()), done: () => false,
+      // the gates it names, so the coach goes under the list, never over it
+      target: () => gates() ?? verdict(), done: () => false,
     }),
     step({
       id: 'approve', act: 'approve', pace: 'hold', thumb: 'Approve 2.2.0', action: 'Approve 2.2.0.', detected: '2.2.0 approved',
       narration: 'Approve it. Pacto asks you to confirm, then signs the approval as you.',
       route: () => stay(onDecision(), decision),
-      target: () => confirmDlg() ?? approve(),
+      target: () => q<HTMLElement>('[data-confirm]') ?? approve(),
       done: approved,
       result: verdict,
       async skip() {
@@ -142,8 +140,8 @@ export const OFFER: Story = {
       route: () => stay(path() === '/build/offer' || onNew(), '#/build/offer'),
       target: () => q<HTMLElement>('#app [data-bk-newo]'),
       done: onNew,
-      // the block the reader reads next, so the coach goes under it, never over the tabs
-      result: () => q<HTMLElement>('#app [role=tabpanel]'),
+      // the tabs the next step opens, never the heading above them
+      result: () => q<HTMLElement>('#app [role=tablist]'),
     }),
     step({
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${STARTER} under Starters.`, detected: `${STARTER} picked`,
@@ -319,8 +317,7 @@ export const ENVIRONMENT: Story = {
       id: 'insert', act: 'insert', pace: 'hold', action: 'Add an environment between test and prod.', detected: 'insert opened',
       narration: "You are Pat, of the platform team. Path to production draws every ladder: the order a change moves through environments. Press '+' between test and prod on main.",
       route: () => stay(path() === '/build/path', '#/build/path'),
-      // the '+' with its gate chip: the coach clears both, and prod beside them
-      target: () => q<HTMLElement>(`#app .mt-gate:has(${INS})`) ?? q<HTMLElement>(`#app ${INS}`),
+      target: () => q<HTMLElement>(`#app ${INS}`),
       done: () => !!nameIn() || chips() === NEW,
       result: nameIn,
     }),

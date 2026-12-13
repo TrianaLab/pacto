@@ -148,7 +148,7 @@ describe('story engine', () => {
   it('a Skip whose action did not happen detects nothing: it moves on and says the step was skipped', async () => {
     const frames = table();
     frames[3] = { ...frames[3], skip: async () => {} }; // the control was not on the page: nothing happened
-    const s = createStory({ frames, frame: 'refused' });
+    const s = createStory({ frames, frame: 'refused', skipWaitMs: 0 });
     await s.skip();
     expect(s.state).toMatchObject({ frame: 'why', phase: 'acting', detected: false, skipped: 'refused' });
     frames.flags.why = true;

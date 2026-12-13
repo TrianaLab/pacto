@@ -119,7 +119,11 @@ async function guided(page: Page): Promise<string[]> {
     const c = coach.getBoundingClientRect();
     if (c.left < s.right && c.right > s.left && c.top < s.bottom && c.bottom > s.top) out.push(`the coach line (${Math.round(c.top)} to ${Math.round(c.bottom)}px) covers the target (${Math.round(s.top)} to ${Math.round(s.bottom)}px)`);
     const host = coach.closest<HTMLElement>('.sx-coach-host');
-    if (host?.dataset.float === 'next' && Math.min(Math.abs(c.top - s.bottom), Math.abs(s.top - c.bottom)) > 40) out.push('the coach line stands away from the target');
+    // a target inside a dialog: the coach stands beside the whole dialog, never over its fields and buttons
+    const dlg = document.querySelector('[data-story-target]')?.closest('#dlg-root .dlg')?.getBoundingClientRect();
+    const near = dlg ?? s;
+    if (dlg && c.left < dlg.right && c.right > dlg.left && c.top < dlg.bottom && c.bottom > dlg.top && host?.dataset.float === 'next') out.push('the coach line covers the dialog the target is in');
+    if (host?.dataset.float === 'next' && Math.min(Math.abs(c.top - near.bottom), Math.abs(near.top - c.bottom), Math.abs(c.left - near.right), Math.abs(near.left - c.right)) > 40) out.push('the coach line stands away from the target');
     const cs = getComputedStyle(spot);
     const rgb = (v: string) => (v.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const lum = (v: string) => { const [r, g, b] = rgb(v).map((x) => { const k = x / 255; return k <= 0.03928 ? k / 12.92 : ((k + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };

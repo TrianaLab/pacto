@@ -52,9 +52,11 @@ interface StoryOptions {
   now?: () => number;
   storage?: StoryStorage;
   onChange?: (s: State) => void;
+  // how long a Skip waits for its state to show after its action ran (a dialog that opens once Pacto planned it)
+  skipWaitMs?: number;
 }
 
-export function createStory({ story, frames, frame = null, now = Date.now, storage, onChange }: StoryOptions) {
+export function createStory({ story, frames, frame = null, now = Date.now, storage, onChange, skipWaitMs = 3000 }: StoryOptions) {
   // An unknown id opens the opening.
   let index = Math.max(0, frames.findIndex((f) => f.id === frame));
   let detectedAt = 0;
@@ -105,6 +107,7 @@ export function createStory({ story, frames, frame = null, now = Date.now, stora
       if (state.phase === 'done') return;
       if (f.pace === 'button') return next();
       await f.skip();
+      for (let t = 0; t < skipWaitMs && index === at && !f.done(); t += 100) await new Promise((r) => setTimeout(r, 100));
       // the reader may have gone on while the action ran (it was detected, then Next): that frame is not detected by it
       if (index !== at || (state.phase as Phase) === 'done' || state.detected) return; // the await may have left it
       if (f.done()) detect();

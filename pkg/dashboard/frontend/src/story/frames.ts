@@ -89,12 +89,6 @@ export async function goto(hash: string, ready: () => unknown): Promise<void> {
   location.hash = hash;
   await until(ready);
 }
-// The smallest box that holds both: a spotlight over a sentence and the list it names.
-export function both(a: Element | null, b: Element | null): HTMLElement | null {
-  if (!a || !b) return (a ?? b) as HTMLElement | null;
-  for (let p: Element | null = a; p; p = p.parentElement) if (p.contains(b)) return p as HTMLElement;
-  return null;
-}
 
 const fixBtn = () => q<HTMLElement>(`#me-queue [data-fix="${FIX}"]`);
 const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]');
@@ -126,7 +120,7 @@ export const FRAMES: Frame[] = [
     target: fixBtn,
     done: fixOpen,
     result: () => q<HTMLElement>('[data-fix-line]'),
-    async skip() { if (!fixOpen()) { fixBtn()?.click(); await until(fixOpen); } },
+    async skip() { await goto(HOME, () => fixOpen() || fixBtn()); if (!fixOpen()) { fixBtn()?.click(); await until(fixOpen, 150); } },
   },
   {
     id: 'publish', act: 'publish', world: 1, pace: 'hold',
@@ -150,12 +144,13 @@ export const FRAMES: Frame[] = [
     narration: 'The promoter takes 2.2.1 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Open the decision once it waits.',
     action: 'Open the decision.', detected: 'decision opened',
     route: () => stay(onService(), SVC),
-    // one element for the whole step: the header holds the verdict and, once it waits, Review the decision
-    target: () => (onService() ? q<HTMLElement>('#app .ph') : null) ?? where(),
+    // the header the whole step: its verdict, then Review the decision beside it once it waits (no scroll down and back)
+    target: () => review() ?? (onService() ? verdict() : null) ?? where(),
     done: () => path().startsWith('/delivery/decisions/') && !!facts.published && !!q('#app h1')?.textContent?.includes(facts.published),
     result: verdict,
     async skip() {
-      await until(() => review() || facts.decision);
+      // ponytail: 30 s; the demo's promoter puts the version at prod in about 5 to 15 s
+      await until(() => review() || facts.decision, 300);
       const r = review();
       if (r) r.click();
       else if (facts.decision) location.hash = facts.decision;

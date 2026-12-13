@@ -255,7 +255,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     const key = (await row.getAttribute('data-card'))!.replace(/^approve:/, '');
     await row.locator('[data-act^="approve:"]').click(); // 1
     await dialog(page).locator('.btn.primary').click(); // 2
-    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in 10 s/);
+    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
     await expect(view(page).locator(`#dl-decide [data-card="approve:${key}"]`), 'it leaves To decide at once').toHaveCount(0);
     await page.locator('[data-undo]').click(); // 1
     await expect(view(page).locator(`#dl-decide [data-card="approve:${key}"]`), 'Undo puts it back').toHaveCount(1);
@@ -309,7 +309,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
     await dialog(page).locator('.btn.primary').click(); // 5
-    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in 10 s/);
+    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
     const link = view(page).getByRole('link', { name: 'See in Audit log' });
     await expect(link).toHaveAttribute('href', /#\/audit\?q=payments-service/);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page

@@ -130,7 +130,7 @@ test.describe('the demo story', () => {
     // 4: the reader approves, through the confirm step.
     await app(page).locator('.ph [data-act^="approve:"]').click({ timeout: T });
     await page.locator('[data-confirm]').click({ timeout: T });
-    await expect(app(page).locator('.ph-verdict')).toHaveText(/^Approved by .+, starting in 10 s\.$/, { timeout: T });
+    await expect(app(page).locator('.ph-verdict')).toHaveText(/^Approved by .+, starting once the Undo window closes\.$/, { timeout: T });
     await held(page, 'approve', 'audit');
     // 5: the Audit log about payments-service, the reader's approval and publish at the top.
     await app(page).locator(`a[href^="#/audit?q=${SERVICE}"]`).first().click({ timeout: T });
@@ -438,6 +438,30 @@ test.describe('the short demos', () => {
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
     await page.evaluate(() => { location.hash = '#/delivery'; });
     await expect(app(page).locator('#lm-host [data-mseg^="test>staging>prod|staging>prod"]').first()).toBeAttached({ timeout: T });
+  });
+
+  // A curious reader (demo QA, #600 M16 phase 13b-1): a reader who leaves the step's page is offered the way back, browser
+  // Back re-routes the page with the address, a Skip whose action cannot happen never says Detected, and the demo bar
+  // stays in reach when the story scrolls.
+  test('a reader who wanders off finds the way back, and Skip never claims what did not happen', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/?story=environment&frame=insert');
+    await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: 90_000 });
+    await page.locator('.side a[href="#/audit"]').click();
+    await expect(page.getByTestId('story-take-back')).toBeVisible({ timeout: T });
+    await page.getByTestId('story-take-back').click();
+    await expect.poll(() => new URL(page.url()).hash).toBe('#/build/path');
+    await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
+    // Back changes the hash and the query together: the dashboard follows the address, the address keeps the frame
+    await page.locator('.side a[href="#/delivery"]').click();
+    await expect.poll(() => new URL(page.url()).hash).toBe('#/delivery');
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).hash).toBe('#/build/path');
+    await expect(app(page).locator('[data-mins="test>prod|1"]')).toBeVisible({ timeout: T });
+    expect(frameOf(page)).toBe('insert');
+    // the demo bar stays on screen after a scroll
+    await page.mouse.wheel(0, 1500);
+    await expect(page.getByTestId('story-bar')).toBeInViewport();
   });
 
   test("an area's Show me how opens its demo at the first step, and stands aside while a demo runs", async ({ page }) => {

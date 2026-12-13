@@ -369,7 +369,7 @@ describe('the story survives a curious reader (demo QA, #600 M16 phase 13b-1)', 
     open({ stories });
     await vi.advanceTimersByTimeAsync(300);
     byText('Skip')!.click();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(3500);
     expect(location.search).toBe('?frame=refused');
     expect(q('[data-testid="story-detected"]')).toBeNull();
     expect(q('[data-testid="story-skipped"]')?.textContent).toBe('Skipped: Action of callers. It did not happen.');
