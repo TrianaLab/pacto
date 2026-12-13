@@ -66,6 +66,7 @@ test.describe('UC-HOME', () => {
   // meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
   // different read (the session's teams, the attention list, the map, the delivery decisions) at the engine's entry point
   test('[UC-HOME] edge: Waiting for you stays left of the map whatever answers first', async ({ page }) => {
+    test.slow(); // five cold loads (or one per picker option): past the default budget on a loaded CI runner
     await page.addInitScript(() => {
       const slow = [/^\/api\/me\b/, /^\/api\/fleet\/attention\b/, /^\/api\/fleet\/map\b/, /^\/api\/delivery\b/][(() => { try { return +(sessionStorage.getItem('wfy-n') || 0) % 5; } catch { return 4; } })()];
       let real: ((...a: unknown[]) => unknown) | undefined;

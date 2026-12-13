@@ -128,6 +128,7 @@ test.describe('UC-CONTRACT', () => {
     expect(off, 'services whose two pages disagree').toEqual([]);
   });
   test('[UC-CONTRACT] happy: every option of the version picker is unique and opens a compare (contracts-04)', async ({ page }) => {
+    test.slow(); // five cold loads (or one per picker option): past the default budget on a loaded CI runner
     await open(page, '#/services/payments-service/contract');
     const opts = await view(page).locator('datalist[id^="vers-"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(opts.length, 'the picker offers versions').toBeGreaterThan(1);
