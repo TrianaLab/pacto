@@ -54,33 +54,68 @@ func edit() Change {
 	return Change{Kind: KindService, Name: "invoices", Registry: "r", Edit: &Edit{Set: map[string]any{"summary": "s", "add_environments": []any{"pr-1"}}}}
 }
 
-// TestPreviewChanges: each edit of a published service gets the entry added
-// to its add_environments and the preview's id, leaving the reviewed change
-// as it was; a block of another kind, a delete, a new service, an accept and
-// an edit that sets nothing are refused at their index.
+// TestPreviewChanges: each edit of a published service, new service and
+// service created from a golden path gets the entry added to its
+// add_environments and the preview's id, leaving the reviewed change as it
+// was; a block of another kind, a delete, an edit with a new start, an
+// accept, an edit that sets nothing and an inferred golden path are
+// refused at their index.
 func TestPreviewChanges(t *testing.T) {
-	reviewed := []Change{edit(), {Kind: KindService, Name: "orders", Start: &Start{Revision: &Ref{Digest: "sha256:1"}}, Edit: &Edit{Set: map[string]any{"summary": "o"}}}}
+	gp := Change{Kind: KindGoldenPath, Name: "gw", Start: &Start{GoldenPath: &Ref{Repo: "r/shared-gateway"}}, Edit: &Edit{Values: map[string]any{"pg": map[string]any{}}}}
+	reviewed := []Change{edit(), {Kind: KindService, Name: "orders", Start: &Start{Revision: &Ref{Digest: "sha256:1"}}, Edit: &Edit{Set: map[string]any{"summary": "o"}}},
+		{Kind: KindService, Name: "new", Start: &Start{Scratch: &Scratch{}}}, gp,
+		{Kind: KindService, Name: "w", Start: &Start{Workload: new(string)}, Edit: &Edit{}},
+		{Kind: KindService, Name: "x", Start: &Start{External: &ExternalRef{}}}}
 	before := edit()
 	entry := map[string]any{"name": "preview-ab"}
 	out, err := PreviewChanges(reviewed, "ab", entry)
-	if err != nil || len(out) != 2 || out[0].Preview != "ab" || !reflect.DeepEqual(out[0].Edit.Set["add_environments"], []any{"pr-1", entry}) ||
+	if err != nil || len(out) != 6 || out[0].Preview != "ab" || !reflect.DeepEqual(out[0].Edit.Set["add_environments"], []any{"pr-1", entry}) ||
 		out[0].Edit.Set["summary"] != "s" || !reflect.DeepEqual(out[1].Edit.Set["add_environments"], []any{entry}) {
 		t.Fatalf("%v %+v", err, out)
 	}
-	if !reflect.DeepEqual(reviewed[0], before) || reviewed[1].Preview != "" {
+	for _, c := range out[2:] {
+		if c.Preview != "ab" || !reflect.DeepEqual(c.Edit.Set, map[string]any{"add_environments": []any{entry}}) {
+			t.Fatalf("%+v %+v", c, c.Edit)
+		}
+	}
+	if out[3].Edit.Values == nil || gp.Edit.Set != nil {
+		t.Fatalf("the golden path's values: %+v %+v", out[3].Edit, gp.Edit)
+	}
+	if !reflect.DeepEqual(reviewed[0], before) || reviewed[1].Preview != "" || reviewed[2].Edit != nil {
 		t.Fatalf("the reviewed change moved: %+v", reviewed[0].Edit)
 	}
 	for i, bad := range []Change{
 		{Kind: KindOffering, Name: "pg"},
 		{Kind: KindService, Name: "x", Action: ActionDelete},
 		{Kind: KindService, Name: "x", Start: &Start{Scratch: &Scratch{}}, Edit: &Edit{Set: map[string]any{"summary": "s"}}},
+		{Kind: KindService, Name: "x", Start: &Start{Inferred: &Ref{}}},
 		{Kind: KindService, Name: "x", Edit: &Edit{Set: map[string]any{"summary": "s"}, Accept: []AcceptRange{}}},
 		{Kind: KindService, Name: "x", Edit: &Edit{Set: map[string]any{"summary": "s"}, Vulnerability: &AcceptVulnerability{}}},
 		{Kind: KindService, Name: "x"},
+		{Kind: KindGoldenPath, Name: "x", Start: &Start{Inferred: &Ref{}}},
 	} {
 		if _, err := PreviewChanges([]Change{edit(), bad}, "ab", entry); !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "changes[1]") {
 			t.Errorf("%d: %v", i, err)
 		}
+	}
+}
+
+// TestPreviewEligible: a preview's revision runs only in its own
+// environment, its discard nowhere, any other revision anywhere; tags
+// without previews keep every other version.
+func TestPreviewEligible(t *testing.T) {
+	for _, c := range []struct {
+		version, env string
+		want         bool
+	}{{"1.0.0", "prod", true}, {"1.0.0-rc.1", "prod", true}, {"1.0.0-preview.ab", "prod", false}, {"1.0.0-preview.ab", "preview-ab", true},
+		{"1.0.0-preview.ab", "preview-cd", false}, {"1.0.0-preview.ab.discarded", "preview-ab", false}} {
+		if got := PreviewEligible(c.version, c.env); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+	tags := []string{"1.0.0", "1.1.0-preview.ab", "1.1.0-preview.ab.discarded", "1.1.0-rc.1", "latest"}
+	if got := WithoutPreviews(tags); !reflect.DeepEqual(got, []string{"1.0.0", "1.1.0-rc.1", "latest"}) || len(tags) != 5 {
+		t.Fatal(got)
 	}
 }
 

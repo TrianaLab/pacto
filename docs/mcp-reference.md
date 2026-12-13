@@ -419,11 +419,11 @@ path or any other kind the installation registers.
   resumes there. `POST /api/block/publish/set` and repeated
   `pacto block publish --plan` do the same.
 - `pacto_block_publish` with `preview` runs the plans `intent_digests` names,
-  each an edit of a published service, in a temporary environment instead of
-  publishing them: `{offering, compatibility, values, ttl_minutes}`, where
+  each an edit of a published service or a new service, in a temporary
+  environment instead of publishing them: `{offering, compatibility, values, ttl_minutes}`, where
   `offering` is a name in your view (`vcluster` when unset) or an `oci://`
   reference with `compatibility`, and `ttl_minutes` is 15 to 4320 (240 when
-  unset). Each edit publishes again as a draft prerelease
+  unset). Each change publishes as a draft prerelease
   `<version>-preview.<id>` with the environment added; the reviewed plans stay
   publishable unchanged. `discard_preview` takes the refs its steps answered
   and ends it. See [Preview a change](preview-a-change.md).

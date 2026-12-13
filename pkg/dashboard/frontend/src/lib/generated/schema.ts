@@ -195,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Preview reviewed service changes in an environment of their own
-         * @description Runs reviewed edits of published services in a temporary environment built from an environment offering before they publish: each change is planned again with the environment added and published, through the same path POST /api/block/publish takes, as a prerelease <version>-preview.<id>. The promoter provisions the environment from that declaration and retires it at expires. A reviewed change whose plan moved since is refused with PlanStale. The reviewed plans stay as they were: POST /api/block/publish/set publishes them unchanged afterwards. Read the environment as fleet entity environment/<environment> and follow GET /api/live/stream.
+         * @description Runs reviewed edits of published services and new services in a temporary environment built from an environment offering before they publish: each change is planned again with the environment added and published, through the same path POST /api/block/publish takes, as a prerelease <version>-preview.<id>. The promoter provisions the environment from that declaration and retires it at expires. A reviewed change whose plan moved since is refused with PlanStale. The reviewed plans stay as they were: POST /api/block/publish/set publishes them unchanged afterwards. Read the environment as fleet entity environment/<environment> and follow GET /api/live/stream.
          */
         post: operations["block-preview"];
         delete?: never;
@@ -2465,7 +2465,7 @@ export interface components {
         BlockPreviewInput: {
             /** @description The change set every preview publish names; a fresh one when absent */
             changeSet?: string;
-            /** @description The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services */
+            /** @description The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services and new services (scratch, workload, external or golden path) */
             changes: components["schemas"]["BlockPublishInput"][] | null;
             /** @description The environment offering the preview's environment is built from; the starter catalog's vcluster when absent */
             offering?: components["schemas"]["BlockPreviewOffering"];

@@ -247,10 +247,13 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	}
 	reg := s.store(caller.Declare)
 	newest, _, b, err := newestPublished(ctx, reg, d.repo, AcceptOptions{})
-	if err != nil {
+	pinned := c.Start != nil && c.Start.Revision != nil
+	if r, ok := refusal.As(err); err != nil && (!ok || r.Code != refusal.NotPublished || !pinned || c.Preview == "") {
+		// A new service's preview revision edits (its discard) with no
+		// published version beside it; any other edit needs one.
 		return d, revisionUnread(d.repo, err)
 	}
-	if c.Start != nil && c.Start.Revision != nil {
+	if pinned {
 		if b, err = reg.Pull(ctx, d.repo+"@"+c.Start.Revision.Digest); err != nil {
 			return d, refusal.New(refusal.NotFound, "start.revision", "reading "+d.repo+"@"+c.Start.Revision.Digest+": "+err.Error())
 		}

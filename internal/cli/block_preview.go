@@ -31,11 +31,12 @@ func newBlockPreviewCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 	var p previewArgs
 	cmd := &cobra.Command{
 		Use:   "preview",
-		Short: "Run reviewed service edits in a temporary environment before they publish",
+		Short: "Run reviewed service changes in a temporary environment before they publish",
 		Long: `Runs the plans pacto block plan -o json saved (--plan, repeated), each an
-edit of a published service, in a temporary environment built from an
-environment offering: each edit is planned again with the environment added
-and published, signed by you, as a prerelease <version>-preview.<id>. The
+edit of a published service or a new service (scratch, workload, external or
+golden path), in a temporary environment built from an environment offering:
+each change is planned again with the environment added and published,
+signed by you, as a prerelease <version>-preview.<id>. The
 promoter provisions the environment from that declaration and retires it at
 the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --plan publishes them unchanged afterwards.

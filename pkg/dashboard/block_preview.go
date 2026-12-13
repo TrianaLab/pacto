@@ -26,7 +26,7 @@ type BlockPreviewOffering struct {
 // BlockPreviewInput is the reviewed changes a preview runs and the
 // environment it runs them in.
 type BlockPreviewInput struct {
-	Changes    []BlockPublishInput   `json:"changes" minItems:"1" maxItems:"64" doc:"The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services"`
+	Changes    []BlockPublishInput   `json:"changes" minItems:"1" maxItems:"64" doc:"The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services and new services (scratch, workload, external or golden path)"`
 	Offering   *BlockPreviewOffering `json:"offering,omitempty" doc:"The environment offering the preview's environment is built from; the starter catalog's vcluster when absent"`
 	TTLMinutes int                   `json:"ttlMinutes,omitempty" minimum:"15" maximum:"4320" doc:"How long the preview lives, in minutes: 15 to 4320 (72 hours), 240 when absent. At its end the promoter retires the environment"`
 	ChangeSet  string                `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every preview publish names; a fresh one when absent"`
@@ -50,7 +50,7 @@ func (s *Server) registerBlockPreview(api huma.API, w BlockWriter) {
 	huma.Register(api, huma.Operation{
 		OperationID: "block-preview", Method: http.MethodPost, Path: "/api/block/preview", Tags: []string{"Blocks"},
 		Summary: "Preview reviewed service changes in an environment of their own",
-		Description: "Runs reviewed edits of published services in a temporary environment built from an environment offering before they publish: each change is planned again with the environment added and published, through the same path POST /api/block/publish takes, as a prerelease <version>-preview.<id>. " +
+		Description: "Runs reviewed edits of published services and new services in a temporary environment built from an environment offering before they publish: each change is planned again with the environment added and published, through the same path POST /api/block/publish takes, as a prerelease <version>-preview.<id>. " +
 			"The promoter provisions the environment from that declaration and retires it at expires. A reviewed change whose plan moved since is refused with PlanStale. The reviewed plans stay as they were: POST /api/block/publish/set publishes them unchanged afterwards. Read the environment as fleet entity environment/<environment> and follow GET /api/live/stream.",
 	}, func(ctx context.Context, in *blockPreviewInput) (*blockPreviewOutput, error) {
 		return s.preview(ctx, w, in.Body)

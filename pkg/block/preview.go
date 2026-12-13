@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,16 +15,17 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// A preview runs reviewed service changes in an environment of its own
-// before they publish: each change is planned again with a temporary
+// A preview runs reviewed service changes, edits and new services, in an
+// environment of its own before they publish: each change is planned again with a temporary
 // environment added (add_environments, the one way a service asks for an
 // environment), published through the kernel as a prerelease
 // <version>-preview.<id> of the version the change publishes, and the
 // promoter provisions the environment from that declaration and retires
-// it at its expires. The reviewed plans themselves stay as they were:
-// a prerelease never becomes a block's head while a release exists and an
-// edit plans from the newest release, so Publish writes the same plans,
-// with the same intent digests, afterwards.
+// it at its expires. The reviewed plans themselves stay as they were: a
+// preview's version never counts as a block's head or baseline
+// (WithoutPreviews) and a promoter offers it only to its own environment
+// (PreviewEligible), so Publish writes the same plans, with the same
+// intent digests, afterwards.
 
 // The bounds of a preview's lifetime and its default.
 const (
@@ -77,31 +79,70 @@ func PreviewEntry(id string, o contract.EnvironmentOffering, ttl time.Duration, 
 		"expires": now.Add(ttl).UTC().Format(time.RFC3339), "offering": offering}, nil
 }
 
-// PreviewChanges are changes as preview id runs them: each a service edit
-// of a published revision with entry added to its add_environments and
-// published as preview id's prerelease. Any other change is refused: a new
-// block runs nowhere until it is promoted, so it publishes first and its
-// edits preview after. changes themselves are left as they were.
+// PreviewChanges are changes as preview id runs them: each with entry added
+// to its add_environments and published as preview id's prerelease. A
+// preview runs services: an edit of a published revision, a new service
+// (start scratch, workload or external) and a service created from a
+// golden path (kind golden-path, start golden-path). Any other change is
+// refused (previewable). changes themselves are left as they were.
 func PreviewChanges(changes []Change, id string, entry map[string]any) ([]Change, error) {
 	out := make([]Change, len(changes))
 	for i, c := range changes {
-		at := "changes[" + strconv.Itoa(i) + "]"
-		switch {
-		case c.Kind != KindService || c.Action != "" && c.Action != ActionEdit:
-			return nil, refusal.New(refusal.ArgumentInvalid, at, "a preview runs edits of published services; "+string(c.Kind)+" "+c.Name+
-				" is no such edit: publish it first (a published block runs nowhere until it is promoted), then preview the edits that use it")
-		case c.Edit == nil || len(c.Edit.Set) == 0 || c.Edit.Accept != nil || c.Edit.Vulnerability != nil || c.Start != nil && c.Start.Revision == nil:
-			return nil, refusal.New(refusal.ArgumentInvalid, at, "service "+c.Name+" is no edit of a published revision: a new service publishes first "+
-				"(it runs nowhere until it is promoted), then its edits preview")
+		if err := previewable(c, "changes["+strconv.Itoa(i)+"]"); err != nil {
+			return nil, err
 		}
-		e := *c.Edit
-		e.Set = maps.Clone(c.Edit.Set)
+		var e Edit
+		if c.Edit != nil {
+			e = *c.Edit
+		}
+		e.Set = maps.Clone(e.Set)
+		if e.Set == nil {
+			e.Set = map[string]any{}
+		}
 		prior, _ := e.Set["add_environments"].([]any)
 		e.Set["add_environments"] = append(append([]any(nil), prior...), entry)
 		c.Edit, c.Preview = &e, id
 		out[i] = c
 	}
 	return out, nil
+}
+
+// previewStarts are the starts of a new service a preview runs.
+var previewStarts = []string{"scratch", "workload", "external"}
+
+// previewable refuses, at at, a change a preview cannot run. A preview's
+// services consume catalog blocks (offerings, interfaces, adapters) by
+// their published reference, so a catalog block publishes first; a ladder,
+// a placement or a Stage changes the real environments a preview stays out
+// of; a delete or a retire runs nowhere to preview.
+func previewable(c Change, at string) error {
+	switch {
+	case c.Action != "" && c.Action != ActionEdit:
+		return refusal.New(refusal.ArgumentInvalid, at, "a preview runs services as they would publish; a "+string(c.Action)+" of "+c.Name+" runs nowhere to preview")
+	case c.Kind == KindGoldenPath && c.Start.Name() == "golden-path":
+		return nil
+	case c.Kind != KindService:
+		return refusal.New(refusal.ArgumentInvalid, at, "a preview runs services; "+string(c.Kind)+" "+c.Name+" publishes first: "+
+			"a preview's services consume catalog blocks by their published reference, and a ladder, placement or Stage changes real environments")
+	case previewableService(c):
+		return nil
+	}
+	return refusal.New(refusal.ArgumentInvalid, at, "service "+c.Name+" is no change a preview runs: preview an edit of a published revision, "+
+		"or a new service from scratch, a workload, an external system or a golden path, with no accept")
+}
+
+// previewableService says service change c is one a preview runs: a new
+// service from a previewStarts start that sets no fields, or an edit of a
+// published revision that sets some, neither an accept.
+func previewableService(c Change) bool {
+	if c.Edit != nil && (c.Edit.Accept != nil || c.Edit.Vulnerability != nil) {
+		return false
+	}
+	sets := c.Edit != nil && len(c.Edit.Set) > 0
+	if c.Start != nil && c.Start.Revision == nil {
+		return !sets && slices.Contains(previewStarts, c.Start.Name())
+	}
+	return sets
 }
 
 // PreviewVersion is the version a preview id revision publishes: version as
@@ -114,6 +155,21 @@ func PreviewVersion(version, from, id string) string {
 	core, _, _ := strings.Cut(version, "+")
 	core, _, _ = strings.Cut(core, "-")
 	return core + previewMarker + id
+}
+
+// PreviewEligible says whether a revision at version may run in
+// environment: a preview's revision only in the environment it declares,
+// its discard nowhere, any other revision anywhere. A promoter never
+// offers a preview to a real Stage.
+func PreviewEligible(version, environment string) bool {
+	id, ok := PreviewOf(version)
+	return !ok || !strings.HasSuffix(version, previewDiscarded) && environment == PreviewEnvironment(id)
+}
+
+// WithoutPreviews is tags without the versions previews published, which
+// never stand for a block's published versions.
+func WithoutPreviews(tags []string) []string {
+	return slices.DeleteFunc(slices.Clone(tags), func(t string) bool { _, ok := PreviewOf(t); return ok })
 }
 
 // PreviewOf is the preview id of a revision version, false for a version

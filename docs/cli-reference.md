@@ -575,9 +575,10 @@ pacto block plan <kind>[/<name>] [flags]
 ### `pacto block preview`
 
 Runs the plans pacto block plan -o json saved (--plan, repeated), each an
-edit of a published service, in a temporary environment built from an
-environment offering: each edit is planned again with the environment added
-and published, signed by you, as a prerelease &lt;version&gt;-preview.&lt;id&gt;. The
+edit of a published service or a new service (scratch, workload, external or
+golden path), in a temporary environment built from an environment offering:
+each change is planned again with the environment added and published,
+signed by you, as a prerelease &lt;version&gt;-preview.&lt;id&gt;. The
 promoter provisions the environment from that declaration and retires it at
 the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --plan publishes them unchanged afterwards.

@@ -355,14 +355,14 @@ func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle,
 
 // Head is the digest of repo's newest version, "" when the registry holds
 // no such repository or no version in it, read through the registry the
-// caller's declare engine writes to.
+// caller's declare engine writes to. A preview's revision is never the head.
 func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
 		return "", err
 	}
-	tag := semver.Newest(tags)
+	tag := semver.Newest(block.WithoutPreviews(tags))
 	if tag == "" {
 		return "", nil
 	}
@@ -377,15 +377,15 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 }
 
 // Previous is the pinned reference of the newest version of r's repository
-// below r's version, no digest when none is, read through the registry the
-// caller's declare engine writes to.
+// below r's version that no preview published, no digest when none is, read
+// through the registry the caller's declare engine writes to.
 func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
 	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, r.Repo)
 	if err != nil {
 		return block.Ref{}, err
 	}
-	for _, t := range semver.Filter(tags) {
+	for _, t := range semver.Filter(block.WithoutPreviews(tags)) {
 		if semver.Compare(t, r.Version) >= 0 {
 			continue
 		}

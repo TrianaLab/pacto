@@ -31,7 +31,7 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	switch {
 	case w != nil && c.Start == nil && c.Edit == nil:
 		return planBundle(ctx, pl.s, *w)
-	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c):
+	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
 			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
 	case editsRevision(c):
@@ -122,7 +122,7 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 // serviceRequest is the caller's declare request for c: the workload it
 // names, or the external system it claims under c's name and owner.
 func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := BlockCallerOf(ctx).Declare
+	req := withPreview(BlockCallerOf(ctx).Declare, c)
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "workload":
@@ -142,6 +142,17 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 // no folder at all; with the folder c's scratch start names, the files pacto
 // init would add to it. The intent digest names every file of the draft.
 func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
+	p, err := draftScratch(ctx, s, c)
+	if err != nil || c.Preview == "" {
+		return p, err
+	}
+	p.Files[DefaultContractPath] = previewContract(p.Files[DefaultContractPath], c.Preview, previewEnvironments(c))
+	p.Declarations, p.IntentDigest = p.Files[DefaultContractPath], filesDigest(p.Files)
+	return p, nil
+}
+
+// draftScratch is planScratch's draft before any preview.
+func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
 	dir, ifaces := c.Start.Scratch.Dir, c.Start.Scratch.Interfaces
 	switch {
 	case dir != "" && len(ifaces) > 0:

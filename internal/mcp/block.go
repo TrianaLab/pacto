@@ -522,7 +522,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 			"resume_from":    {Type: "integer", Description: "With intent_digests, the step to resume from"},
 			"change_set":     {Type: "string", Description: "The change set id the audit records name", Pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
 			"on_behalf_of":   {Type: "string", Description: "The person you act for (asserted, never verified)"},
-			"preview": {Type: "object", Description: "Run the plans (edits of published services) in a temporary environment instead of publishing them: " +
+			"preview": {Type: "object", Description: "Run the plans (edits of published services and new services) in a temporary environment instead of publishing them: " +
 				"{offering (name, default vcluster, or ref with compatibility), values, ttl_minutes (15-4320, default 240)}"},
 			"discard_preview": {Type: "array", Items: "string", Description: "End a preview: the refs its steps answered"},
 		}, nil),

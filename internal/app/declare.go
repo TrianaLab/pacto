@@ -143,6 +143,11 @@ type DeclareRequest struct {
 	// Create creates Service from a golden path: its first version, a
 	// declaration with no workload behind it.
 	Create *CreateFrom
+	// Preview and PreviewEnvironments are set only on a new service a
+	// preview runs (withPreview): the declaration publishes as the
+	// preview's prerelease with those environments added (previewContract).
+	Preview             string
+	PreviewEnvironments []any
 	// Adapter is set only on an acceptance as an adapter (D17): the
 	// inferred offering From names is drafted as an adapter of the canonical
 	// interface Adapter.Implements pins, under Service's name, and no
@@ -767,6 +772,7 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	if err != nil {
 		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
+	tags = block.WithoutPreviews(tags) // a preview's revision is never a baseline
 	pl.tags = tags
 	if len(semver.Filter(tags)) == 0 {
 		return nil
@@ -1144,6 +1150,9 @@ func (pl *declarePlanner) finish(ctx context.Context, raw []byte, rec *contract.
 	}
 	// ponytail: raw parsed as a contract, so it decodes and service is a mapping.
 	raw, _ = contract.SetServiceVersion(raw, version)
+	if pl.req.Preview != "" {
+		raw, version = previewContract(raw, pl.req.Preview, pl.req.PreviewEnvironments), block.PreviewVersion(version, "", pl.req.Preview)
+	}
 	d, err := pl.pack(raw, rec)
 	if err != nil {
 		return nil, err
