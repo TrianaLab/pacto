@@ -128,9 +128,10 @@ window.__vqa = function () {
   // 2c) chart-text-size (#600 M16 phase 13b-1): a chart or drawing scaled past its drawn size renders its words huge (the
   // Time to prod chart alone on a wide page read about 24px). Every svg text renders at 14px or less, measured as its
   // font size times the drawing's scale; a display figure (data-display: a ring's big number) keeps its own size, never
-  // scaled up.
+  // scaled up. The isometric stages (svg.iso-svg) engrave their platforms' names on purpose and fit the drawing to its box;
+  // e2e/iso-overlap.ts checks their labels on their true shape.
   for (const root of scope) for (const t of root.querySelectorAll('svg text')) {
-    if (!vis(t) || !t.textContent.trim() || t.closest('[aria-hidden="true"] svg, [data-vqa-overlay]')) continue;
+    if (!vis(t) || !t.textContent.trim() || t.closest('[aria-hidden="true"] svg, [data-vqa-overlay], svg.iso-svg')) continue;
     const m = t.getScreenCTM(); if (!m) continue;
     const fs = parseFloat(cs(t).fontSize), k = Math.hypot(m.a, m.b), px = fs * k;
     if (t.closest('[data-display]') ? k > 1.05 : px > 14.5) add('chart-text-size', t, `drawing text renders at ${px.toFixed(1)}px (font ${fs}px x scale ${k.toFixed(2)}): "${t.textContent.trim().slice(0, 30)}"`);

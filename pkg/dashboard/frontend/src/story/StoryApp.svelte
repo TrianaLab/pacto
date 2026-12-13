@@ -234,7 +234,7 @@
       return { top, left, width: Math.max(a.left + a.width, b.right) - left, height: Math.max(a.top + a.height, b.bottom) - top };
     };
     let out = r;
-    const list = el.getAttribute('aria-expanded') === 'true' ? document.getElementById(el.getAttribute('aria-controls') ?? '') : null;
+    const list = el.getAttribute('aria-expanded') === 'true' ? document.getElementById(el.getAttribute('aria-controls') ?? '') : el.closest('[role=listbox]');
     if (list && list.getClientRects().length) out = join(out, list.getBoundingClientRect());
     const dlg = el.closest('#dlg-root .dlg') ?? (raised ? document.querySelector('#dlg-root .dlg') : null);
     if (dlg) out = join(out, dlg.getBoundingClientRect());
