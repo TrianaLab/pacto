@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DNS record",
+  "description": "The common core of a DNS record for one name under the installation's allowed domains: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "type", "target"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The record's name, under one of the installation's allowed domains.",
+      "pattern": "^[a-z0-9_]([-a-z0-9_]*[a-z0-9])?(\\.[a-z0-9_]([-a-z0-9_]*[a-z0-9])?)+$",
+      "maxLength": 253,
+      "x-pacto-allowed": "domains",
+      "x-pacto-tier": "contract"
+    },
+    "type": {
+      "type": "string",
+      "description": "The record type.",
+      "enum": ["A", "AAAA", "CNAME", "TXT"],
+      "x-pacto-tier": "contract"
+    },
+    "target": {
+      "type": "string",
+      "description": "The address, host or text the record points to.",
+      "pattern": "^[!-~]+( [!-~]+)*$",
+      "maxLength": 255,
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

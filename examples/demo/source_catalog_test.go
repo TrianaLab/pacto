@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,7 +45,8 @@ func TestDemoOfferingImplementsTheCatalogInterface(t *testing.T) {
 	assertCatalogRows(t, q)
 }
 
-// assertCatalogRows: the catalog lists one interface and two adapters.
+// assertCatalogRows: the catalog lists the postgresql interface and its two
+// adapters, and every other starter interface and adapter (15 and 21).
 func assertCatalogRows(t *testing.T, q *fleet.Query) {
 	t.Helper()
 	rows, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
@@ -52,8 +57,28 @@ func assertCatalogRows(t *testing.T, q *fleet.Query) {
 	for _, r := range rows.Entities {
 		kinds[r.Kind]++
 	}
-	if kinds[fleet.KindInterface] != 1 || kinds[fleet.KindAdapter] != 2 {
-		t.Errorf("catalog rows = %v, want one interface and two adapters", kinds)
+	if kinds[fleet.KindInterface] != 15 || kinds[fleet.KindAdapter] != 21 {
+		t.Errorf("catalog rows = %v, want 15 interfaces and 21 adapters", kinds)
+	}
+}
+
+// TestDemoStarterOfferingsAreBuilt: every starter offering the platform
+// imported implements its starter interface, which Pacto reads, and binds an
+// adapter in every environment; it records the starter catalog it came from.
+func TestDemoStarterOfferingsAreBuilt(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	for _, n := range []string{"agent-sandbox", "backup", "bucket", "cache", "certificate", "dns-record", "http-route", "model", "observability", "oidc-auth", "pacto", "queue", "secrets-store", "vcluster"} {
+		im := q.OfferingImplementation(n)
+		if im == nil || !im.Interface.Read || im.Interface.Name != n || im.Unread != "" {
+			t.Errorf("%s: implementation = %+v, want its read starter interface", n, im)
+			continue
+		}
+		if !slices.ContainsFunc(im.Adapters, func(b fleet.AdapterBinding) bool { return b.Environment == "" && b.Adapter != "" }) {
+			t.Errorf("%s: adapters = %+v, want a default adapter for every environment", n, im.Adapters)
+		}
+		if got := q.ImportedFrom(starterCatalog); !slices.ContainsFunc(got, func(k fleet.ServiceKey) bool { return strings.HasSuffix(string(k), n) }) {
+			t.Errorf("%s: not imported from %s (%v)", n, starterCatalog, got)
+		}
 	}
 }
 
@@ -90,4 +115,25 @@ func mustPartners(t *testing.T) *EmbedSource {
 		t.Fatal(err)
 	}
 	return partners
+}
+
+// TestDemoStarterIsTheShippedCatalog: the demo's starter copy is byte for
+// byte the catalog Pacto ships (catalog/starter), so it never drifts from it.
+func TestDemoStarterIsTheShippedCatalog(t *testing.T) {
+	n := 0
+	err := fs.WalkDir(embeddedStarter, "starter", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		n++
+		got, _ := fs.ReadFile(embeddedStarter, p)
+		want, err := os.ReadFile(filepath.Join("..", "..", "catalog", filepath.FromSlash(p)))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s differs from catalog/%s (%v): copy it again", p, p, err)
+		}
+		return nil
+	})
+	if err != nil || n < 100 {
+		t.Fatalf("walked %d files: %v", n, err)
+	}
 }

@@ -1,0 +1,49 @@
+# The kserve adapter of the model interface: self-hosted models served by
+# KServe with the vLLM runtime, behind the in-cluster AI gateway. It
+# honours every core field and guarantee of the interface for the models it
+# serves (its classes) and declares no extension.
+pactoVersion: "2.6"
+service:
+  name: model-kserve
+  version: 1.0.0
+  summary: Self-hosted models on KServe with vLLM, behind the in-cluster AI gateway
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/model:1.0.0
+    adapter: kserve
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-ai-gateway readiness claim checks it.
+  - name: ai-gateway
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-ai-gateway
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: Envoy Gateway with a fail-closed rate limit, Envoy AI Gateway and KServe run; the check at the end of the setup steps passes

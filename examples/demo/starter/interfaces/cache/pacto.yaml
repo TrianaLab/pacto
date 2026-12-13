@@ -1,0 +1,48 @@
+# The cache interface: the common core every cache adapter honours. A
+# consumer sets the core (configuration/provisioning.schema.json) and reads
+# the outputs below on every adapter; the adapters (valkey) live under
+# adapters/cache. crossplane/xrd.yaml is the XRD the cache package installs.
+pactoVersion: "2.6"
+service:
+  name: cache
+  version: 1.0.0
+  summary: A Redis-protocol cache per service with an eviction policy and optional persistence, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: Cache
+  xrd: crossplane/xrd.yaml
+  category: cache
+  family: keyValue
+  outputs:
+    keys: [password]
+    status:
+      - {path: host, required: true}
+      - {path: port, required: true}
+      - {path: passwordSecretName, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: source.toolkit.fluxcd.io}
+    - {group: helm.toolkit.fluxcd.io}
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 90
+      description: What a consumer gets, the host, port and password Secret it reads and what is evicted

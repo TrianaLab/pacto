@@ -129,7 +129,7 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
     // the one Declare dialog (M15l services P3): the proposed fields, the server's plan, then sign
-    await open(page, '#/offerings/s3-bucket?accept=1');
+    await open(page, '#/build/offer/s3-bucket?accept=1');
     const d = page.getByRole('dialog');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await d.locator('[data-declare-plan]').click({ timeout: 3000 });
@@ -310,7 +310,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 
 test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
-    await open(page, '#/offerings/postgresql', { as: 'pat' });
+    await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
     await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });

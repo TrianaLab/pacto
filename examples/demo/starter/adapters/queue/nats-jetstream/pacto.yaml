@@ -1,0 +1,43 @@
+# The natsJetstream adapter of the queue interface: durable message queues
+# on NATS JetStream, served from the service's namespace. It honours every
+# core field and guarantee of the interface. It declares no extension.
+pactoVersion: "2.6"
+service:
+  name: queue-nats-jetstream
+  version: 1.0.0
+  summary: Durable message queues on NATS JetStream, served from the service's namespace
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0
+    adapter: natsJetstream
+interfaces:
+  - name: messages
+    type: asyncapi
+    ref: interfaces/messages.yaml
+    visibility: internal
+    guarantees:
+      delivery: at-least-once
+      ordering: per-key
+      retention: 168h
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 100
+      description: What the adapter composes and what the cluster runs for it

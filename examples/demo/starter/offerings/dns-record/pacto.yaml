@@ -1,0 +1,27 @@
+# The dns-record offering: the organization's dns-record, one per service.
+# It implements the dns-record interface: its parameter schema is a
+# byte-identical copy of the interface's core, and producers.yaml binds the
+# adapter each environment provisions through (externalDns by default). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
+pactoVersion: "2.6"
+service:
+  name: dns-record
+  version: 2.0.0
+  offering: dns-record
+  summary: DNS records published by external-dns for a name under the allowed domains
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.0.0
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

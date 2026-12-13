@@ -1,0 +1,126 @@
+# The certManager adapter of the certificate interface: a cert-manager
+# Certificate for the host from the named ClusterIssuer, valid durationDays
+# and renewed renewBeforeDays before it expires, its key pair in the Secret
+# <name>-tls. The XR status copies the certificate's notAfter into
+# expiresAt, so an expiring certificate reaches the fleet; a certificate
+# that is not issued sets condition Issued to False with cert-manager's
+# message.
+#
+# It never trusts its input: it reads the installation's lists from the
+# operator chart's ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system (the chart installed as release pacto-operator in
+# that namespace) and composes nothing for a host outside the allowed
+# domains, an issuer outside the allowed issuers, a renewBeforeDays not
+# below durationDays (cert-manager refuses such a Certificate) or when the
+# lists cannot be read. It sets condition Composed to False with the
+# reason, and the XR reads Ready False.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: certificate-cert-manager
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: TLSCertificate}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $host := lower (trimSuffix "." $spec.host) }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else }}
+            {{- $domains := fromYaml (dig "resource" "data" "domains" "[]" (index $lists 0)) }}
+            {{- $issuers := fromYaml (dig "resource" "data" "issuers" "[]" (index $lists 0)) }}
+            {{- $ok := false }}
+            {{- if not (contains "*" $host) }}
+            {{- range $domains }}
+            {{- $d := lower (trimSuffix "." (toString .)) }}
+            {{- if and $d (or (eq $host $d) (hasSuffix (printf ".%s" $d) $host)) }}{{ $ok = true }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- if not $ok }}
+            {{- $reason = "HostNotAllowed" }}
+            {{- $message = printf "host %s is outside the installation's allowed domains" $host }}
+            {{- else if not (has $spec.issuer (default (list) $issuers)) }}
+            {{- $reason = "IssuerNotAllowed" }}
+            {{- $message = printf "issuer %s is outside the installation's allowed issuers" $spec.issuer }}
+            {{- else if ge (int (default 30 $spec.renewBeforeDays)) (int (default 90 $spec.durationDays)) }}
+            {{- $reason = "ParameterNotBelow" }}
+            {{- $message = printf "renewBeforeDays %d is not below durationDays %d" (int (default 30 $spec.renewBeforeDays)) (int (default 90 $spec.durationDays)) }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- with index $observed "certificate" }}
+              {{- $issued := getResourceCondition "Ready" . }}
+              {{- if eq $issued.Status "False" }}
+              - {type: Issued, status: "False", reason: {{ default "NotIssued" $issued.Reason }}, message: {{ default "the certificate is not issued" $issued.Message | quote }}}
+              {{- else if eq $issued.Status "True" }}
+              - {type: Issued, status: "True", reason: Issued}
+              {{- end }}
+              {{- end }}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: TLSCertificate
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $ready := "False" }}
+            {{- $notAfter := "" }}
+            {{- with index $observed "certificate" }}
+            {{- if eq (getResourceCondition "Ready" .).Status "True" }}{{ $ready = "True" }}{{ end }}
+            {{- $notAfter = dig "resource" "status" "notAfter" "" . }}
+            {{- end }}
+            ---
+            apiVersion: cert-manager.io/v1
+            kind: Certificate
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: certificate
+                gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
+            spec:
+              secretName: {{ $name }}-tls
+              dnsNames: [{{ $host }}]
+              issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: {{ $spec.issuer }}}
+              duration: {{ printf "%dh" (mul (default 90 $spec.durationDays) 24) }}
+              renewBefore: {{ printf "%dh" (mul (default 30 $spec.renewBeforeDays) 24) }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: TLSCertificate
+            status:
+              secretName: {{ $name }}-tls
+              {{- with $notAfter }}
+              expiresAt: {{ . | quote }}
+              {{- end }}
+            {{- end }}

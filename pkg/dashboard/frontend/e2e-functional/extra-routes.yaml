@@ -26,6 +26,8 @@ routes:
   - { id: x-agent-step1, uc: UC-BUILD-WRITE, dashboard: '#/build/new?goal=agent&step=1' }
   # Offerings: how an offering is built and a request's result
   - { id: x-request-built, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/postgresql?tab=built' }
+  - { id: x-build-offer-built, uc: UC-INTERFACES, dashboard: '#/build/offer/postgresql?tab=built' }
+  - { id: x-build-offer-history, uc: UC-OFFER-AUTHOR, dashboard: '#/build/offer/postgresql?tab=history' }
   - { id: x-request-result, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests/payments-service.postgresql' }
   # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The dashboard
   # invents no Connect endpoint, so its flows open with the endpoint a person typed
@@ -55,5 +57,6 @@ routes:
   # and the tier metadata)
   - { id: x-contract-2, uc: UC-CONTRACT, dashboard: '#/services/sms-gateway/contract' }
   # Interfaces and adapters (#600 M15a): the catalog filtered by category; an interface or adapter is edited in its
-  # offering's How it is built and its old address is a chooser of offerings (M16 phase 9), so neither has a route here
+  # offering's How it is built on Build (M16 phases 9 and 13b-2) and its old address is a chooser of offerings, so
+  # neither has a route here
   - { id: x-offerings-cat, uc: UC-INTERFACES, dashboard: '#/offerings?cat=database' }

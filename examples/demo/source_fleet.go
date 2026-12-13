@@ -758,8 +758,8 @@ func demoCatalog() (*externalcatalog.Catalog, error) {
 // simulated delivery's Stages run (source_story_fleet.go), so each Stage row
 // links to its revision and a story service page lists its Stages. The Pacto
 // catalog the platform builds on: the postgresql interface the postgresql
-// offering implements and the adapters its producers.yaml binds
-// (source_catalog.go).
+// offering implements and the adapters its producers.yaml binds, with the
+// starter catalog the platform imported (source_catalog.go).
 func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, error) {
 	storyRevs, storyRefs, err := storyRevisions()
 	if err != nil {
@@ -769,6 +769,12 @@ func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, e
 	if err != nil {
 		return [2]fleet.Source{}, err
 	}
+	starterRevs, starterRefs, err := demoStarterRevisions()
+	if err != nil {
+		return [2]fleet.Source{}, err
+	}
+	catalogRevs = append(catalogRevs, starterRevs...)
+	maps.Copy(catalogRefs, starterRefs)
 	maps.Copy(byRef, storyRefs)
 	maps.Copy(byRef, catalogRefs)
 	return [2]fleet.Source{

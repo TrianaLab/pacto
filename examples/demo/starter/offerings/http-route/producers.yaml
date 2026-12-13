@@ -1,0 +1,3 @@
+# The adapters the http-route offering binds: gatewayApi in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/http-route/gateway-api:1.0.0

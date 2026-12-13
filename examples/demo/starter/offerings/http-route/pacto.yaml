@@ -1,0 +1,34 @@
+# The http-route offering: the organization's http-route, one per service.
+# It implements the http-route interface: its parameter schema is a
+# byte-identical copy of the interface's core, and producers.yaml binds the
+# adapter each environment provisions through (gatewayApi by default). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
+pactoVersion: "2.6"
+service:
+  name: http-route
+  version: 2.0.0
+  offering: http-route
+  summary: HTTP and HTTPS routes to a service through the Gateway API
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/http-route:1.0.0
+interfaces:
+  - name: route
+    type: openapi
+    ref: interfaces/route.yaml
+    visibility: public
+    guarantees:
+      timeout: 300s
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

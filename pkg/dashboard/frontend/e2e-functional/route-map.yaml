@@ -587,11 +587,28 @@ routes:
     actions:
       - Request
       - Copy reference
+      - '{ } Code'
+  # Build builds, Offerings consumes (#600 M16 phase 13b-2): an offering and a golden path are changed on their Build page
+  - id: build-offering
+    dashboard: '#/build/offer/postgresql'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: uses-where-resources
+        heading: h2:Who uses postgresql, and where do its resources run?
+        aboveFold: true
+      - id: cost
+        heading: h2:Cost last days · from OpenCost · as of {mon}
+        aboveFold: false
+    actions:
+      - Change owner
+      - Copy reference
       - Retire offering
       - Delete offering
       - '{ } Code'
   - id: offering-accept
-    dashboard: '#/offerings/s3-bucket?accept=1'
+    dashboard: '#/build/offer/s3-bucket?accept=1'
     landmarks:
       - id: title
         heading: h1
@@ -606,8 +623,6 @@ routes:
       - 'Agent prompt: …'
       - Declare
       - Copy reference
-      - Retire offering
-      - Delete offering
       - '{ } Code'
       - History
   - id: offering-create
@@ -630,6 +645,30 @@ routes:
       - id: developer-uses
         heading: h2:How a developer uses it
         aboveFold: false
+      - id: audit-log
+        heading: h2:Audit log events about http-service, newest
+        aboveFold: false
+      - id: history
+        heading: h2:History and what Pacto writes golden-path/http-service
+        aboveFold: false
+    actions:
+      - 'Agent prompt: …'
+      - Start from it
+      - '{ } Code'
+      - Copy
+      - History
+  - id: build-golden-path
+    dashboard: '#/build/golden-paths/http-service'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: start-from-create
+        heading: h2:What does http-service start from, and what did it create?
+        aboveFold: true
+      - id: developer-uses
+        heading: h2:How a developer uses it
+        aboveFold: false
       - id: bundled-offerings
         heading: h2:Bundled offerings…
         aboveFold: false
@@ -641,7 +680,7 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Start from it
+      - Change owner
       - Retire golden path
       - Delete golden path
       - '{ } Code'

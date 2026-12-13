@@ -1,0 +1,51 @@
+# The model interface: the common core every model adapter honours. A
+# consumer names the model (class) and its quota in the core
+# (configuration/provisioning.schema.json) and reads the endpoint, the
+# model name and the token audience in the status below on every adapter.
+# Each adapter serves its own models; every call passes the in-cluster AI
+# gateway, which keys the quota on the calling workload's service account
+# token. crossplane/xrd.yaml is the XRD the model package installs.
+pactoVersion: "2.6"
+service:
+  name: model
+  version: 1.0.0
+  summary: An OpenAI-compatible model endpoint per service with a quota per calling workload, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: Model
+  xrd: crossplane/xrd.yaml
+  category: ai
+  family: model
+  outputs:
+    status:
+      - {path: endpoint, required: true}
+      - {path: model, required: true}
+      - {path: audience, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: serving.kserve.io}
+    - {group: aigateway.envoyproxy.io}
+    - {group: gateway.envoyproxy.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 90
+      description: What a consumer gets, how a workload authenticates, its quota and what is never logged

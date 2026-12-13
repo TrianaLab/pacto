@@ -1,0 +1,3 @@
+# The adapters the cache offering binds: valkey in every environment
+# unless one overrides it under adapters.<environment>.
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/cache/valkey:1.0.0

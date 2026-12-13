@@ -1,0 +1,79 @@
+# The XRD of the secrets-store interface: the keys one service reads from a
+# secret backend, synced into one Secret in its namespace. The core every
+# adapter honours sits at spec, each adapter's extensions at
+# spec.extensions.<adapterKey>, which Pacto validates against that adapter's
+# schema; the adapter picks the Composition. region and ui stay declared for
+# the composites starter 1.0.0 wrote, and the adapters that take them map
+# their own extensions onto them. Status carries the outputs the interface
+# declares.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: secretsstores.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: secrets-store
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: SecretsStore, plural: secretsstores}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: The keys one service reads from a secret backend, synced into one Secret in its namespace.
+          properties:
+            spec:
+              type: object
+              required: [serviceAccountName, entries]
+              properties:
+                serviceAccountName:
+                  type: "string"
+                  description: "The service account the store authenticates as, set once."
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                  maxLength: 63
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: serviceAccountName is set once}
+                region:
+                  type: "string"
+                  description: "The cloud region, Google project or Azure vault name of the backend; unused by openbao."
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                  maxLength: 63
+                  default: "local"
+                entries:
+                  type: "array"
+                  description: "The keys the Secret holds: each a name in the Secret and the key it reads in the backend."
+                  maxItems: 32
+                  items:
+                    type: "object"
+                    required: ["name", "remoteRef"]
+                    properties: {"name": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$", "maxLength": 253}, "remoteRef": {"type": "string", "pattern": "^[A-Za-z0-9_./-]+$", "maxLength": 512}}
+                refreshMinutes:
+                  type: "integer"
+                  description: "How often the Secret is synced from the backend, in minutes."
+                  minimum: 1
+                  maximum: 1440
+                  default: 60
+                ui:
+                  type: "object"
+                  description: "The OpenBao web UI, cluster-internal unless expose is on; each slot names the configuration of the service that provisions it."
+                  properties:
+                    expose: {"type": "boolean", "default": false}
+                    route: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                    tls: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                    hostname: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                    login: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                  x-kubernetes-validations:
+                    - {rule: "!has(self.expose) || !self.expose || has(self.login)", message: "an exposed UI needs a login slot (UIExposedWithoutLogin)"}
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: The Secret the keys are synced into.

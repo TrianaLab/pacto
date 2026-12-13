@@ -75,7 +75,8 @@
       ],
       "specs": [
         "e2e/drawings.spec.ts",
-        "e2e/iso3d.spec.ts"
+        "e2e/iso3d.spec.ts",
+        "e2e/story.spec.ts"
       ]
     },
     "changes": {
@@ -326,7 +327,10 @@
       "UC-BUILD-WRITE",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
+      "UC-GP-CREATE",
       "UC-INSTALL",
+      "UC-INTERFACES",
+      "UC-OFFER-ACCEPT",
       "UC-OFFER-AUTHOR",
       "UC-REPO-BADGE",
       "UC-SECURITY-LENS",
@@ -388,7 +392,6 @@
       "UC-GP-ACCEPT",
       "UC-GP-CREATE",
       "UC-INTERFACES",
-      "UC-OFFER-ACCEPT",
       "UC-OFFER-REQUEST",
       "UC-SEARCH-SUGGEST"
     ],

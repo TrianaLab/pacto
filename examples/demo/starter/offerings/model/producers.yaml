@@ -1,0 +1,10 @@
+# The adapter each model binds, in every environment: kserve serves the
+# self-hosted models, envoyAiGateway the provider model, with the Secret
+# that holds the provider key in each claiming service's namespace
+# (providerAuthRef, synced by the secrets-store offering).
+adapterByClass:
+  gpt-oss-20b: oci://ghcr.io/trianalab/pacto/catalog/adapters/model/kserve:1.0.0
+  granite-3-1-8b: oci://ghcr.io/trianalab/pacto/catalog/adapters/model/kserve:1.0.0
+  claude-sonnet-4-5: oci://ghcr.io/trianalab/pacto/catalog/adapters/model/envoy-ai-gateway:1.0.0
+adapterValues:
+  providerAuthRef: model-provider-key

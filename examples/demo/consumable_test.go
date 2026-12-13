@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,8 +10,8 @@ import (
 )
 
 // TestDemoConsumableOfferings: the demo lists postgresql 17.1.0, signed under
-// its publisher rule, and objectstore 1.0.0, accepted by dana's declaration, as
-// the offerings a caller may consume; postgresql-ha's signer is not accepted
+// its publisher rule, objectstore 1.0.0, accepted by dana's declaration, and
+// every starter offering but postgresql as the offerings a caller may consume; postgresql-ha's signer is not accepted
 // (source_starter.go) and every other provider is unchecked, so the answer is
 // partial.
 func TestDemoConsumableOfferings(t *testing.T) {
@@ -22,8 +23,9 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	for _, e := range res.Entities {
 		rows[e.Key] = e.Consumable
 	}
-	if len(rows) != 2 || rows["postgresql"] == nil || rows["objectstore"] == nil {
-		t.Fatalf("consumable rows = %v, want postgresql and objectstore", rows)
+	starters := consumableStarters(t, res)
+	if len(rows) != 2+starters || starters != 14 || rows["postgresql"] == nil || rows["objectstore"] == nil {
+		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 14 starter offerings (%d)", rows, starters)
 	}
 	if p := rows["objectstore"].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
 		t.Fatalf("objectstore providers = %+v", p)
@@ -69,4 +71,22 @@ func checkDemoPostgresql(t *testing.T, p fleet.ConsumableProvider) {
 	if len(cfgs) != 1 || fmt.Sprint(cfgs[0].Values) != "map[class:large version:17]" || len(cfgs[0].MissingValues) != 0 {
 		t.Fatalf("snippet configurations = %+v", cfgs)
 	}
+}
+
+// consumableStarters counts the starter offerings the platform imported
+// (source_catalog.go) among res, each accepted as signed by the release
+// workflow under the publisher rule.
+func consumableStarters(t *testing.T, res *fleet.EntityList) int {
+	t.Helper()
+	n := 0
+	for _, e := range res.Entities {
+		if !slices.Contains(e.ImportedFrom, starterCatalog) {
+			continue
+		}
+		n++
+		if p := e.Consumable.Providers; len(p) != 1 || p[0].Acceptance != fleet.AcceptancePublisher || p[0].Publisher != catalogPublisher {
+			t.Errorf("starter %s providers = %+v, want one accepted under the publisher rule", e.Key, p)
+		}
+	}
+	return n
 }

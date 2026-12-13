@@ -14,6 +14,7 @@
   import { facetsOf, groupsOf } from '../../data/api/canonical.ts';
   import { factsOf, withFacts, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   let { catalog, mine = null, route }: { catalog: Catalog; mine?: Set<string> | null; route: Route } = $props();
@@ -40,7 +41,7 @@
 </script>
 
 {#snippet card(o: Off)}<article class="dcard" data-ent="off:{o.n}" use:seen={o}><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more">{o.summary}</p>{/if}<Shape {o} />
-    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)} · {usedByText(o, mine)}</p>
+    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}<span data-starter={o.n}> · from the {STARTER_LABEL}</span>{/if} · {usedByText(o, mine)}</p>
     <div class="actions"><a class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</a></div></article>{/snippet}
 
 <PageHeader title="Offerings" asOf={catalog.asOf || undefined} />

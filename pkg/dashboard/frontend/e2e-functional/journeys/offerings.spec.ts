@@ -1,7 +1,14 @@
 // Offerings and golden paths: request an offering with edited values, accept an inferred one, author and retire,
 // create a service from a golden path, accept a template (#600 M12b; use-cases.yaml UC-OFFER-*, UC-GP-*).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import yaml from 'js-yaml';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx } from './lib';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
 
 const SVC = fx('payments-service'); // a service that uses PostgreSQL already (J3b)
 const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: postgresql)
@@ -83,7 +90,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    await open(page, `#/offerings/${INFERRED}?accept=1`);
+    await open(page, `#/build/offer/${INFERRED}?accept=1`);
     await expect(title(page)).toContainText(INFERRED);
     // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
     const d = page.getByRole('dialog');
@@ -109,12 +116,12 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await expect(ctl(page, /^Continue/)).toBeVisible();
   });
   test('[UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first, and its history pages', async ({ page }) => {
-    await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
+    await open(page, `#/build/offer/${OFFER}`, { as: 'pat' });
     await act(page, 'Delete offering');
     const d = page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
     await expect(d, 'Delete offering opens a confirm').toBeVisible({ timeout: 3000 });
     await expect(d, 'the confirm names its impact').toContainText(/consumer|uses|affect|impact|cannot|refus/i, { timeout: 3000 });
-    await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
+    await open(page, `#/build/offer/${OFFER}`, { as: 'pat' });
     await act(page, 'Retire offering');
     await expect(d, 'Retire offering opens a confirm').toBeVisible({ timeout: 3000 });
   });
@@ -168,5 +175,33 @@ test.describe('UC-GP-ACCEPT', () => {
   });
   test('[UC-GP-ACCEPT] edge: an unknown golden path gives an honest answer', async ({ page }) => {
     await unknownEntity(page, '#/golden-paths/no-such-path-e2e');
+  });
+});
+
+// Build builds, Offerings consumes (#600 M16 phase 13b-2): every Offerings route of the route inventory only reads, and
+// whoever may change an offering or golden path finds it on Build through one Edit in Build link.
+test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
+  const EDITOR = '[data-owedit], [data-del], [data-bind-edit], [data-canon], [data-declare], [data-avail-on], .pend-drafts, [data-cat-import], [data-gpb-add], [data-gpb-rm]';
+  test('[UC-OFFER-AUTHOR] edge: no editor on any #/offerings or #/golden-paths route, as the platform team', async ({ page }) => {
+    test.setTimeout(300_000);
+    const found: string[] = [];
+    for (const r of ROUTES.filter((x) => /^#\/(offerings|golden-paths)\b/.test(x.dashboard) && !/\/(request|create)\b|[?&]accept=/.test(x.dashboard))) {
+      await open(page, r.dashboard, { as: 'pat' });
+      if (!/^#\/(offerings|golden-paths)\b/.test(new URL(page.url()).hash)) continue; // an old address that lands on Build
+      found.push(...(await view(page).locator(EDITOR).evaluateAll((es) => es.map((e) => e.outerHTML.slice(0, 80)))).map((h) => `${r.id}: ${h}`));
+    }
+    expect(found).toEqual([]);
+  });
+  test('[UC-OFFER-AUTHOR] happy: Edit in Build opens the same offering on Build, and See it as teams see it comes back', async ({ page }) => {
+    await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
+    await view(page).locator(`[data-edit-build="${OFFER}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#/build/offer/${OFFER}$`));
+    await expect(view(page).locator('.crumb')).toContainText('Offer something');
+    await view(page).locator(`[data-see-teams="${OFFER}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#/offerings/${OFFER}$`));
+    await open(page, `#/golden-paths/${GP}`, { as: 'pat' });
+    await view(page).locator(`[data-edit-build="${GP}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#/build/golden-paths/${GP}$`));
+    await expect(view(page).locator('h2', { hasText: 'Bundled offerings' })).toBeVisible();
   });
 });

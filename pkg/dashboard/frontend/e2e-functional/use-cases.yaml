@@ -64,7 +64,7 @@ usecases:
   - id: UC-OFFER-AUTHOR
     title: Create, retire or delete an offering and its producer from the Build area
     kind: write
-    routes: [build-offer, build-goal-offer]
+    routes: [build-offer, build-offering, build-goal-offer]
     actions: [Import a catalog, Import an interface, Import an adapter, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
@@ -75,7 +75,7 @@ usecases:
   - id: UC-GP-CREATE
     title: Create a service from a golden path, review the generated files and get refusals for a bad name
     kind: write
-    routes: [golden-paths, golden-path, golden-path-create]
+    routes: [golden-paths, golden-path, build-golden-path, golden-path-create]
     actions: [Start from it, Download zip, Copy, Retire golden path, Delete golden path]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
@@ -282,7 +282,7 @@ usecases:
     title: From a problem, message the owner, rescan in CI, explain the cause or prompt an agent to fix everything
     kind: write
     routes: [service, owner, home]
-    actions: [Message owner, Rescan in CI, Why?, Prompt to fix all of these, Approve, Details]
+    actions: [Message owner, Rescan in CI, 'Why?', Prompt to fix all of these, Approve, Details]
     sections: ['One truth per entity', 'Attention rail']
     stories: [460]
   # ---- parity: agent, CLI and operator surfaces with a dashboard side ----

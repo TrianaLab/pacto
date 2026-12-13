@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Queue",
+  "description": "The common core of a durable message queue for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "retentionHours": {
+      "type": "integer",
+      "description": "How long the queue keeps a message, in hours, set once. At least 168, the retention the queue guarantees.",
+      "minimum": 168,
+      "maximum": 720,
+      "default": 168,
+      "x-pacto-tier": "contract"
+    },
+    "maxMessageKiB": {
+      "type": "integer",
+      "description": "The largest message the queue accepts, in KiB.",
+      "minimum": 1,
+      "maximum": 8192,
+      "default": 1024,
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

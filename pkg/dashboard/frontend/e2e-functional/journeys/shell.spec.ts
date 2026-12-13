@@ -72,7 +72,7 @@ test.describe('permissions', () => {
     expect(codeOf(p.body), JSON.stringify(p.body)).not.toBe('NotAllowed');
   });
   test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
-    await open(page, '#/golden-paths/http-service');
+    await open(page, '#/build/golden-paths/http-service');
     await view(page).locator('summary[data-ask], button[data-ask]').first().click();
     const item = page.locator('.ovm-ask:visible');
     if (await item.count()) await item.first().click();

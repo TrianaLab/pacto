@@ -1,0 +1,47 @@
+# The certificate interface: the common core every certificate adapter
+# honours. A consumer sets the core (configuration/provisioning.schema.json)
+# and reads the outputs below on every adapter; the adapters (certManager)
+# live under adapters/certificate. crossplane/xrd.yaml is the XRD the
+# certificate package installs.
+pactoVersion: "2.6"
+service:
+  name: certificate
+  version: 1.0.0
+  summary: A TLS certificate for a host under the allowed domains, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: TLSCertificate
+  xrd: crossplane/xrd.yaml
+  category: security
+  family: certificate
+  outputs:
+    keys: [tls.crt, tls.key]
+    status:
+      - {path: secretName, required: true}
+      - {path: expiresAt, required: false}
+  conditions: [Ready]
+  creates:
+    - {group: cert-manager.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, the Secret it reads the key pair from and how expiry is reported

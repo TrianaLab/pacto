@@ -379,6 +379,19 @@ describe('the catalog pages', () => {
     unmount(frame);
   });
 
+  it('names the starter catalog as the publisher of a starter offering, and the platform\'s own of the same name replaces it (13b-2)', () => {
+    show('#/offerings', { catalog: { ...cat, offerings: [off({}), off({ n: 'queue', key: 'starter/queue', from: ['starter-catalog'] })] } });
+    expect(document.querySelector('[data-starter="queue"]')?.textContent).toBe('· from the Pacto starter catalog');
+    expect(document.querySelector('[data-starter="postgresql"]')).toBeNull();
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/postgresql', { page: page() });
+    expect(document.querySelector('[data-starter-note]')?.textContent).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/queue', { page: page({ n: 'queue', key: 'starter/queue', from: ['starter-catalog'] }) });
+    expect(document.querySelector('[data-starter-note]')?.textContent).toBe('Published by the Pacto starter catalog.');
+    expect(document.querySelector('.ph .tag')?.textContent).toContain('signed by the Pacto starter catalog');
+  });
+
   it('carries the service Request a resource started from, on the catalog card and the offering page', () => {
     show('#/offerings?tab=add&for=gifts', { catalog: cat });
     expect(document.querySelector('[data-request]')?.getAttribute('href')).toBe('#/offerings/postgresql/request?for=gifts');

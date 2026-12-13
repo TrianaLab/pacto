@@ -38,7 +38,7 @@ const GP = 'http-service';
 
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
-    await open(page, `#/offerings/${OFFER}`);
+    await open(page, `#/build/offer/${OFFER}`);
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${OFFER}`);
@@ -53,7 +53,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await closes(page);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
-    await open(page, `#/golden-paths/${GP}`);
+    await open(page, `#/build/golden-paths/${GP}`);
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
@@ -63,7 +63,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await closes(page);
   });
   test('[UC-GP-ACCEPT] edge: Delete golden path plans the delete and names who it affects before anything publishes', async ({ page }) => {
-    await open(page, `#/golden-paths/${GP}`, { as: 'pat' });
+    await open(page, `#/build/golden-paths/${GP}`, { as: 'pat' });
     await inMore(page, `[data-del="mgp:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Delete golden path ${GP}`);
@@ -100,10 +100,11 @@ test.describe('CRUD: interfaces and adapters', () => {
     await imports(page, '#/build/offer', 'interface');
   });
   test('[UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it', async ({ page }) => {
-    await imports(page, '#/offerings/postgresql?tab=built', 'adapter');
+    await imports(page, '#/build/offer/postgresql?tab=built', 'adapter');
   });
-  // an interface and its adapters are edited where an offering implements them, in How it is built (#600 M16 phase 9)
-  for (const [kind, hash] of [['interface', '#/offerings/postgresql?tab=built'], ['adapter', '#/offerings/postgresql?tab=built']] as const) {
+  // an interface and its adapters are edited where an offering implements them, in How it is built on Build's page of it
+  // (#600 M16 phases 9 and 13b-2)
+  for (const [kind, hash] of [['interface', '#/build/offer/postgresql?tab=built'], ['adapter', '#/build/offer/postgresql?tab=built']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash);
       await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
@@ -153,7 +154,7 @@ test.describe('CRUD: agent drafts', () => {
     const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
     const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
     const d = drafts.find((x: { id: string }) => x.id === id) as { kind: string; name?: string };
-    const PAGE: Record<string, string> = { service: 'services', offering: 'offerings', 'golden-path': 'golden-paths', interface: 'interfaces', adapter: 'adapters' };
+    const PAGE: Record<string, string> = { service: 'services', offering: 'build/offer', 'golden-path': 'build/golden-paths', interface: 'interfaces', adapter: 'adapters' };
     await open(page, d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '#/build');
     // every open() boots a new engine, whose seeded drafts take new ids: the strip names the same object's draft
     const strip = view(page).locator('.pend-drafts');
@@ -164,7 +165,7 @@ test.describe('CRUD: agent drafts', () => {
   });
   test('[UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it', async ({ page }) => {
     // the object's Pending drafts strip withdraws it (the s3-bucket offering an agent drafted in the demo)
-    await open(page, '#/offerings/s3-bucket');
+    await open(page, '#/build/offer/s3-bucket');
     const w = view(page).locator('.pend-drafts [data-act^="draft-withdraw:"]').first();
     const id = (await w.getAttribute('data-act'))!.slice('draft-withdraw:'.length);
     await w.click();

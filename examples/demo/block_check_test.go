@@ -35,9 +35,16 @@ func TestDemoChecksRequestValues(t *testing.T) {
 	}
 	checked := 0
 	for _, e := range res.Entities {
+		// a starter offering's snippet leaves the values it requires to the
+		// requester: it is refused for those, never for a value it sets
+		starter := slices.Contains(e.ImportedFrom, starterCatalog)
 		for _, p := range e.Consumable.Providers {
 			for _, c := range p.Snippet.Entries.Configurations {
-				if got, _ := k.CheckValues(context.Background(), block.ParseRef(c.Ref), c.Values, nil); len(got) != 0 {
+				got, _ := k.CheckValues(context.Background(), block.ParseRef(c.Ref), c.Values, nil)
+				if starter {
+					got = slices.DeleteFunc(got, func(r refusal.Refusal) bool { return r.Code == refusal.ParameterRequired })
+				}
+				if len(got) != 0 {
 					t.Errorf("%s: its own snippet values %v are refused: %+v", c.Ref, c.Values, got)
 				}
 				checked++
