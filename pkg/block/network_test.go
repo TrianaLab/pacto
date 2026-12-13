@@ -209,6 +209,7 @@ func TestNetworkExternalEgress(t *testing.T) {
 type bundles map[string]string
 
 func (b bundles) read(ref, file string) ([]byte, error) {
+	ref = strings.TrimSuffix(ref, "@sha256:d") // every ref below is pinned
 	if b[ref] == "fail" {
 		return nil, errors.New("unreachable")
 	}
@@ -226,24 +227,24 @@ func (b bundles) read(ref, file string) ([]byte, error) {
 func TestDataEndpoints(t *testing.T) {
 	const iface = "pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.0.0}\n"
 	files := bundles{
-		"pg#producers.yaml":    "adapter: cnpg\nadapters:\n  production: {ref: rds}\nadapterByClass: {large: big}\n",
+		"pg#producers.yaml":    "adapter: cnpg@sha256:d\nadapters:\n  production: {ref: 'rds@sha256:d'}\nadapterByClass: {large: 'big@sha256:d'}\n",
 		"cnpg#producers.yaml":  "producer: p\ntarget: {apiVersion: a/v1, kind: PostgreSQL}\noutputs: {endpoint: {selector: {cnpg.io/podRole: instance}}}\n",
-		"cnpg#pacto.yaml":      "pactoVersion: \"2.6\"\nservice: {name: cnpg, version: 1.0.0, implements: {ref: pgi, adapter: cnpg}}\n",
+		"cnpg#pacto.yaml":      "pactoVersion: \"2.6\"\nservice: {name: cnpg, version: 1.0.0, implements: {ref: 'pgi@sha256:d', adapter: cnpg}}\n",
 		"pgi#pacto.yaml":       iface + "interface: {apiVersion: c/v1, kind: PostgreSQL, xrd: x.yaml, category: database, family: relational, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: g}], network: {port: 5432}}\n",
 		"rds#producers.yaml":   "producer: p\ntarget: {apiVersion: a/v1, kind: PostgreSQL}\noutputs: {endpoint: {port: 5433, protocol: TCP}}\n",
 		"big#producers.yaml":   "producer: p\ntarget: {apiVersion: a/v1, kind: PostgreSQL}\n",
 		"plain#producers.yaml": "producers: {staging: p}\n",
-		"bare#producers.yaml":  "adapter: lone\n",
+		"bare#producers.yaml":  "adapter: lone@sha256:d\n",
 		"lone#producers.yaml":  "producer: p\ntarget: {apiVersion: a/v1, kind: PostgreSQL}\noutputs: {endpoint: {selector: {app: lone}}}\n",
 		"lone#pacto.yaml":      "pactoVersion: \"2.6\"\nservice: {name: lone, version: 1.0.0}\n",
 		"down":                 "fail",
 		"ledger#pacto.yaml":    "pactoVersion: \"2.6\"\nservice: {name: ledger-core, version: 1.0.0}\n",
 	}
 	c := &contract.Contract{Service: contract.Service{Name: "checkout"}, Dependencies: []contract.Dependency{
-		{Name: "ledger", Ref: "ledger"}, {Name: "fraud", Ref: "down"}, {Name: "local"}, {Name: "stripe", External: true},
+		{Name: "ledger", Ref: "ledger@sha256:d"}, {Name: "fraud", Ref: "down@sha256:d"}, {Name: "local"}, {Name: "stripe", External: true},
 	}, Configurations: []contract.Configuration{
-		{Name: "db", Ref: "pg"}, {Name: "big", Ref: "pg", Values: map[string]any{"class": "large"}}, {Name: "settings", Ref: "plain"},
-		{Name: "bare", Ref: "bare"}, {Name: "down", Ref: "down"}, {Name: "local", Schema: "s.json"}, {Name: "route", Ref: "down", Values: map[string]any{"gateway": "gw"}},
+		{Name: "db", Ref: "pg@sha256:d"}, {Name: "big", Ref: "pg@sha256:d", Values: map[string]any{"class": "large"}}, {Name: "settings", Ref: "plain@sha256:d"},
+		{Name: "bare", Ref: "bare@sha256:d"}, {Name: "down", Ref: "down@sha256:d"}, {Name: "local", Schema: "s.json"}, {Name: "route", Ref: "down@sha256:d", Values: map[string]any{"gateway": "gw"}},
 	}}
 	in, notes := ReadNetwork(c, "staging", files.read)
 	if len(in.Endpoints) != 2 || in.Endpoints["db"].Port != 5432 || in.Endpoints["db"].Protocol != "" || in.Endpoints["bare"].Port != 0 ||
@@ -254,12 +255,12 @@ func TestDataEndpoints(t *testing.T) {
 		t.Fatalf("%+v", in.Endpoints)
 	}
 	for name, broken := range map[string]bundles{
-		"adapter unread":   {"pg#producers.yaml": "adapter: cnpg\n", "cnpg": "fail"},
-		"adapter contract": {"pg#producers.yaml": "adapter: cnpg\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": "{not"},
-		"interface unread": {"pg#producers.yaml": "adapter: cnpg\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": files["cnpg#pacto.yaml"], "pgi": "fail"},
-		"no interface":     {"pg#producers.yaml": "adapter: cnpg\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": files["cnpg#pacto.yaml"], "pgi#pacto.yaml": iface},
+		"adapter unread":   {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg": "fail"},
+		"adapter contract": {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": "{not"},
+		"interface unread": {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": files["cnpg#pacto.yaml"], "pgi": "fail"},
+		"no interface":     {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": files["cnpg#pacto.yaml"], "pgi#pacto.yaml": iface},
 	} {
-		in, notes := ReadNetwork(&contract.Contract{Configurations: []contract.Configuration{{Name: "db", Ref: "pg"}}}, "staging", broken.read)
+		in, notes := ReadNetwork(&contract.Contract{Configurations: []contract.Configuration{{Name: "db", Ref: "pg@sha256:d"}}}, "staging", broken.read)
 		if name == "no interface" {
 			if len(notes) != 0 || in.Endpoints["db"].Port != 0 {
 				t.Errorf("%s: %+v %v", name, in.Endpoints, notes)
@@ -269,6 +270,18 @@ func TestDataEndpoints(t *testing.T) {
 		if len(notes) != 1 || len(in.Endpoints) != 0 {
 			t.Errorf("%s: %+v %v", name, in.Endpoints, notes)
 		}
+	}
+}
+
+// TestReadNetworkReadsPinnedRefsOnly: a reference with no digest is never
+// read, so a provider named by tag leaves its egress on every port in a
+// plan and on the promoter alike.
+func TestReadNetworkReadsPinnedRefsOnly(t *testing.T) {
+	read := func(string, string) ([]byte, error) { t.Fatal("a tag was read"); return nil, nil }
+	c := &contract.Contract{Service: contract.Service{Name: "checkout"}, Dependencies: []contract.Dependency{{Name: "ledger", Ref: "oci://reg.io/acme/ledger:1.0.0"}}}
+	in, notes := ReadNetwork(c, "staging", read)
+	if len(in.Providers) != 0 || len(notes) != 1 || !strings.Contains(notes[0].Message, "names no digest") {
+		t.Fatalf("%+v %v", in.Providers, notes)
 	}
 }
 
@@ -287,7 +300,9 @@ func TestPodLabels(t *testing.T) {
 		}
 	}
 	patches := PodLabelPatches(map[string]string{"a": "b"})
-	if len(patches) != 3 || !strings.Contains(patches[0].(map[string]any)["patch"].(string), `"labels":{"a":"b"}`) {
+	if len(patches) != 5 || !strings.Contains(patches[0].(map[string]any)["patch"].(string), `"labels":{"a":"b"}`) ||
+		!strings.Contains(patches[3].(map[string]any)["patch"].(string), `"apiVersion":"batch/v1","kind":"Job"`) ||
+		!strings.Contains(patches[4].(map[string]any)["patch"].(string), `"jobTemplate":{"spec":{"template":{"metadata":{"labels":{"a":"b"}}}}}`) {
 		t.Fatalf("%v", patches)
 	}
 }
@@ -385,10 +400,12 @@ func (documentAt) Publish(context.Context, Plan, Approval) (Ref, error) { return
 
 // TestLadderTurningDefaultDenyOn: a ladder that turns defaultDeny on in an
 // environment lists every observed call no contract declares as would be
-// denied there; one already on, or one left off, lists none.
+// denied there, a call observed in another environment never; one already
+// on, or one left off, lists none.
 func TestLadderTurningDefaultDenyOn(t *testing.T) {
 	decl := "environments:\n  - {name: staging, offerings: [], limits: {defaultDeny: true}}\n  - {name: dev, offerings: [], limits: {defaultDeny: true}}\n  - {name: qa, offerings: []}\nladders: []\n"
-	facts := Facts{Map: networkMap(), FlowsRead: true, Flows: []Flow{{From: "web", To: "orders"}, {From: "api", To: "orders", Declared: true}}}
+	facts := Facts{Map: networkMap(), FlowsRead: true, Flows: []Flow{{From: "web", To: "orders"}, {From: "api", To: "orders", Declared: true},
+		{From: "cron", To: "orders", Environment: "qa"}}}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindLadder: documentAt{decl}}, Facts: func(context.Context) Facts { return facts }})
 	p, _ := k.PlanChange(t.Context(), Change{Kind: KindLadder, Name: "map", Edit: &Edit{Values: map[string]any{}}})
 	if len(p.Refusals) != 1 || p.Refusals[0].Path != "environments.dev.limits.defaultDeny" || !strings.Contains(p.Refusals[0].Message, "would be denied: web to orders") {

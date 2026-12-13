@@ -75,7 +75,8 @@ func blockFacts(ctx context.Context) block.Facts {
 // services.
 var callSources = []string{fleet.SourceKindMira, fleet.SourceKindMesh, fleet.SourceKindTraces, fleet.SourceKindOTLPReceiver}
 
-// observedFlows are the calls snap observed between services, each saying
+// observedFlows are the calls snap observed between services, one per
+// environment they ran in (none known: one with no environment), each saying
 // whether a contract declares it, and whether a source that observes calls
 // was read: without one, no call is known to run.
 func observedFlows(snap *fleet.FleetSnapshot) ([]block.Flow, bool) {
@@ -98,8 +99,16 @@ func observedFlows(snap *fleet.FleetSnapshot) ([]block.Flow, bool) {
 	}
 	var out []block.Flow
 	for _, rel := range snap.Relationships {
-		if rel.Provenance == fleet.ProvenanceObserved || rel.Provenance == fleet.ProvenanceDeclaredObserved {
-			out = append(out, block.Flow{From: name(rel.FromService), To: name(rel.ToService), Declared: declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}]})
+		if rel.Provenance != fleet.ProvenanceObserved && rel.Provenance != fleet.ProvenanceDeclaredObserved {
+			continue
+		}
+		f := block.Flow{From: name(rel.FromService), To: name(rel.ToService), Declared: declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}]}
+		envs := snap.CallEnvironments(rel)
+		if envs == nil {
+			envs = []string{""} // where it ran is unknown
+		}
+		for _, f.Environment = range envs {
+			out = append(out, f)
 		}
 	}
 	return out, true
@@ -140,11 +149,17 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 // advertises one. A missing list (blocks.publishers and blocks.catalogs
 // empty) is an empty one, read; an unread detection or an operator that
 // advertises none leaves Read false, so an import waits for a person.
+// Whether the cluster's CNI enforces FQDN egress policies comes from the
+// same detection, with or without a trust list.
 func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
-	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	return block.Facts{Read: true, Trust: d.Trust}
+	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	if d.Trust != nil {
+		f.Read, f.Trust = true, d.Trust
+	}
+	return f
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a

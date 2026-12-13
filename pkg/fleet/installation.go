@@ -88,6 +88,10 @@ type InstallationDeclared struct {
 	// age fleet affected applies when a query names none; zero when the
 	// operator does not advertise it.
 	ScanMaxAge time.Duration
+	// FQDNEgress says the detection found a CNI that enforces FQDN egress
+	// policies (the Cilium network policy API served), so a default-deny
+	// environment reaches an external dependency with no cidrs through it.
+	FQDNEgress bool
 }
 
 // InstallationScanMaxAge is the scan age the installation cfg reads

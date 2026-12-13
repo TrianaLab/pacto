@@ -275,6 +275,13 @@ func TestResultDeclared(t *testing.T) {
 		!slices.Equal(d.Trust.Sources.AllowedHosts, hosts) {
 		t.Errorf("sources.allowedHosts declared %+v", d.Trust)
 	}
+	// A served Cilium network policy API is a CNI that enforces FQDN
+	// egress; one the cluster does not serve is none.
+	for served, want := range map[bool]bool{true: true, false: false} {
+		if d := (Result{Installation: &Installation{}, Entries: []Entry{CiliumFQDN(served, nil)}}).Declared("x"); d.FQDNEgress != want {
+			t.Errorf("served %v: FQDN egress %v", served, d.FQDNEgress)
+		}
+	}
 	for adv, want := range map[string]time.Duration{"72h": 72 * time.Hour, "7d": 0, "-1h": 0} {
 		if d := (Result{Installation: &Installation{ScanMaxAge: adv}}).Declared("x"); d.ScanMaxAge != want {
 			t.Errorf("scan age %q declared %v, want %v", adv, d.ScanMaxAge, want)

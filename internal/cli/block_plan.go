@@ -583,13 +583,18 @@ func settingsCaller(ctx context.Context, svc *app.Service, req app.DeclareReques
 
 // installedPlatform fills bc with what the installation published under
 // c's registry that a ladder or gate plan is checked against: the platform
-// map and the gate types. Nothing is read without a registry.
+// map and the gate types, and for a service the map its NetworkPolicies
+// render by. Nothing is read without a registry.
 // ponytail: an offering plan still reads no map (its availability per
 // environment stays unjudged); read it here once offering plans run
 // against a reachable registry everywhere.
 func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) error {
 	if c.Kind == block.KindPlacement {
 		bc.OpenAPI, bc.Objects = placementOpenAPI(placementCluster(c)), placementObjects(placementCluster(c))
+	}
+	if c.Kind == block.KindService {
+		serviceMap(ctx, svc, c, bc)
+		return nil
 	}
 	namesLadder := c.Kind == block.KindGoldenPath && c.Edit != nil && c.Edit.Values["ladder"] != nil
 	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy && c.Kind != block.KindPlacement && !namesLadder) {
@@ -603,6 +608,16 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 		bc.Map = &block.PlatformMap{} // none published: no ladder step references the gate
 	}
 	return err
+}
+
+// serviceMap fills bc with the platform map published under c's registry
+// (the caller's when c names none), the environments a service's
+// NetworkPolicies render in: a map that does not read leaves every
+// environment allowing all, as with none.
+func serviceMap(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) {
+	if reg := cmp.Or(c.Registry, bc.Declare.Registry); reg != "" {
+		bc.Map, bc.MapBase, _ = svc.InstalledMap(ctx, reg)
+	}
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template

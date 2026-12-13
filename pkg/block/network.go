@@ -30,6 +30,8 @@ import (
 //	<consumer>-><provider>              a dependency edge naming no interface
 //	*-><provider>/<interface>           the provider's half of every edge to that interface
 //	route:<service>/<configuration>     a route edge: route:checkout/public
+//	environment/<name>                  an environment: the installer of a temporary one
+//	settings/<key>                      an installation setting: settings/delivery.publishers.trustedRoot
 const AnnotationFrom = "pacto.trianalab.io/from"
 
 // LabelToPrefix prefixes the pod label a consumer's pods carry to reach a
@@ -374,8 +376,11 @@ type ReadFile func(ref, file string) ([]byte, error)
 // its port and protocol the interface's network when the adapter names no
 // port. A configuration whose offering binds no adapter, or whose adapter
 // names no endpoint, makes no egress. What could not be read is a note:
-// its egress is not rendered.
+// its egress is not rendered. A reference with no digest is never read
+// (BlockRefNotPinned), so a plan and the promoter, which reads tags, render
+// the same policies from the same contract.
 func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput, []Note) {
+	read = pinnedOnly(read)
 	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}}
 	var notes []Note
 	for _, d := range c.Dependencies {
@@ -405,6 +410,16 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 		}
 	}
 	return in, notes
+}
+
+// pinnedOnly is read refusing a reference that names no digest.
+func pinnedOnly(read ReadFile) ReadFile {
+	return func(ref, file string) ([]byte, error) {
+		if ParseRef(ref).Digest == "" {
+			return nil, refusal.New(refusal.BlockRefNotPinned, ref, ref+" names no digest, so what it resolves to may change")
+		}
+		return read(ref, file)
+	}
 }
 
 // endpointOf is the endpoint of the adapter that serves cfg in env, nil
@@ -481,31 +496,49 @@ func PodLabels(in NetworkInput) map[string]string {
 }
 
 // podKinds are the workload kinds whose pod template PodLabelPatches
-// labels.
-// ponytail: Jobs and CronJobs keep their labels; add them when a batch
-// service runs in a default-deny environment.
-var podKinds = []string{"Deployment", "StatefulSet", "DaemonSet"}
+// labels, with their API group version.
+// ponytail: a Job's pod template cannot change once it runs, so a Job a
+// release already ran keeps its labels until the chart replaces it.
+var podKinds = [][2]string{{"apps/v1", "Deployment"}, {"apps/v1", "StatefulSet"}, {"apps/v1", "DaemonSet"}, {"batch/v1", "Job"}, {"batch/v1", "CronJob"}}
 
 // PodLabelPatches are the kustomize patches that add labels to the pod
-// template of every workload a chart or manifests render: a Flux
-// HelmRelease's postRenderers[].kustomize.patches and a Kustomization's
-// patches take them as they are.
+// template of every workload a chart or manifests render, a CronJob's
+// under its job template: a Flux HelmRelease's
+// postRenderers[].kustomize.patches and a Kustomization's patches take
+// them as they are.
 func PodLabelPatches(labels map[string]string) []any {
 	var out []any
-	for _, kind := range podKinds {
-		patch, _ := json.Marshal(map[string]any{"apiVersion": "apps/v1", "kind": kind, "metadata": map[string]any{"name": "pacto-pod-labels"},
-			"spec": map[string]any{"template": map[string]any{"metadata": map[string]any{"labels": anyMap(labels)}}}}) // plain data
-		out = append(out, map[string]any{"target": map[string]any{"kind": kind}, "patch": string(patch)})
+	for _, k := range podKinds {
+		spec := map[string]any{"template": map[string]any{"metadata": map[string]any{"labels": anyMap(labels)}}}
+		if k[1] == "CronJob" {
+			spec = map[string]any{"jobTemplate": map[string]any{"spec": spec}}
+		}
+		patch, _ := json.Marshal(map[string]any{"apiVersion": k[0], "kind": k[1], "metadata": map[string]any{"name": "pacto-pod-labels"}, "spec": spec}) // plain data
+		out = append(out, map[string]any{"target": map[string]any{"kind": k[1]}, "patch": string(patch)})
 	}
 	return out
 }
 
 // Flow is one call the installation observed from one service to another,
-// on Port (0 when unknown); Declared says a contract declares it.
+// on Port (0 when unknown), in Environment ("" when unknown); Declared says
+// a contract declares it.
 type Flow struct {
-	From, To string
-	Port     int
-	Declared bool
+	From, To    string
+	Port        int
+	Environment string
+	Declared    bool
+}
+
+// flowsIn are the flows that may have run in environment: those observed
+// there and those whose environment is unknown.
+func flowsIn(flows []Flow, environment string) []Flow {
+	var out []Flow
+	for _, f := range flows {
+		if f.Environment == "" || f.Environment == environment {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // String is f as a would-be-denied finding reads it: checkout to
@@ -583,7 +616,7 @@ func (k *Kernel) serviceNetwork(ctx context.Context, p *Plan, f Facts) {
 		in, notes := ReadNetwork(c, e.Name, read)
 		in.FQDN = f.FQDNEgress
 		objs, refused, more := Network(in)
-		denied, partial := WouldDeny(f.Flows, f.FlowsRead, "environments."+e.Name, deniedBy(c))
+		denied, partial := WouldDeny(flowsIn(f.Flows, e.Name), f.FlowsRead, "environments."+e.Name, deniedBy(c))
 		p.Render = append(p.Render, objs...)
 		p.Refusals = slices.Concat(p.Refusals, refused, denied)
 		p.Notes = slices.Concat(p.Notes, notes, more, partial)
@@ -592,16 +625,15 @@ func (k *Kernel) serviceNetwork(ctx context.Context, p *Plan, f Facts) {
 
 // ladderDeny is planNetwork for the ladder p plans: in each environment
 // whose limits turn defaultDeny on, every observed call no contract
-// declares would be denied.
-// ponytail: a flow carries no environment yet, so every undeclared call
-// counts in each environment; narrow by environment once flows carry it.
+// declares would be denied: each call observed there, or where it ran is
+// unknown.
 func ladderDeny(p *Plan, f Facts) {
 	var values map[string]any
 	_ = yaml.Unmarshal(p.Declarations, &values) // the document plan marshalled them
 	next, _ := ParsePlatformMap(values)
 	for _, e := range next.Environments {
 		if next.Denies(e.Name) && !f.Map.Denies(e.Name) {
-			denied, partial := WouldDeny(f.Flows, f.FlowsRead, "environments."+e.Name+".limits.defaultDeny", func(fl Flow) bool { return !fl.Declared })
+			denied, partial := WouldDeny(flowsIn(f.Flows, e.Name), f.FlowsRead, "environments."+e.Name+".limits.defaultDeny", func(fl Flow) bool { return !fl.Declared })
 			p.Refusals, p.Notes = append(p.Refusals, denied...), append(p.Notes, partial...)
 		}
 	}
