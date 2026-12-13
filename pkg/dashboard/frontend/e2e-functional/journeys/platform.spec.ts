@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { type Page } from '@playwright/test';
-import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity } from './lib';
+import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -131,7 +131,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
     await open(page, '#/build/registry', { as: 'pat' });
-    await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 });
+    await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dialog(page)).toBeVisible({ timeout: 3000 });
   });
 });
 

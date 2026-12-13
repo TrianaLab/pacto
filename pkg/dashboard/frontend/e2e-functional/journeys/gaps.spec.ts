@@ -319,7 +319,7 @@ test.describe('UC-SETTINGS', () => {
     const sw = view(page).getByRole('group', { name: /^(Edit|Show) as$/ });
     for (const v of ['Code', 'Form']) await sw.getByRole('button', { name: new RegExp(`^${v}$`) }).click({ timeout: 3000 });
     await view(page).locator('[data-sg=history] summary').click({ timeout: 3000 }); await expect(view(page).locator('[data-sg=history]')).toContainText(/version \d+ is current/);
-    await btn(view(page), 'Reset overrides to default').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+    await act(page, 'Reset overrides to default'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
   });
   test('[UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access and break-glass', async ({ page }) => {
     await open(page, '#/settings');
@@ -525,7 +525,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first and is refused while its blocks are in use', async ({ page }) => {
     await open(page, '#/build/registry', { as: 'pat' });
     await expect(view(page)).toContainText('What does your registry hold?');
-    await btn(view(page), 'Remove imported catalog').click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
+    await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
     await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
   });
