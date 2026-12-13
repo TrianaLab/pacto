@@ -70,6 +70,8 @@ address range outside the cluster. A port the endpoint leaves out comes from
 the interface's `interface.network`, which the `postgresql`, `cache` and
 `queue` interfaces set to 5432, 6379 and 4222 over TCP.
 
+## Pin what the policies read
+
 A provider, offering or adapter is read only by a reference pinned by
 digest. One named by tag alone is not read: the plan carries a note, and
 the egress to a provider read that way goes on every port, in the plan and
