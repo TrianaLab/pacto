@@ -105,6 +105,10 @@ func TestInterfaceCoreRules(t *testing.T) {
 			delete(props(core)["storageGi"].(map[string]any), "default")
 			props(core)["storageGi"].(map[string]any)["x-pacto-dependency"] = "bucket"
 		}, ""},
+		"an interface with neither required nor default": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
+			delete(props(core)["storageGi"].(map[string]any), "default")
+			props(core)["storageGi"].(map[string]any)["x-pacto-interface"] = "port"
+		}, ""},
 		"an object of dependencies and defaults with neither required nor default": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			props(core)["tls"] = map[string]any{"type": "object", "additionalProperties": false, "x-pacto-tier": "contract", "required": []any{"certificate"}, "properties": map[string]any{
 				"certificate": map[string]any{"type": "string", "x-pacto-dependency": "certificate"},
@@ -165,6 +169,14 @@ func TestInterfaceCoreRules(t *testing.T) {
 				t.Fatalf("want %q in %v", tc.want, got)
 			}
 		})
+	}
+}
+
+// TestNamesOnlyGatewayService: a core field that names a gateway service
+// needs neither a required entry nor a default.
+func TestNamesOnlyGatewayService(t *testing.T) {
+	if !namesOnly(map[string]any{"type": "string", "x-pacto-service": "gateway"}) || namesOnly(map[string]any{"type": "string"}) {
+		t.Fatal("namesOnly")
 	}
 }
 

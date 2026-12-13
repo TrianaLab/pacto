@@ -451,6 +451,9 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 			continue
 		}
 		req, why := renderRequest(claim, r, env)
+		if req != nil {
+			interfacePorts(req.values, req.doc, c.Interfaces)
+		}
 		if why != "" {
 			unknown = append(unknown, why)
 		}
@@ -512,6 +515,27 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
 	}
 	return req, ""
+}
+
+// interfacePorts sets, in values, the sibling each root property of doc
+// closed with x-pacto-interface names to the port of the interface of
+// ifaces its value names: a route's port derives from the interface it
+// serves. A name no interface with a port answers sets nothing; the check
+// refuses it (RoutePortNotAnInterface).
+func interfacePorts(values map[string]any, doc any, ifaces []contract.Interface) {
+	root, _ := doc.(map[string]any)
+	props, _ := root["properties"].(map[string]any)
+	for k, node := range props {
+		n, _ := node.(map[string]any)
+		sibling, ok := schemax.Interface(n)
+		name, set := values[k].(string)
+		if !ok || !set {
+			continue
+		}
+		if i := slices.IndexFunc(ifaces, func(x contract.Interface) bool { return x.Name == name && x.Port > 0 }); i >= 0 {
+			values[sibling] = ifaces[i].Port
+		}
+	}
 }
 
 // claimValues is what claim sets in env: its values with env's over them.

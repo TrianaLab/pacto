@@ -44,6 +44,8 @@ func TestCategoryOf(t *testing.T) {
 		CodeIdentityProviderNotAllowed:   CategoryConfigurationViolation,
 		CodePublicRouteWithoutTLS:        CategoryConfigurationViolation,
 		CodeUIExposedWithoutLogin:        CategoryConfigurationViolation,
+		CodePublicGatewayWithoutTLS:      CategoryConfigurationViolation,
+		CodeRoutePortNotAnInterface:      CategoryConfigurationViolation,
 		CodeReplicasNeedPersistence:      CategoryConfigurationViolation,
 		CodeAllowedListUnchecked:         CategoryInconclusive,
 		CodeDependencyOfferingUnchecked:  CategoryInconclusive,

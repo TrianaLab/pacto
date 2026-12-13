@@ -90,6 +90,9 @@ type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
 	Revision                    string `json:",omitempty"`
+	// Route is the configuration of Service that routes through the
+	// gateway service the use is of, "" for any other use.
+	Route string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing

@@ -125,6 +125,8 @@ const (
 	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
 	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
 	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
+	CodePublicGatewayWithoutTLS     Code = Code(refusal.PublicGatewayWithoutTLS)     // a public gateway with no TLS
+	CodeRoutePortNotAnInterface     Code = Code(refusal.RoutePortNotAnInterface)     // a route naming no interface of its service with a port
 	CodeReplicasNeedPersistence     Code = Code(refusal.ReplicasNeedPersistence)     // more than one cache replica with no persistence
 	CodeParameterNotBelow           Code = Code(refusal.ParameterNotBelow)           // a parameter not below the one its x-pacto-below names
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
@@ -269,6 +271,8 @@ var registry = map[Code]codeMeta{
 	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
 	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
 	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
+	CodePublicGatewayWithoutTLS:        {CategoryConfigurationViolation, SeverityError},
+	CodeRoutePortNotAnInterface:        {CategoryConfigurationViolation, SeverityError},
 	CodeReplicasNeedPersistence:        {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotBelow:              {CategoryConfigurationViolation, SeverityError},
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},

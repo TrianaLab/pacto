@@ -194,8 +194,10 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ParameterOutOfRange` | `ConfigurationViolation` |
 | `ParameterRequired` | `MissingConfiguration` |
 | `ParameterSensitive` | `ConfigurationViolation` |
+| `PublicGatewayWithoutTLS` | `ConfigurationViolation` |
 | `PublicRouteWithoutTLS` | `ConfigurationViolation` |
 | `ReplicasNeedPersistence` | `ConfigurationViolation` |
+| `RoutePortNotAnInterface` | `ConfigurationViolation` |
 | `SCHEMA_ERROR` | `SchemaViolation` |
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `SERVICE_SUCCESSOR_INVALID` | `InvalidReference` |

@@ -190,6 +190,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
 | `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
 | `ReplicasNeedPersistence` | Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server | set persistence: true, so each replica keeps a volume, or keep replicas at 1 | `pacto_check` |
+| `PublicGatewayWithoutTLS` | Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS | name a certificate configuration in tls.certificate, or make the gateway's class internal | `pacto_check` |
+| `RoutePortNotAnInterface` | Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to | name one of the service's interfaces in interface, and give that interface a port | `pacto_check` |
 
 ## Delivery
 

@@ -149,6 +149,28 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: PublicRouteWithoutTLS
+  - name: public gateway without TLS
+    kinds: [service, offering]
+    fixture: public-gateway
+    input: "a public gateway class with no tls, which the offering's coded rule refuses"
+    form: n/a
+    mcp: PublicGatewayWithoutTLS
+    check: PublicGatewayWithoutTLS
+    plan: PublicGatewayWithoutTLS
+    admission: n/a
+    after_apply: n/a
+    kind: PublicGatewayWithoutTLS
+  - name: route port not an interface
+    kinds: [service]
+    fixture: route-port
+    input: "interface: api names an interface that declares no port, so the route has nothing to send requests to; block check and plan read values alone, without the service's interfaces"
+    form: n/a
+    mcp: n/a
+    check: RoutePortNotAnInterface
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: RoutePortNotAnInterface
   - name: UI exposed without login
     kinds: [service, offering]
     fixture: ui-without-login

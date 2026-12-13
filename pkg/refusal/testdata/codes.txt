@@ -160,6 +160,8 @@ TargetNotAllowed
 OverlayWidens
 ApplierOverlap
 ReplicasNeedPersistence
+PublicGatewayWithoutTLS
+RoutePortNotAnInterface
 NoPrincipal
 SelfPrincipal
 NotAPerson
