@@ -164,6 +164,10 @@ refused with `VersionInUse`, naming how many routes still use it, such as
 `3 routes still use edge-gw`. A plan that changes the gateway service lists
 every route behind it in its impact.
 
+In an environment whose placement denies by default, the route renders a
+NetworkPolicy that lets the gateway's pods reach the interface's port; see
+[Allow only the traffic contracts declare](network-policies.md).
+
 ## Expose a gRPC interface
 
 The `grpc-route` offering exposes a gRPC interface the way `http-route`

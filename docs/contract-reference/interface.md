@@ -43,6 +43,7 @@ configurations:
 | `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
 | `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
 | `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
+| `network` | object | No | The `port` a consumer reaches every adapter on, and its `protocol` (`TCP`, the default, `UDP` or `SCTP`). An adapter's `outputs.endpoint` that names no port takes this one; see [Allow only the traffic contracts declare](../network-policies.md) |
 
 ### Category and family
 
