@@ -364,8 +364,10 @@ for (const n of MAP_SIZES) {
     test.info().annotations.push({ type: 'timing', description: timing });
     const budget = MAP_BUDGET[n];
     if (ASSERT && budget) {
-      expect(paint, `first map paint at ${n} services`).toBeLessThanOrEqual(budget.paint);
-      expect(p95, `p95 frame while zooming at ${n} services`).toBeLessThanOrEqual(budget.frame);
+      // the budgets are the reference machine's, widened on a slower runner as the route budget is (page.ts)
+      const k = await machineFactor(page, 'desktop');
+      expect(paint, `first map paint at ${n} services`).toBeLessThanOrEqual(budget.paint * k);
+      expect(p95, `p95 frame while zooming at ${n} services`).toBeLessThanOrEqual(budget.frame * k);
     }
   });
 }
