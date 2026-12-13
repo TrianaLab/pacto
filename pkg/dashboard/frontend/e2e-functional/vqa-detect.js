@@ -126,13 +126,23 @@ window.__vqa = function () {
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
   // hand-rolled summary.btn kept its own display and sat off-centre; this is the check that catches the next one.
   const labelBox = (el) => { let t = Infinity, b = -Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const rg = document.createRange(); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.nodeValue.trim() || !vis(n.parentElement) || srOnly(n.parentElement)) continue; rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) { t = Math.min(t, q.top); b = Math.max(b, q.bottom); } } return t < b ? { t, b } : null; };
+  // a font's glyph box sits off its line box by the font's own ascent and descent (DejaVu on Linux reads ~1.3px high where
+  // the macOS fonts read 0): the offset a line of the same font shows centred in a flex box is the font's, never the
+  // control's, so it is taken off before the 1px tolerance
+  const biasCache = new Map();
+  const fontBias = (el, st, h) => { const k = [st.fontFamily, st.fontSize, st.fontWeight, st.lineHeight, Math.round(h)].join('|'); if (biasCache.has(k)) return biasCache.get(k);
+    const box = document.createElement('div'); box.setAttribute('data-vqa-overlay', ''); box.style.cssText = `position:absolute;left:-9999px;top:0;display:flex;align-items:center;height:${Math.round(h) + 20}px;font-family:${st.fontFamily};font-size:${st.fontSize};font-weight:${st.fontWeight};line-height:${st.lineHeight}`;
+    const sp = document.createElement('span'); sp.textContent = 'Hxg'; box.append(sp); document.body.append(box);
+    const rg = document.createRange(); rg.selectNodeContents(sp.firstChild); const q = rg.getBoundingClientRect(), b = box.getBoundingClientRect(); box.remove();
+    const v = q.height ? (q.top - b.top) - (b.bottom - q.bottom) : 0; biasCache.set(k, v); return v; };
   for (const root of scope) for (const el of root.querySelectorAll('button, [role=button], a.btn, summary.btn')) {
     if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], svg')) continue;
     const r = el.getBoundingClientRect(); if (r.height < 14 || r.height > 64 || r.width < 8) continue;
     const lb = labelBox(el); if (!lb) continue; const st = cs(el); const lh = parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.3;
     if (lb.b - lb.t > lh * 1.6) continue; // a label that wraps is a row, not a control label
     const gt = lb.t - (r.top + parseFloat(st.borderTopWidth)), gb = r.bottom - parseFloat(st.borderBottomWidth) - lb.b;
-    if (Math.abs(gt - gb) > 1) add('label-offcentre', el, `label off centre by ${(gt - gb).toFixed(1)}px (top gap ${gt.toFixed(1)}, bottom gap ${gb.toFixed(1)})`);
+    const off = gt - gb - fontBias(el, st, lb.b - lb.t);
+    if (Math.abs(off) > 1) add('label-offcentre', el, `label off centre by ${off.toFixed(1)}px (top gap ${gt.toFixed(1)}, bottom gap ${gb.toFixed(1)})`);
   }
   for (const root of scope) for (const par of root.querySelectorAll('*')) {
     const kids = [...par.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length < 2) continue;
