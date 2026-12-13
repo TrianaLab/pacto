@@ -419,8 +419,8 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 36 ||
-		kinds[catalogpack.KindInterface] != 15 || kinds[catalogpack.KindAdapter] != 21 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 40 ||
+		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 23 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each canonical interface it consumes (MQ1) at

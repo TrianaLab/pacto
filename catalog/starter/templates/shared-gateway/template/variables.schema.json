@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shared-gateway variables",
+  "description": "The values a gateway service created from the shared-gateway golden path chooses.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "hostname": {
+      "type": "string",
+      "description": "The host the gateway's first listener serves, under one of the installation's allowed domains; a leading *. serves every host one label below it.",
+      "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+      "maxLength": 253,
+      "default": "edge.apps.example.io",
+      "x-pacto-tier": "contract",
+      "x-pacto-renders": ["pacto.yaml#/configurations/0/values/listeners/0/hostname"]
+    }
+  }
+}
