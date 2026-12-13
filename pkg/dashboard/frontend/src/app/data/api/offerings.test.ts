@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage, serviceChoices } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -182,5 +182,19 @@ describe('the catalog read', () => {
     expect(detail).toHaveBeenCalledWith('service', 'k/xbucket');
     expect(doc).toHaveBeenCalledWith('k/xbucket@sha256:1', 'pacto.yaml');
     expect(x).toMatchObject({ d: null, record: 'service:\n  offering: xbucket\n', o: { prov: 'inferred' } });
+  });
+});
+
+describe('the request service picker', () => {
+  beforeEach(() => { resetCore(); entities.mockReset(); });
+  const svc = (label: string, owner: string) => ({ kind: 'service', key: label, label, owner });
+  const fleet = [svc('analytics-pipeline', 'data-platform'), svc('billing-cycles', 'payments'), svc('payments-webhooks', 'payments')];
+  it("puts the reader's team's services first", async () => {
+    entities.mockImplementation((q: { viewScope: string }) => Promise.resolve(q.viewScope === 'fleet' ? list(fleet) : { ...list(fleet.slice(1)), meta: { ...meta(), scope: { scope: 'teams' } } }));
+    expect((await serviceChoices('')).map((c) => [c.n, c.mine])).toEqual([['billing-cycles', true], ['payments-webhooks', true], ['analytics-pipeline', false]]);
+  });
+  it('marks none as yours when the server could not narrow to your teams (it answered the whole fleet)', async () => {
+    entities.mockImplementation(() => Promise.resolve({ ...list(fleet), meta: { ...meta(), scope: { scope: 'fleet' } } }));
+    expect((await serviceChoices('')).every((c) => !c.mine)).toBe(true);
   });
 });

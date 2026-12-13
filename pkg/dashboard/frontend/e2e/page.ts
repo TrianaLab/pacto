@@ -213,7 +213,8 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
       if (shots) await page.screenshot({ path: `${shots}/${id}-${seen.length}-${f}-${phase}.png` });
     };
     await check('target');
-    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('a[href], button, summary, [role=option], [role=combobox]') ? 'click' : e.matches('input') ? 'type' : 'watch')).catch(() => 'none');
+    // a text field is typed into, even one that is a combobox (the service picker): a reader types a name, then picks it
+    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('input:not([type=button]):not([type=checkbox]):not([type=radio])') ? 'type' : e.matches('a[href], button, summary, [role=option], [role=combobox]') ? 'click' : 'watch')).catch(() => 'none');
     for (let i = 0; i < 6 && !(await next.isVisible()); i++) {
       const tag = await kind();
       if (tag === 'click') await page.locator('[data-story-target]').click();
