@@ -949,7 +949,7 @@ body.me-mode .mapwrap.has-q { grid-template-columns: minmax(300px, 400px) minmax
 .mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-left: calc(1.2em + 6px); }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
-.mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: 6px; }
+.mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: 6px; inline-size: fit-content; }
 .mq-done ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: var(--text-xs); color: var(--c-text-3); display: flex; flex-direction: column; gap: 2px; }
 .mq-keys { margin: 0; font-size: var(--text-xs); }
 @media (hover: none) { .mq-keys { display: none; } }
@@ -2014,7 +2014,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
 .checklist .rows li { align-items: baseline; }
 /* the fleet drawing's controls (#600 M16 phase 5): the legend opens over the drawing; the Table view takes its place */
-.map-leg { position: relative; } .map-leg > summary { cursor: pointer; }
+.map-leg { position: relative; } .map-leg > summary { cursor: pointer; inline-size: fit-content; } /* the trigger keeps its size when the legend opens to the row's width */
 /* open, the legend takes its own row of the controls, so it never covers the drawing's controls */
 .map-leg[open] { flex-basis: 100%; }
 .map-leg > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); margin: var(--sp-1) 0 0; padding: var(--sp-2); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
