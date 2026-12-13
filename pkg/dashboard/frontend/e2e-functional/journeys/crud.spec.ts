@@ -686,8 +686,8 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
     await open(page, `#/delivery/decisions/${MINE}`);
     // one confirm (M15l services P17): More's Withdraw request opens the acting kit's dialog directly
-    await view(page).locator('.ph-more > summary').click();
-    await view(page).locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
+    await view(page).locator('.ph-more > summary').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
+    await page.locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
     await expect(dlg(page)).toContainText('What will happen');
     await dlg(page).locator('[data-confirm]').click();
