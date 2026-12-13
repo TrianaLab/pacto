@@ -203,10 +203,15 @@ subjects: [{kind: User, name: "system:serviceaccount:$2:pacto-composition-instal
 YAML
 }
 
+# net_environments — the golden path's environments, staging and production,
+# each with no values file: its files set values for its own database and
+# backups, which these configurations replace (ENVIRONMENT_UNKNOWN_CONFIGURATION).
+net_environments() { printf 'environments:\n  - {name: staging}\n  - {name: production}\n'; }
+
 # net_values ENV FAMILY — the configurations $NET_SVC asks for in ENV, for
 # FAMILY: edge (certificate, http-route behind oidc-auth, dns-record) or
 # runtime (observability, agent-sandbox on gVisor and on the organization's
-# kata offering, model, pacto).
+# kata offering, model, pacto), and its environments (net_environments).
 net_values() {
   local host="net-$1.$DOMAIN" target
   [ "$1" = staging ] && target=192.0.2.10 || target=192.0.2.20
@@ -227,6 +232,7 @@ net_values() {
       ;;
     *) sc_fail "no family $2: edge or runtime" ;;
   esac
+  net_environments
 }
 
 # net_kata_offering — the organization publishes agent-sandbox-kata: the

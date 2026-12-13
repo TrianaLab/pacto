@@ -165,7 +165,7 @@ sc_ctx catalog hub publish
 for env in "${ENVS[@]}"; do
   m="$(env_minor "$env")"
   net_values "$env" "$FAMILY" > "$WORK/shop-$env.yaml"
-  echo "configurations: []" > "$WORK/shop-$env-retired.yaml"
+  { echo "configurations: []"; net_environments; } > "$WORK/shop-$env-retired.yaml"
   sc_create "$NET_SVC" "$m.0" "$WORK/shop-$env.yaml" http-postgres >/dev/null
   sc_create "$NET_SVC" "$m.1" "$WORK/shop-$env-retired.yaml" http-postgres >/dev/null
   net_artifact "$env" "$m.0"
