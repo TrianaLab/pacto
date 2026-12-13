@@ -262,11 +262,19 @@ func (s *onStage) object() delivery.OperationObject {
 		Spec: op.Spec, Status: op.Status}
 }
 
-// intent writes the operation's intent record once and names it on the
-// operation. The admitted time makes the payload the same on every retry.
+// intent writes the operation's intent record and names it on the
+// operation, once, or once more when the first named no approvals
+// repository and the stream now has one. The admitted time makes the
+// payload the same on every retry.
 func (s *onStage) intent(ctx context.Context) error {
-	if s.op.Status.IntentRecord != nil {
-		return nil
+	if rec := s.op.Status.IntentRecord; rec != nil {
+		// An intent recorded before people could approve keylessly (no
+		// signers yet, or no anchor) names no approvals repository, and no
+		// person's decision could answer it. Once the stream has one, and no
+		// decision was recorded on the old intent, it is recorded again.
+		if rec.Approvals != "" || s.approvalsRef == "" || len(s.op.Status.Approvals) > 0 {
+			return nil
+		}
 	}
 	st := delivery.NewIntentRecord(s.at, s.anchor.desc.Digest.String(), s.approvalsRef,
 		s.object(), s.op.Status.Times.Admitted)
@@ -278,7 +286,7 @@ func (s *onStage) intent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.op.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: ref}
+	s.op.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: ref, Approvals: s.approvalsRef}
 	return s.Status().Update(ctx, s.op)
 }
 

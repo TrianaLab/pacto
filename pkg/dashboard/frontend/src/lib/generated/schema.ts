@@ -3457,6 +3457,7 @@ export interface components {
             signer?: components["schemas"]["Delivery.ApprovalSigner"];
         };
         "Delivery.ApprovalRecordRef": {
+            approvals?: string;
             digest: string;
             ref: string;
         };

@@ -1403,6 +1403,9 @@ type ApprovalRecordRef struct {
 	Digest string `json:"digest"`
 	// Ref is where it is: <repository>@<manifest digest>.
 	Ref string `json:"ref"`
+	// Approvals is, for an intent record, the approvals repository anchor it
+	// names (empty: it names none, so no keyless decision answers it).
+	Approvals string `json:"approvals,omitempty"`
 }
 
 // deepCopyJSON copies in into out through JSON. Every wire type here is plain

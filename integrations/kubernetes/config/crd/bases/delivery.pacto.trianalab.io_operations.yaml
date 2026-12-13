@@ -621,6 +621,11 @@ spec:
                   IntentRecord is the signed record of this operation's intent, written
                   once the promoter admitted it. Only the recorder writes it.
                 properties:
+                  approvals:
+                    description: |-
+                      Approvals is, for an intent record, the approvals repository anchor it
+                      names (empty: it names none, so no keyless decision answers it).
+                    type: string
                   digest:
                     description: 'Digest is the record id: the sha256 of its signed
                       payload.'
@@ -2515,6 +2520,11 @@ spec:
                   IntentRecord is the signed record of this operation's intent, written
                   once the promoter admitted it. Only the recorder writes it.
                 properties:
+                  approvals:
+                    description: |-
+                      Approvals is, for an intent record, the approvals repository anchor it
+                      names (empty: it names none, so no keyless decision answers it).
+                    type: string
                   digest:
                     description: 'Digest is the record id: the sha256 of its signed
                       payload.'
