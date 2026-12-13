@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -151,9 +152,14 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 	if len(r.TrustedRoot) > 0 {
 		in.TrustedRootSecret = delivery.TrustedRootSecretName
 	}
+	in.PodLabels = e.podLabels
 	objs := delivery.FluxApplierObjects(in)
 	if why := r.Cluster.unserved(objs); why != "" {
 		return delivery.ApplyRef{}, why
+	}
+	for _, o := range e.network { // networking.k8s.io/v1 is served by every cluster
+		o["metadata"].(map[string]any)["namespace"] = p.Namespace
+		objs = append(objs, o)
 	}
 	if !p.Confirm || st.state.confirmed(p.Namespace, name) {
 		if why := r.ensureDeployer(ctx, &st.state, svc, p.Namespace); why != "" {
@@ -174,6 +180,27 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 		return delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: name}, ""
 	}
 	return delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: name}, ""
+}
+
+// networkOf is, where the platform map's environment env denies by
+// default, the labels the pods of c's service carry and its NetworkPolicies
+// (block.Network), each offering and adapter read from the registry; nil
+// elsewhere. What the policies cannot render the service's plan refused,
+// so here it renders what it can.
+func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, c *contract.Contract, env string) (map[string]string, []block.Object) {
+	if st.platform == nil || !st.platform.Denies(env) {
+		return nil, nil
+	}
+	in, _ := block.ReadNetwork(c, env, func(ref, file string) ([]byte, error) {
+		b, err := r.Cluster.Registry().Pull(ctx, contract.TrimOCIScheme(ref))
+		if err != nil {
+			return nil, err
+		}
+		data, _ := fs.ReadFile(b.FS, file) // a file the bundle lacks reads as none
+		return data, nil
+	})
+	objs, _, _ := block.Network(in)
+	return block.PodLabels(in), objs
 }
 
 // ensureDeployer creates the deployer identity of svc in ns: the account

@@ -1,9 +1,12 @@
 package delivery
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 var idpPublisher = PublisherIdentity{Issuer: "https://token.actions.githubusercontent.com",
@@ -135,5 +138,41 @@ func TestTrustedRootObject(t *testing.T) {
 		!reflect.DeepEqual(dig(o, "metadata", "labels"), map[string]any{ManagedLabel: ManagedBy}) ||
 		dig(o, "data", "trusted_root.json") != "eyJyb290IjoxfQ==" {
 		t.Fatalf("secret %v", o)
+	}
+}
+
+// TestFluxApplierPodLabels: in an environment that denies by default a
+// HelmRelease labels every pod its chart renders through Pacto's one
+// postRenderer, which PodLabelsOnly reads as changing nothing else; a
+// Kustomization keeps its patches for the connection patch. Each object
+// names the service node it comes from.
+func TestFluxApplierPodLabels(t *testing.T) {
+	labels := map[string]string{"pacto.trianalab.io/service": "payments", "to.pacto.trianalab.io/ledger-api": "true"}
+	in := FluxApplierInput{Service: "payments", Environment: "production", Namespace: "production", URL: "ghcr.io/acme/charts/payments",
+		Chart: true, Publisher: idpPublisher, PodLabels: labels}
+	objs := FluxApplierObjects(in)
+	if dig(objs[0], "metadata", "annotations", block.AnnotationFrom) != "service/payments" || !PodLabelsOnly(dig(objs[1], "spec", "postRenderers")) {
+		t.Fatalf("%v", objs[1])
+	}
+	in.Chart = false
+	if objs := FluxApplierObjects(in); dig(objs[1], "spec", "patches") != nil {
+		t.Fatalf("%v", objs[1])
+	}
+	var decoded any
+	raw, _ := json.Marshal(podLabelRenderers(labels))
+	_ = json.Unmarshal(raw, &decoded)
+	if !PodLabelsOnly(decoded) {
+		t.Fatal("decoded from the apiserver")
+	}
+	for name, v := range map[string]any{
+		"none":       nil,
+		"two":        []any{decoded.([]any)[0], decoded.([]any)[0]},
+		"no patches": []any{map[string]any{"kustomize": map[string]any{}}},
+		"no json":    []any{map[string]any{"kustomize": map[string]any{"patches": []any{map[string]any{"patch": "{not"}}}}},
+		"widened":    []any{map[string]any{"kustomize": map[string]any{"patches": append(block.PodLabelPatches(labels), map[string]any{"patch": "{}"})}}},
+	} {
+		if PodLabelsOnly(v) {
+			t.Errorf("%s reads as Pacto's pod labels", name)
+		}
 	}
 }

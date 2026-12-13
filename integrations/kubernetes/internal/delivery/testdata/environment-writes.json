@@ -204,6 +204,23 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
+  "TestDefaultDenyCreatesTheServiceNetwork": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create HelmRelease production/payments-production",
+    "create HelmRelease staging/payments-staging",
+    "create NetworkPolicy staging/payments-dns",
+    "create NetworkPolicy staging/payments-to-fraud",
+    "create NetworkPolicy staging/payments-to-ledger-api",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding production/payments-deployer",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount production/payments-deployer",
+    "create ServiceAccount staging/payments-deployer"
+  ],
   "TestDeployerOnlyAfterConfirmation": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
@@ -646,6 +663,7 @@
     "create *v1.Namespace /team-a-dev",
     "create LimitRange team-a/pacto-staging",
     "create NetworkPolicy team-a/pacto-staging",
+    "create NetworkPolicy team-a/pacto-staging-dns",
     "create ResourceQuota team-a/pacto-staging"
   ],
   "TestNamespaceListForbiddenIsPartial": [

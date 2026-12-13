@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/digest"
@@ -494,6 +496,13 @@ type FluxApplierInput struct {
 	Chart, Insecure                 bool
 	Publisher                       PublisherIdentity
 	TrustedRootSecret               string
+	// PodLabels, in an environment that denies by default, are the labels
+	// every pod a chart renders carries (block.PodLabels), which the
+	// HelmRelease adds through a postRenderer.
+	// ponytail: a Kustomization's patches are the connection patch's
+	// (wireConnections), so manifests set the labels themselves; add a
+	// second patch entry when the mediation check reads more than one.
+	PodLabels map[string]string
 }
 
 // TrustedRootSecretName is the Secret Pacto writes, in each namespace it
@@ -530,14 +539,17 @@ const (
 // The pointer verifies the accepted publisher's keyless signature, over plain
 // HTTP when the input says its registry is insecure, and against the
 // trusted root in TrustedRootSecret when one is set; the applier runs as
-// deployerName in its own namespace, and a Kustomization orphans what it
-// applied when it is deleted.
+// deployerName in its own namespace, a Kustomization orphans what it
+// applied when it is deleted, and each object is annotated
+// block.AnnotationFrom service/<service>. With PodLabels a HelmRelease
+// adds them to every pod its chart renders.
 func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 	name := in.Service + "-" + in.Environment
 	meta := func() map[string]any {
 		labels := map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": in.Service,
 			managedPrefix + "environment": in.Environment, ApplyRefLabel: name}
-		return map[string]any{"name": name, "namespace": in.Namespace, "labels": labels}
+		return map[string]any{"name": name, "namespace": in.Namespace, "labels": labels,
+			"annotations": map[string]any{block.AnnotationFrom: block.NodeID(block.KindService, in.Service)}}
 	}
 	pointer := map[string]any{"interval": "1m", "url": "oci://" + strings.TrimPrefix(in.URL, "oci://"), "suspend": true,
 		"verify": map[string]any{"provider": "cosign", "matchOIDCIdentity": []any{map[string]any{
@@ -561,10 +573,43 @@ func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 		applier["sourceRef"], applier["path"], applier["prune"], applier["deletionPolicy"] = source, "./", true, "Orphan"
 	}
 	applier["commonMetadata"] = EnvironmentMetadata(in.Environment)
+	if in.PodLabels != nil && in.Chart {
+		applier["postRenderers"] = podLabelRenderers(in.PodLabels)
+	}
 	return []map[string]any{
 		{"apiVersion": fluxSourceAPI, "kind": "OCIRepository", "metadata": meta(), "spec": pointer},
 		{"apiVersion": api, "kind": kind, "metadata": meta(), "spec": applier},
 	}
+}
+
+// podLabelRenderers is the one postRenderer Pacto writes on a HelmRelease:
+// kustomize patches that add labels to every pod template.
+func podLabelRenderers(labels map[string]string) []any {
+	return []any{map[string]any{"kustomize": map[string]any{"patches": block.PodLabelPatches(labels)}}}
+}
+
+// PodLabelsOnly reports whether v, a HelmRelease's spec.postRenderers, is
+// only the postRenderer Pacto writes for a default-deny environment, which
+// changes nothing but the labels of the pods: what runs is still the
+// pointer's.
+func PodLabelsOnly(v any) bool {
+	var first map[string]any
+	list, _ := v.([]any)
+	if len(list) != 1 {
+		return false
+	}
+	patches, _ := anypath.Get(list[0], "kustomize", "patches").([]any)
+	if len(patches) == 0 || json.Unmarshal([]byte(anypath.String(patches[0], "patch")), &first) != nil {
+		return false
+	}
+	labels := map[string]string{}
+	got, _ := anypath.Get(first, "spec", "template", "metadata", "labels").(map[string]any)
+	for k, l := range got {
+		labels[k], _ = l.(string)
+	}
+	want, _ := json.Marshal(podLabelRenderers(labels))
+	have, _ := json.Marshal(v) // decoded JSON always marshals
+	return bytes.Equal(have, want)
 }
 
 // EnvironmentMetadata is the commonMetadata of the Kustomization or
