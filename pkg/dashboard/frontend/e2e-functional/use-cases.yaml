@@ -68,7 +68,7 @@ usecases:
     actions: [Import a catalog, Import an interface, Import an adapter, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
-    cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block test]
+    cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block starter, pacto block test]
     mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test]
     stories: [463, 515-S5b, 515-S8, 512-S7b, 515-S13]
     docs: [Create infrastructure]
