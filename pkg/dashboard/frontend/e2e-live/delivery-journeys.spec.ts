@@ -92,6 +92,8 @@ test('B7: carol finds the change in To decide and approves it', async ({ page })
   await axe(page, 'delivery, as carol');
   await link.click();
   await expect(page).toHaveURL(new RegExp(`#/delivery/decisions/.*${OP}`));
+  // the decision page has drawn (its heading) before it is checked
+  await expect(view(page).locator('h1').first()).toBeVisible({ timeout: T });
   await axe(page, 'decision, as carol');
   await decide(page, 'Approve');
 });
