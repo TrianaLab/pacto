@@ -388,7 +388,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-starter-note]')?.textContent).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/queue', { page: page({ n: 'queue', key: 'starter/queue', from: ['starter-catalog'] }) });
-    expect(document.querySelector('[data-starter-note]')?.textContent).toBe('Published by the Pacto starter catalog.');
+    expect(document.querySelector('[data-starter-note]')).toBeNull();
     expect(document.querySelector('.ph .tag')?.textContent).toContain('signed by the Pacto starter catalog');
   });
 

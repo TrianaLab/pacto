@@ -115,9 +115,9 @@ export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: (
 export const STARTER_CATALOG = (starterSrc as string).match(/^name: ([a-z0-9-]+)$/m)?.[1] ?? 'starter-catalog';
 export const STARTER_LABEL = 'Pacto starter catalog';
 export const fromStarter = (o: Pick<Off, 'from'>) => !!o.from?.includes(STARTER_CATALOG);
+// (one from the starter catalog says so in its chip, PubChip, so it needs no note)
 export function starterNote(o: Pick<Off, 'n' | 'from' | 'prov'>): string {
-  if (fromStarter(o)) return `Published by the ${STARTER_LABEL}.`;
-  return o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own ${o.n}: it replaces the ${STARTER_LABEL}'s ${o.n}.` : '';
+  return !fromStarter(o) && o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own ${o.n}: it replaces the ${STARTER_LABEL}'s ${o.n}.` : '';
 }
 // What runs behind each starter offering, the STARTER src: the producer its Crossplane package composes
 // (catalog/starter/crossplane/<name>), product copy a palette tile's title names

@@ -685,7 +685,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('names the starter catalog an offering came from, and the platform\'s own one of a starter\'s name replaces it (13b-2)', () => {
-    expect(starterNote({ n: 'queue', prov: 'declared', from: ['starter-catalog'] })).toBe('Published by the Pacto starter catalog.');
+    expect(starterNote({ n: 'queue', prov: 'declared', from: ['starter-catalog'] }), 'its chip names the catalog').toBe('');
     expect(starterNote({ n: 'postgresql', prov: 'declared' })).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
     expect(starterNote({ n: 'redis', prov: 'declared' })).toBe('');
     expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
