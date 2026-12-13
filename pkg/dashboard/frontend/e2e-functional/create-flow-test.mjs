@@ -66,7 +66,7 @@ ok(!jargon.length, `noUnexplainedJargon: ${jargon.join('; ') || 'none'}`);
 // four steps on every goal, no refusal before input, one primary per step
 const four = [], pre = [], prim = [];
 for (const g of ['offer', 'golden-path', 'agent']) for (const s of [1, 2, 3]) {
-  await fresh(`#/build/new?goal=${g}&step=${s}`);
+  await fresh(`#/build/new?goal=${g}&step=${s}`); await p.waitForFunction((n) => document.querySelectorAll('.cf-steps li .cf-lab').length === n, LABELS.length, { timeout: 15000 }).catch(() => {}); /* a slow runner draws the steps after the page */
   const labs = await p.$$eval('.cf-steps li .cf-lab', (L) => L.map((x) => x.textContent.trim())); if (JSON.stringify(labs) !== JSON.stringify(LABELS)) four.push(`${g}${s}`);
   if (await p.locator('.cf-form .cf-err:not([hidden])').count()) pre.push(`${g}${s}`);
   prim.push(await p.locator('.cf-form .btn.primary:visible').count());

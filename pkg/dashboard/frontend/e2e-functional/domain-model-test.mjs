@@ -320,7 +320,9 @@ const ADAPT = {
   'gate page_text /build?focus=env:production/gate:regulated:audit>production .mt-card': { route: '/build/path?focus=env:prod/gate:test>prod:test>prod', requires: ['one of each kind per step', 'already on this step'] },
   'gate page_text /build?focus=gb:no-critical-vulns .mt-card': { route: '/build/path?focus=gb:vuln', requires: ['vulnerabilit', 'on the way into prod in ladder', 'Unknown'] },
   'settings page_code /settings': { file: 'settings.yaml', requires: [], forbids: ['minSeverity', 'severityThreshold', 'maxScanAge', 'scanMaxAge'], why: 'the threshold and the scan age are each Stage\'s own: Settings holds no second store' },
-  'settings page_text /settings?open=security': { requires: ['Security', 'Where a vulnerability gate sits belongs to the platform map'] },
+  'settings page_text /settings?open=security': { requires: ['Security', 'Where the gates sit', 'spec.gates.vulnerabilities'] },
+  // a service's Audit log section is on its History tab
+  'vulnerability page_text /services/invoices .aud-mini': { route: '/services/invoices?tab=history' },
   // #639 as the real product words it: revisions grouped as In production, Running, Not running, Not affected (VEX) and
   // Unknown with its reason; the Security lens reads each service's evidence; an advisory no SBOM carries is notFound; an
   // exception is the service's acceptVulnerability until a day at most 30 days ahead, signed by a person who owns it
@@ -328,7 +330,8 @@ const ADAPT = {
   'vulnerability page_text /vulnerabilities #modebar': { requires: ['Security', 'critical', 'Unknown', 'CVE-2026-48213', 'never clean'] },
   'vulnerability page_text /vulnerabilities/CVE-2026-48213 .aud-mini': { requires: ['Audit log', 'about CVE-2026-48213', 'Open in Audit log'] },
   'vulnerability page_text /vulnerabilities/CVE-2099-00001': { requires: ['No signed SBOM carries CVE-2099-00001', 'notFound'] },
-  'vulnerability page_text / #home-adv': { requires: ['critical advisory affects \\d+ services?, \\d+ in production'] },
+  // Home's security lens names the open advisories of the running revisions (the advisory row left Home in #600 M16)
+  'vulnerability page_text / #home-adv': { route: '/?lens=security', selector: 'main', requires: ['Open advisories', 'in the running revisions'] },
   'sbom page_text /services/invoices #s-sec > summary': { route: '/services/payments-reconciler', selector: '#s-sec', requires: ['SBOM', 'package', 'last scan', 'by (trivy|grype|osv-scanner)'] },
   'sbom page_code /services/invoices': { route: '/services/payments-reconciler', file: 'pacto.yaml', requires: [], forbids: ['sbom: none'], why: 'publish.artifacts[].sbom is the one home of the SBOM a build writes' },
   'scan page_text /sources?focus=src:ci .mt-card': { route: '/sources', selector: '#app', requires: ['SBOMs and scans', 'signed SBOM and scan'] },
