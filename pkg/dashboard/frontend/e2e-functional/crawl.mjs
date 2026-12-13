@@ -88,7 +88,7 @@ const PAGE_LIB = () => {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
       for (const root of scope()) for (const x of root.querySelectorAll(SEL)) {
-        if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex]')) continue; // a focusable scroll region is no control
+        if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex], [draggable=true][aria-keyshortcuts]:not(button, a, [role])')) continue; // a focusable scroll region is no control, nor a step you reorder by drag or Alt+arrow (its own buttons are)
         if (only && !only.some((r) => r.contains(x))) continue;
         const k = kind(x), l = label(x); const key = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(l, N));
         const dis = x.disabled || x.getAttribute('aria-disabled') === 'true' || !!x.closest('fieldset:disabled');
@@ -97,7 +97,7 @@ const PAGE_LIB = () => {
       }
       return out;
     },
-    find(key, nth) { const N = names(); let i = 0; for (const root of scope()) for (const x of root.querySelectorAll(SEL)) { if (!vis(x) || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex]')) continue; const k = kind(x); const kk = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(label(x), N)); if (kk === key && i++ === nth) return x; } return null; },
+    find(key, nth) { const N = names(); let i = 0; for (const root of scope()) for (const x of root.querySelectorAll(SEL)) { if (!vis(x) || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex], [draggable=true][aria-keyshortcuts]:not(button, a, [role])')) continue; const k = kind(x); const kk = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(label(x), N)); if (kk === key && i++ === nth) return x; } return null; },
     // arm() runs after the control is scrolled into view and hovered, so only the click itself counts. A class or style
     // change (a hover, a pressed state) is never an effect; a change of the view's text, a newly opened overlay, newly
     // visible controls, navigation, a request, a download or a popup is. A toast is an effect unless it says the action
