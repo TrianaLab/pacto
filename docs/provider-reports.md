@@ -13,7 +13,7 @@ A provider adapter reports the state of a resource with the
 `ResourceProvisioned` observation kind. The report is about the consumer's
 contract revision, and its observation subject is the consumer's
 `configuration` or `dependency` that asked for the resource. Decoding rejects
-any key beyond these nine:
+any key beyond these:
 
 | Key | Meaning |
 |-----|---------|
@@ -27,6 +27,7 @@ any key beyond these nine:
 | `connectionSecret` | Optional. The name of the Secret, in the consumer's namespace, that holds the resource's connection keys, for an offering that gives its keys to the workload. Resources reads `wired: yes` when a workload of the consumer references it, `no` when the workloads were read and none does (a provisioning attention item) and `unknown` when they could not be read in full. A name, never a value. |
 | `expiresAt` | Optional. When the resource stops being usable unless renewed (RFC 3339), such as a certificate's end of validity. Within 14 days of it the resource raises `PROVISIONING_EXPIRING` as a warning, and as an error once past. |
 | `reason` | Optional. Why the resource is not Ready, in the provider's words: at most 256 printable bytes, and a URL with credentials is rejected. A `Failed` report's reason reaches its attention item, and a current `Requested` or `Provisioning` report with a reason raises `PROVISIONING_NOT_READY` naming it. |
+| `objects` | Optional. At most 32 native objects the resource composed, each with `kind` (`Claim` for the resource itself, `Gateway`, `HTTPRoute`, `GRPCRoute`, `NetworkPolicy`, `Certificate` or `DNSEndpoint`), `name` (`namespace/name`), `hash` (`sha256:` of its spec) and one `condition` with its `status` (`True`, `False` or `Unknown`): `Programmed` for a Gateway, `Accepted` then `ResolvedRefs` for a route (the first that is not `True`), `Enforced` for a NetworkPolicy, `Ready` for a Certificate and the claim, `Synced` for a DNSEndpoint. A NetworkPolicy reads `Enforced` `True` only when the provider found a CNI that enforces policies, and `Unknown` otherwise. The first-party Crossplane adapter watches these kinds when the cluster serves them and reports again when a condition or a spec changes. |
 
 Any other outcome carries no payload; the observation's
 `subject.environment` names its environment. `pacto evidence

@@ -982,6 +982,7 @@ var excludedRoutes = map[string]string{
 	"GET /api/fleet/federation":                   "covered by pacto_fleet_status: what a parent installation reads from this one with its fleet-read token, answered to agents as the parent's installations",
 	"GET /api/session":                            "browser only: the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "covered by pacto_fleet_status: the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
+	"GET /api/live/stream":                        "browser only: tells an open page when the published snapshot changed so it rereads; the CLI and MCP build a fresh snapshot, with its asOf, on every call",
 	"POST /api/refresh":                           "browser only: rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",
 }
 

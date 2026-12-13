@@ -1296,6 +1296,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live fleet changes
+         * @description Server-Sent Events: one change event (event: change, data: a LiveEvent) each time the published snapshot changes what the caller sees, naming only the snapshot's asOf and the changed entities, so the client rereads the overview and those entities. The first event names none. A comment line keeps an idle stream open; the server closes a stream after a while and the client reconnects. Polling stays the fallback.
+         */
+        get: operations["live-stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/refresh": {
         parameters: {
             query?: never;
@@ -5113,6 +5133,17 @@ export interface components {
             oidcIssuer: string;
             uid: string;
         };
+        "Evidence.ProvisionedObject": {
+            /** @enum {string} */
+            condition: "Programmed" | "Accepted" | "ResolvedRefs" | "Enforced" | "Ready" | "Synced";
+            /** @description sha256:<hex> of the object's spec, so a client sees the object changed */
+            hash: string;
+            /** @enum {string} */
+            kind: "Gateway" | "HTTPRoute" | "GRPCRoute" | "NetworkPolicy" | "Certificate" | "DNSEndpoint" | "Claim";
+            name: string;
+            /** @enum {string} */
+            status: "True" | "False" | "Unknown";
+        };
         "Evidence.UsageCost": {
             amount: string;
             currency: string;
@@ -8482,6 +8513,7 @@ export interface components {
             kind: "configuration" | "dependency";
             mismatches?: string[] | null;
             name: string;
+            objects?: components["schemas"]["Evidence.ProvisionedObject"][] | null;
             /** Format: date-time */
             observedAt: string;
             outcome: string;
@@ -8517,6 +8549,8 @@ export interface components {
             externalRef?: string;
             /** @description The paths the current signed report found different after apply, never values */
             mismatches?: string[] | null;
+            /** @description The native objects the resource composed, each with a hash and one condition, from the current signed report; empty when it names none */
+            objects?: components["schemas"]["Evidence.ProvisionedObject"][] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -10211,6 +10245,24 @@ export interface components {
                 [key: string]: string;
             };
         };
+        LiveEntity: {
+            key: string;
+            /** @enum {string} */
+            kind: "service" | "revision" | "target";
+        };
+        LiveEvent: {
+            /**
+             * Format: date-time
+             * @description When the snapshot the event describes was built; absent before the first one
+             */
+            asOf?: string;
+            /** @description Entities whose record changed in place, such as a status update; a client may apply them at once */
+            changed: components["schemas"]["LiveEntity"][] | null;
+            /** @description Entities that appeared or disappeared */
+            structural: components["schemas"]["LiveEntity"][] | null;
+            /** @description More entities changed than one event names; reread everything */
+            truncated?: boolean;
+        };
         "Lock.Entry": {
             constraint?: string;
             contentHash?: string;
@@ -11403,6 +11455,8 @@ export interface components {
             externalRef?: string;
             /** @description The paths the current signed report found different after apply, never values */
             mismatches?: string[] | null;
+            /** @description The native objects the resource composed, each with a hash and one condition, from the current signed report; empty when it names none */
+            objects?: components["schemas"]["Evidence.ProvisionedObject"][] | null;
             /** @enum {string} */
             phase: "Requested" | "Provisioning" | "Ready" | "Failed" | "Deleting" | "Unknown";
             producer?: string;
@@ -16690,6 +16744,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GlobalGraph"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "live-stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A stream of change events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["LiveEvent"];
                 };
             };
             /** @description Error */

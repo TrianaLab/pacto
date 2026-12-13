@@ -86,6 +86,7 @@ get-stats: {tool: pacto_stats}
 get-stats-records: {tool: pacto_stats} # metric and environment list the records behind one number, paged by cursor and page_size
 health: {not-a-capability: "a liveness probe"}
 list-services: {tool: pacto_fleet_search}
+live-stream: {tool: pacto_fleet_status} # the UI transport that says when to reread; every fleet answer carries its asOf
 metrics: {not-a-capability: "the server's Prometheus metrics"}
 refresh: {not-a-capability: "rebuilds the server's snapshot: a fleet answer always carries its asOf"}
 session: {not-a-capability: "the browser's own sign-in session"}
