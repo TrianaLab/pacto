@@ -25,14 +25,14 @@ entries:
   - {name: pacto, kind: interface, path: interfaces/pacto, version: 1.0.0}
   - {name: gateway, kind: interface, path: interfaces/gateway, version: 1.0.0}
   - {name: grpc-route, kind: interface, path: interfaces/grpc-route, version: 1.0.0}
-  - {name: postgresql-cloudnativepg, kind: adapter, path: adapters/postgresql/cloudnativepg, version: 1.0.0, interface: postgresql, adapter: cloudnativepg}
-  - {name: postgresql-aws-rds, kind: adapter, path: adapters/postgresql/aws-rds, version: 1.0.0, interface: postgresql, adapter: awsRds}
+  - {name: postgresql-cloudnativepg, kind: adapter, path: adapters/postgresql/cloudnativepg, version: 1.1.0, interface: postgresql, adapter: cloudnativepg}
+  - {name: postgresql-aws-rds, kind: adapter, path: adapters/postgresql/aws-rds, version: 1.1.0, interface: postgresql, adapter: awsRds}
   - {name: vcluster-vcluster, kind: adapter, path: adapters/vcluster/vcluster, version: 1.0.0, interface: vcluster, adapter: vcluster}
   - {name: model-kserve, kind: adapter, path: adapters/model/kserve, version: 1.0.0, interface: model, adapter: kserve}
   - {name: model-envoy-ai-gateway, kind: adapter, path: adapters/model/envoy-ai-gateway, version: 1.0.0, interface: model, adapter: envoyAiGateway}
-  - {name: bucket-seaweedfs, kind: adapter, path: adapters/bucket/seaweedfs, version: 1.0.0, interface: bucket, adapter: seaweedfs}
-  - {name: queue-nats-jetstream, kind: adapter, path: adapters/queue/nats-jetstream, version: 1.0.0, interface: queue, adapter: natsJetstream}
-  - {name: cache-valkey, kind: adapter, path: adapters/cache/valkey, version: 1.0.0, interface: cache, adapter: valkey}
+  - {name: bucket-seaweedfs, kind: adapter, path: adapters/bucket/seaweedfs, version: 1.1.0, interface: bucket, adapter: seaweedfs}
+  - {name: queue-nats-jetstream, kind: adapter, path: adapters/queue/nats-jetstream, version: 1.1.0, interface: queue, adapter: natsJetstream}
+  - {name: cache-valkey, kind: adapter, path: adapters/cache/valkey, version: 1.1.0, interface: cache, adapter: valkey}
   - {name: certificate-cert-manager, kind: adapter, path: adapters/certificate/cert-manager, version: 1.0.0, interface: certificate, adapter: certManager}
   - {name: dns-record-external-dns, kind: adapter, path: adapters/dns-record/external-dns, version: 1.1.0, interface: dns-record, adapter: externalDns}
   - {name: http-route-gateway-api, kind: adapter, path: adapters/http-route/gateway-api, version: 1.1.0, interface: http-route, adapter: gatewayApi}
@@ -48,9 +48,9 @@ entries:
   - {name: pacto-helm, kind: adapter, path: adapters/pacto/helm, version: 1.0.0, interface: pacto, adapter: helm}
   - {name: gateway-gateway-api, kind: adapter, path: adapters/gateway/gateway-api, version: 1.0.0, interface: gateway, adapter: gatewayApi}
   - {name: grpc-route-gateway-api, kind: adapter, path: adapters/grpc-route/gateway-api, version: 1.0.0, interface: grpc-route, adapter: gatewayApi}
-  - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.1.0}
-  - {name: bucket, kind: offering, path: offerings/bucket, version: 2.0.0}
-  - {name: queue, kind: offering, path: offerings/queue, version: 2.0.0}
+  - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.2.0}
+  - {name: bucket, kind: offering, path: offerings/bucket, version: 2.1.0}
+  - {name: queue, kind: offering, path: offerings/queue, version: 2.1.0}
   - {name: http-route, kind: offering, path: offerings/http-route, version: 2.1.0}
   - {name: certificate, kind: offering, path: offerings/certificate, version: 2.0.0}
   - {name: oidc-auth, kind: offering, path: offerings/oidc-auth, version: 2.0.0}
@@ -58,7 +58,7 @@ entries:
   - {name: vcluster, kind: offering, path: offerings/vcluster, version: 2.0.0}
   - {name: secrets-store, kind: offering, path: offerings/secrets-store, version: 2.0.0}
   - {name: agent-sandbox, kind: offering, path: offerings/agent-sandbox, version: 2.0.0}
-  - {name: cache, kind: offering, path: offerings/cache, version: 2.0.0}
+  - {name: cache, kind: offering, path: offerings/cache, version: 2.1.0}
   - {name: observability, kind: offering, path: offerings/observability, version: 2.0.0}
   - {name: backup, kind: offering, path: offerings/backup, version: 2.0.0}
   - {name: model, kind: offering, path: offerings/model, version: 2.0.0}

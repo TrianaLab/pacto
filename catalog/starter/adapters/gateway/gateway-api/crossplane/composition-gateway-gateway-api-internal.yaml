@@ -3,7 +3,9 @@
 # listener per spec.listeners entry. Its listeners accept routes from every
 # namespace: the routes of other services attach to it by parentRef, and
 # Pacto checks at plan who may name the gateway. An HTTPS listener serves
-# the Secret <tls.certificate>-tls. With dns.record it composes an
+# the Secret <tls.certificate>-tls. Its pods carry the service and environment labels
+# (spec.infrastructure.labels), which a backend's NetworkPolicy selects in a
+# default-deny environment. With dns.record it composes an
 # external-dns DNSEndpoint that points the name of that DNSRecord resource
 # at the gateway's address, once the Gateway reports one and the DNSRecord
 # reads Composed True, which its own Composition sets only for a name under
@@ -99,6 +101,9 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
             spec:
               gatewayClassName: pacto-internal
+              # The gateway pods carry the service and environment labels, so a backend's
+              # NetworkPolicy admits them by pacto.trianalab.io/service.
+              infrastructure: {labels: {{ toJson (pick $pactoLabels "pacto.trianalab.io/service" "pacto.trianalab.io/environment") }}}
               listeners:
                 {{- range $spec.listeners }}
                 - name: {{ printf "%s-%v" .protocol .port }}

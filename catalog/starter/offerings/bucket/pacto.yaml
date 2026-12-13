@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: bucket
-  version: 2.0.0
+  version: 2.1.0
   offering: bucket
   summary: S3-compatible buckets served from the service's namespace
   owner:

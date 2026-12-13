@@ -9,7 +9,7 @@
 pactoVersion: "2.6"
 service:
   name: postgresql
-  version: 1.1.0
+  version: 1.2.0
   offering: postgresql
   summary: PostgreSQL databases on the adapter the platform binds per environment, with point-in-time recovery
   owner:

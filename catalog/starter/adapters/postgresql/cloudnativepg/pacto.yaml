@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: postgresql-cloudnativepg
-  version: 1.0.0
+  version: 1.1.0
   summary: PostgreSQL on CloudNativePG in the service's namespace
   owner:
     team: platform

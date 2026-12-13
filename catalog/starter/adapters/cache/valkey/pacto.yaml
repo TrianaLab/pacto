@@ -4,7 +4,7 @@
 pactoVersion: "2.6"
 service:
   name: cache-valkey
-  version: 1.0.0
+  version: 1.1.0
   summary: Valkey caches from the official chart, served from the service's namespace
   owner:
     team: platform
