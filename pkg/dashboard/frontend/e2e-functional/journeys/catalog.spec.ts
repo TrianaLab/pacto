@@ -9,12 +9,12 @@ const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]
 test.describe('UC-INTERFACES', () => {
   test("[UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
-    await expect(view(page).locator('.off-grp').first(), 'offerings are grouped by their interface').toContainText('database · relational');
+    await expect(view(page).locator('.off-grp[data-grp="database · relational"]'), 'offerings are grouped by their interface').toBeVisible();
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
     await expect(view(page).locator('.off-grp'), 'the category filter keeps one group').toHaveCount(1);
     // the interface's own page is gone (#600 M16 phase 9): its bindings are on the offering that implements it, read
-    // only on its Offerings page and changed on its Build page (#600 M16 phase 13b-2)
-    await open(page, '#/offerings/postgresql?tab=built');
+    // only on its Offerings page and changed on its Build page (#600 M16 phase 13b-2), which its owner team reaches
+    await open(page, '#/offerings/postgresql?tab=built', { as: 'pat' });
     await expect(view(page).locator('#off-impl [data-impl-adapters]')).toBeVisible();
     await expect(view(page).locator('#off-impl [data-bind-edit], #off-impl [data-canon]'), 'teams read how it is built; Build changes it').toHaveCount(0);
     await view(page).locator('[data-edit-build="postgresql"]').click();
@@ -44,7 +44,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('h1')).toHaveText('postgresql-cloudnativepg');
     const pick = view(page).locator('[data-choose="adapter"] a', { hasText: 'postgresql' });
     await pick.click();
-    await expect(page).toHaveURL(/#\/offerings\/postgresql\?tab=built/);
+    await expect(page, 'an adapter is changed where an offering binds it, on Build').toHaveURL(/#\/build\/offer\/postgresql\?tab=built/);
     await expect(view(page).locator('#off-impl')).toContainText('How it is built');
     await open(page, '#/offerings?fam=graph');
     await expect(view(page)).toContainText('No offering implements graph');

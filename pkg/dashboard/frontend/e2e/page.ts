@@ -180,7 +180,7 @@ export async function spotProblems(page: Page, where: string): Promise<string[]>
 }
 
 // What the reader types where a demo's step asks for a name.
-const TYPED: Record<string, string> = { 'request:pick': 'payments-webhooks', 'environment:name': 'staging' };
+const TYPED: Record<string, string> = { 'request:pick': 'payments-webhooks', 'environment:name': 'staging', 'offer:pick': 'jobs-queue' };
 
 /**
  * walkDemo walks one demo the way a reader does: on each step it waits for the spotlight to rest, checks it
@@ -213,11 +213,12 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
       if (shots) await page.screenshot({ path: `${shots}/${id}-${seen.length}-${f}-${phase}.png` });
     };
     await check('target');
-    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('a[href], button, summary, [role=option]') ? 'click' : e.matches('input') ? 'type' : 'watch')).catch(() => 'none');
+    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('a[href], button, summary, [role=option], [role=combobox]') ? 'click' : e.matches('input') ? 'type' : 'watch')).catch(() => 'none');
     for (let i = 0; i < 6 && !(await next.isVisible()); i++) {
       const tag = await kind();
       if (tag === 'click') await page.locator('[data-story-target]').click();
-      else if (tag === 'type') await page.locator('[data-story-target]').pressSequentially(TYPED[`${id}:${f}`] ?? '', { delay: 30 });
+      // a reader replaces what a field holds (a name Pacto proposed), then types
+      else if (tag === 'type') { const t = page.locator('[data-story-target]'); await t.fill(''); await t.pressSequentially(TYPED[`${id}:${f}`] ?? '', { delay: 30 }); }
       else {
         // something to watch (a drawing, a sentence): the step is detected, or asks for a control once the page has one
         await expect.poll(async () => (await next.isVisible()) || (await kind()) === 'click', { timeout: T }).toBe(true);

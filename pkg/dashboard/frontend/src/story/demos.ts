@@ -111,6 +111,9 @@ const nameInput = () => q<HTMLInputElement>('#app [data-cff="name"]');
 const named = () => nameInput()?.value === NEWOFF;
 const adapterSel = () => q<HTMLSelectElement>('#app [data-cfadapter="default"]');
 const adapterPicked = () => !!adapterSel()?.value;
+// the select's themed combobox (kit/post.ts) and, while its list is open, the first adapter in it
+const adapterBox = () => adapterSel()?.nextElementSibling?.querySelector<HTMLElement>('[role=combobox]') ?? null;
+const adapterOpt = () => { const lb = document.getElementById(`${adapterSel()?.dataset.dd}-lb`); return lb && !lb.hidden ? lb.querySelector<HTMLElement>('[role=option]:nth-child(2)') : null; };
 const cfStep = () => q<HTMLElement>('#app [data-cfstep]')?.dataset.cfstep ?? '';
 const nextBtn = () => q<HTMLElement>('#app [data-cfnext]');
 const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
@@ -168,7 +171,7 @@ export const OFFER: Story = {
       id: 'adapter', act: 'built', pace: 'hold', action: 'Continue, then pick the adapter for every environment.', detected: 'adapter picked',
       narration: `Continue to Where can teams use it. An adapter builds ${IFACE} on your platform: pick the one for every environment. A different adapter in one environment overrides it where you need it.`,
       route: () => stay(onNew(), '#/build/new?goal=offer&step=1'),
-      target: () => (cfStep() === '3' ? adapterSel() : nextBtn()),
+      target: () => (cfStep() === '3' ? adapterOpt() ?? adapterBox() : nextBtn()),
       done: () => cfStep() === '3' && adapterPicked(),
       result: nextBtn,
       async skip() { await continueTo('3'); await until(adapterSel); choose(adapterSel()); await until(adapterPicked); },
