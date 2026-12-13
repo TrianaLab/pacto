@@ -45,6 +45,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
@@ -774,6 +775,28 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) { return offeringBundle("{"), nil }
 		},
 		"does not exist": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Action = delivery.ProvisionUpdate },
+		// An offering pushed around the block kernel carrying a credential
+		// (assembled here, so no file holds one) is never applied.
+		// An exception beside it counts for nothing unless a person the
+		// policy trusts to approve signed the offering.
+		"no person the installation trusts to approve signed it": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.SecretApprover = func(context.Context, string, string) string { return "" }
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				key := "AKIA" + "Q3EGRTN5" + "UVWXYZ23"
+				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: " + key + "\n")}
+				b.FS.(fstest.MapFS)[block.SecretExceptionsFile] = &fstest.MapFile{Data: []byte("exceptions:\n- file: values.yaml\n  fingerprint: " +
+					block.SecretFingerprint(key) + "\n  until: \"" + time.Now().AddDate(0, 0, 7).Format(time.DateOnly) + "\"\n  reason: fixture\n")}
+				return b, nil
+			}
+		},
+		"SecretInBlock": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
+				return b, nil
+			}
+		},
 		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
 				b := offeringBundle(offeringSchemaJSON)
@@ -1559,5 +1582,18 @@ func TestReportSignsTheDigestOfATaggedRevision(t *testing.T) {
 	e.tick()
 	if got := e.reports(); len(got) != 1 {
 		t.Fatalf("reports %+v", got)
+	}
+}
+
+// TestRunnerSecretApprover: the runner asks its approver for the repository
+// and digest a bundle reference pins, and with none wired nobody approves.
+func TestRunnerSecretApprover(t *testing.T) {
+	var got string
+	r := &Runner{SecretApprover: func(_ context.Context, repo, digest string) string { got = repo + " " + digest; return "ana@acme.io" }}
+	if who := r.approver(t.Context(), "reg.io/acme/pg@sha256:a")(); who != "ana@acme.io" || got != "reg.io/acme/pg sha256:a" {
+		t.Errorf("%q %q", who, got)
+	}
+	if who := (&Runner{}).approver(t.Context(), "reg.io/acme/pg@sha256:a")(); who != "" {
+		t.Errorf("no approver wired: %q", who)
 	}
 }

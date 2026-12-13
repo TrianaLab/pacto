@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -43,6 +44,25 @@ func ClassPolicyFrom(r client.Reader, key types.NamespacedName) func(context.Con
 			return core.ClassPolicy{}, err
 		}
 		return core.ParseClassPolicy([]byte(cm.Data[core.PolicyKey]))
+	}
+}
+
+// SecretApprover is who may grant the secret exceptions a block artifact
+// carries, read from reg: a person the delivery identity policy read reads
+// lets approve, whose keyless signature on repo@digest verifies
+// (publish.SecretApprover). Nobody ("") when no policy is configured or it
+// cannot be read, so an exception then covers nothing. The operator's
+// contract loader and the Crossplane adapter ask it.
+func SecretApprover(reg publish.Registry, read func(context.Context) (core.ClassPolicy, error)) func(ctx context.Context, repo, digest string) string {
+	return func(ctx context.Context, repo, digest string) string {
+		if read == nil {
+			return ""
+		}
+		policy, err := read(ctx)
+		if err != nil {
+			return ""
+		}
+		return publish.SecretApprover(ctx, reg, repo, digest, policy)
 	}
 }
 

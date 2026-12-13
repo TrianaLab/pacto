@@ -77,7 +77,7 @@ func verdicts(rep Report) []string {
 // incomplete, never passed.
 func TestKernelTestChecks(t *testing.T) {
 	trusted := func(context.Context) Facts { return Facts{Trust: &Trust{Signers: []string{"ci@acme"}}} }
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run", "passed"}
 	run := func(b Block, facts func(context.Context) Facts) Report {
 		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref, TestOptions{})
 	}
@@ -105,7 +105,7 @@ func TestKernelTestChecks(t *testing.T) {
 		{4, refusal.DefaultOutOfRange, func(b *Block) { b.Params["properties"].(map[string]any)["storageGi"].(map[string]any)["default"] = 900 }, trusted},
 		{4, refusal.ParameterOutOfRange, func(b *Block) { b.Params["maxProperties"] = 1 }, trusted},
 		{5, refusal.ParameterSensitive, func(b *Block) { b.Params["properties"].(map[string]any)["password"].(map[string]any)["default"] = "x" }, trusted},
-		{5, refusal.ParameterSensitive, func(b *Block) { b.Files["pacto.yaml"] = []byte("url: 'postgres://app:hunter2@db:5432/app'\n") }, trusted},
+		{15, refusal.SecretInBlock, func(b *Block) { b.Files["pacto.yaml"] = []byte("url: 'postgres://app:hunter2@db:5432/app'\n") }, trusted},
 		{6, refusal.ContractInvalid, func(b *Block) { b.Produces[0].Name = "host=db" }, trusted},
 		{6, refusal.ContractInvalid, func(b *Block) { b.Requires[0].Readiness = "" }, trusted},
 		{6, refusal.ContractInvalid, func(b *Block) { b.Requires[0].Provider = "" }, trusted},
@@ -144,7 +144,7 @@ func TestKernelTestChecks(t *testing.T) {
 // not run, never failed or passed.
 func TestKernelTestUnknown(t *testing.T) {
 	trusted := func(context.Context) Facts { return Facts{Trust: &Trust{Signers: []string{"ci@acme"}}} }
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run", "passed"}
 	run := func(b Block, facts func(context.Context) Facts) Report {
 		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref, TestOptions{})
 	}
@@ -181,7 +181,7 @@ func TestKernelTestUnknown(t *testing.T) {
 	b = suiteBlock(t)
 	b.Params, b.ParamsUnread = nil, "configuration db takes its schema from oci://x, which is not read here"
 	rep := run(b, trusted)
-	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}; !slices.Equal(verdicts(rep), want) ||
+	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "passed", "passed", "not run", "passed", "not run", "not run", "not run", "not run", "passed"}; !slices.Equal(verdicts(rep), want) ||
 		rep.Checks[1].Refusals[0].Code != refusal.OfferingSchemaOpen || len(rep.Checks[2].Refusals) != 0 {
 		t.Errorf("unread params: %v %+v", verdicts(rep), rep.Checks[1])
 	}

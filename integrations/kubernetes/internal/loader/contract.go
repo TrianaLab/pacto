@@ -64,6 +64,13 @@ func WithKeychain(kc authn.Keychain) Option {
 	return func(l *Loader) { l.oci.keychain = kc }
 }
 
+// WithSecretApprover makes the Loader honour a secret exception in a bundle
+// it pulls only when approve names the person who signed it
+// (settingsdecl.SecretApprover); without it no exception counts.
+func WithSecretApprover(approve func(ctx context.Context, repo, digest string) string) Option {
+	return func(l *Loader) { l.oci.secretApprover = approve }
+}
+
 // Keychain is the keychain l pulls with for auth (nil: its own), for a client
 // that reads the same registry with the same credentials.
 func (l *Loader) Keychain(auth *authn.AuthConfig) authn.Keychain {

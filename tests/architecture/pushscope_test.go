@@ -25,6 +25,8 @@ var scopeExempt = map[string]string{
 	"integrations/kubernetes/cmd/main.go:addAgentAccess":                       "the agent-access reconciler reads the newest signed grant and never writes the registry",
 	"integrations/kubernetes/cmd/main.go:addAdoptions":                         "the adoption reconciler reads the signed adoption declarations and never writes the registry",
 	"integrations/kubernetes/cmd/crossplane-adapter/main.go:seedSettings":      "the Crossplane adapter reads a child installation's newest signed settings declaration and never writes the registry",
+	"integrations/kubernetes/cmd/main.go:secretApprover":                       "the secret-exception approver reads a block's keyless signatures to find the person who signed it and never writes the registry",
+	"integrations/kubernetes/cmd/crossplane-adapter/main.go:secretApprover":    "the secret-exception approver reads a block's keyless signatures to find the person who signed it and never writes the registry",
 	"integrations/kubernetes/internal/loader/oci.go:Index":                     "the revision index lists contract tags and never writes the registry",
 }
 

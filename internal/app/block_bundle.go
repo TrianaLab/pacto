@@ -65,7 +65,29 @@ func planBundle(ctx context.Context, s *Service, w BundleWrite) (block.Plan, err
 			return block.Plan{}, err
 		}
 	}
-	return block.Plan{Name: name, IntentDigest: intent}, nil
+	return block.Plan{Name: name, IntentDigest: intent, Content: bundleContent(w)}, nil
+}
+
+// bundleContent is every file w packs, read for the kernel's secret scan:
+// the bundle a CI run read, else the folder as .pactoignore leaves it. A
+// folder that cannot be read is the engine's error to give.
+func bundleContent(w BundleWrite) map[string][]byte {
+	dir := ""
+	switch {
+	case w.Push != nil:
+		dir = defaultPath(w.Push.Path)
+	case w.Publish.Bundle != nil && w.Publish.Bundle.FS != nil:
+		files, _ := block.FilesOf(w.Publish.Bundle.FS)
+		return files
+	default:
+		dir = defaultPath(w.Publish.Path)
+	}
+	b, err := readLocalBundle(dir)
+	if err != nil {
+		return nil
+	}
+	files, _ := block.FilesOf(b.FS)
+	return files
 }
 
 // publishBundle writes the plan p reviewed through the push or publish

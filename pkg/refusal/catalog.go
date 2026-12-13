@@ -446,6 +446,11 @@ const (
 	// by hand at the tag placement beside the delivery policy, and says
 	// whether publishing adopts it (adopts names its digest).
 	PlacementHandWritten Code = "PLACEMENT_HAND_WRITTEN"
+	// SecretInBlock: a building block carries what reads as a credential
+	// (a private key, a cloud key, a token, a password in a connection
+	// string or on a secret-named field). The refusal names the file, line,
+	// detector and a fingerprint, never the value.
+	SecretInBlock Code = "SecretInBlock"
 )
 
 // Shared next steps and MCP tools.
@@ -581,6 +586,7 @@ var catalog = []Entry{
 	{Code: GuaranteeUnmet, Family: FamilyPublish, Meaning: "Pacto checked the guarantees each running consumer declares it requires and the new revision does not meet one", Next: impactNext, MCP: "pacto_impact"},
 	{Code: ConsumerPolicyFailed, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's contract against the changed service's new policy and one fails it", Next: impactNext, MCP: "pacto_impact"},
 	{Code: RangePolicyFailed, Family: FamilyPublish, Meaning: "Pacto checked the BREAKING change against the range policy the run set with --policy and a fail rule holds it", Next: "give each consumer the reason names a compatibility range, describe the caller in a contract, or set that rule to warn", MCP: "pacto_impact"},
+	{Code: SecretInBlock, Family: FamilyPublish, Meaning: "Pacto checked every file and value the block carries, archives opened, for private keys, cloud credentials, tokens, kubeconfig credentials, passwords in connection strings and high-entropy values on secret-named fields, and found one: a block is published to OCI, where anyone who reads the registry reads it", Next: "set the value from a Secret reference (secretKeyRef) or an external secret store offering, then plan again; a false positive takes a person's exception in secret-exceptions.yaml naming the file, fingerprint, until and reason", MCP: "pacto_block_plan"},
 
 	// apply
 	{Code: ManifestRefused, Family: FamilyApply, Meaning: "Pacto checked the manifests of the version and the applier refused them", Next: nextExplain, MCP: explain},

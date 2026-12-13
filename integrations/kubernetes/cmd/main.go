@@ -78,6 +78,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/scope"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settingsdecl"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -806,7 +807,8 @@ func main() {
 	// The settings were checked just above.
 	publishKeychain, _ := credentials.OperatorKeychain(mgr.GetAPIReader(), o.registryPullSecret, prefixes, true)
 
-	contractLoader := loader.New(loader.WithKeychain(keychain))
+	contractLoader := loader.New(loader.WithKeychain(keychain),
+		loader.WithSecretApprover(secretApprover(mgr.GetAPIReader(), &o, keychain)))
 	owners, err := ownerCheck(&o, contractLoader)
 	if err != nil {
 		setupLog.Error(err, "Invalid owner check settings")
@@ -1890,4 +1892,16 @@ func addStorageMigration(mgr ctrl.Manager, namespaces []string) error {
 		return err
 	}
 	return managerx.AddStorageMigration(mgr, dc, storagemigrate.PactoTargets())
+}
+
+// secretApprover is who may grant the secret exceptions a contract bundle
+// carries: a person the delivery identity policy (--delivery-policy-configmap)
+// lets approve, whose keyless signature on the bundle verifies. With no
+// policy configured nobody does, so the loader honours no exception.
+func secretApprover(r client.Reader, o *options, kc authn.Keychain) func(context.Context, string, string) string {
+	var policy func(context.Context) (core.ClassPolicy, error)
+	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
+		policy = member.ClassPolicyFrom(r, types.NamespacedName{Namespace: ns, Name: name})
+	}
+	return settingsdecl.SecretApprover(publish.NewClient(kc, oci.EnvInsecureRegistries()...), policy)
 }

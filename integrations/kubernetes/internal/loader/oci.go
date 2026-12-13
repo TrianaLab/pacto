@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -29,6 +30,10 @@ type OCIPuller struct {
 	keychain   authn.Keychain
 	clientOpts []oci.ClientOption
 	insecure   []string // the hosts clientOpts reaches over plain HTTP
+	// secretApprover answers who may grant the secret exceptions a pulled
+	// bundle carries (settingsdecl.SecretApprover); nil is nobody, so an
+	// exception never covers a secret.
+	secretApprover func(ctx context.Context, repo, digest string) string
 
 	indexOnce sync.Once
 	index     *ociindex.Index
@@ -105,6 +110,19 @@ func (p *OCIPuller) pullWith(ctx context.Context, ref string, kc authn.Keychain,
 		digest = d
 	} else {
 		logging.LoggerFromContext(ctx).Warn("Failed to resolve OCI digest", "ref", resolvedRef, "error", resolveErr)
+	}
+
+	// A bundle pushed around the block kernel is never applied with a
+	// credential in it; an exception counts only when a person the
+	// installation trusts to approve signed the bundle.
+	approve := func() string {
+		if p.secretApprover == nil || digest == "" {
+			return ""
+		}
+		return p.secretApprover(ctx, contract.OCIRepository(resolvedRef), digest)
+	}
+	if r := block.SecretsIn(bundle.FS, approve); r != nil {
+		return nil, fmt.Errorf("refusing %q: %s: %w", resolvedRef, r.Code, r)
 	}
 
 	// Populate RawYAML from bundle FS if the client didn't set it

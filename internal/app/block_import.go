@@ -267,7 +267,7 @@ func (s *Service) judgeImport(ctx context.Context, ref block.Ref, kind block.Kin
 		return j, []refusal.Refusal{*re}
 	}
 	j.b = b
-	j.report = k.Test(ctx, src, block.TestOptions{})
+	j.report = k.Test(block.WithSecretApprover(ctx, s.secretApprover(ctx, src)), src, block.TestOptions{})
 	j.verdict = b.Provenance.Verdict
 	var out []refusal.Refusal
 	for _, c := range j.report.Checks {
@@ -276,6 +276,26 @@ func (s *Service) judgeImport(ctx context.Context, ref block.Ref, kind block.Kin
 		}
 	}
 	return j, out
+}
+
+// secretApprover is who may grant the secret exceptions src carries: a
+// person the installation signer policy lets approve, whose keyless
+// signature on src verifies (publish.SecretApprover). The policy is the one
+// the caller's signing read, else the one the cluster serves; with none read
+// nobody grants an exception, whatever signed src. Suite check 15 asks it
+// only when an exception names a finding.
+func (s *Service) secretApprover(ctx context.Context, src block.Ref) block.SecretApprover {
+	return func() string {
+		caller := BlockCallerOf(ctx)
+		policy := caller.Declare.Signing.Policy
+		if policy == nil && caller.Declare.Dynamic != nil {
+			policy, _, _ = readSignerPolicy(ctx, caller.Declare.Dynamic)
+		}
+		if policy == nil {
+			return ""
+		}
+		return publish.SecretApprover(ctx, s.store(caller.Declare), src.Repo, src.Digest, *policy)
+	}
 }
 
 // pinImport is ref pinned to the digest its tag names now; a ref with
