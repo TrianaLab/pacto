@@ -95,6 +95,6 @@
 {/if}{/snippet}
 
 {#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{/if}
-{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} />{/if}{#if extra}<MenuButton label="⋯" aria="More actions">{@render extra()}</MenuButton>{/if}
+{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} />{/if}{#if extra}<MenuButton label="⋯" aria="More actions">{@render extra()}</MenuButton>{/if}
 {:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
 {:else}<MenuButton label="⋯" aria="More actions">{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}
