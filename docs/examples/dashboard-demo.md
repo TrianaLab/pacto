@@ -58,8 +58,9 @@ the same highlights and the same **Next**:
   into prod. Read why it waits, approve it, watch it reach prod and find your
   approval in the Audit log.
 - **Offer something to teams.** As Pat of the platform team, open **Build** >
-  **Offer something to teams**, pick s3-bucket, a resource your clusters
-  already build, plan it and sign it. It appears in **Offerings**.
+  **Offer something to teams** > **+ New offering**, pick queue under
+  **Starters**, continue through what teams choose, where they can use it and
+  who owns it, and publish it. Teams can request it in **Offerings** at once.
 - **Request infrastructure.** Request PostgreSQL for payments-webhooks, a
   payments service with no database yet. The request goes from Creating to
   Ready, and the service then lists PostgreSQL under what it uses.
