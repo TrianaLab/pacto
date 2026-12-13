@@ -220,8 +220,9 @@ async function crawlRoute(ctx, r, vp) {
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
     if (dirty && !parent) { if (!(await load())) return; await p.evaluate(() => window.__ctl.unfold()); dirty = false; }
-    const h = await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth]);
-    const el = h.asElement(); if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
+    // a reloaded page may still be drawing its list (Home's items land after its heading): the control is looked for up to 3 s
+    let el = null; for (let i = 0; i < 12 && !el; i++) { if (i) await p.waitForTimeout(250); el = (await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth])).asElement(); }
+    if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
     // an item of one open menu is used with that menu alone open: the unfolded menus float on their own layer, where
     // one can lie over another's items (a person opens one menu at a time)
     if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
