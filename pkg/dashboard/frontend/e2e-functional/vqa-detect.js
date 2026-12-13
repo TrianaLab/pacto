@@ -17,8 +17,9 @@ window.__vqa = function () {
     for (const k of kids) { const w = k.getBoundingClientRect().width; if (w > med * 2.5 && w - med > 80) add('stretched-group', k, `control ${Math.round(w)}px wide next to siblings of ${Math.round(med)}px`); }
   }
   // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size;
-  // a text-looking button beside bordered ones fails (a real link styled as a link is fine).
-  { const groups = new Set(); for (const bt of document.querySelectorAll('button, a.btn, summary.btn')) { if (!bt.checkVisibility() || bt.closest('[data-vqa-overlay], .dd-lb, .lbx-pop, [role=menu], [role=listbox], svg, .mt-map, .tabs, .seg, .pager')) continue; const holder = bt.parentElement?.classList.contains('ap') ? bt.parentElement.parentElement : bt.parentElement; if (holder) groups.add(holder); }
+  // a text-looking button beside bordered ones fails (a real link styled as a link is fine). A menu's list (.ovm-l) is a
+  // column of borderless items that wrap to their text, not a row of actions.
+  { const groups = new Set(); for (const bt of document.querySelectorAll('button, a.btn, summary.btn')) { if (!bt.checkVisibility() || bt.closest('[data-vqa-overlay], .dd-lb, .lbx-pop, [role=menu], .ovm-l, [role=listbox], svg, .mt-map, .tabs, .seg, .pager')) continue; const holder = bt.parentElement?.classList.contains('ap') ? bt.parentElement.parentElement : bt.parentElement; if (holder) groups.add(holder); }
     for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
       if (items.length < 2) continue;
       // a joined control (buttons touching, with dividers and outer-only radius) only has to match height and font size; a selected toggle may change its border colour

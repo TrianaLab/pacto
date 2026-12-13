@@ -300,7 +300,7 @@ table.t { inline-size: 100%; border-collapse: collapse; table-layout: fixed; fon
 dl.kv { display: grid; grid-template-columns: minmax(12ch, max-content) minmax(0, 1fr); gap: 4px var(--sp-3); margin: 0; font-size: var(--text-sm); }
 dl.kv dt { color: var(--c-text-3); } dl.kv dd { margin: 0; color: var(--c-text); overflow-wrap: anywhere; min-width: 0; }
 details.md { border-top: 1px solid var(--c-border); padding-top: var(--sp-2); }
-details.md > summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); list-style: none; }
+details.md > summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); list-style: none; inline-size: fit-content; } /* the trigger keeps its size when the fold opens */
 details.md > summary::before { content: '▸ '; } details.md[open] > summary::before { content: '▾ '; }
 details.md > summary + * { margin-top: var(--sp-3); }
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -664,7 +664,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .fsvg { display: block; overflow: visible; font-family: var(--font-sans); } .fsvg[data-fit] { margin-inline: auto; }
 .fn-box { fill: var(--c-surface); stroke-width: 1.5; } .fc-box { fill: var(--c-surface); stroke-width: 2.5; }
 .fn-l { font: 600 13px var(--font-sans); fill: var(--c-text); } .fn-s { font: 400 11px var(--font-sans); fill: var(--c-text-3); }
-.fc-l { font: 700 16px var(--font-display); fill: var(--c-text); } .fn-g { font: 700 13px var(--font-sans); }
+.fc-l { font: 700 14px var(--font-display); fill: var(--c-text); } .fn-g { font: 700 13px var(--font-sans); }
 .fn-t { font: 600 13px var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; fill: var(--c-text-3); }
 .fe-l { font: 500 11px var(--font-sans); fill: var(--c-text-2); }
 .fn:hover .fn-box, .fn:focus-visible .fn-box, .fn.rel .fn-box, .fn.hrel .fn-box { stroke: var(--c-accent); stroke-width: 2.5; } .fn:focus { outline: none; } .fn:focus-visible .fn-box { stroke-width: 4; stroke-dasharray: 6 3; } /* focus differs from hover and relation highlights */
@@ -2062,3 +2062,4 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .gr-f { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* Delivery Now (#600 M16): Waiting and Moving now side by side under To decide, as drawn; one column when narrow or alone */
 .dl-c2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 var(--sp-4); align-items: start; }
+.fold-b { display: inline-grid; } .fold-b > span { grid-area: 1 / 1; } .fold-b > .fold-off { visibility: hidden; } /* kit/FoldBtn: one size for both labels */
