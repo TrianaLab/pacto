@@ -183,6 +183,7 @@ give the same grade.
 | `BlockPublisherNotTrusted` | The signer is not on `blocks.publishers`, or the trust list could not be read; a person decides |
 | `OverlayWidens` | The overlay would widen the publisher's parameter space |
 | `VersionBumpRequired` | A breaking change ships without a new major version |
+| `SecretInBlock` | The block carries a credential ([Secrets in building blocks](block-secrets.md)) |
 
 A failed suite check refuses with that check's own code. The
 [refusal reference](refusal-reference.md) lists every code with its next

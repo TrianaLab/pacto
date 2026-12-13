@@ -432,3 +432,30 @@ func TestKeyHintOnlyWhenEveryKeyNamesOne(t *testing.T) {
 		t.Errorf("unsigned: hint %q, want none", got)
 	}
 }
+
+// TestSecretApprover: the person who keyless-signed an artifact under the
+// root and issuer a policy signer names approves its secret exceptions; a
+// CI workload, a signer whose subject the policy refuses, an unreadable
+// root and an unsigned artifact name nobody.
+func TestSecretApprover(t *testing.T) {
+	ss := testutil.New(t)
+	host, reg := testRegistry(t, true)
+	const issuer = "https://accounts.example"
+	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), signerFor(t, ss, testutil.Token("ana@acme.example", issuer)))
+	policy := func(subjects string) delivery.ClassPolicy {
+		return delivery.ClassPolicy{Signers: []delivery.PersonSigner{
+			{Issuer: "https://other.example", TrustedRoot: "not a root"},
+			{Issuer: issuer, TrustedRoot: string(ss.RootJSON), UsernamePrefix: "oidc:", Subjects: subjects},
+		}}
+	}
+	if who := SecretApprover(t.Context(), reg, repo, d, policy(`.+`)); who != "oidc:ana@acme.example" {
+		t.Errorf("a trusted person: %q", who)
+	}
+	if who := SecretApprover(t.Context(), reg, repo, d, policy(`^bob@`)); who != "" {
+		t.Errorf("a subject the policy refuses: %q", who)
+	}
+	unsignedRepo, unsigned := signed(t, host, reg)
+	if who := SecretApprover(t.Context(), reg, unsignedRepo, unsigned, policy(`.+`)); who != "" {
+		t.Errorf("an unsigned artifact: %q", who)
+	}
+}

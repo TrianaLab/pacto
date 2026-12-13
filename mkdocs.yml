@@ -229,6 +229,7 @@ nav:
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
       - Building blocks: building-blocks.md
+      - Secrets in building blocks: block-secrets.md
       - Producers: producers.md
       - Connection Secrets: connection-secrets.md
       - Interfaces and adapters: interfaces-and-adapters.md

@@ -102,6 +102,7 @@ DependencyRangeBroken
 GuaranteeUnmet
 ConsumerPolicyFailed
 RangePolicyFailed
+SecretInBlock
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues

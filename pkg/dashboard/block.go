@@ -626,7 +626,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 			return nil, err
 		}
 	case "code":
-		out.Declarations = string(b.Declarations())
+		out.Declarations = block.RedactSecrets(string(b.Declarations())) // a block published before the scan renders no secret
 	case "suite":
 		out.Suite = b.Suite
 	case "":
@@ -650,7 +650,7 @@ func readSetup(b block.Block, providers []string, provider string, out *BlockDet
 	if err != nil {
 		return blockError(err)
 	}
-	out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
+	out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, block.RedactSecrets(doc.Steps), doc.AgentPrompt, doc.Readiness
 	return nil
 }
 

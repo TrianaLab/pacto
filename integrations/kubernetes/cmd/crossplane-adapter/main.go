@@ -38,6 +38,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/kubecluster"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 var version = "dev"
@@ -126,7 +127,7 @@ func run(args []string) error {
 		Registry: *registry, Dynamic: dyn,
 		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
-		Settings: seedSettings(kube, *approvers, hosts),
+		Settings: seedSettings(kube, *approvers, hosts), SecretApprover: secretApprover(kube, *approvers, hosts),
 		Interval: *interval, Log: log}
 	return r.Start(ctx)
 }
@@ -148,4 +149,17 @@ func seedSettings(kube client.Reader, approvers string,
 		}
 		return settingsdecl.Newest(repo)(ctx)
 	}, policy)
+}
+
+// secretApprover is who may grant the secret exceptions an offering or
+// adapter bundle carries: a person the approver signers of the ConfigMap
+// approvers names (namespace/name) let approve, whose keyless signature on
+// the bundle verifies. With none named nobody does.
+func secretApprover(kube client.Reader, approvers string,
+	insecure []string) func(context.Context, string, string) string {
+	var policy func(context.Context) (core.ClassPolicy, error)
+	if ns, name, ok := strings.Cut(approvers, "/"); ok {
+		policy = settingsdecl.ClassPolicyFrom(kube, types.NamespacedName{Namespace: ns, Name: name})
+	}
+	return settingsdecl.SecretApprover(publish.NewClient(authn.DefaultKeychain, insecure...), policy)
 }
