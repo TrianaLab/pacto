@@ -251,7 +251,8 @@ for (const level of LEVELS) {
         try {
           await loaded(page);
           drawn = Date.now() - start;
-          drawnAt = await page.evaluate(() => performance.now());
+          // the render that ended the drawing paints on the next frame: what moves in that paint belongs to the drawing
+          drawnAt = await page.evaluate(() => new Promise<number>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(performance.now())))));
           words = await page.evaluate(SAYS);
         } catch {
           failures.push(`${e.id} (${e.dashboard}): never finished drawing`);
