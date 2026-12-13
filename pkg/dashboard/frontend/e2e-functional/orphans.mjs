@@ -15,7 +15,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
 const BASE = process.env.BASE_URL || process.env.BASE || 'http://127.0.0.1:8026/index.html?live=0';
 const MAX = +process.env.MAX || 250;
-const VIEWS = yaml.load(fs.readFileSync(path.join(HERE, '..', 'views.yaml'), 'utf8')).entries.filter((e) => e.kind === 'route').map((e) => e.view);
+const VIEWS = yaml.load(fs.readFileSync(path.join(HERE, '..', 'views.yaml'), 'utf8')).entries.filter((e) => e.kind === 'route' && !e.redirect).map((e) => e.view); // an old address the router sends on needs no link
 const want = new Set(VIEWS);
 
 // the area a link opens, as router.ts route() picks it: a sub-page area (services/*/changes) first, else the first segment

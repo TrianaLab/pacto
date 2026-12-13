@@ -119,6 +119,8 @@ entries:
   - id: route.vulnerabilities
     kind: route
     view: vulnerabilities
+    # an old address (#600 M16): the router sends it on, so no link has to open it
+    redirect: '#/?show=all&lens=security'
     url: '#/vulnerabilities'
     nav: home
     question: Which vulnerabilities reach my services, and which are excepted?
@@ -159,6 +161,8 @@ entries:
   - id: route.interfaces
     kind: route
     view: interfaces
+    # an old address (#600 M16): the router sends it on, so no link has to open it
+    redirect: '#/build/offer'
     url: '#/offerings?tab=interfaces'
     nav: offerings
     question: Which canonical interfaces does the platform define, and which adapters implement them?
@@ -167,6 +171,8 @@ entries:
   - id: route.adapters
     kind: route
     view: adapters
+    # an old address (#600 M16): the router sends it on, so no link has to open it
+    redirect: '#/build/offer'
     url: '#/offerings?tab=interfaces'
     nav: offerings
     question: Which interface does this adapter implement, and does it conform?
