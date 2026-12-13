@@ -79,6 +79,8 @@ describe('Frame', () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
     flushSync();
     expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
+    // the words on screen are words of that name, in order (WCAG 2.5.3 label in name): the count is its own word
+    expect(document.querySelector('a[data-route="home"]')!.textContent!.trim()).toBe('Home 21');
     expect([...document.querySelectorAll('.side [role=group] > .side-h')].map((x) => x.textContent)).toEqual(['Your work', 'Platform', 'Admin']);
     expect([...document.querySelectorAll('.side a[data-route]')].map((a) => a.getAttribute('data-route'))).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
     expect(document.querySelectorAll('.side .count').length, 'one badge, on Home').toBe(1);
