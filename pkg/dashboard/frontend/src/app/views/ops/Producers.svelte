@@ -190,7 +190,7 @@
   <div class="actions">{#if !inst.plan && !inst.done}<button type="button" class="btn primary" data-pigo="1" disabled={inst.busy} onclick={() => planOf(inst, $state.snapshot(instChange))}>Plan the install</button>{/if}<AgentPrompt spec={instSpec} /></div>
 </details>
 
-<h3 class="h4">Cloud identity <span class="more">Pacto never holds cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
+<h3 class="h4">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
 {#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}<p class="more" aria-busy={reading && page !== null ? 'true' : undefined}>{reading ? 'Pacto is reading the cloud identity of each producer…' : 'No producer names a cloud identity yet.'}</p>
 {:else}
   <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
@@ -206,5 +206,5 @@
   </div>{/if}
 {/if}
 <h3 class="h4">Pacto's own access</h3><p class="more">Pacto may create only the <Term k="claim" text="claims" /> of accepted offerings{used.length ? ` (${used.join(', ')})` : ''}: a ClusterRole limited to those kinds; Crossplane's <Term k="producer" text="producers" /> create the cloud resources with their own identity.</p>
-<dl class="kv prod-inst-id"><dt>installer</dt><dd><span class="mono">pacto-producer-installer</span>: a separate role a person grants; it applies the producers a person published</dd><dt>agents</dt><dd>an agent prepares the install; a person who holds the role confirms it</dd></dl>
+<dl class="kv prod-inst-id"><dt>installer</dt><dd><span class="mono">pacto-producer-installer</span>: a separate role a person grants; it applies the producers a person published</dd><dt>agents</dt><dd>an agent prepares the install; a person with the role confirms it</dd></dl>
 {#if aud}<AuditSection {...aud} ref="source/crossplane" fold />{/if}

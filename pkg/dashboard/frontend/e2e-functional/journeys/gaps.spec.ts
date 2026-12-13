@@ -524,7 +524,7 @@ test.describe('UC-ENVIRONMENTS', () => {
 test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first and is refused while its blocks are in use', async ({ page }) => {
     await open(page, '#/build/registry', { as: 'pat' });
-    await expect(view(page)).toContainText('What does your registry hold?');
+    await expect(view(page)).toContainText('What is in your registry?');
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
     await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });

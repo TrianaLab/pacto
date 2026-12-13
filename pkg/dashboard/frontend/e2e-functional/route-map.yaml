@@ -753,7 +753,7 @@ routes:
         heading: h1
         aboveFold: true
       - id: registry-hold
-        heading: h2:What does your registry hold?
+        heading: h2:What is in your registry?
         aboveFold: true
       - id: contracts-ghcr-io
         heading: h2:Contracts demo.pacto.local/<service>

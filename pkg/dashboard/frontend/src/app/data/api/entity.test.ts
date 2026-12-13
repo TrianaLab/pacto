@@ -203,7 +203,7 @@ describe('the entity pages', () => {
     expect(document.querySelector('.ph [data-ent="svc:payments-service"] .g-err')).not.toBeNull();
     expect(document.querySelector('.ph .code-btn')).toBeNull();
     expect(text('#t-rt summary .more')).toContain('Deployment · 6 replicas · as of');
-    expect(text('#t-find summary .more')).toContain('PORT_NOT_DECLARED 1');
+    expect(text('#t-find summary .more'), 'the summary counts in words; the codes are in the rows').toBe('1 finding of 1 kind');
     expect(text('.ph .asof')).toContain('Deployment in production/prod');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });

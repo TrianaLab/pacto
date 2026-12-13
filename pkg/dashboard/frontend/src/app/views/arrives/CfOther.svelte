@@ -89,7 +89,7 @@
       sum: `${d.name || kw} · ${bad ? `${bad} to do` : `✓ ${plural(checks.length, 'check')}`}`,
       sees: `Agents can ${d.mode === 'read' ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
       createsHead: 'Pacto creates',
-      creates: [`Agent access ${d.name}`, `Acts in ${d.envs.join(', ') || 'no environment'}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${(AGENT_TOOLS[d.mode as AgentLevel] ?? AGENT_TOOLS.read).join(', ')}`],
+      creates: [`Agent access ${d.name}`, `Acts in ${d.envs.join(', ') || 'no environment'}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? AGENT_LEVELS.read[1]}`],
       avail: d.envs.join(', ') || 'No environment yet',
       checks, errs: errs.filter((e) => tried[e.step] || touched[e.f]), spec: railSpec,
     };

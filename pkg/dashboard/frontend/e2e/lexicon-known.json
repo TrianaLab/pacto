@@ -1,14 +1,1 @@
-{
-  "build-registry": ["hold", "tool"],
-  "compare": ["hold"],
-  "contract": ["hold"],
-  "home-drill": ["no-h1"],
-  "offering-accept": ["no-h1"],
-  "revision": ["hold"],
-  "service-changes": ["cli", "code"],
-  "target": ["code"],
-  "x-agent-step1": ["tool"],
-  "x-contract-2": ["hold"],
-  "x-contract-dep": ["hold"],
-  "x-sources-crossplane": ["hold"]
-}
+{}

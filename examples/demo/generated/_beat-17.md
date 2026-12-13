@@ -24,7 +24,7 @@ Created services:
   gift-cards
   by revision: 1 on 1.0.0
 Create a service: pacto init <name> --from examples/demo/bundles/http-service/v1.1.0 --owner <team> --language <go|python>
-Changes, version order (1 of 1, partial: the sources hold only some versions; a change is placed between the versions held, times not-read: ask with reached to read delivery records):
+Changes, version order (1 of 1, partial: the sources have only some versions; a change is placed between the versions they have, times not-read: ask with reached to read delivery records):
   http-service 1.0.0  owner team:platform declared since at least http-service 1.0.0  time not read
 Declared, read from contract revisions; a time is read from delivery history with --reached, and each says how it is known.
 Run with --output-format json for the full detail

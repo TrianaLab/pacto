@@ -127,7 +127,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
 test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] happy: the registry view shows what it holds and the OCIOps path', async ({ page }) => {
     await open(page, '#/build/registry');
-    await expect(view(page)).toContainText('What does your registry hold?');
+    await expect(view(page)).toContainText('What is in your registry?');
   });
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
     await open(page, '#/build/registry', { as: 'pat' });

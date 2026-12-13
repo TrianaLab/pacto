@@ -37,7 +37,7 @@
 {#if m.quarantined}<div class="banner err"><Sw status="err" word="quarantined" /> Pacto stopped evaluating this target after repeated contradictory evidence.</div>{/if}
 <Fig question="Does what runs match what the contract declares?" {answer}><Focus {spec} /></Fig>
 <div class="folds">
-  <Fold id="t-find" title="Conformance findings" summary="{m.findings.length} · {byCode.map(([c, n]) => `${c} ${n}`).join(' · ') || 'none'}" open>
+  <Fold id="t-find" title="Conformance findings" summary={m.findings.length ? `${plural(m.findings.length, 'finding')} of ${plural(byCode.length, 'kind')}` : 'none'} open>
     <Fsegs key="tfg" opts={byCode.map(([c, n]): [string, string, number] => [c, c, n])} />
     <PagedList items={m.findings.filter((f) => !fg || f.code === fg)} key="tfp" per={10} label="findings">{#snippet row(f)}<li><span class="k"><Sw status={f.severity} word={f.severity} /> {f.code}</span><span title={f.path}>{f.path}</span><span style="grid-column:span 2" title={f.message}>{f.message}</span></li>{/snippet}</PagedList>
   </Fold>

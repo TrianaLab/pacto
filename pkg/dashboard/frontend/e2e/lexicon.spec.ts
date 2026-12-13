@@ -43,7 +43,8 @@ function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
       if (!e.closest('details') || e.closest('summary')) bare.push(t);
     }
     const join = (a: string[]) => a.join(' ').replace(/ ([,.;:])/g, '$1');
-    const h1 = [...main.querySelectorAll('h1')].filter(vis).map((h) => (h as HTMLElement).innerText.trim());
+    // the page keeps its H1 under an open dialog (the drill, the Declare panel make it inert): it still names the page
+    const h1 = [...main.querySelectorAll('h1')].filter((h) => h.checkVisibility?.({ visibilityProperty: true })).map((h) => (h as HTMLElement).innerText.trim());
     const first = frame ? '' : ((main.querySelector('h1 ~ p.purpose, .ph + p, h1 ~ p') as HTMLElement | null)?.innerText ?? '').trim();
     return { text: join(text), bare: join(bare), h1: frame ? ['frame'] : h1, first };
   }, frame);
@@ -65,6 +66,8 @@ test.describe('lexicon lint', () => {
     const ids = new Set(['frame', ...ROUTES.map((r) => r.id)]);
     expect(Object.keys(KNOWN).filter((k) => !ids.has(k))).toEqual([]);
     expect(Object.entries(KNOWN).filter(([, v]) => !v.length).map(([k]) => k), 'an entry with no rule left is deleted').toEqual([]);
+    // the redesign ended with the ledger empty (#600 M16 phase 13b-1): a new defect is fixed, never parked here
+    expect(Object.keys(KNOWN), 'e2e/lexicon-known.json stays empty').toEqual([]);
   });
   test('the frame', async ({ page }) => {
     await appReady(page, '/index.html?live=0' + '#/');
