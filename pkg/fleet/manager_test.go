@@ -361,3 +361,29 @@ func TestManager_BuildPastDeadlineIsStale(t *testing.T) {
 	}
 	close(release)
 }
+
+func TestManager_ChangedClosesOnPublishOnly(t *testing.T) {
+	m := NewManager(okBuilder("a"))
+	ch := m.Changed()
+	failing := NewManager(func(context.Context) (*FleetSnapshot, error) { return nil, errors.New("down") })
+	failed := failing.Changed()
+	_ = failing.Refresh(context.Background())
+	select {
+	case <-failed:
+		t.Fatal("a failed refresh must not signal a change")
+	default:
+	}
+	if err := m.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ch:
+	default:
+		t.Fatal("a publish must close the channel taken before it")
+	}
+	select {
+	case <-m.Changed():
+		t.Fatal("the next channel must stay open until the next publish")
+	default:
+	}
+}

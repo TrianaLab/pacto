@@ -318,8 +318,8 @@ func (pl *declarePlanner) createTaken(ctx context.Context) error {
 	if err != nil {
 		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
-	pl.tags = tags
-	taken := len(semver.Filter(tags)) > 0
+	pl.tags = block.WithoutPreviews(tags) // a preview's revision takes no name
+	taken := len(semver.Filter(pl.tags)) > 0
 	if !taken {
 		// Ownership is decided over every draft, never the listed few, and a
 		// draft that does not read is unknown, never someone else's.

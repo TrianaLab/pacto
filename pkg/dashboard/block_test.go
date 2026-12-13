@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -427,6 +428,10 @@ type fakeBlockWriter struct {
 	// pending is the plans PublishPending took.
 	pending []block.Plan
 	err     error
+	// sets are the change set ids Publish took; failOn names a block whose
+	// publish fails.
+	sets   []string
+	failOn string
 }
 
 func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
@@ -447,8 +452,11 @@ func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Chan
 	return p, "ticket", f.err
 }
 
-func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
-	f.got, f.subjects = append(f.got, p), append(f.subjects, w)
+func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.Plan, changeSet string) (block.Ref, bool, error) {
+	f.got, f.subjects, f.sets = append(f.got, p), append(f.subjects, w), append(f.sets, changeSet)
+	if f.failOn != "" && p.Change.Name == f.failOn {
+		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "moved")
+	}
 	return block.Ref{Repo: "reg.io/acme/" + p.Change.Name, Version: "draft-1"}, w == nil, f.err
 }
 
@@ -458,7 +466,7 @@ func (f *fakeBlockWriter) PlanPending(r *http.Request, c block.Change) (block.Pl
 
 func (f *fakeBlockWriter) PublishPending(r *http.Request, p block.Plan) (block.Ref, bool, error) {
 	f.pending = append(f.pending, p)
-	return f.Publish(r, nil, p)
+	return f.Publish(r, nil, p, "")
 }
 
 func (f *fakeBlockWriter) Test(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Report, error) {
@@ -707,4 +715,62 @@ func TestOpenAPIBlockPlanRefusal(t *testing.T) {
 			t.Errorf("DeliveryError has no %s", f)
 		}
 	}
+}
+
+// TestBlockPublishSetRoute: an ordered publish decodes every change first,
+// publishes them through the writer in dependency order under one change
+// set id (the caller's, else a fresh one), stops at the first failure and
+// resumes from the step a retry names; a change that does not decode, or
+// names another change set, publishes nothing.
+func TestBlockPublishSetRoute(t *testing.T) {
+	w := &fakeBlockWriter{failOn: "checkout"}
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
+	change := func(kind, name string) BlockPublishInput {
+		return BlockPublishInput{BlockChangeInput: BlockChangeInput{Kind: kind, Name: name}, IntentDigest: "sha256:" + name}
+	}
+	in := BlockPublishSetInput{ChangeSet: "canvas-1", Changes: []BlockPublishInput{change("stage", "web-prod"), change("service", "checkout"), change("offering", "postgresql"), change("ladder", "web")}}
+	var out BlockPublishedSet
+	postJSON(t, base+"/api/block/publish/set", in, http.StatusOK, &out)
+	status := func() (got []string) {
+		for _, s := range out.Steps {
+			got = append(got, s.Name+"="+s.Status)
+		}
+		return got
+	}
+	if out.ChangeSet != "canvas-1" || !slices.Equal(status(), []string{"web=published", "postgresql=published", "checkout=failed", "web-prod=skipped"}) ||
+		out.Steps[0].Ref != "oci://reg.io/acme/web:draft-1" || out.Steps[2].Code != refusal.PlanStale || !slices.Equal(w.sets, []string{"canvas-1", "canvas-1", "canvas-1"}) {
+		t.Fatalf("%+v %v", out, w.sets)
+	}
+	w.failOn, w.got = "", nil
+	in.ResumeFrom = 2
+	postJSON(t, base+"/api/block/publish/set", in, http.StatusOK, &out)
+	if !slices.Equal(status(), []string{"web=skipped", "postgresql=skipped", "checkout=published", "web-prod=published"}) || len(w.got) != 2 || w.got[0].IntentDigest != "sha256:checkout" {
+		t.Fatalf("%+v %+v", out, w.got)
+	}
+	postJSON(t, base+"/api/block/publish/set", BlockPublishSetInput{Changes: []BlockPublishInput{change("ladder", "web")}}, http.StatusOK, &out)
+	if !strings.HasPrefix(out.ChangeSet, "cs-") || w.sets[len(w.sets)-1] != out.ChangeSet {
+		t.Fatalf("%+v %v", out, w.sets)
+	}
+	w.got = nil
+	bad := change("service", "x")
+	bad.Start = map[string]any{"nope": 1}
+	other := change("ladder", "web")
+	other.ChangeSet = "other"
+	for _, body := range []BlockPublishSetInput{
+		{Changes: []BlockPublishInput{change("ladder", "web"), bad}},
+		{ChangeSet: "canvas-1", Changes: []BlockPublishInput{other}},
+		{Changes: []BlockPublishInput{change("ladder", "web")}, ResumeFrom: 1},
+		{Changes: []BlockPublishInput{change("ladder", "web")}, ChangeSet: "a b"},
+	} {
+		postJSON(t, base+"/api/block/publish/set", body, http.StatusUnprocessableEntity, nil)
+	}
+	if len(w.got) != 0 {
+		t.Fatalf("a refused set published %+v", w.got)
+	}
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: BlockChangeInput{Kind: "ladder", Name: "web"}, IntentDigest: "sha256:i", ChangeSet: "canvas-2"}, http.StatusOK, nil)
+	if w.sets[len(w.sets)-1] != "canvas-2" {
+		t.Fatalf("%v", w.sets)
+	}
+	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
+	postJSON(t, anon+"/api/block/publish/set", in, http.StatusForbidden, nil)
 }

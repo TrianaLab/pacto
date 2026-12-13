@@ -552,6 +552,7 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}
 	s.opts.Drafts = struct{ BlockDrafts }{}
 	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
+	s.opts.Changed = func() <-chan struct{} { return nil }
 }
 
 // schemaCreator registers both create-service routes for the schema export.

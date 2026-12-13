@@ -14,6 +14,12 @@ Evidence Server runs; the chart renders what it runs as:
   cluster identity, and get on the namespaced Helm Releases and Objects a
   wrapped workload composes (it compares their render with what runs; it
   never writes them);
+- get, list and watch on the native objects a composite composes (Gateway,
+  HTTPRoute, GRPCRoute, NetworkPolicy, Certificate, DNSEndpoint): it reports
+  one condition of each, never writes them, and watches only the kinds the
+  cluster serves; get by name on the DaemonSets of the CNIs known to enforce
+  NetworkPolicies (cilium, calico-node), so a NetworkPolicy reads Enforced
+  only with that evidence;
 - get and update by name on the key Secret and state ConfigMap the operator
   creates: no create on either;
 - in the delivery namespace, the recorder publishes its public identity in
@@ -56,6 +62,22 @@ rules:
     verbs: [get, list, watch]
   - apiGroups: [helm.m.crossplane.io, kubernetes.m.crossplane.io]
     resources: [releases, objects]
+    verbs: [get]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gateways, httproutes, grpcroutes]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [cert-manager.io]
+    resources: [certificates]
+    verbs: [get, list, watch]
+  - apiGroups: [externaldns.k8s.io]
+    resources: [dnsendpoints]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    resourceNames: [cilium, calico-node]
     verbs: [get]
   {{- include "pacto-operator.rbac.clusterIdentityRule" . | nindent 2 }}
 ---

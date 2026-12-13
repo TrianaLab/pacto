@@ -20,8 +20,22 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
-// Scratch starts a block from nothing: Dir is the folder a person wrote.
-type Scratch struct{ Dir string }
+// Scratch starts a block from nothing: Dir is the folder a person wrote,
+// or, with no folder, Interfaces are the interfaces the new service
+// exposes, each with only its port and protocol.
+type Scratch struct {
+	Dir        string
+	Interfaces []InlineInterface
+}
+
+// InlineInterface is one interface a new service or an external system
+// exposes, named with only its port and protocol (http or grpc): the draft
+// writes a blank spec for it.
+type InlineInterface struct {
+	Name     string `json:"name"`
+	Port     int    `json:"port"`
+	Protocol string `json:"protocol"`
+}
 
 // WrapSource is a workload that already runs, as the caller read it, and
 // the values a person chose to expose: a Helm release (Kind "helm": Chart,
@@ -43,9 +57,12 @@ type WrapChoice struct {
 	Sensitive        bool
 }
 
-// ExternalRef is an external system a service block claims: its identity
-// and the offering it is meant to join.
-type ExternalRef struct{ Identity, Offering string }
+// ExternalRef is an external system a service block claims: its identity,
+// the offering it is meant to join and the interfaces it exposes.
+type ExternalRef struct {
+	Identity, Offering string
+	Interfaces         []InlineInterface
+}
 
 // Start is where a block's first draft comes from; exactly one is set.
 type Start struct {
@@ -148,6 +165,10 @@ type Change struct {
 	// Origin is the surface that drew the change, OriginCanvas or "": an
 	// environment a canvas ladder change adds denies by default.
 	Origin string
+	// Preview, on a service edit or a new service, is the preview the
+	// revision runs in: it publishes as a prerelease of that preview
+	// (PreviewVersion), with the preview's environment its edit adds.
+	Preview string
 }
 
 // OriginCanvas is the Origin of a change the dashboard's canvas drew.
@@ -226,10 +247,13 @@ func (p Plan) Grade() string {
 }
 
 // Approval is who publishes a plan: a person signs, an agent writes a
-// draft on behalf of OnBehalfOf that a person accepts.
+// draft on behalf of OnBehalfOf that a person accepts. ChangeSet, when
+// set, groups the publish with the others of one action (a canvas publish
+// of several blocks) in the audit records the surfaces write.
 type Approval struct {
 	Agent      bool
 	OnBehalfOf string
+	ChangeSet  string
 }
 
 // Planner plans and publishes the changes of one kind.
@@ -791,12 +815,16 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 }
 
 // Publish writes p through its kind's planner: a person's approval signs,
-// an agent's writes a draft. A plan with refusals, or with no intent
+// an agent's writes a draft. An approval whose change set id is malformed
+// (CheckChangeSet) writes nothing. A plan with refusals, or with no intent
 // digest, writes nothing; an object its render writes without the block's
 // labels is ObjectNotLabeled; an offering's producers are checked again, a
 // delete or retire is checked for uses again, and a plan whose block head
 // moved since it was planned is PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
+	if err := CheckChangeSet(a.ChangeSet); err != nil {
+		return Ref{}, err
+	}
 	if len(p.Refusals) > 0 {
 		return Ref{}, &p.Refusals[0]
 	}
