@@ -76,7 +76,7 @@ func (q *Query) lifecycleItem(rel Relationship) AttentionItem {
 	}
 	target := "a supported version of " + provider.Name
 	if l.Successor != "" {
-		it.Reason += "; successor " + l.Successor
+		it.Reason += "; replaced by " + l.Successor
 		target = l.Successor
 	}
 	it.NextStep = "Move " + consumer.Name + " to " + target
@@ -94,7 +94,7 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 	}
 	succ, _ := q.successorRevision(provider, rel.ProviderLifecycle.Successor)
 	if succ != nil && succ.ServiceKey != provider.Key {
-		it.NextStep = fmt.Sprintf("Change the dependency of %s on %s to %s, its successor", consumer.Name, provider.Name, succ.Service)
+		it.NextStep = fmt.Sprintf("Change the dependency of %s on %s to %s, which replaces it", consumer.Name, provider.Name, succ.Service)
 		return
 	}
 	if succ != nil {
@@ -104,8 +104,8 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 		return
 	}
 	if it.Code == "DEPENDENCY_SERVICE_DEPRECATED" {
-		it.Severity, it.Code, it.Summary = severityError, CodeSuccessorOutOfRange, "Its range excludes the provider's successor"
-		it.Reason = fmt.Sprintf("%s accepts %s %s, which excludes its successor %s", consumer.Name, provider.Name, rel.Compatibility, succ.Version)
+		it.Severity, it.Code, it.Summary = severityError, CodeSuccessorOutOfRange, "Its range excludes the provider's replacement"
+		it.Reason = fmt.Sprintf("%s accepts %s %s, which excludes %s, the version that replaces it", consumer.Name, provider.Name, rel.Compatibility, succ.Version)
 	}
 	it.NextStep = fmt.Sprintf("Widen the range in the contract of %s to accept %s", consumer.Name, succ.Version)
 	it.NextAction = editContract()

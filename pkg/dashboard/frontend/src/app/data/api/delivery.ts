@@ -48,7 +48,7 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
-  // the drill that explains a hold a finding causes (a gate that reads one), opened by Explain cause
+  // the drill that explains a hold a finding causes (a gate that reads one), opened by Why?
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';

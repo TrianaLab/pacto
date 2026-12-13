@@ -120,7 +120,7 @@ export const GLOSS: Record<string, [string, string]> = {
   completeness: ['Completeness', 'How many of the eight contract sections a service declares.'],
   match: ['Declared ↔ observed match', 'The share of dependencies that are both declared in contracts and seen running. Unknown never counts as matched.'],
   filter: ['Filter', 'Narrows what the figure and lists show without changing the data. It used to be called a lens.'],
-  explain: ['Explain cause / Show impact', 'Opens the story behind a problem: where it comes from, or what it reaches.'],
+  explain: ['Why? / Show impact', 'Opens the story behind a problem: where it comes from, or what it reaches.'],
   placement: ['Placement', 'Which clusters a Stage applies a version to.'],
   step: ['Step', 'A step on the path to autonomy, from manual promotion to fully automatic.'],
   reference: ['Not judged', 'A service listed for reference: Pacto shows it but does not check it.'],

@@ -282,7 +282,7 @@ usecases:
     title: From a problem, message the owner, rescan in CI, explain the cause or prompt an agent to fix everything
     kind: write
     routes: [service, owner, home]
-    actions: [Message owner, Rescan in CI, Explain cause, Prompt to fix all of these, Approve, Details]
+    actions: [Message owner, Rescan in CI, Why?, Prompt to fix all of these, Approve, Details]
     sections: ['One truth per entity', 'Attention rail']
     stories: [460]
   # ---- parity: agent, CLI and operator surfaces with a dashboard side ----

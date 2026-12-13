@@ -75,7 +75,7 @@ describe('Focus problem marks', () => {
     unmount(app); host.remove();
   });
 
-  // the drill's failing findings: their mark is a way in to Explain cause, the drill step the node itself opens
+  // the drill's failing findings: their mark is a way in to Why?, the drill step the node itself opens
   it('a marked drill node draws a problem mark that zooms to its step', () => {
     history.replaceState(null, '', '#/?drill=checks:b:runtime&dp=fleet,svc');
     const host = document.createElement('div'); document.body.append(host);

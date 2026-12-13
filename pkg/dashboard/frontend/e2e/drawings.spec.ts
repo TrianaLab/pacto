@@ -15,7 +15,7 @@ const DRAWINGS: [string, string, string][] = [
   ['#/delivery', '#lm-h', 'the dynamic ladders on Delivery'],
   ['#/build/path', '.metro', 'the platform map on Path to production'],
   ['#/build/path', '[data-bk-lg] .lg-flow', 'every ladder as one layered graph on Path to production'],
-  ['#/?drill=checks%3Aorders-service%3Aruntime', '.drill svg', 'the Explain cause diagram'],
+  ['#/?drill=checks%3Aorders-service%3Aruntime', '.drill svg', 'the Why? cause diagram'],
   ['#/metrics', 'svg.lc', 'the line chart on Metrics'],
 ];
 

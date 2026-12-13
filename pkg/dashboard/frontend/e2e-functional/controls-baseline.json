@@ -6054,7 +6054,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -6078,7 +6078,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Next step up: on its own to *",
      "Open * #",
      "Open the Stage * → *"
@@ -6136,7 +6136,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -8449,7 +8449,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -8473,7 +8473,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Next step up: on its own to *",
      "Open * #",
      "Open the Stage * → *"
@@ -8531,7 +8531,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -9600,7 +9600,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -9624,7 +9624,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Next step up: on its own to *",
      "Open * #",
      "Open the Stage * → *"
@@ -12911,7 +12911,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13546,7 +13546,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14421,7 +14421,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -15036,7 +15036,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -15649,7 +15649,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -16310,7 +16310,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -16969,7 +16969,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -17584,7 +17584,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -18207,7 +18207,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -18822,7 +18822,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -20490,7 +20490,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -21086,7 +21086,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -26509,7 +26509,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -27388,7 +27388,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -36035,7 +36035,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -36059,7 +36059,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Next step up: on its own to *",
      "Open * #",
      "Open the Stage * → *"
@@ -36781,7 +36781,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Open * #",
      "Open the Stage * → *"
     ],
@@ -36805,7 +36805,7 @@
     "title": "* #",
     "buttons": [
      "Close",
-     "Explain cause",
+     "Why?",
      "Next step up: on its own to *",
      "Open * #",
      "Open the Stage * → *"
@@ -38100,7 +38100,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -38827,7 +38827,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -39486,7 +39486,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -40105,7 +40105,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -40732,7 +40732,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -41351,7 +41351,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -44717,7 +44717,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },
@@ -45457,7 +45457,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Explain cause": {
+  "link:Why?": {
    "kind": "link",
    "eff": "nav"
   },

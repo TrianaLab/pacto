@@ -3,7 +3,7 @@ import { appReady } from './page';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { FAMILY, itemPk } from '../src/app/data/api/findings';
 
-// Explain cause answers on open and uses the screen (#600 M15o). For every finding family the demo fleet holds (the
+// Why? answers on open and uses the screen (#600 M15o). For every finding family the demo fleet holds (the
 // finding catalog, data/api/findings.ts), the drill of one of its findings opens at 1440 and 390 with the cause in
 // words and the next step on screen, no click needed, the code only as secondary text, and no drawing or panel that is
 // mostly empty space (e2e/whitespace.ts).
@@ -57,7 +57,7 @@ test('an external system explains its findings from its page', async ({ page }) 
   // the demo holds one (examples/demo TestDemoHoldsAnExternalFinding): a missing one fails, never skips
   expect(ext, 'the demo fleet holds a finding on an external system').toBeTruthy();
   await page.evaluate((k) => { location.hash = `#/externals/${encodeURIComponent(k)}`; }, ext!.entity.key);
-  await page.getByRole('link', { name: 'Explain cause' }).click();
+  await page.getByRole('link', { name: 'Why?', exact: true }).first().click();
   await expect(page.locator('.drill .dcause .dc-why').first()).toBeInViewport({ timeout: 15_000 });
   await expect(page.locator('.drill .dcause .dc-next').first()).toBeInViewport();
 });

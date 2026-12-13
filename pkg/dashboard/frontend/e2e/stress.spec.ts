@@ -283,7 +283,7 @@ for (const level of LEVELS) {
         for (const p of problems) failures.push(`${e.id} (${e.dashboard}): ${p}`);
       });
     }
-    // Explain cause at this size: one drill per finding family, at both widths
+    // Why? at this size: one drill per finding family, at both widths
     await test.step('drills', async () => {
       await page.evaluate(() => { location.hash = '#/'; });
       await loaded(page);

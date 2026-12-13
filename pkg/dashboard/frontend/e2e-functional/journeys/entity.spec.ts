@@ -104,7 +104,7 @@ test.describe('UC-ASK-OWNER', () => {
     // the team page keeps its services and their problem marks under More details (#600 M16 phase 11)
     await open(page, `#/owners/payments?more=1`);
     await expect(view(page).locator('#o-more')).toHaveAttribute('open', '');
-    await view(page).locator('#o-more').getByRole('link', { name: 'Explain cause' }).first().click();
+    await view(page).locator('#o-more').getByRole('link', { name: 'Why?', exact: true }).first().click();
     await expect(dialog(page).or(view(page).locator('.drill, [data-drill]')).first()).toBeVisible();
   });
   test('[UC-ASK-OWNER] edge: the team page gives one real contact route, label and value apart, never a dead button (#600 M16)', async ({ page }) => {

@@ -32,4 +32,4 @@ export const GATE: Record<string, [string, string]> = { blocked: ['Blocked', 'er
 // gateOf: the verdict a reader sees, counted on the consumers the answer lists: an incompatible one blocks whatever the
 // gate says, so the page never reads Clear beside a caller it breaks; otherwise the gate's own word
 export const gateOf = (gate: string, n: Pick<Tally, 'inc'>): [string, string] => (n.inc ? GATE.blocked : GATE[gate] ?? ['Unknown', 'unk']);
-export const EFFECT: Record<string, string> = { breaks: 'Breaks', 'may-degrade': 'May degrade', attention: 'Needs attention', unknown: 'Unknown' };
+export const EFFECT: Record<string, string> = { breaks: 'Breaks', 'may-degrade': 'May degrade', attention: 'Problem', unknown: 'Unknown' };

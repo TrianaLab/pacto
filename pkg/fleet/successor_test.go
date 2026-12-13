@@ -209,7 +209,7 @@ func TestSuccessorOtherServiceNeverGraded(t *testing.T) {
 			pg = p
 		}
 	}
-	if s := pg.Successor; s == nil || s.Revision == nil || s.Reason != "the successor is another service, aurora-pg: change the dependency to it" {
+	if s := pg.Successor; s == nil || s.Revision == nil || s.Reason != "the replacement is another service, aurora-pg: change the dependency to it" {
 		t.Errorf("successor = %+v", pg.Successor)
 	}
 	if got := useOf(t, d, "app16").SuccessorRange; got != RangeUnknown {
@@ -220,7 +220,7 @@ func TestSuccessorOtherServiceNeverGraded(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, it := range items.Items {
-		if it.Code == CodeSuccessorOutOfRange || !strings.Contains(it.NextStep, "on pg to aurora-pg, its successor") {
+		if it.Code == CodeSuccessorOutOfRange || !strings.Contains(it.NextStep, "on pg to aurora-pg, which replaces it") {
 			t.Errorf("item = %+v", it)
 		}
 	}
@@ -318,8 +318,8 @@ func TestLifecycleAttentionSuccessorOutOfRange(t *testing.T) {
 	}
 	want := AttentionItem{
 		Entity: it.Entity, Service: "app16", Label: "app16 uses pg", Severity: severityError,
-		Code: CodeSuccessorOutOfRange, Category: categoryLifecycle, Summary: "Its range excludes the provider's successor",
-		Reason:   "app16 accepts pg ^16.0.0, which excludes its successor 17.0.0",
+		Code: CodeSuccessorOutOfRange, Category: categoryLifecycle, Summary: "Its range excludes the provider's replacement",
+		Reason:   "app16 accepts pg ^16.0.0, which excludes 17.0.0, the version that replaces it",
 		NextStep: "Widen the range in the contract of app16 to accept 17.0.0", NextAction: editContract(),
 		Provider: it.Provider, Accepts: "^16.0.0", ProviderVersions: []string{"16.1.0"}, Successor: "17.0.0",
 	}

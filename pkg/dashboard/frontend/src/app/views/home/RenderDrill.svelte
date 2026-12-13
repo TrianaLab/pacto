@@ -1,7 +1,7 @@
 <script lang="ts">
   // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
   // are the drill path (dp): the fleet, the service in context (its callers on the left, its failing findings on the
-  // right), then Explain cause (each finding's reason, check, code and next step from fleet-attention) or Show impact (who
+  // right), then Why? (each finding's reason, check, code and next step from fleet-attention) or Show impact (who
   // calls it and who owns it, from fleet-neighborhood). A drill key Pacto cannot match says so; it never invents a cause.
   // The service level answers on open (#600 M15o): the worst finding's cause sits beside the drawing, in words, with its
   // evidence, next step, fix and Agent prompt; selecting another finding (?df=) opens its cause instead. The drill is a

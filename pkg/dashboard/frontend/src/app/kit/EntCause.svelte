@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Explain cause on the page of an entity that is no service (#600 M15o2): an external system, a source or a cluster's
+  // Why? on the page of an entity that is no service (#600 M15o2): an external system, a source or a cluster's
   // sources. It reads the entity's findings by kind and key and opens the drill keyed the same way (ent:<kind>:<key>);
   // with no finding, or when the read fails, it shows nothing (the page itself says what Pacto sees).
   import { withQ, pathOf, plural } from './kit.ts';
@@ -13,4 +13,4 @@
   }, () => kind + keys.join(','));
 </script>
 
-{#if r.value}<a class="btn" href={withQ(pathOf(), { drill: entPk(kind, r.value.k), dp: '' })} title="{plural(r.value.n, 'finding')}: the cause, its evidence and the next step">Explain cause</a>{/if}
+{#if r.value}<a class="btn" href={withQ(pathOf(), { drill: entPk(kind, r.value.k), dp: '' })} title="{plural(r.value.n, 'finding')}: the cause, its evidence and the next step">Why?</a>{/if}

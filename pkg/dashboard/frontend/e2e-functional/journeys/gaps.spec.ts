@@ -246,7 +246,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     // the page behind the drill is inert: out of the tab order and the accessibility tree
     expect(await page.evaluate(() => (document.getElementById('shell-wrap') as HTMLElement & { inert: boolean }).inert)).toBe(true);
   });
-  // #600 M15o: Explain cause answers on open wherever it is pressed: the cause in words and the next step are on screen
+  // #600 M15o: Why? answers on open wherever it is pressed: the cause in words and the next step are on screen
   // with no further click, in a panel sized to its content
   const explained = async (page: Page) => {
     const c = page.locator('.drill .dcause').first();
@@ -260,16 +260,16 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await page.locator('#me-queue #mq-fix ~ ol .mq-acts [data-why]').first().click();
     await explained(page);
   });
-  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a service page opens the cause and the next step', async ({ page }) => {
+  test('[UC-EXPLAIN-CAUSE] happy: Why? on a service page opens the cause and the next step', async ({ page }) => {
     await open(page, '#/services/billing-cycles');
-    await btn(view(page), 'Explain cause').click();
+    await btn(view(page), 'Why?').click();
     await explained(page);
-    await expect(page.locator('.drill .dcause .dc-why').first(), 'the lifecycle cause the service page lists').toContainText('excludes its successor');
+    await expect(page.locator('.drill .dcause .dc-why').first(), 'the lifecycle cause the service page lists').toContainText('the version that replaces it');
   });
-  test('[UC-EXPLAIN-CAUSE] happy: Explain cause on a held change in Delivery opens the cause and the next step', async ({ page }) => {
+  test('[UC-EXPLAIN-CAUSE] happy: Why? on a held change in Delivery opens the cause and the next step', async ({ page }) => {
     await open(page, '#/delivery');
     await view(page).locator('button.tk-held', { hasText: /readiness \d+/ }).first().click();
-    await btn(dlg(page), 'Explain cause').click();
+    await btn(dlg(page), 'Why?').click();
     await explained(page);
     await expect(page.locator('.drill .dcause h3').first()).toHaveText(/not ready for production/i);
   });

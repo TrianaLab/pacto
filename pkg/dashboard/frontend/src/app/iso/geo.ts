@@ -84,7 +84,7 @@ export const defs = () => (DEFS ||= Object.entries(M).map(([k, m]) => [k, m[3]()
 export const EDGE_CLS = ['calls', 'called', 'consumes', 'provisions', 'delivers', 'other', 'breaking'] as const;
 export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', called: 'var(--c-warn)', consumes: 'var(--c-info)', provisions: 'var(--c-text-3)', delivers: 'var(--c-ok)', other: 'var(--c-edge)', breaking: 'var(--c-err)' };
 export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
-export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Needs attention', unknown: 'Unknown', breaking: 'Breaking' };
+export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Problem', unknown: 'Unknown', breaking: 'Breaking' };
 export const ST_G: Partial<Record<St, string>> = { attention: '▲', unknown: '?', breaking: '✕' };
 const cut = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 // a model's name on its plate: one line, or two broken after the last '-', '_', '.', '/' or space that keeps the first
