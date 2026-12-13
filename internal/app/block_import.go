@@ -45,6 +45,10 @@ const (
 	// person accepts by importing again.
 	importAccepted = "accepted"
 	importDraft    = "draft"
+	// importCopied is the record a catalog publish attaches to each bundle
+	// it copied or rewrote: where it came from, shown and never an
+	// acceptance.
+	importCopied = "copied"
 	// trustedBySettings and trustedByRun say who trusted the signer.
 	trustedBySettings = "blocks.publishers"
 	trustedByRun      = "this run"
@@ -431,7 +435,7 @@ func (s *Service) unsignedAccepted(ctx context.Context, repo, digest string) boo
 // personAccepted is the acceptance referrer d of repo, and whether it is
 // accepted and signed by a person (personSigned).
 func (s *Service) personAccepted(ctx context.Context, reg publish.Registry, repo, d string, tm *root.TrustedMaterial) (importAcceptance, bool, error) {
-	acc, err := newestAcceptance(ctx, reg, repo, []string{d})
+	acc, err := newestAcceptance(ctx, reg, repo, []string{d}, importAccepted)
 	if err != nil || acc.State != importAccepted {
 		return acc, false, err
 	}
@@ -701,10 +705,10 @@ func (s *Service) newestPersonAccepted(ctx context.Context, reg publish.Registry
 	return best, nil
 }
 
-// newestAcceptance is the newest accepted import among the acceptance
-// referrers digests of repo, at most maxImportReferrers of them read; the
-// zero acceptance when none is accepted. An agent's draft never is.
-func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, digests []string) (importAcceptance, error) {
+// newestAcceptance is the newest import record in one of states among the
+// acceptance referrers digests of repo, at most maxImportReferrers of them
+// read; the zero acceptance when none is. An agent's draft never is.
+func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, digests []string, states ...string) (importAcceptance, error) {
 	var best importAcceptance
 	for _, d := range digests[:min(len(digests), maxImportReferrers)] {
 		raw, _, err := reg.Layer(ctx, repo, d)
@@ -712,7 +716,7 @@ func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, di
 			return importAcceptance{}, err
 		}
 		var a importAcceptance
-		if json.Unmarshal(raw, &a) == nil && a.State == importAccepted && a.AcceptedAt > best.AcceptedAt {
+		if json.Unmarshal(raw, &a) == nil && slices.Contains(states, a.State) && a.AcceptedAt > best.AcceptedAt {
 			best = a
 		}
 	}

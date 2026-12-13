@@ -6016,6 +6016,25 @@
       },
       "type": "object"
     },
+    "starterCatalog": {
+      "additionalProperties": false,
+      "description": "The starter catalog the operator imports into registry on first install.",
+      "properties": {
+        "import": {
+          "description": "Import the starter catalog of this Pacto version on first install; an upgrade proposes the newer one as a pending change.",
+          "type": "boolean"
+        },
+        "ref": {
+          "description": "The catalog pack to import, as <repository>:<version>; empty imports Pacto's own at this version.",
+          "type": "string"
+        },
+        "trustKey": {
+          "description": "PEM public key a mirror at ref is signed with; empty verifies the Pacto release workflow.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "tolerations": {
       "items": {
         "additionalProperties": false,

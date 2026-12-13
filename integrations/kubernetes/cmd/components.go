@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/selfobserve"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/starterimport"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/flagx"
 	"github.com/trianalab/pacto/v5/pkg/kubecluster"
@@ -101,6 +102,43 @@ var components = []operatorComponent{
 			"Registry prefix of Pacto's own contract bundles (ghcr.io/trianalab/pacto): the operator applies a Pacto "+
 				"in its namespace for itself, the dashboard and the Evidence Server at the versions that run. Empty: off")
 	}, func(w *wiring) error { return w.mgr.Add(selfObserver(w.mgr.GetClient(), w.o, w.namespace)) }},
+	// Profile observe writes nothing to the registry but its own records: the catalog copy is a write.
+	{"starter catalog", bindStarterFlags, writing((*wiring).addStarterImport)},
+}
+
+// bindStarterFlags registers the starter catalog import's flags.
+func bindStarterFlags(fs *flag.FlagSet, o *options) {
+	fs.BoolVar(&o.starter.enabled, "starter-catalog-import", false,
+		"Import the starter catalog into --registry once per Pacto version: a Job runs pacto block starter "+
+			"from the dashboard image, signed with the installation key; after an upgrade the newer catalog "+
+			"waits as a pending draft a person publishes")
+	fs.StringVar(&o.starter.ref, "starter-catalog-ref", "",
+		"The catalog pack the import copies, as <repository>:<version>, such as a mirror. "+
+			"Empty: the Pacto starter catalog of the bundled version")
+	fs.StringVar(&o.starter.trustConfigMap, "starter-catalog-trust-configmap", "",
+		"ConfigMap in the operator namespace whose "+starterimport.TrustKey+" is the PEM public key "+
+			"the catalog at --starter-catalog-ref is signed with. Empty: the Pacto release workflow's signature")
+}
+
+// addStarterImport adds the Job that imports the starter catalog, when --starter-catalog-import is set and the
+// installation has a registry and an installation key to sign with.
+func (w *wiring) addStarterImport() error {
+	o := w.o
+	deploy := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	switch {
+	case !o.starter.enabled:
+		return nil
+	case o.registry == "" || deploy == "" || dashboardImage == "":
+		setupLog.Info("Starter catalog import is off: it needs registry, OPERATOR_DEPLOYMENT_NAME " +
+			"and a build with a dashboard image")
+		return nil
+	}
+	return w.mgr.Add(&starterimport.Importer{Client: w.mgr.GetClient(), Config: starterimport.Config{
+		Namespace: w.namespace, Deployment: deploy, ServiceAccount: os.Getenv("OPERATOR_SERVICE_ACCOUNT"),
+		Image:    dashboardImage,
+		Registry: o.registry, Ref: o.starter.ref, TrustConfigMap: o.starter.trustConfigMap,
+		RegistrySecret: o.dashboardDeclare.DeclareRegistrySecret, Insecure: w.insecureRegistries,
+		PullSecrets: o.imagePullSecrets, OwnerRef: w.ownerRef}})
 }
 
 // selfObserver is the Observer of the operator's own components. A dev build, a component that is off or an

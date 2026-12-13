@@ -235,6 +235,12 @@ Delivery stays off until `delivery.enabled=true`.
   `kubectl -n pacto-operator-system rollout restart deploy/pacto-operator`.
   Until the restart the old key still signs. Every reader then updates its
   trust entry from the new `snapshotKey`.
+- **Starter catalog:** on first install the operator runs a Job that imports
+  the starter catalog's canonical offerings into `<registry>`, signed with
+  the installation key, and keeps every offering you already published under
+  the same name. After an upgrade the newer catalog waits as a pending draft
+  a person publishes. `starterCatalog.import=false` turns it off; see
+  [What a fresh install holds](../../starter-catalog.md#what-a-fresh-install-holds).
 - **Proposals:** Pacto proposes a registry and a pull Secret it saw running
   pods use, in the upgrade notes and on Data sources, and sets neither.
 - **Member:** a hub that reads the same registry lists this cluster as a
