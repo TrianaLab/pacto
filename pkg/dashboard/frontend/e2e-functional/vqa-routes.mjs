@@ -151,10 +151,10 @@ export const MOCK_OVERLAYS = [
   ['#/settings', 'code-drawer', 'openCode(0)'],
   ['#/build/new?goal=offer&step=3', 'code-drawer', 'openCode(0)'],
   ['#/offerings/postgresql', 'code-drawer', 'openCode(0)'],
-  ['#/services/invoices', 'palette-pay', "openSearch(); const i = document.querySelector('#sq'); i.value = 'pay'; i.dispatchEvent(new Event('input'))"],
-  ['#/services/invoices', 'palette-create', "openSearch(); const i = document.querySelector('#sq'); i.value = 'create'; i.dispatchEvent(new Event('input'))"],
-  ['#/services/invoices', 'palette-empty', "openSearch(); const i = document.querySelector('#sq'); i.value = 'zzqx'; i.dispatchEvent(new Event('input'))"],
-  ['#/services/invoices', 'palette-version', "openSearch(); const i = document.querySelector('#sq'); i.value = 'invoices@0'; i.dispatchEvent(new Event('input'))"],
+  ['#/services/invoices', 'palette-pay', "(async () => { openSearch(); let i; for (let n = 0; n < 100 && !(i = document.querySelector('#sq')); n++) await new Promise((r) => setTimeout(r, 30)); i.value = 'pay'; i.dispatchEvent(new Event('input')); })()"],
+  ['#/services/invoices', 'palette-create', "(async () => { openSearch(); let i; for (let n = 0; n < 100 && !(i = document.querySelector('#sq')); n++) await new Promise((r) => setTimeout(r, 30)); i.value = 'create'; i.dispatchEvent(new Event('input')); })()"],
+  ['#/services/invoices', 'palette-empty', "(async () => { openSearch(); let i; for (let n = 0; n < 100 && !(i = document.querySelector('#sq')); n++) await new Promise((r) => setTimeout(r, 30)); i.value = 'zzqx'; i.dispatchEvent(new Event('input')); })()"],
+  ['#/services/invoices', 'palette-version', "(async () => { openSearch(); let i; for (let n = 0; n < 100 && !(i = document.querySelector('#sq')); n++) await new Promise((r) => setTimeout(r, 30)); i.value = 'invoices@0'; i.dispatchEvent(new Event('input')); })()"],
   ['#/services/invoices', 'palette', 'openSearch()'],
   ['#/services/invoices', 'keys', 'showHelp()'],
   ['#/services/invoices', 'agents', 'openAgents()'],
@@ -163,7 +163,7 @@ export const MOCK_OVERLAYS = [
   ['#/build/new?goal=offer&step=3', 'code', 'openCode(0)'],
   ['#/delivery', 'vuln-gate', "[...document.querySelectorAll('[data-gate]')].find((b) => b.dataset.gate.includes('|vuln|'))?.click()"],
   ['#/vulnerabilities/CVE-2026-48213', 'code-drawer', 'openCode(0)'],
-  ['#/services/invoices', 'palette-cve', "openSearch(); const i = document.querySelector('#sq'); i.value = 'CVE-2026'; i.dispatchEvent(new Event('input'))"],
+  ['#/services/invoices', 'palette-cve', "(async () => { openSearch(); let i; for (let n = 0; n < 100 && !(i = document.querySelector('#sq')); n++) await new Promise((r) => setTimeout(r, 30)); i.value = 'CVE-2026'; i.dispatchEvent(new Event('input')); })()"],
   ['#/services/invoices', 'undo-toast', "toastAct('Approved promote invoices to production. Signing in 10 s.', 'x1')"],
 ];
 // an overlay opens on its demo-named route
