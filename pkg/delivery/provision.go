@@ -436,13 +436,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
 		}
-		if cur != nil {
-			c.Connection = connectionOf(cur.binding, c.Name, name)
-			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
-				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
-				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})
-			}
-		}
+		p.Notes = append(p.Notes, connect(&c, cur, name)...)
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
@@ -450,6 +444,22 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		p.Changes = p.Changes[:MaxProvisionChanges]
 	}
 	return p
+}
+
+// connect sets the connection change c gives the workload of the
+// configuration name, which cur asks for (nil for a delete), and is the note
+// it gets when its binding reads outputs the offering does not declare.
+func connect(c *ProvisionChange, cur *request, name string) []ProvisionNote {
+	if cur == nil {
+		return nil
+	}
+	c.Connection = connectionOf(cur.binding, c.Name, name)
+	msg := cur.binding.UndeclaredOutputsNote(name, cur.provider)
+	if msg == "" {
+		return nil
+	}
+	e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+	return []ProvisionNote{{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next}}
 }
 
 // unionKeys is every key of a or b, sorted.

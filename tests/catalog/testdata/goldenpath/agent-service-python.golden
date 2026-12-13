@@ -92,7 +92,7 @@ readiness:
       status: not-done
       type: document
       weight: 20
-  expires: "2027-03-12"
+  expires: <dated by the run>
   minScore: 80
 state:
   dataCriticality: medium

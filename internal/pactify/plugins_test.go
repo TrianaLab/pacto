@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // twoPlugins is a golden path that names dockerfile and github-actions.
@@ -279,5 +280,43 @@ func TestTemplateSensitiveFiles(t *testing.T) {
 	}
 	if Copied("template/variables.schema.json") || Copied("PACTO.YAML") || !Copied("README.md") {
 		t.Error("Copied")
+	}
+}
+
+// refusedPath is the path a TemplateFileSensitive refusal names, empty for
+// any other error.
+func refusedPath(err error) string {
+	if r, ok := refusal.As(err); ok && r.Code == refusal.TemplateFileSensitive {
+		return r.Path
+	}
+	return ""
+}
+
+// TestSignedGoldenPathSensitiveFiles: the golden path's own Dockerfile needs
+// a person unless a trusted template key verified the path's signature;
+// a plugin's sensitive file needs one either way.
+func TestSignedGoldenPathSensitiveFiles(t *testing.T) {
+	signed := fleet.CreationStep{Status: fleet.StepStatusDone, Detail: "signed by starter-catalog"}
+	create := func(sig fleet.CreationStep, plugins ...string) (string, error) {
+		fsys := goldenPath(twoPlugins)
+		fsys["Dockerfile"] = &fstest.MapFile{Data: []byte("FROM x\n")}
+		dir := filepath.Join(t.TempDir(), "gift-cards")
+		_, err := Init(context.Background(), Options{Dir: dir, Owner: "checkout", Template: &Template{FS: fsys, Ref: "oci://ghcr.io/platform/http-service:1.0.0",
+			Digest: pathDigest, Signature: sig, RunPlugins: plugins, Find: installed,
+			Run: runFunc(plugin.GeneratedFile{Path: ".github/workflows/ci.yaml", Content: "on: push\n"})}}, os.WriteFile)
+		return dir, err
+	}
+	if _, err := create(fleet.CreationStep{Status: fleet.StepStatusUnknown}); refusedPath(err) != "Dockerfile" {
+		t.Fatalf("unsigned: %v", err)
+	}
+	dir, err := create(signed)
+	if err != nil {
+		t.Fatalf("signed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Dockerfile")); err != nil {
+		t.Errorf("the signed path's Dockerfile was not written: %v", err)
+	}
+	if _, err := create(signed, "dockerfile"); refusedPath(err) != ".github/workflows/ci.yaml" {
+		t.Errorf("signed with a plugin: %v", err)
 	}
 }

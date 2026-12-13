@@ -8,6 +8,6 @@ A connection no longer collides with another: Pacto wires each key of a configur
 
 The starter queue offering's natsJetstream adapter writes its connection as the Secret `<resource>-nats` (`NATS_URL`, `NATS_STREAM` and `NATS_SUBJECTS`) beside the ConfigMap of the same name and declares it, and the cache offering's valkey Secret also holds the server's `host` and `port`, so a worker or a service reads a queue and a cache under a Kustomization Pacto created.
 
-The http-postgres and worker-queue golden paths' skeletons in every language read exactly those variables: http-postgres serves `/healthz` (a database ping) and `PUT` and `GET /items/{id}` on PostgreSQL, and worker-queue consumes its JetStream stream, logs each payload and acknowledges it. Each skeleton ships a Dockerfile, which a person approves at `pacto init` (or `--confirm-sensitive`).
+The http-postgres and worker-queue golden paths' skeletons in every language read exactly those variables: http-postgres serves `/healthz` (a database ping) and `PUT` and `GET /items/{id}` on PostgreSQL, and worker-queue consumes its JetStream stream, logs each payload and acknowledges it. Each skeleton ships a Dockerfile, which `pacto init` writes with no prompt when a publisher the trust config names signed the golden path; an unverified one still needs a person (or `--confirm-sensitive`).
 
 Migration: a workload that read a connection key by its bare name (`uri`, `password`, `AWS_ENDPOINT_URL`) reads it under its configuration's prefix (`DATABASE_URI`, `CACHE_PASSWORD`, `BACKUPS_AWS_ENDPOINT_URL`).

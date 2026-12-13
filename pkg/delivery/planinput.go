@@ -99,26 +99,8 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
 		Name: stage.Metadata.Name, Cluster: stage.Metadata.Cluster,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
-	if spec.Type == TypeProvision {
-		return assembleProvision(ctx, src, in, stage, now)
-	}
-	if spec.Type == TypeRestore {
-		return assembleRestore(ctx, src, in, stage), nil
-	}
-	if spec.Type == TypeDeleteData {
-		return assembleDeleteData(ctx, src, in), nil
-	}
-	if spec.Type == TypeAutonomy {
-		assembleAutonomy(ctx, src, stage, &in)
-		return in, nil
-	}
-	if spec.Type == TypeRotateSecret && stage.Status.Pointer != "" {
-		_, in.Rotated = src.Revisions(ctx, stage, "", stage.Status.Pointer)
-		return in, nil
-	}
-	if spec.Type == TypeAutonomyRamp {
-		assembleRamp(ctx, src, stage, &in)
-		return in, nil
+	if out, done, err := assembleOwnReads(ctx, src, in, stage, now); done {
+		return out, err
 	}
 	inspectSides(src, stage, &in)
 	// A rollback a person or agent raised is projected onto the graph too
@@ -152,6 +134,29 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
 	return in, err
+}
+
+// assembleOwnReads gathers the input of an operation type that reads only
+// what it names itself; done is false for every other type.
+func assembleOwnReads(ctx context.Context, src PlanSources, in PlanInput, stage StageObject, now time.Time) (PlanInput, bool, error) {
+	switch {
+	case in.Spec.Type == TypeProvision:
+		out, err := assembleProvision(ctx, src, in, stage, now)
+		return out, true, err
+	case in.Spec.Type == TypeRestore:
+		return assembleRestore(ctx, src, in, stage), true, nil
+	case in.Spec.Type == TypeDeleteData:
+		return assembleDeleteData(ctx, src, in), true, nil
+	case in.Spec.Type == TypeAutonomy:
+		assembleAutonomy(ctx, src, stage, &in)
+	case in.Spec.Type == TypeRotateSecret && stage.Status.Pointer != "":
+		_, in.Rotated = src.Revisions(ctx, stage, "", stage.Status.Pointer)
+	case in.Spec.Type == TypeAutonomyRamp:
+		assembleRamp(ctx, src, stage, &in)
+	default:
+		return in, false, nil
+	}
+	return in, true, nil
 }
 
 // inspectSides lets a promote or a rollback read the deploy artifacts of

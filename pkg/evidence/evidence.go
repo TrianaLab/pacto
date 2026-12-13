@@ -357,27 +357,16 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("provider %q must be a lowercase slug of at most %d bytes", p.Provider, maxSlugBytes)
 	case !p.Phase.valid():
 		return fmt.Errorf("unknown phase %q", p.Phase)
-	case len(p.Mismatches) > MaxProvisionMismatches:
-		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
 	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage && p.Wrap != WrapValuesUnobservable:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
-	case len(p.Composed) > MaxProvisionComposed:
-		return fmt.Errorf("%d composed objects exceed the limit of %d", len(p.Composed), MaxProvisionComposed)
 	}
-	for _, c := range p.Composed {
-		if !ComposedRef.MatchString(c) {
-			return fmt.Errorf("composed %q must be Kind[.group]/name", c)
-		}
+	if err := validProvisionLists(p.Mismatches, p.Composed); err != nil {
+		return err
 	}
 	if err := validProvisionReason(p.Reason); err != nil {
 		return err
-	}
-	for _, m := range p.Mismatches {
-		if !mismatchPath.MatchString(m) {
-			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
-		}
 	}
 	if p.Cluster != nil {
 		if err := p.Cluster.Validate(); err != nil {
@@ -385,6 +374,28 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
+}
+
+// validProvisionLists bounds a provisioning report's mismatches and composed
+// objects and checks the shape of each.
+func validProvisionLists(mismatches, composed []string) error {
+	if len(mismatches) > MaxProvisionMismatches {
+		return fmt.Errorf("%d mismatches exceed the limit of %d", len(mismatches), MaxProvisionMismatches)
+	}
+	if len(composed) > MaxProvisionComposed {
+		return fmt.Errorf("%d composed objects exceed the limit of %d", len(composed), MaxProvisionComposed)
+	}
+	for _, c := range composed {
+		if !ComposedRef.MatchString(c) {
+			return fmt.Errorf("composed %q must be Kind[.group]/name", c)
+		}
+	}
+	for _, m := range mismatches {
+		if !mismatchPath.MatchString(m) {
+			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
+	}
+	return nil
 }
 
 // validProvisionReason bounds a provisioning report's reason: printable text

@@ -85,6 +85,15 @@ out="$(cd "$WORK/invalid" && reg "$PACTO" init shop --from "$(ref worker-queue)"
 [ "$(repo_tags acme/shop)" = '[]' ] || sc_fail "the refused create published acme/shop: $(repo_tags acme/shop)"
 [ -z "$(kubectl get "$(sc_kinds)" -A -o name 2>/dev/null)" ] || sc_fail "a composite exists after the refused create: $(kubectl get "$(sc_kinds)" -A -o name)"
 pass "pacto init refuses ParameterOutOfRange for quotaGi and retentionHours; nothing is published and no composite exists"
+# Unverified (no template key), the golden path's Dockerfile waits for a
+# person: TemplateFileSensitive, nothing written. Signed by a trusted key,
+# every create below writes it with no prompt.
+mkdir -p "$WORK/unverified"
+out="$(cd "$WORK/unverified" && reg "$PACTO" init shop --from "$(ref worker-queue)" --language go --owner "$APP_NS" \
+  --registry "$REG_HOST/acme" --values "$WORK/shop.yaml" --set service.version=0.3.0 2>&1 || true)"
+{ grep -q 'only a person approves' <<<"$out" && grep -q 'Dockerfile' <<<"$out" && [ ! -e "$WORK/unverified/shop/pacto.yaml" ]; } \
+  || sc_fail "pacto init from an unverified golden path wrote its Dockerfile with no confirmation: $out"
+pass "pacto init from an unverified golden path is refused TemplateFileSensitive for its Dockerfile; nothing is written"
 
 section "SETUP: shop and shop2 published, their artifacts and the offerings signed by the organization's CI"
 sc_ctx catalog hub publish

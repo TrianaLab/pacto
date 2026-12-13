@@ -17,7 +17,7 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:f9dea3dc0ce3f119c10190c2d0b8ab4a50c669c9db237d275acf6cf0dd3ceba7
+    digest: sha256:59602f9d75706159446adad6fc9634a0503b9488ade2d6834a417694f816bf88
     ref: worker-queue
     skeleton: node
 capabilities:
@@ -69,7 +69,7 @@ readiness:
       status: not-done
       type: document
       weight: 20
-  expires: "2027-03-12"
+  expires: <dated by the run>
   minScore: 80
 state:
   dataCriticality: low

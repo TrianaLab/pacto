@@ -250,14 +250,16 @@ func run(t *testing.T, net, alias, image string, env []string, extra ...string) 
 	return id
 }
 
-// docker runs docker args and prints its output; a failure fails t.
+// docker runs docker args and prints its standard output; a failure fails t
+// with both streams. Only stdout is returned: docker run writes its pull
+// progress to stderr, which must never leak into a container id.
 func docker(t *testing.T, args ...string) string {
 	t.Helper()
-	var out bytes.Buffer
+	var out, errOut bytes.Buffer
 	cmd := exec.Command("docker", args...)
-	cmd.Stdout, cmd.Stderr = &out, &out
+	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
-		t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out.String())
+		t.Fatalf("docker %s: %v\n%s%s", strings.Join(args, " "), err, out.String(), errOut.String())
 	}
 	return out.String()
 }

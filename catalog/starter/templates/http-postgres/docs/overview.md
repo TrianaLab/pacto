@@ -11,8 +11,9 @@ can be recovered to any point within the retention.
   service root and `service.origin.skeleton` records it. Each serves
   `GET /healthz`, which pings the database, and `PUT /items/{id}` and
   `GET /items/{id}`, which store and read a text item in it, on port 8080,
-  and ships a `Dockerfile`. A person approves the Dockerfile: `pacto init`
-  asks, or takes `--confirm-sensitive`.
+  and ships a `Dockerfile`. Signed by a publisher your trust config names,
+  `pacto init` writes it with no prompt; unverified, a person approves it
+  (`pacto init` asks, or takes `--confirm-sensitive`).
 - An OpenAPI interface of those endpoints, to replace with its own.
 - The `database` configuration on the `postgresql` interface (class `small`,
   version 17) and the `backups` configuration on the `bucket` interface.

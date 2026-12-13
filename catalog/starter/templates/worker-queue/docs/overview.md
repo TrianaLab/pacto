@@ -8,9 +8,10 @@ A golden path for a worker that consumes a durable message queue.
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
   service root and `service.origin.skeleton` records it. Each consumes the
   queue's JetStream stream through the durable consumer `worker`, logs each
-  message's payload and acknowledges it, and ships a `Dockerfile`. A person
-  approves the Dockerfile: `pacto init` asks, or takes
-  `--confirm-sensitive`.
+  message's payload and acknowledges it, and ships a `Dockerfile`. Signed by
+  a publisher your trust config names, `pacto init` writes it with no
+  prompt; unverified, a person approves it (`pacto init` asks, or takes
+  `--confirm-sensitive`).
 - The `jobs` configuration on the `queue` interface (a week of retention),
   provisioned in each environment through the offering your platform map
   names for the interface there.

@@ -24,7 +24,7 @@ service:
   owner:
     team: checkout
   origin:
-    digest: sha256:62c3fa9a8fd1b8b07abd39b2eb865bdc43e7538c2efed2edfecca69c71fce56d
+    digest: sha256:cb47a902d19c44c8915c2fdfac8e3f32e81c02ee1fb2765019be30e4a5ad6892
     ref: http-postgres
     skeleton: node
 capabilities:
@@ -89,7 +89,7 @@ readiness:
       status: not-done
       type: document
       weight: 20
-  expires: "2027-03-12"
+  expires: <dated by the run>
   minScore: 80
 state:
   dataCriticality: low

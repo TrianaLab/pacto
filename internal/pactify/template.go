@@ -217,7 +217,7 @@ func (p *planner) copyTemplate() error {
 		if bytes.Contains(data, []byte("PRIVATE KEY-----")) {
 			return fmt.Errorf("the golden path %s ships a private key at %s: a service created from it signs with its own key, so the path is refused", t.Ref, name)
 		}
-		_, err = p.addFile("the golden path", name, data)
+		_, err = p.addFile(fromGoldenPath, name, data)
 		return err
 	})
 }
@@ -225,7 +225,7 @@ func (p *planner) copyTemplate() error {
 // addFile plans a file a golden path or a plugin gives, add-only. A name
 // that is not relative, climbs out or lies under .git is refused
 // (block.CheckTemplatePath). A sensitive file is
-// listed apart, for a person to confirm. With
+// listed apart, for a person to confirm (confirmSensitive). With
 // --delivery a file under delivery/ is left out, so the Pacto resource and
 // Stages planned are the ones Pacto writes.
 func (p *planner) addFile(from, name string, data []byte) (string, error) {
@@ -239,9 +239,15 @@ func (p *planner) addFile(from, name string, data []byte) (string, error) {
 	action := p.file(name, string(data))
 	if action != Keep && block.SensitiveTemplateFile(name, data) {
 		p.r.Sensitive = append(p.r.Sensitive, name)
+		if from != fromGoldenPath {
+			p.r.pluginSensitive = append(p.r.pluginSensitive, name)
+		}
 	}
 	return action, nil
 }
+
+// fromGoldenPath is the source addFile names for the golden path's own files.
+const fromGoldenPath = "the golden path"
 
 // validateTemplate validates the created contract over exactly what the
 // bundle will hold: every file planned, the files the folder keeps as they are

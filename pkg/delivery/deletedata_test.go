@@ -84,15 +84,28 @@ func keptReport(phase evidence.ProvisionPhase, at time.Time, composed ...string)
 // revision that report is about; a person always decides, and an agent
 // may only propose it.
 func TestDeleteDataDeletesExactlyWhatTheRetireKept(t *testing.T) {
-	unsigned := keptReport(evidence.PhaseDeleting, now.Add(time.Hour), "Secret/forged")
-	unsigned.Verified = false
-	in := deleteDataIn(keptReport(evidence.PhaseReady, now.Add(-time.Hour), "Secret/old"), unsigned, keptReport(evidence.PhaseDeleting, now, kept...))
-	p := planOf(in)
+	p := planOf(retireKeptIn())
 	c := p.Provision.Changes[0]
 	if c.Action != ProvisionDeleteData || !slices.Equal(c.Kept, kept) || c.Name != "invoices-database-staging" || c.Namespace != "team-billing" ||
 		c.Kind != "PostgreSQL" || c.Offering != "postgresql" || !c.Destructive || p.Provision.Revision != "oci://reg.example/pactos/invoices@"+c1 {
 		t.Fatalf("plan = %+v", p.Provision)
 	}
+}
+
+// retireKeptIn is a delete-data reading an older report, a newer unsigned
+// one and the newest signed retire, which kept kept.
+func retireKeptIn() PlanInput {
+	unsigned := keptReport(evidence.PhaseDeleting, now.Add(time.Hour), "Secret/forged")
+	unsigned.Verified = false
+	return deleteDataIn(keptReport(evidence.PhaseReady, now.Add(-time.Hour), "Secret/old"), unsigned, keptReport(evidence.PhaseDeleting, now, kept...))
+}
+
+// TestDeleteDataNeedsAPerson: the plan for what the retire kept passes its
+// gate yet always waits for a person; an agent may only propose it, and an
+// approval for other objects is stale.
+func TestDeleteDataNeedsAPerson(t *testing.T) {
+	in := retireKeptIn()
+	p := planOf(in)
 	if v := verdictOf(t, p, GateDeleteData); v.Result != Pass {
 		t.Fatalf("delete-data = %+v", v)
 	}

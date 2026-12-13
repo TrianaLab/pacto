@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -219,12 +220,17 @@ func goldenPathGolden(t *testing.T, path, dir string) {
 		fmt.Fprintf(&b, "== %s\n", rel)
 		if rel == "pacto.yaml" || strings.HasPrefix(rel, "environments/") {
 			raw, _ := os.ReadFile(p)
-			b.Write(raw)
+			b.Write(datedExpiry.ReplaceAll(raw, []byte("${1}<dated by the run>")))
 		}
 		return nil
 	})
 	renderGolden(t, path, b.Bytes())
 }
+
+// datedExpiry is an expiry the creation dates from the day it runs (the
+// readiness section's): the golden holds a placeholder, so it never goes
+// stale at midnight.
+var datedExpiry = regexp.MustCompile(`(?m)^(\s*expires: )"\d{4}-\d{2}-\d{2}"$`)
 
 // treeStore is a bundle store that serves the starter tree's entries at
 // their published coordinates, so a contract started from a golden path

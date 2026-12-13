@@ -3049,8 +3049,10 @@ files each one names. --language picks the skeleton the service starts from
 among the ids the path's service.template.skeletons lists (go, python, java,
 node or dotnet in the starter catalog): its files are copied into the service
 and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
-secret reference is listed under Sensitive and written only once you confirm
-it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
+secret reference is listed under Sensitive. When a template key of --trust verified the path's
+signature, the path's own files are written with no prompt; otherwise, and for a file a plugin
+returns, it is written only once you confirm it at the prompt or pass --confirm-sensitive
+(TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
 under publish.deploy; otherwise the delivery step says why none was planned.
 
@@ -3083,7 +3085,7 @@ pacto init [dir...] [flags]
 ```
       --call-window duration               with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)
       --cluster[=true|false]               draft a contract for every workload in the cluster that no Pacto describes, reading the current kubeconfig context
-      --confirm-sensitive[=true|false]     with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking
+      --confirm-sensitive[=true|false]     with --from: write the sensitive files an unverified golden path or a plugin gives (CI, code owners, a Dockerfile or a secret reference) without asking
       --continue string                    with --cluster: resume the read where a run --max-items stopped while listing workloads left off
       --delivery[=true|false]              also writes delivery/pacto.yaml, the Pacto resource that ships inside every version of a manifests deploy; Pacto creates each environment's Stage once delivery is on
       --describe-only[=true|false]         write a contract that only describes the service: its next steps say how to validate it, never how to publish it

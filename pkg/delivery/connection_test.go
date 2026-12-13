@@ -79,8 +79,7 @@ func TestEnvName(t *testing.T) {
 // connection only when its offering's outputs declare keys and the Secret
 // they land in, named as they declare it beside the resource the plan
 // creates; an offering that declares no outputs, an identity output or a
-// control-plane offering gives none, and an unreadable revision gives none
-// and says why.
+// control-plane offering gives none.
 func TestConnectionSecretInServiceNamespace(t *testing.T) {
 	svc := ServiceRef{Name: "invoices"}
 	resource := ResourceName("", "invoices", "database", "staging")
@@ -111,8 +110,13 @@ func TestConnectionSecretInServiceNamespace(t *testing.T) {
 			t.Errorf("%q: got %v %q", file, got, unread)
 		}
 	}
-	// Two claims give two connections, sorted by Secret; the key password
-	// both give lands in two variables, each prefixed by its configuration.
+}
+
+// TestConnectionsOfTwoClaims: two claims give two connections, sorted by
+// Secret; the key password both give lands in two variables, each prefixed
+// by its configuration. An unreadable revision gives none and says why.
+func TestConnectionsOfTwoClaims(t *testing.T) {
+	svc := ServiceRef{Name: "invoices"}
 	two := withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [password], secret: 'a-{name}'}\n")
 	two.Name = "cache"
 	both := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), pgOutputs), two)
