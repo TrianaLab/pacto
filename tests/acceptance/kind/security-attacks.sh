@@ -829,7 +829,7 @@ service:
   offering: sec-leaky
   owner: {team: platform}
 configurations:
-  - {name: default, schema: schema.json, values: values.yaml, required: false}
+  - {name: default, schema: schema.json, required: false}
 YAML
   printf '{"type":"object","additionalProperties":false,"properties":{"backup":{"type":"object","x-pacto-tier":"tunable"}}}\n' >"$work/offering/schema.json"
   printf 'backup:\n  accessKeyId: %s\n' "$key" >"$work/offering/values.yaml"
