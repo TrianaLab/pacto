@@ -296,8 +296,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // the ceiling leaves about 0.8 KB of headroom. Lane G2's WrittenOutsideBlock,
 // in the code enum every tool repeats, measures 494.5 KB; Lane G4's
 // ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
-// that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
-const toolsListCeiling = 496_800
+// that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom. The
+// canvas's ordered publish (intent_digests, resume_from and change_set on
+// pacto_block_publish) and inline interfaces in the start keys measure
+// 497.4 KB, so the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 498_300
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

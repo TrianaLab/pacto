@@ -204,6 +204,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/publish/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish reviewed block changes in order
+         * @description Publishes several changes a person planned and reviewed, one by one through the same path POST /api/block/publish takes, in dependency order and under one change set id. The first failure stops the rest: the answer says what landed, and a retry with resumeFrom at the failed step resumes there. A change that does not decode refuses the whole set before anything is written.
+         */
+        post: operations["block-publish-set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/test": {
         parameters: {
             query?: never;
@@ -2028,6 +2048,20 @@ export interface components {
             ladders: components["schemas"]["Block.MapLadder"][] | null;
             maxLifetime?: string;
         };
+        "Block.PublishStep": {
+            /** @description The refusal code of a failed block */
+            code?: string;
+            /** @description The digest of what was written, when the write names one */
+            digest?: string;
+            /** @description Why the block failed */
+            error?: string;
+            kind: string;
+            name?: string;
+            /** @description What was written, oci://repo:tag */
+            ref?: string;
+            /** @enum {string} */
+            status: "published" | "failed" | "skipped";
+        };
         "Block.Published": {
             digest: string;
             ref: string;
@@ -2360,6 +2394,8 @@ export interface components {
             action?: "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
+            /** @description The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent */
+            changeSet?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs); its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;
@@ -2403,11 +2439,28 @@ export interface components {
             /** @description The version published, MAJOR.MINOR.PATCH above the newest */
             version?: string;
         };
+        BlockPublishSetInput: {
+            /** @description The change set every block's audit record names; a fresh one when absent. A retry passes the one the first answer named */
+            changeSet?: string;
+            /** @description The reviewed changes, each with its intent digest; they publish in dependency order (ladder and placement, interface, adapter, offering, services in the order given, policy and Stage), not in the order listed */
+            changes: components["schemas"]["BlockPublishInput"][] | null;
+            /**
+             * Format: int64
+             * @description The step to resume from, by its position in steps: the failed step of the previous answer; the steps before it are skipped
+             */
+            resumeFrom?: number;
+        };
         BlockPublished: {
             /** @description True for a draft a person accepts with their own signature; false for a version your fresh login signed */
             draft: boolean;
             /** @description What was written, oci://repo:tag */
             ref: string;
+        };
+        BlockPublishedSet: {
+            /** @description The change set every block's audit record names */
+            changeSet: string;
+            /** @description Every block in publish order: published, failed (the first failure stops the rest) or skipped */
+            steps: components["schemas"]["Block.PublishStep"][] | null;
         };
         BlockReport: {
             checks: components["schemas"]["BlockReportCheck"][] | null;
@@ -13651,6 +13704,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockPublished"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-publish-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockPublishSetInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPublishedSet"];
                 };
             };
             /** @description Error */

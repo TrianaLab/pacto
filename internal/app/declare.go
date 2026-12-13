@@ -27,6 +27,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/diff"
@@ -132,6 +133,10 @@ type DeclareRequest struct {
 	// run.pacto.external.offering and never as the service's own offering, so a claim
 	// never lists the system as a provider of the offering.
 	Offering string
+	// Interfaces are set only on a claim: the interfaces the external
+	// system exposes, each with its port and protocol, written with a blank
+	// spec each.
+	Interfaces []block.InlineInterface
 	// Fleet is the fleet the offering's providers are read from; nil reads
 	// the offerings published under Registry.
 	Fleet *fleet.FleetSnapshot
@@ -559,8 +564,15 @@ func (pl *declarePlanner) externalSource(ctx context.Context) error {
 	if offering != "" {
 		raw += "metadata:\n  " + fleet.ExternalOfferingMetadataKey + ": " + discover.Quote(offering) + "\n"
 	}
+	entries, files := inlineInterfaces(name, pl.req.Interfaces)
+	files[DefaultContractPath] = []byte(raw + entries)
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion()}, Fields: []contract.Inferred{}}
-	return pl.writeFile(DefaultContractPath, []byte(raw))
+	for path, data := range files {
+		if err := pl.writeFile(path, data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // inferredRepo reports whether repo is under a pacto-inferred segment.

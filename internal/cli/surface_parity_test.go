@@ -677,6 +677,9 @@ func blockRows() []surfaceRow {
 	const whyKey = "covered by pacto_block_plan: a shared dashboard plans and publishes only from a subject the viewer's view shows, named as POST /api/fleet/declare names it; the CLI and MCP name the subject in the start"
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
+	const pubSet = "POST /api/block/publish/set"
+	const whySet = "covered by pacto_block_publish: an ordered publish of several reviewed changes: the route takes them with their intent digests, MCP names the plans it keeps by intent_digests and the CLI repeats --plan"
+	const whyInterface = "the CLI spells start.scratch.interfaces and start.external.interfaces --interface <name>:<port>/<protocol>: pacto_block_plan and the dashboard set them in start"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
 	const whyCLIPage = "the CLI pages with the index's own position; MCP and the dashboard carry it in an opaque cursor"
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
@@ -734,6 +737,13 @@ func blockRows() []surfaceRow {
 			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
 			{"", "", plan + " body.serviceKey", whyKey},
 			{"", "", pub + " body.serviceKey", whyKey},
+			{"block publish --change-set", "pacto_block_publish.change_set", pub + " body.changeSet", ""},
+			{"", "", pubSet + " body.changeSet", whySet},
+			{"block publish --resume-from", "pacto_block_publish.resume_from", pubSet + " body.resumeFrom", ""},
+			{"", "pacto_block_publish.intent_digests", pubSet + " body.changes", whySet},
+			{"block plan --interface", "", "", whyInterface},
+			{"block publish --interface", "", "", whyInterface},
+			{"block test --interface", "", "", whyInterface},
 		},
 		alike("block list", "pacto_block_list", list, "", "registry", "kind"),
 		alike("block list", "", "", whyOutput, "output"),

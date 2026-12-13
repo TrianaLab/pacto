@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -195,8 +196,11 @@ type blockTestArgs struct {
 }
 
 type blockPublishArgs struct {
-	IntentDigest string `json:"intent_digest"`
-	OnBehalfOf   string `json:"on_behalf_of"`
+	IntentDigest  string   `json:"intent_digest"`
+	IntentDigests []string `json:"intent_digests"`
+	ResumeFrom    int      `json:"resume_from"`
+	ChangeSet     string   `json:"change_set"`
+	OnBehalfOf    string   `json:"on_behalf_of"`
 }
 
 // blockPlanView is a plan as pacto_block_plan answers it: the view pacto
@@ -506,11 +510,15 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Annotations: writes(false, false, true),
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name. A plan holding codes that need a person writes nothing: the answer is " +
-			"the decision to prepare for that person. Run pacto_impact first.",
+			"the decision to prepare for that person. Run pacto_impact first. intent_digests publishes several in dependency order under one " +
+			"change_set; the first failure stops the rest, and resume_from at the failed step retries from there.",
 		InputSchema: inputSchema(map[string]property{
-			"intent_digest": {Type: "string", Description: "The intentDigest of the plan you reviewed"},
-			"on_behalf_of":  {Type: "string", Description: "The person you act for (asserted, never verified)"},
-		}, []string{"intent_digest"}),
+			"intent_digest":  {Type: "string", Description: "The intentDigest of the plan you reviewed"},
+			"intent_digests": {Type: "array", Items: "string", Description: "Several intentDigests, published in dependency order"},
+			"resume_from":    {Type: "integer", Description: "With intent_digests, the step to resume from"},
+			"change_set":     {Type: "string", Description: "The change set id the audit records name", Pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+			"on_behalf_of":   {Type: "string", Description: "The person you act for (asserted, never verified)"},
+		}, nil),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPublish(ctx, req, b, plans, a)
 	})
@@ -983,6 +991,15 @@ func planWithin(req *mcpsdk.CallToolRequest, m map[string]any, answer func(map[s
 // planned under a.intent_digest; a plan that needs a person writes nothing
 // and answers the decision to prepare.
 func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
+	if (a.IntentDigest == "") == (len(a.IntentDigests) == 0) {
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "intent_digest", "name exactly one of intent_digest (one plan) and intent_digests (several, published in order)")
+	}
+	if n := noteFrom(ctx); n != nil {
+		n.changeSet = a.ChangeSet
+	}
+	if len(a.IntentDigests) > 0 {
+		return blockPublishSet(ctx, req, b, plans, a)
+	}
 	user, _ := callerOf(ctx, req)
 	p, ok := plans.get(user, a.IntentDigest)
 	switch {
@@ -994,7 +1011,7 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	case a.OnBehalfOf == "":
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
 	}
-	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf}
+	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf, ChangeSet: a.ChangeSet}
 	ctx, err := b.withCaller(ctx, p.Change, approval)
 	if err != nil {
 		return nil, nil, err
@@ -1004,6 +1021,46 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	r, err := jsonResult(map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": a.OnBehalfOf})
+	return r, nil, err
+}
+
+// blockPublishSet publishes the plans a.IntentDigests name one by one, in
+// dependency order (block.PublishSet), as drafts under one change set: every
+// plan is read first, and an unknown one, or one that needs a person,
+// writes nothing.
+func blockPublishSet(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
+	if a.OnBehalfOf == "" {
+		return refusalResult(onBehalfOfRequired(), nil), nil, nil
+	}
+	set := cmp.Or(a.ChangeSet, block.NewChangeSet()) // the schema's pattern checked a.ChangeSet
+	user, _ := callerOf(ctx, req)
+	ps := make([]block.Plan, len(a.IntentDigests))
+	for i, d := range a.IntentDigests {
+		p, ok := plans.get(user, d)
+		switch {
+		case !ok:
+			return nil, nil, refusal.New(refusal.IntentRequired, "intent_digests["+strconv.Itoa(i)+"]", "no plan of yours has intent digest "+d+" here: plan the change with pacto_block_plan and pass its intentDigest")
+		case len(p.NeedsPerson) > 0:
+			r, err := jsonResult(map[string]any{"written": false, "needsPerson": p.NeedsPerson, "prepareDecision": prepareDecision(p)})
+			return r, nil, err
+		}
+		ps[i] = p
+	}
+	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf, ChangeSet: set}
+	steps, err := block.PublishSet(ps, a.ResumeFrom, func(_ int, p block.Plan) (block.Ref, error) {
+		ctx, err := b.withCaller(ctx, p.Change, approval)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return b.Kernel.Publish(ctx, p, approval)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if n := noteFrom(ctx); n != nil {
+		n.changeSet = set
+	}
+	r, err := jsonResult(map[string]any{"changeSet": set, "steps": steps, "draft": true, "onBehalfOf": a.OnBehalfOf})
 	return r, nil, err
 }
 

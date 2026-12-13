@@ -18,6 +18,7 @@ block-get: {tool: pacto_block_get}
 block-list: {tool: pacto_block_list}
 block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
+block-publish-set: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}
 capabilities: {tool: pacto_capabilities}
 connect: {not-a-capability: "the client configuration a person adds before the agent connects: pacto mcp config prints the same"}
