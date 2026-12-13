@@ -296,12 +296,18 @@ type demoOfferingPlanner struct{ life demoServicePlanner }
 
 // Plan is the declared offering c accepts, or the first check it fails.
 func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if c.Start == nil && block.LifecycleChange(c) {
+	switch {
+	case c.Start == nil && block.LifecycleChange(c):
 		return o.life.Plan(ctx, c)
-	}
-	if startsFromStarter(c) {
+	case startsFromStarter(c):
 		return planStarter(c)
 	}
+	return planInferred(c)
+}
+
+// planInferred is the declared offering c accepts from an inferred
+// offering the tab read, or the first check it fails.
+func planInferred(c block.Change) (block.Plan, error) {
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
@@ -511,17 +517,30 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	if now.IntentDigest != p.IntentDigest {
 		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
 	}
-	if w.person(r) && w.tab.stores(now) {
-		return w.tab.publish(now, w.who(r)), false, nil
+	if w.person(r) {
+		return w.publishAs(w.who(r), now)
 	}
-	// a person's request from Offerings, or a Fix of a dependency's range, is the service's next revision, read by every
-	// page at once; the promoter carries a Fix up the service's Stages (the demo story's chapters 2 and 3)
-	if fix := fixesRange(now.Change); w.person(r) && (fix || isRequest(now.Change)) && w.tab != nil && w.tab.onRevision != nil {
-		return w.nextRevision(now, w.who(r), fix)
-	}
-	// a person's new offering from the starter catalog is listed in Offerings at once (the "Offer something to teams" demo)
-	if w.person(r) && startsFromStarter(now.Change) && w.tab != nil && w.tab.onRevision != nil {
-		rev, err := starterRevision(now, w.who(r))
+	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
+	return ref, true, err
+}
+
+// publishAs publishes the plan now a person who signed: a ladder or gate
+// the tab keeps; a request from Offerings, or a Fix of a dependency's range,
+// as the service's next revision, read by every page at once (the promoter
+// carries a Fix up the service's Stages, the demo story's chapters 2 and 3); a
+// new offering from the starter catalog, listed in Offerings at once (the
+// "Offer something to teams" demo); anything else answers the reference a
+// live host would write.
+func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool, error) {
+	folds := w.tab != nil && w.tab.onRevision != nil
+	fix := fixesRange(now.Change)
+	switch {
+	case w.tab.stores(now):
+		return w.tab.publish(now, who), false, nil
+	case folds && (fix || isRequest(now.Change)):
+		return w.nextRevision(now, who, fix)
+	case folds && startsFromStarter(now.Change):
+		rev, err := starterRevision(now, who)
 		if err == nil {
 			err = w.tab.onRevision(rev)
 		}
@@ -530,11 +549,7 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 		}
 		return refOf(rev), false, nil
 	}
-	if w.person(r) {
-		return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
-	}
-	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
-	return ref, true, err
+	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
 }
 
 // nextRevision folds the service's next revision, a Fix (fix) or a request
