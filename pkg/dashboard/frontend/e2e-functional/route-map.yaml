@@ -970,7 +970,6 @@ routes:
         aboveFold: true
       - id: provisioning
         heading: h2:Provisioning
-        aboveFold: false
       - id: registry
         heading: h2:Registry
         aboveFold: true
@@ -1010,7 +1009,6 @@ routes:
         aboveFold: true
       - id: provisioning
         heading: h2:Provisioning
-        aboveFold: false
       - id: registry
         heading: h2:Registry
         aboveFold: true

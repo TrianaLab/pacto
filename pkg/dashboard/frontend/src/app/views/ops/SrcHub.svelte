@@ -145,7 +145,9 @@
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
 <!-- the second action group: What Pacto found at install sits on its own line -->
-<PageHeader title="Data sources" asOf={src.providers.meta.asOf} {actions}>{#snippet sub()}<span class="src-gap" data-src-gap="1">{srcGap(K)}</span>{/snippet}</PageHeader>
+<PageHeader title="Data sources" asOf={src.providers.meta.asOf} {actions} />
+<!-- the page's one-sentence answer: what you cannot see without the sources nothing connects, as its purpose line -->
+<p class="purpose src-gap" data-src-gap="1">{srcGap(K)}</p>
 <PendingDrafts page="#/sources" />
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Clusters', wq('#/sources/clusters', { lens: '', focus: '' }), CL ? members.length + 1 : null, 'clusters'], ['Repositories', wq('#/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />{#if counting}<span class="vh" role="status" aria-busy="true">Pacto is counting what it touches</span>{/if}
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
