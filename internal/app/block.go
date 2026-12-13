@@ -205,6 +205,11 @@ type BlockCaller struct {
 	// Bundle, when set, is pacto push's or pacto publish's write of the
 	// folder's bundle, which a service change with no start or edit plans.
 	Bundle *BundleWrite
+	// StarterImport marks the installation's own import of the starter
+	// catalog (pacto block starter): a catalog start then keeps every entry
+	// whose repository holds any version, so what the platform published
+	// under a name always wins over the catalog's.
+	StarterImport bool
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as

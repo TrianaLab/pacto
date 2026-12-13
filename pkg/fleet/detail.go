@@ -1884,7 +1884,7 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 	}
 	if newest != nil {
 		sig := revisionSignature(newest)
-		p.Signature, p.Publisher = &sig, PublisherLabel(sig)
+		p.Signature, p.Publisher = &sig, revisionPublisher(newest, sig)
 		if newest.Provenance != nil {
 			p.Import = newest.Provenance.Import
 		}

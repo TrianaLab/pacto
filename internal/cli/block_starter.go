@@ -1,0 +1,128 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+)
+
+// starterAuthor is who a proposed starter catalog upgrade's pending draft
+// names: the installation, never a person.
+const starterAuthor = "Pacto"
+
+func newBlockStarterCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
+	var req app.DeclareRequest
+	var run app.RunTrust
+	var catalog, output string
+	cmd := &cobra.Command{
+		Use:   "starter",
+		Short: "Import the starter catalog into the installation registry, once",
+		Long: `Imports the starter catalog Pacto's release publishes (its canonical
+interfaces, adapters, offerings and golden paths) into --registry through
+the catalog start of the offering kind, as pacto block plan offering
+--start catalog and pacto block publish --plan do. The operator runs it
+once per version on install (starterCatalog.import), signed with the
+installation key.
+
+With no import recorded in <registry>/pacto-starter-catalog it copies the
+catalog by digest, keeping every entry whose repository already holds a
+version (what the platform published under a name always wins), and
+records "Pacto imported the starter catalog <version>" for the Audit log.
+Once a version was imported, a newer one is stored as a pending draft a
+person reviews and publishes (pacto block drafts); it is never published
+by itself. Running it again for the same version does nothing.`,
+		Example: `  # Import the starter catalog of this Pacto version, signed with the installation key
+  pacto block starter --registry ghcr.io/acme --sign-key installation.pem
+
+  # Import from a mirror re-signed by your organization
+  pacto block starter --registry ghcr.io/acme --sign-key installation.pem \
+    --catalog registry.acme.io/mirror/starter-catalog:4.7.0 --trust-key mirror.pub`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c := block.Change{Kind: block.KindOffering, Registry: req.Registry, Start: &block.Start{Catalog: new(block.ParseRef(catalog))}}
+			bc, err := blockCallerFor(cmd.Context(), svc, req, c, run, cmd.ErrOrStderr())
+			var res app.StarterResult
+			if err == nil {
+				res, err = svc.ImportStarter(app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc), c)
+			}
+			var draft *blockdraft.Draft
+			if err == nil && res.Outcome == app.StarterProposed {
+				draft, err = proposeStarter(cmd, req.Registry, *res.Plan)
+			}
+			if blockJSON(v, output) {
+				return printJSONExit(cmd, struct {
+					app.StarterResult
+					Draft string `json:"draft,omitempty"`
+				}{res, draftID(draft)}, err)
+			}
+			if err == nil {
+				printStarter(cmd.OutOrStdout(), res, draft)
+			}
+			return err
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&req.Registry, "registry", "", "the installation registry the catalog is copied into, as host/path")
+	f.StringVar(&catalog, "catalog", "", "the catalog pack, as <repository>:<version> (default: the Pacto starter catalog of this version)")
+	f.StringVar(&req.Signing.Key, "sign-key", "", "the installation key file the import and what it rewrites are signed with")
+	f.StringVar(&req.Signing.RekorURL, "rekor-url", "", "a Rekor transparency log the key signatures are recorded in (default: none)")
+	f.StringVar(&req.Signing.TrustedRoot, "trusted-root", "", "Sigstore trusted root JSON the catalog's keyless signatures are verified with (default: public-good Sigstore)")
+	f.StringVar(&run.Key, "trust-key", "", "a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow")
+	f.StringVar(&run.Publisher, "trust-publisher", "", "a keyless identity the catalog is signed by (default the Pacto release workflow)")
+	f.StringVar(&run.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (default GitHub Actions)")
+	f.StringVarP(&output, "output", "o", "text", "output: text or json")
+	return cmd
+}
+
+// proposeStarter stores p, the plan of a newer starter catalog, as a
+// pending draft a person publishes, unless one with its intent digest is
+// pending already.
+func proposeStarter(cmd *cobra.Command, registry string, p block.Plan) (*blockdraft.Draft, error) {
+	s, err := openDrafts(registry)
+	var ds []blockdraft.Draft
+	if err == nil {
+		ds, err = s.List(cmd.Context())
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i := range ds {
+		if ds[i].IntentDigest == p.IntentDigest {
+			return &ds[i], nil
+		}
+	}
+	dr, err := s.Put(cmd.Context(), blockdraft.Draft{Kind: p.Change.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
+		Author: starterAuthor, AuthorSource: "installation", ActorClass: "agent"})
+	return &dr, err
+}
+
+func draftID(d *blockdraft.Draft) string {
+	if d == nil {
+		return ""
+	}
+	return d.ID
+}
+
+// printStarter prints what the import did.
+func printStarter(w io.Writer, res app.StarterResult, draft *blockdraft.Draft) {
+	switch res.Outcome {
+	case app.StarterImported:
+		for _, c := range res.Entries {
+			_, _ = fmt.Fprintf(w, "%s %s: %s\n", c.Action, c.Name, c.Target)
+		}
+		_, _ = fmt.Fprintf(w, "imported %s, recorded as %s\n", res.Catalog, res.Record)
+	case app.StarterProposed:
+		_, _ = fmt.Fprintf(w, "%s was imported; %s waits for a person as pending draft %s: pacto block publish --pending %s --registry <registry>\n",
+			res.Imported, res.Catalog, draftID(draft), draftID(draft))
+	case app.StarterNone:
+		_, _ = fmt.Fprintln(w, "this build of Pacto publishes no starter catalog of its own: nothing to import (name one with --catalog)")
+	default:
+		_, _ = fmt.Fprintf(w, "%s was imported already: nothing to do\n", res.Imported)
+	}
+}

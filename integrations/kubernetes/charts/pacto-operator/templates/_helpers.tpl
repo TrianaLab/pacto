@@ -209,6 +209,15 @@ Controller arguments derived from values
 {{- with .Values.selfContracts }}
 - --self-contracts={{ . }}
 {{- end }}
+{{- if include "pacto-operator.starterImport" . }}
+- --starter-catalog-import
+{{- with .Values.starterCatalog.ref }}
+- --starter-catalog-ref={{ . }}
+{{- end }}
+{{- if .Values.starterCatalog.trustKey }}
+- --starter-catalog-trust-configmap={{ include "pacto-operator.fullname" . }}-starter-catalog
+{{- end }}
+{{- end }}
 {{- with .Values.installationKeyAlgorithm }}{{ if ne . "ed25519" }}
 - --installation-key-algorithm={{ . }}
 {{- end }}{{ end }}
@@ -1249,6 +1258,15 @@ Whether the level is observe: read-only, so every rule that writes outside the
 release namespace is left out. Named profileObserve because $observe in
 clusterrole.yaml is the namespace auto-observe feature.
 */}}
+{{/*
+Whether the operator imports the starter catalog on install: starterCatalog.import
+with a registry to copy it into, never under profile observe, which writes
+nothing to the registry beyond its own records.
+*/}}
+{{- define "pacto-operator.starterImport" -}}
+{{- if and (dig "import" true (.Values.starterCatalog | default dict)) .Values.registry (not (include "pacto-operator.profileObserve" .)) }}true{{ end }}
+{{- end }}
+
 {{- define "pacto-operator.profileObserve" -}}
 {{- if eq (include "pacto-operator.level" .) "observe" }}true{{ end }}
 {{- end }}

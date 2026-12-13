@@ -1,0 +1,104 @@
+suite: starter catalog
+tests:
+  - it: imports the starter catalog by default once a registry is set
+    template: templates/deployment.yaml
+    set: {registry: ghcr.io/acme}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-import"
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-trust-configmap=RELEASE-NAME-pacto-operator-starter-catalog"
+
+  - it: lets the operator apply the import Job in its namespace
+    template: templates/role.yaml
+    set: {registry: ghcr.io/acme}
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [batch]
+            resources: [jobs]
+            verbs: [create, get, patch]
+
+  - it: imports nothing without a registry, flag and rule
+    set: {registry: ""}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-import"
+        template: templates/deployment.yaml
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [batch]
+            resources: [jobs]
+            verbs: [create, get, patch]
+        template: templates/role.yaml
+        documentIndex: 0
+
+  - it: starterCatalog.import false skips it
+    set: {registry: ghcr.io/acme, starterCatalog: {import: false}}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-import"
+        template: templates/deployment.yaml
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [batch]
+            resources: [jobs]
+            verbs: [create, get, patch]
+        template: templates/role.yaml
+        documentIndex: 0
+
+  - it: profile observe writes no catalog
+    template: templates/deployment.yaml
+    set: {registry: ghcr.io/acme, profile: observe}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-import"
+
+  - it: reads a mirror signed by its own key
+    set:
+      registry: ghcr.io/acme
+      starterCatalog:
+        ref: registry.acme.io/mirror/starter-catalog:4.7.0
+        trustKey: |
+          -----BEGIN PUBLIC KEY-----
+          MCowBQYDK2VwAyEAexample
+          -----END PUBLIC KEY-----
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-ref=registry.acme.io/mirror/starter-catalog:4.7.0"
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-trust-configmap=RELEASE-NAME-pacto-operator-starter-catalog"
+        template: templates/deployment.yaml
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-pacto-operator-starter-catalog
+        template: templates/starter-catalog.yaml
+      - matchRegex:
+          path: data["trust.pem"]
+          pattern: "^-----BEGIN PUBLIC KEY-----\n"
+        template: templates/starter-catalog.yaml
+
+  - it: renders no trust ConfigMap without a trust key
+    template: templates/starter-catalog.yaml
+    set: {registry: ghcr.io/acme}
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an unknown key
+    template: templates/deployment.yaml
+    set: {registry: ghcr.io/acme, starterCatalog: {imports: true}}
+    asserts:
+      - failedTemplate: {}

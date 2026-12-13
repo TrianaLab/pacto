@@ -15,6 +15,10 @@ helm install pacto-operator ./pacto-operator \
   -f pacto-operator/values-quickstart.yaml
 ```
 
+The install also imports the
+[starter catalog](../../starter-catalog.md#what-a-fresh-install-holds)'s
+offerings into zot.
+
 The profile is for evaluation. zot and Dex speak plain HTTP, zot accepts
 anonymous pushes, Dex keeps sessions in memory and the operator can read the
 recorder's key. The registry host in the profile names the namespace
