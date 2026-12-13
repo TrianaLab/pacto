@@ -65,7 +65,8 @@
   // ponytail: cluster is read through a cast until the regenerated SDK names it (pkg/block TouchedObject.Cluster)
   type TN = { m: number; o: number };
   let touched = $state<{ all: TN; by: Record<string, TN>; whole: boolean } | null>(null);
-  $effect(() => { void api.blockList({ touched: true }).then((p) => {
+  let counting = $state(true); // the touched read has not answered yet: its tab's count is still coming
+  $effect(() => { void api.blockList({ touched: true }).finally(() => (counting = false)).then((p) => {
     const by: Record<string, TN> = {}, all = { m: 0, o: 0 };
     for (const x of p.objects ?? []) { const k = (x as { cluster?: string }).cluster || ''; const t = (by[k] ||= { m: 0, o: 0 }); if (x.relation === 'observed') { t.o++; all.o++; } else { t.m++; all.m++; } }
     touched = { all, by, whole: !p.partial && !p.nextCursor };
@@ -146,7 +147,7 @@
 <!-- the second action group: What Pacto found at install sits on its own line -->
 <PageHeader title="Data sources" asOf={src.providers.meta.asOf} {actions}>{#snippet sub()}<span class="src-gap" data-src-gap="1">{srcGap(K)}</span>{/snippet}</PageHeader>
 <PendingDrafts page="#/sources" />
-<Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Clusters', wq('#/sources/clusters', { lens: '', focus: '' }), CL ? members.length + 1 : null, 'clusters'], ['Repositories', wq('#/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />
+<Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Clusters', wq('#/sources/clusters', { lens: '', focus: '' }), CL ? members.length + 1 : null, 'clusters'], ['Repositories', wq('#/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), touchedN ? touchedN.m + touchedN.o : null, 'touched']]} cur={lens} />{#if counting}<span class="vh" role="status" aria-busy="true">Pacto is counting what it touches</span>{/if}
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && cands.length}{@const c = cands[0]}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.{#if cands.length > 1}{' '}<a href="#/sources/add-cluster">{plural(cands.length - 1, 'more cluster')} found</a>{/if}</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/if}
 {#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-labelledby="scl-h"><h2 class="h4" id="scl-h">Clusters <span class="more">{CL ? plural(members.length + 1, 'cluster') : 'unknown'}</span></h2>{#if CL}<ul class="rows" aria-label="Clusters"><li><a class="t1" href={detailHref('cl', CL.hub.name || 'hub')}><bdi>{CL.hub.name || 'hub'}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{#each members as c (c.uid)}<li><a class="t1" href={detailHref('cl', clName(c))}><bdi>{clName(c)}</bdi></a><span class="s">{clSub(c)}{(c.environments ?? []).filter((e) => e.name).length ? ` · ${(c.environments ?? []).map((e) => e.name).filter(Boolean).join(', ')}` : ''}</span></li>{/each}</ul>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}<div class="actions"><a class="btn" href="#/sources/add-cluster">Add a cluster</a></div></section>
