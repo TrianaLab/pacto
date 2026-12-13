@@ -219,13 +219,15 @@ async function crawlRoute(ctx, r, vp) {
   const sameBoot = async (h) => {
     const rec = { route: r.id, vp: vp.w, key: 'link-target:' + h, kind: 'link-target', label: h };
     try { await p.evaluate((x) => { location.hash = x.slice(1); }, h); await p.waitForFunction(() => { const v = document.querySelector('main .view.on'); return !!v && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 15000 }); await p.waitForTimeout(300); const t = await p.evaluate(() => document.querySelector('main .view.on')?.innerText || ''); const m = t.match(NOT_THERE); rec.eff = m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    /* back to the route the way a person goes back, with no reload; a page that does not come back is reloaded */
+    try { await p.evaluate(() => history.back()); await p.waitForFunction((x) => location.hash === x, r.hash, { timeout: 5000 }); await p.waitForTimeout(400); await p.evaluate(() => window.__ctl.unfold()); } catch { dirty = true; }
     return rec;
   };
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
-    if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (/^#\/delivery\/decisions\//.test(h) && !linkTargets.has(h)) { linkTargets.set(h, { done: true }); results.push(await sameBoot(h)); dirty = true; } else if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
+    if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (/^#\/delivery\/decisions\//.test(h) && !linkTargets.has(h)) { linkTargets.set(h, { done: true }); results.push(await sameBoot(h)); } else if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
     if (dirty && !parent) { if (!(await load())) return; await p.evaluate(() => window.__ctl.unfold()); dirty = false; }
     // a reloaded page may still be drawing its list (Home's items land after its heading): the control is looked for up to 3 s
     let el = null; for (let i = 0; i < 12 && !el; i++) { if (i) await p.waitForTimeout(250); el = (await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth])).asElement(); }

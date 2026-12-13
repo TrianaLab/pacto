@@ -240,12 +240,14 @@ window.__vqa = function () {
       const part = (k, sel) => { const e = k.querySelector(sel); return e && e.checkVisibility() ? e.getBoundingClientRect().top - k.getBoundingClientRect().top : null; };
       for (const [name, sel] of [['titles', 'h2, h3, h4, b, strong'], ['action rows', ':scope > .actions, :scope > .cf-card-a, :scope > .card-a, :scope > footer']]) { const v = row.map(([k]) => part(k, sel)).filter((x) => x !== null); if (v.length >= 2 && Math.max(...v) - Math.min(...v) > 4) add('grid-misalignment', par, `${name} of side-by-side cards are ${Math.round(Math.max(...v) - Math.min(...v))}px out of line`); } } }
   // vague-button-label: a button that says only a verb and a pronoun ("Use it", "Open it", "Create one in Pacto") or a bare generic
-  // ("Go", "Submit", "Continue", "OK"); allowed in a confirm dialog whose title states the action
+  // ("Go", "Submit", "Continue", "OK"); allowed in a confirm dialog or a to-do row whose title states the action
   { const VAGUE = /^(use|open|create|add|start|do|try|get|run|apply|see|view|show|go|submit|continue|proceed|ok|okay|yes|confirm)( (it|this|that|one|them|here|now))?( in pacto)?[.!…]?$/i;
     for (const root of scope) for (const el of root.querySelectorAll('button, a.btn, [role=button], input[type=submit], input[type=button]')) { if (!el.checkVisibility() || el.closest('svg, [data-vqa-overlay]')) continue;
       const t = (el.value || el.textContent || '').replace(/\s+/g, ' ').trim(); if (!VAGUE.test(t)) continue;
       const dlg = el.closest('[role=dialog], [role=alertdialog], .dlg'); const title = dlg?.querySelector('h1, h2, h3, [id$="-h"], .dlg-h')?.textContent.trim() || dlg?.getAttribute('aria-label') || '';
       if (dlg && /^(confirm|ok|okay|yes|continue|proceed)$/i.test(t) && title.split(/\s+/).length >= 2) continue;
+      // a row of a to-do list whose title states the action ("Confirm the new environment staging" beside Confirm)
+      const row = el.closest('li'); const rt = row?.querySelector('a, .t1')?.textContent.replace(/\s+/g, ' ').trim() || ''; if (row && /^(confirm|ok|okay|yes|continue|proceed)$/i.test(t) && new RegExp('^\\W*' + t + ' \\S+ \\S+', 'i').test(rt)) continue;
       add('vague-button-label', el, `button says only "${t}"; name what it does (e.g. "Use postgresql", "Create the offering")`); } }
   // jargon-outside-advanced: platform jargon in the create flow and the offering/claim pages only inside an Advanced disclosure or
   // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only
