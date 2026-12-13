@@ -62,7 +62,12 @@
   // first ladder that takes that step
   let lgOpen = $state(false);
   const lgEnv = (id: string) => { location.hash = mFHref('env:' + id); };
-  const lgGate = (_g: unknown, r: Rung, from: string) => { const l = M?.ladders.find((x) => x.path.some((y, i) => i && x.path[i - 1] === from && y === r.id)); if (l) location.hash = mFHref(`env:${r.id}/gate:${l.id}:${from}>${r.id}`); };
+  // a gate opens its step; a gate of the step already open opens that gate in it
+  const lgGate = (g: { type: string }, r: Rung, from: string) => {
+    const l = M?.ladders.find((x) => x.path.some((y, i) => i && x.path[i - 1] === from && y === r.id)); if (!l) return;
+    const h = mFHref(`env:${r.id}/gate:${l.id}:${from}>${r.id}`);
+    if (location.hash !== h) location.hash = h; else document.querySelector<HTMLElement>(`.mt-card [data-gopen="${CSS.escape(l.id)}|${CSS.escape(g.type)}"]`)?.click();
+  };
 </script>
 
 {#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
