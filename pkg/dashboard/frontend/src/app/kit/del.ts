@@ -16,6 +16,8 @@ export type DelItem = {
   key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string;
   change?: BlockChangeBody; act?: () => Promise<string>; then?: BlockChangeBody;
   short?: string; heading?: string; what?: string; sensitive?: boolean; stateful?: boolean; cli?: string;
+  // ask: what Ask for this change names when the label already names the object (a request names its offering)
+  ask?: string;
 };
 
 // delOwner: the team that may remove these items (owner, a service's team); unset, items a service's team removes
@@ -23,7 +25,8 @@ export type DelItem = {
 const SERVICE = new Set(['contract version', 'service', 'offering request', 'temporary environment', 'declaration draft']);
 export const delOwner = (l: DelItem[], owner?: string) => owner ?? (l.length && l.every((i) => SERVICE.has(i.kind)) ? '' : PLATFORM);
 // asksOf: what a person without the right asks for instead, one ask per item the kernel can plan
-export const asksOf = (l: DelItem[]) => l.filter((i) => i.change).map((i) => ({ label: `${i.label} ${i.name}`, change: i.change! }));
+export const askLabel = (i: DelItem) => i.ask ?? `${i.label} ${i.name}`;
+export const asksOf = (l: DelItem[]) => l.filter((i) => i.change).map((i) => ({ label: askLabel(i), change: i.change! }));
 
 // removal is the kernel change that retires (a version) or deletes a block of a kind ("golden path" is golden-path).
 export const removal = (kind: string, name: string, verb: string, version = ''): BlockChangeBody => {
@@ -44,7 +47,7 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
   // the same request listed twice is one item
   claims = claims.filter((c, i) => claims.findIndex((x) => x.offering === c.offering && x.dep === c.dep) === i);
   const twice = (o: string) => claims.filter((c) => c.offering === o).length > 1;
-  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}${twice(o) ? ':' + dep : ''}`, label: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
+  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}${twice(o) ? ':' + dep : ''}`, label: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''}`, ask: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''} of ${name}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
   return it;
 }
 

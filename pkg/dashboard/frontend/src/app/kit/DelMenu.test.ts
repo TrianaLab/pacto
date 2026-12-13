@@ -8,7 +8,7 @@ import { ui } from '../ui.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
 import { draftSaid } from './vocab.ts';
-import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems } from './del.ts';
+import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems, asksOf } from './del.ts';
 import { W } from './words.ts';
 import { memberDel } from '../views/ops/ops.ts';
 import { session } from '../../lib/session.svelte.ts';
@@ -124,5 +124,13 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     await settle();
     expect(h.querySelector('[data-del]')).toBeNull();
     expect(h.querySelector('.owner-line')?.textContent).toBe('Agents propose; a person publishes');
+  });
+});
+
+describe('asksOf', () => {
+  it('names a request once: Ask to remove request postgresql of orders-service', () => {
+    const asks = asksOf(svcDelItems('orders-service', '1.0.0', 1, [{ offering: 'postgresql', dep: 'db' }]));
+    expect(asks.map((a) => a.label)).toContain('Remove request postgresql of orders-service');
+    expect(asks.every((a) => !/\b(\S+) \1\b/.test(a.label))).toBe(true);
   });
 });

@@ -18,7 +18,7 @@
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../data/errors.ts';
-  import { cliOf, delOwner, asksOf, type DelItem } from './del.ts';
+  import { cliOf, delOwner, asksOf, askLabel, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
   // instead, so no destructive item shows to them.
@@ -84,7 +84,7 @@
 </script>
 
 {#snippet dlg()}{#if x && !mayRemove(x)}
-  <h2 tabindex="-1">{x.heading ?? x.label} <span class="more">{x.name}</span></h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: `${x.label} ${x.name}`, change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <h2 tabindex="-1">{x.heading ?? x.label} <span class="more">{x.name}</span></h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x}{@const h = x.heading ?? x.label}{@const r = refused()}
   <h2 tabindex="-1">{h} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each ['Plan', 'Impact', x.sensitive ? 'Second person' : 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
   <h3 class="h4">{x.usesLabel} <span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more">{busy() ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
