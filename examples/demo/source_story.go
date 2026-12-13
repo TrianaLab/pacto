@@ -132,7 +132,9 @@ func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, deci
 		action = "rejected"
 	}
 	path := storyAuditRegistry + "decisions/" + env + "/" + svc
-	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, o.Spec.Params.To, w.stamp(time.Now()))
+	// a tagged record, never a referrer of the version: the decisions repository holds no artifact of the service, so a
+	// subject there would read as dangling (the version is in the tag and the object)
+	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, "", w.stamp(time.Now()))
 	d.Annotations[ociindex.AnnEnvironment] = env
 	return w.audit.append(path, ver, d, auditlog.VerdictVerified)
 }
