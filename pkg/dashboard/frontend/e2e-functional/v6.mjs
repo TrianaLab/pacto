@@ -15,13 +15,13 @@ const isConn = (t, w) => ok(!/## Goal|## Must not|## Evidence|Use the Pacto MCP 
 const viaDrawer = async (sel, w) => { await p.click(sel); await p.waitForTimeout(300); isPrompt(await p.inputValue('#ap-ta'), w + ' drawer'); await p.click('[data-ap-copyta]'); await p.waitForTimeout(200); isPrompt(await clip(), w + ' copy'); };
 try { await p.goto(BASE + R('#/services/invoices')); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); // a slow runner draws the rows after the page loads
 ok(!(await p.$('.prob-row [data-ap]')), 'no second copy button on a row'); ok((await p.$$('.prob-row .ap button')).length === (await p.$$('.prob-row')).length, 'one prompt button per row');
-await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
+await p.click('#s-more > summary').catch(() => {}); await p.waitForTimeout(200); /* every finding sits under More details */ await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
 await viaDrawer('.apall', 'fixall');
 await p.click('.dlg [data-connect]'); await p.waitForTimeout(300); ok(await p.isVisible('#cn-body'), 'drawer -> connect');
 await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); let t = await clip(); isConn(t, 'json'); ok(t.includes('mcpServers') && (ENV.REAL ? /"url": "[^"]+\/mcp"/.test(t) : t.includes('"url": "https://pacto.acme.io/mcp"')), 'connect json names mcpServers and the url');
 await p.click('[data-cnscope="authoring"]'); await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); t = await clip(); isConn(t, 'json'); ok(t.includes('/mcp?scope=authoring'), 'scope narrowing in the connect json ' + (t.includes('/mcp?scope=authoring') ? '' : t)); ok(!(await p.locator('#cn-cli').count()), 'no CLI line without real flags'); await p.keyboard.press('Escape');
 ok(!(await p.$('.side-connect')), 'no sidebar connect link'); ok(!(await p.$('#app [data-agents]')), 'no footer agents button');
-await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer('.nu [data-ap-prev]', 'decision'); await p.keyboard.press('Escape');
+await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer('#dl-decide [data-ap-prev]', 'decision'); /* To decide carries one prompt for the decisions it lists */ await p.keyboard.press('Escape');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agent prompt for this page'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); isPrompt(await clip(), 'palette page');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'fix all in scope'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(500); isPrompt(await clip(), 'palette scope');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agents: what'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok(await p.isVisible('.agt'), 'palette -> Agents'); await p.keyboard.press('Escape');
@@ -33,8 +33,8 @@ await p.click('.code-btn'); await p.waitForTimeout(300); await p.click('[data-co
 await viaDrawer('#app [data-ap-prev] >> nth=0', 'create flow step'); await p.keyboard.press('Escape');
 await p.keyboard.press('?'); await p.waitForTimeout(200); ok(!(await p.$('.dlg [data-connect]')), 'keys dialog has no connect'); await p.keyboard.press('Escape');
 await p.goto(BASE + '#/sources'); await p.waitForTimeout(800); ok(!(await p.$('#connect')), 'no connect card on Data sources');
-await p.goto(BASE + '#/glossary'); await p.waitForFunction(() => /Connect your agent/.test(document.querySelector('#dlg-root')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); ok((await p.textContent('#dlg-root')).includes('Connect your agent to Pacto once'), 'glossary prompt entry'); await p.keyboard.press('Escape');
-await p.goto(BASE + '#/'); await p.waitForTimeout(1500); await viaDrawer('#me-queue .mq-top [data-ap-prev]', 'my work');
+await p.goto(BASE + '&n=' + Math.random() + '#/glossary'); /* the old address, loaded */ await p.waitForFunction(() => /Connect your agent/.test(document.querySelector('#dlg-root')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); ok((await p.textContent('#dlg-root')).includes('Connect your agent to Pacto once'), 'glossary prompt entry'); await p.keyboard.press('Escape');
+await p.goto(BASE + '#/'); await p.waitForTimeout(1500); await viaDrawer('#me-queue [data-ap-prev]', 'my work');
 } catch (e) { crash(e); }
 
 // Set up panels: each Copy copies only its command, for the chosen provider; the prompt button is a task prompt

@@ -30,7 +30,9 @@ await p.fill(wm, '99999'); await p.press(wm, 'Tab'); await p.waitForTimeout(300)
 ok(/the plan refuses a value out of its range/.test(await p.textContent('.set-row[data-skey="delivery.breakGlass.windowMinutes"]')), 'a number names its range: the plan refuses a value out of it');
 
 await p.getByRole('button', { name: 'Discard the change' }).first().click(); await p.waitForTimeout(300);
-ok((await p.locator('#set-pend').count()) === 0 && (await p.locator(`${apRow} .pe-chip`).count()) === before, 'Discard the change drops what was pending');
+const pendGone = (await p.locator('#set-pend').count()) === 0;
+/* the approvers row is on the first tab: back there, the chip it gained is gone */ await p.click('#app nav.tabs a >> nth=0'); await p.settle(); await p.evaluate(() => document.querySelectorAll('details.set-g').forEach((d) => { d.open = true; })); await p.waitForTimeout(150);
+ok(pendGone && (await p.locator(`${apRow} .pe-chip`).count()) === before, 'Discard the change drops what was pending');
 
 await p.locator('#app .ph [data-code]').first().click(); await p.waitForTimeout(400);
 ok(/registry|delivery|dashboard/.test(await p.locator('#dlg-root pre').first().textContent().catch(() => '')), 'Code shows the settings values');

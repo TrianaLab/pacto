@@ -26,7 +26,7 @@ const pick = (tab, id) => async (p) => { await p.click(`[data-cftab="${tab}"]`);
 if (ENV.REAL) W.splice(0, W.length,
   ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
   ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
-  ['offering create (claim)', real('#/offerings/postgresql/create?step=1&svc=invoices'), null, null],
+  ['offering request (claim)', real('#/offerings/postgresql/request?for=invoices'), null, null],
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   ['offering from a starter', '#/build/new?goal=offer&step=1', null, pick('starter', 'starter|queue')], // postgresql is in the demo's catalog already (NameTaken)
   ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, null],
@@ -42,11 +42,12 @@ await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]])
   try {
   await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   // a flow is done at its last step, a status or (the real build) its publish answer, in the words the demo answers with
-  const isDone = async (h) => /step=done|step=[5-7]\b|js=|created|ready/i.test(h) || (await p.locator('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested|joined · |on a live host only|Asked\. It waits/.test(await p.locator('#app').innerText()));
+  // (a golden path's create ends on the new service's page, a request on its result page)
+  const isDone = async (h) => /step=done|step=[5-7]\b|js=|created|ready/i.test(h) || (/\/golden-paths\/[^/]+\/create/.test(start) && /^#\/services\/[^/?]+$/.test(h)) || /^#\/offerings\/requests\//.test(h) || (await p.locator('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested|joined · |on a live host only|Asked\. It waits/.test(await p.locator('#app').innerText()));
   const path = [await p.evaluate(() => location.hash)]; let stuck = '';
   if (first) { if (typeof first === 'function') await first(p); else await p.locator(first).first().click(); await p.waitForTimeout(600); path.push(await p.evaluate(() => location.hash)); }
   for (let i = 0; i < 12; i++) { const h0 = await p.evaluate(() => location.hash); const sig0 = await p.evaluate(() => document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || ''));
-    if (/step=done|step=7\b|js=4|\/create\?step=6/.test(h0) || (await p.locator('#app .peak, #app .del-st, #app .cf-done').count())) break;
+    if (/step=done|step=7\b|js=4|\/create\?step=6|^#\/offerings\/requests\//.test(h0) || (await p.locator('#app .peak, #app .del-st, #app .cf-done').count())) break;
     if (ENV.REAL && /goal=offer/.test(h0) && /step=2/.test(h0) && (await p.locator('[data-cff="version"]').count()) && !(await p.locator('[data-cff="version"]').inputValue())) { await p.fill('[data-cff="version"]', '9.9.9'); await p.press('[data-cff="version"]', 'Tab'); }
     if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cff="owner"]').count()) && !(await p.locator('[data-cff="owner"]').inputValue())) { await p.fill('[data-cff="owner"]', 'payments'); await p.keyboard.press('Escape'); await p.locator('[data-cff="owner"]').blur(); }
     if (ENV.REAL && /goal=agent/.test(h0) && /step=3/.test(h0)) { const id = p.locator('.cf-form input:visible').first(); if (await id.count() && !(await id.inputValue())) { await id.fill('oidc:agent@acme.example'); await id.press('Tab'); } }

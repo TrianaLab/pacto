@@ -1,5 +1,5 @@
 import * as ENV from './env.mjs';
-// One shared catalog: a block drafted then published in the builder shows up in Offerings, a service's "Use an offering"
+// One shared catalog: a block drafted then published in the builder shows up in Offerings, a service's "Request a resource"
 // picker, the builder palette, Ctrl K and Home; a draft is marked and never requestable. Plus the picker itself: every offering, grouped, searchable.
 // Migrated to the goal flow (#/build/new?goal=offer&step=1..4); backup in cat-test.pre-goalflow.mjs. Publishing without a producer is
 // retired here: create-flow-test.mjs "visual rules: pick gate" asserts steps 2-4 need the step-1 pick.
@@ -26,24 +26,22 @@ if (ENV.REAL) {
     await go('#/offerings'); await p.waitForSelector('.offcards article', { timeout: 20000 });
     const cardNames = await p.locator('.offcards article h3 a').allTextContents(); const cards = await p.locator('.offcards article').allTextContents();
     ok(cardNames.length > 0 && !cards.some((t) => /\bdraft\b/.test(t)), `Offerings: ${cardNames.length} cards from the fleet, none a browser draft (${cardNames.join(', ')})`);
-    ok(await p.locator('.offcards article.muted a:has-text("Request")').count() === 0 && await p.locator('.offcards article.muted a:has-text("Declare")').count() >= 1, 'inferred offerings are muted, for review only, never requestable');
-    ok(await p.getAttribute('.bk-newo', 'href') === '#/build/new?goal=offer&step=1', `a new offering is drafted in the builder (${S.story})`);
-    await go(`#/offerings/postgresql/create?step=0&svc=${svc}`); await p.waitForSelector('.pk li', { timeout: 20000 });
-    const names = await p.locator('.pk li .pk-t b').allTextContents();
-    ok(cardNames.every((n) => names.includes(n)), `the picker lists every offering (${names.length}: ${names.join(', ')})`);
-    ok(S.names.every((n) => !names.includes(n) && !cardNames.includes(n)), `starter offerings arrive with ${S.story}: none of ${S.names.join(', ')} is shown`);
-    const groups = await p.locator('.pk-g h3').allTextContents(); ok(groups.length >= 2, `grouped by what the viewer may do: ${groups.map((g) => g.replace(/\s*\d+$/, '')).join(', ')}`);
-    ok(await p.locator('.pk a.pk-i').count() >= 1 && await p.locator('.pk .pk-i.no').count() >= 1, 'consumable offerings are links; the others are greyed with a reason');
-    ok(/not accepted yet/.test(await p.locator('.pk li', { has: p.locator('.tag.dash') }).first().textContent()), 'reasons: an inferred offering is not accepted yet');
-    await p.locator('[data-pkq]').fill('postgres'); await p.waitForTimeout(150); const vis = await p.locator('.pk li:visible .pk-t b').allTextContents(); ok(vis.includes('postgresql') && vis.length < names.length, `search filters (postgres: ${vis.join(', ')})`);
-    await p.locator('[data-pkq]').fill(''); await p.waitForTimeout(100);
+    // a found (inferred) offering is listed under Not available to you, muted, for review only: never a card, never a Request
+    const na = p.locator('details[data-not-available]'); await na.locator('summary').click().catch(() => {});
+    ok((await p.locator('.offcards article.muted').count()) === 0 && (await na.locator('li.muted').count()) >= 1 && (await na.locator('[data-request]').count()) === 0, 'inferred offerings are muted, for review only, never requestable');
+    ok((await p.getAttribute('.off-foot a', 'href')) === '#/build/offer', 'a new offering is made in Build (Manage offerings in Build)');
+    ok(S.names.every((n) => !cardNames.includes(n)), `starter offerings arrive with ${S.story}: none of ${S.names.join(', ')} is shown`);
+    // Request a resource from a service opens these cards, each Request carrying the service
+    await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards article', { timeout: 20000 });
+    const hrefs = await p.locator('.offcards [data-request]').evaluateAll((A) => A.map((a) => a.getAttribute('href')));
+    ok(hrefs.length === cardNames.length && hrefs.every((h) => h.endsWith(`/request?for=${encodeURIComponent(svc)}`)), `for a service, every card's Request carries it (${hrefs.length})`);
     await p.screenshot({ path: ENV.ART + '/freemove/picker-1440.png', fullPage: true });
-    { const ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `picker axe: ${ax.violations.map((v) => v.id).join(',') || 0}`); const r = await p.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `picker visual detectors 1440: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`); }
-    await p.click('.pk a.pk-i:has-text("postgresql")'); await p.waitForTimeout(400); { const h = await p.evaluate(() => location.hash); ok(/step=1/.test(h) && new RegExp(`svc=${svc}`).test(h) && await p.locator('[data-ciform]').count() === 1, 'picking one continues to parameters for the same service'); }
+    { const ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `offerings for a service, axe: ${ax.violations.map((v) => v.id).join(',') || 0}`); const r = await p.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `offerings for a service, visual detectors: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`); }
+    await p.click('.offcards [data-request="postgresql"]'); await p.waitForTimeout(600); { const h = await p.evaluate(() => location.hash); ok(/\/offerings\/postgresql\/request/.test(h) && (await p.inputValue('[data-ciform] input[name="svc"]')) === svc, `Request opens the request with ${svc} picked`); }
     for (const theme of ['light', 'dark']) for (const [w, h] of [[390, 844], [1024, 800]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const pp = await c.newPage(); pp.on('pageerror', (e) => errs.push(e.message));
-      await pp.goto(BASE + '&theme=' + theme + `#/offerings/postgresql/create?step=0&svc=${svc}`); await pp.waitForSelector('.pk li', { timeout: 20000 }).catch(() => {}); await pp.waitForTimeout(400);
-      const ax = await new AxeBuilder({ page: pp }).include('#app').analyze(); ok(!ax.violations.length, `picker axe ${theme} ${w}: ${ax.violations.map((v) => v.id).join(',') || 0}`);
-      const r = await pp.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `picker visual detectors ${theme} ${w}: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`);
+      await pp.goto(BASE + '&theme=' + theme + `#/offerings?tab=add&for=${svc}`); await pp.waitForSelector('.offcards article', { timeout: 20000 }).catch(() => {}); await pp.waitForTimeout(400);
+      const ax = await new AxeBuilder({ page: pp }).include('#app').analyze(); ok(!ax.violations.length, `offerings for a service axe ${theme} ${w}: ${ax.violations.map((v) => v.id).join(',') || 0}`);
+      const r = await pp.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `offerings for a service visual detectors ${theme} ${w}: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`);
       await c.close(); }
   } catch (e) { ok(false, 'crashed: ' + e.message.split('\n')[0]); }
   ok(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));
