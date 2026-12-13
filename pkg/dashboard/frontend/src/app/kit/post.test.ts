@@ -1,11 +1,12 @@
 // The page post-processors and acting safely: a themed popup for every select, problem marks that
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
+import ToastAct from './ToastAct.svelte';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -169,6 +170,21 @@ describe('acting safely', () => {
     expect(done).toEqual(['approve:x', 'undo:approve:x']);
     expect($('#toast').textContent).toBe('Undone: nothing was signed');
     off(); unmount(app);
+  });
+  it('a decision toast counts down to its start, never a number the window has passed', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = document.createElement('div');
+      document.body.appendChild(t);
+      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice, starting in 10 s', id: 'x' } });
+      flushSync();
+      expect(t.textContent).toContain('starting in 10 s');
+      await vi.advanceTimersByTimeAsync(3000); flushSync();
+      expect(t.textContent).toContain('starting in 7 s');
+      await vi.advanceTimersByTimeAsync(8000); flushSync();
+      expect(t.textContent).toContain('starting now');
+      unmount(c); t.remove();
+    } finally { vi.useRealTimers(); }
   });
   it('says so when a write fails, and does nothing client-side when there is no plan', async () => {
     actions.plan = async () => null;

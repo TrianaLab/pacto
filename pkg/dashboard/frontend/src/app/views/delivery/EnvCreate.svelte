@@ -20,6 +20,8 @@
   const chk = $derived(envNameCheck(draft, name));
   const like = $derived(chk.like && !l?.path.includes(chk.like.id) ? chk.like : null);
   const stagesOf = (id: string) => map.rungs.find((r) => r.id === id)?.svcs ?? [];
+  // a name taken by the environment Use it here offers reads as that offer, never as an error
+  const err = $derived(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : null);
   const problems = $derived([...(chk.err ? [chk.err] : []), ...(!name.trim() ? [['ParameterRequired', 'Name it.'] as [string, string]] : [])]);
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit(x); location.hash = mFHref(focus); }
@@ -42,8 +44,8 @@
 
 <div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">New environment <span class="more">{where}</span></h3>
-  <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={chk.err ? 'true' : undefined} aria-describedby="envc-nh"></label>
-  <p id="envc-nh" class="more" role="status">{#if chk.err}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{chk.err[0]}</b> {chk.err[1]}{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
+  <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
+  <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{err[0]}</b> {err[1]}{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
     {#if like}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
   <label class="fld"><span>Cluster</span><select data-envc-cluster="1" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : 'Pacto could not read the joined clusters: unknown, not none.'}</small></label>

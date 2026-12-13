@@ -10,7 +10,8 @@
   import type { Snippet } from 'svelte';
   import { plural, withQ } from './kit.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
+  import { actor } from '../../lib/session.svelte.ts';
   type Flow = ReturnType<typeof createBlockFlow>;
   export type Sentence = { text: string; remove?: () => void };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
@@ -18,8 +19,8 @@
   type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string };
   let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '' }: Props = $props();
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
-  const verb = $derived(verbOf({ request, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } }));
-  const second = $derived(plans.flatMap((p) => [...(p.needsPerson ?? []), ...(p.personKeys ?? [])]));
+  const person = $derived({ agent: actor().agent, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
+  const verb = $derived(verbOf({ request, ...person }));
   const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
   const grade = $derived(plans.find((p) => p.grade)?.grade);
   const yaml = $derived(plans.map((p) => p.declarations ?? '').filter(Boolean).join('\n---\n'));
@@ -42,7 +43,7 @@
   {#if commit}{#if yaml}<details class="md" open><summary>What to commit (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
   <h4 class="h4">Who publishes</h4>
-  <p data-cf-who>{second.length ? `You, then a second person signs it: ${second.join(', ')} ${second.length === 1 ? 'needs' : 'need'} one.` : 'You. No second person needed.'}</p>{/if}{/if}
+  <p data-cf-who>{whoPublishes(person)}</p>{/if}{/if}
   <div class="actions">{#if n && !commit}<button type="button" class="btn primary" data-cf-publish="1" disabled={!flow.ready} onclick={() => flow.publish()}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
 {/snippet}
 

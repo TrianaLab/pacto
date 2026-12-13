@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
 import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
-import { verbOf, resultOf, beforeAfter } from '../data/changeFlow.ts';
+import { verbOf, resultOf, beforeAfter, whoPublishes } from '../data/changeFlow.ts';
 import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -23,7 +23,10 @@ function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: b
 describe('the change flow words', () => {
   it('ends with one verb per outcome', () => {
     expect(verbOf({})).toBe('Publish');
-    expect(verbOf({ plan: { needsPerson: ['SensitiveEdit'] } })).toBe('Send for approval');
+    expect(verbOf({ plan: { needsPerson: ['SensitiveEdit'] } }), 'a person publishes what only a person changes').toBe('Publish');
+    expect(verbOf({ agent: true, plan: { needsPerson: ['SensitiveEdit'] } })).toBe('Send for approval');
+    expect(whoPublishes({ agent: true, plan: { needsPerson: ['SettingNeedsPerson'], personKeys: ['SettingNeedsPerson', 'environments', 'ladders'] } }), 'no code in the words').toBe('A person publishes it: only a person changes environments, ladders.');
+    expect(whoPublishes({ plan: { personKeys: ['environments'] } })).toBe('You. No second person needed.');
     expect(verbOf({ request: true })).toBe('Request');
     expect(verbOf({ review: true })).toBe('Approve and publish');
   });
@@ -54,8 +57,8 @@ describe('ChangeFlow', () => {
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect([...d.querySelectorAll('.cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Summary: payments']);
     expect(q('[data-cf-impact]')!.textContent).toContain('2 services that use pay are reached: checkout, ledger.');
-    expect(q('[data-cf-who]')!.textContent).toContain('a second person signs it');
-    expect(q('[data-cf-publish]')!.textContent).toBe('Send for approval 2 changes');
+    expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed.');
+    expect(q('[data-cf-publish]')!.textContent).toBe('Publish 2 changes');
     expect(q('details.md summary')!.textContent).toBe('Show the change (YAML)');
     expect(q('details.md')!.hasAttribute('open')).toBe(false);
     q<HTMLButtonElement>('[data-cf-remove="0"]')!.click(); await settle();

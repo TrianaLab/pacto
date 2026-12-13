@@ -160,7 +160,10 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     const name = document.body.querySelector<HTMLInputElement>('[data-envc-name]')!;
     name.value = 'staging'; name.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-    expect(document.body.querySelector('#envc-nh')?.textContent).toContain('NameTaken');
+    // the name is taken by the very environment it offers: a friendly offer, never an error code or a red field
+    expect(document.body.querySelector('#envc-nh')?.textContent).toContain('staging already exists');
+    expect(document.body.querySelector('#envc-nh')?.textContent).not.toContain('NameTaken');
+    expect(name.hasAttribute('aria-invalid')).toBe(false);
     expect(document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!.disabled).toBe(true);
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['dev', 'prod', 'staging']);

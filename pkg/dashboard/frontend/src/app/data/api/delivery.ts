@@ -477,8 +477,8 @@ export function needsYou(M: DlvModel): DlvModel {
   const toks = M.toks.flatMap((t): Tok[] => {
     const d = decided.get(t.key); if (!d) return [t];
     if (d.verb === 'withdraw') return [];
-    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'rejected by you: signing in 10 s', you: false }];
-    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: starting in 10 s', you: false }];
+    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'rejected by you: signing once the Undo window closes', you: false }];
+    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: starting once the Undo window closes', you: false }];
   });
   return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
 }
@@ -612,7 +612,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} in 10 s.` : status, waits: dd ? '' : waits, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : consumers.length ? `${plural(consumers.length, 'consumer')} move with it: ${consumers.join(', ')}.` : 'No consumer is listed as moving with it.',
     facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,

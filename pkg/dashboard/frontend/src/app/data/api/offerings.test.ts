@@ -96,6 +96,16 @@ describe('the catalog read', () => {
     expect(c.partial).toBe(false);
   });
 
+  it('Used by is one count, read after the fold: the services the list names, once each, when the list is whole', async () => {
+    const use = (label: string) => ({ consumer: { key: label, label, status: 'Compliant' } });
+    // right after a request the server's total lags the list by the new service
+    detail.mockImplementation(async () => ({ entity: { kind: 'offering' }, offering: { consumers: { total: 2, items: [use('a'), use('b'), use('c'), use('c')] }, availability: { byEnvironment: [] } } }));
+    expect((await factsOf(['pg-lag'])).get('pg-lag')?.total).toBe(3);
+    // a paged list (fewer items than the total) keeps the server's total
+    detail.mockImplementation(async () => ({ entity: { kind: 'offering' }, offering: { consumers: { total: 40, items: [use('a'), use('b')] }, availability: { byEnvironment: [] } } }));
+    expect((await factsOf(['pg-paged'])).get('pg-paged')?.total).toBe(40);
+  });
+
   it('pages the picker past 100 declared offerings, each page marked requestable from one consumable read', async () => {
     const redis = { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' };
     entities.mockImplementation(async (p: Record<string, unknown>) => {

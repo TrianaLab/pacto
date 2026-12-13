@@ -47,6 +47,20 @@
   let added = false;
   $effect(() => { const n = route.query.get('new'); if (!map || !n || added) return; added = true; if (n === 'ladder') untrack(newLadder); else location.replace(withQ(pathOf(), { new: '', focus: 'new:env' })); });
 
+  // A ladder's id is its path, so a publish that inserts a step gives the open ladder a new id: the panel keeps the
+  // ladder the reader edited, by its name, and never shows another ladder that now has the old path.
+  let openLid = '', openName = '';
+  $effect(() => {
+    const id = F?.ladder ?? '';
+    if (!id || !M) { openLid = openName = ''; return; }
+    const l = M.ladders.find((x) => x.id === id);
+    if (id === openLid && openName && l?.name !== openName) {
+      const same = M.ladders.find((x) => x.name === openName);
+      if (same) { openLid = same.id; location.replace(mFHref('ladder:' + same.id)); return; }
+    }
+    openLid = id; openName = l?.name ?? '';
+  });
+
   // the offerings available in an environment, inside its panel (Add… puts one there in the draft)
   const availIn = (r: Rung) => availOf(d, map, cat ?? null, r);
   let addMsg = $state('');

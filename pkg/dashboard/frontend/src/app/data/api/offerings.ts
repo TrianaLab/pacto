@@ -78,7 +78,10 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts 
   const by = o.availability?.byEnvironment ?? [];
   const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
   const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial, total: o.consumers?.total ?? seen.size, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  // one count, read after the fold: a whole list counts the services it names, once each (the server's total can lag a
+  // request just made); a paged list keeps the server's total
+  const items = o.consumers?.items ?? [], total = o.consumers?.total;
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial, total: total == null || items.length >= total ? seen.size : total, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may

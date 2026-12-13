@@ -13,7 +13,7 @@ for (const w of W) { const c = await b.newContext({ viewport: { width: w, height
   await ENV.loaded(p).catch(() => {}); await p.waitForSelector('.offcards .dcard', { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(800);
   const r = await p.evaluate(() => { const bad = []; const cards = [...document.querySelectorAll('.offcards .dcard')];
     for (const card of cards) { const cr = card.getBoundingClientRect(); const n = card.querySelector('h3 a')?.textContent.trim() || '?';
-      for (const k of card.querySelectorAll('.tn .tk')) {
+      for (const k of card.querySelectorAll('.tn .tnk')) {
         // a dotted name may wrap at its dots (catalog-08); a segment between them never breaks mid-word
         for (const t of k.childNodes) { if (t.nodeType !== 3 || !t.textContent.replace(/^\./, '')) continue; const sr = document.createRange(); sr.selectNodeContents(t); if (new Set([...sr.getClientRects()].map((x) => Math.round(x.top))).size > 1) bad.push(`${n}: parameter ${k.textContent} wraps mid-word`); }
         if (k.scrollWidth > k.clientWidth + 1 && getComputedStyle(k).textOverflow !== 'ellipsis') bad.push(`${n}: parameter ${k.textContent} is clipped with no ellipsis`);

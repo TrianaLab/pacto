@@ -20,12 +20,21 @@ export function beforeAfter(before: unknown, after: unknown): Delta[] {
 }
 
 // The one verb a change ends with: Request for what someone else provides, Approve and publish for a draft someone else
-// planned, Send for approval when a second person must sign, else Publish.
+// planned, Send for approval when an agent plans what only a person changes (the plan's needsPerson codes and
+// personKeys), else Publish. A person publishes those themselves: only the publish result says when a second signature
+// is needed (resultOf).
 export type Verb = 'Publish' | 'Send for approval' | 'Request' | 'Approve and publish';
-export function verbOf(o: { request?: boolean; review?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null }): Verb {
+export function verbOf(o: { request?: boolean; review?: boolean; agent?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null }): Verb {
   if (o.request) return 'Request';
   if (o.review) return 'Approve and publish';
-  return o.plan?.needsPerson?.length || o.plan?.personKeys?.length ? 'Send for approval' : 'Publish';
+  return o.agent && (o.plan?.needsPerson?.length || o.plan?.personKeys?.length) ? 'Send for approval' : 'Publish';
+}
+// Who publishes, in words: the plan's keys only a person changes are named; its codes (SettingNeedsPerson) never are.
+export function whoPublishes(o: { agent?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null }): string {
+  const keys = [...new Set((o.plan?.personKeys ?? []).filter((k) => !/^[A-Z][A-Za-z]+$/.test(k)))];
+  if (!o.agent) return 'You. No second person needed.';
+  if (!keys.length && !o.plan?.needsPerson?.length) return 'You. No second person needed.';
+  return keys.length ? `A person publishes it: only a person changes ${keys.join(', ')}.` : 'A person publishes it: only a person makes this change.';
 }
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.

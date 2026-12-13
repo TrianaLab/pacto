@@ -42,7 +42,8 @@
   const inferred = $derived(o?.prov === 'inferred');
   const accept = $derived(route.query.get('accept') === '1');
   // the consumers as table rows (the table marks muted rows; a consumer is never muted)
-  const cs = $derived((d?.consumers.items ?? []).map((c) => ({ ...c, _muted: false })));
+  // each service once, so the table's rows equal Used by (an item per version or environment folds into its service)
+  const cs = $derived((d?.consumers.items ?? []).filter((c, i, all) => all.findIndex((x) => x.consumer.label === c.consumer.label) === i).map((c) => ({ ...c, _muted: false })));
   const envs = $derived(d?.availability.byEnvironment ?? []);
   // the offering's 30-day cost in each currency an OpenCost source reports for it (none: every figure Unknown)
   const costAm = $derived((page?.cost?.items ?? []).find((r) => !r.unknown && o && (r.key === o.key || r.key.replace(/^offering:/, '').split('/').pop() === o.n))?.amounts ?? []);

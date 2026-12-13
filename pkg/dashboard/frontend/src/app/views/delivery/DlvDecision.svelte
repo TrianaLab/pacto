@@ -23,7 +23,8 @@
   // Withdraw request in the delete-lifecycle dialog: plan, impact, the
   // change as Code, then the kit's confirm and undo window; the Operation is deleted (delivery-cancel) once the window ends.
   const hhmm = $derived(D ? localStamp(D.asOf).slice(11) : '');
-  const audit = $derived(D ? withQ('#/audit', { q: D.svc, env: D.env }) : '#/audit');
+  // every record about the service: the approval and the publish that led to it (a publish names no environment)
+  const audit = $derived(D ? withQ('#/audit', { q: D.svc }) : '#/audit');
   // an operation is immutable once proposed (#600 M13c2): to change one, withdraw it and ask again; the service's day-2
   // dialog of the same type opens for the new request, on its Stage page (operations live there only, #600 M16 phase 7),
   // which supersedes the withdrawn one
