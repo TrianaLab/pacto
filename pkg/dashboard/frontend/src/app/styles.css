@@ -580,7 +580,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .tnk { color: var(--c-text-2); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
 /* #600 M11: the Delivery token's .tk (further down) shares the class. A parameter name and the declared chip wrap whole,
    never cut (catalog-08): a dotted name breaks at its dots */
-.tn .tnk { display: block; min-inline-size: 0; cursor: default; white-space: normal; overflow-wrap: normal; } /* a segment too long for the column ends in an ellipsis (.tk), never breaks mid-word */
+.tn .tnk { display: block; min-inline-size: 0; cursor: default; white-space: normal; overflow-wrap: normal; } /* a segment too long for the column ends in an ellipsis (.tnk), never breaks mid-word */
 .offcards .dcard p .tag { display: inline; white-space: normal; line-height: 18px; }
 .opt { padding: 0 7px; border: 1px solid var(--c-accent-border); border-radius: var(--radius-pill); color: var(--c-text-2); } .opt.def { background: var(--c-accent-bg); color: var(--c-accent); }
 .track { position: relative; block-size: 4px; background: var(--c-accent-border); border-radius: var(--radius-2); } .track i { position: absolute; top: -4px; inline-size: 12px; block-size: 12px; margin-left: -6px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
@@ -1034,7 +1034,7 @@ pre.codeview { max-block-size: 52vh; } pre.diff span { display: block; } pre.dif
 .codefiles button + button { border-left: 1px solid var(--c-border-strong); }
 .segb { display: inline-block; max-inline-size: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 32px; }
 /* Who approves: three sentences that differ in their second half wrap, never clip */
-.wa-seg .segb { max-inline-size: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: var(--btn-lh); min-block-size: 32px; padding-block: 4px; }
+.wa-seg .segb { max-inline-size: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: var(--btn-lh); min-block-size: 32px; padding-block: var(--sp-1); }
 .bmore summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; } .bmore ul { } .bmore ul:not(#\#):not(#\#):not(#\#) { margin-top: 6px; }
 .agt .tag { white-space: normal; }
 /* Von Restorff and Hick: one primary action per group of cards and per queue */
@@ -1232,7 +1232,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .dec-facts { margin: 0; }
 .dlg .dlg-facts { margin: 6px 0; }
 /* the confirm stays at the foot of its dialog: what it confirms scrolls above it, never the button out of sight */
-#dlg-root .dlg > .dlg-foot { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); margin-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2) var(--sp-4); background: var(--c-surface); border-block-start: 1px solid var(--c-border); }
+#dlg-root .dlg > .dlg-foot { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); }
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
 @media (max-width: 900px) { .gates { grid-template-columns: minmax(0, 1fr); } .gates > .rg:not(.tmp):not(.last)::after, .gates > .rg:not(.tmp):not(.last)::before { display: none; } .au > li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
