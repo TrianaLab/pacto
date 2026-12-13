@@ -191,7 +191,7 @@ async function crawlRoute(ctx, r, vp) {
   // every console error (the engine exiting, a chunk failing to load) and every failed request on this host is a finding
   const cerr = [], rfail = []; p.on('console', (m) => { if (m.type() === 'error') cerr.push(m.text().slice(0, 140)); }); p.on('requestfailed', (q) => { if (/^https?:\/\/(127\.0\.0\.1|localhost)/.test(q.url()) && !/ERR_ABORTED/.test(q.failure()?.errorText || '')) rfail.push(`${q.failure()?.errorText} ${q.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80)}`); });
   let api = 0; p.on('request', (q) => { if (/\/api\//.test(q.url())) api++; });
-  const load = async () => { for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
+  const load = async () => { for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
   if (!(await load())) { await p.close(); return; }
   // the closed folds open first: their controls are listed too; then the copy, the links and the layout are read once
   await p.evaluate(() => window.__ctl.unfold()); await p.waitForTimeout(150);
@@ -220,8 +220,13 @@ async function crawlRoute(ctx, r, vp) {
     if (dirty && !parent) { if (!(await load())) return; await p.evaluate(() => window.__ctl.unfold()); dirty = false; }
     const h = await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth]);
     const el = h.asElement(); if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
+    // an item of one open menu is used with that menu alone open: the unfolded menus float on their own layer, where
+    // one can lie over another's items (a person opens one menu at a time)
+    if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
-    if (await el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true')) { rec.eff = 'disabled'; results.push(rec); return; }
+    // a control disabled until a read lands (Upgrade waits for the versions it offers) is given a moment on a loaded runner
+    const off = () => el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true');
+    if ((await off()) && (await p.waitForTimeout(1500), await off())) { rec.eff = 'disabled'; results.push(rec); return; }
     // a Remove beside the fields of its own form row (a contact route, a list item) edits the form, never a write: it is
     // left out of the signed-end check only when its click also asked nothing of the server, toasted nothing and asked
     // no sign-in (localEdit below), so a row button that does write is still held to its signed end
@@ -291,6 +296,9 @@ async function crawlRoute(ctx, r, vp) {
         // what the click opened: its title, buttons and headings, its copy and layout; then one level down, its fields
         // and its buttons (a destructive confirm only on the demo, never on a live dashboard)
         if (!parent && opened) {
+          // what it opened may still be reading (a dialog that plans before it shows its buttons): its controls are
+          // listed once their count holds for two samples, so a loaded runner lists what a person sees
+          for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.opened().some((o) => o.querySelector('[aria-busy="true"]')) ? -1 : window.__ctl.list(window.__ctl.opened()).length).catch(() => 0); held = n >= 0 && n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
           rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
           await lintRoot(true, c.key);
           const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
