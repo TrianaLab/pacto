@@ -25,4 +25,4 @@
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
 <div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<p class="calm">No promotion matches these filters.</p>{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>
-<Cli s="pacto fleet audit --kind decision" mcp="pacto_fleet_audit" />
+<Cli s="pacto fleet audit --kind {PROMOTIONS}" mcp="pacto_fleet_audit" />
