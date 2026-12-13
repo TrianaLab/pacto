@@ -102,7 +102,9 @@
     sp.delete('glossary');
     history.replaceState(null, '', location.pathname + location.search + (p || '#/') + (sp.size ? '?' + sp : ''));
     nav.hash = location.hash;
-    openGlossary(term === '1' ? '' : term);
+    // after the address change is handled (an old #/glossary redirects first, and the page it redraws closes any open
+    // dialog in the same turn): ponytail, a timeout, as Declare does
+    setTimeout(() => openGlossary(term === '1' ? '' : term));
   }
   $effect(() => { glossaryFromAddress(); });
   $effect(() => {

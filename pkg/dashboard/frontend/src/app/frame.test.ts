@@ -144,9 +144,10 @@ describe('Frame', () => {
     location.hash = '';
   });
 
-  it('opens the Glossary over the page from #/?glossary=<word>, on that word', () => {
+  it('opens the Glossary over the page from #/?glossary=<word>, on that word', async () => {
     location.hash = '#/?glossary=rung';
     app = mount(Frame, { target: document.body, props });
+    await new Promise((r) => setTimeout(r, 30)); // it opens once the address change is handled
     flushSync();
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
     expect(document.querySelector('#dlg-root .gloss .on dt')!.textContent).toBe('Step');
