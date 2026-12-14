@@ -19395,28 +19395,6 @@
   "link:Offerings": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:class *": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "select:version": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:p.*": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:svc": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 20
   }
  },
  "offering-create@390": {
@@ -19435,28 +19413,6 @@
   "link:Offerings": {
    "kind": "link",
    "eff": "nav"
-  },
-  "select:class *": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "select:version": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:p.*": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:svc": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 20
   }
  },
  "offering@1440": {

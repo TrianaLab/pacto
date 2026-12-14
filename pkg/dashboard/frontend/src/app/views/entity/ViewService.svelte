@@ -1,3 +1,7 @@
+<script module lang="ts">
+  let scrolledFor = '';
+</script>
+
 <script lang="ts">
   import DataStores from './DataStores.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
@@ -116,7 +120,8 @@
   const changeHref = $derived(withQ(`#/services/${enc}`, { edit: '1' }));
   const useHref = $derived(changeHref);
   // Change scrolls the builder into view: it is drawn below what the page shows first
-  $effect(() => { if (editing) untrack(() => requestAnimationFrame(() => document.getElementById('svc-map')?.scrollIntoView({ block: 'start' }))); });
+  // (once an address: a page drawn again by a live update keeps where the reader scrolled)
+  $effect(() => { if (editing && scrolledFor !== location.hash) untrack(() => { scrolledFor = location.hash; requestAnimationFrame(() => document.getElementById('svc-map')?.scrollIntoView({ block: 'start' })); }); });
   // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
   let gw = $state(false);
   $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); untrack(() => void boxesOf(n).then((c) => { if (n === m.name && c?.some((x) => x.offering === 'gateway')) gw = true; })); });
