@@ -192,13 +192,40 @@ describe('the canvas model (#452 Lane M)', () => {
     const c = empty(); svc(c, 'a');
     saveCanvas(c);
     expect(loadCanvas('dev').nodes.map((n) => n.name)).toEqual(['a']);
-    expect(loadCanvas('prod')).toEqual({ env: 'prod', scope: '', nodes: [], edges: [] });
+    expect(loadCanvas('prod')).toMatchObject({ env: 'prod', scope: '', nodes: [], edges: [] });
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
-    saveCanvas(empty());
+    saveCanvas({ ...empty(), id: loadCanvas('dev').id });
     expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
     sessionStorage.setItem('pacto-canvas-draft', '{nope');
     expect(loadCanvas('dev').nodes).toEqual([]);
     saveCanvas(null);
+  });
+
+  it('keeps each draft apart, so a refresh, an environment switch or a rename never writes over another (cold test 1 B7)', () => {
+    sessionStorage.removeItem('pacto-canvas-draft');
+    // a new service started at Build a service: its draft is filed under its own id
+    const mine = loadCanvas('dev', '');
+    const n = addNode(mine, { kind: 'service', name: 'svc', start: { k: 'scratch' }, owner: '' });
+    mine.scope = n.name; saveCanvas(mine);
+    // a seed of another service's builder, in another environment and in the same one, saves its own draft
+    const other = loadCanvas('dev', 'payments'); svc(other, 'payments'); saveCanvas(other);
+    const prod = loadCanvas('prod', 'svc'); expect(prod.nodes).toEqual([]); saveCanvas(prod);
+    expect(loadCanvas('dev', 'svc').nodes.map((x) => x.name), 'the new service is still there').toEqual(['svc']);
+    // Build a service with nothing picked (the page read again, or the person came back) opens the unpublished new service
+    expect(loadCanvas('dev', '')).toMatchObject({ scope: 'svc', id: mine.id });
+    // renamed, it stays one draft under the same id
+    const again = loadCanvas('dev', 'svc'); again.nodes[0].name = 'invoices'; again.scope = 'invoices'; saveCanvas(again);
+    expect(loadCanvas('dev', 'svc').nodes, 'no copy under the old name').toEqual([]);
+    expect(loadCanvas('dev', 'invoices').id).toBe(mine.id);
+    // once published, Build a service starts empty again; the draft of the service stays with it
+    const pub = loadCanvas('dev', 'invoices'); markPublished(pub, []); saveCanvas(pub);
+    expect(loadCanvas('dev', '').nodes).toEqual([]);
+    expect(loadCanvas('dev', 'invoices').nodes).toHaveLength(1);
+    // removed, it ends
+    saveCanvas({ ...pub, nodes: [], edges: [] });
+    expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
+    expect(loadCanvas('dev', 'payments').nodes, 'the other draft is untouched').toHaveLength(1);
+    sessionStorage.removeItem('pacto-canvas-draft');
   });
 
   it('lists every catalog offering and golden path, grouped, and says which are not offered yet', () => {

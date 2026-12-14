@@ -34,6 +34,32 @@
   // my last visit" draw at (lib/lastVisit.ts reads it once, then stores now).
   try { window.localStorage.setItem("pacto.lastVisit", new Date(Date.now() - 10 * 864e5).toISOString()); } catch (e) { /* private mode: a first visit */ }
 
+  // The tab's own writes (cold test 1 C8): every write the dashboard made that the engine took is kept in the tab
+  // (sessionStorage) and replayed into each new engine before the page reads, so a reload, or an engine that stopped
+  // and started again, keeps the work published in this tab. The story keeps none: it starts over by design. Only the
+  // routes that change something are kept: a plan, an impact analysis or a check sent as a POST changes nothing.
+  var KEPT = "pacto.demo.writes";
+  var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
+  function keptWrites() {
+    try { var v = JSON.parse(window.sessionStorage.getItem(KEPT) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+  function keepWrite(w) {
+    if (storyMode || !WRITES.test(w.path.split("?")[0])) { return; }
+    try { var v = keptWrites(); v.push(w); window.sessionStorage.setItem(KEPT, JSON.stringify(v)); } catch (e) { /* storage off or full: a reload starts over */ }
+  }
+  // replay runs the kept writes in order, each as the person who made it, then signs the tab back in as as. A write the
+  // new engine refuses is left out; the ones after it still run.
+  function replay(as) {
+    if (storyMode) { return Promise.resolve(); }
+    var who = as;
+    return keptWrites().reduce(function (p, w) {
+      return p.then(function () {
+        var sw = w.as && w.as !== who ? Promise.resolve(call("persona", [w.as, false])).then(function () { who = w.as; }) : Promise.resolve();
+        return sw.then(function () { return call("serve", [w.method, w.path, w.body, w.headers || {}]); });
+      }).catch(function () { /* refused now: left out */ });
+    }, Promise.resolve()).then(function () { return who !== as ? call("persona", [as, false]) : null; });
+  }
+
   // Capture the real fetch before we shadow window.fetch below.
   var realFetch = window.fetch.bind(window);
 
@@ -98,7 +124,8 @@
           if (/already exited/.test(m.error)) { engineDown(m.error); }
         } else { c.resolve(m.result); }
       } else if (m.type === "refresh") {
-        window.dispatchEvent(new Event("pacto:refresh"));
+        // the engine's own move (the promoter's next step): detail.host, so it waits while the reader types in a field
+        window.dispatchEvent(new CustomEvent("pacto:refresh", { detail: { host: true } }));
       } else if (m.type === "ready") {
         window.__pactoDeliveryKey = m.deliveryKey;
         // __pactoPersona(name, fresh) resolves to "" or the reason it was refused.
@@ -141,9 +168,9 @@
           window.__pactoSignIn = function (hash, fresh) {
             window.dispatchEvent(new CustomEvent("pacto:signin", { detail: { hash: hash || "", fresh: !!fresh } }));
           };
-          call("persona", [as, false]).then(resolveReady, resolveReady);
+          call("persona", [as, false]).then(function () { return replay(as); }).then(resolveReady, resolveReady);
         } else {
-          resolveReady();
+          replay("").then(resolveReady, resolveReady);
         }
       } else if (m.type === "failed") {
         engineDown("it did not load");
@@ -200,7 +227,13 @@
     return window.__pactoReady
       .then(function () { return bodyPromise; })
       .then(function (body) {
-        return window.__pactoServe(method, u.pathname + u.search, body && body.length ? body : null, headers);
+        var b = body && body.length ? body : null;
+        return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
+          if (method !== "GET" && method !== "HEAD" && res && res.status >= 200 && res.status < 300) {
+            keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+          }
+          return res;
+        });
       })
       .then(function (res) {
         return new Response(res.body, {
