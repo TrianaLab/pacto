@@ -959,7 +959,7 @@ crud:
 
   agent-draft:
     block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"
-    editor: map/MeQueueHTML.svelte
+    editor: kit/TodoRail.svelte
     create:
       api: "n/a: an agent plans a draft over the shared /mcp the dashboard serves beside its API, never through the API"
       mcp: pacto_block_plan

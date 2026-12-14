@@ -2,19 +2,21 @@
 // that item leaves the list (the scope resolved after the first answer) the new top item is highlighted, so the map never
 // keeps a stale highlight.
 import { describe, it, expect } from 'vitest';
-import { mount, unmount, flushSync } from 'svelte';
-import MeQueueHTML from './MeQueueHTML.svelte';
+import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import TodoRail from './TodoRail.svelte';
 import { attentionOf, draftsOf, type AttInput } from '../data/attention.svelte.ts';
 import { draftHref } from '../data/api/drafts.ts';
 
 const finding = (svc: string) => ({ code: 'X', category: 'invalid', severity: 'error', service: svc, summary: 'invalid', entity: { key: `service:${svc}`, label: svc } }) as never;
 const input = (svcs: string[], over: Partial<AttInput> = {}): AttInput => ({ agent: false, label: 'the payments team', findings: svcs.map(finding), waits: [], decisions: [], drafts: [], ciGap: null, ...over });
 
-describe('MeQueueHTML', () => {
+describe('TodoRail', () => {
   it('re-highlights the top item when the highlighted one leaves the list, and not on a refresh that keeps it', () => {
     const calls: (string | null)[] = [];
     const props = $state({ probs: [], model: attentionOf(input(['catalog', 'orders'])), onhi: (pk: string | null) => calls.push(pk) });
-    const app = mount(MeQueueHTML, { target: document.body, props });
+    const app = mount(TodoRail, { target: document.body, props });
     flushSync();
     expect(calls).toEqual(['checks:catalog:contract']);
     props.model = attentionOf(input(['catalog', 'orders', 'ledger']));
@@ -28,7 +30,7 @@ describe('MeQueueHTML', () => {
 
   it('lists the agent drafts waiting for a person under Review, linked to the page that owns them, with the sum shown', () => {
     const drafts = draftsOf({ drafts: [{ id: 'd-1', kind: 'settings', name: 'pacto-settings', author: 'claude@acme', authorSource: 'reviewed', actorClass: 'agent', intentDigest: 'sha256:a', createdAt: '2026-12-07T10:00:00Z', expiresAt: '2026-12-14T10:00:00Z' }], hidden: 0, asOf: '2026-12-07T10:00:00Z' } as never, draftHref);
-    const app = mount(MeQueueHTML, { target: document.body, props: { probs: [], model: attentionOf(input([], { drafts })) } });
+    const app = mount(TodoRail, { target: document.body, props: { probs: [], model: attentionOf(input([], { drafts })) } });
     flushSync();
     const li = document.querySelector('[data-mqdraft="draft:d-1"]')!;
     expect(li.querySelector('a')!.getAttribute('href')).toBe('#/settings');
@@ -46,7 +48,7 @@ describe('MeQueueHTML', () => {
     const findings = svcs.map((s) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
     const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '#/stages/e/prod' }];
     const decisions = [{ key: 'prod/op', svc: 'pay', ver: '2.2.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'Approve pay 2.2.0 to prod', why: 'every caller accepts it', href: '#/delivery/decisions/op', acts: [['approve:prod/op', 'Approve'], ['hold:prod/op', 'Reject']] as [string, string][] }];
-    const app = mount(MeQueueHTML, { target: document.body, props: { probs: [], model: attentionOf(input([], { findings, waits, decisions })) } });
+    const app = mount(TodoRail, { target: document.body, props: { probs: [], model: attentionOf(input([], { findings, waits, decisions })) } });
     flushSync();
     const fix = [...document.querySelectorAll('#mq-fix ~ ol .mq-i')] as HTMLElement[];
     expect(fix.length).toBe(3);
@@ -65,4 +67,53 @@ describe('MeQueueHTML', () => {
     expect(document.querySelectorAll('#mq-fix ~ ol .mq-i').length).toBe(5);
     unmount(app);
   });
+
+  // #600 M16 phase 13d: an entity page's to do is its slice of the same answer, in the same rail and the same words
+  it('draws an entity slice counted as Home counts it, severities from its own items, one calm line when empty', () => {
+    const findings = [{ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: 'pay', summary: 'Readiness is below its minimum', entity: { key: 'service:pay', label: 'pay' } }, finding('orders')] as never;
+    const model = attentionOf(input([], { findings }));
+    let app = mount(TodoRail, { target: document.body, props: { model, of: { name: 'pay', keep: (x: { svc: string }) => x.svc === 'pay' } } });
+    flushSync();
+    expect(document.querySelector('#me-queue')).toBeNull();
+    expect(document.querySelector('#todo-rail #mq-h')!.textContent).toBe('To do');
+    expect([...document.querySelectorAll('#todo-rail .mq-i .mq-t b')].map((b) => b.textContent)).toEqual(['pay']);
+    expect(document.querySelector('#todo-rail .mq-i')!.classList.contains('mq-warn')).toBe(true);
+    expect(document.querySelector('#mq-sum')!.textContent).toBe("Decide 0 + Fix 1 + Review 0 = 1 of the payments team's 2");
+    unmount(app);
+    app = mount(TodoRail, { target: document.body, props: { model, of: { name: 'ledger', keep: (x: { svc: string }) => x.svc === 'ledger' } } });
+    flushSync();
+    expect(document.querySelector('[data-todo-none]')!.textContent).toBe('✓ Nothing to do on ledger for the payments team.');
+    expect(document.querySelectorAll('#todo-rail .mq-g').length).toBe(0);
+    unmount(app);
+  });
+
+  it('lays a drawing beside the rail', () => {
+    const drawing = createRawSnippet(() => ({ render: () => '<figure class="d">drawing</figure>' }));
+    const app = mount(TodoRail, { target: document.body, props: { model: attentionOf(input(['pay'])), of: { name: 'pay', keep: () => true }, drawing } });
+    flushSync();
+    const w = document.querySelector('.todo-wrap')!;
+    expect([...w.children].map((c) => c.id || c.className)).toEqual(['todo-rail', 'todo-draw']);
+    expect(w.querySelector('.todo-draw figure.d')).not.toBeNull();
+    unmount(app);
+  });
+
+  // the guard: every to do list is this component; a view that hand-rolls to do rows or attention cards fails here,
+  // the way kit/MenuButton.test.ts forbids summary.btn
+  it('no view renders to do rows or attention cards outside the rail', () => {
+    const bad = files(SRC).filter((p) => !p.endsWith('kit/TodoRail.svelte') && !KNOWN.has(relative(SRC, p)) && RULE.some((r) => r.test(readFileSync(p, 'utf8'))));
+    expect(bad.map((p) => relative(SRC, p))).toEqual([]);
+  });
+  it('the guard fails a hand-rolled to do list', () => {
+    expect(RULE.some((r) => r.test('{#snippet todoRow(x)}<li class="mq-i mq-err">'))).toBe(true);
+    expect(RULE.some((r) => r.test('const todo = $derived(todoOf(A, m.name));{#each todo as x}'))).toBe(true);
+    expect(RULE.some((r) => r.test('{#each A.fix as x (x.key)}<li>'))).toBe(true);
+    expect(RULE.some((r) => r.test('<TodoRail of={{ name, keep }} />'))).toBe(false);
+  });
 });
+
+const SRC = join(__dirname, '..', '..');
+const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+// the rail's own row classes, a loop over a slice of the attention answer, and a loop over one of its groups
+const RULE = [/class="[^"]*\bmq-(i|l|main|acts|g)\b/, /\{#each\s+todo\b/, /\{#each\s+\w+\.(decide|fix|review)\b/, /\b[A-Z]\.(decide|fix|review)\.map\(/];
+// Delivery's To decide (Approve and Reject on each promotion, the Decide part of the same answer) is not on the rail yet
+const KNOWN = new Set(['app/views/delivery/DlvNow.svelte']);

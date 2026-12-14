@@ -411,9 +411,10 @@ test.describe('M16 phase 11', () => {
   });
   test('[UC-OWNERS] edge: the team page counts the to do Home counts for the team, and each grouping has at most one unknown bucket', async ({ page }) => {
     await open(page, '#/teams/payments');
-    const todo = view(page).locator('#o-todo b');
+    // the team page's to do rail sums what Home sums with the team shown, in the same words
+    const todo = view(page).locator('#todo-rail #mq-sum');
     await expect(todo).toBeVisible({ timeout: 20_000 });
-    const n = num(await todo.textContent());
+    const n = num((await todo.textContent())!.split('=').pop()!);
     await open(page, '#/?show=payments');
     await expect(view(page).locator('#mq-sum')).toContainText(`= ${n} for`);
     await open(page, '#/teams/payments');

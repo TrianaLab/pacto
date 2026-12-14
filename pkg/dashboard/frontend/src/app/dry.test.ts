@@ -88,3 +88,15 @@ describe('pending drafts beside their object (P8)', () => {
       expect(src(f), f).toMatch(/<PendingDrafts\b/);
   });
 });
+
+// #600 M16 phase 13d, the sweep for concepts drawn more than one way: each has one kit component and its call sites use it
+describe('one rendering per concept', () => {
+  it('draws a status word only through kit/Sw.svelte', () => {
+    const bad = files.filter((f) => f.rel !== 'kit/Sw.svelte' && /class="stw"/.test(f.src)).map((f) => f.rel);
+    expect(bad).toEqual([]);
+  });
+  it('draws a to do list only through kit/TodoRail.svelte, on Home and on every entity page that has one', () => {
+    for (const f of ['map/FleetMap.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewOwner.svelte', 'views/delivery/ViewStage.svelte', 'views/arrives/BuildOfferPage.svelte']) expect(src(f), f).toMatch(/<TodoRail\b/);
+    expect(src('views/entity/ViewService.svelte'), 'no local todoRow snippet').not.toMatch(/todoRow/);
+  });
+});
