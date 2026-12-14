@@ -1,0 +1,13 @@
+# The Configuration package of the gateway interface: its XRD, which every
+# gateway adapter package depends on.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: gateway
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: One shared gateway the routes of many services attach to
+spec:
+  crossplane:
+    version: ">=v2.0.0"

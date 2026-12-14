@@ -159,9 +159,14 @@ rules:
   # environment it provisions the composition's installer account, bound to
   # the -composition-installer ClusterRole alone: bind on those two roles,
   # never escalate. promoter-managed holds every write to labelled objects.
+  # In an environment whose limits deny by default it creates the service's
+  # NetworkPolicies beside them, and never updates or deletes one.
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [ocirepositories]
     verbs: [get, create, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, create]
   - apiGroups: [kustomize.toolkit.fluxcd.io]
     resources: [kustomizations]
     verbs: [get, create, patch, delete]

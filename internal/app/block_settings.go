@@ -117,11 +117,23 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 // offering an environment stops listing while a service there still uses
 // it and EnvironmentInUse for an environment the map drops while something
 // there still does (uses reads who uses an offering; an unreadable answer
-// is never "not in use").
+// is never "not in use"). An environment a canvas change adds
+// (block.OriginCanvas) denies by default (limits.defaultDeny); one that
+// runs keeps its value.
 type ladderPlanner struct {
 	documentPlanner
 	uses func(context.Context, block.Kind, block.Ref) ([]block.Use, error)
 	s    *Service
+}
+
+// denyNew is e with defaultDeny on in each environment its values add to
+// installed; values that are no platform map stay as they are, for the
+// document check to refuse.
+func denyNew(e block.Edit, installed block.PlatformMap) *block.Edit {
+	if next, err := block.ParsePlatformMap(e.Values); err == nil && e.Values != nil {
+		e.Values = next.DenyNew(installed).Values()
+	}
+	return &e
 }
 
 // Plan is the document plan of c, with the map checked and the offerings
@@ -143,6 +155,9 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		edit := *e
 		edit.Values, edit.Set = next.Values(), nil
 		c.Edit = &edit
+	}
+	if c.Origin == block.OriginCanvas && c.Edit != nil {
+		c.Edit = denyNew(*c.Edit, installed)
 	}
 	out, err := p.plan(ctx, c, was)
 	if err != nil || len(out.Refusals) > 0 {

@@ -1,0 +1,156 @@
+# Class internal of the gatewayApi adapter of the gateway interface: one
+# Gateway API Gateway on GatewayClass pacto-internal, named after the XR, with a
+# listener per spec.listeners entry. Its listeners accept routes from every
+# namespace: the routes of other services attach to it by parentRef, and
+# Pacto checks at plan who may name the gateway. An HTTPS listener serves
+# the Secret <tls.certificate>-tls. Its pods carry the service and environment labels
+# (spec.infrastructure.labels), which a backend's NetworkPolicy selects in a
+# default-deny environment. With dns.record it composes an
+# external-dns DNSEndpoint that points the name of that DNSRecord resource
+# at the gateway's address, once the Gateway reports one and the DNSRecord
+# reads Composed True, which its own Composition sets only for a name under
+# the allowed domains.
+#
+# It never trusts its input: it reads the installation's lists from the
+# operator chart's ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system (the chart installed as release pacto-operator in
+# that namespace) and composes nothing for a listener host outside the
+# allowed domains or when the lists cannot be read. It sets condition
+# Composed to False with the reason, and the XR reads Ready False.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: gateway-gateway-api-internal
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              {{- with $spec.dns }}
+              record: {apiVersion: catalog.pacto.trianalab.io/v1, kind: DNSRecord, matchName: {{ .record }}, namespace: {{ $ns }}}
+              {{- end }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else }}
+            {{- $domains := fromYaml (dig "resource" "data" "domains" "[]" (index $lists 0)) }}
+            {{- range $spec.listeners }}
+            {{- $host := lower (trimSuffix "." (trimPrefix "*." .hostname)) }}
+            {{- $ok := false }}
+            {{- if not (contains "*" $host) }}
+            {{- range $domains }}
+            {{- $d := lower (trimSuffix "." (toString .)) }}
+            {{- if and $d (or (eq $host $d) (hasSuffix (printf ".%s" $d) $host)) }}{{ $ok = true }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- if and (not $ok) (not $reason) }}
+            {{- $reason = "HostNotAllowed" }}
+            {{- $message = printf "listener host %s is outside the installation's allowed domains" .hostname }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Gateway
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $ready := "False" }}
+            {{- $address := "" }}
+            {{- with index $observed "gateway" }}
+            {{- if eq (getResourceCondition "Programmed" .).Status "True" }}{{ $ready = "True" }}{{ end }}
+            {{- with dig "resource" "status" "addresses" (list) . }}{{ $address = (index . 0).value }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: gateway
+                gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
+            spec:
+              gatewayClassName: pacto-internal
+              # The gateway pods carry the service and environment labels, so a backend's
+              # NetworkPolicy admits them by pacto.trianalab.io/service.
+              infrastructure: {labels: {{ toJson (pick $pactoLabels "pacto.trianalab.io/service" "pacto.trianalab.io/environment") }}}
+              listeners:
+                {{- range $spec.listeners }}
+                - name: {{ printf "%s-%v" .protocol .port }}
+                  protocol: {{ upper .protocol }}
+                  port: {{ .port }}
+                  hostname: {{ .hostname | quote }}
+                  {{- if eq .protocol "https" }}
+                  tls:
+                    mode: Terminate
+                    certificateRefs: [{name: {{ $spec.tls.certificate }}-tls}]
+                  {{- end }}
+                  allowedRoutes: {namespaces: {from: All}}
+                {{- end }}
+            {{- $record := dict }}
+            {{- with $spec.dns }}{{ with getExtraResources $ "record" }}{{ if eq (getResourceCondition "Composed" (index . 0)).Status "True" }}{{ $record = (index . 0).resource }}{{ end }}{{ end }}{{ end }}
+            {{- if and $record $address }}
+            ---
+            apiVersion: externaldns.k8s.io/v1alpha1
+            kind: DNSEndpoint
+            metadata:
+              name: {{ $name }}-dns
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: dns
+            spec:
+              endpoints:
+                - dnsName: {{ lower (trimSuffix "." $record.spec.name) }}
+                  recordType: {{ $record.spec.type }}
+                  targets: [{{ $address | quote }}]
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if and $spec.dns (not $record) }}
+              - {type: Composed, status: "False", reason: DNSRecordMissing, message: {{ printf "the gateway waits for dns-record resource %s, composed with a name under the allowed domains" $spec.dns.record | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Gateway
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not $address) (and $spec.dns (not $record))) | quote }}
+            {{- with $address }}
+            status:
+              address: {{ . | quote }}
+            {{- end }}
+            {{- end }}

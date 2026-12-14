@@ -32,7 +32,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/util/csaupgrade"
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -104,6 +106,9 @@ type Runner struct {
 	Registry string
 	// Dynamic reads the XRDs and reads and writes the objects.
 	Dynamic dynamic.Interface
+	// Discovery says which native kinds the cluster serves, so the adapter
+	// watches those a composite composes (watchNatives); nil watches none.
+	Discovery discovery.DiscoveryInterface
 	// Client gets and updates the state ConfigMap Namespace/State, which the
 	// operator creates.
 	Client           client.Client
@@ -148,6 +153,10 @@ type Runner struct {
 	// failedTries how many in a row.
 	failed      string
 	failedTries int
+	// natives are the informer caches of the native kinds watched, by kind;
+	// wake is the channel their events wake Start's loop on.
+	natives map[string]cache.Indexer
+	wake    chan struct{}
 }
 
 // outcome is what one change came to: a phase and the object it is about,
@@ -165,6 +174,9 @@ type outcome struct {
 	// cluster is, for an environment, the identity of the cluster it
 	// produced once Ready (nil while a status field is missing).
 	cluster *evidence.ProducedCluster
+	// objects are the composite itself and the native objects it composed,
+	// each with its one condition (objectsOf).
+	objects []evidence.ProvisionedObject
 	// revision is the consumer revision the report is about when it is not
 	// the intent's: a delete is about the revision whose request the object
 	// served, which still declares the configuration, so its Deleting report
@@ -180,8 +192,9 @@ func (r *Runner) Start(ctx context.Context) error {
 			r.Log.Error(err, "provision intents not applied; retrying on the next tick")
 		}
 	}
+	r.wake = make(chan struct{}, 1)
 	once(ctx)
-	tick.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, nil, once)
+	tick.Every(ctx, cmp.Or(r.Interval, DefaultInterval), nil, r.wake, once)
 	return nil
 }
 
@@ -198,6 +211,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 		return err
 	}
 	r.observeWraps(ctx)
+	r.watchNatives(ctx)
 	r.observeApplied(ctx)
 	r.flush(ctx)
 	return nil
@@ -395,9 +409,10 @@ func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p deli
 		return outcome{}, err
 	}
 	expires, unreadExpiry := statusExpiry(obj)
-	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
-	// observeApplied reports it again only once its phase, reason, expiry or
-	// produced cluster changes.
+	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry),
+		objects: r.objectsOf(obj, func() bool { return r.cniEnforces(ctx) })}
+	// observeApplied reports it again only once its phase, reason, expiry,
+	// produced cluster or objects change.
 	key := c.Namespace + "/" + c.Name
 	if o.phase == evidence.PhaseReady {
 		checked := r.ready(o, c, obj, sch, ad)
@@ -437,12 +452,18 @@ func appliedSig(o outcome) string {
 	if c := o.cluster; c != nil {
 		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
 	}
-	return string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster
+	var sig strings.Builder
+	sig.WriteString(string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster)
+	for _, x := range o.objects {
+		sig.WriteString("|" + x.Kind + " " + x.Name + " " + x.Hash + " " + string(x.Condition) + "=" + string(x.Status))
+	}
+	return sig.String()
 }
 
 // observeApplied reports again every object the adapter applied whose phase,
-// reason or expiry changed since its last report (a certificate reissued, a
-// route a new gateway no longer serves), and every one unchanged for
+// reason, expiry or composed objects (their spec hash or condition, read from
+// the watches watchNatives started) changed since its last report (a
+// certificate reissued, a route a new gateway no longer serves), and every one unchanged for
 // wrapReportEvery so its report never goes stale. An observe-only wrap is
 // observeWraps'. A failed read is logged and read again on the next tick.
 //
@@ -456,6 +477,13 @@ func (r *Runner) observeApplied(ctx context.Context) {
 	}
 	remember := r.loadSeen(ctx)
 	listed := map[string]bool{}
+	enforcing, probed := false, false
+	cni := func() bool {
+		if !probed {
+			enforcing, probed = r.cniEnforces(ctx), true
+		}
+		return enforcing
+	}
 	for i := range xrds {
 		f, err := formOfXRD(&xrds[i])
 		if err != nil {
@@ -478,6 +506,7 @@ func (r *Runner) observeApplied(ctx context.Context) {
 				expiresAt: expires, reason: reportReason(obj, unread)}
 			p, c := wrapContext(obj)
 			observeCluster(&o, c, obj, p.Environment)
+			o.objects = r.objectsOf(obj, cni)
 			if remember {
 				r.remember(key, f, obj, o)
 			}
@@ -897,7 +926,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster, Objects: o.objects}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

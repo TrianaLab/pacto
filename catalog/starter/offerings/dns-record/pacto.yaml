@@ -7,13 +7,13 @@
 pactoVersion: "2.6"
 service:
   name: dns-record
-  version: 2.0.0
+  version: 2.1.0
   offering: dns-record
   summary: DNS records published by external-dns for a name under the allowed domains
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.1.0
 workload: service
 state:
   type: stateless

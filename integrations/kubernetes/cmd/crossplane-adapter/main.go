@@ -26,6 +26,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -125,6 +126,8 @@ func run(args []string) error {
 		"evidence", *evidenceURL != "", "handoffs", len(handoffs))
 	r := &crossplaneadapter.Runner{Repo: repo, Verify: verify, Handoffs: handoffs, Cluster: cluster, Placement: placement,
 		Registry: *registry, Dynamic: dyn,
+		// ponytail: the config the dynamic client already accepted never fails here.
+		Discovery: discovery.NewDiscoveryClientForConfigOrDie(cfg),
 		Client:    kube,
 		Namespace: *namespace, State: *state, Pull: reg.Pull, EvidenceURL: *evidenceURL, Key: key, KeyID: keyID,
 		Settings: seedSettings(kube, *approvers, hosts), SecretApprover: secretApprover(kube, *approvers, hosts),
