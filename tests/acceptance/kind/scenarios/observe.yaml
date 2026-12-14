@@ -327,13 +327,15 @@ steps:
       - dashSession: {url: "${DASH}", token: "${TOKEN}"}
         save: SESSION
         because: the pacto-viewer token signs in to the dashboard
-      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_overview}
-        save: {var: MCP_COUNTS, path: "${COUNTS}"}
+      # Both sides are read again every round.
       - wait:
           timeout: 30s
           check:
-            http: {url: "${DASH}/api/fleet/overview", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
-            expect: {json: [{path: "${COUNTS}", equals: "${MCP_COUNTS}"}]}
+            all:
+              - step: {mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_overview}}
+                save: {var: MCP_COUNTS, path: "${COUNTS}"}
+              - http: {url: "${DASH}/api/fleet/overview", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+                expect: {json: [{path: "${COUNTS}", equals: "${MCP_COUNTS}"}]}
             because: GET /api/fleet/overview reads the same counts as pacto_fleet_overview
       - pass: the dashboard's GET /api/fleet/overview reads the same counts as MCP
 

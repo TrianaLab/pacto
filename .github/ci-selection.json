@@ -162,7 +162,6 @@
         ],
         "paths": [
           "cmd/pacto/**",
-          "release/scripts/retry.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/scenarios/cluster-install.yaml",
           "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
@@ -699,7 +698,6 @@
           "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "release/scripts/retry.sh",
           "tests/acceptance/kind/fixtures/member/**",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/scenarios/member-review.yaml"
@@ -807,6 +805,7 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "integrations/kubernetes/charts/pacto-operator/files/crds/**",
           "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/scenarios/profiles.yaml",
           "tests/acceptance/kind/scenarios/profiles/security.yaml"

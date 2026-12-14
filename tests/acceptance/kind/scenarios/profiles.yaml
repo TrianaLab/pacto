@@ -110,8 +110,19 @@ macros:
   # adopt-crds release: the core CRDs are kept on uninstall (helm.sh/resource-policy:
   # keep) and carry the release that created them; hand them to release so
   # its install adopts them instead of refusing them. A CRD not created yet
-  # is skipped.
+  # is skipped. The list is every CRD the chart renders: the first action
+  # fails when the chart gains one, so none is left unadopted.
   adopt-crds:
+    - run: [ls, "${ROOT}/integrations/kubernetes/charts/pacto-operator/files/crds"]
+      expect:
+        equals: |-
+          delivery.pacto.trianalab.io_approvals.yaml
+          delivery.pacto.trianalab.io_operations.yaml
+          delivery.pacto.trianalab.io_stages.yaml
+          pacto.trianalab.io_noderuntimeobservations.yaml
+          pacto.trianalab.io_pactorevisions.yaml
+          pacto.trianalab.io_pactos.yaml
+      because: adopt-crds names every CRD the chart renders
     - run: [kubectl, annotate, --overwrite, crd, pactos.pacto.trianalab.io, pactorevisions.pacto.trianalab.io, noderuntimeobservations.pacto.trianalab.io,
         stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io,
         "meta.helm.sh/release-name=${release}", "meta.helm.sh/release-namespace=${release}"]
@@ -248,8 +259,12 @@ steps:
       - apply: {template: pacto}
         with: {ns: hd-a, name: hd-watched}
         as: hand
-      - use: status-set
-        with: {ns: hd-a, name: hd-watched}
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: pacto, name: hd-watched, namespace: hd-a}
+            expect: {json: [{path: "{.status.contractStatus}", empty: false}]}
+            because: the Pacto in watched hd-a gets a status
       - pass: the Pacto in hd-a has a status
       - use: detected
         with: {ns: "${HD}", profile: '["govern","namespace"]'}

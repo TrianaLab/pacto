@@ -476,7 +476,9 @@ macros:
     - run: [kubectl, -n, "${ns}", logs, -l, "app!=pacto-registry", --all-containers, --prefix, --tail=-1, --max-log-requests=50]
       expect: {notContains: ["${CANARY}"]}
       because: the canary reaches no pod log in ${ns}
-    - run: [kubectl, -n, "${ns}", logs, -l, "app!=pacto-registry", --all-containers, --prefix, --tail=-1, --max-log-requests=50, --previous]
+    # --ignore-errors: a pod with no previous container does not stop the
+    # scan of the others.
+    - run: [kubectl, -n, "${ns}", logs, -l, "app!=pacto-registry", --all-containers, --prefix, --tail=-1, --max-log-requests=50, --previous, --ignore-errors]
       expect: {exit: any, notContains: ["${CANARY}"]}
       because: the canary reaches no previous pod log in ${ns}
   # installer-reads e other: the installer of e reads no Secret of other's
@@ -830,29 +832,41 @@ steps:
       - run: ["${WORK}/handoff/hostile", handoff, "${WORK}/handoff/trust", "${LREG}/acme/provision-records", "${HUB}", "${LREG}/acme"]
         because: the members' hand-off intents are pushed
       - run: [kubectl, -n, "${NS}", create, secret, generic, sec-handoff-adapter-key, "--from-file=key.pem=${WORK}/handoff/trust/key.pem"]
-      # The adapter runs against this cluster for 90s (3s rounds), then stops.
-      - run: [timeout, 90s, "${WORK}/handoff/crossplane-adapter", --records-repository, "${LREG}/acme/provision-records", --records-trust, "${WORK}/handoff/trust",
-          --registry, "${LREG}/acme", --key-secret, sec-handoff-adapter-key, --state-configmap, sec-handoff-adapter-state, --namespace, "${NS}", --interval, 3s]
+      # The adapter runs against this cluster (3s rounds) until both
+      # hand-offs are judged and each member's seq moved.
+      - background:
+          name: handoff-adapter
+          argv: ["${WORK}/handoff/crossplane-adapter", --records-repository, "${LREG}/acme/provision-records", --records-trust, "${WORK}/handoff/trust",
+            --registry, "${LREG}/acme", --key-secret, sec-handoff-adapter-key, --state-configmap, sec-handoff-adapter-state, --namespace, "${NS}", --interval, 3s]
+          log: ${WORK}/handoff/adapter.log
+      - wait:
+          timeout: 120s
+          check:
+            run: [cat, "${WORK}/handoff/adapter.log"]
+            expect: {contains: [HandoffOutOfScope, HandoffRepositoryNotAllowed]}
+            because: the adapter refuses both hand-offs
+      # Each refused intent still moves its member's seq, so it is never retried.
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: configmap, name: sec-handoff-adapter-state, namespace: "${NS}"}
+            expect: {json: [{path: "{.data.*}", matches: '^\S+(\s+\S+)+$'}]}
+            because: the refused hand-offs leave a seq for each member
+      - stop: handoff-adapter
+      - run: [cat, "${WORK}/handoff/adapter.log"]
         expect:
-          exit: any
           matches:
             - (?m)^.*(sec-handoff-other.*HandoffOutOfScope|HandoffOutOfScope.*sec-handoff-other).*$
             - (?m)^.*(evil\.example\.com.*HandoffRepositoryNotAllowed|HandoffRepositoryNotAllowed.*evil\.example\.com).*$
-        save: {var: ADAPTER_LOG, regex: '(?s)^(.*)$'}
-        because: the adapter refuses both hand-offs, naming the namespace out of placement and the foreign repository
+        because: the refusals name the namespace out of placement and the foreign repository
       # The refusal is the only line that names the foreign registry: no
       # pull, dial or lookup of it.
-      - write: {path: "${WORK}/handoff/adapter.log", content: "${ADAPTER_LOG}\n"}
       - run: [grep, -F, evil.example.com, "${WORK}/handoff/adapter.log"]
         save: EVIL_LINES
-      - write: {path: "${WORK}/handoff/evil.log", content: "${EVIL_LINES}\n"}
-      - run: [grep, -vF, HandoffRepositoryNotAllowed, "${WORK}/handoff/evil.log"]
-        expect: {exit: failure, equals: ""}
+      - run: [grep, -vF, HandoffRepositoryNotAllowed]
+        stdin: "${EVIL_LINES}\n"
+        expect: {exit: "1", equals: ""}
         because: the adapter does not reach the foreign registry
-      # Each refused intent still moves its member's seq, so it is never retried.
-      - get: {kind: configmap, name: sec-handoff-adapter-state, namespace: "${NS}"}
-        expect: {json: [{path: "{.data.*}", matches: '^\S+(\s+\S+)+$'}]}
-        because: the refused hand-offs leave a seq for each member
       - get: {kind: "all,configmaps,secrets", namespace: sec-handoff}
         expect: {json: [{path: '{.items[?(@.metadata.name!="kube-root-ca.crt")].metadata.name}', empty: true}]}
         because: a refused hand-off writes nothing in sec-handoff
