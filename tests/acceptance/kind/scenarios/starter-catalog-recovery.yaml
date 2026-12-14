@@ -26,17 +26,36 @@ vars:
   # curl signs S3 requests itself (--aws-sigv4).
   NATS_BOX: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
   CURL_IMG: docker.io/curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
-harness:
-  libs: [starter-catalog-lib.sh]
 
 templates:
+  # The platform team's settings every starter-catalog scenario needs on top
+  # of the install: the composition installer account rendered in APP_NS and
+  # SC_PROD_NS (the cache and pacto compositions' HelmReleases run as it),
+  # Dex claimable from both and the Crossplane adapter deleting what a
+  # retire kept in both (its data grant holds in the Stages' namespaces
+  # only).
+  sc-values: |
+    platform:
+      compositionInstaller:
+        namespaces: [${APP_NS}, ${SC_PROD_NS}]
+      allowed:
+        identityProviders:
+          - name: dex
+            issuer: ${DEX_ISSUER}
+            clientID: invoices
+            clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
+            namespaces: [${APP_NS}, ${SC_PROD_NS}]
+            caConfigMapRef: {name: e2e-ca, key: ca.crt}
+    crossplane:
+      adapter:
+        dataNamespaces: [${APP_NS}, ${SC_PROD_NS}]
   # shop's configurations: a queue and a bucket.
   shop-values: |
     configurations:
       - {name: jobs, ref: "${ref:queue}", configuration: provisioning, required: true, values: {retentionHours: ${retention}}}
       - {name: files, ref: "${ref:bucket}", configuration: provisioning, required: true, values: {quotaGi: ${quota}}}
   # The delivery pointer: admission lets only the GitOps controller or
-  # break-glass create it, so the harness writes it as the organization's
+  # break-glass create it, so the scenario writes it as the organization's
   # GitOps repository would, under break-glass.
   pointer: |
     apiVersion: source.toolkit.fluxcd.io/v1
@@ -268,10 +287,51 @@ setup:
   - name: platform
     title: the platform settings and the starter catalog every starter-catalog scenario adds
     do:
-      - harness: sc_platform_values
-      - harness: starter_catalog_import
-      - harness: sc_xrd_established buckets queues
-      - harness: golden_path_trust
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${SC_PROD_NS}\"}}"}
+      - write: {path: "${WORK}/sc-values.yaml", template: sc-values}
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/sc-values.yaml", --wait, --timeout, 300s]
+        because: helm upgrade with the starter-catalog platform settings rolls out
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter is Ready after the upgrade
+      - wait:
+          timeout: 3m
+          check:
+            all:
+              - get: {kind: serviceaccount, name: pacto-composition-installer, namespace: "${APP_NS}"}
+              - get: {kind: serviceaccount, name: pacto-composition-installer, namespace: "${SC_PROD_NS}"}
+            because: the chart renders pacto-composition-installer in ${APP_NS} and ${SC_PROD_NS}
+      - pass: the platform settings name ${APP_NS} and ${SC_PROD_NS} for the composition installer and Dex
+  - name: catalog
+    title: the starter catalog available in the organization's registry
+    context: {offering: catalog, environment: hub}
+    do:
+      # Published as an upstream does, its charts mirrored, then copied
+      # through the catalog start of pacto block plan and publish.
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      # The awsRds adapter's package installs the Crossplane AWS RDS
+      # provider, which no starter offering binds by default and a kind
+      # cluster has no cloud for.
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/buckets.${GROUP}", --timeout=180s]
+        because: the XRD buckets.${GROUP} reads Established
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/queues.${GROUP}", --timeout=180s]
+        because: the XRD queues.${GROUP} reads Established
+      # The golden paths' trust: the upstream publisher's key as
+      # starter-catalog (a golden path references only canonical interfaces,
+      # so the catalog copy keeps its publisher's signature) and the
+      # organization's as acme-paths.
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
       - write: {path: "${WORK}/shop.yaml", template: shop-values}
         with: {quota: "1", retention: "168"}
       - write: {path: "${WORK}/retire.yaml", content: "configurations: []\nenvironments: []\n"}

@@ -131,6 +131,14 @@ const kindDir = "tests/acceptance/kind"
 // scenarioRunner runs the declarative scenarios (ci.mk SCENARIO_RUN).
 const scenarioRunner = kindDir + "/scenario"
 
+// stepInputs are what a typed step of the runner runs besides the runner
+// itself (tests/acceptance/kind/scenario/steps_*.go), by its YAML key: a
+// scenario using the step runs when one changes. kindload is in lib.sh, so
+// every scenario has it already.
+var stepInputs = map[string][]string{
+	"catalogPush": {"catalog/starter", "cmd/gencatalogpack", "release/mirror/push.sh"},
+}
+
 var (
 	ruleRe    = regexp.MustCompile(`^test-acceptance-kind-([a-z0-9-]+):`)
 	scriptRe  = regexp.MustCompile(`(?:bash|\$\(SCENARIO_RUN\)) (tests/acceptance/kind/[A-Za-z0-9_./-]+\.(?:sh|yaml))`)
@@ -260,6 +268,13 @@ func scriptInputs(root, script string) inputs {
 			in.Go = append(in.Go, scenarioRunner)
 			for _, mm := range profileRe.FindAllStringSubmatch(code, -1) {
 				queue = append(queue, path.Join(path.Dir(s), "profiles", mm[1]+".yaml"))
+			}
+			for _, step := range slices.Sorted(maps.Keys(stepInputs)) {
+				if regexp.MustCompile(`\b` + step + `:`).MatchString(code) {
+					for _, ref := range stepInputs[step] {
+						addRef(root, ref, &in)
+					}
+				}
 			}
 		}
 		for _, name := range shRe.FindAllString(code, -1) {
