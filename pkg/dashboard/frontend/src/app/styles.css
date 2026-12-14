@@ -1995,6 +1995,8 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-n:hover .pl.hide, .iso-n:focus-visible .pl.hide, .iso-e.hot .lb.hide { display: inline; }
 .iso-svg.lod-far :is(.pl, .lb, .eng, .bdg) { display: none; }
 .iso-svg.lod-far .iso-n:is(:hover, :focus-visible) .pl { display: inline; }
+/* a hovered or focused model owns its whole box, so the gap up to the plate it just showed never hands the pointer to the platform under it */
+.iso-svg .iso-n:is(:hover, :focus-visible) { pointer-events: bounding-box; }
 .iso-e .mv { fill: var(--ec); stroke: var(--c-surface); stroke-width: 1.5; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .iso-lv { background: var(--c-surface); }
