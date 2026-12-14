@@ -80,6 +80,8 @@ test('C: the orders contract carries a content digest and its declaration', asyn
 test('D: the checkout target is a distinct entity matched to its running revision', async ({ page }) => {
   test.skip(!surfaceProvides(CAPABILITY_OPERATIONAL_TARGET), `the ${fixture.surface} surface provides no ${CAPABILITY_OPERATIONAL_TARGET}: nothing there reconciles a Pacto CR`);
   await open(page, entityUrl('services', fixture.checkoutName));
+  // the targets sit in the service page's Targets fold (#600 M16: essentials first), which a reader opens
+  await view(page).locator('details#s-where').evaluate((d) => { for (let e: Element | null = d; e; e = e.parentElement?.closest('details') ?? null) (e as HTMLDetailsElement).open = true; });
   // a page holds folded or isometric copies of its links: the one a reader reaches is the visible one
   const link = view(page).locator('a[href^="#/targets/"]').filter({ visible: true }).first();
   await expect(link).toBeVisible({ timeout: T });

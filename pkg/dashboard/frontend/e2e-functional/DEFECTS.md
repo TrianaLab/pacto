@@ -7,6 +7,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 
 | id | area | defect | found by |
 |----|------|--------|----------|
+| D-301 | Delivery | A decision that stops waiting (approved, or replaced by a newer version: the demo's promoter moves search-indexer on every few seconds) turns its link from Delivery > Stages into 'Decision not found'; the page should say it no longer waits and link its record in the Audit log | crawl (delivery-stages link-target), #600 M16 13b-3 |
 
 ## Blind audit 2026-12-03 (M12c)
 
