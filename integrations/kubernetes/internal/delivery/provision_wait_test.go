@@ -122,6 +122,28 @@ func TestPromoteFailsWhenItsProvisionIsRefused(t *testing.T) {
 	}
 }
 
+// TestPromoteRunsOnWhatItsRefusedUpdateKeeps: a refused provision whose
+// update leaves the resource serving (its earlier report Ready) lets the
+// promote verify on it.
+func TestPromoteRunsOnWhatItsRefusedUpdateKeeps(t *testing.T) {
+	served := dbReport(string(evidence.PhaseReady), "")
+	served.ContractRef = "oci://reg.example/payments@sha256:c1"
+	reports, why := []fleet.RawProvisioning{served}, ""
+	e := waitEnv(t, &reports, &why)
+	o := e.getOp("p1")
+	o.Status.Plan.Provision.Changes[0].Action = delivery.ProvisionUpdate
+	must(t, e.c.Status().Update(context.Background(), o))
+	p := opObj("prov-1", delivery.TypeProvision, "", waitRevision, bot)
+	p.Spec.Facet = delivery.FacetProvision
+	e.create(p)
+	p = e.getOp("prov-1")
+	p.Status.Phase, p.Status.Outcome, p.Status.Reason = delivery.PhaseConcluded, delivery.Rejected, "GateFailed"
+	must(t, e.c.Status().Update(context.Background(), p))
+	if o := e.drive("p1"); o.Status.Times.VerifyDeadline == "" || o.Status.Phase != delivery.PhaseVerifying {
+		t.Fatalf("a refused update of a serving resource must not hold the verify: %s %s (%s)", o.Status.Phase, o.Status.Reason, o.Status.Message)
+	}
+}
+
 // TestPromoteWithoutReportsWaitsForTheHandOff: with no provisioning reports
 // wired, the adapter's hand-off of the revision's provision opens the window.
 func TestPromoteWithoutReportsWaitsForTheHandOff(t *testing.T) {

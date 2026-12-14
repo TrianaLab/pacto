@@ -47,7 +47,7 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-	handedOff := false
+	handedOff, refused := false, ""
 	for _, o := range ops {
 		if !consumerProvision(o) || o.Spec.Params.To != plan.Revision || o.Status.Phase != delivery.PhaseConcluded {
 			continue
@@ -57,8 +57,7 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 			handedOff = true
 		case delivery.Superseded:
 		default:
-			return r.finish(ctx, op, stage, conclusion{outcome: delivery.Failed,
-				reason: "ProvisionFailed: the provision " + o.Name + " of the revision concluded " + string(o.Status.Outcome) + ": " + o.Status.Reason})
+			refused = "the provision " + o.Name + " of the revision concluded " + string(o.Status.Outcome) + ": " + o.Status.Reason
 		}
 	}
 	var failed, pending string
@@ -70,6 +69,12 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 		// With no provisioning reports wired the adapter's hand-off is all
 		// the promoter can see of the resources.
 		pending = "waiting for the provision of the revision to be handed to the provider adapter (" + noProvisioningReports + ")"
+	}
+	if failed == "" && refused != "" && (pending != "" || r.Cluster.Provisioned == nil) {
+		// A refused provision makes nothing: what the revision still lacks
+		// never comes. When what it updates serves already, the version
+		// runs on it and verifies.
+		failed = refused
 	}
 	switch {
 	case failed != "":
