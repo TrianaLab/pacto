@@ -13722,6 +13722,7 @@ export interface components {
             ownership?: components["schemas"]["ProductOwnership"];
             placement: components["schemas"]["ProductPlacementPreview"];
             policies: components["schemas"]["ProductPoliciesPreview"];
+            publishedRevision?: components["schemas"]["Fleet.EntityRef"];
             referencedBy: components["schemas"]["ProductRefPreview"];
             relationships: components["schemas"]["ProductRelationshipsPreview"];
             /** @description The inferred services this service replaced, at most 200 */

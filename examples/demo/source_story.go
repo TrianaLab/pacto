@@ -216,18 +216,6 @@ func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
 }
 
-// releaseTo is the tab's onRelease for a person's publish: the Audit log
-// records it (a failure goes to report) and the promoter carries the
-// revision up the service's Stages through d.
-func (w *storyWorld) releaseTo(d *demoDelivery, report func(error)) func(fleet.RawRevision, string) {
-	return func(rev fleet.RawRevision, who string) {
-		if err := w.personPublished(who, rev); err != nil {
-			report(err)
-		}
-		d.release(rev, who)
-	}
-}
-
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
 // refusal of it: one refused entry about the proposed bundle, citing the
 // code the kernel refused it with, the first code impact's one emitter

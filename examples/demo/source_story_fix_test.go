@@ -49,9 +49,8 @@ func publishStoryFix(t *testing.T, w *storyWorld) fleet.RawRevision {
 	t.Helper()
 	d := w.delivery
 	var folded []fleet.RawRevision
-	tab := &tabPublished{taken: d.versionsOf,
-		onRevision: func(r fleet.RawRevision) error { folded = append(folded, r); return nil },
-		onRelease:  w.releaseTo(d, func(err error) { t.Error(err) })}
+	tab := newTab(w.fold, w, d, func(err error) { t.Error(err) })
+	tab.onRevision = func(r fleet.RawRevision) error { folded = append(folded, r); return nil }
 	wr := demoBlockWriter{k: demoTabKernel(w.fold.byRef, w.fold.cur.Load, tab), who: func(*http.Request) string { return story.Alice.User }, tab: tab}
 
 	fix := block.Change{Kind: block.KindService, Name: "payments-service", Edit: &block.Edit{Set: map[string]any{"dependencies.postgresql.compatibility": "^16.0.0 || ^17.0.0"}}}

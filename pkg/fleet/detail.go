@@ -384,9 +384,15 @@ type ServiceDetailData struct {
 	// else the newest known one; nil when the service has no revision.
 	// Policies and Configurations are what it declares, with local schema
 	// content read when the detail is requested.
-	CurrentRevision *EntityRef            `json:"currentRevision,omitempty"`
-	Policies        PoliciesPreview       `json:"policies"`
-	Configurations  ConfigurationsPreview `json:"configurations"`
+	CurrentRevision *EntityRef `json:"currentRevision,omitempty"`
+	// PublishedRevision is the newest revision published, a preview's
+	// aside, whether or not anything runs it yet: the service page builds
+	// its sections from it and shows the versions that run (Deployments)
+	// next to it, so a version newer than what runs reads "published, not
+	// delivered yet". nil when the service has no revision.
+	PublishedRevision *EntityRef            `json:"publishedRevision,omitempty"`
+	Policies          PoliciesPreview       `json:"policies"`
+	Configurations    ConfigurationsPreview `json:"configurations"`
 	// InferredFields is what Pacto inferred for the current revision and the
 	// revision does not declare, from its pacto.inferred.yaml.
 	InferredFields InferredPreview `json:"inferredFields"`
@@ -1541,6 +1547,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		ConsumedOfferings:      offeringUsesPreview(consumed),
 		InferredOfferings:      q.inferredOfferings(unresolved.Items),
 		CurrentRevision:        current,
+		PublishedRevision:      publishedRevisionRef(view.Revisions),
 		Policies:               pols,
 		Configurations:         cfgs,
 		InferredFields:         q.inferredPreview(cur),
@@ -2710,6 +2717,16 @@ func newestInUse(active, all []*ContractRevision) *ContractRevision {
 		}
 	}
 	return cur
+}
+
+// publishedRevisionRef is the newest of revs a preview did not publish
+// (newestInUse with nothing in use), nil when revs is empty.
+func publishedRevisionRef(revs []*ContractRevision) *EntityRef {
+	r := newestInUse(nil, revs)
+	if r == nil {
+		return nil
+	}
+	return new(revisionEntityRef(r))
 }
 
 // withoutPreviews is rs without the revisions a preview published.

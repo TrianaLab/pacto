@@ -168,9 +168,9 @@ func main() {
 	// Stages (applyMap, source_delivery_map.go), so every page after it reads the new map.
 	// A person's Fix of a dependency's range is the service's next revision: the Audit log records the publish and the
 	// promoter carries it up the service's Stages (the demo story, chapters 2 and 3).
-	tab := &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: world.releaseTo(d, func(err error) {
+	tab := newTab(folder, world, d, func(err error) {
 		js.Global().Get("console").Call("error", "the Audit log did not record the publish: "+err.Error())
-	})}
+	})
 	// A person's request from Offerings: the adapter creates what it asked for a few seconds later (source_request_ready.go).
 	tab.onRequest = folder.readyLater
 	// A person's preview from the canvas: its vcluster and every box read ready a few seconds later (source_preview.go).
