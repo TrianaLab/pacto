@@ -75,6 +75,21 @@ describe('Frame', () => {
     expect(document.querySelector('#theme')!.textContent).toBe('Switch to dark theme');
   });
 
+  it('marks the section a page sits in apart from the section\'s own page (cold test 2, M8)', () => {
+    const was = location.hash;
+    try {
+      location.hash = '#/services/payments';
+      app = mount(Frame, { target: document.body, props: { ...props, overview: false } });
+      flushSync();
+      expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-current'), 'a service page sits under Home').toBe('true');
+      unmount(app); app = undefined; document.body.innerHTML = '';
+      location.hash = '#/delivery';
+      app = mount(Frame, { target: document.body, props: { ...props, overview: false } });
+      flushSync();
+      expect(document.querySelector('a[data-route="delivery"]')!.getAttribute('aria-current')).toBe('page');
+    } finally { location.hash = was; }
+  });
+
   it('holds who you are in the User menu: profile, theme, Pacto mode, Connect an agent and the Glossary (#600 M16 phase 3)', () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
     flushSync();

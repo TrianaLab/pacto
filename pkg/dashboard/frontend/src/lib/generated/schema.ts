@@ -9212,6 +9212,8 @@ export interface components {
             /** @description The provider's configuration the field belongs to */
             configuration: string;
             default?: unknown;
+            /** @description The schema marks the field deprecated: forms leave it out, and the offering keeps it only for older values */
+            deprecated?: boolean;
             /** @description The field's description in its schema */
             description?: string;
             /** @description The allowed values, at most 50 */

@@ -194,12 +194,14 @@ describe('the entity pages', () => {
     const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     flushSync();
-    expect(text('#s-lad')).toBe('Where it runs 2 environments, in promotion order (ladder main)');
-    expect(text('.lad-gate')).toBe('✓ 6 platform checks + 1 added by services pass');
+    // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
+    expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
+    expect(text('.lad-gate')).toBe('✓ 7 checks pass');
+    expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Checks before prod: 6 platform checks + 1 added by services (a, b)');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     flushSync();
-    expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no promotion order for them');
+    expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no order for them');
     spy.mockRestore();
   });
   it('envCounts: the Environments count never reads 0 while the service runs somewhere', () => {

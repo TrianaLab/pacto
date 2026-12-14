@@ -9,9 +9,9 @@ const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]
 test.describe('UC-INTERFACES', () => {
   test("[UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
-    await expect(view(page).locator('.off-grp[data-grp="database · relational"]'), 'offerings are grouped by their interface').toBeVisible();
+    await expect(view(page).locator('.off-kind[data-grp="database · relational"]').first(), 'each card names its interface kind').toBeVisible();
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
-    await expect(view(page).locator('.off-grp'), 'the category filter keeps one group').toHaveCount(1);
+    await expect.poll(async () => [...new Set(await view(page).locator('.off-kind').evaluateAll((xs) => xs.map((x) => (x.getAttribute('data-grp') ?? '').split(' · ')[0])))], { message: 'the category filter keeps one category' }).toEqual(['database']);
     // the interface's own page is gone (#600 M16 phase 9): its bindings are on the offering that implements it, read
     // only on its Offerings page and changed on its Build page (#600 M16 phase 13b-2), which its owner team reaches
     await open(page, '#/offerings/postgresql?tab=built', { as: 'pat' });
@@ -72,6 +72,25 @@ test.describe('UC-AGENT-DRAFTS', () => {
 });
 
 test.describe('UC-SERVICE error budgets', () => {
+  test('[UC-SERVICE] edge: the service page reads in plain words and each status sits by its own row (cold test 2, M7, M14)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '#/services/payments-webhooks');
+    const lad = view(page).locator('.svc-lad');
+    await expect(lad.locator('#s-lad')).toContainText('in the order a new version moves through them', { timeout: 20_000 });
+    await expect(lad, 'no ladder name or check split on the page').not.toContainText(/ladder main|platform checks \+/);
+    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks? /);
+    const row = view(page).locator('#svc-infra .rows li').first();
+    await expect(row).toBeVisible();
+    const status = (await row.locator('.r > *').first().boundingBox())!, data = (await view(page).locator('[data-svc-data], section[aria-labelledby="s-data-h"]').first().boundingBox())!;
+    expect(data.x - (status.x + status.width), 'a Uses status sits by its name, well clear of the Data column').toBeGreaterThan(48);
+    // the sidebar marks Home as the section the page sits in, apart from Home itself (M8)
+    await expect(page.locator('#side a[data-route="home"]')).toHaveAttribute('aria-current', 'true');
+    // every item of More reads the same: none underlined, links and buttons alike (M8)
+    await view(page).locator('.ph-more > button').click();
+    const items = page.locator('body > .ovm-l .ovm-i, main .view.on .ovm-l .ovm-i').filter({ visible: true });
+    await expect(items.first()).toBeVisible();
+    expect(await items.evaluateAll((xs) => [...new Set(xs.map((x) => getComputedStyle(x).textDecorationLine))])).toEqual(['none']);
+  });
   test('[UC-SERVICE] happy: a service page shows each Stage\'s error budget, and a Stage no source answered reads Unknown', async ({ page }) => {
     await open(page, '#/services/carrier-gateway');
     await expect(view(page).locator('.svc-budget'), 'the budget the promoter read').toContainText(/% left|overspent/);

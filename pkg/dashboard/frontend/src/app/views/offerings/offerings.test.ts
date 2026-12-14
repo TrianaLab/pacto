@@ -75,7 +75,9 @@ describe('the catalog pages', () => {
   it('groups the offerings by interface category and family and filters by them (CI11)', () => {
     const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] }];
     show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql' }), off({ n: 'redis', key: 'redis' })], ifaces } });
-    expect([...document.querySelectorAll('.off-grp')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational']);
+    // each card names its kind in words, and the cards share one grid (cold test 2, M1): no heading row per group
+    expect([...document.querySelectorAll('.offcards .off-kind')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational']);
+    expect(document.querySelector('.offcards > .off-grp')).toBeNull();
     expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database', '#/offerings?fam=relational']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [], ifaces } });
@@ -97,6 +99,12 @@ describe('the catalog pages', () => {
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
     expect(document.body.textContent).toContain('A golden path is a template for starting a new service.');
     expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create']]);
+  });
+
+  it('describes each golden path on its card, and explains the Agent fold (cold test 2, M1)', () => {
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [{ ...cat.golden[0], summary: 'An HTTP API with a PostgreSQL database' }, { ...cat.golden[0], n: 'queue-worker', key: 'qw' }] } });
+    expect([...document.querySelectorAll('.gpcards [data-gp-what]')].map((p) => p.textContent)).toEqual(['An HTTP API with a PostgreSQL database', 'Open it to see what it gives a new service.']);
+    expect(document.querySelector('.agentline.cli summary')?.getAttribute('title')).toMatch(/terminal[\s\S]*agent/);
   });
 
   // the demo's postgresql: an enum, a range, a boolean, a nested integer and a sensitive field, with the server's snippet
@@ -184,7 +192,7 @@ describe('the catalog pages', () => {
     await settle();
     expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'gifts', repository: undefined, intentDigest: undefined });
     expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i', revision: 'r1' }));
-    expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
+    expect(document.querySelector('.peak h2')?.textContent).toContain('Service saved as a draft: gifts 0.1.0');
   });
 
   it('Start from it lands on the new service, which resolves at once with its next step (M16 phase 10)', async () => {
@@ -200,8 +208,14 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     const { default: EntityPage } = await import('../entity/EntityPage.svelte');
     app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'quill' } }); flushSync();
-    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Created from http-service. Next: push the repository.');
-    expect(document.querySelector('pre.code')?.textContent).toBe('pacto init quill --from oci://r/http-service');
+    // a confirmation with a next step in the browser (cold test 2, C12); the reference and the command come second
+    expect(document.querySelector('[data-created] h2')?.textContent).toContain('Service created');
+    expect(document.body.textContent).not.toContain('push the repository');
+    expect(document.querySelector<HTMLAnchorElement>('[data-created-next]')?.getAttribute('href')).toBe('#/services/quill?edit=1');
+    const more = document.querySelector('details[data-created-ref]')!;
+    expect(more.hasAttribute('open'), 'the digest and the command are folded').toBe(false);
+    expect(more.querySelector('pre.code')?.textContent).toBe('pacto init quill --from oci://r/http-service');
+    expect(more.textContent).toContain('oci://r/quill:0.1.0');
   });
 
   it('lists the sensitive files a person reviews, ahead of the preview', async () => {
@@ -261,6 +275,14 @@ describe('the catalog pages', () => {
     show('#/offerings/postgresql', { page: { ...p0, cost: { items: [{ key: 'offering:postgresql', amounts: [{ amount: 42, currency: 'EUR' }] }], sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }], meta: {} } } });
     expect(document.querySelector('.cost-sec .r')?.textContent).toMatch(/^EUR\s42$/);
     expect(document.querySelector('.cost-sec .s')?.textContent).toMatch(/^from OpenCost on eu-prod/);
+  });
+
+  it('counts the services that request it once each, the same number as Used by (cold test 2, C10)', () => {
+    const d3 = { ...detail, offering: { ...detail.offering, consumers: { total: 3, items: [...detail.offering.consumers.items, { compatibility: '^17.0.0', consumer: { label: 'billing', status: 'Compliant' } }] } } };
+    show('#/offerings/postgresql', { page: { ...page({}, d3), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } } });
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2.');
+    expect(document.body.textContent).toContain('2 services request it');
+    expect(document.body.textContent).not.toContain('3 services request it');
   });
 
   it('draws an offering page in three tabs: Overview for a consumer, How it is built and History (M16 phase 10)', async () => {
@@ -367,10 +389,12 @@ describe('the catalog pages', () => {
     // no row of empty squares on a card: its parts show only on the offering page, with their names
     expect(document.querySelector('.offcards .shape .cells')).toBeNull();
     expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tnk')].map((x) => [x.textContent, x.getAttribute('title')])).toEqual([['Backup retention (days)', 'Backup retention (days) · parameter backupRetentionDays'], ['Egress CIDRs', 'Egress CIDRs · parameter egressCIDRs']]);
+    // a field says what it takes in words, never its schema type (cold test 2, M1)
+    expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tn .more')].map((x) => x.textContent)).not.toEqual(expect.arrayContaining(['array', 'object', 'string']));
     expect(document.querySelector('[data-starter="cache"]')!.closest('p')!.textContent).toContain('Run by team platform · from the Pacto starter catalog');
-    // one grid across every group: a group heading spans it, the cards fill the width
+    // one grid for every card, so they fill the width
     expect(document.querySelectorAll('.offcards').length).toBe(1);
-    expect(document.querySelectorAll('.offcards > .off-grp').length).toBe(2);
+    expect(document.querySelectorAll('.offcards > article').length).toBe(2);
     expect(document.querySelector('[data-partial] a')?.getAttribute('href')).toBe('#/sources');
   });
 

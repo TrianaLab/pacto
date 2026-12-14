@@ -2,6 +2,7 @@
 import type { PaletteItem } from './ui.svelte.ts';
 import { NEW_LADDER } from './kit/vocab.ts';
 import { GLOSSARY } from './kit/kit.ts';
+import { boxHref, restoreHref, addBackupHref, type Store } from './data/api/databox.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -19,8 +20,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
   A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
-  // a change and a restore of a service you have not named yet: Build a service asks which (cold test 1, B4/B5)
-  A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'), A('Restore a database', '#/build/service?restore=1', 'restore recover point in time snapshot backup rollback database'),
+  // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
+  // command of its own: it is an action on a backed-up data box, so the search lists those boxes (boxCommands)
+  A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'),
@@ -32,12 +34,25 @@ export const PAL_ACTIONS: PaletteItem[] = [
 ];
 
 // The commands one service answers to (cold test 1, B4/B5): change it in its builder, where Review and publish and Preview
-// live; add a database to it; restore one of its databases. On the service's own page, and for each service a search names.
+// live; add a database to it. On the service's own page, and for each service a search names.
 export function svcCommands(n: string): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
   return [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, `${b}&find=database`, 'add database resource postgres postgresql cache queue bucket request offering'),
-    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships'), A(`Restore a database of ${n}`, `#/services/${e}?restore=1`, 'restore recover point in time snapshot backup rollback')];
+    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships')];
 }
+// The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
+// restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers
+// Add a backup. A service with no data store offers none. backedOnly: only the boxes with a backup (no service named).
+const RESTORE_KW = 'restore a database recover point in time snapshot backup rollback earlier';
+export function boxCommands(svc: string, stores: readonly Store[], backedOnly = false): PaletteItem[] {
+  return stores.flatMap((b) => {
+    const what = `the ${b.offering} ${b.name} of ${svc}`;
+    if (b.backed) return [A(`Restore ${what}`, restoreHref(svc, b.name), RESTORE_KW), A(`Backups of ${what}`, boxHref(svc, b.name), 'backup backups last backup runs database snapshot')];
+    return backedOnly ? [] : [A(`Add a backup to ${what}`, addBackupHref(svc, b.name), 'add a backup protect database snapshot restore')];
+  });
+}
+// whether a search asks to restore or back up something, so the boxes with a backup join its results
+export const asksRestore = (text: string) => /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)/i.test(text);
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.

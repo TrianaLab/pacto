@@ -335,9 +335,12 @@ export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async 
 // many rules assign a team, a domain or a label another one; null when no map was read (unknown, never a guess)
 export function followsWords(m: PlatformMap): string | null {
   if (!m?.rules) return null;
+  // plain words (cold test 2, C11): the environments the default order lists, never the order's id alone
   const rs = Object.entries(m.rules); const def = rs.find(([, r]) => r.k === 'default')?.[0]; const other = rs.length - (def ? 1 : 0);
-  const rest = other ? `, unless ${other === 1 ? 'a rule' : `one of ${plural(other, 'rule')}`} on the platform map assigns its team, domain or label another` : '';
-  return def ? `A new service follows ladder ${def}${rest}.` : `The platform map assigns no default ladder: a new service follows the ladder ${plural(other, 'rule')} assign${other === 1 ? 's' : ''} its team, domain or label, and none otherwise.`;
+  if (!def) return 'No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.';
+  const l = m.ladders.find((x) => x.id === def || x.name === def);
+  const envs = (l?.path ?? []).map((id) => m.rungs.find((r) => r.id === id)?.name ?? id);
+  return `After you publish, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
 }
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate

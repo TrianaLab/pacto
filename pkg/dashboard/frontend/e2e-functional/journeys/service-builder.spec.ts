@@ -430,15 +430,15 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(loc, 'a list with a default').toHaveValue('default');
   });
 
-  test('[UC-SERVICE-BUILD] happy: B5 a database with a backup offers Restore… in the builder and on the service page, and the palette finds restore', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] happy: B5 a database with a backup links to its page from the builder and the service page, and the palette finds its restore', async ({ page }) => {
     await open(page, '#/services/subscriptions');
-    const r = view(page).locator('[data-svc-restore="database"]');
-    await expect(r, 'the Data section offers Restore…').toHaveText('Restore…', { timeout: 20_000 });
-    await expect(r).toHaveAttribute('href', '#/services/subscriptions/data/database');
+    const r = view(page).locator('[data-svc-box="database"] a.t1');
+    await expect(r, 'the Data section links the box').toHaveAttribute('href', '#/services/subscriptions/data/database', { timeout: 20_000 });
+    await expect(view(page).locator('[data-svc-restore]'), 'the service page has no restore of its own').toHaveCount(0);
     await page.locator('#top-search').click();
     for (const q of ['restore', 'recover', 'point in time', 'snapshot']) {
       await page.locator('#sq').fill(q);
-      await expect(page.locator('#sres [role=option]').filter({ hasText: 'Restore a database of subscriptions' }).first(), q).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator('#sres [role=option]').filter({ hasText: 'Restore the postgresql database of subscriptions' }).first(), q).toBeVisible({ timeout: 10_000 });
     }
     await page.keyboard.press('Escape');
     await open(page, '#/build/service/subscriptions');

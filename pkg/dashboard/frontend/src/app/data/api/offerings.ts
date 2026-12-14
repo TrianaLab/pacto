@@ -40,7 +40,7 @@ export type Off = {
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
 };
-export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
+export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; url?: string; acceptable?: boolean; _muted?: boolean };
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
   golden: Gp[]; gpTotal: number;
@@ -89,7 +89,8 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts 
 // part the platform fixes beyond the schema, so fixed stays empty: the figure never claims one.
 export function shapeOf(ps: readonly Param[] | null | undefined): { fixed: string[]; tune: Tune[] } {
   const tune: Tune[] = [];
-  for (const p of ps ?? []) {
+  // a field the schema deprecates is left out: no form offers it (cold test 2, C10)
+  for (const p of (ps ?? []).filter((x) => !x.deprecated)) {
     const def = p.default == null ? undefined : String(p.default);
     const lo = p.minimum ?? p.exclusiveMinimum, hi = p.maximum ?? p.exclusiveMaximum;
     if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def, p });
@@ -251,7 +252,7 @@ export function inferredOf(r: ProductEntityRef): Off {
 }
 
 export function goldenOf(list: ProductEntityList): Gp[] {
-  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0 }));
+  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0, summary: r.summary || undefined }));
   for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, sig: 'signature Unknown', created: 0, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
   return out;
 }

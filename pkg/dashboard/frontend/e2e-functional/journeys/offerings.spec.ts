@@ -148,8 +148,18 @@ test.describe('UC-GP-CREATE', () => {
     const s = page.locator('#pacto-signin');
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
     await expect(page, 'the new service resolves at once').toHaveURL(/#\/services\/e2e-new-svc/, { timeout: 15_000 });
-    await expect(view(page).locator('.ph-verdict')).toHaveText(`Created from ${GP}. Next: push the repository.`);
+    await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
+    await expect(view(page).locator('[data-created-next]'), 'and its next step in the browser').toHaveAttribute('href', '#/services/e2e-new-svc?edit=1');
+    await expect(view(page).locator('[data-created]'), 'no step it was never given').not.toContainText('push the repository');
     expect(n, 'in 4 clicks or fewer').toBeLessThanOrEqual(4);
+  });
+  test('[UC-GP-CREATE] edge: the form reads in plain words, marks what is required and shows what the service comes with (cold test 2, C11)', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}/create`);
+    await expect(view(page).locator('h1')).toHaveText(`Start from ${GP}`);
+    for (const w of ['signature Unknown', 'ladder ', 'rules on the platform map', 'right to create']) await expect(view(page).locator('.card').first(), w).not.toContainText(w);
+    await expect(view(page).getByLabel('Name (required)')).toBeVisible();
+    await expect(view(page).getByLabel('Repository (optional)')).toHaveAttribute('placeholder', /registry\.example\.com\//);
+    await expect(view(page).locator('[data-gp-comes]')).toBeVisible();
   });
   test('[UC-GP-CREATE] edge: a taken or malformed name is refused with its code and next command', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);

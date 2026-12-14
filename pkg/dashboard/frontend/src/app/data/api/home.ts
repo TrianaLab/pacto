@@ -4,7 +4,8 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS, svcCommands } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS, svcCommands, boxCommands, asksRestore } from '../../palette.ts';
+import { storesOf, backedServices } from './databox.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
@@ -94,10 +95,10 @@ export async function readBlocks(): Promise<Blocks> {
 }
 
 // The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
-// the action a person takes, so the button reads the per-type verb: a promote asks to confirm its placement.
+// the action a person takes, so the button reads the per-type verb in plain words: a promote asks to promote.
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
-export const decisionAction = (type: string) => (type === PROMOTE ? 'Confirm placement' : 'Approve');
+export const decisionAction = (type: string) => (type === PROMOTE ? 'Promote' : 'Approve');
 // winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
 // count that opens its own list; a total the host does not answer is left out, never shown as zero.
 export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
@@ -317,7 +318,7 @@ export async function stageItems(text: string): Promise<PaletteItem[]> {
   const reads = await Promise.all((qs.length ? qs : ['']).map((q) => readEnvironments(q ? { q } : {}).catch(() => null)));
   const seen = new Set<string>();
   return reads.flatMap((env) => env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
-    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: [r.version, r.cluster].filter(Boolean).join(' · '), h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
+    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: `${r.service} as it runs in ${r.environment}${r.version || r.cluster ? `: ${[r.version, r.cluster].filter(Boolean).join(' on ')}` : ''}`, h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }
 // The advisories whose id or package matches what was typed, each opening its page (#600 M15l): the open ones the
@@ -357,7 +358,11 @@ export function installPalette(wait = 200) {
       // (a named service only when the search names exactly one, so its commands never crowd out the other results)
       const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
       const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
-      const hits = [...named.flatMap(svcCommands), ...ents, ...stages, ...advs, ...places];
+      // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
+      // service named lists the boxes a backup covers (cold test 2, B4)
+      const boxed = named.length ? named : asksRestore(s) ? await backedServices() : [];
+      const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], !named.length)))).flat();
+      const hits = [...named.flatMap(svcCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
     }, wait);

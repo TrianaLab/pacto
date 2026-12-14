@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, boxCommands, asksRestore } from './palette.ts';
 import { paletteItem } from './data/api/home.ts';
 
 const items = [
@@ -109,8 +109,20 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
     expect(titles('temporary')).toContain('Preview a change to payments-webhooks');
     expect(svcCommands('payments-webhooks')[1].h).toBe('#/services/payments-webhooks?edit=1&find=database');
   });
-  it('restore, recover, point in time and snapshot find Restore', () => {
-    for (const q of ['restore', 'recover', 'point in time', 'snapshot']) expect(titles(q), q).toEqual(expect.arrayContaining(['Restore a database', 'Restore a database of payments-webhooks']));
-    expect(svcCommands('payments-webhooks')[3].h).toBe('#/services/payments-webhooks?restore=1');
+  it('offers Restore only on a data box with a backup, opening the restore on that box\'s page (cold test 2, B4)', () => {
+    expect(PAL_ACTIONS.map((x) => x.t).filter((t) => /restore/i.test(t)), 'no restore that names no backed-up box').toEqual([]);
+    expect(svcCommands('edge-gateway').map((x) => x.t).filter((t) => /restore|backup/i.test(t)), 'a service names no restore by itself').toEqual([]);
+    expect(boxCommands('edge-gateway', []), 'a service with no data store offers no backup command').toEqual([]);
+    const stores = [{ name: 'database', offering: 'postgresql', status: 'backed up', tone: 'ok' as const, backed: true }, { name: 'reports', offering: 'postgresql', status: 'no backup', tone: 'wait' as const, backed: false }];
+    const cmds = boxCommands('subscriptions', stores);
+    expect(cmds.map((x) => [x.t, x.h])).toEqual([
+      ['Restore the postgresql database of subscriptions', '#/services/subscriptions/data/database?op=restore'],
+      ['Backups of the postgresql database of subscriptions', '#/services/subscriptions/data/database'],
+      ['Add a backup to the postgresql reports of subscriptions', '#/services/subscriptions?edit=1&focus=reports']]);
+    expect(boxCommands('subscriptions', stores, true).map((x) => x.t), 'with no service named, only the backed-up boxes').toEqual(['Restore the postgresql database of subscriptions', 'Backups of the postgresql database of subscriptions']);
+    const titles = (q: string) => paletteGroups(q, [...PAL_ACTIONS, ...cmds], [], () => []).groups.flatMap((g) => g.list.map((r) => r.t));
+    for (const q of ['restore', 'recover', 'point in time', 'snapshot', 'restore database', 'last backup']) expect(titles(q).some((t) => t.includes('of subscriptions')), q).toBe(true);
+    for (const q of ['restore', 'recover', 'Back up', 'backup', 'snapshot', 'point in time']) expect(asksRestore(q), q).toBe(true);
+    expect(asksRestore('payments')).toBe(false);
   });
 });

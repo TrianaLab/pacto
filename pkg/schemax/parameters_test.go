@@ -174,3 +174,12 @@ func TestParametersCarryHelp(t *testing.T) {
 		t.Fatal("a sensitive field shows no example")
 	}
 }
+
+// TestParametersMarkDeprecated: a field its schema marks deprecated says so,
+// so every form can leave it out (cold test 2, C10).
+func TestParametersMarkDeprecated(t *testing.T) {
+	got := byPath(Parameters(decode(t, `{"type":"object","properties":{"backup":{"type":"boolean","deprecated":true},"class":{"type":"string"}}}`)))
+	if !got["backup"].Deprecated || got["class"].Deprecated {
+		t.Errorf("deprecated = %v / %v, want true / false", got["backup"].Deprecated, got["class"].Deprecated)
+	}
+}

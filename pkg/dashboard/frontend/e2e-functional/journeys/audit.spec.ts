@@ -152,12 +152,12 @@ test.describe('UC-GP-CREATE', () => {
     // the signing login opens once the plan answers: wait for it, then sign in again
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
     await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs/, { timeout: 8000 });
-    await expect(view(page).locator('.ph-verdict')).toHaveText('Created from http-service. Next: push the repository.');
+    await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
     const dl = page.waitForEvent('download', { timeout: 5000 });
     await view(page).getByRole('button', { name: 'Download zip' }).click();
     await dl;
     await page.reload(); await settled(page);
-    await expect(view(page).locator('.ph-verdict'), 'it survives a reload').toHaveText('Created from http-service. Next: push the repository.', { timeout: 5000 });
+    await expect(view(page).locator('[data-created] h2'), 'it survives a reload').toContainText('Service created', { timeout: 5000 });
   });
 });
 
