@@ -43,7 +43,7 @@ copy interface interfaces/cache:1.0.0
 copy interface interfaces/certificate:1.0.0
 copy interface interfaces/dns-record:1.0.0
 copy interface interfaces/http-route:1.0.0
-copy interface interfaces/oidc-auth:1.0.0
+copy interface interfaces/oidc-auth:1.1.0
 copy interface interfaces/secrets-store:1.0.0
 copy interface interfaces/observability:1.0.0
 copy interface interfaces/backup:1.0.0

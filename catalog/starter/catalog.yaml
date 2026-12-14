@@ -17,7 +17,7 @@ entries:
   - {name: certificate, kind: interface, path: interfaces/certificate, version: 1.0.0}
   - {name: dns-record, kind: interface, path: interfaces/dns-record, version: 1.0.0}
   - {name: http-route, kind: interface, path: interfaces/http-route, version: 1.0.0}
-  - {name: oidc-auth, kind: interface, path: interfaces/oidc-auth, version: 1.0.0}
+  - {name: oidc-auth, kind: interface, path: interfaces/oidc-auth, version: 1.1.0}
   - {name: secrets-store, kind: interface, path: interfaces/secrets-store, version: 1.0.0}
   - {name: observability, kind: interface, path: interfaces/observability, version: 1.0.0}
   - {name: backup, kind: interface, path: interfaces/backup, version: 1.0.0}
