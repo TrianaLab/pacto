@@ -40,10 +40,17 @@ func TestOfferingDependencyResolvesAcrossDomains(t *testing.T) {
 	}
 }
 
-// A pinned reference whose digest no revision of the snapshot carries, in
-// its own domain or at the repository it names, has no destination.
-func TestPinnedReferenceToNothingIsUnknown(t *testing.T) {
-	ref := contract.ReferenceRef{Kind: "configuration", Name: "db", Ref: "oci://ghcr.io/platform/postgresql:1.0.0@" + testDigest("ghcr.io/platform", "postgresql", "1.0.0")}
+// A working tree's pinned reference crosses to the offering's provider read
+// from the repository it names; a digest no revision carries has no
+// destination.
+func TestPinnedReferenceFromAWorkingTree(t *testing.T) {
+	dgst := testDigest("ghcr.io/platform", "postgresql", "1.0.0")
+	ref := contract.ReferenceRef{Kind: "configuration", Name: "db", Ref: "oci://ghcr.io/platform/postgresql:1.0.0@" + dgst}
+	pg := &ContractRevision{Key: "pg", Digest: dgst, Domain: "ghcr.io/platform", RequestedRef: "oci://ghcr.io/platform/postgresql:1.0.0", Contract: svc24("postgresql", "1.0.0", "postgresql")}
+	snap := &FleetSnapshot{Revisions: map[RevisionKey]*ContractRevision{"pg": pg}}
+	if got, why := resolveRefRevision(snap, &ContractRevision{}, ref, nil, ""); got != pg {
+		t.Errorf("the offering's provider: %v %q", got, why)
+	}
 	got, why := resolveRefRevision(&FleetSnapshot{}, &ContractRevision{}, ref, nil, "")
 	if got != nil || !strings.Contains(why, "not present in this snapshot") {
 		t.Errorf("%v %q", got, why)
