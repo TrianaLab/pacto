@@ -1,7 +1,8 @@
 // Home's preview to-do (#452 Lane M item 12): a ready preview asks its requester to try it, then publish or discard it;
 // under an hour left it reminds them it ends; it opens the canvas in Preview.
 import { describe, it, expect, vi } from 'vitest';
-import { attentionOf, canvasHref, previewItem, previewsOf } from './attention.svelte.ts';
+import { attentionOf, canvasHref } from './attention.svelte.ts';
+import { previewItem, previewsOf, previewTodos } from './previewTodo.ts';
 import { api } from '../../lib/api.ts';
 
 const base = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
@@ -10,7 +11,7 @@ describe('preview to-do', () => {
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 });
     expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/build/service?env=staging&preview=preview-ab12' });
-    const A = attentionOf({ ...base, previews: [{ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 }] });
+    const A = attentionOf({ ...base, previews: [it0!] });
     expect(A?.review.map((x) => x.key)).toEqual(['preview:preview-ab12']);
   });
   it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {
@@ -29,6 +30,7 @@ describe('preview to-do', () => {
     expect(got).toEqual([{ name: 'preview-ab12', from: 'prod', ready: true, ttlLeft: 900 }]);
     expect(spy).toHaveBeenCalledTimes(2);
     expect(await previewsOf([{ name: 'preview-ab12', owner: '' }], '')).toEqual([]);
+    expect((await previewTodos([{ name: 'preview-ab12', owner: 'alice' }], 'alice')).map((x) => x.title)).toEqual(['Your preview is ready: try it, then publish or discard']);
     spy.mockRestore();
   });
 });

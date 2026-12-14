@@ -22,7 +22,7 @@
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
-  import { plural, withQ, q } from '../../kit/kit.ts';
+  import { plural, withQ, q, andList } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
@@ -149,7 +149,11 @@
   const G = $derived(map && md ? edGraph(map, md) : null);
   const mapDirty = $derived(!!(map && md && edDiff(map, md).length));
   // a block with an empty required field blocks the review: it says which, never OK
+  // an offering claimed before its consume entries are read (enrich, above) would plan without the configuration it
+  // brings, so the review waits for them and plans again once they land
+  const reading = $derived(c.edges.filter((e) => !e.pub && e.kind === 'claim').map((e) => node(c, e.to)?.offering ?? '').filter((o) => cat?.offerings.some((x) => x.n === o) && !rich[o]));
   function changes(): BlockChangeBody[] | Refusal {
+    if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     const b = blockedOf(c, offs); if (b) return b;
     const { now } = changesOf(c, offs, refs);
     const m = mapDirty && map && G && md ? (mapChanges(map, G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
@@ -158,6 +162,7 @@
   // one Review and publish: what plans now, then, right after it publishes and in the same change set, the edges of the
   // services it created (their claims, routes and attachments), planned against the revisions it published
   const flow = createBlockFlow(changes, { named: true, set: true, then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }).later });
+  $effect(() => { if (!reading.length && flow.refused?.code === 'Reading') untrack(() => void flow.preview()); });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
   const items = $derived<ChangeItem[]>([...(mapDirty && map && md ? edDiff(map, md) : []).map((text) => ({ text })), ...changeItemsOf(c, runsIn)]);

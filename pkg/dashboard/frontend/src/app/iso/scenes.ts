@@ -266,13 +266,14 @@ export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals
 export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const SP = 3.2, PAD = 1.3, GAP = 3.4;
   const add = (n: FocusSpec['center'] & { edge?: FocusNode['edge']; pk?: string }, x: number, y: number, extra: Partial<INode> = {}) => { const o: INode = { kind: kindOf(n), name: n.label, state: toneSt(n.tone || 'ok'), kl: (n.sub || '').split(' · ')[0].slice(0, 30), sub: n.sub, href: n.href || (n.ent ? detailHref(n.ent.split(':')[0], n.ent.split(':').slice(1).join(':')) : null), ent: n.ent, pk: n.pk, x, y, id: nodes.length, ...extra }; nodes.push(o); return o; };
-  // past seven on a side, six and an aggregate "+N more" that lists the rest in the side panel (and counts what the spec
-  // itself folded into a "more" node)
+  // past seven on a side, six, worst first as sideOf draws them, and an aggregate "+N more" that lists the rest in the side
+  // panel (and counts what the spec itself folded into a "more" node), so a problem is never folded behind it
   const more: NonNullable<Scene['more']> = {};
   const side = (list: FocusNode[], key: string, title?: string): FocusNode[] => {
     const all = list.filter((n) => !n.more), folded = list.filter((n) => n.more).reduce((a, n) => a + (parseInt(n.label.replace(/[^\d]/g, ''), 10) || 0), 0);
     if (all.length <= 7 && !folded) return all;
-    const shown = all.slice(0, 6), rest = all.slice(shown.length);
+    const worst = [...all].sort((a, b) => RANK[toneSt(a.tone || 'ok')] - RANK[toneSt(b.tone || 'ok')]);
+    const shown = worst.slice(0, 6), rest = worst.slice(shown.length);
     const n = rest.length + folded; if (!n) return shown;
     more[key] = { title: `${n.toLocaleString('en-US')} more${title ? ' · ' + title.toLowerCase() : ''}`, items: rest.map((x) => ({ name: x.label, href: x.href || (x.ent ? detailHref(x.ent.split(':')[0], x.ent.split(':').slice(1).join(':')) : null), sub: x.sub, state: toneSt(x.tone || 'ok') })), ...(folded ? { note: `${folded.toLocaleString('en-US')} more on the page this drawing is on.` } : {}) };
     return [...shown, { label: `+${n.toLocaleString('en-US')} more`, sub: `${n.toLocaleString('en-US')} not drawn`, tone: 'none', grp: key }];

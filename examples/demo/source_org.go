@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hash/crc32"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
@@ -169,11 +170,14 @@ func orgStats(now time.Time) ([]runrecord.Record, error) {
 
 // orgAuditObjects are the Audit log's objects beyond the first services the
 // narrative history keeps: every other declared service, each data source
-// and each cluster, so every entity page has its own events.
+// and each cluster, so every entity page has its own events. How many
+// revisions a service keeps (one to three) follows its name, never its place
+// in the list, so a service added to the demo leaves every other history as
+// it was.
 func orgAuditObjects(services, sources, clusters []string) []auditDemoObject {
 	var out []auditDemoObject
-	for i, s := range services {
-		out = append(out, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 1 + i%3})
+	for _, s := range services {
+		out = append(out, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 1 + int(crc32.ChecksumIEEE([]byte(s))%3)})
 	}
 	for _, s := range sources {
 		out = append(out, auditDemoObject{path: "registry.eu.acme.io/platform/sources/" + s, name: s, kind: auditEvidence, revisions: 2})

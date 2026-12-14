@@ -16,7 +16,7 @@ test.beforeEach(() => test.setTimeout(240_000));
 
 const SVC = 'payments-service'; // declared, with a postgresql claim and consumers
 const INF = 'legacy-billing'; // inferred, with saved drafts
-const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota and backups the dialogs read
+const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota the dialogs read
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
 const btn = (scope: Locator, name: string | RegExp) => scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).first();
 const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { const b = await l.innerText(); await fn(); await expect.poll(() => l.innerText(), { timeout: 3000 }).not.toBe(b); };
@@ -28,9 +28,16 @@ const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ 
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
 // ---- day-2 operations: the dialogs, field by field, on the Stage page (their only home since #600 M16 phase 7) ----
+// Restore acts on one data box, so it opens from that box's page (Restore…), never from a Stage (#452 Lane M item 9)
+const BOXED = 'subscriptions'; // its database has a backup policy and a PostgreSQL that restores snapshots and points in time
 async function day2(page: Page, op: string, svc = SVC) {
-  await open(page, `#/stages/${svc}/prod`);
-  await act(page, new RegExp(`^${op}$`));
+  if (op === 'Restore') {
+    await open(page, `#/services/${BOXED}/data/database`);
+    await view(page).locator('[data-db-restore]').click();
+  } else {
+    await open(page, `#/stages/${svc}/prod`);
+    await act(page, new RegExp(`^${op}$`));
+  }
   const d = dlg(page);
   await expect(d, `${op} opens its dialog`).toBeVisible();
   await expect(d).toContainText(op);
@@ -40,11 +47,12 @@ test.describe('UC-DAY2-OP', () => {
   for (const op of ['Restart', 'Scale', 'Rotate secret', 'Restore', 'Emergency access']) {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
-      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
+      const svc = op === 'Restore' ? BOXED : SVC;
+      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${svc} in \\w+`), { timeout: 3000 });
       await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
       await expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 });
       { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Send for approval|Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); }
-      await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
+      await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${svc} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
       await expect(dlg(page)).toHaveCount(0);
@@ -64,7 +72,7 @@ test.describe('UC-DAY2-OP', () => {
     await toggles(fld(d, /Restart the .*consumers/));
   });
   test('[UC-DAY2-OP] edge: Restore picks a snapshot or a point in time inside the claim retention', async ({ page }) => {
-    const d = await day2(page, 'Restore', STAGED);
+    const d = await day2(page, 'Restore');
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
     await selects(fld(d, /^Snapshot/));
     { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }

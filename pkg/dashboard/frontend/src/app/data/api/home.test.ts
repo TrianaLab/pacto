@@ -173,6 +173,12 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
     vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('down'));
     expect(await stageItems('stage')).toEqual([]);
   });
+  it('asks for the services each typed word names, so a Stage past the first page is found', async () => {
+    resetCore();
+    const spy = vi.spyOn(api, 'deliveryEnvironments').mockImplementation(async (q) => ({ environments: q?.q === 'payments-service' ? [env('payments-service', 'prod')] : [] }) as never);
+    expect((await stageItems('Stage payments-service prod')).map((x) => x.t)).toEqual(['Stage payments-service prod']);
+    expect(spy.mock.calls.map(([q]) => q)).toEqual([{ q: 'payments-service' }, { q: 'prod' }]);
+  });
 });
 
 describe('home data: the palette finds an advisory by id or package (#600 M15l)', () => {

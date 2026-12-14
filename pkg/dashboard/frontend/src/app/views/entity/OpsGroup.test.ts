@@ -174,6 +174,27 @@ describe('the day-2 operations dialog', () => {
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });
   }
+  it('offers a point in time on a data box whose offering restores one, though the service lists no postgresql claim', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
+    const backups = vi.spyOn(api, 'fleetBackups').mockResolvedValueOnce({ restore: ['snapshot', 'pointInTime'] } as never).mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error('down'));
+    location.hash = '#/stages/payments/production?configuration=database';
+    try {
+      frame();
+      await settle();
+      const restore = () => (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore');
+      const pitr = () => document.querySelector<HTMLInputElement>('[role=dialog] input[value=pitr]')!;
+      restore(); await settle();
+      expect(backups).toHaveBeenCalledWith('payments', 'database', 'production');
+      expect(pitr().disabled).toBe(false);
+      ui.dialog = null; flushSync();
+      restore(); await settle(); // an offering that says nothing about a point in time
+      expect(pitr().disabled).toBe(true);
+      ui.dialog = null; flushSync();
+      restore(); await settle(); // an unread box falls back to the service's claims
+      expect(pitr().disabled).toBe(true);
+    } finally { location.hash = ''; }
+  });
 });
 
 describe('backupLabel', () => {

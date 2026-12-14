@@ -73,8 +73,9 @@ export function startLive() {
 // next pass would. A host that serves no stream (the browser demo, a static export) or one that drops it leaves the poll as
 // the only reader; the browser reconnects a stream the server closes after a while.
 export function streamLive(ES: typeof EventSource | undefined = globalThis.EventSource): EventSource | null {
-  // the browser demo (__pactoServe) answers the API in the tab and serves no stream: asking would only log a 404
-  if (poll.paused || !ES || isOffline() || (window as unknown as { __pactoServe?: unknown }).__pactoServe) return null;
+  // the browser demo answers the API in the tab and serves no stream: asking would only log a 404. Its boot.js sets
+  // __pactoReady before the app loads (__pactoServe comes only once the engine is up, after the first pass)
+  if (poll.paused || !ES || isOffline() || (window as unknown as { __pactoReady?: unknown }).__pactoReady) return null;
   const es = new ES(api.liveStreamURL());
   es.addEventListener('change', () => void liveTick());
   es.onerror = () => { if (es.readyState === 2) es.close(); };

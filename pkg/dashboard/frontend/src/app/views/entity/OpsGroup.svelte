@@ -98,8 +98,11 @@
   // the installation level: observe shows the command and the prompt and runs nothing
   const level = $derived(frame.level || 'govern');
   // the PITR: only a postgresql claim keeps a point-in-time window; its length is the retention policy of the
-  // namespace's CloudNativePG cluster (delivery-day2-facts), unknown until read
-  const pt = $derived(claims.includes('postgresql'));
+  // namespace's CloudNativePG cluster (delivery-day2-facts), unknown until read. A restore of one data box
+  // (?configuration=) offers what that box's offering says it can restore (GET /api/fleet/backups), as its page does.
+  let boxRestore = $state<string[] | null>(null);
+  let boxSeq = 0;
+  const pt = $derived(boxRestore ? boxRestore.includes('pointInTime') : claims.includes('postgresql'));
   const ptDays = $derived(facts?.pointInTimeDays ?? null);
 
   // what happens to the consumers, named by how many the graph lists (D-08.2); with no count read, "its consumers"
@@ -163,7 +166,10 @@
   $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => open(o)); });
   const open = (o: Op) => {
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
-    f = F0();
+    f = F0(); boxRestore = null;
+    const cfg = o[0] === 'restore' ? cfgQ() : '';
+    const seq = ++boxSeq; // a dialog opened since drops this answer
+    if (cfg) void api.fleetBackups(svc, cfg, env).then((b) => { if (seq === boxSeq) boxRestore = b.restore ?? []; }, () => {});
     openDialog({ kind: 'custom', label: `${o[1]} ${svc}`, body: dlg });
     void findStage();
   };

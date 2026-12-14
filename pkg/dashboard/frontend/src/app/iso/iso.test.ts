@@ -200,6 +200,11 @@ describe('the scenes on real data', () => {
     expect(sc.more![agg.more!].items.map((i) => i.name)).toEqual(right.slice(6).map((r) => r.label));
     expect(sc.note).not.toMatch(/table/);
   });
+  it('draws a folded side worst first, so a problem never hides behind "+N more"', () => {
+    const right = Array.from({ length: 12 }, (_, i) => ({ label: `s-${i}`, ent: `svc:s-${i}`, ...(i === 10 ? { tone: 'err' } : {}) }));
+    const sc = focusScene({ center: { label: 'shop', tone: 'ok' }, rt: 'Services', right }, 'domain');
+    expect(sc.nodes.filter((n) => n.name.startsWith('s-')).map((n) => n.name)).toEqual(['s-10', 's-0', 's-1', 's-2', 's-3', 's-4']);
+  });
 });
 
 // #600 M15n2: a fan-in or fan-out service is drawn compact at any cardinality: domains on grid platforms packed in rows and
