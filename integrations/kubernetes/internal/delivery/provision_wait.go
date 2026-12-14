@@ -47,19 +47,7 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-	handedOff, refused := false, ""
-	for _, o := range ops {
-		if !consumerProvision(o) || o.Spec.Params.To != plan.Revision || o.Status.Phase != delivery.PhaseConcluded {
-			continue
-		}
-		switch o.Status.Outcome {
-		case delivery.Succeeded:
-			handedOff = true
-		case delivery.Superseded:
-		default:
-			refused = "the provision " + o.Name + " of the revision concluded " + string(o.Status.Outcome) + ": " + o.Status.Reason
-		}
-	}
+	handedOff, refused := revisionProvisions(ops, plan.Revision)
 	var failed, pending string
 	switch {
 	case r.Cluster.Provisioned != nil:
@@ -92,4 +80,23 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 		return reconcile.Result{}, err
 	}
 	return reconcile.Result{RequeueAfter: immediately}, nil
+}
+
+// revisionProvisions reads the concluded provisions of revision among ops:
+// whether one was handed to the adapter, and why one was refused ("" for
+// none). A superseded one says neither.
+func revisionProvisions(ops []dv1.Operation, revision string) (handedOff bool, refused string) {
+	for _, o := range ops {
+		if !consumerProvision(o) || o.Spec.Params.To != revision || o.Status.Phase != delivery.PhaseConcluded {
+			continue
+		}
+		switch o.Status.Outcome {
+		case delivery.Succeeded:
+			handedOff = true
+		case delivery.Superseded:
+		default:
+			refused = "the provision " + o.Name + " of the revision concluded " + string(o.Status.Outcome) + ": " + o.Status.Reason
+		}
+	}
+	return handedOff, refused
 }
