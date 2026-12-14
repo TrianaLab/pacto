@@ -44,6 +44,10 @@ jobs:
       kind_delivery: ${{ steps.select.outputs.kind_delivery }}
       vitest_related: ${{ steps.select.outputs.vitest_related }}
       dashboard_e2e: ${{ steps.select.outputs.dashboard_e2e }}
+      # Whether this run tests the changesets Version PR, decided once here for
+      # pull_request and merge_group alike (a merge_group run has no head_ref).
+      # Every Version PR guard below reads it, so none reads head_ref.
+      version_pr: ${{ steps.select.outputs.version_pr }}
       engine: ${{ steps.filter.outputs.engine }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
@@ -186,7 +190,7 @@ jobs:
               # release legs for it had the filter exactly backwards. A malformed
               # changeset used to surface mid-transaction on main, after the tags
               # are pushed. (The Version PR still skips these legs on purpose;
-              # see the head_ref guards on release-dry-run and
+              # see the version_pr guards on release-dry-run and
               # release-version-test.)
               - '.changeset/**'
               # The demo-ref gate (tests/release) guards the demo bundles, so run the
@@ -552,7 +556,8 @@ jobs:
   # skips it (skipped does not fail `required`) and keeps the SPEC 24.6 subset in
   # dashboard-e2e; the same workflow also runs nightly on main.
   layout-full:
-    if: startsWith(github.head_ref, 'changeset-release/')
+    needs: changes
+    if: needs.changes.outputs.version_pr == 'true'
     uses: ./.github/workflows/layout-full.yml
 
   ci-integration-kubernetes:
@@ -608,7 +613,7 @@ jobs:
     # The changesets Version PR commits a ready release-transaction.json (by design);
     # the "committed transaction releases nothing" invariant is a feature-PR check, so
     # skip it there. Skipped != failure, so the `required` aggregate stays green.
-    if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
+    if: ${{ needs.changes.outputs.version_pr != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -774,7 +779,7 @@ jobs:
   # The delivery-demo shards load the same archive.
   delivery-images:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.kind_groups != '[]' || needs.changes.outputs.kind_delivery == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.kind_groups != '[]' || needs.changes.outputs.kind_delivery == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -797,7 +802,7 @@ jobs:
       # delivery-demo shards load it (they download both, by pattern).
       - name: Pull the delivery demo's third-party images
         id: third-party
-        if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'workflow_dispatch'
+        if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'workflow_dispatch'
         timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/demo-images"
@@ -886,14 +891,14 @@ jobs:
   # needs issues: write, which only its own schedule uses.
   delivery-demo:
     needs: [changes, delivery-images]
-    if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       issues: write # the called workflow opens the nightly failure issue
     uses: ./.github/workflows/delivery-demo.yml
     with:
       images-artifact: delivery-images
-      ui-only: ${{ needs.changes.outputs.delivery != 'true' && !startsWith(github.head_ref, 'changeset-release/') && github.event_name != 'workflow_dispatch' }}
+      ui-only: ${{ needs.changes.outputs.delivery != 'true' && needs.changes.outputs.version_pr != 'true' && github.event_name != 'workflow_dispatch' }}
 
   # The same product vertical on the OTHER surface, proved the way a stranger meets
   # it: the demo application is published to a local registry with `docker compose
@@ -941,7 +946,7 @@ jobs:
     # OPENS a release transaction the one class the dry run never rehearsed (#370).
     # Skip on the changesets Version PR: its changesets are already consumed, so the
     # dry-run's "pending bump" scenarios do not apply (feature-PR / main gate only).
-    if: (needs.changes.outputs.e2e == 'true' || needs.changes.outputs.release == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !startsWith(github.head_ref, 'changeset-release/')
+    if: (needs.changes.outputs.e2e == 'true' || needs.changes.outputs.release == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.version_pr != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1099,7 +1104,7 @@ jobs:
     needs: changes
     # Skip on the changesets Version PR (committed txn is ready there, by design); the
     # feature-PR "committed txn not ready" invariant this asserts does not apply.
-    if: needs.changes.outputs.release == 'true' && !startsWith(github.head_ref, 'changeset-release/')
+    if: needs.changes.outputs.release == 'true' && needs.changes.outputs.version_pr != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
