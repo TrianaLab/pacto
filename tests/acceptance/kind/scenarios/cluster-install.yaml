@@ -1,0 +1,624 @@
+# Find candidate clusters and install a member through Argo CD and Flux (#569)
+# on two real kind clusters and a zot, the declarative port of
+# cluster-install.sh.
+#
+# Unit tests pin the inventory reads, the matching and the generated files on
+# fakes; only real clusters run Argo CD and Flux on what `pacto cluster
+# install` prints, unchanged, and show that removal orphans.
+#
+#   zot (ZOT)           on the kind docker network, htpasswd auth: pusher may
+#                       push, puller may read, anyone may read the charts and
+#                       acme/pacto-targets (what Argo CD and Flux pull)
+#   hub (CLUSTER)       Argo CD core (its ApplicationSet controller running),
+#                       the Flux controllers this chart vendors, and Pacto with
+#                       clusterInventory on for argocd and flux-system, delivery
+#                       for the approver signer and its dashboard
+#   member (MEMBER)     nothing but the push-credential Secret in pacto, the
+#                       documented step; registered on the hub as an Argo CD
+#                       cluster Secret and a Flux kubeconfig Secret, both
+#                       labelled env=prod
+#
+# Claims:
+#   1. `pacto cluster list` shows the Argo CD and Flux candidates as unmatched;
+#      a dashboard reader who may not approve clusterjoins gets
+#      hiddenCandidates and a 403 on the download, an approver the YAML;
+#   2. the generated ApplicationSet's values are exactly registry and
+#      insecureRegistries; applied unchanged (plus the documented
+#      registryPullSecret overlay) it installs Pacto on the member, which
+#      publishes and reads pending, and never on the hub, whose own cluster
+#      Secret is labelled like the member's: the hub keeps one Pacto release;
+#   3. a stated UID on a pending member reads same-uid and gives no inventory
+#      environment; once approved the candidate reads matched and the member
+#      lists prod in inventoryEnvironments, named by its label, and not in
+#      environments;
+#   4. deleting the ApplicationSet leaves the member operator running;
+#   5. `--from flux --push` prints a bootstrap pinned to the pushed digest;
+#      applied unchanged it installs Pacto on the member again, and re-pointing
+#      the old members-flux tag at other content changes nothing.
+name: cluster-install
+summary: the hub lists Argo CD and Flux candidates, the generated ApplicationSet and the pushed Flux bootstrap install Pacto on the member only, and removal orphans
+profile: two-cluster
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-install-hub}
+  MEMBER: pacto-install-member
+  # The hub's release namespace.
+  NS: pacto-install
+  ARGO_NS: argocd
+  ZOT: pacto-install-zot
+  # Where the generated install puts Pacto in a member, and its fullname:
+  # release pacto, chart pacto-operator.
+  M_NS: pacto
+  M_OP: pacto-pacto-operator
+  M_DETECTED: ${M_OP}-detected
+  ARGO_SECRET: member
+  FLUX_SECRET: member-kubeconfig
+  LOCAL_DASH_PORT: "18571"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  # The image the chart runs by default at chart version VER: the generated
+  # install sets no image, so the member gets the operator image under it.
+  MEMBER_OP_IMG: ghcr.io/trianalab/pacto/operator:${VER}
+  FLUX_DIR: ${PACTO_CHART}/files/flux
+  # argocd-lib.sh's pin and the two images its core install runs.
+  ARGOCD_VERSION: v3.5.2
+  ARGO_IMG: quay.io/argoproj/argocd:${ARGOCD_VERSION}
+  REDIS_IMG: public.ecr.aws/docker/library/redis:8.2.3-alpine
+  HELM_REGISTRY_CONFIG: ${WORK}/helm-registry.json
+  CHART: oci://${REG}/charts/pacto-operator
+  MT: application/vnd.oci.image.manifest.v1+json
+  KC_IN: ${WORK}/member-internal.kubeconfig
+
+templates:
+  zot-config: |
+    {
+      "distSpecVersion": "1.1.0",
+      "storage": {"rootDirectory": "/var/lib/registry"},
+      "http": {
+        "address": "0.0.0.0", "port": "5000", "realm": "zot",
+        "auth": {"htpasswd": {"path": "/etc/zot/htpasswd"}},
+        "accessControl": {"repositories": {
+          "charts/**": {"policies": [{"users": ["pusher"], "actions": ["read", "create", "update"]}],
+                        "anonymousPolicy": ["read"], "defaultPolicy": []},
+          "acme/pacto-targets": {"policies": [{"users": ["pusher"], "actions": ["read", "create", "update"]},
+                                              {"users": ["puller"], "actions": ["read"]}],
+                                 "anonymousPolicy": ["read"], "defaultPolicy": []},
+          "**": {"policies": [{"users": ["pusher"], "actions": ["read", "create", "update"]},
+                              {"users": ["puller"], "actions": ["read"]}], "defaultPolicy": []}
+        }}
+      },
+      "log": {"level": "info"}
+    }
+  cluster-secrets: |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: hub
+      namespace: ${ARGO_NS}
+      labels: {argocd.argoproj.io/secret-type: cluster, env: prod}
+    stringData: {name: in-cluster, server: https://kubernetes.default.svc}
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: ${ARGO_SECRET}
+      namespace: ${ARGO_NS}
+      labels: {argocd.argoproj.io/secret-type: cluster, env: prod}
+    stringData:
+      name: ${MEMBER}
+      server: ${M_SERVER}
+      config: '{"tlsClientConfig":{"caData":"${M_CA}","certData":"${M_CERT}","keyData":"${M_KEY}"}}'
+  # The Flux object that makes the kubeconfig a candidate: a remote-cluster
+  # Kustomization, suspended, since it only has to name the Secret.
+  member-apps: |
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: member-apps, namespace: flux-system}
+    spec:
+      suspend: true
+      interval: 1h
+      path: ./
+      prune: false
+      sourceRef: {kind: OCIRepository, name: member-apps}
+      kubeConfig: {secretRef: {name: ${FLUX_SECRET}}}
+  appproject: |
+    apiVersion: argoproj.io/v1alpha1
+    kind: AppProject
+    metadata: {name: default, namespace: ${ARGO_NS}}
+    spec:
+      sourceRepos: ['*']
+      destinations: [{server: '*', namespace: '*'}]
+      clusterResourceWhitelist: [{group: '*', kind: '*'}]
+
+macros:
+  # candidate row what: within 180s pacto cluster list (on the hub through
+  # its detection, as the pull-only reader) shows a candidate whose
+  # source|namespace|name|match|env|uid|member matches row; candidate-now
+  # reads it once.
+  candidate:
+    - wait:
+        timeout: 180s
+        check:
+          run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect:
+            json:
+              - path: '{range .candidates[*]}{.source}|{.namespace}|{.name}|{.match}|{.labels.env}|{.uid}|{.member.uid}{"\n"}{end}'
+                matches: '(?m)^${row}'
+          because: pacto cluster list shows the candidate ${what}
+  candidate-now:
+    - check:
+        run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+        dir: ${WORK}
+        env: {DOCKER_CONFIG: "${PULL_CFG}"}
+        expect:
+          json:
+            - path: '{range .candidates[*]}{.source}|{.namespace}|{.name}|{.match}|{.labels.env}|{.uid}|{.member.uid}{"\n"}{end}'
+              matches: '(?m)^${row}'
+        because: pacto cluster list shows the candidate ${what}
+  # member-now: once, the member's row in pacto cluster list reads state
+  # and its inventory environments match inventory.
+  member-now:
+    - check:
+        run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+        dir: ${WORK}
+        env: {DOCKER_CONFIG: "${PULL_CFG}"}
+        expect:
+          json:
+            - {path: '{.clusters[?(@.uid=="${M_UID}")].state}', equals: "${state}"}
+            - path: '{range .clusters[?(@.uid=="${M_UID}")].inventoryEnvironments[*]}{.name}|{.source}{"\n"}{end}'
+              matches: '${inventory}'
+        because: pacto cluster list shows ${M_UID} ${what}
+  # pending (180s), approved (120s): the member's row reads that state.
+  pending:
+    - wait:
+        timeout: 180s
+        check:
+          run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect: {json: [{path: '{.clusters[?(@.uid=="${M_UID}")].state}', equals: pending}]}
+          because: pacto cluster list shows ${M_UID} pending
+  approved:
+    - wait:
+        timeout: 120s
+        check:
+          run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect: {json: [{path: '{.clusters[?(@.uid=="${M_UID}")].state}', equals: approved}]}
+          because: pacto cluster list shows ${M_UID} approved
+  # member-ready: the member runs the operator the install put there.
+  member-ready:
+    - wait:
+        timeout: 360s
+        check:
+          get: {kind: deploy, name: "${M_OP}", namespace: "${M_NS}"}
+          cluster: member
+          expect: {json: [{path: '{.status.readyReplicas}', equals: "1"}]}
+          because: the member runs the operator the ${how} installs
+  # one-release: the hub holds one Pacto release.
+  one-release:
+    - run: [helm, list, -A, -o, json]
+      save: RELEASES
+    - run: [jq, -n, --argjson, l, "${RELEASES}", '[$$l[] | select(.chart | startswith("pacto-operator"))] | length']
+      expect: {equals: "1"}
+      because: the hub holds one Pacto release
+  restart-hub:
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      because: the hub operator rolls out
+  # kc-field name path: a field of the member's internal kubeconfig.
+  kc-field:
+    - run: [kubectl, --kubeconfig, "${KC_IN}", config, view, --raw, -o, "jsonpath=${path}"]
+      save: M_${name}
+  # flux-push mode: pacto cluster install --push as the pusher; its whole
+  # output (stdout, then stderr) saved as PUSH_OUT.
+  push:
+    - run: ["${PACTO}", cluster, install, --from, "${mode}", --insecure-registry, --chart, "${CHART}", --push, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+      dir: ${WORK}
+      env: {DOCKER_CONFIG: "${PUSH_CFG}"}
+      save: {var: PUSH_OUT, regex: '(?s)\A(.*)\z'}
+      because: pacto cluster install --from ${mode} --push works
+    - run: [printf, "%s", "${PUSH_OUT}"]
+      save: {var: "D_${mode}", regex: '(?m)^pushed [^@\n]*@(sha256:[0-9a-f]+);'}
+      because: the push prints its digest
+
+setup:
+  - name: images
+    title: the images in both clusters and the chart at the release plan's version
+    do:
+      - run: [docker, tag, "${OP_IMG}", "${MEMBER_OP_IMG}"]
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}"]}
+      - images: {cluster: "${MEMBER}", load: ["${MEMBER_OP_IMG}", "${DASH_IMG}"]}
+      # The chart at the version the release plan assigns, so the version the
+      # hub advertises (--chart-version) is the one pushed to zot and the
+      # image tag the member runs.
+      - run: [helm, package, "${PACTO_CHART}", --version, "${VER}", --app-version, "${VER}", -d, "${WORK}/tgz"]
+        save: {var: TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the chart at ${VER}
+      - pass: hub ${CLUSTER} and member ${MEMBER} run with the images
+
+steps:
+  - name: zot
+    title: "zot: authenticated push, anonymous read of the charts and pacto-targets"
+    do:
+      - wait:
+          timeout: 90s
+          check:
+            any:
+              - http: {url: "http://${REG}/v2/"}
+              - http: {url: "http://${REG}/v2/", status: 401}
+            because: zot at ${REG} answers
+      - run: [helm, registry, login, "${REG}", --plain-http, -u, pusher, -p, "${PUSH_PW}"]
+        because: helm logs in to ${REG} as the pusher
+      - run: [helm, push, "${TGZ}", "oci://${REG}/charts", --plain-http]
+        because: helm pushes the chart to ${REG}/charts
+      - check:
+          http: {url: "http://${REG}/v2/charts/pacto-operator/tags/list"}
+          because: an anonymous reader lists ${REG}/charts/pacto-operator
+      - pass: zot at ${REG} holds ${CHART}:${VER}, readable anonymously
+
+  - name: hub_gitops
+    title: "the hub: Argo CD with its ApplicationSet controller, and Flux"
+    do:
+      # The manifests come from the repository at the tag: a release carries
+      # CLI binaries only. The images are pulled on the host and loaded, so
+      # the node never pulls them: an anonymous public.ecr.aws pull from a
+      # shared runner gets throttled, and an image from
+      # public.ecr.aws/docker/library falls back to the Docker Hub official
+      # image it mirrors.
+      - run: [curl, -fsSL, --retry, "5", --retry-all-errors, -o, "${WORK}/argocd.yaml",
+          "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/core-install.yaml"]
+        because: the Argo CD ${ARGOCD_VERSION} core install downloads
+      - run: [sed, -i.bak, "s/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/", "${WORK}/argocd.yaml"]
+      - run: [bash, "${ROOT}/release/scripts/retry.sh", docker, pull, "${ARGO_IMG}"]
+        because: ${ARGO_IMG} pulls
+      - check:
+          any:
+            - run: [bash, "${ROOT}/release/scripts/retry.sh", docker, pull, "${REDIS_IMG}"]
+            - all:
+                - run: [bash, "${ROOT}/release/scripts/retry.sh", docker, pull, "docker.io/library/redis:8.2.3-alpine"]
+                - run: [docker, tag, "docker.io/library/redis:8.2.3-alpine", "${REDIS_IMG}"]
+          because: ${REDIS_IMG} pulls, or the Docker Hub image it mirrors
+      - images: {cluster: "${CLUSTER}", load: ["${ARGO_IMG}", "${REDIS_IMG}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${ARGO_NS}\"}}"}
+      # --server-side: the Application CRD is too large for a client-side
+      # apply's last-applied-configuration annotation.
+      - run: [kubectl, apply, -n, "${ARGO_NS}", --server-side, -f, "${WORK}/argocd.yaml"]
+        because: the Argo CD core install applies
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - run: [kubectl, get, appprojects.argoproj.io, -A]
+              - run: [kubectl, get, applications.argoproj.io, -A]
+            because: argoproj.io reaches discovery after the core install
+      # The API server creates the default AppProject on startup, and the
+      # core install has none.
+      - apply: {template: appproject}
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-redis, --timeout=300s]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=300s]
+      - run: [kubectl, -n, "${ARGO_NS}", scale, deploy, argocd-applicationset-controller, --replicas=1]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-applicationset-controller, --timeout=300s]
+        because: the Argo CD ApplicationSet controller rolls out
+      - run: [kubectl, apply, -f, "${FLUX_DIR}/namespace-flux-system.yaml"]
+      - run: [kubectl, apply, --server-side, -f, "${FLUX_DIR}"]
+        because: the vendored Flux applies
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/source-controller, --timeout=300s]
+        because: Flux source-controller rolls out
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/kustomize-controller, --timeout=300s]
+        because: Flux kustomize-controller rolls out
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/helm-controller, --timeout=300s]
+        because: Flux helm-controller rolls out
+      - pass: the hub runs Argo CD ${ARGOCD_VERSION} with its ApplicationSet controller and Flux
+
+  - name: member_registered
+    title: the member registered in Argo CD and Flux, and its push credential
+    do:
+      - run: [kind, get, kubeconfig, --internal, --name, "${MEMBER}"]
+        save: KC_IN_TEXT
+      - write: {path: "${KC_IN}", content: "${KC_IN_TEXT}\n"}
+      - use: kc-field
+        with: {name: SERVER, path: "{.clusters[0].cluster.server}"}
+      - use: kc-field
+        with: {name: CA, path: "{.clusters[0].cluster.certificate-authority-data}"}
+      - use: kc-field
+        with: {name: CERT, path: "{.users[0].user.client-certificate-data}"}
+      - use: kc-field
+        with: {name: KEY, path: "{.users[0].user.client-key-data}"}
+      - apply: {template: cluster-secrets}
+      - run: [kubectl, -n, flux-system, create, secret, generic, "${FLUX_SECRET}", "--from-file=value=${KC_IN}", --dry-run=client, -o, yaml]
+        save: FLUX_SECRET_YAML
+      - apply: {manifest: "${FLUX_SECRET_YAML}"}
+      - run: [kubectl, -n, flux-system, label, secret, "${FLUX_SECRET}", env=prod, --overwrite]
+      - apply: {template: member-apps}
+      - run: [kubectl, -n, "${M_NS}", create, secret, docker-registry, zot-push, "--docker-server=${REG}", --docker-username=pusher,
+          "--docker-password=${PUSH_PW}", --dry-run=client, -o, yaml]
+        save: M_PUSH_SECRET
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${M_NS}\"}}\n---\n${M_PUSH_SECRET}"}
+        cluster: member
+      - pass: ${M_SERVER} is the Argo CD cluster Secret ${ARGO_NS}/${ARGO_SECRET} and the Flux kubeconfig flux-system/${FLUX_SECRET}; the hub's own Secret is labelled env=prod too
+
+  - name: hub_pacto
+    title: Pacto on the hub with the cluster inventory granted
+    do:
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-pull, "--docker-server=${REG}", --docker-username=puller,
+          "--docker-password=${PULL_PW}", --dry-run=client, -o, yaml]
+        save: PULL_SECRET
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}\n---\n${PULL_SECRET}"}
+      - run: [helm, install, pacto-operator, "${TGZ}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, delivery.enabled=true, --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}",
+          --set, "dashboard.ociSecrets[0]=zot-pull",
+          --set, clusterInventory.enabled=true, --set, "clusterInventory.secretNamespaces={argocd,flux-system}",
+          --wait, --timeout, 240s]
+        because: helm install pacto-operator on the hub rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the hub dashboard Deployment is Ready
+      - pass: hub ${H_UID} runs Pacto ${VER} with clusterInventory on for argocd and flux-system
+
+  - name: candidates
+    title: "SCENARIO 1: the hub lists the member as an unmatched candidate"
+    do:
+      - use: candidate
+        with: {row: 'argocd\|${ARGO_NS}\|${ARGO_SECRET}\|unmatched\|prod\|', what: "Argo CD ${ARGO_NS}/${ARGO_SECRET} unmatched, labelled env=prod"}
+      - use: candidate-now
+        with: {row: 'flux\|flux-system\|${FLUX_SECRET}\|unmatched\|prod\|', what: "Flux flux-system/${FLUX_SECRET} unmatched, labelled env=prod"}
+      - pass: pacto cluster list shows Argo CD ${ARGO_NS}/${ARGO_SECRET} and Flux flux-system/${FLUX_SECRET} unmatched
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: pacto-cluster-approver}
+            rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 20m]
+        save: VIEWER_TOKEN
+      - run: [curl, -s, -D, -, -o, /dev/null, -X, POST, -H, "Origin: ${DASH}", -H, "Content-Type: application/json",
+          -d, '{"token":"${VIEWER_TOKEN}","link":true}', "${DASH}/auth/token"]
+        save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+        because: the pacto-viewer token signs in
+      - wait:
+          timeout: 120s
+          check:
+            http:
+              url: ${DASH}/api/fleet/clusters
+              headers: {Cookie: "__Host-pacto-session=${SESSION}"}
+            expect:
+              json:
+                - {path: '{.hiddenCandidates}', matches: '^[1-9][0-9]*$'}
+                - {path: '{.candidates[*]}', empty: true}
+            because: the reader without approve on clusterjoins sees no candidate and a hidden count
+      - check:
+          http:
+            url: ${DASH}/api/fleet/clusters/install?from=argocd
+            headers: {Cookie: "__Host-pacto-session=${SESSION}"}
+            status: 403
+          because: the reader without approve on clusterjoins gets 403 on the download
+      - pass: a dashboard reader without approve on clusterjoins sees hidden candidates and gets 403 on the download
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: pacto-cluster-approver}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-cluster-approver}
+            subjects:
+              - {apiGroup: rbac.authorization.k8s.io, kind: User, name: oidc:alice@acme.test}
+              - {kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}
+      - wait:
+          timeout: 60s
+          check:
+            all:
+              - http:
+                  url: ${DASH}/api/fleet/clusters/install?from=argocd
+                  headers: {Cookie: "__Host-pacto-session=${SESSION}"}
+                expect: {matches: ['(?m)^kind: ApplicationSet']}
+                because: the approver downloads the ApplicationSet
+              - not:
+                  http:
+                    url: ${DASH}/api/fleet/clusters/install?from=argocd
+                    headers: {Cookie: "__Host-pacto-session=${SESSION}"}
+                  expect: {matches: ['(?m)^\s+hub:']}
+                because: the dashboard download sets no hub.url
+      - pass: an approver downloads the ApplicationSet, which sets no hub.url
+
+  - name: argocd_install
+    title: "SCENARIO 2: the generated ApplicationSet installs Pacto on the member, never on the hub"
+    do:
+      - run: ["${PACTO}", cluster, install, --from, argocd, --insecure-registry, --chart, "${CHART}", --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+        dir: ${WORK}
+        save: M_YAML
+        because: pacto cluster install --from argocd works
+      - write: {path: "${WORK}/m.yaml", content: "${M_YAML}\n"}
+      - run: [kubectl, apply, -f, "${WORK}/m.yaml"]
+        because: the generated install applies unchanged
+      - get: {kind: applicationset, name: pacto-members, namespace: "${ARGO_NS}"}
+        expect:
+          json:
+            - {path: '{.spec.template.spec.source.helm.valuesObject}', equals: '{"insecureRegistries":["${REG}"],"registry":"${REG}/acme"}'}
+        because: the generated values are exactly registry=${REG}/acme and insecureRegistries=[${REG}]
+      # The documented push credential: registryPullSecret through the
+      # engine's own values, applied apart from the generated file.
+      - run: [kubectl, -n, "${ARGO_NS}", patch, applicationset, pacto-members, --type=json,
+          -p, '[{"op":"add","path":"/spec/template/spec/source/helm/valuesObject/registryPullSecret","value":"${M_NS}/zot-push"}]']
+      - use: member-ready
+        with: {how: ApplicationSet}
+      - pass: values exactly registry and insecureRegistries; the member runs ${M_OP}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${M_NS}", get, configmap, "${M_DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+            cluster: member
+            expect: {json: [{path: '{.installation.snapshotKeyID}', empty: false}]}
+            because: the member's detection advertises a snapshot key
+      - run: [kubectl, -n, "${M_NS}", get, configmap, "${M_DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        expect: {json: [{path: '{.cluster}', equals: "${M_UID}"}, {path: '{.installation.snapshotKey}', empty: false}]}
+        save: {var: K1, path: '{.installation.snapshotKeyID}'}
+        because: the member's detection names its own cluster and its key
+      - run: [kubectl, -n, "${M_NS}", get, configmap, "${M_DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        save: {var: P1, path: '{.installation.snapshotKey}'}
+      - use: pending
+      - pass: the member ${M_UID} published its snapshot and reads pending
+      - use: one-release
+      - get: {kind: applications, namespace: "${ARGO_NS}"}
+        expect: {json: [{path: '{.items[*].spec.destination.server}', equals: "${M_SERVER}"}]}
+        because: the ApplicationSet generates an Application for ${M_SERVER} only
+      - get: {kind: deploy, namespace: "${M_NS}"}
+        expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+        because: the hub runs no Pacto in namespace ${M_NS}
+      - pass: the hub keeps one Pacto release, its own labelled cluster Secret got no Application
+
+  - name: same_uid
+    title: "SCENARIO 3: a stated UID reads same-uid while pending, matched once approved"
+    do:
+      - run: [kubectl, -n, "${ARGO_NS}", annotate, secret, "${ARGO_SECRET}", "pacto.trianalab.io/cluster-uid=${M_UID}", --overwrite]
+      # The Detector reads the inventory on start.
+      - use: restart-hub
+      - use: candidate
+        with: {row: 'argocd\|${ARGO_NS}\|${ARGO_SECRET}\|same-uid\|[^|\n]*\|${M_UID}\|', what: "stating ${M_UID} as same-uid while the member is pending"}
+      - use: member-now
+        with: {state: pending, inventory: '^$', what: pending with no inventory environment}
+      - pass: the candidate reads same-uid and the pending member has no inventory environment
+      - joinSign:
+          person: approve
+          chart: ${TGZ}
+          args: [-approver, oidc:alice@acme.test, -email, alice@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]
+      - use: approved
+      - wait:
+          timeout: 60s
+          check:
+            run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+            dir: ${WORK}
+            env: {DOCKER_CONFIG: "${PULL_CFG}"}
+            expect:
+              json:
+                - path: '{range .candidates[*]}{.source}|{.namespace}|{.name}|{.match}|{.labels.env}|{.uid}|{.member.uid}{"\n"}{end}'
+                  matches: '(?m)^argocd\|${ARGO_NS}\|${ARGO_SECRET}\|matched\|[^|\n]*\|[^|\n]*\|${M_UID}$'
+            because: the candidate stating ${M_UID} reads matched to the approved member
+      - use: member-now
+        with: {state: approved, inventory: '(?m)^prod\|[^\n]*env=prod', what: listing the inventory environment prod named by its label}
+      - run: ["${PACTO}", cluster, list, --output-format, json, --context, "kind-${CLUSTER}", --detected, "k8s:${NS}/${DETECTED}"]
+        dir: ${WORK}
+        env: {DOCKER_CONFIG: "${PULL_CFG}"}
+        expect: {json: [{path: '{.clusters[?(@.uid=="${M_UID}")].environments[*].name}', notContains: [prod]}]}
+        because: prod is none of the member's signed environments
+      - pass: matched to ${M_UID}; prod is an inventory environment named by its label and none of its environments
+
+  - name: orphan
+    title: "SCENARIO 4: deleting the ApplicationSet leaves the member operator running"
+    do:
+      - run: [kubectl, -n, "${ARGO_NS}", delete, applicationset, pacto-members, --wait=true]
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: applications, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+            because: the Applications go with their ApplicationSet
+      - always:
+          for: 30s
+          check:
+            get: {kind: deploy, name: "${M_OP}", namespace: "${M_NS}"}
+            cluster: member
+            expect: {json: [{path: '{.status.readyReplicas}', equals: "1"}]}
+            because: the member operator stays when the ApplicationSet goes
+      - pass: the ApplicationSet and its Application are gone; ${M_OP} still runs on the member
+      # Remove the member's Pacto on purpose: Argo CD installed no Helm
+      # release, so the chart's objects are deleted as rendered.
+      - run: [helm, template, pacto, "${TGZ}", -n, "${M_NS}", --set, "registry=${REG}/acme"]
+        save: RENDERED
+      - write: {path: "${WORK}/rendered.yaml", content: "${RENDERED}\n"}
+      - run: [kubectl, delete, --ignore-not-found, --wait=true, -f, "${WORK}/rendered.yaml"]
+        cluster: member
+        expect: {exit: any}
+      - run: [kubectl, delete, ns, "${M_NS}", --wait=true, --timeout=180s]
+        cluster: member
+        because: the member's ${M_NS} namespace goes
+      - pass: Pacto removed from the member explicitly
+
+  - name: flux_install
+    title: "SCENARIO 5: the pushed Flux install, pinned by digest"
+    do:
+      - use: push
+        with: {mode: flux}
+      - run: [printf, "%s", "${PUSH_OUT}"]
+        save: {var: BOOT, regex: '(?s)\A(.*?)\n(?:warning: |pushed )'}
+        because: the push prints the bootstrap on stdout
+      - write: {path: "${WORK}/bootstrap.yaml", content: "${BOOT}\n"}
+      - run: [kubectl, apply, -f, "${WORK}/bootstrap.yaml"]
+        because: the bootstrap applies unchanged
+      - get: {kind: ocirepository, name: pacto-members, namespace: flux-system}
+        expect: {json: [{path: '{.spec.ref.digest}', equals: "${D_flux}"}]}
+        because: the bootstrap pins the pushed ${D_flux}
+      - use: member-ready
+        with: {how: Flux HelmRelease}
+      - use: one-release
+      - pass: the bootstrap pins ${D_flux}; the member runs ${M_OP} again and the hub keeps one Pacto release
+      - run: [printf, "%s", "${D_flux}"]
+        save: {var: TAG, regex: '^sha256:([0-9a-f]{12})', format: "members-flux-{}"}
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: kustomization, name: pacto-members, namespace: flux-system}
+            expect: {json: [{path: '{.status.lastAppliedRevision}', empty: false}]}
+            because: the bootstrap Kustomization applies
+      - get: {kind: kustomization, name: pacto-members, namespace: flux-system}
+        save: {var: R1, path: '{.status.lastAppliedRevision}'}
+      # Other content under the old tag: the argocd install pushed, and its
+      # manifest put under TAG, as any member holding push on pacto-targets
+      # could.
+      - use: push
+        with: {mode: argocd}
+      - run: [curl, -fsS, -u, "pusher:${PUSH_PW}", -H, "Accept: ${MT}", -o, "${WORK}/other.json", "http://${REG}/v2/acme/pacto-targets/manifests/${D_argocd}"]
+      - run: [curl, -fsS, -u, "pusher:${PUSH_PW}", -X, PUT, -H, "Content-Type: ${MT}", --data-binary, "@${WORK}/other.json",
+          "http://${REG}/v2/acme/pacto-targets/manifests/${TAG}"]
+        because: zot takes re-pointing ${TAG}
+      - run: [curl, -fsS, -I, -u, "pusher:${PUSH_PW}", -H, "Accept: ${MT}", "http://${REG}/v2/acme/pacto-targets/manifests/${TAG}"]
+        expect: {matches: ['(?i)docker-content-digest: *${D_argocd}']}
+        because: ${TAG} resolves to the other content ${D_argocd}
+      - run: [date, +%s]
+        save: NOW
+      - run: [kubectl, -n, flux-system, annotate, ocirepository, pacto-members, "reconcile.fluxcd.io/requestedAt=${NOW}", --overwrite]
+      - run: [kubectl, -n, flux-system, annotate, kustomization, pacto-members, "reconcile.fluxcd.io/requestedAt=${NOW}", --overwrite]
+      - always:
+          for: 30s
+          check:
+            all:
+              - get: {kind: ocirepository, name: pacto-members, namespace: flux-system}
+                expect: {json: [{path: '{.spec.ref.digest}', equals: "${D_flux}"}]}
+              - get: {kind: kustomization, name: pacto-members, namespace: flux-system}
+                expect: {json: [{path: '{.status.lastAppliedRevision}', equals: "${R1}"}]}
+              - get: {kind: deploy, name: "${M_OP}", namespace: "${M_NS}"}
+                cluster: member
+                expect: {json: [{path: '{.status.readyReplicas}', equals: "1"}]}
+            because: re-pointing ${TAG} moves neither the hub's bootstrap (${R1}) nor the member
+      - pass: ${TAG} now names ${D_argocd}; the bootstrap still applies ${R1} and the member is unchanged
+
+diagnostics:
+  - run: [kubectl, -n, "${ARGO_NS}", get, "applicationsets,applications", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, get, "ocirepositories,kustomizations,helmreleases", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ARGO_NS}", logs, deploy/argocd-applicationset-controller, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ARGO_NS}", logs, deploy/argocd-repo-server, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/source-controller, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/kustomize-controller, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/helm-controller, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${M_NS}", get, all]
+    cluster: member
+    expect: {exit: any}

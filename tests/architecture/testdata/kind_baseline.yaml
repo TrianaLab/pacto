@@ -42,7 +42,7 @@ kinds:
       admission: "n/a: the composite kind comes from the offering's producer"
       after_apply: "n/a: the adapter reports the cluster an environment produced; a missing status path is a mismatch"
     parity: block plan environment-offering/<name>
-    e2e: environment-offerings.sh
+    e2e: scenarios/environment-offerings-create.yaml
   ladder:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -78,7 +78,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: the operator applies or refuses each declaration and says which in its settings ConfigMap (internal/settings TestSettingsReconcilerRollsOnRestartKey)"
     parity: block plan <kind>[/<name>]
-    e2e: adoption-argocd.sh
+    e2e: scenarios/adoption-argocd.yaml
   adoption:
     conformance:
       check: "n/a: an adoption plan takes no consumer values to check"
@@ -87,7 +87,7 @@ kinds:
       admission: adoption annotation written by hand
       after_apply: "n/a: the operator applies each object's newest verified declaration to its annotations (internal/adoptdecl TestAdoptionDeclarationsApplied) and reports the switch in the Stage's Adopted condition"
     parity: block plan <kind>[/<name>]
-    e2e: adoption-argocd.sh
+    e2e: scenarios/adoption-argocd.yaml
   source:
     conformance:
       check: "n/a: a source has no consumer values to check"
@@ -132,7 +132,7 @@ kinds:
       admission: "n/a: the promoter creates the objects only in a namespace it creates"
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
-    e2e: delivery-ladders.sh
+    e2e: scenarios/delivery-ladders.yaml
   stage:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"

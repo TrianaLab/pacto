@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-// hooked is a fake whose Run first calls hook (a command that writes a
+// b5Hooked is a fake whose Run first calls hook (a command that writes a
 // file, or flips a registry's state).
-type hooked struct {
+type b5Hooked struct {
 	*fake
 	hook func(Cmd)
 }
 
-func (h *hooked) Run(ctx context.Context, c Cmd) Result {
+func (h *b5Hooked) Run(ctx context.Context, c Cmd) Result {
 	h.hook(c)
 	return h.fake.Run(ctx, c)
 }
@@ -187,9 +187,9 @@ func TestPlatformDaemon(t *testing.T) {
 	}
 }
 
-// loginServer is an identity provider whose /auth answers status, and
+// b5LoginServer is an identity provider whose /auth answers status, and
 // records the basic auth it was sent.
-func loginServer(t *testing.T, status int, user *string) *httptest.Server {
+func b5LoginServer(t *testing.T, status int, user *string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*user, _, _ = r.BasicAuth()
@@ -199,13 +199,13 @@ func loginServer(t *testing.T, status int, user *string) *httptest.Server {
 	return srv
 }
 
-// asPerson runs a platformAsPerson whose command writes errText to its
+// b5AsPerson runs a platformAsPerson whose command writes errText to its
 // stderr file and ends with res.
-func asPerson(t *testing.T, action, errText string, res Result) (*testRunner, *fake) {
+func b5AsPerson(t *testing.T, action, errText string, res Result) (*testRunner, *fake) {
 	t.Helper()
 	f := (&fake{}).on("sh -c", res)
 	tr := b5Runner(t, action, f, nil)
-	tr.cmd = &hooked{fake: f, hook: func(c Cmd) {
+	tr.cmd = &b5Hooked{fake: f, hook: func(c Cmd) {
 		if c.Argv[0] == "sh" && errText != "" {
 			_ = os.WriteFile(c.Argv[3], []byte(errText), 0o644)
 		}
@@ -220,16 +220,16 @@ func asPerson(t *testing.T, action, errText string, res Result) (*testRunner, *f
 
 func TestPlatformAsPerson(t *testing.T) {
 	user := ""
-	srv := loginServer(t, http.StatusOK, &user)
+	srv := b5LoginServer(t, http.StatusOK, &user)
 	action := "      - platformAsPerson: {pacto: [block, publish, x], issuer: '" + srv.URL + "', user: carol, password: pw, forced: true}\n        save: OUT\n      - pass: ${OUT}\n"
-	tr, f := asPerson(t, action, "open "+srv.URL+"/auth?prompt=login&max_age=0 to log in\n", ok("published"))
+	tr, f := b5AsPerson(t, action, "open "+srv.URL+"/auth?prompt=login&max_age=0 to log in\n", ok("published"))
 	b5Passes(t, tr)
 	c := f.call(t, "sh -c")
 	if strings.Join(c.Argv[4:], " ") != "/bin/pacto block publish x" || user != "carol" || !strings.Contains(tr.out.String(), "PASS: published") {
 		t.Errorf("argv %v user %q out %s", c.Argv, user, tr.out.String())
 	}
 	// No basic auth without a user.
-	tr, _ = asPerson(t, "      - platformAsPerson: {pacto: [x], issuer: '"+srv.URL+"'}\n", srv.URL+"/auth?x=1\n", ok(""))
+	tr, _ = b5AsPerson(t, "      - platformAsPerson: {pacto: [x], issuer: '"+srv.URL+"'}\n", srv.URL+"/auth?x=1\n", ok(""))
 	b5Passes(t, tr)
 	if user != "" {
 		t.Errorf("user %q", user)
@@ -238,8 +238,8 @@ func TestPlatformAsPerson(t *testing.T) {
 
 func TestPlatformAsPersonFailures(t *testing.T) {
 	user := ""
-	srv := loginServer(t, http.StatusOK, &user)
-	refused := loginServer(t, http.StatusForbidden, &user)
+	srv := b5LoginServer(t, http.StatusOK, &user)
+	refused := b5LoginServer(t, http.StatusForbidden, &user)
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	act := func(issuer string) string {
@@ -260,21 +260,21 @@ func TestPlatformAsPersonFailures(t *testing.T) {
 		"dir unset":    {act(srv.URL) + "        dir: ${NOPE}\n", "", "undefined variable NOPE", ok("")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tr, _ := asPerson(t, tc.action, tc.errText, tc.res)
+			tr, _ := b5AsPerson(t, tc.action, tc.errText, tc.res)
 			b5Fails(t, tr, tc.want)
 		})
 	}
 	// A command that never asks within 2m.
 	block := make(chan struct{})
 	t.Cleanup(func() { close(block) })
-	tr, f := asPerson(t, act(srv.URL), "", ok(""))
-	tr.cmd = &hooked{fake: f, hook: func(c Cmd) { <-block }}
+	tr, f := b5AsPerson(t, act(srv.URL), "", ok(""))
+	tr.cmd = &b5Hooked{fake: f, hook: func(c Cmd) { <-block }}
 	b5Fails(t, tr, "within 2m0s, the command asks the person to log in")
 }
 
-// mcpServer answers each JSON-RPC post with body, recording the
+// b5McpServer answers each JSON-RPC post with body, recording the
 // Authorization header.
-func mcpServer(t *testing.T, body string, auth *string) *httptest.Server {
+func b5McpServer(t *testing.T, body string, auth *string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*auth = r.Header.Get("Authorization")
@@ -286,14 +286,14 @@ func mcpServer(t *testing.T, body string, auth *string) *httptest.Server {
 
 func TestPlatformMCP(t *testing.T) {
 	auth := ""
-	sse := mcpServer(t, "event: message\ndata: {\"result\":{\"content\":[{\"text\":\"NotFound in your view\"}]}}\n\n", &auth)
+	sse := b5McpServer(t, "event: message\ndata: {\"result\":{\"content\":[{\"text\":\"NotFound in your view\"}]}}\n\n", &auth)
 	tr := b5Runner(t, "      - platformMCP: {url: '"+sse.URL+"', token: tk, tool: pacto_block_plan, args: '{\"kind\":\"offering\"}', wait: 1m}\n"+
 		"        expect: {contains: [NotFound]}\n        save: A\n      - pass: ${A}\n", &fake{}, nil)
 	b5Passes(t, tr)
 	if auth != "Bearer tk" || !strings.Contains(tr.out.String(), "PASS: NotFound in your view") {
 		t.Errorf("auth %q out %s", auth, tr.out.String())
 	}
-	plain := mcpServer(t, `{"result":{"tools":[{"name":"pacto_fleet_status"}]}}`, &auth)
+	plain := b5McpServer(t, `{"result":{"tools":[{"name":"pacto_fleet_status"}]}}`, &auth)
 	f := (&fake{}).on("jq -c [.result.tools[].name]", ok(`["pacto_fleet_status"]`))
 	b5Passes(t, b5Runner(t, "      - platformMCP: {url: '"+plain.URL+"', method: tools/list, jq: '[.result.tools[].name]'}\n"+
 		"        expect: {equals: '[\"pacto_fleet_status\"]'}\n", f, nil))
@@ -312,8 +312,8 @@ func TestPlatformMCP(t *testing.T) {
 
 func TestPlatformMCPFailures(t *testing.T) {
 	auth := ""
-	html := mcpServer(t, "<html>", &auth)
-	answer := mcpServer(t, `{"result":{}}`, &auth)
+	html := b5McpServer(t, "<html>", &auth)
+	answer := b5McpServer(t, `{"result":{}}`, &auth)
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	for name, tc := range map[string]struct {
@@ -331,16 +331,16 @@ func TestPlatformMCPFailures(t *testing.T) {
 			b5Fails(t, b5Runner(t, "      - platformMCP: "+tc.action+"\n", tc.f, nil), tc.want)
 		})
 	}
-	for _, m := range []*mcpStep{{URL: "u"}, {URL: "u", Method: "m", Tool: "t"}, {URL: "u", Method: "m", Wait: "x"}} {
+	for _, m := range []*platformMCPStep{{URL: "u"}, {URL: "u", Method: "m", Tool: "t"}, {URL: "u", Method: "m", Wait: "x"}} {
 		if len(m.Validate()) == 0 {
 			t.Errorf("%+v validates", m)
 		}
 	}
 }
 
-// dashboard signs a token in at /auth/token (the session cookie when the
+// b5Dashboard signs a token in at /auth/token (the session cookie when the
 // token is good) and answers GET /api/x with body for that cookie.
-func dashboard(t *testing.T, body string, seen *string) *httptest.Server {
+func b5Dashboard(t *testing.T, body string, seen *string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -370,7 +370,7 @@ func dashboard(t *testing.T, body string, seen *string) *httptest.Server {
 
 func TestPlatformSession(t *testing.T) {
 	seen := ""
-	srv := dashboard(t, `{"engine":"crossplane"}`, &seen)
+	srv := b5Dashboard(t, `{"engine":"crossplane"}`, &seen)
 	f := (&fake{}).on("kubectl create token", ok("good\n")).on("jq -c .engine", ok(`"crossplane"`))
 	tr := b5Runner(t, "      - platformSession: {url: '"+srv.URL+"', token: good}\n        save: S\n"+
 		"      - platformSession: {url: '"+srv.URL+"', token: good, get: /api/x}\n        save: BODY\n"+
@@ -387,7 +387,7 @@ func TestPlatformSession(t *testing.T) {
 
 func TestPlatformSessionFailures(t *testing.T) {
 	seen := ""
-	srv := dashboard(t, `{}`, &seen)
+	srv := b5Dashboard(t, `{}`, &seen)
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	fwd := "forward: {namespace: ns, target: svc/d, local: '${NOPE}', remote: '3000'}"
@@ -417,9 +417,9 @@ func TestPlatformSessionFailures(t *testing.T) {
 	}
 }
 
-// hijacker closes the connection of every request whose path holds cut,
+// b5Hijacker closes the connection of every request whose path holds cut,
 // and serves the rest from h.
-func hijacker(cut string, h http.Handler) http.Handler {
+func b5Hijacker(cut string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, cut) {
 			conn, _, _ := w.(http.Hijacker).Hijack()
@@ -431,5 +431,5 @@ func hijacker(cut string, h http.Handler) http.Handler {
 	})
 }
 
-// workFile is path under the runner's WORK.
-func workFile(tr *testRunner, rel string) string { return filepath.Join(tr.vars.saved["WORK"], rel) }
+// b5WorkFile is path under the runner's WORK.
+func b5WorkFile(tr *testRunner, rel string) string { return filepath.Join(tr.vars.saved["WORK"], rel) }

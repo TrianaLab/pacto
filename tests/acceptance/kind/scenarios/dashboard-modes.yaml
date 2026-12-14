@@ -1,0 +1,393 @@
+# Dashboard modes, the declarative port of dashboard-modes.sh: the operator
+# honors dashboard.enabled in every lifecycle transition and NEVER
+# crashloops when the dashboard is disabled. The historical bug: the startup
+# dashboard cleanup read dashboard-owned cluster resources through the
+# CACHED client, whose cluster-scoped informer the chart only grants when
+# the dashboard is enabled, so the caches never synced and the manager
+# exited. The chart is installed straight from the working tree.
+#
+#   1.  fresh install dashboard.enabled=false: operator Ready, ZERO
+#       restarts, no dashboard resources.
+#   1b. install enabled: the dashboard asks people to sign in, and the link
+#       NOTES prints signs in as pacto-viewer, which reads the fleet.
+#   1c. the NOTES MCP snippet and token reach /mcp on the same port: fleet
+#       reads, no delivery tool, no approve tool, fleet-only capabilities.
+#   1e. with the same token an agent opens an MCP session, lists the change
+#       topics and the flow prompts, subscribes to the fleet topic and is
+#       notified when a Pacto for a service new to the fleet is applied;
+#       another token cannot continue the session.
+#   1d. dashboard.backstage.url pointed at a stub catalog: an available
+#       advisory source, then unavailable once the stub is gone, and the
+#       answer's completeness never moves.
+#   2.  upgrade true -> false: dashboard resources removed, operator Ready.
+#   3.  upgrade false -> true: dashboard resources created, Deployment Ready.
+#   4.  uninstall (both modes): no operator/dashboard runtime resources.
+name: dashboard
+summary: the operator honors dashboard.enabled in every transition without a crashloop, and the enabled dashboard signs people and agents in as NOTES says
+profile: operator
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  NS: pacto-modes
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5616"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  # Serves the stub Backstage catalog (1d); the pin delivery-demo.sh uses.
+  PYTHON_IMG: python:3.13-alpine@sha256:bf12ecc0bea3f171d55145dd02c78b5eeb09f30ee2ac9cc2b4c9e4e8f5e30741
+  DASH: http://127.0.0.1:3000
+  MCP: ${DASH}/mcp
+  VIEWER: system:serviceaccount:${NS}:pacto-viewer
+  MINT: kubectl -n ${NS} create token pacto-viewer --audience pacto-dashboard --duration 10m
+  MCP_MINT: kubectl -n ${NS} create token pacto-viewer --audience pacto-dashboard --duration 1h
+  BACKSTAGE_URL: http://backstage.backstage.svc:7007
+templates:
+  # SCENARIO 1e: a service new to the fleet. Its contract is inline, so the
+  # operator needs no registry and the dashboard reads a new revision of
+  # modes-ledger on its next refresh.
+  ledger: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: modes-ledger, namespace: "${NS}"}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: modes-ledger, version: 1.0.0, owner: {team: payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: modes-ledger, kind: Deployment}}
+  # A stub catalog: python's http.server serves one canned by-query page (it
+  # ignores the query string). It is no Backstage image, so detection never
+  # proposes it; the chart value is what points the dashboard at it.
+  backstage: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: backstage}
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: {name: backstage-catalog, namespace: backstage}
+    data:
+      by-query: '{"items":[{"kind":"Component","metadata":{"name":"ledger","namespace":"default"},"spec":{"owner":"group:default/team-ledger","system":"payments"}}],"pageInfo":{}}'
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: backstage, namespace: backstage}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: backstage}}
+      template:
+        metadata: {labels: {app: backstage}}
+        spec:
+          containers:
+          - name: catalog
+            image: python:3.13-alpine
+            imagePullPolicy: Never
+            command: [python, -m, http.server, "7007", -d, /srv]
+            ports: [{containerPort: 7007}]
+            volumeMounts: [{name: catalog, mountPath: /srv/api/catalog/entities}]
+          volumes: [{name: catalog, configMap: {name: backstage-catalog, items: [{key: by-query, path: by-query}]}}]
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata: {name: backstage, namespace: backstage}
+    spec:
+      selector: {app: backstage}
+      ports: [{port: 7007, targetPort: 7007}]
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata: {name: backstage-reader, namespace: "${NS}"}
+    stringData: {token: kind-dummy-reader-token}
+macros:
+  # The operator Deployment is Available with a single Running pod at ZERO
+  # restarts (a crashloop shows as restartCount > 0 or an unready rollout).
+  # After an upgrade the old revision lingers briefly, so exactly one
+  # Running pod is waited for before its restart count is read.
+  operator_healthy:
+    - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=150s]
+      because: the operator Deployment is Available (no crashloop)
+    - wait:
+        timeout: 60s
+        check:
+          run: [kubectl, -n, "${NS}", get, pods, -l, app.kubernetes.io/name=pacto-operator, --field-selector=status.phase=Running, -o, json]
+          expect: {json: [{path: "{.items[*].metadata.name}", count: 1}]}
+          because: exactly one operator pod is Running
+    - run: [kubectl, -n, "${NS}", get, pods, -l, app.kubernetes.io/name=pacto-operator, --field-selector=status.phase=Running, -o, json]
+      save: {var: OP_POD, path: "{.items[0].metadata.name}"}
+    - get: {kind: pod, name: "${OP_POD}", namespace: "${NS}"}
+      expect:
+        json:
+          - {path: "{.status.phase}", equals: Running}
+          - {path: "{.status.containerStatuses[0].restartCount}", equals: "0"}
+      because: the operator pod runs with restartCount 0 (no crashloop regression)
+    - pass: "operator healthy: pod=${OP_POD} phase=Running restarts=0"
+  no_dashboard:
+    - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+      expect: {exit: failure}
+      because: no pacto-dashboard Deployment exists
+    - get: {kind: svc, name: pacto-dashboard, namespace: "${NS}"}
+      expect: {exit: failure}
+      because: no pacto-dashboard Service exists
+    - get: {kind: clusterrolebinding, name: pacto-dashboard}
+      expect: {exit: failure}
+      because: no pacto-dashboard ClusterRoleBinding exists
+    - pass: no dashboard resources present
+  dashboard_ready:
+    - wait:
+        timeout: 2m
+        check:
+          get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+          because: the operator creates deployment/pacto-dashboard
+    - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+      because: the dashboard Deployment is Ready
+    - get: {kind: svc, name: pacto-dashboard, namespace: "${NS}"}
+      because: the pacto-dashboard Service exists
+    - get: {kind: clusterrolebinding, name: pacto-dashboard}
+      because: the pacto-dashboard ClusterRoleBinding exists
+    - pass: dashboard resources created + Deployment Ready
+  # sign_in: the link NOTES prints, minted now and posted to the dashboard on
+  # port the way its sign-in page posts it; saves the session cookie.
+  sign_in:
+    - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 10m]
+      save: LINK_TOKEN
+      because: the NOTES create-token command mints a token
+    - run: [curl, -s, -D, -, -X, POST, -H, "Origin: http://127.0.0.1:${port}", -H, "Content-Type: application/json", -d, '{"token":"${LINK_TOKEN}","link":true}', "http://127.0.0.1:${port}/auth/token"]
+      save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+      because: the NOTES link signs in
+  # catalog_is: the catalog source is in state, advisory, and the
+  # completeness is what the cluster alone gave; /api/sources lists it
+  # enabled unless it is unavailable.
+  catalog_is:
+    - wait:
+        timeout: 3m
+        check:
+          because: the catalog is an ${state} advisory source with completeness ${BEFORE}
+          all:
+            - run: [curl, -sS, -o, "${WORK}/status.json", -H, "Cookie: __Host-pacto-session=${SESSION}", "http://127.0.0.1:3002/api/fleet/status"]
+            - run: [jq, -e, --arg, s, "${state}", --arg, c, "${BEFORE}", '(.meta.sources | any(.kind == "backstage-catalog" and .status == $$s and .advisory == true)) and .meta.completeness == $$c', "${WORK}/status.json"]
+            - run: [curl, -sS, -o, "${WORK}/sources.json", -H, "Cookie: __Host-pacto-session=${SESSION}", "http://127.0.0.1:3002/api/sources"]
+            - run: [jq, -e, --arg, s, "${state}", '.sources | any(.type == "backstage-catalog" and .enabled == ($$s != "unavailable"))', "${WORK}/sources.json"]
+
+setup:
+  - name: catalog_image
+    title: the stub catalog's image, pinned
+    do:
+      - images: {pull: ["${PYTHON_IMG}"], cluster: "${CLUSTER}", load: ["${PYTHON_IMG}"]}
+      # Short window keeps things fast; the operator image is loaded (Never)
+      # and the dashboard image it deploys has a release tag (IfNotPresent).
+      - write:
+          path: ${WORK}/values.yaml
+          content: |
+            global: {imageRegistry: ""}
+            image: {repository: "${OP_REPO}", tag: "${VER}", pullPolicy: Never}
+            controller: {stabilizationWindow: 5s}
+
+steps:
+  - name: disabled_install
+    title: "SCENARIO 1: fresh install with dashboard.enabled=false"
+    do:
+      - helm: {install: "${PACTO_CHART}", namespace: "${NS}", createNamespace: true, values: ["${WORK}/values.yaml"], set: [dashboard.enabled=false]}
+      - use: operator_healthy
+      - use: no_dashboard
+
+  - name: disabled_uninstall
+    title: "SCENARIO 4a: uninstall (disabled mode) leaves no runtime resources"
+    do:
+      - helm: {uninstall: true, namespace: "${NS}"}
+      - releaseGone: {namespace: "${NS}", objects: [deployment/pacto-operator], timeout: 2m}
+      - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+        expect: {exit: failure}
+        because: no pacto-dashboard Deployment survived the uninstall
+      - pass: operator runtime resources removed
+
+  - name: enabled_install
+    title: install with dashboard.enabled=true (baseline for the upgrade path)
+    do:
+      - helm: {install: "${PACTO_CHART}", namespace: "${NS}", createNamespace: true, values: ["${WORK}/values.yaml"], set: [dashboard.enabled=true]}
+      - use: operator_healthy
+      - use: dashboard_ready
+
+  - name: notes_sign_in
+    title: "SCENARIO 1b: sign in with the NOTES link"
+    do:
+      # Follow NOTES literally: its create-token command and its
+      # port-forward, then the POST /auth/token the link's page makes. The
+      # release is pacto-operator, so the chart's fullname is too.
+      - run: [helm, get, notes, pacto-operator, -n, "${NS}"]
+        expect:
+          contains:
+            - ${MINT}
+            - TOKEN=$(${MINT}) && echo "${DASH}/#token=$$TOKEN"
+        because: NOTES print the create-token command for pacto-viewer with the pacto-dashboard audience, the token in the link's fragment, printed only once minted
+      - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+        expect:
+          json:
+            - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_TOKEN_LOGIN")].value}', equals: "true"}
+            - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_ALLOW_ANONYMOUS")].name}', empty: true}
+        because: a bare install signs people in
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "3000", remote: "3000"}
+      - check:
+          http: {url: "${DASH}/api/fleet/services", status: 401}
+          because: a visitor who has not signed in does not read the fleet
+      - use: sign_in
+        with: {port: "3000"}
+      - check:
+          http: {url: "${DASH}/api/session", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+          expect:
+            json:
+              - {path: "{.signedIn}", equals: "true"}
+              - {path: "{.method}", equals: token}
+              - {path: "{.user}", equals: "${VIEWER}"}
+          because: the link session is pacto-viewer's
+      - check:
+          http: {url: "${DASH}/api/fleet/services", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+          because: the link session reads the fleet
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --duration, 10m]
+        save: OTHER
+      - run: [curl, -s, -D, -, -X, POST, -H, "Origin: ${DASH}", -H, "Content-Type: application/json", -d, '{"token":"${OTHER}"}', "${DASH}/auth/token"]
+        expect:
+          matches: ['(?m)^HTTP/\S+ 401']
+          contains: [--audience pacto-dashboard]
+          notContains: [__Host-pacto-session=]
+        because: a pacto-viewer token minted for another audience does not sign in
+      - pass: the dashboard asks people to sign in; the NOTES link signs in as pacto-viewer and reads the fleet; a token for another audience does not
+
+  - name: notes_mcp
+    title: "SCENARIO 1c: connect an agent to /mcp with the NOTES token"
+    do:
+      # Follow NOTES literally again, on 1b's port-forward: its export line
+      # and the URL its .mcp.json snippet names.
+      - run: [helm, get, notes, pacto-operator, -n, "${NS}"]
+        expect:
+          contains:
+            - '"url": "${MCP}"'
+            - export PACTO_TOKEN=$(${MCP_MINT})
+        because: NOTES print an MCP client snippet for ${MCP} and an export PACTO_TOKEN line for pacto-viewer with the pacto-dashboard audience
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
+        save: PACTO_TOKEN
+      - run: [curl, -s, --max-time, "60", -D, -, -o, /dev/null, -X, POST, "${MCP}"]
+        expect: {matches: ['(?m)^HTTP/\S+ 401', '(?mi)^www-authenticate: Bearer .*resource_metadata=']}
+        because: an MCP call without a token is a 401 that names its metadata
+      - check:
+          http: {url: "${DASH}/.well-known/oauth-protected-resource/mcp"}
+          expect: {json: [{path: "{.resource}", equals: "${MCP}"}]}
+          because: the protected-resource metadata names ${MCP}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", method: tools/list, out: "${WORK}/tools.json"}
+      - run: [jq, -e, '[.result.tools[].name] | index("pacto_fleet_status") != null and (map(select(test("approve") or startswith("pacto_delivery_"))) == [])', "${WORK}/tools.json"]
+        because: the NOTES token's tools are the fleet reads without delivery or approve
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_fleet_status}
+        expect: {contains: ['"asOf"', '"completeness"']}
+        because: pacto_fleet_status has asOf and completeness
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_capabilities, out: "${WORK}/caps.json"}
+      - run: [jq, -e, '.caller.fleetOnly == true and (.caller.hint | contains("--audience pacto-dashboard")) and .installation.mcp.served == true', "${WORK}/caps.json"]
+        because: pacto_capabilities says the NOTES token reads the fleet only on a served MCP endpoint
+      - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", -X, POST, -H, "Authorization: Bearer ${OTHER}", -H, "Content-Type: application/json",
+          -H, "Accept: application/json, text/event-stream", -d, '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}', "${MCP}"]
+        expect: {exit: any, equals: "401"}
+        because: a pacto-viewer token minted for another audience does not reach /mcp
+      - pass: /mcp asks for a token and names its metadata; the NOTES token lists the fleet reads, no delivery and no approve, and is fleet-only; a token for another audience is refused
+
+  - name: mcp_session
+    title: "SCENARIO 1e: an agent subscribes on /mcp and is notified of a new service"
+    do:
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", initialize: true}
+        save: SID
+        because: an initialize with the NOTES token opens an MCP session
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: notifications/initialized}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/list, out: "${WORK}/topics.json"}
+      - run: [jq, -e, '[.result.resources[].uri] as $$u | ["fleet","attention","delivery","clusters"] | all("pacto://changes/\(.)" as $$t | $$u | index($$t) != null)', "${WORK}/topics.json"]
+        because: the session lists the change topics
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: prompts/list, out: "${WORK}/prompts.json"}
+      - run: [jq, -e, '[.result.prompts[].name] as $$p | ["pacto_create_infrastructure","pacto_promote","pacto_investigate"] | all(. as $$n | $$p | index($$n) != null)', "${WORK}/prompts.json"]
+        because: the session lists the flow prompts
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/subscribe, args: '{"uri":"pacto://changes/fleet"}', out: "${WORK}/sub.json"}
+      - run: [jq, -e, '.result and (.error | not)', "${WORK}/sub.json"]
+        because: the session subscribes to pacto://changes/fleet
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", listen: "${WORK}/events.jsonl"}
+      - apply: {template: ledger}
+      - wait:
+          timeout: 2m
+          check:
+            run: [jq, -e, 'select(.method == "notifications/resources/updated" and .params.uri == "pacto://changes/fleet") | .params._meta["pacto/changes"].changes[] | select(.entity.name == "modes-ledger")', "${WORK}/events.jsonl"]
+            because: a notification about modes-ledger reaches the session
+      - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", -X, POST, -H, "Authorization: Bearer ${OTHER}", -H, "Mcp-Session-Id: ${SID}",
+          -H, "Content-Type: application/json", -H, "Accept: application/json, text/event-stream", -H, "Mcp-Protocol-Version: 2025-11-25",
+          -d, '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}', "${MCP}"]
+        expect: {exit: any, matches: ['^(401|404)$']}
+        because: a token for another audience does not continue the session
+      - run: [kubectl, -n, "${NS}", delete, pacto, modes-ledger, --wait=false]
+      - pass: the NOTES token opens an MCP session, lists the change topics and the flow prompts, subscribes to the fleet and is notified of a new service; another token cannot continue it
+
+  - name: backstage
+    title: "SCENARIO 1d: the dashboard reads a Backstage catalog as an advisory source"
+    do:
+      - apply: {template: backstage}
+      - run: [kubectl, -n, backstage, rollout, status, deploy/backstage, --timeout=120s]
+        because: the stub catalog becomes ready
+      - use: sign_in
+        with: {port: "3000"}
+      - wait:
+          timeout: 2m
+          check:
+            http: {url: "${DASH}/api/fleet/status", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+            expect: {json: [{path: '{.meta.sources[?(@.kind=="kubernetes")].status}', contains: [available]}]}
+            because: the dashboard reads the cluster
+      - run: [curl, -sS, -H, "Cookie: __Host-pacto-session=${SESSION}", "${DASH}/api/fleet/status"]
+        save: {var: BEFORE, path: "{.meta.completeness}"}
+      - helm:
+          upgrade: ${PACTO_CHART}
+          namespace: ${NS}
+          reuseValues: true
+          set: ["dashboard.backstage.url=${BACKSTAGE_URL}", dashboard.backstage.tokenSecret.name=backstage-reader]
+      - use: operator_healthy
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            expect:
+              json:
+                - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_BACKSTAGE_URL")].value}', equals: "${BACKSTAGE_URL}"}
+                - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_BACKSTAGE_TOKEN")].valueFrom.secretKeyRef.name}', equals: backstage-reader}
+            because: the chart value reaches the dashboard pod
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the dashboard rolls out with the Backstage catalog
+      # The forward above belongs to the old pod: a new one, signed in again.
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "3002", remote: "3000"}
+      - use: sign_in
+        with: {port: "3002"}
+      - use: catalog_is
+        with: {state: available}
+      - run: [kubectl, -n, backstage, scale, deploy/backstage, --replicas=0]
+      - use: catalog_is
+        with: {state: unavailable}
+      - run: [kubectl, delete, namespace, backstage, --wait=false]
+      - pass: the chart value reaches the dashboard; an available catalog and an unreachable one are advisory source states that leave completeness at ${BEFORE}
+
+  - name: disable
+    title: "SCENARIO 2: upgrade dashboard true -> false removes the dashboard, operator stays Ready"
+    do:
+      - helm: {upgrade: "${PACTO_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], set: [dashboard.enabled=false]}
+      - use: operator_healthy
+      - releaseGone:
+          namespace: ${NS}
+          objects: [deployment/pacto-dashboard, serviceaccount/pacto-dashboard, serviceaccount/pacto-viewer]
+          clusterObjects: [clusterrolebinding/pacto-dashboard, clusterrole/pacto-dashboard, "clusterrolebinding/pacto-operator-${NS}-dashboard-tokenreview", clusterrolebinding/pacto-operator-viewer]
+          timeout: 5m
+      - use: no_dashboard
+      - pass: "/mcp went with the dashboard: it is served by the dashboard process behind the Service just removed"
+
+  - name: reenable
+    title: "SCENARIO 3: upgrade dashboard false -> true recreates the dashboard"
+    do:
+      - helm: {upgrade: "${PACTO_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], set: [dashboard.enabled=true]}
+      - use: operator_healthy
+      - use: dashboard_ready
+
+  - name: enabled_uninstall
+    title: "SCENARIO 4b: uninstall (enabled mode) leaves no runtime resources"
+    do:
+      - helm: {uninstall: true, namespace: "${NS}"}
+      - releaseGone: {namespace: "${NS}", objects: [deployment/pacto-operator, deployment/pacto-dashboard], timeout: 4m}
+      - pass: operator + dashboard runtime resources removed

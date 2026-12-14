@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,9 @@ type Runner struct {
 	// clusters the kind clusters being created in the background, by name.
 	forwards map[string]func()
 	clusters map[string]chan Result
+	// named are the background processes and port-forwards a stop action
+	// ends, by name.
+	named map[string]func()
 }
 
 // Failure names everything about a claim that did not hold: the scenario,
@@ -135,6 +139,7 @@ func newRunner(sc *Scenario, cmd Commander, out io.Writer, root string) *Runner 
 		vars:     newScope(sc.Vars),
 		forwards: map[string]func(){},
 		clusters: map[string]chan Result{},
+		named:    map[string]func(){},
 	}
 	r.vars.fn = r.resolveFn
 	r.report = &Report{Scenario: sc.Name, File: sc.file, Result: "running"}
@@ -243,7 +248,7 @@ func (r *Runner) actions(ctx context.Context, cur *cursor, s *scope, list []Acti
 
 // action runs one action and turns what went wrong into a named Failure.
 func (r *Runner) action(ctx context.Context, cur *cursor, s *scope, i int, a Action) error {
-	err := r.dispatch(ctx, cur, s, a)
+	err := r.attempt(ctx, cur, s, a)
 	if err == nil {
 		return nil
 	}
@@ -268,6 +273,27 @@ func (r *Runner) action(ctx context.Context, cur *cursor, s *scope, i int, a Act
 	return f
 }
 
+// attempt runs an action; an infra action up to three times, its last
+// failure an infrastructure one (r.infra).
+func (r *Runner) attempt(ctx context.Context, cur *cursor, s *scope, a Action) error {
+	if a.Infra == "" {
+		return r.dispatch(ctx, cur, s, a)
+	}
+	desc := s.because(a.Infra)
+	var last error
+	err := r.infra(ctx, desc, func() Result {
+		if last = r.dispatch(ctx, cur, s, a); last != nil {
+			return Result{Exit: 1, Stderr: last.Error()}
+		}
+		return Result{}
+	})
+	var c *claim
+	if errors.As(err, &c) && !isClaim(last) && last != nil {
+		return last // a run that broke (the budget, an undefined var) is not an infrastructure failure
+	}
+	return err
+}
+
 // cleanupActions runs diagnostics or teardown best effort, each action
 // bounded, whatever the run's own context says.
 func (r *Runner) cleanupActions(parent context.Context, phase string, list []Action, rc string) {
@@ -284,6 +310,32 @@ func (r *Runner) cleanupActions(parent context.Context, phase string, list []Act
 		}
 		cancel()
 	}
+}
+
+// keep holds a background process until the run ends, or until a stop of
+// its name (when it has one); it returns its stop, safe to call twice.
+func (r *Runner) keep(name string, stop func()) func() {
+	once := sync.OnceFunc(stop)
+	r.stops = append(r.stops, once)
+	if name != "" {
+		r.named[name] = once
+	}
+	return once
+}
+
+// stop ends a named background process or port-forward.
+func (r *Runner) stop(s *scope, name string) error {
+	name, err := s.Expand(name)
+	if err != nil {
+		return err
+	}
+	stop, ok := r.named[name]
+	if !ok {
+		return fmt.Errorf("no background process or port-forward named %s is running", name)
+	}
+	delete(r.named, name)
+	stop()
+	return nil
 }
 
 func (r *Runner) printf(format string, args ...any) { _, _ = fmt.Fprintf(r.out, format, args...) }

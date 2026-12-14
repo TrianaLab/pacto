@@ -34,9 +34,14 @@ func (r *Runner) source(ctx context.Context, s *scope, c Check) (Result, error) 
 		if err != nil {
 			return Result{}, err
 		}
-		cctx, cancel := context.WithTimeout(ctx, defaultTimeout)
+		if cmd.Stdin, err = s.Expand(c.Stdin); err != nil {
+			return Result{}, err
+		}
+		cctx, cancel := context.WithTimeout(ctx, time.Duration(orDefault(c.Timeout, Duration(defaultTimeout))))
 		defer cancel()
 		return r.cmd.Run(cctx, cmd), nil
+	case c.Step != nil:
+		return r.stepResult(ctx, s, c)
 	case c.Get != nil:
 		return r.get(ctx, s, c)
 	case c.Tags != "":
@@ -92,18 +97,7 @@ func (r *Runner) holds(ctx context.Context, s *scope, c Check) error {
 		}
 		return nil
 	case len(c.Any) > 0:
-		var why []string
-		for _, sub := range c.Any {
-			err := r.holds(ctx, s, sub)
-			if err == nil {
-				return nil
-			}
-			if !isClaim(err) {
-				return err
-			}
-			why = append(why, err.Error())
-		}
-		return fail("any of %d checks holds", strings.Join(why, "; "), len(c.Any))
+		return r.anyHolds(ctx, s, c.Any)
 	case c.Not != nil:
 		err := r.holds(ctx, s, *c.Not)
 		if err == nil {
@@ -124,6 +118,23 @@ func (r *Runner) holds(ctx context.Context, s *scope, c Check) error {
 		return &claim{what: s.because(c.Because) + " (" + cl.what + ")", got: cl.got}
 	}
 	return err
+}
+
+// anyHolds holds when one alternative does; one whose process never
+// started (a missing binary) is a failed alternative.
+func (r *Runner) anyHolds(ctx context.Context, s *scope, list []Check) error {
+	var why []string
+	for _, sub := range list {
+		err := r.holds(ctx, s, sub)
+		if err == nil {
+			return nil
+		}
+		if !isClaim(err) && !errors.As(err, new(*startError)) {
+			return err
+		}
+		why = append(why, err.Error())
+	}
+	return fail("any of %d checks holds", strings.Join(why, "; "), len(list))
 }
 
 func isClaim(err error) bool {
@@ -255,7 +266,10 @@ func expect(e *Expect, res Result) error {
 		e = &Expect{}
 	}
 	if res.Err != nil && res.Exit == -1 {
-		return res.Err
+		if errors.Is(res.Err, context.Canceled) || errors.Is(res.Err, context.DeadlineExceeded) {
+			return res.Err
+		}
+		return &startError{res.Err}
 	}
 	if err := expectExit(e.Exit, res); err != nil {
 		return err
@@ -278,7 +292,17 @@ func expect(e *Expect, res Result) error {
 	return nil
 }
 
+// startError is a process that never started (a missing binary): an
+// error, but inside an any one failed alternative.
+type startError struct{ err error }
+
+func (e *startError) Error() string { return e.err.Error() }
+func (e *startError) Unwrap() error { return e.err }
+
 func expectExit(exit string, res Result) error {
+	if code, err := strconv.Atoi(exit); err == nil && res.Exit != code {
+		return fail("exit %d", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()), code)
+	}
 	switch {
 	case (exit == "" || exit == "success") && !res.ok():
 		return fail("exit 0", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()))
@@ -319,6 +343,9 @@ func fieldsBy(s, sep string) []string {
 
 func expectJSON(j JSONExpect, stdout string) error {
 	got, err := jsonPathOf(stdout, j.Path)
+	if err == nil && j.Inner != "" {
+		got, err = jsonPathOf(got, j.Inner)
+	}
 	if err != nil {
 		return err
 	}

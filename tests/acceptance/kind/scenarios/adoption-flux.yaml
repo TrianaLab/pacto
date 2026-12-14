@@ -1,0 +1,422 @@
+# The declarative, staged adoption of one Flux Kustomization (#632):
+# payments, applied by a Kustomization from a Git repository, moves to its
+# signed bundle and back through adoption steps alice publishes, signed, to
+# <registry>/pacto-adoptions. The operator applies each to the
+# Kustomization's annotations (admission refuses them from anyone else,
+# WrittenOutsideBlock), Flux applies throughout and every write follows a
+# person's approval record.
+#
+# The Git host is tests/acceptance/kind/gitserver (go-git clones it over
+# smart HTTP); payments 1.4.0 is published with pacto ci --publish and signed
+# keylessly by acme's release workflow against a private Sigstore whose
+# trusted root the chart is given. Flux is the vendored release.
+#
+#   gate       the published gate step lands in the signed adoptions
+#              statement; a clear gate holds nothing
+#   oci_apply  the published oci step raises one adopt that waits; alice
+#              approves; Pacto creates the pointer OCIRepository at the
+#              signed digest, verifying the publisher against the trusted
+#              root Secret it put in the Stage namespace, and repoints the
+#              Kustomization, which Flux keeps applying
+#   revert     the published revert step raises a release that waits; alice
+#              approves; the Kustomization reads its GitRepository again and
+#              the pointer is gone
+name: adoption-flux
+summary: a Flux Kustomization moves from Git to its signed bundle and back through signed adoption steps, each write after a person's approval
+profile: flux
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-adoption-flux}
+  NS: pacto-system
+  DNS: pacto-delivery
+  APP_NS: payments-staging
+  STAGE: payments-staging
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5693"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  LOCAL_GIT_PORT: "5694"
+  GIT_NS: git
+  GIT_URL: http://gitserver.${GIT_NS}.svc.cluster.local:8080
+  GITOPS_USERS: '["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
+  ADOPT_SOURCE: https://github.com/acme/shop
+  ADOPT_CI_SUBJECT: ${ADOPT_SOURCE}/.github/workflows/release.yml@refs/heads/main
+  SHOP: ${WORK}/shop
+  REPO: ${WORK}/payments-git
+  KS_SOURCE: "{.spec.sourceRef.kind}/{.spec.sourceRef.name}:{.spec.path}"
+  READY: '{.status.conditions[?(@.type=="Ready")].status}'
+  ADOPTED_COND: '{.status.conditions[?(@.type=="Adopted")].reason}/{.status.conditions[?(@.type=="Adopted")].status}'
+  OPS: '{range .items[*]}{.spec.stage}/{.spec.type}/{.metadata.name}{"\n"}{end}'
+macros:
+  # publish_service: name version published with pacto ci --publish into
+  # ${REG_HOST}/acme (bundle acme/name, deploy artifact acme/apps/name: a
+  # Deployment and its Pacto), then signed keylessly as acme's release
+  # workflow on main. Saves BUNDLE and DEPLOY.
+  publish_service:
+    - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, ec_paramgen_curve:P-256, -out, "${SHOP}/${name}/sign.pem"]
+      because: openssl makes the publish key
+    - write: {path: "${SHOP}/${name}/.pactoignore", content: "sign.pem\nrender.sh\n"}
+    - write:
+        path: ${SHOP}/${name}/render.sh
+        content: |
+          #!/bin/sh
+          set -e
+          cat > "$$PACTO_OUT/deployment.yaml" <<YAML
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata: {name: ${name}}
+          spec:
+            replicas: 1
+            selector: {matchLabels: {app: ${name}}}
+            template:
+              metadata: {labels: {app: ${name}}, annotations: {version: "$$PACTO_VERSION"}}
+              spec:
+                containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+          YAML
+          cat > "$$PACTO_OUT/pacto.yaml" <<YAML
+          apiVersion: pacto.trianalab.io/v1
+          kind: Pacto
+          metadata: {name: ${name}}
+          spec:
+            checkIntervalSeconds: 30
+            contractRef: {oci: "oci://${REG_HOST}/acme/${name}:$$PACTO_VERSION"}
+            target: {workloadRef: {name: ${name}, kind: Deployment}}
+          YAML
+    - run: [chmod, +x, "${SHOP}/${name}/render.sh"]
+    - write:
+        path: ${SHOP}/${name}/pacto.yaml
+        content: |
+          pactoVersion: "2.6"
+          service:
+            name: ${name}
+            version: ${version}
+            owner: {team: team-${name}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+          publish:
+            bundle: oci://${REG_HOST}/acme/${name}
+            deploy: manifests
+            artifacts:
+              - name: manifests
+                type: manifests
+                ref: oci://${REG_HOST}/acme/apps/${name}
+                build: {command: [./render.sh]}
+            sign: {key: sign.pem, transparencyLog: false}
+    - run: [git, -C, "${SHOP}", init, -q]
+    - run: [git, -C, "${SHOP}", add, -A]
+    - run: [git, -C, "${SHOP}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, "${name} ${version}"]
+    - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
+      dir: ${SHOP}
+      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+      because: pacto ci --publish of ${name} ${version} succeeds
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/${name}:${version}"]
+      expect: {matches: ['^sha256:']}
+      save: BUNDLE
+      because: pacto ci --publish left the bundle of ${name} ${version}
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/apps/${name}:${version}"]
+      expect: {matches: ['^sha256:']}
+      save: DEPLOY
+      because: pacto ci --publish left the deploy artifact of ${name} ${version}
+    - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -registry, "${LREG}", -subject, "${ADOPT_CI_SUBJECT}", -repository, "${ADOPT_SOURCE}",
+        "acme/${name}@${BUNDLE}", "acme/apps/${name}@${DEPLOY}"]
+      because: acme's release workflow signs ${name} ${version}
+  # republish: restart the operator, which publishes the adoptions statement
+  # at once (otherwise every 5m).
+  republish:
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      because: the operator rolls out again
+  # approve: alice, a person in team-payments with a fresh login, approves
+  # op; saves the Approval's name (APPROVAL) once op's status records it.
+  approve:
+    - pacto: [delivery, approve, "${op}", -n, "${APP_NS}", --delivery-namespace, "${DNS}", --keyless=false, --decision, approve, --note, the adoption kind run approves]
+      as: person:alice:team-payments
+      because: alice approves ${APP_NS}/${op}
+    - wait:
+        timeout: 90s
+        check:
+          get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+          expect: {json: [{path: '{range .status.approvals[*]}{.by}/{.decision}/{.name}{"\n"}{end}', matches: '(?m)^alice/approve/\S+$'}]}
+          because: ${op} records alice's approval
+    - run: [kubectl, -n, "${APP_NS}", get, operation, "${op}", -o, 'jsonpath={range .status.approvals[*]}{.by}/{.decision}/{.name}{"\n"}{end}']
+      save: {var: APPROVAL, regex: '(?m)^alice/approve/(\S+)$'}
+  concluded:
+    - wait:
+        timeout: 4m
+        check:
+          get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+          expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+          because: ${APP_NS}/${op} concludes
+    - get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+      expect: {json: [{path: "{.status.outcome}/{.status.verification}", equals: Succeeded/Unverified}]}
+      because: ${APP_NS}/${op} concludes Succeeded/Unverified
+  # switch_op: wait for the adopt or release of the Stage and save it (SWITCH).
+  switch_op:
+    - wait:
+        timeout: 270s
+        check:
+          run: [kubectl, -n, "${APP_NS}", get, operations, -o, "jsonpath=${OPS}"]
+          expect: {matches: ['(?m)^${STAGE}/delivery\.pacto\.trianalab\.io/${type}/\S+$']}
+          because: a ${type} of ${STAGE} is raised
+    - run: [kubectl, -n, "${APP_NS}", get, operations, -o, "jsonpath=${OPS}"]
+      save: {var: SWITCH, regex: '(?m)^${STAGE}/delivery\.pacto\.trianalab\.io/${type}/(\S+)$'}
+
+setup:
+  - name: git_host
+    title: payments 1.4.0 published and signed, and the Git host serving its deploy/
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: List, items: [{apiVersion: v1, kind: Namespace, metadata: {name: \"${DNS}\"}}, {apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}]}"}
+      - get: {kind: namespace, name: kube-system}
+        save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
+      - gitServer:
+          source: ./tests/acceptance/kind/gitserver
+          dockerfile: tests/acceptance/kind/fixtures/gitserver/Dockerfile
+          base: alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26
+          image: localhost:5001/pacto-e2e-gitserver:kind
+          namespace: ${GIT_NS}
+          cluster: ${CLUSTER}
+      - use: publish_service
+        with: {name: payments, version: 1.4.0}
+      - run: [oras, resolve, --plain-http, "${LREG}/acme/apps/payments:1.4.0"]
+        save: {var: P140_HEX, regex: 'sha256:([0-9a-f]{64})'}
+      - pass: "payments 1.4.0: bundle ${BUNDLE}, deploy artifact ${DEPLOY}"
+      # The Git repository applies the very manifests the signed deploy
+      # artifact holds, so the switch changes no object.
+      - run: [mkdir, -p, "${REPO}/deploy"]
+      - run: ["${SHOP}/payments/render.sh"]
+        env: {PACTO_OUT: "${REPO}/deploy", PACTO_VERSION: 1.4.0}
+      - portForward: {namespace: "${GIT_NS}", target: svc/gitserver, local: "${LOCAL_GIT_PORT}", remote: "8080"}
+      - run: [curl, -sf, -X, POST, "http://127.0.0.1:${LOCAL_GIT_PORT}/init/payments.git"]
+        because: the Git host creates payments.git
+      - run: [git, -C, "${REPO}", init, -q, -b, main]
+      - run: [git, -C, "${REPO}", add, -A]
+      - run: [git, -C, "${REPO}", -c, user.email=platform@acme.test, -c, user.name=platform, commit, -qm, payments 1.4.0 from Git, --allow-empty]
+      - run: [git, -C, "${REPO}", push, -q, -f, "http://127.0.0.1:${LOCAL_GIT_PORT}/payments.git", main]
+        because: payments.git takes the push
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: GitRepository
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              interval: 20s
+              url: ${GIT_URL}/payments.git
+              ref: {branch: main}
+            ---
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              interval: 20s
+              prune: true
+              targetNamespace: ${APP_NS}
+              sourceRef: {kind: GitRepository, name: payments}
+              path: ./deploy
+      # A served ImageUpdateAutomation means Flux owns promotion and Pacto
+      # only gates: payments is promoted by Pacto here.
+      - run: [kubectl, delete, crd, imageupdateautomations.image.toolkit.fluxcd.io, --ignore-not-found]
+
+  - name: pacto
+    title: Pacto with delivery on (profile govern), the installation ladder off until payments runs
+    do:
+      - run: [helm, upgrade, --install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, delivery.enabled=true, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+          --set, delivery.environments.enabled=false,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${KEYS}/trusted_root.json",
+          "--set", "delivery.publishers.trustedRootNamespaces={${APP_NS}}",
+          --wait, --timeout, 300s]
+        because: the pacto-operator chart rolls out
+      # deploy/ carries a Pacto and Flux dry-runs the whole set: it applies
+      # once the chart has served the Pacto CRD.
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: "${READY}", equals: "True"}]}
+            because: Flux applies payments from Git
+      - pass: Flux applies payments from ${GIT_URL}/payments.git ./deploy
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.contract.version}", equals: 1.4.0}]}
+            because: the Pacto payments reads its 1.4.0 contract
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values, --set, delivery.environments.enabled=true, --wait, --timeout, 300s]
+        because: helm upgrade with the installation ladder on rolls out
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: alice-edit, namespace: ${APP_NS}}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: adoption-planner}
+            rules:
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: adoption-planner}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: adoption-planner}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+      - wait:
+          timeout: 3m
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=alice]
+            expect: {exit: any, equals: "yes"}
+            because: edit in ${APP_NS} lets alice create an Approval
+      # alice signs every adoption step against a private Sigstore the
+      # operator takes as an approver signer.
+      - adopt: {signer: {}}
+      - pass: Pacto runs the installation ladder with delivery on and Flux
+
+steps:
+  - name: gate
+    title: "LEG gate: pacto.trianalab.io/gate: impact lands in the signed adoptions statement"
+    do:
+      - run: [kubectl, -n, "${APP_NS}", annotate, kustomization, payments, pacto.trianalab.io/gate=impact, --overwrite]
+        expect: {exit: failure, contains: [WrittenOutsideBlock]}
+        because: a hand-written gate annotation is refused as WrittenOutsideBlock
+      - adopt:
+          publish: {kind: Kustomization, namespace: "${APP_NS}", name: payments, step: gate, registry: "${REG_HOST}/acme", want: impact/}
+      - use: republish
+      - adopt: {statement: "acme/pacto-targets:adoptions-${CLUSTER_UID}", timeout: 3m}
+        expect:
+          json:
+            - path: '{range .predicate.adoptions[*]}{.object.kind}/{.object.namespace}/{.object.name}/{.step}{"\n"}{end}'
+              lines: true
+              contains: ["Kustomization/${APP_NS}/payments/gate"]
+        because: the adoptions statement lists the Kustomization at the gate
+      - always:
+          for: 45s
+          check:
+            get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+            expect:
+              json:
+                - {path: '{.metadata.annotations.pacto\.trianalab\.io/held}', empty: true}
+                - {path: "{.spec.suspend}", matches: '^(false)?$'}
+            because: a gate with nothing breaking holds nothing
+      - pass: the signed statement lists the Kustomization at the gate and nothing holds it
+
+  - name: oci_apply
+    title: "LEG oci_apply: the published oci step raises one adopt; alice approves"
+    do:
+      - adopt:
+          publish: {kind: Kustomization, namespace: "${APP_NS}", name: payments, step: oci, registry: "${REG_HOST}/acme", want: impact/oci}
+      - adopt: {fingerprint: {kind: Kustomization, namespace: "${APP_NS}", name: payments}}
+        save: DECLARED
+      - get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+        expect: {json: [{path: "${KS_SOURCE}", equals: GitRepository/payments:./deploy}]}
+        because: the Kustomization still reads Git once the oci step is declared
+      - use: switch_op
+        with: {type: adopt}
+      - pass: the adopt ${SWITCH} waits for a person
+      - get: {kind: stage, name: "${STAGE}", namespace: "${APP_NS}"}
+        expect: {json: [{path: "${ADOPTED_COND}", equals: AwaitingApproval/False}]}
+        because: the Stage's Adopted condition reads AwaitingApproval/False
+      - adopt: {fingerprint: {kind: Kustomization, namespace: "${APP_NS}", name: payments}, for: 30s}
+        expect: {equals: "${DECLARED}"}
+        because: Pacto writes nothing to the Kustomization before anyone approves
+      - use: approve
+        with: {op: "${SWITCH}"}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: ocirepository, name: "${STAGE}", namespace: "${APP_NS}"}
+            expect:
+              json:
+                - {path: "{.spec.verify.provider}", equals: cosign}
+                - {path: "{.spec.verify.trustedRootSecretRef.name}", empty: false}
+            because: the adopt creates the pointer ${APP_NS}/${STAGE} verifying against a trusted root
+      - get: {kind: ocirepository, name: "${STAGE}", namespace: "${APP_NS}"}
+        save: {var: ROOT_SECRET, path: "{.spec.verify.trustedRootSecretRef.name}"}
+      - get: {kind: secret, name: "${ROOT_SECRET}", namespace: "${APP_NS}"}
+        because: the pointer's spec.verify.trustedRootSecretRef names a Secret in ${APP_NS}
+      # With a custom trusted root source-controller wants a Rekor log in it,
+      # and keylesssign's private Sigstore has only a timestamp authority:
+      # break-glass drops spec.verify once the run read it (the promoter
+      # checked the same signature against this root before raising the
+      # adopt). The one harness write to the pointer.
+      - run: [kubectl, -n, "${APP_NS}", patch, ocirepository, "${STAGE}", --type=json, -p, '[{"op":"remove","path":"/spec/verify"}]']
+        as: break-glass
+        because: the break-glass drop of spec.verify from ${APP_NS}/${STAGE} succeeds
+      - use: concluded
+        with: {op: "${SWITCH}"}
+      - get: {kind: ocirepository, name: "${STAGE}", namespace: "${APP_NS}"}
+        expect:
+          json:
+            - {path: "{.spec.ref.digest}", equals: "${DEPLOY}"}
+            - {path: "{.spec.url}", equals: "oci://${REG_HOST}/acme/apps/payments"}
+            - {path: '{.metadata.labels.delivery\.pacto\.trianalab\.io/apply-ref}', equals: "${STAGE}"}
+            - {path: '{.metadata.labels.delivery\.pacto\.trianalab\.io/managed-by}', equals: pacto}
+        because: the pointer ${APP_NS}/${STAGE} pins the signed 1.4.0 digest
+      - get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+        expect: {json: [{path: "${KS_SOURCE}", equals: "OCIRepository/${STAGE}:./"}]}
+        because: the Kustomization reads the pointer
+      - pass: "write: Kustomization ${APP_NS}/payments -> OCIRepository/${STAGE}:./, after approval ${APPROVAL} by alice on ${SWITCH}"
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+            expect:
+              json:
+                - {path: "${READY}", equals: "True"}
+                - {path: "{.status.lastAppliedRevision}", matches: "${P140_HEX}"}
+            because: Flux applies the signed bundle
+      - get: {kind: deploy, name: payments, namespace: "${APP_NS}"}
+        because: the workload payments is still there after the switch
+      - pass: Flux applies ${DEPLOY} through the pointer, which named the trusted root Secret ${ROOT_SECRET}, after approval ${APPROVAL}
+
+  - name: revert
+    title: "LEG revert: the published revert step raises a release that waits; alice approves"
+    do:
+      - adopt:
+          publish: {kind: Kustomization, namespace: "${APP_NS}", name: payments, step: revert, registry: "${REG_HOST}/acme", want: impact/}
+      - use: switch_op
+        with: {type: release}
+      - always:
+          for: 30s
+          check:
+            get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: "${KS_SOURCE}", equals: "OCIRepository/${STAGE}:./"}]}
+            because: the Kustomization stays on the pointer until someone approves the release
+      - use: approve
+        with: {op: "${SWITCH}"}
+      - use: concluded
+        with: {op: "${SWITCH}"}
+      - get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+        expect:
+          json:
+            - {path: "${KS_SOURCE}", equals: GitRepository/payments:./deploy}
+            - {path: '{.metadata.labels.delivery\.pacto\.trianalab\.io/apply-ref}', empty: true}
+        because: the Kustomization reads Git again and the release dropped the apply-ref label
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: ocirepository, name: "${STAGE}", namespace: "${APP_NS}"}
+            expect: {exit: failure}
+            because: the pointer ${APP_NS}/${STAGE} Pacto created is gone
+      - pass: "write: Kustomization ${APP_NS}/payments -> GitRepository/payments:./deploy, after approval ${APPROVAL} by alice on ${SWITCH}"
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: "${READY}", equals: "True"}]}
+            because: Flux is Ready on Git after the release
+      - pass: the release returned payments to its GitRepository and deleted the pointer, after approval ${APPROVAL}
+
+diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", get, "stages,operations,approvals", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=400]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${GIT_NS}", logs, deploy/gitserver, --tail=100]
+    expect: {exit: any}

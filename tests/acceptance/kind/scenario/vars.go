@@ -248,7 +248,7 @@ func (s *scope) expandExpect(e *Expect) (*Expect, error) {
 	out.Contains, out.NotContains, out.Matches, out.Equals = all(e.Contains), all(e.NotContains), all(e.Matches), one(e.Equals)
 	out.JSON = make([]JSONExpect, len(e.JSON))
 	for i, j := range e.JSON {
-		j.Path, j.Matches = *one(&j.Path), *one(&j.Matches)
+		j.Path, j.Matches, j.Inner = *one(&j.Path), *one(&j.Matches), *one(&j.Inner)
 		j.Equals, j.Contains, j.NotContains = one(j.Equals), all(j.Contains), all(j.NotContains)
 		out.JSON[i] = j
 	}

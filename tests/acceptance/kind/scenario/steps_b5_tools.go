@@ -354,14 +354,14 @@ func (r *Runner) openLogin(ctx context.Context, url, user, password string) erro
 	return nil
 }
 
-// mcpStep sends one JSON-RPC call to an MCP endpoint (http://host:port/mcp)
+// platformMCPStep sends one JSON-RPC call to an MCP endpoint (http://host:port/mcp)
 // with Token as the bearer: Method with Params, or tools/call of Tool with
 // Args. The output is the JSON answer, or for a tool its text ("ERROR:
 // <text>" for a refusal), then the jq filter's output when JQ is set; with
 // wait it is sent again until expect holds. Save takes the output.
 //
 //	platformMCP: {url: URL, token: T, tool: pacto_block_plan, args: '{...}', wait: 2m}
-type mcpStep struct {
+type platformMCPStep struct {
 	URL    string `yaml:"url"`
 	Token  string `yaml:"token,omitempty"`
 	Method string `yaml:"method,omitempty"`
@@ -372,9 +372,9 @@ type mcpStep struct {
 	Wait   string `yaml:"wait,omitempty"`
 }
 
-func init() { register("platformMCP", func() Typed { return &mcpStep{} }) }
+func init() { register("platformMCP", func() Typed { return &platformMCPStep{} }) }
 
-func (m *mcpStep) Validate() []error {
+func (m *platformMCPStep) Validate() []error {
 	errs := validateDurations(m.Wait)
 	if (m.Method == "") == (m.Tool == "") {
 		errs = append(errs, errors.New("platformMCP sends a method or calls a tool"))
@@ -382,7 +382,7 @@ func (m *mcpStep) Validate() []error {
 	return errs
 }
 
-func (m *mcpStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
+func (m *platformMCPStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
 	f, err := s.expandAll([]string{m.URL, m.Token, m.Method, orDefault(m.Params, "{}"), m.Tool, orDefault(m.Args, "{}")})
 	if err != nil {
 		return err
@@ -410,11 +410,6 @@ func (m *mcpStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error 
 		return err
 	}
 	return r.save(s, a.Save, res)
-}
-
-func jsonString(v string) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }
 
 // mcpCall posts one JSON-RPC message; the answer is the first JSON line of
