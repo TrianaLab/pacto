@@ -252,11 +252,11 @@ test.describe('UC-PROMOTE', () => {
 // ---- Metrics: a percentage agrees with its fraction ----
 test.describe('UC-METRICS', () => {
   test('[UC-METRICS] edge: every percentage agrees with the fraction beside it (metrics-07)', async ({ page }) => {
-    await open(page, '#/metrics?more=1'); // the tiles sit under More details (#600 M16 phase 11)
+    await open(page, '#/metrics'); // every chart shows, none folded (maintainer, 2026-12-14)
     const t = await view(page).innerText();
     // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
     const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
-    expect(t, 'the tiles draw a percentage over its fraction').toMatch(/\d+%\s+\d+ of \d+/);
+    expect(t, 'completeness draws a percentage beside its fraction').toMatch(/\d+%[\s,·]+\d+ of \d+/);
     expect(bad, 'percentages that disagree with their fraction').toEqual([]);
   });
 });
@@ -377,7 +377,7 @@ test.describe('UC-METRICS', () => {
     expect(s!.y, 'Showing starts above the bottom of the page title').toBeLessThan(h!.y + h!.height);
   });
   test('[UC-METRICS] edge: the publish-to-promotion chart has an axis (metrics-12)', async ({ page }) => {
-    await open(page, '#/metrics?more=1');
+    await open(page, '#/metrics');
     const sec = view(page).locator('section, .card').filter({ has: page.getByText('How long from publish to promotion?', { exact: true }) }).last();
     await expect(sec).toBeVisible();
     expect(await sec.locator('svg text, .axis b, [class*=tick]').count(), 'tick labels on the hours axis').toBeGreaterThanOrEqual(2);

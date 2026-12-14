@@ -29,7 +29,7 @@ if (ENV.REAL) {
     else skip(`${w} Ctrl K: #/ is not on this build yet (Home, M4)`);
     if (await at(p, '#/metrics', '#app .mgrid')) {
       const m = await p.evaluate(() => [...document.querySelectorAll('#app .mgrid')].map((g) => [...g.children].map((f) => Math.round(f.getBoundingClientRect().height))));
-      ok(m.length === 2 && m.every((r) => r.length === 2 && (w < 700 || Math.abs(r[0] - r[1]) <= 2)), `${w} metrics: two rows of two figures, equal heights per row ${JSON.stringify(m)}`);
+      ok(m.length === 1 && m[0].length === 6 && (w < 700 || [0, 2, 4].every((i) => Math.abs(m[0][i] - m[0][i + 1]) <= 2)), `${w} metrics: one grid of six figures, equal heights per row of two ${JSON.stringify(m)}`); // every chart shows, none folded (maintainer, 2026-12-14)
     } else skip(`${w} metrics: #/metrics is not on this build yet (Metrics, M9)`);
   } catch (e) { ok(false, `${w} crashed: ${e.message.split('\n')[0]}`); } await c.close(); }
   ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
@@ -61,7 +61,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) { const p = await (await (async 
   await gt(p, BASE + '#/?scope=me'); await p.waitForTimeout(900); ok(await p.locator('#me-queue .mq-use a').isVisible(), `${w} Home: What needs you offers "Use an offering"`);
   await gt(p, BASE + '#/metrics'); await p.waitForTimeout(900);
   const m = await p.evaluate(() => [...document.querySelectorAll('#app .mgrid')].map((g) => [...g.children].map((f) => Math.round(f.getBoundingClientRect().height))));
-  ok(m.length === 2 && m.every((r) => r.length === 2 && (w < 700 || Math.abs(r[0] - r[1]) <= 2)), `${w} metrics: two rows of two figures, equal heights per row ${JSON.stringify(m)}`);
+  ok(m.length === 1 && m[0].length === 6 && (w < 700 || [0, 2, 4].every((i) => Math.abs(m[0][i] - m[0][i + 1]) <= 2)), `${w} metrics: one grid of six figures, equal heights per row of two ${JSON.stringify(m)}`); // every chart shows, none folded (maintainer, 2026-12-14)
   ok(!(await p.$('#app details.fold:not([open])#m-fold')) && (await p.locator('#app figure').filter({ hasText: 'easier to check' }).isVisible()), `${w} metrics: Coverage and timing open by default`);
 } catch (e) { ok(false, `${w} crashed: ${e.message.split('\n')[0]} ${(e.message.match(/waiting for (.*)/) || [])[1] || ''}`); } await p.context().close(); }
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));

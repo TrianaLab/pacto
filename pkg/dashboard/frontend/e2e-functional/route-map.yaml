@@ -923,27 +923,28 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      - id: time-prod
-        heading: h2:Time to prod
-        aboveFold: true
-      - id: changes-stopped-before
-        heading: h2:Changes stopped before they reached consumers
+      - id: long-does-change
+        heading: h2:How long does a change take to reach prod?
         aboveFold: true
       - id: each-change-newest
         heading: h2:Each change by its newest gate verdict
-        aboveFold: false
+        aboveFold: true
       - id: services-had-most
         heading: h2:Which services had the most breaking changes caught?
-        aboveFold: false
+        aboveFold: true
       - id: fleet-getting-easier
         heading: h2:Is the fleet getting easier to check?
-        aboveFold: false
+        aboveFold: true
       - id: long-from-publish
         heading: h2:How long from publish to promotion?
         aboveFold: false
+      - id: changes-stopped-before
+        heading: h2:Changes stopped before they reached consumers
+        aboveFold: false
     relations:
-      - each-change-newest left-of services-had-most
-      - fleet-getting-easier left-of long-from-publish
+      - long-does-change left-of each-change-newest
+      - services-had-most left-of fleet-getting-easier
+      - long-from-publish left-of changes-stopped-before
   - id: metrics-runs
     dashboard: '#/metrics/runs?metric=leadTime'
     landmarks:

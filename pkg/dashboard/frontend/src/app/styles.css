@@ -515,7 +515,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .fork { display: inline-flex; flex-direction: column; gap: var(--sp-2); padding-left: 14px; border-left: 2px solid var(--c-text-3); }
 @media (max-width: 640px) { .flow { flex-direction: column; align-items: stretch; } .flow .arrow { flex: 0 0 22px; inline-size: 2px; block-size: 22px; margin: 2px auto; } .flow .arrow::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top: 7px solid var(--c-text-3); border-bottom: 0; } .flow .arrow.dash { border-top: 0; border-left: 2px dashed var(--c-text-3); inline-size: 0; } .stn { max-inline-size: none; } .fork { padding-left: 10px; } }
 .svgfig { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
-.svgfig.lc { max-inline-size: 640px; } /* a line chart never scales past its drawn size: alone on a wide page its text would double */
+.lc-w { inline-size: 100%; } .svgfig.lc { display: block; max-inline-size: 100%; } /* a line chart draws at its cell's width (LineChart): its text never scales */
 .svgfig text { font-family: var(--font-sans); fill: var(--c-text-2); }
 .svgfig a:focus-visible circle, .svgfig a:hover circle { stroke: var(--c-accent); stroke-width: 3; }
 .legend2 { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); font-size: var(--text-xs); color: var(--c-text-2); margin-top: var(--sp-2); }
@@ -2069,3 +2069,4 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .kvg a.apv { display: inline-block; max-inline-size: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } /* a name in a facts list never breaks at its hyphen (eu-us) */
 .tag-t { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a chip's text in its own box, so the ellipsis paints (it never does on the flex chip itself) */
 .purpose.src-gap { margin-top: var(--sp-1); }
+@media (min-width: 701px) { .mgrid:not(#\#):not(#\#):not(#\#) { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* Metrics: every chart in a two-column grid (maintainer, 2026-12-14) */

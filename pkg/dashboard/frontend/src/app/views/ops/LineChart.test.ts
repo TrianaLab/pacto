@@ -24,8 +24,10 @@ describe('LineChart', () => {
     unmount(p); t.remove();
   });
 
-  it('never scales past its drawn size: the text stays at its own size on a wide page', () => {
+  it('draws at its cell width, so its text never scales: the viewBox is the drawn size in pixels', () => {
     const css = readFileSync(join(process.cwd(), 'src/app/styles.css'), 'utf8');
-    expect(css).toMatch(/\.svgfig\.lc\s*\{[^}]*max-inline-size:\s*640px/);
+    expect(css).toMatch(/\.lc-w\s*\{[^}]*inline-size:\s*100%/);
+    const src = readFileSync(join(process.cwd(), 'src/app/views/ops/LineChart.svelte'), 'utf8');
+    expect(src).toMatch(/viewBox="0 0 \{W\} \{H\}" width=\{W\} height=\{H\}/);
   });
 });

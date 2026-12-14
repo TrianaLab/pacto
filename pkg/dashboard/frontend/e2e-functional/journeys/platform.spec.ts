@@ -353,7 +353,6 @@ test.describe('M16 phase 11', () => {
     const n = num(await view(page).locator('[data-promoted]').getAttribute('data-promoted'));
     expect(n, 'Metrics counts the promotions').toBeGreaterThan(0);
     // the verdict chart: Clear + Unverified + Blocked is the T of 'B of T changes blocked'
-    await view(page).locator('#m-more > summary').click();
     const lg = view(page).locator('.legend2[data-legend-total]').first();
     const legend = (await lg.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
     expect(legend).toBe(num(await lg.getAttribute('data-legend-total')));

@@ -58,9 +58,24 @@ describe('Metrics', () => {
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
-    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown', 'Unknown']);
+    // three key figures: time to prod, changes stopped, promotions
+    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown']);
     // the bucket without records draws no bar; the one with records links each verdict to its run records
-    expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked']);
+    expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
+  });
+
+  it('lays every chart out in the grid with no More details fold, and says the slowest 10% only when it differs from the typical', () => {
+    const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
+    const ans = () => [...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'How long does a change take to reach prod?')?.querySelector('.fa')?.textContent;
+    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 3600) as never, route: at('#/metrics') } });
+    flushSync();
+    expect(document.querySelector('#m-more, details.fold')).toBeNull();
+    expect(document.querySelectorAll('.mgrid figure').length).toBe(6);
+    expect(ans()).toMatch(/^Typical [\d.]+ h, per week\.$/);
+    unmount(app);
+    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 7200) as never, route: at('#/metrics') } });
+    flushSync();
+    expect(ans()).toMatch(/^Typical [\d.]+ h, slowest 10% [\d.]+ h, per week\.$/);
   });
 
   it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
@@ -98,8 +113,8 @@ describe('Metrics', () => {
     const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(1), bucket(1)], services: [], completeness: 'complete', coverageNow: cov, totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: [env('prod', 13320, 13320)] } };
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics?window=7') } });
     flushSync();
-    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.s')?.textContent).toBe('39 of 111 fully described');
-    expect([...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.l')?.textContent === 'Contract completeness')?.querySelector('.v')?.textContent).toBe('35%');
+    // the coverage chart's answer says match and completeness now, completeness with its fraction
+    expect([...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'Is the fleet getting easier to check?')?.querySelector('.fa, details .fa')?.textContent).toBe('Match 25% · completeness 35%, 39 of 111 fully described.');
     expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 35% to 35%');
     const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
     expect(parseFloat(dot.style.left)).toBeLessThan(90);
