@@ -58,3 +58,49 @@ describe('demo boot.js keeps the address', () => {
     });
   }
 });
+
+// A reload of the browser demo keeps the work published in the tab (cold test 1 C8): boot.js keeps each write the
+// engine took and replays it into the new engine before the page reads.
+describe('demo boot.js keeps the tab\'s published work across a reload', () => {
+  const boot = readFileSync(resolve(repoRoot, 'examples/demo/boot.js'), 'utf8');
+  const realFetch = window.fetch;
+  type Msg = { id: number; op: string; args: unknown[] };
+  let seen: Msg[] = [];
+  let worker: { onmessage?: (e: { data: unknown }) => void; postMessage: (m: Msg) => void } | undefined;
+  class FakeWorker {
+    onmessage?: (e: { data: unknown }) => void;
+    constructor() { worker = this; }
+    postMessage(m: Msg) {
+      seen.push(m);
+      const result = m.op === 'serve' ? { status: (m.args[1] as string).includes('refused') ? 409 : 200, body: '{}', contentType: 'application/json' } : '';
+      queueMicrotask(() => this.onmessage?.({ data: { id: m.id, result } }));
+    }
+  }
+  const start = async () => {
+    window.history.replaceState(null, '', '/demo/index.html#/');
+    vi.stubGlobal('Worker', FakeWorker);
+    (0, eval)(boot);
+    worker!.onmessage!({ data: { type: 'ready', persona: true } });
+    await (window as unknown as { __pactoReady: Promise<unknown> }).__pactoReady;
+  };
+  afterEach(() => { vi.unstubAllGlobals(); window.fetch = realFetch; });
+
+  it('keeps each write the engine took, never a read, and replays them in order, each as its person, before the page reads', async () => {
+    sessionStorage.clear(); seen = [];
+    await start();
+    await fetch('/api/block/publish', { method: 'POST', body: '{"n":1}' });
+    await fetch('/api/block/plan', { method: 'POST', body: '{"n":2}' });
+    await fetch('/api/block/refused', { method: 'POST', body: '{"n":3}' });
+    await fetch('/api/fleet/entities?kinds=service');
+    (window as unknown as { __pactoAs: string }).__pactoAs = 'pat';
+    await fetch('/api/block/publish/set', { method: 'POST', body: '{"n":4}' });
+    expect(JSON.parse(sessionStorage.getItem('pacto.demo.writes')!).map((w: { path: string; as: string }) => `${w.as} ${w.path}`)).toEqual(['alice /api/block/publish', 'pat /api/block/publish/set']);
+    // the reload: a new engine, the same tab
+    seen = [];
+    await start();
+    expect(seen.map((m) => (m.op === 'serve' ? `serve ${m.args[0]} ${m.args[1]} ${m.args[2]}` : `${m.op} ${m.args[0]}`))).toEqual([
+      'persona alice', 'serve POST /api/block/publish {"n":1}', 'persona pat', 'serve POST /api/block/publish/set {"n":4}', 'persona alice',
+    ]);
+    sessionStorage.clear();
+  });
+});

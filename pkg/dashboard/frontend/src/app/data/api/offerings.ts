@@ -7,7 +7,7 @@ import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
-import { cached } from '../core.ts';
+import { cached, kept } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
@@ -321,29 +321,50 @@ export async function pickPage(page: number): Promise<PickPage> {
   });
 }
 
-// The catalog both tabs of Offerings read: one answer per snapshot. Its offerings carry no detail facts (factsOf).
+// mergeCatalog folds catalog c into the one known before it (cold test 1 B9). A partial answer that lists none of a kind
+// (a source it could not read, right after a publish say) keeps the ones known before, so Start a new service and Build
+// never empty; any answer that lists some replaces them, so a removed offering or golden path leaves and an accepted one
+// is listed once.
+// ponytail: all or nothing per kind; a per-item merge would keep stale items forever on a host that is always partial.
+export function mergeCatalog(was: Catalog | undefined, c: Catalog): Catalog {
+  if (!was || !c.partial) return c;
+  const out = { ...c };
+  if (!c.golden.some((g) => g.prov === 'declared') && was.golden.length) Object.assign(out, { golden: was.golden, gpTotal: was.gpTotal });
+  if (!c.offerings.some((o) => o.prov === 'declared') && was.offerings.length) Object.assign(out, { offerings: was.offerings, offTotal: was.offTotal, inferredOff: was.inferredOff });
+  return out;
+}
+
+// The catalog both tabs of Offerings read: one answer per snapshot, merged into the one before (mergeCatalog). Its
+// offerings carry no detail facts (factsOf).
 export function catalog(): Promise<Catalog> {
   return cached('offerings:catalog', async () => {
-    const [all, cons, inf, gps] = await Promise.all([
-      api.fleetEntities({ kinds: ['offering'], limit: LIMIT }),
-      consumableList().catch(() => null),
-      inferredList().catch(() => null),
-      api.fleetEntities({ kinds: ['service'], template: 'only', limit: LIMIT }),
-    ]);
-    const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
-    const waiting = waitingOf(inf);
-    const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
-    const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
-    const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
-    return {
-      offerings, offTotal: all.total, inferredOff: waiting.length,
-      golden: goldenOf(gps), gpTotal: gps.total,
-      asOf: all.meta?.asOf ?? '',
-      // a list Pacto could not read whole (or one it did not answer) makes a missing item unknown
-      partial: !cons || !inf || answers.some((a) => a.meta?.completeness === 'partial' || a.truncated) || gps.inferredTemplates?.completeness === 'partial',
-      limits: [...new Set(limits.filter(Boolean))],
-    };
+    const c = mergeCatalog(kept.get('offerings:catalog') as Catalog | undefined, await readWholeCatalog());
+    kept.set('offerings:catalog', c);
+    return c;
   });
+}
+async function readWholeCatalog(): Promise<Catalog> {
+  const [all, cons, inf, gps0] = await Promise.all([
+    api.fleetEntities({ kinds: ['offering'], limit: LIMIT }),
+    consumableList().catch(() => null),
+    inferredList().catch(() => null),
+    api.fleetEntities({ kinds: ['service'], template: 'only', limit: LIMIT }).catch(() => null),
+  ]);
+  // golden paths Pacto could not read are unknown: none listed, the catalog partial, the ones known before kept
+  const gps: ProductEntityList = gps0 ?? ({ entities: [], total: 0 } as unknown as ProductEntityList);
+  const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
+  const waiting = waitingOf(inf);
+  const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
+  const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
+  const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
+  return {
+    offerings, offTotal: all.total, inferredOff: waiting.length,
+    golden: goldenOf(gps), gpTotal: gps.total,
+    asOf: all.meta?.asOf ?? '',
+    // a list Pacto could not read whole (or one it did not answer) makes a missing item unknown
+    partial: !cons || !inf || !gps0 || answers.some((a) => a.meta?.completeness === 'partial' || a.truncated) || gps.inferredTemplates?.completeness === 'partial',
+    limits: [...new Set(limits.filter(Boolean))],
+  };
 }
 
 // The catalog's offerings of one interface category and family (fleet-entities category, family): the server keeps them

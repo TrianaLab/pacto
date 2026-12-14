@@ -15,6 +15,7 @@
   import ActionConfirm from './kit/ActionConfirm.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
+  import { typingIn } from '../lib/live.svelte.ts';
   import { api } from '../lib/api.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
@@ -138,10 +139,8 @@
     glossaryFromAddress();
   }
 
-  const typing = () => {
-    const a = document.activeElement as HTMLElement | null;
-    return !!a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable);
-  };
+  // a single-key shortcut never fires from a field: what the key was typed into, or what holds focus, takes text
+  const typing = (e: KeyboardEvent) => typingIn(e.composedPath?.()[0] as Element | undefined) || typingIn(e.target as Element | null) || typingIn(document.activeElement);
   let gPrefix = 0;
   function onkeydown(e: KeyboardEvent) {
     if (menuOpen && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
@@ -166,7 +165,7 @@
       const a = document.querySelector<HTMLAnchorElement>('.drawer header a');
       if (a) { location.hash = a.getAttribute('href') ?? '#/'; return; }
     }
-    if (typing()) return;
+    if (typing(e)) return;
     if (e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }
     if (e.key === '?') { e.preventDefault(); openDialog({ kind: 'help' }); return; }
     if (e.key === '[' && !e.metaKey && !e.ctrlKey && !e.altKey && innerWidth >= 1024) { e.preventDefault(); setNavC(!navC); return; }
@@ -226,6 +225,7 @@
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
+    <UpdBar />
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
     <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}><i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
@@ -262,7 +262,6 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>
   <main id="main" tabindex="-1">
-  <UpdBar />
     <section class="view" class:on={overview} id="v-overview" data-view="overview">{@render home?.()}</section>
     <section class="view" class:on={!overview} id="v-app" data-view="app"><div class="page" id="app">{@render children?.()}</div></section>
 

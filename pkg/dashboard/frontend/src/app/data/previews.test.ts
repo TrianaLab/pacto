@@ -1,0 +1,43 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const state = vi.fn();
+vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e) }, ApiError: class extends Error {} }));
+const { keepPreview, keptPreview, dropPreview, previewsOf } = await import('./previews.ts');
+
+const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
+const NOW = +new Date('2026-12-14T16:00:00Z');
+
+describe('the previews this tab started (cold test 1 B10)', () => {
+  beforeEach(() => { sessionStorage.clear(); state.mockReset(); });
+
+  it('keeps a running preview per service until it is discarded, published or past its end', () => {
+    keepPreview(pv('payments', 'preview-a'));
+    keepPreview(pv('orders', 'preview-b'));
+    expect(keptPreview('payments', NOW)?.environment).toBe('preview-a');
+    // an Extend files the same preview again with its new end
+    keepPreview(pv('payments', 'preview-a', '2026-12-14T20:00:00Z'));
+    expect(keptPreview('payments', NOW)?.expires).toBe('2026-12-14T20:00:00Z');
+    dropPreview('preview-a');
+    expect(keptPreview('payments', NOW)).toBeNull();
+    expect(keptPreview('orders', NOW)?.environment).toBe('preview-b');
+    expect(keptPreview('orders', +new Date('2026-12-15T00:00:00Z')), 'past its end').toBeNull();
+    expect(sessionStorage.getItem('pacto-previews'), 'and gone from the tab').toBeNull();
+  });
+
+  it("lists a service's preview for Where it runs, read again from the fleet; one that ended elsewhere leaves", async () => {
+    keepPreview(pv('payments', 'preview-a'));
+    state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true });
+    expect(await previewsOf('payments', NOW)).toMatchObject([{ environment: 'preview-a', expires: '2026-12-14T19:00:00Z', ready: true }]);
+    state.mockRejectedValue(new Error('down'));
+    expect(await previewsOf('payments', NOW), 'an unread state keeps it, unknown').toMatchObject([{ environment: 'preview-a', ready: null }]);
+    state.mockRejectedValue({ code: 'NotFound', message: 'gone' });
+    expect(await previewsOf('payments', NOW)).toEqual([]);
+    expect(keptPreview('payments', NOW)).toBeNull();
+    keepPreview(pv('payments', 'preview-c'));
+    state.mockResolvedValue(null);
+    expect(await previewsOf('payments', NOW)).toEqual([]);
+    expect(await previewsOf('nobody', NOW)).toEqual([]);
+    sessionStorage.setItem('pacto-previews', '{nope');
+    expect(keptPreview('payments', NOW)).toBeNull();
+  });
+});
