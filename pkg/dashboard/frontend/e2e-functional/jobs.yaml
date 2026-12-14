@@ -8,7 +8,7 @@
 #              story on these routes instead (arrives.mjs). A list of {owner, checks}: those checks print an arrives-with
 #              line naming their owner instead of ok or FAIL (env.mjs arrives). The owner deletes the entry when it lands
 #              and the job's own checks run again
-#   starters   the starter offerings catalog/starter ships, which cat-test asserts are absent from Offerings
+#   starters   the starter offerings catalog/starter ships, which cat-test asserts are listed in Offerings
 jobs:
   - job: code-btn
     file: code-btn.mjs
@@ -272,7 +272,6 @@ jobs:
       - offerings
       - services
     starters:
-      story: 510-S10 the platform builder
       names:
         - http-route
         - certificate

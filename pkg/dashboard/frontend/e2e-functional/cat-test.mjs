@@ -16,8 +16,8 @@ const go = async (h) => { for (let i = 0; ; i++) { try { await p.goto(BASE + '&n
 const tc = (x) => p.evaluate((q) => document.querySelector(q)?.textContent ?? '', x);
 const NAME = 'blobstore'; p.setDefaultTimeout(8000);
 // The real build (REAL=1): the catalog is the fleet's. The picker, its groups, reasons and search run on the demo's
-// offerings; a block drafted or published in the builder and the starter offerings a demo cannot have arrive with the
-// platform builder, as jobs.yaml's starters block says, so they are asserted absent: nothing in the catalog is invented.
+// offerings; a block drafted or published in the builder is asserted absent (nothing in the catalog is invented), and the
+// canonical starter offerings jobs.yaml's starters block lists are asserted present: the starter catalog ships in every environment.
 if (ENV.REAL) {
   const yaml = (await import(NM + 'js-yaml/index.js')).default; const { N } = await import('./names.mjs');
   const S = yaml.load(fs.readFileSync(new URL('./jobs.yaml', import.meta.url), 'utf8')).jobs.find((j) => j.job === 'cat-test').starters;
@@ -30,7 +30,7 @@ if (ENV.REAL) {
     const na = p.locator('details[data-not-available]'); await na.locator('summary').click().catch(() => {});
     ok((await p.locator('.offcards article.muted').count()) === 0 && (await na.locator('li.muted').count()) >= 1 && (await na.locator('[data-request]').count()) === 0, 'inferred offerings are muted, for review only, never requestable');
     ok((await p.getAttribute('.off-foot a', 'href')) === '#/build/offer', 'a new offering is made in Build (Manage offerings in Build)');
-    ok(S.names.every((n) => !cardNames.includes(n)), `starter offerings arrive with ${S.story}: none of ${S.names.join(', ')} is shown`);
+    ok(S.names.every((n) => cardNames.includes(n)), `the starter catalog is in Offerings in every environment: ${S.names.filter((n) => !cardNames.includes(n)).join(', ') || 'every starter'} ${S.names.every((n) => cardNames.includes(n)) ? 'shown' : 'missing'}`);
     // Request a resource from a service opens these cards, each Request carrying the service
     await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards article', { timeout: 20000 });
     const hrefs = await p.locator('.offcards [data-request]').evaluateAll((A) => A.map((a) => a.getAttribute('href')));

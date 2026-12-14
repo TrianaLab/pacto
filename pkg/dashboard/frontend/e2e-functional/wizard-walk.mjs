@@ -39,7 +39,9 @@ const PRIMARY = ['#app [data-cfnext]', '#app [data-cfpublish]:not([disabled])', 
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 const open = async (p, u) => { for (let i = 0; ; i++) { try { return await p.goto(u, { timeout: 20000 }); } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } } };
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
-await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]]) => { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(10000);
+// at most four walks at once: every walk is a whole engine, and a hosted runner has four cores
+const slot = ((n) => { let a = 0; const q = []; return async (f) => { while (a >= n) await new Promise((r) => q.push(r)); a++; try { return await f(); } finally { a--; q.shift()?.(); } }; })(+process.env.WP || 4);
+await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => slot(async () => { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(10000);
   try {
   await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   // a flow is done at its last step, a status or (the real build) its publish answer, in the words the demo answers with
@@ -65,7 +67,7 @@ await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]])
     if (h1 === h0 && sig1 === sig0) { stuck = `"${label}" did not advance at ${h0}`; break; } path.push(h1 === h0 ? `${h1} (in place: ${label})` : h1); }
   const end = await p.evaluate(() => location.hash); const done = await isDone(end);
   ok(!stuck && done && !errs.length, `${name}: ${path.length - 1} steps → ${end}${stuck ? ' · ' + stuck : ''}${errs.length ? ' · errors ' + errs.join(' | ') : ''}`);
-  } catch (e) { ok(false, `${name}: crashed ${e.message.split('\n')[0]}`); } await p.context().close(); })); /* parallel: each iteration has its own page */
+  } catch (e) { ok(false, `${name}: crashed ${e.message.split('\n')[0]}`); } await p.context().close(); }))); /* parallel, four at a time: each iteration has its own page */
 // delete: the ⋯ menu's lifecycle dialog confirms and leaves a status with undo
 { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(8000); try { await open(p, BASE + '&as=pat' + (ENV.REAL ? real('#/offerings/dns-record') : '#/offerings/dns-record')); /* pat (team platform) may delete an offering */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   if (await p.locator('#app .ph .ovm > summary').count()) { await p.click('#app .ph .ovm > summary'); await p.click('.ovm-i:has-text("Delete offering")'); } else await p.click('#app .ph .ph-del:has-text("Delete offering")'); await p.waitForTimeout(300);

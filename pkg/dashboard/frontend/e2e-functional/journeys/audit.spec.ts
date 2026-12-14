@@ -96,7 +96,7 @@ test.describe('UC-HOME', () => {
     await page.keyboard.press('Control+k');
     await page.keyboard.type('payments');
     const dom = page.locator('#search [role=option]').filter({ hasText: /domain/i }).first();
-    await dom.click({ timeout: 3000 });
+    await dom.click({ timeout: 10000 }); // the search reads the fleet before it lists a domain
     await settled(page);
     await expect.poll(stats, { timeout: 3000, message: 'the map and its stats line follow the domain' }).not.toBe(before);
     await expect(page, 'the map shows the domain').toHaveURL(/payments/);
