@@ -161,8 +161,8 @@ var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy",
 	"untrusted publisher":                    "idp-share-blocks.sh",
 	"setting needs a person":                 "adoption-argocd.sh",
 	// The namespace editor's hand-written Stage and Pacto are no offering's.
-	"stage written outside its block":          "security-attacks.sh",
-	"pacto resource written outside its block": "security-attacks.sh",
+	"stage written outside its block":          "scenarios/security-attacks.yaml",
+	"pacto resource written outside its block": "scenarios/security-attacks.yaml",
 	"settings owned by GitOps":                 "adoption-argocd.sh",
 	// B's overlay narrows sizeGi below A's maximum (STEP 6, same_codes).
 	"value inside the publisher range and outside the overlay": "idp-share-blocks.sh",

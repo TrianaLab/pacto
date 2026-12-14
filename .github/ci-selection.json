@@ -690,8 +690,15 @@
         ]
       },
       "least-privilege": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
         "paths": [
-          "tests/acceptance/kind/least-privilege.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/observe/**",
+          "tests/acceptance/kind/scenarios/least-privilege.yaml",
+          "tests/acceptance/kind/scenarios/profiles/security.yaml"
         ]
       },
       "linked-workloads": {
@@ -743,10 +750,15 @@
         ]
       },
       "observe": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
         "paths": [
-          "release/scripts/retry.sh",
-          "tests/acceptance/kind/argocd-lib.sh",
-          "tests/acceptance/kind/observe.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/observe/**",
+          "tests/acceptance/kind/scenarios/observe.yaml",
+          "tests/acceptance/kind/scenarios/profiles/security.yaml"
         ]
       },
       "opencost": {
@@ -804,13 +816,14 @@
       },
       "profiles": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/profiles-lib.sh",
-          "tests/acceptance/kind/profiles.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/observe/**",
+          "tests/acceptance/kind/scenarios/profiles.yaml",
+          "tests/acceptance/kind/scenarios/profiles/security.yaml"
         ]
       },
       "reconcile": {
@@ -835,14 +848,16 @@
         "go": [
           "cmd/pacto",
           "integrations/kubernetes/cmd/crossplane-adapter",
-          "tests/acceptance/kind/hostile"
+          "tests/acceptance/kind/hostile",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "integrations/kubernetes/cmd/crossplane-adapter/**",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/hostile/**",
-          "tests/acceptance/kind/security-attacks.sh"
+          "tests/acceptance/kind/scenarios/profiles/security.yaml",
+          "tests/acceptance/kind/scenarios/security-attacks.yaml"
         ]
       },
       "starter-catalog": {
