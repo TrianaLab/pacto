@@ -64,6 +64,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/gitserver/**",
           "tests/acceptance/kind/gitserver/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -80,6 +82,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/gitserver/**",
           "tests/acceptance/kind/gitserver/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -142,6 +146,8 @@
         "paths": [
           "catalog/starter/interfaces/postgresql/**",
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/brownfield/**",
           "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/fixtures/provisioning/**",
@@ -158,6 +164,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/scenarios/cluster-install.yaml",
           "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
@@ -171,6 +179,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/scenarios/cluster-join.yaml",
           "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
@@ -186,6 +196,8 @@
         "paths": [
           "cmd/pacto/**",
           "docs/refusal-reference.md",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/provisioning/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/provisionforge/**",
@@ -200,6 +212,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/scenarios/dashboard-modes.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
@@ -214,6 +228,8 @@
         "paths": [
           "cmd/pacto/**",
           "examples/ci/github/pacto.yml",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/budgetcheck/**",
           "tests/acceptance/kind/fixtures/day-one/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -231,6 +247,8 @@
         "paths": [
           "cmd/pacto/**",
           "examples/ci/github/pacto.yml",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/budgetcheck/**",
           "tests/acceptance/kind/fixtures/day-one/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -247,6 +265,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/budgetcheck/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/delivery-argocd.yaml",
@@ -260,6 +280,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/scenarios/delivery-core.yaml",
           "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
@@ -274,6 +296,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/laddersign/**",
           "tests/acceptance/kind/scenarios/delivery-environments.yaml"
@@ -287,6 +311,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/hostile/**",
           "tests/acceptance/kind/scenarios/delivery-health.yaml",
@@ -301,6 +327,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/oidclogin/**",
           "tests/acceptance/kind/scenarios/delivery-identity.yaml",
@@ -330,6 +358,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/scenarios/delivery-ladder.yaml",
           "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
@@ -344,6 +374,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/laddersign/**",
           "tests/acceptance/kind/scenarios/delivery-ladders.yaml"
@@ -356,6 +388,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/delivery-lifecycle/**",
           "tests/acceptance/kind/scenarios/delivery-lifecycle.yaml"
         ]
@@ -369,6 +403,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/delivery-member.yaml",
@@ -384,6 +420,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/laddersign/**",
           "tests/acceptance/kind/scenarios/delivery-publish.yaml",
@@ -398,6 +436,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/scenarios/delivery-records.yaml",
           "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
@@ -410,6 +450,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/scenarios/delivery-registrytags.yaml",
           "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
@@ -428,6 +470,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/joinsign/**",
@@ -448,6 +492,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -470,6 +516,8 @@
           "cmd/pacto/**",
           "integrations/kubernetes/Dockerfile",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/agent-lib.sh",
           "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/environment-lib.sh",
@@ -499,6 +547,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -518,6 +568,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/keylesssign/**",
@@ -538,6 +590,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/joinsign/**",
@@ -553,6 +607,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/scenarios/evidence.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
@@ -564,6 +620,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/scenarios/export-helm.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
@@ -576,6 +634,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/gitops/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/gitops-argocd.yaml",
@@ -590,6 +650,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/gitops/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/gitops-argocd-sync.yaml",
@@ -604,6 +666,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/gitops/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/gitops-flux.yaml",
@@ -617,6 +681,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/gitops/**",
           "tests/acceptance/kind/scenarios/gitops-kargo.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml"
@@ -630,6 +696,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/idp/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/idp.yaml",
@@ -650,6 +718,8 @@
           "cmd/pacto/**",
           "docs/refusal-reference.md",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/personlogin/**",
@@ -670,6 +740,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml",
@@ -689,6 +761,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/idp-starter.yaml",
@@ -707,6 +781,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/idp-starter-extend.yaml",
@@ -724,6 +800,8 @@
           "catalog/starter/interfaces/vcluster/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/idp-starter-vcluster.yaml",
           "tests/acceptance/kind/scenarios/profiles/platform.yaml"
@@ -736,6 +814,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/scenarios/least-privilege.yaml",
           "tests/acceptance/kind/scenarios/profiles/security.yaml"
@@ -749,6 +829,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/linked-workloads.yaml",
           "tests/acceptance/kind/scenarios/profiles/argocd.yaml"
@@ -762,6 +844,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/managed/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/managed-resources.yaml",
@@ -774,6 +858,8 @@
           "tests/acceptance/kind/scenario"
         ],
         "paths": [
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/member/**",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/scenarios/member-review.yaml"
@@ -786,6 +872,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/scenarios/multi-cluster.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
@@ -798,6 +886,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/obscheck/**",
           "tests/acceptance/kind/scenarios/observation.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml"
@@ -810,6 +900,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/scenarios/observe.yaml",
           "tests/acceptance/kind/scenarios/profiles/security.yaml"
@@ -836,6 +928,8 @@
         "paths": [
           "cmd/pacto/**",
           "pkg/dashboard/frontend/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/productready/**",
           "tests/acceptance/kind/scenarios/operational-graph.yaml",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml",
@@ -882,6 +976,8 @@
         "paths": [
           "cmd/pacto/**",
           "integrations/kubernetes/charts/pacto-operator/files/crds/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/scenarios/profiles.yaml",
           "tests/acceptance/kind/scenarios/profiles/security.yaml"
@@ -894,6 +990,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml",
           "tests/acceptance/kind/scenarios/reconcile.yaml"
         ]
@@ -918,6 +1016,8 @@
         "paths": [
           "cmd/pacto/**",
           "integrations/kubernetes/cmd/crossplane-adapter/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/hostile/**",
           "tests/acceptance/kind/scenarios/profiles/security.yaml",
@@ -1256,6 +1356,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml",
@@ -1273,6 +1375,8 @@
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
           "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml",
           "tests/acceptance/kind/scenarios/starter-catalog.yaml"
         ]
@@ -1284,6 +1388,8 @@
         ],
         "paths": [
           "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
           "tests/acceptance/kind/fixtures/pacto-operator-v4/**",
           "tests/acceptance/kind/scenarios/profiles/operator.yaml",
           "tests/acceptance/kind/scenarios/upgrade-v4-v5.yaml"
