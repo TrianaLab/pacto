@@ -79,7 +79,7 @@
   const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cliOf(i.change) : ''}`;
   const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.what ?? i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused() ? [refused()!.code] : [], cmd: i.change ? cliOf(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused() ? `Resolve ${refused()!.code} first: ${refused()!.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
   const stepAt = () => (done ? 3 : refused() ? 1 : 0);
-  const pick = (e: Event, i: DelItem) => { (e.currentTarget as Element).closest('details')?.removeAttribute('open'); void open(i); };
+  const pick = (e: Event, i: DelItem) => { (e.currentTarget as Element).closest('.ovm')?.removeAttribute('open'); void open(i); };
   const fold = $derived(items.length >= 3 || (!!extra && items.length > 0));
 </script>
 

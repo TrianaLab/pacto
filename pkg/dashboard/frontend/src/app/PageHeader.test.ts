@@ -125,7 +125,7 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     flushSync();
     const row = document.querySelector('.ph-actions')!;
     expect([...row.children].map((e) => e.className.split(' ')[0])).toEqual(['btn', 'btn', 'ap', 'ovm']);
-    expect(row.querySelector('.ph-more summary')?.textContent).toBe('More');
+    expect(row.querySelector('.ph-more > button')?.textContent).toBe('More');
     expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
     const tabs = document.querySelector('.ph + nav.tabs')!;
     expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
@@ -145,7 +145,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     const rows = [...document.querySelectorAll('.ph-more .ovm-l > *')];
     expect(rows.map((e) => e.textContent)).toEqual(['Open it', 'Retire golden path', 'Delete golden path']);
     expect(rows.slice(1).every((e) => e.hasAttribute('data-del'))).toBe(true);
-    expect(document.querySelectorAll('.ph-more details')).toHaveLength(0);
+    expect(document.querySelectorAll('.ph-more .ovm')).toHaveLength(0);
   });
 
   it('shows a person without the right only the ask, never a removal', () => {

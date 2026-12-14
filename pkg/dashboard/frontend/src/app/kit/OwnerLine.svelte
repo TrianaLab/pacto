@@ -20,7 +20,7 @@
   let said = $state('');
   let busy = $state(false);
   async function ask(a: Ask, e?: Event) {
-    (e?.currentTarget as Element | undefined)?.closest('details')?.removeAttribute('open');
+    (e?.currentTarget as Element | undefined)?.closest('.ovm')?.removeAttribute('open');
     busy = true;
     try {
       await api.blockDraftAsk(a.change);

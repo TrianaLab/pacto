@@ -11,7 +11,7 @@ ok(!(await p.locator('#app table').count()), 'no table by default');
 await p.click('details.tl-more > summary'); await p.click('[data-lbx="af-act"] .lbx-btn'); const act = await p.locator('[data-lbx="af-act"] [role=option][data-v]:not([data-every])').first().getAttribute('data-v'); await p.click(`[data-lbx="af-act"] [role=option][data-v="${act}"]`); await p.keyboard.press('Enter'); await p.settle();
 ok(new RegExp(`act=${act}`).test(await p.hash()), `the action filter is in the URL (${act})`);
 const tags = await p.locator('.aud-e .aud-act').allTextContents(); ok(tags.length > 0 && tags.every((t) => t === act), `every row matches the filter (${tags.length} on the page)`);
-await p.click('details.aud-x > summary'); const cnt = num(await p.textContent('.aud-xb b')); ok(cnt === num(await p.textContent('#aud-h')), `the export shows the row count before downloading (${cnt})`);
+await p.click('.aud-x > button'); const cnt = num(await p.textContent('.aud-xb b')); ok(cnt === num(await p.textContent('#aud-h')), `the export shows the row count before downloading (${cnt})`);
 const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="ndjson"]')]); const fn = dl.suggestedFilename(); const body = fs.readFileSync(await dl.path(), 'utf8').trim().split('\n').filter(Boolean);
 ok(new RegExp(`^pacto-audit_action-[a-z0-9-]+_\\d{4}-\\d\\d-\\d\\d\\.ndjson$`).test(fn), `the file name carries the filters and the date (${fn})`);
 ok(body.length === cnt && body.every((l) => { const o = JSON.parse(l); return /^sha256:[0-9a-f]{64}$/.test(o.digest); }), `NDJSON is exactly the applied filters, each row with its digest (${body.length} rows)`);
