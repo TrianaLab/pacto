@@ -68,7 +68,7 @@ button, input { font: inherit; color: inherit; }
 .side .sub { padding-left: 44px; min-height: 30px; color: var(--c-text-2); }
 @media (max-width: 1023px) { .shell { grid-template-columns: minmax(0, 1fr); } .side { display: none; } }
 
-main { min-width: 0; padding: var(--sp-5) clamp(var(--sp-3), 3vw, var(--sp-6)) var(--sp-6); }
+main { min-width: 0; padding: var(--sp-5) clamp(var(--sp-3), 3vw, var(--sp-6)) var(--sp-6); } #main:focus { outline: none; } /* the page region takes focus after a navigation; it is no control, so it draws no ring (cold test 2, M9) */
 .page { max-inline-size: 1680px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-4); }
 .ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-4); }
 .ph h1 { display: inline-block; margin: 0; font: 700 var(--text-3xl)/1.2 var(--font-display); border-bottom: 3px double var(--c-text); padding-bottom: 6px; }

@@ -71,12 +71,15 @@
     } else { seq++; running = null; queued = null; }
   });
 
+  // a new page takes the focus the top bar or nothing held (search, a link in the bar): the page region, so the search box
+  // keeps no focus ring after a search opened a page and the keyboard starts on the page (cold test 2, M9)
+  const toPage = () => { const a = document.activeElement; if (!a || a === document.body || a.closest('.topbar')) document.getElementById('main')?.focus({ preventScroll: true }); };
   // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
   let top = '';
   $effect(() => {
     const k = res.kind === 'area' ? shown ?? '' : res.kind === 'missing' ? res.route.path : '';
     if (!k) return;
-    if (k !== top) scrollTo(0, 0);
+    if (k !== top) { scrollTo(0, 0); queueMicrotask(toPage); }
     top = k;
     queueMicrotask(() => (document.title = (document.querySelector('#app h1')?.textContent || 'Pacto') + ' - Pacto'));
   });
