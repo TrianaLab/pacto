@@ -171,8 +171,15 @@ func resolveTestRef(tree fs.FS, ref string) error {
 	case "kind":
 		// A case is a case_<name> function, or a section "case_<name>" of a
 		// scenario that runs its cases inline (Decision 5: an existing live
-		// scenario is cited, never copied).
+		// scenario is cited, never copied), or a step named <name> of a
+		// declarative scenario (scenarios/<file>.yaml) once it replaced the
+		// script.
 		q := regexp.QuoteMeta(name)
+		if yml := "tests/acceptance/kind/scenarios/" + file + ".yaml"; name != "" {
+			if _, err := fs.Stat(tree, yml); err == nil {
+				return fileMatches(tree, yml, regexp.MustCompile(`(?m)^\s*- name: `+q+`\s*$`), name)
+			}
+		}
 		return fileMatches(tree, "tests/acceptance/kind/"+file+".sh",
 			regexp.MustCompile(`(?m)^\s*((function\s+)?case_`+q+`\s*\(|section\s+"case_`+q+`")`), name)
 	case "chart":
@@ -251,6 +258,7 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		"pkg/delivery/gate_test.go":                                          {Data: []byte("package delivery\nfunc TestGateHolds(t *testing.T) {}\n")},
 		"tests/acceptance/kind/security-attacks.sh":                          {Data: []byte("case_author_cannot_approve() {\n}\n")},
 		"tests/acceptance/kind/producer-install.sh":                          {Data: []byte("section \"case_object_with_clusterrole_composes_nothing\"\nsection \"case_x_later\" # case_y\n")},
+		"tests/acceptance/kind/scenarios/least-privilege.yaml":               {Data: []byte("steps:\n  - name: scoped_install\n    do: []\n# - name: in_a_comment\n")},
 		"integrations/kubernetes/charts/pacto-operator/tests/rbac_test.yaml": {Data: []byte("  - it: installer only at platform\n")},
 		"pkg/dashboard/frontend/src/x.test.ts":                               {Data: []byte("it('renders child names as text', () => {})\n")},
 	}
@@ -301,6 +309,9 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		{"kind case run as a section", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#object_with_clusterrole_composes_nothing" })}, false, ""},
 		{"kind case named in a comment only", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#y" })}, false, `no case "y"`},
 		{"kind section prefix is no case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#x" })}, false, `no case "x"`},
+		{"kind case as a declarative step", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:least-privilege#scoped_install" })}, false, ""},
+		{"kind step named in a comment only", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:least-privilege#in_a_comment" })}, false, `no case "in_a_comment"`},
+		{"kind step prefix is no case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:least-privilege#scoped" })}, false, `no case "scoped"`},
 		{"unresolvable helm case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[2] = "chart:tests/rbac_test.yaml#gone" })}, false, `no case "gone"`},
 		{"missing test file", []ledgerRow{with(func(r *ledgerRow) { r.Tests[3] = "frontend:src/y.test.ts#a" })}, false, "y.test.ts"},
 		{"fix neither reachable nor a PR", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "deadbeef" })}, false, "neither a commit reachable from HEAD nor a merged PR"},
