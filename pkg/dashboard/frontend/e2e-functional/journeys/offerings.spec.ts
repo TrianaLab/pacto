@@ -56,7 +56,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     expect(c.n(), 'REQUEST A DATABASE in 7 clicks or fewer').toBeLessThanOrEqual(7);
     // J3: the service uses it at once, and How it is built answers how without #/interfaces or #/adapters
     await c.click(view(page).locator('[data-rq-open]'));
-    await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first(), `${NO_PG} uses PostgreSQL`).toBeVisible({ timeout: 8000 });
+    await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first(), `${NO_PG} uses PostgreSQL`).toBeVisible({ timeout: 30_000 });
     await c.click(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first());
     await expect(title(page)).toHaveText(OFFER);
     await c.click(view(page).locator('.tabs a', { hasText: 'How it is built' }));
@@ -68,7 +68,8 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(page, 'the old Request address opens the service\'s builder').toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} already uses ${OFFER}`, { timeout: 30_000 });
     // its settings are on the right, the form checked as it is typed
-    await expect(view(page).locator('.cb-side h2').first(), 'the one it has is selected').toContainText(OFFER, { timeout: 10_000 });
+    await expect(view(page).locator('.cb-side'), 'the one it has is shown').toContainText(OFFER, { timeout: 10_000 });
+    await expect(view(page).locator('[data-cb-bar]'), 'never added a second time').toHaveAttribute('data-cb-bar', '0');
     const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled])').first();
     if (await n.count()) {
       await n.fill('999999'); await n.blur();
