@@ -193,14 +193,14 @@ test-acceptance-kind-dashboard:
 # and a controller.watchNamespaces install renders no ClusterRole, reconciles
 # only its namespaces and reports a partial fleet that names them.
 test-acceptance-kind-least-privilege:
-	bash tests/acceptance/kind/least-privilege.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/least-privilege.yaml
 
 # The release-C security attacks on a real API server: the operator writes only
 # its own dashboard RBAC by name, no Pacto identity writes a workload, the
 # dashboard refuses anonymous and cross-origin writes, a GitOps editor cannot
 # change a pointer's spec.verify and a seeded canary reaches no log or status.
 test-acceptance-kind-security-attacks:
-	bash tests/acceptance/kind/security-attacks.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/security-attacks.yaml
 
 # Installation profiles on a real API server: profile hardened renders no
 # cluster-scoped privilege, refuses a missing namespace list and delivery, and
@@ -208,7 +208,7 @@ test-acceptance-kind-security-attacks:
 # observation on and stays namespaced; dropping delivery keeps its namespace;
 # platform runs delivery and the dashboard's capability answer says so.
 test-acceptance-kind-profiles:
-	bash tests/acceptance/kind/profiles.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/profiles.yaml
 
 # First value in under ten minutes, read-only: Argo CD and three workloads no
 # contract describes, then helm install --set profile=observe; pacto_fleet_overview
@@ -216,7 +216,7 @@ test-acceptance-kind-profiles:
 # PACTO_OBSERVE_BUDGET seconds (600), and the API server's audit log holds no
 # write by a ServiceAccount of the release namespace outside it.
 test-acceptance-kind-observe:
-	bash tests/acceptance/kind/observe.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/observe.yaml
 
 # Profile platform on a real API server: the Evidence Server runs only once the
 # registry serves OCI Referrers and the trust Secret holds a key, the recorder
