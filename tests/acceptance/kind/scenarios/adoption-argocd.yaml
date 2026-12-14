@@ -478,10 +478,17 @@ steps:
       - run: ["${PACTO}", block, plan, adoption/payments, -n, "${APP_NS}"]
         expect: {exit: any, matches: ['objects +0 added, 0 removed'], contains: ["applier       Argo CD (unchanged)"]}
         because: the plan text names the objects line and Argo CD, unchanged, as the applier
-      - adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}, for: 30s}
-        expect: {equals: "${DECLARED}"}
-        because: Pacto writes nothing to the Application before anyone approves
-      - use: not_written
+      - always:
+          for: 30s
+          check:
+            all:
+              - step: {adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}}
+                expect: {equals: "${DECLARED}"}
+                because: Pacto wrote nothing to the Application
+              - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+                expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_SOURCE}"}]}
+                because: the Application still reads Git
+            because: Pacto writes nothing to the Application before anyone approves
       - pass: "oci_plan: ${SWITCH} waits for a person; the plan reads objects 0 added, 0 removed and Pacto wrote nothing"
 
   - name: oci_agent_cannot
@@ -507,11 +514,18 @@ steps:
       - always:
           for: 45s
           check:
-            not:
-              get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
-              expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
-            because: an agent's approval leaves the adopt waiting
-      - use: not_written
+            all:
+              - not:
+                  get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+                  expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+                because: the adopt is not concluded
+              - step: {adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}}
+                expect: {equals: "${DECLARED}"}
+                because: Pacto wrote nothing to the Application
+              - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+                expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_SOURCE}"}]}
+                because: the Application still reads Git
+            because: an agent's approval leaves the adopt waiting and the Application unwritten
       - write:
           path: ${WORK}/forged-adopt.yaml
           content: |

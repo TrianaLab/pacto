@@ -320,9 +320,15 @@ steps:
       - get: {kind: stage, name: "${STAGE}", namespace: "${APP_NS}"}
         expect: {json: [{path: "${ADOPTED_COND}", equals: AwaitingApproval/False}]}
         because: the Stage's Adopted condition reads AwaitingApproval/False
-      - adopt: {fingerprint: {kind: Kustomization, namespace: "${APP_NS}", name: payments}, for: 30s}
-        expect: {equals: "${DECLARED}"}
-        because: Pacto writes nothing to the Kustomization before anyone approves
+      - always:
+          for: 30s
+          check:
+            all:
+              - step: {adopt: {fingerprint: {kind: Kustomization, namespace: "${APP_NS}", name: payments}}}
+                expect: {equals: "${DECLARED}"}
+              - get: {kind: kustomization, name: payments, namespace: "${APP_NS}"}
+                expect: {json: [{path: "${KS_SOURCE}", equals: GitRepository/payments:./deploy}]}
+            because: Pacto writes nothing to the Kustomization before anyone approves
       - use: approve
         with: {op: "${SWITCH}"}
       - wait:

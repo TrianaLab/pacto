@@ -323,7 +323,7 @@ steps:
         expect:
           exit: any
           json:
-            - {path: '{.targets[?(@.compliance=="Compliant")].link.signal}', contains: [image-digest], distinct: true}
+            - {path: '{range .targets[*]}{.compliance} {.link.signal}{"\n"}{end}', lines: true, where: ['^Compliant image-digest$'], count: 1}
         because: pacto fleet get payments shows one Compliant target linked by image-digest
       # Argo CD created the workload minutes before the link: a fresh
       # install, so it is handed over with no recorded replacement and its
@@ -399,8 +399,10 @@ steps:
             expect:
               json:
                 - path: '{range .limitations[?(@.code=="INFERRED_REPLACEMENT_AMBIGUOUS")]}{.message}{"\n"}{end}'
-                  matches: '(?m)^(.*Deployment/shared.*billing.*payments.*|.*Deployment/shared.*payments.*billing.*|.*billing.*Deployment/shared.*payments.*|.*payments.*Deployment/shared.*billing.*|.*billing.*payments.*Deployment/shared.*|.*payments.*billing.*Deployment/shared.*)$'
-            because: linked.json names Deployment/shared INFERRED_REPLACEMENT_AMBIGUOUS between billing and payments
+                  lines: true
+                  where: [Deployment/shared, billing, payments]
+                  count: 1
+            because: linked.json names Deployment/shared INFERRED_REPLACEMENT_AMBIGUOUS between billing and payments in exactly one limitation
       - run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
         expect: {json: [{path: "${NAMES}", lines: true, notContains: ["${APP_NS}/Deployment/shared"]}]}
         because: Deployment/shared is not linked, two services record its digest

@@ -290,3 +290,25 @@ func TestAdoptValidate(t *testing.T) {
 		t.Errorf("assignments %v", got)
 	}
 }
+
+func TestAdoptAsCheckSource(t *testing.T) {
+	const obj = `{"metadata":{"labels":{"a":"b"}},"spec":{"source":{"path":"deploy"}}}`
+	f := (&fake{}).on("get applications.argoproj.io payments", ok(obj))
+	tr := adoptRunner(t, `      - always:
+          for: 6s
+          check:
+            step: {adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}}}
+            expect: {equals: '`+fingerprint(obj)+`'}
+`, f, nil, true)
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	for name, tc := range map[string]struct{ actions, want string }{
+		"other mode": {"      - check: {step: {adopt: {sign: [x]}}}\n", "only as statement or fingerprint"},
+		"expand":     {"      - check: {step: {adopt: {fingerprint: {kind: '${NOPE}', namespace: a, name: n}}}}\n", "undefined variable NOPE"},
+	} {
+		if fl := adoptRunner(t, tc.actions, f, nil, true).failure(t); fl == nil || !strings.Contains(fl.Error(), tc.want) {
+			t.Errorf("%s: %v", name, fl)
+		}
+	}
+}

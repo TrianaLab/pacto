@@ -301,12 +301,12 @@ steps:
     do:
       - images: {pull: ["${PAUSE_IMG}", "${KARGO_IMAGE}", "${ROLLOUTS_IMAGE}"], load: ["${PAUSE_IMG}", "${KARGO_IMAGE}", "${ROLLOUTS_IMAGE}"], cluster: "${CLUSTER}"}
       - run: [helm, pull, oci://ghcr.io/akuity/kargo-charts/kargo, --version, "${KARGO_VERSION}", -d, "${WORK}/kargo-chart"]
-        because: the Kargo chart ${KARGO_VERSION} pulls
+        infra: pull the Kargo chart ${KARGO_VERSION}
       - run: [openssl, dgst, -sha256, "${WORK}/kargo-chart/kargo-${KARGO_VERSION}.tgz"]
         expect: {matches: ["${KARGO_CHART_SHA256}"]}
         because: the Kargo chart ${KARGO_VERSION} is the archive this scenario pins
       - run: [curl, -fsSL, --max-time, "60", -o, "${WORK}/rollouts.yaml", "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/install.yaml"]
-        because: Argo Rollouts ${ARGO_ROLLOUTS_VERSION} downloads
+        infra: download Argo Rollouts ${ARGO_ROLLOUTS_VERSION}
       - run: [openssl, dgst, -sha256, "${WORK}/rollouts.yaml"]
         expect: {matches: ["${ROLLOUTS_MANIFEST_SHA256}"]}
         because: Argo Rollouts' install.yaml is the manifest this scenario pins
@@ -492,7 +492,7 @@ steps:
     do:
       - run: [kubectl, apply, -n, "${ROLLOUTS_NS}", --server-side, -f, "${WORK}/rollouts.yaml"]
       - run: [kubectl, -n, "${ROLLOUTS_NS}", rollout, status, deploy/argo-rollouts, --timeout=300s]
-        because: Argo Rollouts rolls out
+        infra: roll out Argo Rollouts
       # Kargo's webhook server serves TLS only: a self-signed certificate and
       # its caBundle stand in for cert-manager.
       - run: [mkdir, -p, "${WORK}/tls"]

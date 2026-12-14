@@ -115,6 +115,18 @@ func (d *adoptStep) Run(ctx context.Context, r *Runner, s *scope, a Action) erro
 	return r.adoptExpect(ctx, s, a, time.Duration(d.Timeout), time.Duration(d.For), read)
 }
 
+// Result reads a statement or a fingerprint as a check's step source.
+func (d *adoptStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Result, error) {
+	if d.Statement == "" && d.Fingerprint == nil {
+		return Result{}, errors.New("adopt reads as a check source only as statement or fingerprint")
+	}
+	read, err := d.reader(ctx, r, s)
+	if err != nil {
+		return Result{}, err
+	}
+	return read()
+}
+
 // signer starts alice's private Sigstore (keylesssign -serve) for the rest
 // of the run and upgrades the release to take its issuer as an approver
 // signer: the operator applies an adoption step or a settings declaration
