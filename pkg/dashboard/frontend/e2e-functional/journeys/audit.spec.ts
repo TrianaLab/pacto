@@ -94,7 +94,8 @@ test.describe('UC-HOME', () => {
     const stats = async () => { const s = view(page).locator('.map-stats, .stats, [data-live="stats"]').first(); return ((await s.count()) ? await s.innerText().catch(() => '') : '') + page.url(); };
     const before = await stats();
     await page.keyboard.press('Control+k');
-    await page.keyboard.type('payments');
+    // the palette's field takes the words once it is open: keys typed before it opens reach the page
+    await page.locator('#sq').fill('payments');
     const dom = page.locator('#search [role=option]').filter({ hasText: /domain/i }).first();
     await dom.click({ timeout: 3000 });
     await settled(page);
