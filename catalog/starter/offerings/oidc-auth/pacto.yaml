@@ -13,7 +13,7 @@ service:
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.1.0
 workload: service
 state:
   type: stateless
