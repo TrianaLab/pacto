@@ -236,32 +236,6 @@
           "tests/acceptance/kind/keylesssign/**"
         ]
       },
-      "delivery": {
-        "go": [
-          "cmd/pacto",
-          "tests/acceptance/kind/hostile",
-          "tests/acceptance/kind/laddersign",
-          "tests/acceptance/kind/oidclogin",
-          "tests/acceptance/kind/vulnsign"
-        ],
-        "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-appliers.sh",
-          "tests/acceptance/kind/delivery-identity.sh",
-          "tests/acceptance/kind/delivery-ladder.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/delivery-records.sh",
-          "tests/acceptance/kind/delivery-registry-tags.sh",
-          "tests/acceptance/kind/delivery-vulnerabilities.sh",
-          "tests/acceptance/kind/delivery-waves.sh",
-          "tests/acceptance/kind/delivery.sh",
-          "tests/acceptance/kind/fixtures/identity/**",
-          "tests/acceptance/kind/hostile/**",
-          "tests/acceptance/kind/laddersign/**",
-          "tests/acceptance/kind/oidclogin/**",
-          "tests/acceptance/kind/vulnsign/**"
-        ]
-      },
       "delivery-argocd": {
         "go": [
           "cmd/pacto",
@@ -274,6 +248,18 @@
           "tests/acceptance/kind/delivery-argocd.sh",
           "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/keylesssign/**"
+        ]
+      },
+      "delivery-core": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/scenarios/delivery-core.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
         ]
       },
       "delivery-environments": {
@@ -291,6 +277,34 @@
           "tests/acceptance/kind/laddersign/**"
         ]
       },
+      "delivery-health": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/hostile",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/hostile/**",
+          "tests/acceptance/kind/scenarios/delivery-health.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
+        ]
+      },
+      "delivery-identity": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/oidclogin",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/oidclogin/**",
+          "tests/acceptance/kind/scenarios/delivery-identity.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
+        ]
+      },
       "delivery-idp-flux": {
         "go": [
           "cmd/pacto",
@@ -305,6 +319,18 @@
           "tests/acceptance/kind/fixtures/idp-flux/**",
           "tests/acceptance/kind/hintcheck/**",
           "tests/acceptance/kind/keylesssign/**"
+        ]
+      },
+      "delivery-ladder": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/scenarios/delivery-ladder.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
         ]
       },
       "delivery-ladders": {
@@ -345,6 +371,46 @@
           "tests/acceptance/kind/keylesssign/**",
           "tests/acceptance/kind/scenarios/delivery-member.yaml",
           "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
+        ]
+      },
+      "delivery-publish": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/laddersign",
+          "tests/acceptance/kind/scenario",
+          "tests/acceptance/kind/vulnsign"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/laddersign/**",
+          "tests/acceptance/kind/scenarios/delivery-publish.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml",
+          "tests/acceptance/kind/vulnsign/**"
+        ]
+      },
+      "delivery-records": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/scenarios/delivery-records.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
+        ]
+      },
+      "delivery-registrytags": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/identity/**",
+          "tests/acceptance/kind/scenarios/delivery-registrytags.yaml",
+          "tests/acceptance/kind/scenarios/profiles/delivery.yaml"
         ]
       },
       "environment-offerings-ci": {
@@ -1511,7 +1577,13 @@
       }
     ],
     "own": [
-      "delivery"
+      "delivery-core",
+      "delivery-health",
+      "delivery-publish",
+      "delivery-identity",
+      "delivery-records",
+      "delivery-ladder",
+      "delivery-registrytags"
     ]
   }
 }

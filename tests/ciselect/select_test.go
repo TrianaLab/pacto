@@ -174,7 +174,7 @@ func check(t *testing.T, r result, w want) {
 			t.Errorf("kind group %s runs %v, want %v", name, got[name], s)
 		}
 	}
-	if d := slices.Contains(r.KindOwn, "delivery"); d != w.delivery {
+	if d := len(r.KindOwn) > 0; d != w.delivery {
 		t.Errorf("kind delivery = %v, want %v", d, w.delivery)
 	}
 	if !w.all && !slices.Equal(r.VitestRelated, w.vitest) {

@@ -111,10 +111,11 @@ var kindGroups = []group{
 // maxGroup is how many scenario steps a ci-e2e-kind job has.
 const maxGroup = 4
 
-// ownJobs are scenarios a job of their own runs; delivery-demo has its own
-// workflow and never enters the map.
+// ownJobs are scenarios a job of their own runs (the legs of
+// ci-e2e-kind-delivery, which runs them all when one is selected);
+// delivery-demo has its own workflow and never enters the map.
 var (
-	ownJobs     = []string{"delivery"}
+	ownJobs     = []string{"delivery-core", "delivery-health", "delivery-publish", "delivery-identity", "delivery-records", "delivery-ladder", "delivery-registrytags"}
 	notInMap    = []string{"delivery-demo"}
 	kindIgnore  = []string{"pkg/dashboard/frontend/**", "pkg/dashboard/ui/**", "**/*_test.go", "**/testdata/**", "**/*.md", "docs/**"}
 	kindShared  = []string{"Dockerfile", "integrations/kubernetes/Dockerfile", "integrations/kubernetes/charts/**", "integrations/kubernetes/config/**"}

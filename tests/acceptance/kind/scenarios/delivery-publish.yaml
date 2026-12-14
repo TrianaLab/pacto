@@ -1,0 +1,906 @@
+# Kind acceptance for Pacto delivery, the declarative port of delivery.sh's
+# phases 3 (publish), 5 (ordering), 8 (appliers, delivery-appliers.sh), 10
+# (vulnerabilities, delivery-vulnerabilities.sh) and 11 (waves,
+# delivery-waves.sh), one after another on one cluster, as CI's combined
+# delivery leg ran them. It proves:
+#
+#   publish: pacto publish writes a version signed, its deploy artifact naming
+#     its digest-pinned contract, and the same publish again writes nothing; a
+#     breaking change published as a minor is refused and writes only its
+#     signed refusal; delivery promotes the published version with no extra
+#     step; publish --propose waits for Flux, then proposes; an artifact
+#     pushed another way is never a candidate and its promote is refused; a
+#     Stage whose applier lost its label, whose pointer binding only warns or
+#     whose candidate verifies nothing is not Ready.
+#   ordering: a breaking pricing 2.0.0 is held in live and its plan names
+#     orders 1.8.0 as what must move first, with its Stage and orders 1.9.0,
+#     the version staging verified; once orders 1.9.0 moves, pricing 2.0.0
+#     ships with no person; a Pacto in live Pacto cannot read makes the
+#     graph partial and the plan holds as Unknown.
+#   appliers: the chart turns on --flux-helm by itself; the promoter adopts
+#     the HelmRelease that applies invoices and promotes by writing the chart
+#     digest; a Stage whose applyRef is not the workload's manager reads
+#     ApplierConflict and its promote is Rejected; a HelmRelease whose chart
+#     is in another namespace reads ApplierUnreadable and is never written
+#     through.
+#   vulnerabilities: a version with no SBOM is held for a person
+#     (VulnerabilityUnknown) and ships as an accepted unknown; a version with
+#     no image passes with no person; a signed scan blocks a version
+#     (VulnerabilityBlocksPromotion) at the minSeverity of the Stage block a
+#     person published over the hand-written Stage, until its owner signs an
+#     exception.
+#   waves: a promote into the second wave waits while the first has not
+#     verified the version; once it did, the second moves on its own.
+name: delivery-publish
+summary: delivery phases 3, 5, 8, 10 and 11, publishing, ordering, appliers, the vulnerability gate and waves
+profile: delivery
+budget: 43m
+vars:
+  HELM_CHART_LAYER: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+  HELM_CHART_CONFIG: application/vnd.cncf.helm.config.v1+json
+  CVE: CVE-2026-0001
+  SOURCE: https://github.com/acme/shop
+  VULNSIGN: ${KEYDIR}/vulnsign
+  VULNS_ROOT: ${KEYDIR}/vulns-root.json
+  VULNS_EXCEPTION: ${KEYDIR}/vulns-exception.json
+  LADDER_BIN: ${KEYDIR}/laddersign
+  STAGE_ROOT: ${KEYDIR}/stage-root.json
+  STAGE_ISSUER: https://idp-stages.acme.test
+  # scanner's image artifact; no images record, SBOM or scan is attached.
+  SCANNER_PUBLISH: |
+    publish:
+      bundle: oci://${REG_HOST}/demo/scanner
+      artifacts:
+        - {name: app, type: image, ref: "oci://${REG_HOST}/apps/scanner-image", build: {command: [./build.sh]}}
+
+templates:
+  stage: |
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}, namespace: ${ns}}
+    spec:
+      service: {name: ${svc}}
+      environment: ${env}
+      applyRef: {name: ${svc}}
+      candidates: ${candidates}
+      startLevel: advise
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
+  # chart-source ns name ref labels: an OCIRepository of the invoices chart.
+  chart-source: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${name}
+      namespace: ${ns}
+      ${labels}
+    spec:
+      interval: ${CANDIDATE_INTERVAL}
+      insecure: true
+      url: "oci://${REG_HOST}/charts/invoices"
+      ref: ${ref}
+      layerSelector: {mediaType: "${HELM_CHART_LAYER}", operation: copy}
+      ${VERIFY}
+  scanner-contract: |
+    pactoVersion: '2.1'
+    service:
+      name: scanner
+      version: ${ver}
+      owner: {team: team-scanner, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: service
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    readiness:
+      minScore: 90
+      expires: "2099-12-31"
+      claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/scanner", weight: 1}]
+    ${publish}
+  waves-stage: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata: {name: rollout-candidates, namespace: ${ns}}
+    spec: {interval: ${CANDIDATE_INTERVAL}, insecure: true, url: "oci://${REG_HOST}/apps/rollout", ref: {tag: candidate}, ${VERIFY}}
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: rollout, namespace: ${ns}}
+    spec:
+      service: {name: rollout}
+      environment: waves
+      applyRef: {name: rollout}
+      candidates: {ociRepositoryRef: {name: rollout-candidates}}
+      startLevel: advise
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 1m}, waves: {waves: 2}}
+
+macros:
+  # chart v ref var: the invoices chart at v (a Deployment and its Pacto),
+  # pushed to charts/invoices as a Helm OCI artifact naming its contract and
+  # signed, the way a publisher would; its digest saved as var.
+  chart:
+    - write:
+        path: ${WORK}/invoices-${v}/invoices/Chart.yaml
+        content: "apiVersion: v2\nname: invoices\nversion: ${v}\n"
+    - write:
+        path: ${WORK}/invoices-${v}/invoices/templates/deployment.yaml
+        content: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata: {name: invoices}
+          spec:
+            replicas: 1
+            selector: {matchLabels: {app: invoices}}
+            template:
+              metadata: {labels: {app: invoices}, annotations: {version: "${v}"}}
+              spec:
+                containers: [{name: app, image: registry.k8s.io/pause:3.9}]
+    - write:
+        path: ${WORK}/invoices-${v}/invoices/templates/pacto.yaml
+        content: |
+          apiVersion: pacto.trianalab.io/v1
+          kind: Pacto
+          metadata: {name: invoices}
+          spec:
+            checkIntervalSeconds: 30
+            contractRef: {oci: "${ref}"}
+            target: {workloadRef: {name: invoices, kind: Deployment}}
+    - run: [helm, package, invoices, -d, .]
+      dir: ${WORK}/invoices-${v}
+      because: helm packages the invoices chart ${v}
+    - write: {path: "${WORK}/invoices-${v}/config.json", content: '{"apiVersion":"v2","name":"invoices","version":"${v}"}'}
+    - run: [oras, push, --plain-http, --annotation, "delivery.pacto.trianalab.io/contract=${ref}", --config, "config.json:${HELM_CHART_CONFIG}",
+            --format, "go-template={{.digest}}", "${LREG}/charts/invoices:${v}", "invoices-${v}.tgz:${HELM_CHART_LAYER}"]
+      dir: ${WORK}/invoices-${v}
+      expect: {matches: ['^sha256:']}
+      save: ${var}
+      because: pushing the invoices chart ${v} resolves a digest
+    - use: sign
+      with: {repo: charts/invoices, digest: "${${var}}"}
+  # scanner ver publish var: scanner's bundle (pactoVersion 2.1), declaring
+  # what publish names; its in-cluster digest-pinned ref saved as var.
+  scanner:
+    - write: {path: "${WORK}/contracts/scanner-${ver}/pacto.yaml", template: scanner-contract}
+      with: {ver: "${ver}", publish: "${publish}"}
+    - run: ["${PACTO}", push, "oci://${LREG}/demo/scanner:${ver}", -p, "${WORK}/contracts/scanner-${ver}"]
+      env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+      save: {var: "${var}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/scanner@{}"}
+      because: pushing scanner ${ver} resolves a digest
+  ready-reason:
+    - wait:
+        timeout: 180s
+        check:
+          get: {kind: stage, name: invoices, namespace: "${ns}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].reason}', equals: "${want}"}]}
+          because: ${ns}/invoices is Ready ${want}
+  vuln-verdict:
+    - get: {kind: operation, name: "${op}", namespace: vulns}
+      expect: {json: [{path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].result}', matches: "${want}"}]}
+      because: ${op}'s vulnerability verdict reads ${want}
+  # wave-ns ns: rollout in ns, its Stage of two waves and its first version
+  # (a promote from no pointer while the applier runs another digest would
+  # read as a foreign write); waves-1 verifies it first.
+  wave-ns:
+    - use: stage-ns
+      with: {ns: "${ns}"}
+    - use: apply-env
+      with: {ns: "${ns}", svc: rollout, digest: "${RV1}"}
+    - use: reconciled
+      with: {ns: "${ns}", name: rollout}
+    - apply: {template: waves-stage}
+      with: {ns: "${ns}"}
+      as: hand
+    - use: published
+      with: {ns: "${ns}", stage: rollout, digest: "${RV1}"}
+    - use: first
+      with: {ns: "${ns}", stage: rollout, team: team-rollout, digest: "${RV1}"}
+
+steps:
+  # --- phase 3 -------------------------------------------------------------
+  - name: publish_setup
+    title: "phase 3: pacto publish, and a Stage that promotes only what it published"
+    do: [{use: publish-setup}]
+  - name: publish_plan
+    title: --plan lists what is missing and writes nothing
+    do: [{use: publish-plan}]
+  - name: publish_signed
+    title: "publish: signed, the deploy artifact naming its contract"
+    do: [{use: publish-signed}]
+  - name: publish_idempotent
+    title: the same publish again writes nothing
+    do: [{use: publish-idempotent}]
+  - name: publish_breaking
+    title: a breaking change published as a minor is refused
+    do: [{use: publish-breaking}]
+  - name: publish_ships
+    title: the published version is what a person ships first; then the Stage climbs to autonomous
+    do: [{use: publish-ships}]
+  - name: publish_propose
+    title: publish --propose waits for Flux, then proposes on a Stage that does not promote by itself
+    do: [{use: publish-propose}]
+  - name: publish_foreign
+    title: an artifact pushed another way is never a candidate
+    do: [{use: publish-foreign}]
+  - name: publish_ready
+    title: a Stage whose candidate sets no spec.verify is not Ready
+    do: [{use: publish-ready}]
+
+  # --- phase 5 -------------------------------------------------------------
+  - name: ordering_bootstrap
+    title: orders 1.8.0 verified in staging and live, then pricing 1.0.0 in live
+    do:
+      - use: stage-ns
+        with: {ns: staging}
+      - use: stage-ns
+        with: {ns: live}
+      - use: contract
+        with: {name: pricing, ver: 1.0.0, workload: service, deps: "", var: PR100}
+      # orders 1.8.0 accepts ^1.0.0 only.
+      - use: contract
+        with: {name: pricing, ver: 2.0.0, workload: service, deps: "", var: PR200}
+      - use: contract
+        with: {name: pricing, ver: 2.1.0, workload: service, deps: "", var: PR210}
+      # Not required: staging runs no pricing, and a required dependency the
+      # operator cannot observe there would keep orders' check Unknown.
+      - use: contract
+        with: {name: orders, ver: 1.8.0, workload: service, var: OR18,
+               deps: 'dependencies: [{name: pricing, ref: "oci://${REG_HOST}/demo/pricing", required: false, compatibility: "^1.0.0"}]'}
+      - use: contract
+        with: {name: orders, ver: 1.9.0, workload: service, var: OR19,
+               deps: 'dependencies: [{name: pricing, ref: "oci://${REG_HOST}/demo/pricing", required: false, compatibility: ">=1.0.0 <3.0.0"}]'}
+      - use: publish
+        with: {label: P1, ref: "${PR100}", svc: pricing, var: P1}
+      - use: candidate
+        with: {label: P1, svc: pricing}
+      - use: publish
+        with: {label: O18, ref: "${OR18}", svc: orders, var: O18}
+      - use: candidate
+        with: {label: O18, svc: orders}
+      # The Stages come first, promoting nothing until orders' Pactos are
+      # read: a Pacto in a namespace a Stage applies into counts only for
+      # that Stage's environment.
+      - apply: {template: candidates}
+        with: {ns: staging, svc: orders}
+        as: hand
+      - apply: {template: stage}
+        with: {ns: staging, svc: orders, env: staging, candidates: "{ociRepositoryRef: {name: orders-candidates}}"}
+        as: hand
+      - apply: {template: stage}
+        with: {ns: live, svc: orders, env: live, candidates: "{upstreamStage: {name: orders, namespace: staging}}"}
+        as: hand
+      - use: apply-env
+        with: {ns: staging, svc: orders, digest: "${O18}"}
+      - use: apply-env
+        with: {ns: live, svc: orders, digest: "${O18}"}
+      - use: reconciled
+        with: {ns: staging, name: orders}
+      - use: reconciled
+        with: {ns: live, name: orders}
+      - use: published
+        with: {ns: staging, stage: orders, digest: "${O18}"}
+      - use: first
+        with: {ns: staging, stage: orders, team: team-orders, digest: "${O18}"}
+      - autonomy: {namespace: staging, stage: orders, team: team-orders, climb: true}
+      - use: first
+        with: {ns: live, stage: orders, team: team-orders, digest: "${O18}"}
+      - use: apply-env
+        with: {ns: live, svc: pricing, digest: "${P1}"}
+      - use: reconciled
+        with: {ns: live, name: pricing}
+      - apply: {template: candidates}
+        with: {ns: live, svc: pricing}
+        as: hand
+      - apply: {template: stage}
+        with: {ns: live, svc: pricing, env: live, candidates: "{ociRepositoryRef: {name: pricing-candidates}}"}
+        as: hand
+      - use: published
+        with: {ns: live, stage: pricing, digest: "${P1}"}
+      - use: first
+        with: {ns: live, stage: pricing, team: team-pricing, digest: "${P1}"}
+      - pass: orders 1.8.0 runs in staging and live, pricing 1.0.0 in live, all verified; staging is autonomous, live advises
+  - name: ordering_staging
+    title: orders 1.9.0 (accepts pricing >=1.0.0 <3.0.0) passes staging, and live does not take it by itself
+    do:
+      - use: publish
+        with: {label: O19, ref: "${OR19}", svc: orders, var: O19}
+      - use: candidate
+        with: {label: O19, svc: orders}
+      - use: wait-op
+        with: {ns: staging, stage: orders, digest: "${O19}", type: promote, var: OPO19}
+      - use: concluded
+        with: {ns: staging, op: "${OPO19}", want: Succeeded/Verified}
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: stage, name: orders, namespace: staging}
+            expect: {json: [{path: "{.status.offered[*]}", contains: ["${O19}"]}]}
+            because: staging offers orders 1.9.0 downstream
+      - always:
+          for: 15s
+          check:
+            get: {kind: stage, name: orders, namespace: live}
+            expect: {json: [{path: "{.status.pointer}", equals: "${O18}"}]}
+            because: live does not take orders 1.9.0 on advise
+  - name: ordering_move_first
+    title: pricing 2.0.0 is held in live, and the plan says orders must move first
+    do:
+      - use: publish
+        with: {label: P2, ref: "${PR200}", svc: pricing, var: P2}
+      - use: candidate
+        with: {label: P2, svc: pricing}
+      - use: published
+        with: {ns: live, stage: pricing, digest: "${P2}"}
+      - use: agent-propose
+        with: {ns: live, stage: pricing, to: "${P2}", name: pricing-first, reason: phase 5}
+      - use: held
+        with: {ns: live, op: pricing-first}
+      - get: {kind: operation, name: pricing-first, namespace: live}
+        save: PRICING_FIRST
+      - run: [jq, -e, --arg, o19, "${O19}", '.status.plan | .floor.consumers == ["orders"] and (.order.unknown // [] | length == 0) and (.order.moveFirst | length == 1) and
+              (.order.moveFirst[0] | .service == "orders" and .version == "1.8.0" and .accepts == "^1.0.0"
+                and .stage == {name: "orders", namespace: "live"}
+                and .candidate.digest == $o19 and .candidate.version == "1.9.0" and .candidate.accepts == ">=1.0.0 <3.0.0"
+                and .candidate.verifiedOn == {name: "orders", namespace: "staging"}
+                and (.message | contains("Ship orders first")))']
+        stdin: ${PRICING_FIRST}
+        because: the plan names orders 1.8.0, its Stage and orders 1.9.0 from staging
+      - get: {kind: operation, name: pricing-first, namespace: live}
+        expect: {json: [{path: "{.status.question}", matches: Or ship orders first}]}
+        because: the question offers shipping orders first
+      - run: ["${PACTO}", delivery, explain, -n, live, pricing-first]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        expect: {contains: ["move first: orders 1.8.0 runs in live and accepts pricing ^1.0.0, not 2.0.0"]}
+        because: explain says orders must move first
+      - always:
+          for: 15s
+          check:
+            get: {kind: stage, name: pricing, namespace: live}
+            expect: {json: [{path: "{.status.pointer}", equals: "${P1}"}]}
+            because: pricing 2.0.0 does not move without a person
+      - pass: pricing 2.0.0 waits; the plan names orders 1.8.0, Stage live/orders and orders 1.9.0 verified on staging/orders
+  - name: ordering_ships_after
+    title: orders 1.9.0 moves first, then pricing 2.0.0 ships with no approval
+    do:
+      # Pacto only says what moves first: carol moves orders, then plans again.
+      - run: ["${PACTO}", delivery, cancel, -n, live, pricing-first]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        because: agent-a cancels its proposal
+      - use: propose
+        with: {who: carol, team: team-orders, ns: live, stage: orders, to: "${O19}", name: orders-first, reason: "phase 5: pricing 2.0.0 needs it"}
+      - use: concluded
+        with: {ns: live, op: orders-first, want: Succeeded/Verified}
+      - use: propose
+        with: {who: carol, team: team-pricing, ns: live, stage: pricing, to: "${P2}", name: pricing-after, reason: phase 5}
+      - use: concluded
+        with: {ns: live, op: pricing-after, want: Succeeded/Verified}
+      - get: {kind: operation, name: pricing-after, namespace: live}
+        save: PRICING_AFTER
+      - run: [jq, -e, '.status.plan.floor.human != true and .status.plan.order == null and (.status.approvals // [] | length == 0)']
+        stdin: ${PRICING_AFTER}
+        because: pricing 2.0.0 needs no person after orders moved
+      - use: runs
+        with: {ns: live, stage: pricing, digest: "${P2}"}
+      - pass: with orders 1.9.0 in live, pricing 2.0.0 shipped as carol proposed it, with no question and no approval
+  - name: ordering_partial
+    title: a partial graph holds as Unknown
+    do:
+      # shipping's contract is not in the registry, so its Pacto never
+      # carries one: Pacto cannot rule it out as a consumer of pricing.
+      - apply:
+          manifest: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: shipping, namespace: live}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "oci://${REG_HOST}/demo/shipping@${ZERO}"}
+              target: {workloadRef: {name: shipping, kind: Deployment}}
+        as: hand
+      - use: publish
+        with: {label: P3, ref: "${PR210}", svc: pricing, var: P3}
+      - use: candidate
+        with: {label: P3, svc: pricing}
+      - use: published
+        with: {ns: live, stage: pricing, digest: "${P3}"}
+      - use: agent-propose
+        with: {ns: live, stage: pricing, to: "${P3}", name: pricing-partial, reason: phase 5}
+      - use: held
+        with: {ns: live, op: pricing-partial}
+      - get: {kind: operation, name: pricing-partial, namespace: live}
+        save: PRICING_PARTIAL
+      - run: [jq, -e, '.status.plan | .order == null and .floor.decision == "accept-unknown" and (.verdicts[] | select(.gate == "pacto.impact") | .result == "Unknown" and (.message | contains("partial")))']
+        stdin: ${PRICING_PARTIAL}
+        because: a partial graph holds as Unknown with no order
+      - always:
+          for: 15s
+          check:
+            get: {kind: stage, name: pricing, namespace: live}
+            expect: {json: [{path: "{.status.pointer}", equals: "${P2}"}]}
+            because: pricing 2.1.0 does not move while the graph is partial
+      - run: ["${PACTO}", delivery, cancel, -n, live, pricing-partial]
+        env: {KUBECONFIG: "${AGENT_A}"}
+      - run: [kubectl, -n, live, delete, pacto, shipping, --wait=false]
+        as: hand
+      - pass: with shipping unreadable the plan holds as Unknown (accept-unknown)
+
+  # --- phase 8 -------------------------------------------------------------
+  - name: appliers_auto
+    title: the chart turned on --flux-helm by itself, because Flux was installed first
+    do:
+      - get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}
+        expect: {json: [{path: "{.spec.template.spec.containers[*].args[*]}", contains: [--flux-helm]}]}
+        because: delivery.flux.enabled is auto and Flux's HelmRelease API was served before the install
+      - pass: "delivery.flux.enabled left on auto turned on --flux-helm: Flux was installed first"
+      - use: stage-ns
+        with: {ns: appliers}
+      - use: stage-ns
+        with: {ns: appliers-conflict}
+      - use: stage-ns
+        with: {ns: appliers-foreign}
+      - run: [kubectl, -n, flux-system, scale, deploy, helm-controller, --replicas=1]
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/helm-controller, --timeout=240s]
+        infra: roll out Flux's helm-controller
+      - use: contract
+        with: {name: invoices, ver: 1.0.0, workload: service, deps: "", var: I100}
+      - use: contract
+        with: {name: invoices, ver: 1.1.0, workload: service, deps: "", var: I110}
+      - use: chart
+        with: {v: 0.1.0, ref: "${I100}", var: IV1}
+  - name: appliers_adopted
+    title: a HelmRelease applies invoices from its chart OCIRepository; the Stage names it and nothing else
+    do:
+      - apply: {template: chart-source}
+        with: {ns: appliers, name: invoices-chart, ref: "{digest: \"${IV1}\"}", labels: "labels: {delivery.pacto.trianalab.io/apply-ref: invoices}"}
+        as: hand
+      - apply: {template: chart-source}
+        with: {ns: appliers, name: invoices-candidates, ref: '{semver: ">=0.0.0"}', labels: ""}
+        as: hand
+      # helm-controller installs each version as this account and waits on
+      # nothing: the promoter's verify must refuse a result for an old one.
+      - apply:
+          manifest: |
+            apiVersion: v1
+            kind: ServiceAccount
+            metadata: {name: invoices-deployer, namespace: appliers}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata: {name: invoices-deployer, namespace: appliers}
+            rules:
+            - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+            - {apiGroups: [""], resources: [secrets], verbs: ["*"]}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: invoices-deployer, namespace: appliers}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: invoices-deployer}
+            subjects: [{kind: ServiceAccount, name: invoices-deployer}]
+            ---
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            metadata:
+              name: invoices
+              namespace: appliers
+              labels: {delivery.pacto.trianalab.io/apply-ref: invoices}
+            spec:
+              interval: 1m
+              timeout: 2m
+              chartRef: {kind: OCIRepository, name: invoices-chart}
+              serviceAccountName: invoices-deployer
+              install: {disableWait: true}
+              upgrade: {disableWait: true}
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: invoices, namespace: appliers}
+            spec:
+              service: {name: invoices}
+              environment: appliers
+              applyRef: {kind: HelmRelease, name: invoices}
+              candidates: {ociRepositoryRef: {name: invoices-candidates}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
+        as: hand
+      - wait:
+          timeout: 360s
+          check:
+            get: {kind: pacto, name: invoices, namespace: appliers}
+            expect: {json: [{path: "{.status.contract.serviceName}", empty: false}]}
+            because: appliers/invoices is reconciled
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: stage, name: invoices, namespace: appliers}
+            expect: {json: [{path: "{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}", equals: flux/Adopted/HelmRelease appliers/invoices/helm-controller labels}]}
+            because: appliers/invoices adopts its HelmRelease
+      - pass: the promoter detected helm-controller on invoices and adopted HelmRelease appliers/invoices; no value named it
+  - name: appliers_chart_promote
+    title: a promote writes the chart digest, and ships once the HelmRelease is Ready at it
+    do:
+      - use: published
+        with: {ns: appliers, stage: invoices, digest: "${IV1}"}
+      - use: first
+        with: {ns: appliers, stage: invoices, team: team-invoices, digest: "${IV1}"}
+      - use: chart
+        with: {v: 0.2.0, ref: "${I110}", var: IV2}
+      - use: published
+        with: {ns: appliers, stage: invoices, digest: "${IV2}"}
+      - use: propose
+        with: {who: alice, team: team-invoices, ns: appliers, stage: invoices, to: "${IV2}", name: invoices-0-2-0, reason: the kind run ships chart 0.2.0}
+      - use: concluded
+        with: {ns: appliers, op: invoices-0-2-0, want: Succeeded/Verified}
+      - get: {kind: ocirepository, name: invoices-chart, namespace: appliers}
+        expect: {json: [{path: "{.spec.ref.digest}", equals: "${IV2}"}]}
+        because: the promoter wrote chart 0.2.0's digest on invoices-chart
+      - get: {kind: deploy, name: invoices, namespace: appliers}
+        expect: {json: [{path: "{.spec.template.metadata.annotations.version}", equals: 0.2.0}]}
+        because: the cluster runs invoices chart 0.2.0
+      - pass: "alice promoted chart 0.2.0: the promoter wrote its digest on invoices-chart, helm-controller released it and the contract check verified it"
+  - name: appliers_conflict
+    title: a Stage whose applyRef is not the workload's manager never promotes
+    do:
+      # The workload carries helm-controller's labels; the Stage applies
+      # through an OCIRepository with no Kustomization.
+      - apply: {template: chart-source}
+        with: {ns: appliers-conflict, name: invoices, ref: "{digest: \"${IV1}\"}", labels: "labels: {delivery.pacto.trianalab.io/apply-ref: invoices}"}
+        as: hand
+      - apply: {template: chart-source}
+        with: {ns: appliers-conflict, name: invoices-candidates, ref: '{tag: "0.2.0"}', labels: ""}
+        as: hand
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: invoices
+              namespace: appliers-conflict
+              labels: {helm.toolkit.fluxcd.io/name: invoices, helm.toolkit.fluxcd.io/namespace: appliers-conflict}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: invoices}}
+              template:
+                metadata: {labels: {app: invoices}}
+                spec: {containers: [{name: app, image: registry.k8s.io/pause:3.9}]}
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: invoices, namespace: appliers-conflict}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${I100}"}
+              target: {workloadRef: {name: invoices, kind: Deployment}}
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: invoices, namespace: appliers-conflict}
+            spec:
+              service: {name: invoices}
+              environment: appliers-conflict
+              applyRef: {name: invoices}
+              candidates: {ociRepositoryRef: {name: invoices-candidates}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
+        as: hand
+      - use: reconciled
+        with: {ns: appliers-conflict, name: invoices}
+      - use: ready-reason
+        with: {ns: appliers-conflict, want: ApplierConflict}
+      - use: published
+        with: {ns: appliers-conflict, stage: invoices, digest: "${IV2}"}
+      - use: propose
+        with: {who: alice, team: team-invoices, ns: appliers-conflict, stage: invoices, to: "${IV2}", name: invoices-conflict, reason: the kind run proposes on a conflicting Stage}
+      - use: concluded
+        with: {ns: appliers-conflict, op: invoices-conflict, want: Rejected/}
+      - get: {kind: operation, name: invoices-conflict, namespace: appliers-conflict}
+        expect: {json: [{path: "{.status.reason}", matches: '^ApplierConflict'}]}
+        because: the conflicting promote is rejected as ApplierConflict
+      - get: {kind: ocirepository, name: invoices, namespace: appliers-conflict}
+        expect: {json: [{path: "{.spec.ref.digest}", equals: "${IV1}"}]}
+        because: the conflicting Stage's OCIRepository does not move
+      - pass: a Stage applying through an OCIRepository while HelmRelease appliers-conflict/invoices manages the workload reads ApplierConflict, and its promote was Rejected
+  - name: appliers_foreign
+    title: a HelmRelease whose chart is in another namespace is never written through
+    do:
+      - apply: {template: chart-source}
+        with: {ns: appliers-foreign, name: invoices-candidates, ref: '{tag: "0.1.0"}', labels: ""}
+        as: hand
+      - apply:
+          manifest: |
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            metadata:
+              name: invoices
+              namespace: appliers-foreign
+              labels: {delivery.pacto.trianalab.io/apply-ref: invoices}
+            spec:
+              interval: 1m
+              suspend: true
+              chartRef: {kind: OCIRepository, name: invoices-chart, namespace: appliers}
+              serviceAccountName: invoices-deployer
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: invoices, namespace: appliers-foreign}
+            spec:
+              service: {name: invoices}
+              environment: appliers-foreign
+              applyRef: {kind: HelmRelease, name: invoices}
+              candidates: {ociRepositoryRef: {name: invoices-candidates}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
+        as: hand
+      - use: ready-reason
+        with: {ns: appliers-foreign, want: ApplierUnreadable}
+      - use: published
+        with: {ns: appliers-foreign, stage: invoices, digest: "${IV1}"}
+      - use: propose
+        with: {who: alice, team: team-invoices, ns: appliers-foreign, stage: invoices, to: "${IV1}", name: invoices-foreign, reason: the kind run proposes through a foreign chart}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: invoices-foreign, namespace: appliers-foreign}
+            expect: {json: [{path: "{.status.phase}", matches: '^(Held|Concluded)$'}]}
+            because: appliers-foreign/invoices-foreign is planned
+      - check:
+          not:
+            get: {kind: operation, name: invoices-foreign, namespace: appliers-foreign}
+            expect: {json: [{path: "{.status.outcome}", equals: Succeeded}]}
+          because: the promote through a chart in another namespace does not succeed
+      - always:
+          for: 30s
+          check:
+            get: {kind: ocirepository, name: invoices-chart, namespace: appliers}
+            expect: {json: [{path: "{.spec.ref.digest}", equals: "${IV2}"}]}
+            because: a Stage in appliers-foreign never moves appliers/invoices-chart
+      - pass: "HelmRelease appliers-foreign/invoices names a chart in appliers: the Stage reads ApplierUnreadable and appliers/invoices-chart stays on chart 0.2.0"
+
+  # --- phase 10 ------------------------------------------------------------
+  - name: vulns_unscanned
+    title: scanner 1.0.0 declares an image and carries no SBOM, so the promote waits for a person
+    do:
+      - use: stage-ns
+        with: {ns: vulns}
+      - use: scanner
+        with: {ver: 1.0.0, publish: "${SCANNER_PUBLISH}", var: S1}
+      - use: scanner
+        with: {ver: 1.1.0, publish: "", var: S2}
+      - use: publish
+        with: {label: V1, ref: "${S1}", svc: scanner, var: SV1}
+      - use: candidate
+        with: {label: V1, svc: scanner}
+      - use: apply-env
+        with: {ns: vulns, svc: scanner, digest: "${SV1}"}
+      - use: reconciled
+        with: {ns: vulns, name: scanner}
+      - apply: {template: candidates}
+        with: {ns: vulns, svc: scanner}
+        as: hand
+      - apply:
+          manifest: |
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: scanner, namespace: vulns}
+            spec:
+              service: {name: scanner}
+              environment: vulns
+              applyRef: {name: scanner}
+              candidates: {ociRepositoryRef: {name: scanner-candidates}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}, vulnerabilities: {minSeverity: high}}
+        as: hand
+      - use: published
+        with: {ns: vulns, stage: scanner, digest: "${SV1}"}
+      - use: propose
+        with: {who: alice, team: team-scanner, ns: vulns, stage: scanner, to: "${SV1}", name: scanner-unscanned, reason: phase 10}
+      - use: held
+        with: {ns: vulns, op: scanner-unscanned}
+      - get: {kind: operation, name: scanner-unscanned, namespace: vulns}
+        expect: {json: [{path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].result}', equals: Unknown}, {path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].citation.code}', equals: VulnerabilityUnknown}]}
+        because: the one vulnerability verdict is Unknown with VulnerabilityUnknown
+      - always:
+          for: 15s
+          check:
+            get: {kind: operation, name: scanner-unscanned, namespace: vulns}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: scanner 1.0.0 does not move without a person
+      - pass: "scanner 1.0.0 is held: pacto.vulnerabilities reads Unknown (VulnerabilityUnknown), no SBOM"
+  - name: vulns_accepted_unknown
+    title: a person accepts the unknown and scanner 1.0.0 ships
+    do:
+      - personLogin: {user: carol, group: team-scanner, namespace: vulns, operation: scanner-unscanned, note: the kind run approves}
+      - use: concluded
+        with: {ns: vulns, op: scanner-unscanned, want: Succeeded/Verified}
+      - use: runs
+        with: {ns: vulns, stage: scanner, digest: "${SV1}"}
+      - use: vuln-verdict
+        with: {op: scanner-unscanned, want: '^Unknown'}
+      - pass: carol accepted the unknown alice asked for; scanner 1.0.0 runs, its vulnerability verdict still Unknown
+  - name: vulns_no_image
+    title: scanner 1.1.0 declares no image, so the gate passes with no person
+    do:
+      - use: publish
+        with: {label: V2, ref: "${S2}", svc: scanner, var: SV2}
+      - use: candidate
+        with: {label: V2, svc: scanner}
+      - use: published
+        with: {ns: vulns, stage: scanner, digest: "${SV2}"}
+      - use: propose
+        with: {who: alice, team: team-scanner, ns: vulns, stage: scanner, to: "${SV2}", name: scanner-no-image, reason: phase 10}
+      - use: concluded
+        with: {ns: vulns, op: scanner-no-image, want: Succeeded/Verified}
+      - use: vuln-verdict
+        with: {op: scanner-no-image, want: '^Pass'}
+      - get: {kind: operation, name: scanner-no-image, namespace: vulns}
+        expect: {json: [{path: "{.status.approvals}", empty: true}]}
+        because: scanner 1.1.0 needed no approval
+      - pass: scanner 1.1.0 deploys no image and passed pacto.vulnerabilities with no approval
+
+  # --- phase 11 ------------------------------------------------------------
+  - name: waves_bootstrap
+    title: rollout runs in two namespaces of the environment waves, a Stage each, two waves
+    do:
+      - use: contract
+        with: {name: rollout, ver: 1.0.0, workload: service, deps: "", var: RC1}
+      - use: contract
+        with: {name: rollout, ver: 1.1.0, workload: service, deps: "", var: RC2}
+      - use: publish
+        with: {label: W1, ref: "${RC1}", svc: rollout, var: RV1}
+      - use: candidate
+        with: {label: W1, svc: rollout}
+      - use: wave-ns
+        with: {ns: waves-1}
+      - use: wave-ns
+        with: {ns: waves-2}
+      - use: publish
+        with: {label: W2, ref: "${RC2}", svc: rollout, var: RV2}
+      - use: candidate
+        with: {label: W2, svc: rollout}
+      - use: published
+        with: {ns: waves-1, stage: rollout, digest: "${RV2}"}
+      - use: published
+        with: {ns: waves-2, stage: rollout, digest: "${RV2}"}
+  - name: waves_second_waits
+    title: the second wave waits while the first has not verified rollout 1.1.0
+    do:
+      - use: propose
+        with: {who: alice, team: team-rollout, ns: waves-2, stage: rollout, to: "${RV2}", name: rollout-wave-2, reason: phase 11}
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: operation, name: rollout-wave-2, namespace: waves-2}
+            expect: {json: [{path: "{.status.reason}", equals: Waiting}, {path: "{.status.message}", matches: WavePending}, {path: "{.status.applied}", matches: '^(false)?$'}]}
+            because: the second wave waits
+      - get: {kind: operation, name: rollout-wave-2, namespace: waves-2}
+        save: WAVE2
+      - run: [jq, -e, '.status.plan.waves | .current == 2 and (.waves | length == 2) and .waves[0].stages[0].stage == "waves-1/rollout"']
+        stdin: ${WAVE2}
+        because: the plan shows the waves
+      - always:
+          for: 15s
+          check:
+            get: {kind: operation, name: rollout-wave-2, namespace: waves-2}
+            expect: {json: [{path: "{.status.reason}", equals: Waiting}, {path: "{.status.message}", matches: WavePending}, {path: "{.status.applied}", matches: '^(false)?$'}]}
+            because: the second wave does not move before the first verified
+      - pass: waves-2/rollout waits with WavePending; the plan shows wave 2 of 2
+  - name: waves_second_follows
+    title: the first wave verifies rollout 1.1.0 and the second moves on its own
+    do:
+      - use: propose
+        with: {who: alice, team: team-rollout, ns: waves-1, stage: rollout, to: "${RV2}", name: rollout-wave-1, reason: phase 11}
+      - use: concluded
+        with: {ns: waves-1, op: rollout-wave-1, want: Succeeded/Verified}
+      - get: {kind: stage, name: rollout, namespace: waves-1}
+        expect: {json: [{path: "{.status.verifiedAt}", empty: false}]}
+        because: waves-1/rollout has a verifiedAt
+      - use: concluded
+        with: {ns: waves-2, op: rollout-wave-2, want: Succeeded/Verified}
+      - use: runs
+        with: {ns: waves-2, stage: rollout, digest: "${RV2}"}
+      - get: {kind: operation, name: rollout-wave-2, namespace: waves-2}
+        save: WAVE2_DONE
+      - run: [jq, -e, '[.status.verdicts[]? | select(.gate == "pacto.waves")][0] | .result == "Pass" and .citation.wave == "2" and .citation.waves == "2"']
+        stdin: ${WAVE2_DONE}
+        because: the second wave records pacto.waves Pass, wave 2 of 2
+      - pass: waves-1 verified rollout 1.1.0 (verifiedAt stamped); waves-2 followed with pacto.waves Pass, wave 2 of 2
+
+  # --- phase 10, the confirmed vulnerability (alone, last) ------------------
+  - name: vulns_block_published
+    title: a person publishes the Stage block scanner over the hand-written Stage, and CI's signed scan reports a High CVE
+    do:
+      - run: [go, build, -o, "${VULNSIGN}", ./tests/acceptance/kind/vulnsign]
+        dir: ${ROOT}
+        because: vulnsign builds
+      - use: scanner
+        with: {ver: 1.2.0, publish: "${SCANNER_PUBLISH}", var: S3}
+      - run: [printf, "%s", "${S3}"]
+        save: {var: BUNDLE, regex: '^oci://[^/]+/(.+)$'}
+      - use: publish
+        with: {label: V3, ref: "${S3}", svc: scanner, var: SV3}
+      # CI scans the image 1.2.0 deploys and signs what it attached; the
+      # owner (scanner's email contact) signs an exception, kept aside.
+      - run: ["${VULNSIGN}", -root, "${VULNS_ROOT}", -registry, "${LREG}", -as, "${REG_HOST}", -bundle, "${BUNDLE}", -image, apps/scanner-image,
+              -subject, "${SOURCE}/.github/workflows/release.yml@refs/heads/main", -repository, "${SOURCE}", -email, a@e.com, -cve, "${CVE}",
+              -exception, "${VULNS_EXCEPTION}"]
+        because: vulnsign publishes scanner 1.2.0's signed scan
+      # A person tightens the Stage's gate through the block flow, adopting
+      # the hand-written Stage by its uid: the same spec, minSeverity medium.
+      - run: [go, build, -o, "${LADDER_BIN}", ./tests/acceptance/kind/laddersign]
+        dir: ${ROOT}
+        because: laddersign builds
+      - get: {kind: stage, name: scanner, namespace: vulns}
+        expect: {json: [{path: "{.metadata.uid}", empty: false}]}
+        save: {var: SCANNER_UID, path: "{.metadata.uid}"}
+        because: the Stage vulns/scanner has a uid
+      - write:
+          path: ${KEYDIR}/stages/scanner.yaml
+          content: |
+            namespace: vulns
+            adopts: ${SCANNER_UID}
+            spec:
+              service: {name: scanner}
+              environment: vulns
+              applyRef: {name: scanner}
+              candidates: {ociRepositoryRef: {name: scanner-candidates}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}, vulnerabilities: {minSeverity: medium}}
+      - run: ["${LADDER_BIN}", -root, "${STAGE_ROOT}", -stage, "${KEYDIR}/stages/scanner.yaml", -registry, "${REG_HOST}", -email, stage-owner@e.com, -issuer, "${STAGE_ISSUER}"]
+        env: {HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}"}
+        expect: {contains: ["pacto-stages:scanner-1 "]}
+        because: laddersign publishes the Stage block scanner-1
+      - run: [jq, -nc, --rawfile, r, "${VULNS_ROOT}", --rawfile, s, "${STAGE_ROOT}", --arg, si, "${STAGE_ISSUER}",
+              '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $r}, {issuer: $si, subjects: "[^@]+@e\\.com", trustedRoot: $s}]']
+        save: SIGNERS
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
+              --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${VULNS_ROOT}",
+              --set-json, "delivery.identities.signers=${SIGNERS}", --wait, --timeout, 240s]
+        timeout: 5m
+        because: the pacto-operator chart rolls out the publisher rule and the owner's signer
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=120s]
+        because: the promoter rolls out
+      - wait:
+          timeout: 360s
+          check:
+            get: {kind: stage, name: scanner, namespace: vulns}
+            expect:
+              json:
+                - {path: "{.metadata.uid}", equals: "${SCANNER_UID}"}
+                - {path: "{.spec.gates.vulnerabilities.minSeverity}", equals: medium}
+                - {path: '{.metadata.labels.pacto\.trianalab\.io/block-version}', equals: scanner-1}
+                - {path: '{.metadata.annotations.pacto\.trianalab\.io/source}', matches: '/pacto-stages@sha256:'}
+            because: the promoter applies the Stage block scanner-1 over the adopted Stage
+      - pass: the promoter adopted the hand-written Stage scanner into its block and applied minSeverity medium from pacto-stages
+      - use: candidate
+        with: {label: V3, svc: scanner}
+      - use: published
+        with: {ns: vulns, stage: scanner, digest: "${SV3}"}
+      - pass: scanner 1.2.0's image carries a signed SBOM and a signed scan reporting ${CVE} (High)
+  - name: vulns_blocked
+    title: the signed scan blocks scanner 1.2.0
+    do:
+      - use: propose
+        with: {who: alice, team: team-scanner, ns: vulns, stage: scanner, to: "${SV3}", name: scanner-vulnerable, reason: phase 10}
+      - use: concluded
+        with: {ns: vulns, op: scanner-vulnerable, want: Rejected/}
+      - get: {kind: operation, name: scanner-vulnerable, namespace: vulns}
+        expect:
+          json:
+            - {path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].result}', equals: Fail}
+            - {path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].citation.code}', equals: VulnerabilityBlocksPromotion}
+            - {path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].citation.ids}', equals: "${CVE}"}
+            - {path: '{.status.verdicts[?(@.gate=="pacto.vulnerabilities")].citation.minSeverity}', equals: medium}
+        because: the one vulnerability verdict is Fail with VulnerabilityBlocksPromotion naming ${CVE} at the block's medium
+      - pass: "scanner 1.2.0 is refused at the Stage block's minSeverity medium: pacto.vulnerabilities reads Fail (VulnerabilityBlocksPromotion, ${CVE})"
+  - name: vulns_excepted
+    title: the owner's signed exception clears scanner 1.2.0
+    do:
+      - run: ["${VULNSIGN}", -registry, "${LREG}", -bundle, "${BUNDLE}", -attach, "${VULNS_EXCEPTION}"]
+        because: vulnsign attaches the owner's exception
+      - use: propose
+        with: {who: alice, team: team-scanner, ns: vulns, stage: scanner, to: "${SV3}", name: scanner-excepted, reason: phase 10}
+      - use: concluded
+        with: {ns: vulns, op: scanner-excepted, want: Succeeded/Verified}
+      - use: runs
+        with: {ns: vulns, stage: scanner, digest: "${SV3}"}
+      - use: vuln-verdict
+        with: {op: scanner-excepted, want: '^Pass'}
+      - get: {kind: operation, name: scanner-excepted, namespace: vulns}
+        expect: {json: [{path: "{.status.approvals}", empty: true}]}
+        because: the excepted version needed no approval
+      - pass: a@e.com's exception covers ${CVE}; scanner 1.2.0 passed pacto.vulnerabilities with no approval and runs

@@ -15,7 +15,7 @@ kinds:
       admission: raw claim applied by hand in a guarded namespace
       after_apply: out of range
     parity: block plan <kind>[/<name>]
-    e2e: delivery.sh
+    e2e: scenarios/delivery-core.yaml
   offering:
     conformance:
       check: required parameter missing
@@ -141,7 +141,7 @@ kinds:
       admission: stage written outside its block
       after_apply: "n/a: the promoter applies the newest declaration; the vulnerability gate it carries judges the next promote (internal/delivery TestStagesApplyFromOCI)"
     parity: block plan <kind>[/<name>]
-    e2e: delivery-vulnerabilities.sh
+    e2e: scenarios/delivery-publish.yaml
   interface:
     conformance:
       check: interface core invalid

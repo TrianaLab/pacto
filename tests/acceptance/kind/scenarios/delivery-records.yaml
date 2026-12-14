@@ -1,0 +1,592 @@
+# Kind acceptance for Pacto delivery, phase 6 ("records"), the declarative
+# port of delivery-records.sh, after phases 1 and 3, whose operations it
+# reads. The recorder ran for the whole run with an Ed25519 key the run
+# generated, writing to zot, which serves the OCI Referrers API natively. It
+# proves against the registry:
+#   - a recorder that was down records what concluded meanwhile, once each;
+#   - a record whose payload was changed is ignored, a trusted record that
+#     goes missing or a validly signed one that breaks the chain stops the
+#     recorder and freezes the Stage until the stream is repaired and a
+#     person unfreezes it;
+#   - the operator publishes the cluster's signed target snapshot, and pacto
+#     impact, with no kubeconfig, finds it and gates on it only when a key
+#     scoped to the cluster verifies it;
+#   - every operation of the run, refusals included, has a signed record, and
+#     no seq of any Stage is a gap or recorded twice, Stage by Stage and in
+#     one fleet walk;
+#   - a record is attached to the version it moved to, the one it moved from,
+#     that version's contract and the Stage's stream anchor, and cosign, with
+#     no Pacto involved, verifies it against the recorder's public key;
+#   - history and blame answer from the records, even for an operation the
+#     cluster forgot; undo returns a plan and proposes nothing; a plan cites
+#     what the records say happened to the version elsewhere;
+#   - nobody but the recorder moves the stream head, and the recorder writes
+#     records, never what runs;
+#   - every concluded operation under a Stage has exactly one unsigned run
+#     record from the promoter in the stats repository, naming no user.
+# The CLI runs on the host: HTTP_PROXY sends its plain-HTTP registry traffic
+# to the forward, so the in-cluster names the recorder wrote resolve.
+name: delivery-records
+summary: delivery phase 6 after phases 1 and 3, signed records, their repair, the target snapshot and the run records
+profile: delivery
+budget: 43m
+vars:
+  M: publish-manual
+  STREAMS_LOCAL: ${LREG}/${STREAMS_REPO}
+  RTMP: ${WORK}/records
+
+templates:
+  targets-trust: |
+    keys:
+      - name: installation-${UID8}
+        publicKey: |
+          -----BEGIN PUBLIC KEY-----
+          ${KEY_FOLDED}
+          -----END PUBLIC KEY-----
+        streams: ["${streams}"]
+
+macros:
+  # refuse name: a refusal on publish-manual/billing: FOREIGN is never
+  # published, so the promote is Rejected at once.
+  refuse:
+    - use: agent-propose
+      with: {ns: "${M}", stage: billing, to: "${FOREIGN}", name: "${name}", reason: phase 6}
+    - wait:
+        timeout: 90s
+        check:
+          get: {kind: operation, name: "${name}", namespace: "${M}"}
+          expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+          because: ${name} concludes
+  recorded:
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: operation, name: "${name}", namespace: "${M}"}
+          expect: {json: [{path: "{.status.record.digest}", empty: false}]}
+          because: ${name} is recorded
+  # rec-verify: record verify of publish-manual/billing passes.
+  rec-verify:
+    - pacto: [delivery, --trust, "${RECORDER_PUB}", record, verify, -n, "${M}", --stage, billing, --output-format, json]
+      env: {KUBECONFIG: "${AGENT_A}"}
+      save: VERIFY_OUT
+      because: record verify passes on ${M}/billing
+  # head-bundle: the newest record of publish-manual/billing, as RTMP/head.json;
+  # its manifest saved as HEAD.
+  head-bundle:
+    - use: rec-verify
+    - run: [jq, -r, '.records[-1].manifest']
+      stdin: ${VERIFY_OUT}
+      save: HEAD
+    - run: [oras, manifest, fetch, --plain-http, "${STREAMS_LOCAL}@${HEAD}"]
+      save: {var: HEAD_LAYER, path: "{.layers[0].digest}"}
+    - run: [oras, blob, fetch, --plain-http, --output, "${RTMP}/head.json", "${STREAMS_LOCAL}@${HEAD_LAYER}"]
+      because: the newest record is fetched
+  # attach file var: attach a bundle to the Stage's anchor the way the
+  # recorder does; its manifest saved as var.
+  attach:
+    - get: {kind: stage, name: billing, namespace: "${M}"}
+      save: {var: ANCHOR_REF, path: "{.status.stream.anchor}"}
+    - run: [printf, "%s", "${ANCHOR_REF}"]
+      save: {var: ANCHOR, regex: '(sha256:[0-9a-f]{64})$'}
+    - run: [oras, attach, --plain-http, --artifact-type, application/vnd.dev.sigstore.bundle.v0.3+json,
+            --annotation, dev.sigstore.bundle.predicateType=delivery.pacto.trianalab.io/operation/v1, --annotation, dev.sigstore.bundle.content=dsse-envelope,
+            --format, "go-template={{.digest}}", "${STREAMS_LOCAL}@${ANCHOR}", "${file}:application/vnd.dev.sigstore.bundle.v0.3+json"]
+      dir: ${RTMP}
+      save: ${var}
+      because: the bundle ${file} is attached to the anchor
+  # stop-on what held: the recorder refuses the stream and the promoter
+  # freezes the Stage: the new refusal held stays unrecorded.
+  stop-on:
+    - use: refuse
+      with: {name: "${held}"}
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: stage, name: billing, namespace: "${M}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="RecordStoreReady")].reason}', equals: StreamConflict}]}
+          because: the recorder stops on the ${what} record
+    - wait:
+        timeout: 60s
+        check:
+          get: {kind: stage, name: billing, namespace: "${M}"}
+          expect: {json: [{path: "{.status.frozen}", equals: "true"}]}
+          because: the Stage is frozen on the ${what} record
+    - get: {kind: stage, name: billing, namespace: "${M}"}
+      expect: {json: [{path: "{.status.frozenReason}", matches: StreamConflict}]}
+      because: the freeze says StreamConflict
+    - always:
+        for: 6s
+        check:
+          get: {kind: operation, name: "${held}", namespace: "${M}"}
+          expect: {json: [{path: "{.status.record.digest}", empty: true}]}
+          because: ${held} is not recorded on a stream in conflict
+  # repaired what held n: once the stream is mended the recorder resumes,
+  # held is recorded and a person unfreezes the Stage.
+  repaired:
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: stage, name: billing, namespace: "${M}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="RecordStoreReady")].status}', equals: "True"}]}
+          because: the recorder resumes once the stream is repaired after the ${what} record
+    - use: recorded
+      with: {name: "${held}"}
+    - run: ["${PACTO}", delivery, propose, -n, "${M}", --stage, billing, --type, unfreeze, --name, "records-unfreeze-${n}", --reason, stream repaired]
+      as: person:alice:team-billing
+      because: alice unfreezes the Stage
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: operation, name: "records-unfreeze-${n}", namespace: "${M}"}
+          expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+          because: records-unfreeze-${n} concludes
+    - get: {kind: operation, name: "records-unfreeze-${n}", namespace: "${M}"}
+      expect: {json: [{path: "{.status.outcome}", equals: Succeeded}]}
+      because: records-unfreeze-${n} succeeds
+    - get: {kind: stage, name: billing, namespace: "${M}"}
+      expect: {json: [{path: "{.status.frozen}", matches: '^(false)?$'}]}
+      because: the Stage is unfrozen after a person unfroze it
+    # The next forgery reads the head: the unfreeze must be in the stream.
+    - use: recorded
+      with: {name: "records-unfreeze-${n}"}
+    - use: rec-verify
+  # records-on repo digest uid what: exactly one operation record of uid is
+  # attached to repo@digest.
+  records-on:
+    - run: [oras, discover, --plain-http, --format, json, "${LREG}/${repo}@${digest}"]
+      save: ON_REFS
+    - run: [jq, -e, --arg, u, "${uid}", '[.. | objects | select((.annotations // {}) | .["dev.pacto.uid"] == $u and .["dev.sigstore.bundle.predicateType"] == "delivery.pacto.trianalab.io/operation/v1")] | length == 1']
+      stdin: ${ON_REFS}
+      because: ${what}
+  # recorder-refused kind name edit: the recorder writing edit on test's
+  # kind/name status is refused.
+  recorder-refused:
+    - get: {kind: "${kind}", name: "${name}", namespace: test}
+      save: RECORDER_OBJ
+    - run: [jq, "${edit}"]
+      stdin: ${RECORDER_OBJ}
+      save: RECORDER_EDIT
+    - run: [kubectl, --as, "system:serviceaccount:${DNS}:pacto-operator-delivery-recorder", replace, --subresource=status, -f, -]
+      stdin: ${RECORDER_EDIT}
+      expect: {exit: any, contains: [the Pacto delivery recorder writes records, never what runs]}
+      because: the recorder cannot write ${edit} on ${kind}/${name}
+  # impact trust exit: pacto impact of payments 1.0.0 -> a breaking 2.0.0
+  # the way CI runs it, registry access and no kubeconfig, with the trust
+  # config trust (none when empty); saves its output as IMPACT.
+  impact:
+    - run: ["${PACTO}", impact, "${C100}", "${WORK}/breaking", --local, ""]
+      env: {HTTP_PROXY: "http://${LREG}", PACTO_INSECURE_REGISTRIES: "${REG_HOST}", KUBECONFIG: /dev/null, PACTO_DELIVERY_TRUST: "${trust}"}
+      expect: {exit: "${exit}"}
+      save: IMPACT
+      because: ${what}
+
+steps:
+  - name: consumers
+    title: the consumers checkout (^1.0.0) and ledger (>=1.0.0) in both environments
+    do: [{use: core-consumers}]
+  - name: stages
+    title: Flux sources, Kustomizations and Stages
+    do: [{use: core-stages}]
+  - name: bootstrap
+    title: alice ships A to test and prod, and each Stage climbs to autonomous
+    do: [{use: core-bootstrap}]
+  - name: items_1_3_8
+    title: B (compatible) ships to production with no person, and a stale check never counts
+    do: [{use: core-stale-check}]
+  - name: item_2
+    title: C (broken) fails in test, is rolled back once, never reaches prod and is never retried
+    do: [{use: core-rollback}]
+  - name: item_5
+    title: a published artifact whose contract cannot be read waits for a person instead of shipping
+    do: [{use: core-unknown}]
+  - name: item_6
+    title: two agents propose at once; exactly one wins
+    do: [{use: core-race}]
+  - name: item_4
+    title: F (payments 2.0.0) breaks checkout; it waits, and only checkout's team is asked
+    do: [{use: core-breaking}]
+  - name: default_approvers
+    title: an Approval from someone who may not update the workload never counts
+    do: [{use: core-default-approvers}]
+  - name: item_7
+    title: a person's rollback in prod is not undone by automation
+    do: [{use: core-human-rollback}]
+  - name: admission
+    title: the intent is immutable, and only break-glass edits the pointer
+    do: [{use: core-admission}]
+  - name: no_witnessed_promote
+    title: no promote in the run produced a witnessed override
+    do: [{use: core-no-witnessed-promote}]
+  - name: metrics_events
+    title: the promoter counts what it concluded and says so in Events
+    do: [{use: core-metrics-events}]
+  - name: referrer_deleted_holds
+    title: a version whose signature was deleted is held by Flux's verify, never runs, and the Stage freezes
+    do: [{use: core-referrer-deleted}]
+  - name: publish_setup
+    title: "phase 3: pacto publish, and a Stage that promotes only what it published"
+    do: [{use: publish-setup}]
+  - name: publish_plan
+    title: --plan lists what is missing and writes nothing
+    do: [{use: publish-plan}]
+  - name: publish_signed
+    title: "publish: signed, the deploy artifact naming its contract"
+    do: [{use: publish-signed}]
+  - name: publish_idempotent
+    title: the same publish again writes nothing
+    do: [{use: publish-idempotent}]
+  - name: publish_breaking
+    title: a breaking change published as a minor is refused
+    do: [{use: publish-breaking}]
+  - name: publish_ships
+    title: the published version is what a person ships first; then the Stage climbs to autonomous
+    do: [{use: publish-ships}]
+  - name: publish_propose
+    title: publish --propose waits for Flux, then proposes on a Stage that does not promote by itself
+    do: [{use: publish-propose}]
+  - name: publish_foreign
+    title: an artifact pushed another way is never a candidate
+    do: [{use: publish-foreign}]
+  - name: publish_ready
+    title: a Stage whose candidate sets no spec.verify is not Ready
+    do: [{use: publish-ready}]
+
+  - name: recorder_catches_up
+    title: a recorder that was down records what concluded meanwhile, once each
+    do:
+      - run: [mkdir, -p, "${RTMP}"]
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery-recorder, --replicas=0]
+      - run: [kubectl, -n, "${DNS}", wait, --for=delete, pod, -l, app.kubernetes.io/component=delivery-recorder, --timeout=120s]
+        expect: {exit: any}
+      - use: refuse
+        with: {name: records-down-1}
+      - use: refuse
+        with: {name: records-down-2}
+      - run: [kubectl, -n, "${M}", delete, operation, records-down-2, --wait=false]
+      - always:
+          for: 9s
+          check:
+            all:
+              - get: {kind: operation, name: records-down-1, namespace: "${M}"}
+                expect: {json: [{path: "{.status.record.digest}", empty: true}]}
+              - run: [kubectl, -n, "${M}", get, operation, records-down-2]
+            because: nothing is recorded or let go while the recorder is down
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery-recorder, --replicas=1]
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery-recorder, --timeout=180s]
+        because: the recorder comes back
+      - use: recorded
+        with: {name: records-down-1}
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, -n, "${M}", get, operation, records-down-2]
+            expect: {exit: failure}
+            because: the cancelled records-down-2 is recorded and let go
+      - use: rec-verify
+      - get: {kind: stage, name: billing, namespace: "${M}"}
+        save: {var: SEQ, path: "{.status.stream.seq}"}
+      # One record per seq and no gap: nothing was written twice or skipped.
+      - run: [jq, -e, --argjson, seq, "${SEQ}", '.ok and (.records | length) == $seq and ([.records[] | select(.kind == "gap")] | length) == 0']
+        stdin: ${VERIFY_OUT}
+        because: after the restart the stream has no gap and no duplicate
+      - pass: with the recorder down records-down-1 and records-down-2 waited; back up, each was recorded once, with no gap
+      - get: {kind: stage, name: billing, namespace: "${M}"}
+        expect: {json: [{path: "{.status.stream.registryMode}", equals: native}]}
+        because: registryMode is native on zot
+  - name: changed_record_ignored
+    title: a record whose payload was changed is ignored
+    do:
+      # Anyone who can push to the streams repository can attach a record,
+      # so one no trusted key signed is not the stream's history.
+      - use: head-bundle
+      - records: {bundle: {from: "${RTMP}/head.json", edit: '.predicate.time.finished = "2000-01-01T00:00:00Z"', out: "${RTMP}/tampered.json"}}
+      - use: attach
+        with: {file: tampered.json, var: TAMPERED}
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", record, verify, -n, "${M}", --stage, billing]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        expect: {exit: any, contains: ["unreadable: ${TAMPERED}: signature"]}
+        because: record verify refuses the changed record
+      - use: refuse
+        with: {name: records-ignored}
+      - use: recorded
+        with: {name: records-ignored}
+      - get: {kind: stage, name: billing, namespace: "${M}"}
+        expect: {json: [{path: '{.status.conditions[?(@.type=="RecordStoreReady")].message}', matches: "${TAMPERED}"}, {path: "{.status.frozen}", matches: '^(false)?$'}]}
+        because: RecordStoreReady names the ignored record and nothing froze
+      - run: [oras, manifest, delete, --plain-http, --force, "${STREAMS_LOCAL}@${TAMPERED}"]
+      - pass: "the changed record failed its signature and was ignored: the recorder named it, kept recording and nothing froze"
+  - name: missing_record_stops
+    title: a trusted record that goes missing stops the recorder
+    do:
+      - use: head-bundle
+      - run: [oras, manifest, delete, --plain-http, --force, "${STREAMS_LOCAL}@${HEAD}"]
+        because: the newest record is deleted
+      - use: stop-on
+        with: {what: missing, held: records-missing}
+      # Attaching the same signed bundle again restores the record: its id
+      # is the digest of its payload, whatever manifest carries it.
+      - use: attach
+        with: {file: head.json, var: RESTORED}
+      - use: repaired
+        with: {what: missing, held: records-missing, n: "1"}
+      - pass: the newest record went missing; the recorder stopped and the Stage froze until the record was restored and alice unfroze it
+  - name: broken_chain_refused
+    title: a validly signed record that breaks the chain is refused
+    do:
+      - use: head-bundle
+      - records: {bundle: {from: "${RTMP}/head.json", edit: '.predicate.chain.seq += 1 | .predicate.chain.parent = "sha256:" + ("0" * 64) | .predicate.intent.uid = "forged"', key: "${RECORDER_KEY}", out: "${RTMP}/fork.json"}}
+      - use: attach
+        with: {file: fork.json, var: FORK}
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", record, verify, -n, "${M}", --stage, billing]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        expect: {exit: any, contains: [does not chain from]}
+        because: record verify refuses the broken chain
+      - use: stop-on
+        with: {what: fork, held: records-fork}
+      - run: [oras, manifest, delete, --plain-http, --force, "${STREAMS_LOCAL}@${FORK}"]
+        because: the forged record is removed
+      - use: repaired
+        with: {what: fork, held: records-fork, n: "2"}
+      - pass: the forged record broke the chain; the recorder stopped and the Stage froze until it was removed and alice unfroze it
+  - name: target_snapshot
+    title: CI reads the operator's signed target snapshot without a kubeconfig
+    do:
+      - get: {kind: namespace, name: kube-system}
+        save: {var: KS_UID, path: "{.metadata.uid}"}
+      - run: [printf, "%s", "${KS_UID}"]
+        save: {var: UID8, regex: '^(.{8})'}
+      - wait:
+          timeout: 120s
+          check:
+            tags: pacto-targets
+            expect: {json: [{path: "{[*]}", contains: ["cluster-${KS_UID}"]}]}
+            because: the operator publishes pacto-targets:cluster-${KS_UID}
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: cm, name: pacto-operator-detected, namespace: "${NS}"}
+            expect: {json: [{path: '{.data.detected\.json}', inner: "{.installation.snapshotKey}", empty: false}]}
+            save: {var: SNAPSHOT_KEY, path: '{.data.detected\.json}', inner: "{.installation.snapshotKey}"}
+            because: the detected ConfigMap advertises installation.snapshotKey
+      - run: [fold, -w, "64"]
+        stdin: ${SNAPSHOT_KEY}
+        save: KEY_LINES
+      - run: [sed, "s/^/      /"]
+        stdin: ${KEY_LINES}
+        save: KEY_FOLDED
+      - write: {path: "${RTMP}/targets-trust.yaml", template: targets-trust}
+        with: {streams: "${KS_UID}/pacto-targets/snapshot"}
+      - write: {path: "${RTMP}/targets-trust-unscoped.yaml", template: targets-trust}
+        with: {streams: "*/pacto-targets/snapshot"}
+      # The gate holds only BREAKING changes, and C200 changes nothing but
+      # the version, so the new revision is a local 2.0.0 that also changes
+      # the workload (pushing it would move payments' tags).
+      - write: {path: "${WORK}/breaking/pacto.yaml", template: contract}
+        with: {name: payments, ver: 2.0.0, workload: job, deps: ""}
+      - use: impact
+        with: {trust: "${RTMP}/targets-trust.yaml", exit: "1", what: a verified snapshot with checkout on ^1.0.0 blocks payments 2.0.0}
+      - run: [printf, "%s", "${IMPACT}"]
+        expect: {matches: ['(?m)^Targets: .*cluster ${UID8}, .*, complete, signed by installation-${UID8}']}
+        because: the Targets line is complete and signed by installation-${UID8}
+      - pass: pacto impact found ${REG_HOST}/pacto-targets from the provider ref, verified cluster-${KS_UID} with a key scoped to it and blocked the release
+      # The same installation key under an entry not scoped to the cluster
+      # verifies the signature and still reads partial.
+      - use: impact
+        with: {trust: "${RTMP}/targets-trust-unscoped.yaml", exit: any, what: pacto impact reads the snapshot under an unscoped entry}
+      - run: [printf, "%s", "${IMPACT}"]
+        expect: {matches: ['(?m)^Targets: .*signed by installation-${UID8} \(not scoped to this cluster\)', '(?m)^warning: answer is partial']}
+        because: an unscoped entry is named unscoped and leaves the answer partial
+      - pass: the installation key under an entry not scoped to cluster-${KS_UID} leaves the answer partial
+      - use: impact
+        with: {trust: "", exit: failure, what: an unverified snapshot does not clear the release}
+      - run: [printf, "%s", "${IMPACT}"]
+        expect: {matches: ['(?m)^Targets: .*unverified', '(?m)^warning: answer is partial']}
+        because: without a trust config the snapshot reads unverified and the answer is partial
+      - pass: without a trust config the snapshot reads unverified, the answer is partial and the release is not cleared
+
+  - name: every_operation_recorded
+    title: every operation of the run has a signed record
+    do:
+      - wait:
+          timeout: 240s
+          check:
+            all:
+              - get: {kind: operations, allNamespaces: true}
+                save: ALL_OPS
+              - run: [jq, -e, '[.items[] | select(.metadata.deletionTimestamp or (.status.phase == "Concluded" and (.status.seq // 0) > 0 and (.status.record == null or ((.metadata.finalizers // []) | index("delivery.pacto.trianalab.io/record")))))] | length == 0']
+                stdin: ${ALL_OPS}
+            because: no operation still waits for a record
+      - run: [jq, -r, '[.items[] | select(.status.record) | .status.outcome] | unique | join(",")']
+        stdin: ${ALL_OPS}
+        expect: {contains: [Succeeded, Failed, Rejected, Witnessed]}
+        save: OUTCOMES
+        because: recorded operations ended Succeeded, Failed, Rejected and Witnessed
+      # Cancelling deletes the operation; its record is what is left of it.
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", history, -n, test, --stage, payments, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: TEST_HISTORY
+      - run: [jq, -e, '[.entries[] | select(.outcome == "Cancelled" and .record != "")] | length >= 1']
+        stdin: ${TEST_HISTORY}
+        because: test's cancelled operation has a record
+      - pass: "every concluded operation has a record and lost its finalizer; recorded outcomes: ${OUTCOMES}, Cancelled"
+  - name: every_stage_verifies
+    title: record verify passes on every Stage, with no gap and no seq recorded twice
+    do:
+      - records: {verify: {trust: "${RECORDER_PUB}", kubeconfig: "${AGENT_A}", min: 4}}
+        save: STAGE_COUNT
+      - pass: record verify passes on all ${STAGE_COUNT} Stages, one record per seq
+  - name: fleet_audit
+    title: "the fleet audit: record verify --all and history --all read every Stage in one walk"
+    do:
+      - get: {kind: stages, allNamespaces: true}
+        save: ALL_STAGES
+      - run: [jq, -c, '[.items[] | {key: "\(.metadata.namespace)/\(.metadata.name)", value: (.status.stream.seq // 0)}] | from_entries']
+        stdin: ${ALL_STAGES}
+        save: WANT
+      - run: [jq, length]
+        stdin: ${WANT}
+        save: TOTAL
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", record, verify, --all, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: VERIFY_ALL
+        because: record verify --all succeeds
+      - run: [jq, -e, --argjson, want, "${WANT}", '.ok and .completeness == "complete" and (.unreadable // [] | length) == 0 and all(.streams[]; .ok) and ([.streams[] | {key: .stage, value: (.records | length)}] | from_entries) == $want']
+        stdin: ${VERIFY_ALL}
+        because: record verify --all verifies every Stage with one record per seq
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", history, --all, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: HISTORY_ALL
+        because: history --all succeeds
+      - run: [jq, -e, --argjson, total, "${TOTAL}", '.completeness == "complete" and (.unreadable // [] | length) == 0 and (.histories | length) == $total and all(.histories[]; .source == "records" and .completeness == "complete")']
+        stdin: ${HISTORY_ALL}
+        because: history --all reads every Stage from its records
+      - pass: record verify --all verifies all ${TOTAL} Stages, one record per seq; history --all reads all ${TOTAL} from their records
+  - name: record_attached
+    title: a record is attached to the version, the one it replaced, the contract and the anchor
+    do:
+      - get: {kind: operation, name: "${OPC}", namespace: test}
+        save: {var: OPC_UID, path: "{.metadata.uid}"}
+      - run: [printf, "%s", "${C120}"]
+        save: {var: C120_DIGEST, regex: '@(sha256:[0-9a-f]{64})$'}
+      - get: {kind: stage, name: payments, namespace: test}
+        save: {var: TEST_ANCHOR_REF, path: "{.status.stream.anchor}"}
+      - run: [printf, "%s", "${TEST_ANCHOR_REF}"]
+        save: {var: TEST_ANCHOR, regex: '(sha256:[0-9a-f]{64})$'}
+      - get: {kind: operation, name: foreign, namespace: publish}
+        save: {var: FOREIGN_UID, path: "{.metadata.uid}"}
+      - use: records-on
+        with: {repo: apps/payments, digest: "${C}", uid: "${OPC_UID}", what: C's failed promote is recorded on C}
+      - use: records-on
+        with: {repo: apps/payments, digest: "${B}", uid: "${OPC_UID}", what: "C's failed promote is recorded on B, the version it replaced"}
+      - use: records-on
+        with: {repo: demo/payments, digest: "${C120_DIGEST}", uid: "${OPC_UID}", what: C's failed promote is recorded on its contract}
+      - use: records-on
+        with: {repo: "${STREAMS_REPO}", digest: "${TEST_ANCHOR}", uid: "${OPC_UID}", what: C's failed promote is on the stream anchor}
+      - use: records-on
+        with: {repo: apps/billing, digest: "${FOREIGN}", uid: "${FOREIGN_UID}", what: the refused promote of the unsigned artifact is recorded on it}
+      - pass: the failed promote of C is on C, B, its contract and the anchor; the refusal of 9.9.9 is on 9.9.9
+  - name: cosign_verifies_record
+    title: cosign verifies a record with the recorder's public key, no Pacto involved
+    do:
+      - records: {record: {namespace: test, operation: "${OPC}", stage: payments}, streams: "${STREAMS_LOCAL}", trust: "${RECORDER_PUB}"}
+        save: C_RECORD
+      - run: [jq, -e, --arg, c, "${C}", '.predicate.outcome.result == "Failed" and .predicate.intent.params.to == $c and .predicate.actor.class == "controller"']
+        stdin: ${C_RECORD}
+        because: C's record says the promoter's promote of C failed
+      - pass: cosign verify-blob-attestation verifies C's record, which says the promote of C failed
+  - name: history_blame
+    title: history and blame answer from the records
+    do:
+      - get: {kind: operations, namespace: prod}
+        save: PROD_OPS
+      - run: [jq, -r, '[.items[] | select(.status.record)] | sort_by(.status.seq) | .[0].metadata.name']
+        stdin: ${PROD_OPS}
+        save: FIRST_PROD
+      # Admission keeps a moved operation from hand deletes; the namespace
+      # controller may still remove it, which is how a cluster forgets one.
+      - run: [kubectl, -n, prod, delete, operation, "${FIRST_PROD}", --wait=true, --as, "system:serviceaccount:kube-system:namespace-controller"]
+        because: the namespace controller removes ${FIRST_PROD}
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", history, -n, prod, --stage, payments, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: PROD_HISTORY
+      - run: [jq, -e, --arg, n, "${FIRST_PROD}", '.source == "records" and .completeness == "complete" and ([.entries[] | select(.operation == $n and .record != "")] | length) == 1']
+        stdin: ${PROD_HISTORY}
+        because: history reads ${FIRST_PROD} from its record once the cluster forgot it
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", blame, -n, test, --stage, payments, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: BLAME
+      - run: [jq, -e, --arg, f, "${F}", --arg, op, "${OPF}", '.source == "records" and .completeness == "complete" and .digest == $f and .change.operation == $op and (.approvals | map(select(.by == "alice" and .note == "checkout migrates next sprint")) | length) == 1']
+        stdin: ${BLAME}
+        because: blame names alice's approval of F in test
+      - pass: history reads the deleted ${FIRST_PROD} from its record; blame names ${OPF} and alice's approval
+  - name: undo_plan
+    title: undo returns a plan and proposes nothing; a plan cites the records of its version
+    do:
+      - get: {kind: operations, namespace: test}
+        save: {var: BEFORE_OPS, path: "{.items[*].metadata.name}"}
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", undo, -n, test, "${OPF}", --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: UNDO
+      - run: [jq, -e, --arg, op, "${OPF}", '.kind == "rollback" and .plan.intentDigest != "" and (.command | contains("--undoes " + $op))']
+        stdin: ${UNDO}
+        because: undo of ${OPF} is a rollback plan
+      - get: {kind: operations, namespace: test}
+        expect: {json: [{path: "{.items[*].metadata.name}", equals: "${BEFORE_OPS}"}]}
+        because: undo proposes nothing
+      - pacto: [delivery, --trust, "${RECORDER_PUB}", plan, -n, prod, --stage, payments, --to, "${C}", --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: PLAN_C
+      - run: [jq, -e, '.precedent.completeness == "complete" and (.precedent.entries | map(select(.outcome == "Failed" and (.stream | endswith("/test/payments")))) | length) >= 1']
+        stdin: ${PLAN_C}
+        because: a plan of C in prod cites C's failure in test
+      - pass: undo plans a rollback of ${OPF} and proposes nothing; planning C in prod cites its failure in test
+  - name: only_recorder_moves_head
+    title: only the recorder moves the stream head
+    do:
+      # As the promoter, the one writer the status policy lets through, so
+      # the refusal can only come from the stream head's own policy.
+      - run: [kubectl, --as, "system:serviceaccount:${DNS}:pacto-operator-delivery", -n, test, patch, stage, payments, --subresource=status, --type, merge, -p, '{"status":{"stream":{"head":"sha256:forged"}}}']
+        expect: {exit: any, contains: [written only by the Pacto delivery recorder]}
+        because: the promoter cannot move the stream head
+      - pass: admission refuses a stream head written by anyone but the recorder, the promoter included
+      # One change per request, so each pin is proven on its own.
+      - use: recorder-refused
+        with: {kind: stage, name: payments, edit: '.status.locks = {"pointer": "forged"}'}
+      - use: recorder-refused
+        with: {kind: stage, name: payments, edit: '.status.stream.concluded += [{"seq": 999999, "uid": "forged"}]'}
+      - use: recorder-refused
+        with: {kind: operation, name: "${OPF}", edit: '.status.plan.floor.owners = ["team-mallory"]'}
+      - use: recorder-refused
+        with: {kind: operation, name: "${OPF}", edit: '.status.actorClass = (if .status.actorClass == "controller" then "human" else "controller" end)'}
+      - pass: admission refuses the recorder a write to a Stage's locks or conclusions, or to an operation's plan or actor class
+  - name: run_records
+    title: every concluded operation has one run record in the stats repository
+    do:
+      # The promoter ran with delivery.stats.repository set: every operation
+      # it concluded under a Stage left one unsigned run record, whose id is
+      # the operation's UID, on its service's pacto-stats-<sha256> anchor.
+      - wait:
+          timeout: 180s
+          check:
+            step: {records: {stats: {repository: "${LREG}/${STATS_REPO}", dir: "${WORK}/stats"}}}
+            expect: {equals: "[]"}
+            because: every concluded operation has exactly one run record
+      - run: [jq, -e, 'any(.[]; (.type == "rollback" or (.type == "promote" and .outcome == "Failed")) and .stage.namespace != null and .environment != null and .actorClass != null and .to != null)', "${WORK}/stats/all.json"]
+        because: a run record of a rollback or a failed promote names its Stage namespace, environment, actor class and target
+      # The run's people and agents: no record names any of them.
+      - run: [grep, -El, '"(alice|carol|ops|agent-a|agent-b)"|serviceaccount:agents', "${WORK}/stats/all.json"]
+        expect: {exit: "1"}
+        because: no run record names a user of the run
+      - get: {kind: pods, namespace: "${DNS}", selector: app.kubernetes.io/component=delivery-promoter}
+        save: {var: STATS_POD, path: "{.items[0].metadata.name}"}
+      - run: [kubectl, get, --raw, "/api/v1/namespaces/${DNS}/pods/${STATS_POD}:8080/proxy/metrics"]
+        save: STATS_METRICS
+        because: the promoter serves metrics on port 8080
+      - check:
+          not:
+            run: [printf, "%s", "${STATS_METRICS}"]
+            expect: {matches: ['(?m)^pacto_delivery_stats_dropped_total\{reason="publish-failed"\} [1-9]']}
+          because: the promoter published every run record
+      - run: [jq, length, "${WORK}/stats/all.json"]
+        save: RUN_RECORDS
+      - pass: every concluded operation has one of the ${RUN_RECORDS} run records, none twice

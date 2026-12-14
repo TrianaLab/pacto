@@ -1,0 +1,373 @@
+# Kind acceptance for Pacto delivery, phase 9 ("registrytags"), the
+# declarative port of delivery-registry-tags.sh, after phase 1 (whose Stages
+# it reads). It moves the run's one recorder from zot to CNCF distribution, a
+# registry that serves no OCI Referrers API (GHCR does not either): the
+# Stages recorded on zot are not written again. It proves:
+#   - a Stage recorded as native never narrows: admission refuses even the
+#     recorder writing write-once-tags over it;
+#   - a new Stage on distribution records on write-once tags: RecordStoreReady
+#     is WriteOnceTags and status.stream.registryMode is write-once-tags;
+#   - a person's Approval gets its signed record, the operation proceeds, and
+#     the streams repository holds the operation, intent and approval records
+#     as stream-<sha256>-<seq>-<hex12>, -intent- and -approval- tags, and no
+#     sha256- referrers-tag index;
+#   - `pacto delivery record verify <tag ref>` with no kubeconfig verifies all
+#     three and says the approval counted;
+#   - `pacto publish` with a key signs onto pacto-sig-<subject hex>-<hex12>
+#     tags, and a second publish finds those signatures and writes nothing.
+# The CLI runs on the host: HTTP_PROXY sends its plain-HTTP registry traffic
+# to the forward of distribution, so the in-cluster names resolve.
+name: delivery-registrytags
+summary: delivery phase 9 after phase 1, records, approvals and signatures on a registry without the Referrers API
+profile: delivery
+budget: 43m
+vars:
+  G: registry-tags
+  TAGS_REG_PORT: "5604"
+  TAGS_HOST: pacto-registry-tags.${NS}.svc.cluster.local:5000
+  TAGS_STREAMS: ${TAGS_HOST}/${STREAMS_REPO}
+  NOREF_PIN: ${pin:PACTO_NOREFERRERS_REGISTRY_IMAGE}
+
+macros:
+  # tag-verified tag: record verify of a tag ref, with no kubeconfig.
+  tag-verified:
+    - run: ["${PACTO}", delivery, --trust, "${RECORDER_PUB}", record, verify, "${TAGS_STREAMS}:${tag}", --output-format, json]
+      env: {HTTP_PROXY: "http://127.0.0.1:${TAGS_REG_PORT}", PACTO_INSECURE_REGISTRIES: "${TAGS_HOST}", KUBECONFIG: /dev/null}
+      expect: {json: [{path: "{.verified}", equals: "true"}]}
+      save: TAG_VERIFY
+      because: record verify ${TAGS_STREAMS}:${tag} verifies with no kubeconfig
+  # rtags repo var: the tags of repo on distribution, one a line, sorted.
+  rtags:
+    - run: [oras, repo, tags, --plain-http, "127.0.0.1:${TAGS_REG_PORT}/${repo}"]
+      expect: {exit: any}
+      save: RTAGS_RAW
+    - run: [sort]
+      stdin: ${RTAGS_RAW}
+      save: ${var}
+  tpub:
+    - run: [env, -u, GITHUB_ACTIONS, -u, GITLAB_CI, "${PACTO}", publish]
+      dir: ${WORK}/notes
+      env: {HTTP_PROXY: "http://127.0.0.1:${TAGS_REG_PORT}", PACTO_INSECURE_REGISTRIES: "${TAGS_HOST}", COSIGN_PASSWORD: ""}
+      save: TPUB
+      because: publish to distribution succeeds
+
+setup:
+  - name: distribution_image
+    title: CNCF distribution, which serves no Referrers API, preloaded
+    do:
+      - images: {pull: ["${NOREF_PIN}"]}
+      - images: {cluster: "${CLUSTER}", load: ["${NOREF_PIN}"]}
+
+steps:
+  - name: consumers
+    title: the consumers checkout (^1.0.0) and ledger (>=1.0.0) in both environments
+    do: [{use: core-consumers}]
+  - name: stages
+    title: Flux sources, Kustomizations and Stages
+    do: [{use: core-stages}]
+  - name: bootstrap
+    title: alice ships A to test and prod, and each Stage climbs to autonomous
+    do: [{use: core-bootstrap}]
+  - name: items_1_3_8
+    title: B (compatible) ships to production with no person, and a stale check never counts
+    do: [{use: core-stale-check}]
+  - name: item_2
+    title: C (broken) fails in test, is rolled back once, never reaches prod and is never retried
+    do: [{use: core-rollback}]
+  - name: item_5
+    title: a published artifact whose contract cannot be read waits for a person instead of shipping
+    do: [{use: core-unknown}]
+  - name: item_6
+    title: two agents propose at once; exactly one wins
+    do: [{use: core-race}]
+  - name: item_4
+    title: F (payments 2.0.0) breaks checkout; it waits, and only checkout's team is asked
+    do: [{use: core-breaking}]
+  - name: default_approvers
+    title: an Approval from someone who may not update the workload never counts
+    do: [{use: core-default-approvers}]
+  - name: item_7
+    title: a person's rollback in prod is not undone by automation
+    do: [{use: core-human-rollback}]
+  - name: admission
+    title: the intent is immutable, and only break-glass edits the pointer
+    do: [{use: core-admission}]
+  - name: no_witnessed_promote
+    title: no promote in the run produced a witnessed override
+    do: [{use: core-no-witnessed-promote}]
+  - name: metrics_events
+    title: the promoter counts what it concluded and says so in Events
+    do: [{use: core-metrics-events}]
+  - name: referrer_deleted_holds
+    title: a version whose signature was deleted is held by Flux's verify, never runs, and the Stage freezes
+    do: [{use: core-referrer-deleted}]
+
+  - name: native_never_narrows
+    title: a Stage recorded as native never narrows, the recorder included
+    do:
+      - get: {kind: stages, allNamespaces: true}
+        save: STAGES
+      - run: [jq, -r, 'first(.items[] | select(.status.stream.registryMode == "native") | "\(.metadata.namespace)/\(.metadata.name)") // ""']
+        stdin: ${STAGES}
+        expect: {matches: ['\S']}
+        save: NATIVE
+        because: a Stage of the run is recorded as native on zot
+      - run: [printf, "%s", "${NATIVE}"]
+        save: {var: NATIVE_NS, regex: '^([^/]+)/'}
+      - run: [printf, "%s", "${NATIVE}"]
+        save: {var: NATIVE_NAME, regex: '/(.+)$'}
+      - wait:
+          timeout: 60s
+          check:
+            all:
+              - get: {kind: stage, name: "${NATIVE_NAME}", namespace: "${NATIVE_NS}"}
+                save: NATIVE_STAGE
+              - run: [jq, '.status.stream.registryMode = "write-once-tags"']
+                stdin: ${NATIVE_STAGE}
+                save: NARROWED
+              - run: [kubectl, --as, "system:serviceaccount:${DNS}:pacto-operator-delivery-recorder", replace, --subresource=status, -f, -]
+                stdin: ${NARROWED}
+                expect: {exit: any, contains: [may not narrow to write-once-tags]}
+            because: the recorder cannot narrow ${NATIVE} from native to write-once-tags
+      - get: {kind: stage, name: "${NATIVE_NAME}", namespace: "${NATIVE_NS}"}
+        expect: {json: [{path: "{.status.stream.registryMode}", equals: native}]}
+        because: ${NATIVE} is still native
+      - pass: "${NATIVE} stays native: the -records policy refused the recorder writing write-once-tags"
+  - name: recorder_moves
+    title: the recorder moves to distribution
+    do:
+      - run: [printf, "%s", "${NOREF_PIN}"]
+        save: {var: NOREF_IMG, regex: '^([^@]+)'}
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: pacto-registry-tags, namespace: "${NS}", labels: {app: pacto-registry-tags}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: pacto-registry-tags}}
+              template:
+                metadata: {labels: {app: pacto-registry-tags}}
+                spec:
+                  containers:
+                  - {name: registry, image: "${NOREF_IMG}", imagePullPolicy: Never, ports: [{containerPort: 5000}]}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: pacto-registry-tags, namespace: "${NS}"}
+            spec:
+              selector: {app: pacto-registry-tags}
+              ports: [{port: 5000, targetPort: 5000}]
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-registry-tags, --timeout=120s]
+        because: distribution rolls out
+      - portForward: {name: tags, namespace: "${NS}", target: svc/pacto-registry-tags, local: "${TAGS_REG_PORT}", remote: "5000"}
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
+              --set-json, 'delivery.insecureRegistries=["${REG_HOST}","${TAGS_HOST}"]',
+              --set, "delivery.recorder.streamsRepository=${TAGS_STREAMS}",
+              --set, "delivery.recorder.approvalsRepository=${TAGS_STREAMS}-approvals",
+              --set-json, 'delivery.identities.signers=[{"issuer":"https://idp.kind.invalid","subjects":"[^@]+@acme\\.example"}]',
+              --wait, --timeout, 240s]
+        timeout: 5m
+        because: the pacto-operator chart rolls out the recorder on distribution
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery-recorder, --timeout=120s]
+        because: the recorder rolls out on distribution
+      - pass: the recorder writes to ${TAGS_STREAMS}
+  - name: write_once_tags
+    title: a new Stage records on write-once tags
+    do:
+      - use: stage-ns
+        with: {ns: "${G}"}
+      - use: contract
+        with: {name: receipts, ver: 1.0.0, workload: service, deps: "", var: TRC}
+      - use: publish
+        with: {label: R1, ref: "${TRC}", svc: receipts, var: TR1}
+      - use: candidate
+        with: {label: R1, svc: receipts}
+      - apply: {template: candidates}
+        with: {ns: "${G}", svc: receipts}
+        as: hand
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata:
+              name: receipts
+              namespace: ${G}
+              labels: {delivery.pacto.trianalab.io/apply-ref: receipts}
+            spec: {interval: 30s, insecure: true, url: "oci://${REG_HOST}/apps/receipts", ref: {}, ${VERIFY}}
+            ---
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            metadata: {name: receipts, namespace: "${G}"}
+            spec:
+              interval: 1m
+              sourceRef: {kind: OCIRepository, name: receipts}
+              path: ./
+              prune: true
+              timeout: 2m
+              targetNamespace: ${G}
+              healthChecks: [{apiVersion: apps/v1, kind: Deployment, name: receipts, namespace: "${G}"}]
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: receipts, namespace: "${G}"}
+            spec:
+              service: {name: receipts}
+              environment: registry-tags
+              applyRef: {name: receipts}
+              candidates: {ociRepositoryRef: {name: receipts-candidates}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+        as: hand
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: stage, name: receipts, namespace: "${G}"}
+            expect: {json: [{path: '{.status.conditions[?(@.type=="RecordStoreReady")].status}', equals: "True"}]}
+            because: the recorder reports on ${G}/receipts
+      - get: {kind: stage, name: receipts, namespace: "${G}"}
+        expect:
+          json:
+            - {path: '{.status.conditions[?(@.type=="RecordStoreReady")].reason}', equals: WriteOnceTags}
+            - {path: "{.status.stream.registryMode}", equals: write-once-tags}
+            - {path: "{.status.stream.approvals}", matches: '^${TAGS_STREAMS}-approvals@sha256:'}
+        because: RecordStoreReady on distribution is WriteOnceTags, and the approvals are anchored in ${TAGS_STREAMS}-approvals
+      - pass: ${G}/receipts is recorded as write-once tags, its approvals anchored in ${TAGS_STREAMS}-approvals
+  - name: approval_record
+    title: a person's Approval gets its signed record and counts
+    do:
+      - use: published
+        with: {ns: "${G}", stage: receipts, digest: "${TR1}"}
+      - use: first
+        with: {ns: "${G}", stage: receipts, team: team-receipts, digest: "${TR1}"}
+      - autonomy: {namespace: "${G}", stage: receipts, team: team-receipts, to: auto-nonbreaking}
+        save: TOP
+      - get: {kind: approvals, namespace: "${G}"}
+        save: TAPPROVALS
+      - run: [jq, -r, --arg, o, "${TOP}", 'first(.items[] | select(.spec.operation == $o and .spec.by == "carol")) // {} | .status.record.ref // ""']
+        stdin: ${TAPPROVALS}
+        expect: {matches: ['^${TAGS_STREAMS}@sha256:']}
+        save: AREF
+        because: carol's Approval of ${TOP} has its record in ${TAGS_STREAMS}
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: operation, name: "${TOP}", namespace: "${G}"}
+            expect: {json: [{path: "{.status.intentRecord.ref}", empty: false}]}
+            save: {var: IREF, path: "{.status.intentRecord.ref}"}
+            because: ${TOP} has an intent record
+      - run: [printf, "%s", "${IREF}"]
+        expect: {matches: ['^${TAGS_STREAMS}@sha256:']}
+        because: the intent record of ${TOP} is in ${TAGS_STREAMS}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: "${TOP}", namespace: "${G}"}
+            expect: {json: [{path: "{.status.record.digest}", empty: false}]}
+            save: {var: TSEQ, path: "{.status.record.seq}"}
+            because: ${TOP} concluded and was recorded
+      - pass: carol's Approval of ${TOP} carries its record, and ${TOP} proceeded and was recorded at seq ${TSEQ}
+  - name: write_once_record_tags
+    title: the records are write-once tags, and no sha256- index
+    do:
+      - get: {kind: stage, name: receipts, namespace: "${G}"}
+        save: {var: STREAM_ID, path: "{.status.stream.id}"}
+      - run: [shasum, -a, "256"]
+        stdin: ${STREAM_ID}
+        save: {var: ANCHOR_TAG, regex: '^([0-9a-f]{64})', format: "stream-{}"}
+      - use: rtags
+        with: {repo: "${STREAMS_REPO}", var: HAVE}
+      - run: [printf, "%s", "${HAVE}"]
+        save: {var: OPTAG, regex: '(?m)^(${ANCHOR_TAG}-${TSEQ}-[0-9a-f]{12})$'}
+        because: an operation record tag ${ANCHOR_TAG}-${TSEQ}-<hex12> is there
+      - run: [printf, "%s", "${IREF}"]
+        save: {var: ITAG, regex: '@sha256:([0-9a-f]{12})', format: "${ANCHOR_TAG}-intent-{}"}
+      - run: [printf, "%s", "${AREF}"]
+        save: {var: ATAG, regex: '@sha256:([0-9a-f]{12})', format: "${ANCHOR_TAG}-approval-{}"}
+      - run: [printf, "%s", "${HAVE}"]
+        expect: {matches: ['(?m)^${ITAG}$', '(?m)^${ATAG}$']}
+        because: the intent and approval record tags are there
+      - check:
+          not:
+            run: [printf, "%s", "${HAVE}"]
+            expect: {matches: ['(?m)^sha256-']}
+          because: the streams repository has no sha256- referrers-tag index
+      - pass: ${STREAMS_REPO} holds ${OPTAG}, ${ITAG} and ${ATAG}, and no sha256- tag
+  - name: record_verify_by_tag
+    title: record verify reads every record by its tag with no kubeconfig
+    do:
+      - use: tag-verified
+        with: {tag: "${OPTAG}"}
+      - use: tag-verified
+        with: {tag: "${ITAG}"}
+      - use: tag-verified
+        with: {tag: "${ATAG}"}
+      - run: [printf, "%s", "${TAG_VERIFY}"]
+        expect: {json: [{path: "{.predicate}", equals: delivery.pacto.trianalab.io/approval/v1}, {path: "{.counted}", equals: counted}]}
+        because: record verify says carol's approval counted
+      - pass: record verify, with KUBECONFIG=/dev/null, verified the operation, intent and approval records and says the approval counted
+  - name: pacto_sig_tags
+    title: pacto publish signs onto pacto-sig tags, and a second publish finds them
+    do:
+      - run: [mkdir, -p, "${WORK}/notes"]
+      - run: [cp, "${KEYDIR}/cosign.key", "${WORK}/notes/cosign.key"]
+        because: the publisher's key is in the notes tree
+      - write:
+          path: ${WORK}/notes/render.sh
+          content: |
+            #!/bin/sh
+            set -e
+            printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: notes}\ndata: {version: "%s"}\n' "$$PACTO_VERSION" > "$$PACTO_OUT/configmap.yaml"
+      - run: [chmod, +x, "${WORK}/notes/render.sh"]
+      - write:
+          path: ${WORK}/notes/pacto.yaml
+          content: |
+            pactoVersion: "2.1"
+            service:
+              name: notes
+              version: 1.0.0
+              owner: {team: team-notes, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+            workload: service
+            state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+            publish:
+              bundle: oci://${TAGS_HOST}/demo/notes
+              deploy: manifests
+              artifacts:
+                - name: manifests
+                  type: manifests
+                  ref: oci://${TAGS_HOST}/apps/notes
+                  build: {command: [./render.sh]}
+              sign: {key: cosign.key, transparencyLog: false}
+      - write: {path: "${WORK}/notes/.pactoignore", content: "cosign.key\nrender.sh\n"}
+      - run: [git, init, -q]
+        dir: ${WORK}/notes
+      - run: [git, add, -A]
+        dir: ${WORK}/notes
+      - run: [git, -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, notes]
+        dir: ${WORK}/notes
+      - use: tpub
+      - run: [printf, "%s", "${TPUB}"]
+        save: {var: DEP, regex: '(?m)^Deploy: ${TAGS_HOST}/apps/notes@sha256:([0-9a-f]{64})'}
+        because: publish names its deploy artifact
+      - use: rtags
+        with: {repo: apps/notes, var: NOTES_APPS}
+      - run: [printf, "%s", "${NOTES_APPS}"]
+        expect: {matches: ['(?m)^pacto-sig-${DEP}-[0-9a-f]{12}$']}
+        because: the deploy artifact has a pacto-sig tag
+      - use: rtags
+        with: {repo: demo/notes, var: NOTES_DEMO}
+      - run: [printf, "%s", "${NOTES_DEMO}"]
+        expect: {matches: ['(?m)^pacto-sig-[0-9a-f]{64}-[0-9a-f]{12}$']}
+        because: the bundle has a pacto-sig tag
+      - use: tpub
+      - run: [printf, "%s", "${TPUB}"]
+        expect: {contains: [Nothing to publish]}
+        because: the second publish finds its signatures on the pacto-sig tags
+      - use: rtags
+        with: {repo: apps/notes, var: NOTES_APPS_AFTER}
+      - use: rtags
+        with: {repo: demo/notes, var: NOTES_DEMO_AFTER}
+      - run: [printf, "%s|%s", "${NOTES_APPS_AFTER}", "${NOTES_DEMO_AFTER}"]
+        expect: {equals: "${NOTES_APPS}|${NOTES_DEMO}"}
+        because: the second publish changes no tag of distribution
+      - pass: publish signed notes 1.0.0 onto pacto-sig tags; a second publish verified them and wrote nothing

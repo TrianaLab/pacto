@@ -30,14 +30,14 @@
 # only as far as the shard needs (DEMO_SEED: none, payments or all), then the
 # shard's beats, then down. Each shard runs on its own runner and cluster, and
 # no shard reads another's state; CI runs them all at once (delivery-demo.yml).
-# DELIVERY_LOAD_IMAGES=FILE loads the three Pacto images delivery.sh saved
+# DELIVERY_LOAD_IMAGES=FILE loads the three Pacto images scripts/ci/delivery-images.sh saved
 # (DELIVERY_SAVE_IMAGES) instead of building them, and DELIVERY_DEMO_IMAGES=FILE
 # loads the third-party images `save-images FILE` pulled once instead of
 # pulling them, so a CI shard pulls nothing from a public registry.
 #
 # Keys and kubeconfigs live in tmp/delivery-demo/ (ignored by git), so every
 # subcommand finds them. Host ports 3300, 8585, 5556, 8443, 5602 and 5603 must
-# be free, so the demo cannot run beside delivery.sh.
+# be free, so the demo cannot run beside the delivery legs.
 #
 # What is generated rather than real: the payments workload is a stand-in
 # (podinfo), its telemetry comes from a span generator in the cluster, and the

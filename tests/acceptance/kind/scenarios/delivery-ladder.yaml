@@ -1,0 +1,422 @@
+# Kind acceptance for Pacto delivery, phase 7 ("ladder"), the declarative
+# port of delivery-ladder.sh. One service, wallet, runs in its own namespace
+# beside a Flux OCIRepository that GitOps owns, and climbs the autonomy
+# ladder the way a team would. It proves against the cluster:
+#   - a Stage starts on observe: GitOps moving the applyRef raises nothing
+#     and freezes nothing, and Pacto writes what GitOps' source reports (never
+#     spec.ref) and what a fully automatic Stage would have done with it;
+#   - the Stage's own verify gates run on what GitOps applied;
+#   - leaving observe is refused until the applyRef is labelled; then one
+#     person proposes advise and another confirms it, and the Stage adopts
+#     what runs as its pointer, in a record cosign verifies with no Pacto;
+#   - on advise a person's verified promote earns auto-nonbreaking, which a
+#     person confirms again;
+#   - on autonomous, a version the promoter shipped that fails its verify is
+#     rolled back and steps the Stage down one level, through a signed
+#     autonomy operation the promoter raised with no approval;
+#   - `pacto init --cluster` drafts a valid contract for a caller nobody
+#     described, skips the workload a Pacto already describes, and pages
+#     under --max-items with --continue;
+#   - `pacto block plan service --start workload:` plans that caller's first
+#     declaration: a contract-only 0.1.0 inferred from its workload.
+# GitOps is played by `oras tag`: moving the applied tag is what a merged
+# commit to a Flux source would do.
+name: delivery-ladder
+summary: delivery phase 7, a Stage climbs the autonomy ladder from observe, and pacto init --cluster drafts the caller nobody described
+profile: delivery
+budget: 43m
+vars:
+  L: ladder
+  T: team-wallet
+
+macros:
+  # applied label: GitOps applies the version: the applied tag moves to it.
+  applied:
+    - run: [oras, tag, --plain-http, "${LREG}/apps/wallet:${label}", applied]
+      because: GitOps moves the applied tag to ${label}
+  observed:
+    - wait:
+        timeout: 180s
+        check:
+          get: {kind: stage, name: wallet, namespace: "${L}"}
+          expect: {json: [{path: "{.status.observedRevision.digest}", equals: "${digest}"}]}
+          because: the Stage observes ${digest}
+  # seen digest: one shadow entry for digest, with observedAt.
+  seen:
+    - wait:
+        timeout: 90s
+        check:
+          all:
+            - get: {kind: stage, name: wallet, namespace: "${L}"}
+              save: WALLET
+            - run: [jq, -e, --arg, d, "${digest}", '.status.shadow // [] | map(select(.candidate == $d and (.observedAt // "") != "")) | length == 1']
+              stdin: ${WALLET}
+          because: one shadow entry for ${digest} has observedAt
+  verified:
+    - wait:
+        timeout: 180s
+        check:
+          get: {kind: stage, name: wallet, namespace: "${L}"}
+          expect: {json: [{path: "{.status.verified[*]}", contains: ["${digest}"]}]}
+          because: the shadow verify verifies ${digest}
+  proposes:
+    - wait:
+        timeout: 90s
+        check:
+          get: {kind: stage, name: wallet, namespace: "${L}"}
+          expect: {json: [{path: "{.status.proposal.level}", equals: "${level}"}]}
+          because: Pacto proposes ${level}
+  wallet-ready:
+    - wait:
+        timeout: 90s
+        check:
+          get: {kind: stage, name: wallet, namespace: "${L}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].reason}', equals: "${reason}"}]}
+          because: the Stage is Ready/${reason}
+  no-ops:
+    - get: {kind: operations, namespace: "${L}"}
+      expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+      because: observing raises no operation
+
+setup:
+  - name: agnhost
+    title: the uncontracted caller runs agnhost, preloaded
+    do:
+      - images: {pull: ["${AGNHOST_PIN}"]}
+      - images: {cluster: "${CLUSTER}", load: ["${AGNHOST_PIN}"]}
+
+steps:
+  - name: observe
+    title: "observe: Pacto reads what GitOps applied and verifies it, and moves nothing"
+    do:
+      - use: stage-ns
+        with: {ns: "${L}"}
+      - use: contract
+        with: {name: wallet, ver: 1.0.0, workload: service, deps: "", var: W100}
+      - use: contract
+        with: {name: wallet, ver: 1.1.0, workload: service, deps: "", var: W110}
+      - use: contract
+        with: {name: wallet, ver: 1.3.0, workload: service, deps: "", var: W130}
+      # A major: changing the workload is BREAKING, and nothing consumes
+      # wallet, so autonomous ships it with no person; it contradicts the
+      # Deployment that ships: NonCompliant.
+      - use: contract
+        with: {name: wallet, ver: 2.0.0, workload: job, deps: "", var: W200}
+      - use: publish
+        with: {label: W1, ref: "${W100}", svc: wallet, var: W1}
+      - use: candidate
+        with: {label: W1, svc: wallet}
+      - use: applied
+        with: {label: W1}
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata: {name: wallet-candidates, namespace: "${L}"}
+            spec: {interval: ${CANDIDATE_INTERVAL}, insecure: true, url: "oci://${REG_HOST}/apps/wallet", ref: {tag: candidate}, ${VERIFY}}
+            ---
+            # GitOps owns this one: no apply-ref label, and the version is a
+            # tag git moves.
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata: {name: wallet, namespace: "${L}"}
+            spec: {interval: 5s, insecure: true, url: "oci://${REG_HOST}/apps/wallet", ref: {tag: applied}, ${VERIFY}}
+            ---
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            metadata: {name: wallet, namespace: "${L}"}
+            spec:
+              interval: 1m
+              sourceRef: {kind: OCIRepository, name: wallet}
+              path: ./
+              prune: true
+              timeout: 2m
+              targetNamespace: ${L}
+              healthChecks: [{apiVersion: apps/v1, kind: Deployment, name: wallet, namespace: "${L}"}]
+            ---
+            # No startLevel: a Stage starts on observe.
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: wallet, namespace: "${L}"}
+            spec:
+              service: {name: wallet}
+              environment: ladder
+              applyRef: {name: wallet}
+              candidates: {ociRepositoryRef: {name: wallet-candidates}}
+              autonomy: {proposeAfter: 1}
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+        as: hand
+      - use: observed
+        with: {digest: "${W1}"}
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.level}", equals: observe}]}
+        because: a Stage with no startLevel is on observe
+      - use: wallet-ready
+        with: {reason: Observing}
+      - use: seen
+        with: {digest: "${W1}"}
+      - use: verified
+        with: {digest: "${W1}"}
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.proposal.blockers[*].kind}", contains: [unlabelled-apply-ref]}]}
+        because: the proposal asks for the label
+      - use: no-ops
+      - pass: "observe: W1 observed from status.artifact.revision, planned, verified by the Stage's own gates; nothing raised"
+  - name: gitops_bump
+    title: "GitOps bumps the version: no freeze, a shadow entry, a verify"
+    do:
+      - use: publish
+        with: {label: W2, ref: "${W110}", svc: wallet, var: W2}
+      - use: candidate
+        with: {label: W2, svc: wallet}
+      - use: published
+        with: {ns: "${L}", stage: wallet, digest: "${W2}"}
+      - use: applied
+        with: {label: W2}
+      - use: observed
+        with: {digest: "${W2}"}
+      - use: seen
+        with: {digest: "${W2}"}
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: '{.status.shadow[?(@.candidate=="${W2}")].predicted}', equals: Proceeds}]}
+        because: a fully automatic Stage would have shipped W2
+      - use: verified
+        with: {digest: "${W2}"}
+      - use: no-ops
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.frozen}", matches: '^(false)?$'}]}
+        because: a GitOps move freezes nothing
+      - pass: "GitOps moved W1 to W2: Pacto would have shipped it, verified it and froze nothing"
+  - name: leave_observe
+    title: leaving observe needs the label; then a person proposes advise and another confirms
+    do:
+      - run: ["${PACTO}", delivery, propose, -n, "${L}", --stage, wallet, --type, autonomy, --to, advise, --name, wallet-advise-unlabelled, --reason, phase 7]
+        as: person:alice:${T}
+        because: alice proposes advise
+      - use: concluded
+        with: {ns: "${L}", op: wallet-advise-unlabelled, want: Rejected/}
+      - get: {kind: operation, name: wallet-advise-unlabelled, namespace: "${L}"}
+        expect: {json: [{path: "{.status.message}", matches: unlabelled-apply-ref}]}
+        because: the refusal names the label
+      # The person pins what runs and labels the applyRef; from here the
+      # pointer is out of git, and admission lets only the promoter write it.
+      - run: [kubectl, -n, "${L}", patch, ocirepository, wallet, --type, merge, -p, '{"spec":{"ref":{"tag":null,"digest":"${W2}"}}}']
+      - run: [kubectl, -n, "${L}", label, ocirepository, wallet, delivery.pacto.trianalab.io/apply-ref=wallet]
+      - use: wallet-ready
+        with: {reason: ObservingGuarded}
+      - use: proposes
+        with: {level: advise}
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.proposal.evidence[*]}", equals: "${W2}"}]}
+        because: the proposal cites W2
+      - run: ["${PACTO}", delivery, propose, -n, "${L}", --stage, wallet, --type, autonomy, --to, advise, --name, wallet-advise, --reason, "phase 7: Pacto proposes advise"]
+        as: person:alice:${T}
+        because: alice proposes advise as Pacto proposed
+      - use: held
+        with: {ns: "${L}", op: wallet-advise}
+      - personLogin: {user: alice, group: "${T}", namespace: "${L}", operation: wallet-advise, decision: approve, note: my own raise}
+      - always:
+          for: 9s
+          check:
+            get: {kind: operation, name: wallet-advise, namespace: "${L}"}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: alice cannot confirm her own raise
+      - personLogin: {user: carol, group: "${T}", namespace: "${L}", operation: wallet-advise, decision: approve, note: the shadow verified what GitOps shipped}
+      - use: concluded
+        with: {ns: "${L}", op: wallet-advise, want: Succeeded/Unverified}
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.level}", equals: advise}, {path: "{.status.pointer}", equals: "${W2}"}]}
+        because: advise adopts W2
+      - get: {kind: operation, name: wallet-advise, namespace: "${L}"}
+        expect: {json: [{path: "{.status.pointer.after}", equals: "${W2}"}]}
+        because: the operation shows the adopted pointer
+      - records: {record: {namespace: "${L}", operation: wallet-advise, stage: wallet}, streams: "${LREG}/${STREAMS_REPO}", trust: "${RECORDER_PUB}"}
+        save: ADVISE_RECORD
+      - run: [jq, -e, --arg, d, "${W2}", '.predicate.outcome.level == {from: "observe", to: "advise"} and .predicate.outcome.pointer.after == $d and (.predicate.approvals | map(select(.by == "carol")) | length) == 1']
+        stdin: ${ADVISE_RECORD}
+        because: the record of wallet-advise shows observe -> advise, the adopted W2 and carol
+      - pass: "unlabelled: refused; labelled: alice proposed advise, carol confirmed, the Stage adopted W2 and cosign verifies the record"
+  - name: earns_auto_nonbreaking
+    title: a person's verified promote on advise earns auto-nonbreaking, which a person confirms
+    do:
+      - use: publish
+        with: {label: W3, ref: "${W130}", svc: wallet, var: W3}
+      - use: candidate
+        with: {label: W3, svc: wallet}
+      - use: published
+        with: {ns: "${L}", stage: wallet, digest: "${W3}"}
+      - always:
+          for: 9s
+          check:
+            operations: {namespace: "${L}", stage: wallet, type: promote, to: "${W3}"}
+            expect: {equals: ""}
+            because: an advise Stage does not promote W3 by itself
+      - use: propose
+        with: {who: alice, team: "${T}", ns: "${L}", stage: wallet, to: "${W3}", name: wallet-w3, reason: phase 7}
+      - use: concluded
+        with: {ns: "${L}", op: wallet-w3, want: Succeeded/Verified}
+      - use: proposes
+        with: {level: auto-nonbreaking}
+      - autonomy: {namespace: "${L}", stage: wallet, team: "${T}", to: auto-nonbreaking}
+        save: UP_ANB
+      - get: {kind: operation, name: "${UP_ANB}", namespace: "${L}"}
+        expect: {json: [{path: "{.status.plan.floor.decision}", equals: approve}, {path: '{.status.verdicts[?(@.gate=="pacto.autonomy")].result}', equals: Pass}]}
+        because: the raise to auto-nonbreaking is one Pacto proposed
+      - pass: W3 verified on advise; Pacto proposed auto-nonbreaking and carol confirmed it
+  - name: steps_down
+    title: on autonomous a failed automatic promote steps the Stage down one level, signed and with no approval
+    do:
+      # Pacto has not seen a breaking change cleared yet, so carol accepts
+      # the unknown.
+      - autonomy: {namespace: "${L}", stage: wallet, team: "${T}", to: autonomous}
+        save: UP_AUTO
+      - get: {kind: operation, name: "${UP_AUTO}", namespace: "${L}"}
+        expect: {json: [{path: "{.status.plan.floor.decision}", equals: accept-unknown}]}
+        because: an unearned raise asks to accept the unknown
+      - use: publish
+        with: {label: W4, ref: "${W200}", svc: wallet, var: W4}
+      - use: candidate
+        with: {label: W4, svc: wallet}
+      - use: wait-op
+        with: {ns: "${L}", stage: wallet, digest: "${W4}", type: promote, var: OP4}
+      - use: concluded
+        with: {ns: "${L}", op: "${OP4}", want: Failed/}
+      - get: {kind: operation, name: "${OP4}", namespace: "${L}"}
+        expect: {json: [{path: "{.status.actorClass}", equals: controller}]}
+        because: W4 was promoted by the promoter
+      - use: concluded
+        with: {ns: "${L}", op: "${OP4}-stepdown", want: Succeeded/Unverified}
+      - get: {kind: operation, name: "${OP4}-stepdown", namespace: "${L}"}
+        save: STEPDOWN
+      - run: [jq, -e, '.spec.params == {from: "autonomous", to: "auto-nonbreaking"} and .status.actorClass == "controller" and (.status.approvals // [] | length) == 0']
+        stdin: ${STEPDOWN}
+        because: the step-down is the promoter's one-level lowering with no approval
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.level}", equals: auto-nonbreaking}]}
+        because: the Stage is on auto-nonbreaking after the failure
+      - use: concluded
+        with: {ns: "${L}", op: "${OP4}-rollback", want: Succeeded/Verified}
+      - use: runs
+        with: {ns: "${L}", stage: wallet, digest: "${W3}"}
+      - records: {record: {namespace: "${L}", operation: "${OP4}-stepdown", stage: wallet}, streams: "${LREG}/${STREAMS_REPO}", trust: "${RECORDER_PUB}"}
+        save: STEPDOWN_RECORD
+      - run: [jq, -e, '.predicate.outcome.level == {from: "autonomous", to: "auto-nonbreaking"} and .predicate.actor.class == "controller" and (.predicate.approvals // [] | length) == 0']
+        stdin: ${STEPDOWN_RECORD}
+        because: the record of the step-down shows the promoter's lowering
+      - get: {kind: stage, name: wallet, namespace: "${L}"}
+        expect: {json: [{path: "{.status.proposal.blockers[*].kind}", contains: [needs-verified]}]}
+        because: the step-down restarts the count
+      - pass: "W4 failed its verify: rolled back to W3, and the promoter stepped wallet down to auto-nonbreaking in a signed record nobody approved"
+  - name: init_cluster
+    title: pacto init --cluster drafts a valid contract for the caller nobody described
+    do:
+      # till calls wallet and has no Pacto: the first level of a team that
+      # never wrote one.
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: till, namespace: "${L}", labels: {app: till}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: till}}
+              template:
+                metadata: {labels: {app: till}}
+                spec:
+                  containers:
+                  - {name: caller, image: "${AGNHOST}", imagePullPolicy: Never, command: [sh, -c, 'while true; do nc -z -w 2 wallet 80; sleep 2; done']}
+      - run: [kubectl, -n, "${L}", rollout, status, deployment/till, --timeout=120s]
+        because: the uncontracted caller till rolls out
+      - run: ["${PACTO}", init, --cluster, --namespace, "${L}", --out, "${WORK}/drafts", --output-format, json]
+        timeout: 120s
+        save: BULK
+        because: pacto init --cluster succeeds (a draft that does not validate fails it)
+      - run: [jq, -e, --arg, w, "${L}/Deployment/wallet", '.skipped | index($w)']
+        stdin: ${BULK}
+        because: wallet has a Pacto, so it is skipped
+      - check:
+          file: ${WORK}/drafts/${L}/till/pacto.yaml
+          because: till has a draft
+      - run: [find, "${WORK}/drafts", -name, pacto.yaml, -path, "*/wallet/*"]
+        expect: {equals: ""}
+        because: no draft is written for wallet, which a Pacto describes
+      # Never `*`: an inferred range that accepts any version would wave a
+      # breaking change through; every range init works out is a proposal.
+      - run: [grep, -rq, 'compatibility: "\*"', "${WORK}/drafts"]
+        expect: {exit: "1"}
+        because: no draft pins a dependency to *
+      - run: [grep, -rqE, 'compatibility: .?=', "${WORK}/drafts"]
+        expect: {exit: "1"}
+        because: no draft pins a dependency to one version
+      - run: [grep, -rhE, '^ *compatibility:', "${WORK}/drafts"]
+        expect: {exit: any}
+        save: COMPAT
+      - run: [grep, -vE, '^ *compatibility: unknown +# ']
+        stdin: ${COMPAT}
+        expect: {exit: "1"}
+        because: every draft declares compatibility unknown with the proposed range as a comment
+      - check:
+          any:
+            - run: [grep, -q, "name: wallet", "${WORK}/drafts/${L}/till/pacto.yaml"]
+              expect: {exit: failure}
+            - run: [grep, -qE, 'compatibility: unknown +# proposed \^', "${WORK}/drafts/${L}/till/pacto.yaml"]
+          because: till depends on wallet with a proposed range, if at all
+      - run: [find, "${WORK}/drafts", -name, pacto.yaml]
+        save: DRAFTS
+      - run: [xargs, -n, "1", dirname]
+        stdin: ${DRAFTS}
+        save: DRAFT_DIRS
+      - run: [xargs, -n, "1", "${PACTO}", validate]
+        stdin: ${DRAFT_DIRS}
+        timeout: 5m
+        because: every draft validates
+      # The draft keeps what the cluster showed in its inferred record.
+      - run: [grep, -qE, '^ +cluster:', "${WORK}/drafts/${L}/till/pacto.inferred.yaml"]
+        because: the till record has inputs.cluster
+      - run: [grep, -qE, 'source: workloads', "${WORK}/drafts/${L}/till/pacto.inferred.yaml"]
+        because: the till record has a workloads coverage row
+      - pass: init --cluster skipped wallet, drafted till with its inferred record and every draft validates
+  - name: block_plan
+    title: pacto block plan plans till's first declaration without writing
+    do:
+      # Plan only: nothing is signed or pushed; acme/till does not exist yet.
+      - run: ["${PACTO}", block, plan, service, --start, workload:till, --namespace, "${L}", --registry, "${LREG}/acme", --output-format, json]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        timeout: 120s
+        save: TILL_PLAN
+        because: pacto block plan till succeeds
+      - run: [jq, -e, --arg, f, "k8s:${L}/Deployment/till", '.declare.version == "0.1.0" and .declare.deploy == "none" and .declare.inferredFrom == $f']
+        stdin: ${TILL_PLAN}
+        because: the declare plan for till is a contract-only 0.1.0 inferred from its Deployment
+      - pass: pacto block plan plans till as a contract-only 0.1.0 inferred from k8s:${L}/Deployment/till
+  - name: init_cluster_pages
+    title: pacto init --cluster pages under --max-items and resumes with --continue
+    do:
+      - run: ["${PACTO}", init, --cluster, --namespace, "${L}", --out, "${WORK}/paged", --max-items, "1", --output-format, json]
+        timeout: 120s
+        save: PAGE
+        because: pacto init --cluster --max-items 1 succeeds
+      - run: [jq, -r, '.continue // ""']
+        stdin: ${PAGE}
+        expect: {matches: ['\S']}
+        save: TOKEN
+        because: a read stopped at one item prints a continue token
+      # Each round reads the next page; the last prints no continue token.
+      - wait:
+          timeout: 20m
+          interval: 1s
+          check:
+            all:
+              - run: ["${PACTO}", init, --cluster, --namespace, "${L}", --out, "${WORK}/paged", --max-items, "1", --continue, "${TOKEN}", --output-format, json]
+                timeout: 120s
+                save: PAGE
+              - run: [jq, -r, '.continue // ""']
+                stdin: ${PAGE}
+                save: TOKEN
+              - run: [printf, "%s", "${TOKEN}"]
+                expect: {equals: ""}
+            because: --continue reaches the end
+      - check:
+          file: ${WORK}/paged/${L}/till/pacto.yaml
+          because: the paged runs draft till
+      - pass: init --cluster read one item at a time, resumed with --continue and drafted till
