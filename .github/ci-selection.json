@@ -199,9 +199,14 @@
         ]
       },
       "dashboard": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
         "paths": [
-          "tests/acceptance/kind/dashboard-modes.sh",
-          "tests/acceptance/kind/fixtures/dashboard-modes/**"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/scenarios/dashboard-modes.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
       },
       "day-one": {
@@ -529,18 +534,24 @@
       },
       "evidence": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/evidence.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/scenarios/evidence.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
       },
       "export-helm": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/export-helm.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/scenarios/export-helm.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
       },
       "gitops-argocd": {
@@ -727,19 +738,26 @@
       },
       "multi-cluster": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/multi-cluster.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/scenarios/multi-cluster.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
       },
       "observation": {
         "go": [
-          "tests/acceptance/kind/obscheck"
+          "cmd/pacto",
+          "tests/acceptance/kind/obscheck",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
+          "cmd/pacto/**",
           "tests/acceptance/kind/obscheck/**",
-          "tests/acceptance/kind/observation.sh"
+          "tests/acceptance/kind/scenarios/observation.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
       },
       "observe": {
@@ -761,12 +779,15 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/productready",
+          "tests/acceptance/kind/scenario",
           "tests/acceptance/scenario/project"
         ],
         "paths": [
+          "cmd/pacto/**",
           "pkg/dashboard/frontend/**",
-          "tests/acceptance/kind/operational-graph.sh",
           "tests/acceptance/kind/productready/**",
+          "tests/acceptance/kind/scenarios/operational-graph.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml",
           "tests/acceptance/scenario/project/**"
         ]
       },
@@ -815,10 +836,13 @@
       },
       "reconcile": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/reconcile.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml",
+          "tests/acceptance/kind/scenarios/reconcile.yaml"
         ]
       },
       "runtime-conformance": {
@@ -1199,10 +1223,15 @@
         ]
       },
       "upgrade": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
+        ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/pacto-operator-v4/**",
-          "tests/acceptance/kind/upgrade-v4-v5.sh"
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml",
+          "tests/acceptance/kind/scenarios/upgrade-v4-v5.yaml"
         ]
       }
     },

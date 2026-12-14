@@ -44,7 +44,7 @@ function load(): LiveFixture {
     // otherwise silently degrade into the smoke check this suite replaced.
     throw new Error(
       'PW_FIXTURE is not set. The live product journeys run only against the Kind '
-      + 'fixture: `bash tests/acceptance/kind/operational-graph.sh browser` publishes it from '
+      + 'fixture: `make test-acceptance-kind-operational-graph` publishes it from '
       + 'tests/acceptance/kind/productready.',
     );
   }

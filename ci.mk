@@ -159,7 +159,7 @@ ci-perf-envtest:
 #: a REAL cross-major chart + CRD migration (install the
 # published v4 chart + its v4 CRDs, server-side apply the new CRDs, helm upgrade to
 # the v5 chart, prove existing resources survive). dashboard-modes + upgrade run
-# first (fast guards); reconcile.sh then covers the full enabled reconcile cycle.
+# first (fast guards); reconcile.yaml then covers the full enabled reconcile cycle.
 # CI runs these self-provisioning scenarios in groups (.github/ci-selection.json),
 # one job per group: each spins up its own kind cluster locally, and in a CI
 # group one cluster serves the group, reset to fresh after each scenario
@@ -186,7 +186,7 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux
 
 test-acceptance-kind-dashboard:
-	bash tests/acceptance/kind/dashboard-modes.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/dashboard-modes.yaml
 
 # Least privilege on a real API server: the default install reads no Secret
 # cluster-wide (PullSecretNotGranted until controller.secretGrants names one),
@@ -449,7 +449,7 @@ test-acceptance-kind-agent-infra-refusals:
 # ServiceAccount reader sees its namespace in its own cluster only while the
 # other cluster is hidden as not-reviewable and the answer is partial.
 test-acceptance-kind-multi-cluster:
-	bash tests/acceptance/kind/multi-cluster.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/multi-cluster.yaml
 
 # Join a cluster through the registry on two kind clusters and an authenticated
 # zot: the member's operator publishes its snapshot, the hub lists it pending
@@ -498,7 +498,7 @@ test-acceptance-kind-delivery-member:
 # unavailable knowledge instead of a silently empty graph. Narrow by design (no
 # browser leg); the broad live journey is test-acceptance-kind-operational-graph.
 test-acceptance-kind-observation:
-	bash tests/acceptance/kind/observation.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/observation.yaml
 
 # Full operational-graph vertical + a LIVE browser acceptance: brings up operator +
 # dashboard + Evidence Server + registry with reconciled CRs and ingested evidence,
@@ -508,16 +508,16 @@ test-acceptance-kind-observation:
 # node's own platform instead of asking containerd to import platforms this host
 # never pulled. See the doc comment of tests/acceptance/kind/kindload.
 test-acceptance-kind-operational-graph:
-	bash tests/acceptance/kind/operational-graph.sh browser
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/operational-graph.yaml
 
 test-acceptance-kind-upgrade:
-	bash tests/acceptance/kind/upgrade-v4-v5.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/upgrade-v4-v5.yaml
 
 test-acceptance-kind-reconcile:
-	bash tests/acceptance/kind/reconcile.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/reconcile.yaml
 
 test-acceptance-kind-evidence:
-	bash tests/acceptance/kind/evidence.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/evidence.yaml
 
 # The contract verdict as a DEPLOYMENT GATE: real Flux, real OCIRepository, the
 # two Kustomizations exactly as integrations/kubernetes/docs/gitops.md publishes
@@ -528,7 +528,7 @@ test-acceptance-kind-gitops-flux:
 
 # pacto export helm round trip: export, delete, install the export, export again.
 test-acceptance-kind-export-helm:
-	bash tests/acceptance/kind/export-helm.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/export-helm.yaml
 
 # The starter catalog on a fresh install (#452): one helm install imports its
 # canonical offerings, a platform offering of the same name is kept, a rerun
