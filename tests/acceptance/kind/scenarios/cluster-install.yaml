@@ -272,15 +272,15 @@ steps:
           "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/core-install.yaml"]
         because: the Argo CD ${ARGOCD_VERSION} core install downloads
       - run: [sed, -i.bak, "s/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/", "${WORK}/argocd.yaml"]
-      - run: [bash, "${ROOT}/release/scripts/retry.sh", docker, pull, "${ARGO_IMG}"]
-        because: ${ARGO_IMG} pulls
+      - run: [docker, pull, "${ARGO_IMG}"]
+        infra: pull ${ARGO_IMG}
       - check:
           any:
-            - run: [bash, "${ROOT}/release/scripts/retry.sh", docker, pull, "${REDIS_IMG}"]
+            - run: [docker, pull, "${REDIS_IMG}"]
             - all:
-                - run: [bash, "${ROOT}/release/scripts/retry.sh", docker, pull, "docker.io/library/redis:8.2.3-alpine"]
+                - run: [docker, pull, "docker.io/library/redis:8.2.3-alpine"]
                 - run: [docker, tag, "docker.io/library/redis:8.2.3-alpine", "${REDIS_IMG}"]
-          because: ${REDIS_IMG} pulls, or the Docker Hub image it mirrors
+        infra: pull ${REDIS_IMG} or the Docker Hub image it mirrors
       - images: {cluster: "${CLUSTER}", load: ["${ARGO_IMG}", "${REDIS_IMG}"]}
       - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${ARGO_NS}\"}}"}
       # --server-side: the Application CRD is too large for a client-side

@@ -533,12 +533,11 @@ steps:
   - name: ingress
     title: ingress-nginx on the hub with the scenario certificate and a 60s read timeout
     do:
-      - run: [bash, "${ROOT}/release/scripts/retry.sh", kubectl, apply, -f,
-          "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX}/deploy/static/provider/kind/deploy.yaml"]
-        because: ingress-nginx ${INGRESS_NGINX} installs
+      - run: [kubectl, apply, -f, "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX}/deploy/static/provider/kind/deploy.yaml"]
+        infra: install ingress-nginx ${INGRESS_NGINX}
       - run: [kubectl, -n, ingress-nginx, patch, configmap, ingress-nginx-controller, --type, merge, -p, '{"data":{"proxy-read-timeout":"60","proxy-send-timeout":"60"}}']
-      - run: [bash, "${ROOT}/release/scripts/retry.sh", kubectl, -n, ingress-nginx, wait, --for=condition=available, deploy/ingress-nginx-controller, --timeout=180s]
-        because: ingress-nginx is available
+      - run: [kubectl, -n, ingress-nginx, wait, --for=condition=available, deploy/ingress-nginx-controller, --timeout=180s]
+        infra: wait for ingress-nginx
       - pass: ingress-nginx answers on ${HUB_IP}:443 (proxy-read-timeout 60s)
 
   - name: hub
