@@ -312,13 +312,17 @@ member_retire() {
 # member_retired — after data's configurations are dropped, nothing of them
 # is left in the member: no data composite of data in ENV, and of what
 # carries its labels only the data of a stateful configuration (database,
-# cache, jobs, objects: deletionPolicy Orphan by design).
+# cache, jobs, objects: deletionPolicy Orphan by design, whatever prefix or
+# hash the composition gives the name, such as the cache's
+# pacto-installer-<xr>-valkey source) and the Stage's own applier (the
+# Kustomization and OCIRepository SVC-ENV, which still apply the version
+# that runs).
 member_retired() {
   local sel="pacto.trianalab.io/service=$SVC,pacto.trianalab.io/environment=$ENV" left
   gone() {
     [ -z "$(vc -n "$ENV" get "$(IFS=,; echo "${SCD_PLURALS[*]/%/.$GROUP}")" -l "$sel" -o name 2>/dev/null)" ] || return 1
     left="$(vc -n "$ENV" get all,secrets,configmaps,pvc,networkpolicies,jobs -l "$sel" -o json 2>/dev/null | jq -r '.items[] | "\(.kind) \(.metadata.name)"' |
-      grep -vE " $SVC-(database|cache|jobs|objects)-$ENV" || true)"
+      grep -vE "(^| |-)$SVC-(database|cache|jobs|objects)-$ENV(-|$)" | grep -vxE "(Kustomization|OCIRepository) $SVC-$ENV" || true)"
     [ -z "$left" ]
   }
   eventually 100 gone || sc_fail "retiring $SVC in $ENV left: $(tr '\n' ';' <<<"$left")"

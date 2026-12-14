@@ -156,9 +156,6 @@ sc_ctx bucket hub reconcile_noop; sc_reconcile_noop "$APP_NS" buckets "$FILES"
 
 section "STEP 5 (second_consumer): shop2 beside shop, with its own queue and bucket"
 sc_ctx queue,bucket hub second_consumer
-# Two runs ended right after this step's time-to-Ready with no FAIL line,
-# no ERR line and no EXIT trap line: trace the step to name what ended it.
-set -x
 sc_deliver shop2 staging "$APP_NS" 0.1.0 >/dev/null
 JOBS2="$(sc_xr_name shop2 jobs staging)" FILES2="$(sc_xr_name shop2 files staging)"
 sc_ready_within queue hub sc_xr_ready "$APP_NS" queues "$JOBS2"
@@ -170,10 +167,14 @@ grep -q 'invoice-2-body' <<<"$got" || sc_fail "shop2's bucket did not read back 
 # shellcheck disable=SC2016  # the pod's shell expands them
 messages() { sc_pod "$APP_NS" "count-$1" "$NATS_BOX" "configmap:$1-nats" 'nats --server "$NATS_URL" stream info "$NATS_STREAM" -j' | sed -n '/^{/,$p' | jq -r .state.messages; }
 [ "$(messages "$JOBS2")" = 1 ] || sc_fail "shop2's stream holds $(messages "$JOBS2") messages, want only its own order-2"
-if bucket_roundtrip "$APP_NS" "$FILES" "$FILES2" stolen-1 >/dev/null 2>&1; then
+# The refused write fails its data-path pod, and sc_pod fails the run with
+# exit: in a subshell, so the refusal is this check's answer, not the end of
+# the run with every message (and the EXIT trap's) sent to /dev/null.
+if refused="$( (bucket_roundtrip "$APP_NS" "$FILES" "$FILES2" stolen-1) 2>&1)"; then
   sc_fail "shop2's credentials wrote into shop's bucket $FILES"
 fi
-set +x
+grep -q "the data-path pod .* failed" <<<"$refused" && grep -qE "40[13]" <<<"$refused" \
+  || sc_fail "shop2's write into $FILES ended otherwise than refused: $refused"
 pass "shop2's queue and bucket work; its stream holds only its own message and its credentials are refused by shop's bucket"
 
 section "STEP 6 (production): shop runs in production too"

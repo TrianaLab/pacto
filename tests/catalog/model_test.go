@@ -107,8 +107,10 @@ const internalProxy = "apiVersion: v1\nkind: Service\nmetadata: {name: envoy-pac
 // its own on GatewayClass pacto-internal listening for its endpoint's host,
 // the AIGatewayRoute attaches to it, the caller-identity and quota policies
 // target the HTTPRoute Envoy AI Gateway writes under the route's name, and
-// the endpoint names a Service that resolves to the merged internal proxy;
-// with no internal proxy it composes nothing (InternalGatewayNotServed).
+// the endpoint names a Service that resolves to the merged internal proxy.
+// Envoy Gateway runs that proxy only once a Gateway of the class exists, the
+// model's own among them: with no proxy yet the model still composes its
+// Gateway, leaves the endpoint out and reads unready, never refused.
 func TestModelServedOnItsOwnInternalGateway(t *testing.T) {
 	t.Parallel()
 	const name, host = "agent-model-staging", "agent-model-staging-model.team-a.svc.cluster.local"
@@ -119,7 +121,16 @@ func TestModelServedOnItsOwnInternalGateway(t *testing.T) {
 		t.Run(c.composition, func(t *testing.T) {
 			t.Parallel()
 			lists := listsWithModels(nil, nil, nil, []string{c.class})
-			render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists}}).refused(t, "InternalGatewayNotServed")
+			first := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists}})
+			if first.composed["Gateway"] == nil || first.composed["Service"] != nil {
+				t.Errorf("with no internal proxy yet: gateway %v, endpoint %v", first.composed["Gateway"], first.composed["Service"])
+			}
+			if c := first.condition("Composed"); c == nil || c["status"] != "True" {
+				t.Errorf("with no internal proxy yet the model is refused: %v", c)
+			}
+			if c := first.condition("Ready"); c != nil && c["status"] == "True" {
+				t.Errorf("with no internal proxy yet the model reads Ready: %v", c)
+			}
 			r := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists, internalProxy}})
 			gw := r.composed["Gateway"]["spec"].(map[string]any)
 			l := gw["listeners"].([]any)[0].(map[string]any)

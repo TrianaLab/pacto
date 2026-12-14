@@ -67,10 +67,6 @@ spec:
             {{- /* The model is served on the merged pacto-internal proxy: its Service, which Envoy Gateway names itself, is where the endpoint points. */}}
             {{- $proxy := "" }}
             {{- with getExtraResources . "proxy" }}{{ $proxy = (index . 0).resource.metadata.name }}{{ end }}
-            {{- if and (not $reason) (not $proxy) }}
-            {{- $reason = "InternalGatewayNotServed" }}
-            {{- $message = "no proxy Service of GatewayClass pacto-internal in envoy-gateway-system: Envoy Gateway serves no internal gateway" }}
-            {{- end }}
             {{- $host := printf "%s-model.%s.svc.cluster.local" $name $ns }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
@@ -133,6 +129,10 @@ spec:
               gatewayClassName: pacto-internal
               listeners:
                 - {name: http, protocol: HTTP, port: 80, hostname: {{ $host }}, allowedRoutes: {namespaces: {from: Same}}}
+            {{- /* Envoy Gateway runs the pacto-internal proxy once a Gateway of the class
+                 exists, this composition's own among them: until its Service appears the
+                 endpoint is not composed and the composite reads unready, never refused. */}}
+            {{- if $proxy }}
             ---
             # The endpoint's name: the merged internal proxy, reached with the
             # listener's host, so each model keeps its own route on the shared proxy.
@@ -148,6 +148,7 @@ spec:
               type: ExternalName
               externalName: {{ printf "%s.envoy-gateway-system.svc.cluster.local" $proxy }}
               ports: [{name: http, port: 80}]
+            {{- end }}
             ---
             apiVersion: aigateway.envoyproxy.io/v1alpha1
             kind: AIGatewayRoute
