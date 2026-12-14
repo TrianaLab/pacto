@@ -169,7 +169,7 @@ asymmetry:
   # Offerings' How it is built is read-only (its editor moved to Build)
   - { spec: UC-OFFER-AUTHOR, asserts: 'the CLI path is the same plan', match: '^build-offering extra .+$' }
   - { spec: UC-GP-ACCEPT, asserts: 'the impact names the services created from it', match: '^build-golden-path extra .+$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^(x-offer-step3|build-goal-offer) extra tab:Interface #$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^(x-offer-step[34]|build-goal-offer) extra tab:Interface #$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'the offering its placement pins', match: '^x-build-env extra button:<catalog tiles>$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built missing .+$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering missing button:(Change owner|Ask for this change|Ask to (delete|retire) \* \*)( > .+)?$' }
@@ -222,6 +222,10 @@ asymmetry:
   - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^(domain|owner) extra button:subject hidden by the filters$' }
   # the catalog row's CRUD cell: Import a catalog plans its document (crud.spec.ts CRUD: catalogs)
   - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
+  # a reader without the right sees Ask to remove under More where the baseline removed outright, and the registry's flow
+  # draws the demo's bucket offering the baseline's catalog does not hold (platform.spec.ts UC-SHARE-CATALOG)
+  - { spec: UC-SHARE-CATALOG, asserts: 'a reader without the right asks to remove', match: '^build-registry (missing button:Remove imported .+|extra button:(Ask for this change|Ask to remove imported \* \*))$' }
+  - { spec: UC-SHARE-CATALOG, asserts: 'the registry draws each offering it holds', match: '^build-registry extra link:Offering bucket.*$' }
   # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
   - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }
   # the server serves no CI caller text and the baseline's pacto-actions v2 snippet names a retired action, so the CI

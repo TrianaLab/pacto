@@ -86,6 +86,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(view(page).locator('fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most/i);
   });
   test('[UC-OFFER-REQUEST] edge: no Request leads to cannot request, and no YAML shows outside its fold', async ({ page }) => {
+    test.setTimeout(300_000); // it opens every requestable offering of the starter catalog, a few seconds each on a hosted runner
     await open(page, '#/offerings');
     const hrefs = await view(page).locator('[data-request]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
     expect(hrefs.length, 'Add to a service shows the offerings you can request').toBeGreaterThan(0);
