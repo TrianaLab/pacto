@@ -244,22 +244,7 @@ net_values() {
     *) sc_fail "no family $2: edge or runtime" ;;
   esac
   net_environments
-  net_readiness
-}
-
-# net_readiness — shop's readiness, met: production's readiness gate admits
-# a version whose score reaches the golden path's minScore (80), and the
-# golden path's own claims start not done. The team records the evidence
-# it has, as a team does before production.
-net_readiness() {
-  cat <<'YAML'
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - {id: dashboard, type: url, category: observability, status: done, evidence: "https://grafana.apps.e2e.test/d/shop", weight: 100,
-       description: A dashboard of the API's request rate, errors and latency}
-YAML
+  sc_readiness
 }
 
 # net_kata_offering — the organization publishes agent-sandbox-kata: the
@@ -633,7 +618,7 @@ net_retired() {
       kinds="tlscertificates.$GROUP,routes.$GROUP,oidcauths.$GROUP,dnsrecords.$GROUP,certificates.cert-manager.io,gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,dnsendpoints.externaldns.k8s.io"
       ;;
     runtime)
-      kinds="observabilities.$GROUP,agentsandboxes.$GROUP,models.$GROUP,pactoinstallations.$GROUP,opentelemetrycollectors.opentelemetry.io,instrumentations.opentelemetry.io,sandboxtemplates.extensions.agents.x-k8s.io,sandboxwarmpools.extensions.agents.x-k8s.io,inferenceservices.serving.kserve.io,aigatewayroutes.aigateway.envoyproxy.io,aiservicebackends.aigateway.envoyproxy.io,gateways.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,backendtrafficpolicies.gateway.envoyproxy.io,helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io,configmaps,services"
+      kinds="observabilities.$GROUP,agentsandboxes.$GROUP,models.$GROUP,pactoinstallations.$GROUP,opentelemetrycollectors.opentelemetry.io,instrumentations.opentelemetry.io,sandboxtemplates.extensions.agents.x-k8s.io,sandboxwarmpools.extensions.agents.x-k8s.io,inferenceservices.serving.kserve.io,aigatewayroutes.aigateway.envoyproxy.io,aiservicebackends.aigateway.envoyproxy.io,backends.gateway.envoyproxy.io,gateways.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,backendtrafficpolicies.gateway.envoyproxy.io,helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io,configmaps,services"
       ;;
   esac
   gone() {

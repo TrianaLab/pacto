@@ -965,7 +965,7 @@ type SourceSwitch struct {
 // OperationSpec is the intent. It is frozen at admission.
 // +kubebuilder:validation:XValidation:rule="has(self.stage) && size(self.stage) > 0 ? !has(self.environment) : (self.type == 'delivery.pacto.trianalab.io/provision' && has(self.environment))",message="set exactly one of stage and environment; an operation with environment and no Stage is of type delivery.pacto.trianalab.io/provision"
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/restore;delivery.pacto.trianalab.io/adopt;delivery.pacto.trianalab.io/release;delivery.pacto.trianalab.io/restart;delivery.pacto.trianalab.io/scale-override;delivery.pacto.trianalab.io/rotate-secret;delivery.pacto.trianalab.io/pause;delivery.pacto.trianalab.io/resume;delivery.pacto.trianalab.io/break-glass;delivery.pacto.trianalab.io/unplanned-change
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/restore;delivery.pacto.trianalab.io/delete-data;delivery.pacto.trianalab.io/adopt;delivery.pacto.trianalab.io/release;delivery.pacto.trianalab.io/restart;delivery.pacto.trianalab.io/scale-override;delivery.pacto.trianalab.io/rotate-secret;delivery.pacto.trianalab.io/pause;delivery.pacto.trianalab.io/resume;delivery.pacto.trianalab.io/break-glass;delivery.pacto.trianalab.io/unplanned-change
 	Type string `json:"type"`
 	// Stage is the name of a Stage in the operation's namespace; empty on
 	// an operation that provisions an environment, which has no Stage
@@ -1270,6 +1270,15 @@ type Times struct {
 	ExecutionDeadline string `json:"executionDeadline,omitempty"`
 	// +optional
 	VerifyDeadline string `json:"verifyDeadline,omitempty"`
+	// ProvisionDeadline is how long an applied promote waits for the
+	// resources its revision asks for before it verifies (ProvisionWait);
+	// set while it waits.
+	// +optional
+	ProvisionDeadline string `json:"provisionDeadline,omitempty"`
+	// VerifyStarted is when the verify window started: when the version
+	// was applied, or once the resources its revision asks for read Ready.
+	// +optional
+	VerifyStarted string `json:"verifyStarted,omitempty"`
 }
 
 // OperationStatus is written only by the promoter.

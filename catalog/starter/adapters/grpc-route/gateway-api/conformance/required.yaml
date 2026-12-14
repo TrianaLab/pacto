@@ -1,0 +1,34 @@
+# The installation objects the Compositions read, as the render leg renders
+# with them: the allowed lists, which allow the conformance domain, issuer
+# and identity provider.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+data:
+  domains: |
+    - conformance.test
+  issuers: |
+    - conformance-ca
+  identityProviders: |
+    []
+  models: |
+    []
+---
+# The shared Gateway resource a route that names a gateway service waits for
+# (spec.gateway): the gateway offering's composite of that service, in the
+# fixture's environment.
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Gateway
+metadata:
+  name: shared-a
+  namespace: fixture
+  labels: {pacto.trianalab.io/service: a, pacto.trianalab.io/environment: ""}
+spec: {}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Gateway
+metadata:
+  name: shared-max
+  namespace: fixture
+  labels: {pacto.trianalab.io/service: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, pacto.trianalab.io/environment: ""}
+spec: {}

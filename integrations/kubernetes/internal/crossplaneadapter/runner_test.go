@@ -624,7 +624,9 @@ func TestRunnerReportsAConflictWithAnotherManager(t *testing.T) {
 	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); got != int64(25) || u.GetAnnotations()[AnnotationIntentSeq] != "1" {
 		t.Fatalf("another manager's change was overwritten: %+v", u)
 	}
-	if r := e.reports(); r[len(r)-1].Outcome != evidence.Insufficient {
+	// The refused change is reported Insufficient; the edited spec then
+	// reports again with its new hash.
+	if r := e.reports(); len(r) != 3 || r[1].Outcome != evidence.Insufficient || r[2].Outcome != evidence.Observed {
 		t.Fatalf("reports %+v", r)
 	}
 	if !e.logged("not overwritten") || !e.logged(`conflict with \"kubectl-edit\"`) || !e.logged(".spec.storageGB") {

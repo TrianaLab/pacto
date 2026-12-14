@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // blockUses is who uses the block r names in the caller's fleet view (the
@@ -186,6 +187,9 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 			out = append(out, block.Use{Service: n})
 		}
 	}
+	if kind == block.KindService {
+		out = append(out, routeUses(snap, name)...)
+	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
 	}
@@ -193,6 +197,27 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 		return out, &block.PartialUses{Uses: out, Reason: partial}
 	}
 	return out, nil
+}
+
+// routeUses is a use per route behind the gateway service gateway: each
+// configuration of a service's newest contract read whose values.gateway
+// names it (the one property x-pacto-service may close), sorted by
+// service and route.
+func routeUses(snap *fleet.FleetSnapshot, gateway string) []block.Use {
+	var out []block.Use
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rec := snap.Services[key]
+		rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
+		if rev == nil {
+			continue
+		}
+		for _, cfg := range rev.Contract.Configurations {
+			if cfg.Values[schemax.GatewayProperty] == gateway {
+				out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " route " + cfg.Name, Route: cfg.Name})
+			}
+		}
+	}
+	return out
 }
 
 // importedUses is, for an imported catalog, each block imported from it

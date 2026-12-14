@@ -165,6 +165,7 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
 		d.ScanMaxAge = age
 	}
+	d.FQDNEgress = slices.ContainsFunc(r.Entries, func(e Entry) bool { return e.Kind == "cilium-fqdn" && e.Completeness != Unknown })
 	return d
 }
 

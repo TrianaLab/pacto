@@ -113,6 +113,21 @@ sc_c() { echo "${SC_C[$1:$2]:-}"; }
 sc_d() { echo "${SC_D[$1:$2:$3]:-}"; }
 sc_repo() { echo "acme/apps/$1-$2"; }
 
+# sc_readiness — a service's readiness, met: production's readiness gate admits
+# a version whose score reaches the golden path's minScore (80), and the
+# golden path's own claims start not done. The team records the evidence
+# it has, as a team does before production.
+sc_readiness() {
+  cat <<'YAML'
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - {id: dashboard, type: url, category: observability, status: done, evidence: "https://grafana.apps.e2e.test/d/shop", weight: 100,
+       description: A dashboard of the API's request rate, errors and latency}
+YAML
+}
+
 # sc_create SVC VER VALUES [PATH_NAME] [--set ...] — pacto init SVC from the
 # golden path PATH_NAME (default worker-queue) copied in <registry>/acme with
 # VALUES, its signature checked as the starter catalog's; pushes the bundle
@@ -646,10 +661,21 @@ YAML
   infra "roll out etcd and the zone's CoreDNS" kubectl -n "$SC_DNSNS" rollout status deploy/etcd deploy/zone --timeout=300s
   # The operator chart's own external-dns, its provider coredns reading the
   # zone's etcd from its environment.
-  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-    --set platform.externalDNS.install=true --set platform.externalDNS.provider=coredns \
-    --set 'platform.externalDNS.env[0].name=ETCD_URLS' --set "platform.externalDNS.env[0].value=http://etcd.$SC_DNSNS.svc:2379" \
-    --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.externalDNS (provider coredns) did not roll out"
+  local etcd="http://etcd.$SC_DNSNS.svc:2379"
+  if [ "${FS_ENV_KIND:-}" = vcluster ]; then
+    # A produced member's release is the hub's member HelmRelease, which
+    # Flux owns: its values change on the hub (platform.member.values).
+    MEMBER_EXTRA="$(jq -c --arg u "$etcd" '. * {platform: {externalDNS: {install: true, provider: "coredns", env: [{name: "ETCD_URLS", value: $u}]}}}' <<<"$MEMBER_EXTRA")"
+    member_values
+    KUBECONFIG="$HUB_KUBECONFIG" helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values \
+      --set-json "platform.member.values=$MEMBER_VALUES" --wait --timeout 300s >/dev/null \
+      || sc_fail "the hub did not take platform.externalDNS (provider coredns) for the member"
+  else
+    helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
+      --set platform.externalDNS.install=true --set platform.externalDNS.provider=coredns \
+      --set 'platform.externalDNS.env[0].name=ETCD_URLS' --set "platform.externalDNS.env[0].value=$etcd" \
+      --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.externalDNS (provider coredns) did not roll out"
+  fi
   eventually 200 hr_ready pacto-operator-external-dns \
     || sc_fail "the HelmRelease pacto-operator-external-dns never read Ready: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
   kubectl -n external-dns rollout status deploy/external-dns --timeout=180s >/dev/null || sc_fail "the chart's external-dns is not Ready"

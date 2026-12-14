@@ -41,6 +41,7 @@ spec:
             {{- $observed := default (dict) .observed.resources }}
             {{- $host := lower (trimSuffix "." $spec.host) }}
             {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
+            {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
@@ -49,6 +50,11 @@ spec:
               {{- with $spec.auth }}
               policy: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchName: {{ .policy }}, namespace: {{ $ns }}}
               {{- end }}
+              {{- with $spec.gateway }}
+              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ . }}, pacto.trianalab.io/environment: {{ $env | quote }}}}
+              {{- end }}
+            {{- $shared := dict }}
+            {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
             {{- $reason := "" }}
             {{- $message := "" }}
             {{- $lists := getExtraResources . "allowed" }}
@@ -70,6 +76,9 @@ spec:
             {{- else if not $service }}
             {{- $reason = "BackendUnknown" }}
             {{- $message = "the route names no service: the label pacto.trianalab.io/service is missing" }}
+            {{- else if and $spec.gateway (not $shared) }}
+            {{- $reason = "GatewayMissing" }}
+            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $spec.gateway $env }}
             {{- end }}
             {{- end }}
             {{- if $reason }}
@@ -93,6 +102,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- $scheme := ternary "https" "http" (not (empty $spec.tls)) }}
+            {{- if $shared }}{{ $scheme = ternary "https" "http" (not (empty $shared.spec.tls)) }}{{ end }}
             {{- $gatewayReady := "False" }}
             {{- with index $observed "gateway" }}
             {{- if eq (getResourceCondition "Programmed" .).Status "True" }}{{ $gatewayReady = "True" }}{{ end }}
@@ -105,6 +115,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- if not $shared }}
             ---
             apiVersion: gateway.networking.k8s.io/v1
             kind: Gateway
@@ -133,6 +144,7 @@ spec:
                   hostname: {{ $host }}
                   allowedRoutes: {namespaces: {from: Same}}
                 {{- end }}
+            {{- end }}
             {{- if not $held }}
             ---
             apiVersion: gateway.networking.k8s.io/v1
@@ -145,7 +157,11 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
                 external-dns.alpha.kubernetes.io/hostname: {{ $host }}
             spec:
+              {{- if $shared }}
+              parentRefs: [{name: {{ $shared.metadata.name }}, namespace: {{ $shared.metadata.namespace }}}]
+              {{- else }}
               parentRefs: [{name: {{ $name }}}]
+              {{- end }}
               hostnames: [{{ $host }}]
               rules:
                 - matches: [{path: {type: PathPrefix, value: {{ default "/" $spec.path | quote }}}}]

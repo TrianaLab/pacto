@@ -219,7 +219,9 @@ metadata: {name: orders, labels: {delivery.pacto.trianalab.io/environment: "\${E
 spec:
   checkIntervalSeconds: 30
   contractRef: {oci: "$2"}
-  target: {workloadRef: {name: orders, kind: Deployment}}
+  # The team names the Service and the port that serves the api interface,
+  # so the operator observes the interface and probes /healthz on it.
+  target: {serviceName: orders, workloadRef: {name: orders, kind: Deployment}, interfaceBindings: [{interface: api, servicePort: http}]}
 YAML
   tar -czf "$tgz" -C "$tree" .
   echo "$tgz"

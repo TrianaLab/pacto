@@ -4,7 +4,7 @@
   "description": "The common core of a DNS record for one name under the installation's allowed domains: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "type", "target"],
+  "required": ["name", "type"],
   "properties": {
     "name": {
       "type": "string",
@@ -22,9 +22,10 @@
     },
     "target": {
       "type": "string",
-      "description": "The address, host or text the record points to.",
-      "pattern": "^[!-~]+( [!-~]+)*$",
+      "description": "The address, host or text the record points to. Empty, the gateway whose dns.record names this configuration points it at its address.",
+      "pattern": "^([!-~]+( [!-~]+)*)?$",
       "maxLength": 255,
+      "default": "",
       "x-pacto-tier": "tunable"
     },
     "extensions": {

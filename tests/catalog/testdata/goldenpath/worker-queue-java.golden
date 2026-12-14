@@ -16,7 +16,7 @@ service:
     team: checkout
   origin:
     digest: <the path's bundle digest>
-    ref: oci://ghcr.io/trianalab/pacto/catalog/worker-queue:2.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/worker-queue:2.1.0
     skeleton: java
 capabilities:
   - type: health
@@ -24,7 +24,7 @@ capabilities:
 configurations:
   - configuration: provisioning
     name: jobs
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.1.0
     required: true
     values:
       retentionHours: 168
@@ -41,28 +41,28 @@ readiness:
   claims:
     - category: security
       description: The http-route certificate is Ready and not expiring
-      evidence: required by golden path worker-queue 2.0.0; add evidence
+      evidence: required by golden path worker-queue 2.1.0; add evidence
       id: tls-certificate
       status: not-done
       type: other
       weight: 20
     - category: resilience
       description: Handling the same message twice was tested, since delivery is at least once
-      evidence: required by golden path worker-queue 2.0.0; add evidence
+      evidence: required by golden path worker-queue 2.1.0; add evidence
       id: idempotent-handler
       status: not-done
       type: report
       weight: 40
     - category: observability
       description: A dashboard of the worker's throughput, lag and failures
-      evidence: required by golden path worker-queue 2.0.0; add evidence
+      evidence: required by golden path worker-queue 2.1.0; add evidence
       id: dashboard
       status: not-done
       type: url
       weight: 20
     - category: documentation
       description: An on-call runbook for the worker
-      evidence: required by golden path worker-queue 2.0.0; add evidence
+      evidence: required by golden path worker-queue 2.1.0; add evidence
       id: runbook
       status: not-done
       type: document

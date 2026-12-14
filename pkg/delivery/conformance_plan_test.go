@@ -22,6 +22,10 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
+	"no port for a network policy":                             "pkg/block TestNetworkRefusals; pkg/block TestServicePlanRendersItsNetwork",
+	"no egress target":                                         "pkg/block TestNetworkExternalEgress",
+	"egress unenforceable":                                     "pkg/block TestNetworkRefusals; pkg/block TestDataEndpoints",
+	"would deny an observed flow":                              "pkg/block TestServicePlanRendersItsNetwork; pkg/block TestLadderTurningDefaultDenyOn",
 	"unknown environment":                                      "TestProvisionEnvironmentNotDeclaredRefused",
 	"raw claim in the deploy artifact":                         "TestRawInfraRefusedOnlyUnderIDP",
 	"golden path signature unverified":                         "internal/app TestCreateUnverifiedPathHeld",

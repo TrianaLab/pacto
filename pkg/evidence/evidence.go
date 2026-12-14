@@ -222,6 +222,9 @@ type ProvisionedObservation struct {
 	// delete that kept them (deletionPolicy Orphan) what the delete kept,
 	// which only a delete-data operation removes.
 	Composed []string `json:"composed,omitempty"`
+	// Objects are the native objects the resource composed, each with one
+	// condition, at most [MaxProvisionObjects].
+	Objects []ProvisionedObject `json:"objects,omitempty"`
 }
 
 // MaxProvisionComposed bounds the composed objects of one provisioning
@@ -231,6 +234,86 @@ const MaxProvisionComposed = 50
 // ComposedRef matches one composed object, Kind[.group]/name: a kind, an
 // optional API group and a Kubernetes object name.
 var ComposedRef = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}(\.[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
+
+// ProvisionedObject is one native object a provisioned resource composed, as
+// its provider read it: the kind, the namespace/name (name alone for a
+// cluster-scoped object), a hash of its spec and the one condition that says
+// whether it works. A NetworkPolicy's condition is Enforced, True only when
+// the provider found a CNI that enforces policies, Unknown otherwise.
+type ProvisionedObject struct {
+	Kind      string                     `json:"kind" enum:"Gateway,HTTPRoute,GRPCRoute,NetworkPolicy,Certificate,DNSEndpoint,Claim"`
+	Name      string                     `json:"name"`
+	Hash      string                     `json:"hash" doc:"sha256:<hex> of the object's spec, so a client sees the object changed"`
+	Condition ProvisionedCondition       `json:"condition" enum:"Programmed,Accepted,ResolvedRefs,Enforced,Ready,Synced"`
+	Status    ProvisionedConditionStatus `json:"status" enum:"True,False,Unknown"`
+}
+
+// ProvisionedCondition names the condition a [ProvisionedObject] reports.
+type ProvisionedCondition string
+
+// The conditions of a provisioned object, by kind: Gateway Programmed,
+// HTTPRoute and GRPCRoute Accepted then ResolvedRefs (the first that is not
+// True, else ResolvedRefs), NetworkPolicy Enforced, Certificate and the
+// claim Ready, DNSEndpoint Synced.
+const (
+	ConditionProgrammed   ProvisionedCondition = "Programmed"
+	ConditionAccepted     ProvisionedCondition = "Accepted"
+	ConditionResolvedRefs ProvisionedCondition = "ResolvedRefs"
+	ConditionEnforced     ProvisionedCondition = "Enforced"
+	ConditionReady        ProvisionedCondition = "Ready"
+	ConditionSynced       ProvisionedCondition = "Synced"
+)
+
+// ProvisionedConditionStatus is a condition's status, as Kubernetes writes it.
+type ProvisionedConditionStatus string
+
+// The statuses of a provisioned object's condition.
+const (
+	ConditionTrue    ProvisionedConditionStatus = "True"
+	ConditionFalse   ProvisionedConditionStatus = "False"
+	ConditionUnknown ProvisionedConditionStatus = "Unknown"
+)
+
+// MaxProvisionObjects bounds the objects of one provisioning report.
+const MaxProvisionObjects = 32
+
+// provisionedKinds are the kinds a provisioned object may name, each with
+// the conditions it may report.
+var provisionedKinds = map[string][]ProvisionedCondition{
+	"Gateway": {ConditionProgrammed}, "HTTPRoute": {ConditionAccepted, ConditionResolvedRefs},
+	"GRPCRoute": {ConditionAccepted, ConditionResolvedRefs}, "NetworkPolicy": {ConditionEnforced},
+	"Certificate": {ConditionReady}, "DNSEndpoint": {ConditionSynced}, "Claim": {ConditionReady},
+}
+
+// objectHash is the hash form of a provisioned object.
+var objectHash = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// Validate checks one provisioned object.
+func (o ProvisionedObject) Validate() error {
+	conds, ok := provisionedKinds[o.Kind]
+	switch {
+	case !ok:
+		return fmt.Errorf("object kind %q is not one Pacto reads", o.Kind)
+	case !slices.Contains(conds, o.Condition):
+		return fmt.Errorf("a %s reports no condition %q", o.Kind, o.Condition)
+	case o.Status != ConditionTrue && o.Status != ConditionFalse && o.Status != ConditionUnknown:
+		return fmt.Errorf("condition status %q is not True, False or Unknown", o.Status)
+	case o.Kind == "NetworkPolicy" && o.Status == ConditionFalse:
+		return errors.New("a NetworkPolicy reads Enforced True or Unknown, never False")
+	case !objectHash.MatchString(o.Hash):
+		return fmt.Errorf("object hash %q must be sha256:<64 hex>", o.Hash)
+	case len(o.Name) > maxObjectNameBytes || !objectName.MatchString(o.Name):
+		return fmt.Errorf("object name %q must be namespace/name or name", o.Name)
+	}
+	return nil
+}
+
+// maxObjectNameBytes bounds a provisioned object's name: a namespace, a
+// slash and an object name.
+const maxObjectNameBytes = 63 + 1 + 253
+
+// objectName is a Kubernetes object name, optionally after its namespace.
+var objectName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?/)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 
 // ProducedCluster is the identity of a cluster an environment offering
 // produced, as its provider read it: the cluster's uid, the OIDC issuer of
@@ -365,6 +448,9 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 	if err := validProvisionLists(p.Mismatches, p.Composed); err != nil {
 		return err
 	}
+	if err := validProvisionedObjects(p.Objects); err != nil {
+		return err
+	}
 	if err := validProvisionReason(p.Reason); err != nil {
 		return err
 	}
@@ -393,6 +479,20 @@ func validProvisionLists(mismatches, composed []string) error {
 	for _, m := range mismatches {
 		if !mismatchPath.MatchString(m) {
 			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
+	}
+	return nil
+}
+
+// validProvisionedObjects bounds a provisioning report's composed objects:
+// at most MaxProvisionObjects, each valid.
+func validProvisionedObjects(objs []ProvisionedObject) error {
+	if len(objs) > MaxProvisionObjects {
+		return fmt.Errorf("%d objects exceed the limit of %d", len(objs), MaxProvisionObjects)
+	}
+	for _, o := range objs {
+		if err := o.Validate(); err != nil {
+			return err
 		}
 	}
 	return nil

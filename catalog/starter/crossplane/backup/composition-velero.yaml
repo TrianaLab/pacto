@@ -112,6 +112,34 @@ spec:
               {{- end }}
               existingResourcePolicy: update
               restorePVs: true
+              {{- /* What Pacto writes from published versions is never restored over: the
+                   promoter, the operator and the Crossplane adapter write it again from the
+                   service's accepted revision, and admission refuses Velero as its writer
+                   (WrittenOutsideBlock). */}}
+              excludedResources:
+                - pactos.pacto.trianalab.io
+                - pactorevisions.pacto.trianalab.io
+                - noderuntimeobservations.pacto.trianalab.io
+                - stages.delivery.pacto.trianalab.io
+                - operations.delivery.pacto.trianalab.io
+                - approvals.delivery.pacto.trianalab.io
+                - agentsandboxes.catalog.pacto.trianalab.io
+                - backups.catalog.pacto.trianalab.io
+                - buckets.catalog.pacto.trianalab.io
+                - caches.catalog.pacto.trianalab.io
+                - dnsrecords.catalog.pacto.trianalab.io
+                - gateways.catalog.pacto.trianalab.io
+                - grpcroutes.catalog.pacto.trianalab.io
+                - models.catalog.pacto.trianalab.io
+                - observabilities.catalog.pacto.trianalab.io
+                - oidcauths.catalog.pacto.trianalab.io
+                - pactoinstallations.catalog.pacto.trianalab.io
+                - postgresqls.catalog.pacto.trianalab.io
+                - queues.catalog.pacto.trianalab.io
+                - routes.catalog.pacto.trianalab.io
+                - secretsstores.catalog.pacto.trianalab.io
+                - tlscertificates.catalog.pacto.trianalab.io
+                - vclusters.catalog.pacto.trianalab.io
             {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1

@@ -28,10 +28,14 @@ chart renders when installed as release `pacto-operator` in that namespace.
 | `path` | tunable | a path prefix, default `/` |
 | `rewrite` | tunable | the prefix the matched path prefix becomes |
 | `timeoutSeconds` | tunable | 1 to 300, default 30 |
+| `gateway` | contract | the name of another service that owns a `gateway` configuration: the route attaches to that shared gateway |
+| `interface` | contract | one of the service's interfaces with a port; its port replaces `port` |
 | `port` | tunable | the port of the service's Kubernetes Service, default 8080 |
 
-A public route needs `tls.certificate`; without it the change is refused
-with `PublicRouteWithoutTLS` before anything is applied. A host outside the
+A public route needs `tls.certificate` or a `gateway` with a certificate;
+without either the change is refused with `PublicRouteWithoutTLS` before
+anything is applied. An `interface` that is none of the service's
+interfaces with a port is refused with `RoutePortNotAnInterface`. A host outside the
 allowed domains is refused with `HostNotAllowed`, and so is a host another
 service already holds.
 
@@ -47,7 +51,7 @@ targets it.
 ```yaml
 configurations:
   - name: route
-    ref: oci://<registry>/http-route:2.0.0@sha256:<digest>
+    ref: oci://<registry>/http-route:2.1.0@sha256:<digest>
     configuration: provisioning
     values:
       host: invoices.apps.example.io
@@ -69,7 +73,9 @@ interface (timeout 300s).
 ## Adapters
 
 - **gatewayApi** (the starter offering's binding): hTTP and HTTPS routes to
-  a service through a Gateway API Gateway and HTTPRoute. No extensions.
+  a service through a Gateway API Gateway and HTTPRoute. With `gateway` set
+  it composes only the HTTPRoute, attached to the shared gateway. No
+  extensions.
 
 The starter `http-route` offering binds gatewayApi in every environment; an
 environment binds another adapter under `adapters.<environment>` in the

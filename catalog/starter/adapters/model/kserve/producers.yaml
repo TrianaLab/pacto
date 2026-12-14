@@ -11,6 +11,7 @@ creates:
   - {group: gateway.networking.k8s.io, kind: Gateway}
   - {group: "", kind: Service}
   - {group: serving.kserve.io, kind: InferenceService}
+  - {group: gateway.envoyproxy.io, kind: Backend}
   - {group: aigateway.envoyproxy.io, kind: AIServiceBackend}
   - {group: aigateway.envoyproxy.io, kind: AIGatewayRoute}
   - {group: gateway.envoyproxy.io, kind: SecurityPolicy}

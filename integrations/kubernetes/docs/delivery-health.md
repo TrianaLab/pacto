@@ -3,8 +3,8 @@
 Beyond the Pacto contract check, a Stage can check a version's errors and
 response times in your monitoring, an AI agent's evals and that the service
 calls only what its contract declares (its claims). Every check answers Pass,
-Fail or Unknown and cites what it read, so anyone can run it again. An
-Unknown check holds the change for a person, who can accept the unknown.
+Fail or Unknown and cites what it read, so anyone can rerun it. An
+Unknown check holds the change for a person to accept or reject.
 
 The Pacto resource ships inside every version and names its own target, so
 `pacto.contract` and `pacto.runtime` count only a Pacto that evaluated the
@@ -46,13 +46,14 @@ spec:
           provider: pacto.runtime
 ```
 
-The checks run at once on the time since Flux applied the version; one taking
-over a minute is Unknown. The promoter works on `delivery.promoter.workers`
-(4 by default) operations and Stages at a time, so a slow provider holds up no
-others. Any Fail rolls the version back, all Pass verifies it and anything
+The checks run once Flux applied the version and its provisioned resources
+read Ready (else `ProvisionFailed`, or `ProvisionTimeout` after 30 minutes);
+a check over a minute is Unknown. `delivery.promoter.workers` (4 by
+default) bounds the operations and Stages worked at once, so a slow provider
+blocks none. Any Fail rolls the version back, all Pass verifies it and anything
 else waits; when `window` runs out a person is asked to accept the unknown or
 reject the version. Meanwhile the checks rerun every `recheck`: a Fail still
-rolls back and all Pass verifies without the person.
+rolls back and all Pass verifies.
 
 ## Providers
 

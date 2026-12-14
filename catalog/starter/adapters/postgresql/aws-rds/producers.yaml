@@ -16,3 +16,7 @@ outputs:
   # The connection Secret every class writes; a consumer's workload reads
   # it (Pacto wires it as a connection).
   secret: "{name}-app"
+  # RDS runs outside the cluster at an address the binding's network picks,
+  # so a default-deny environment allows the port to any destination
+  # (EgressUnenforceable) until the endpoint names a cidr.
+  endpoint: {port: 5432, protocol: TCP}

@@ -378,13 +378,14 @@ steps:
           json:
             - {path: '{.refusals}', matches: '^(null|\[\])?$'}
             - {path: '{.detail.objects.objects[?(@.kind=="Namespace")].kind}', count: 1}
-            - path: '{.detail.objects.objects[?(@.namespace=="team-a")].kind}'
-              contains: [NetworkPolicy, ResourceQuota]
-              distinct: true
-              matches: '^(?:(?:Namespace|NetworkPolicy|ResourceQuota)(?: |$))+$'
+            # team-a holds exactly its quota, its default deny and its
+            # kube-dns allow: two NetworkPolicies and one ResourceQuota.
+            - {path: '{range .detail.objects.objects[?(@.namespace=="team-a")]}{.kind}{"\n"}{end}', lines: true, count: 3}
+            - {path: '{range .detail.objects.objects[?(@.namespace=="team-a")]}{.kind}{"\n"}{end}', lines: true, where: ['^NetworkPolicy$'], count: 2}
+            - {path: '{range .detail.objects.objects[?(@.namespace=="team-a")]}{.kind}{"\n"}{end}', lines: true, where: ['^ResourceQuota$'], count: 1}
             - {path: '{.detail.objects.objects[*].state}', empty: false, notContains: [missing]}
-        because: the plan renders team-a, its quota and default deny, and reads each on the cluster
-      - pass: pacto block plan placement/sandbox renders team-a, its quota and default deny, and reads each on ${CNAME}
+        because: the plan renders team-a, its quota, default deny and kube-dns allow, and reads each on the cluster
+      - pass: pacto block plan placement/sandbox renders team-a, its quota, default deny and kube-dns allow, and reads each on ${CNAME}
 
 diagnostics:
   - dumpDiag: {namespace: "${NS}"}

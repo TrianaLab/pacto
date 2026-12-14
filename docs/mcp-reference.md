@@ -410,6 +410,23 @@ path or any other kind the installation registers.
   that person signs it with `pacto block publish service --start workload:<workload> --from-draft` or `pacto block publish service/<ref>
   --from-draft`. A plan that holds codes that need a person writes nothing and
   answers the decision to prepare for them.
+- `pacto_block_publish` with `intent_digests` publishes several plans one by
+  one, in dependency order: ladder and placement, interface, adapter,
+  offering, services in the order given, then policy and Stage. Every block
+  goes through the same publish under one `change_set` id, which each audit
+  record names (a fresh one when unset). The first failure stops the rest,
+  and `steps` says what landed. A retry with `resume_from` at the failed step
+  resumes there. `POST /api/block/publish/set` and repeated
+  `pacto block publish --plan` do the same.
+- `pacto_block_publish` with `preview` runs the plans `intent_digests` names,
+  each an edit of a published service or a new service, in a temporary
+  environment instead of publishing them: `{offering, compatibility, values, ttl_minutes}`, where
+  `offering` is a name in your view (`vcluster` when unset) or an `oci://`
+  reference with `compatibility`, and `ttl_minutes` is 15 to 4320 (240 when
+  unset). Each change publishes as a draft prerelease
+  `<version>-preview.<id>` with the environment added; the reviewed plans stay
+  publishable unchanged. `discard_preview` takes the refs its steps answered
+  and ends it. See [Preview a change](preview-a-change.md).
 - Over stdio every start plans and `pacto_block_publish` writes. Over HTTP
   (the dashboard's `/mcp` and `pacto mcp --transport http`)
   `pacto_block_plan` plans every kind against what the registry publishes,
@@ -556,6 +573,10 @@ contract and writes nothing.
 
 - With only `name` and `owner` it drafts the blank contract `pacto init`
   writes, reading no folder.
+- With `interfaces` and no `dir` (each `{name, port, protocol}`, protocol
+  `http` or `grpc`) the blank contract declares each interface on its port,
+  with a blank spec. The `external` start takes `interfaces` the same way for
+  an external system. The CLI spells them `--interface api:8080/http`.
 - With `dir` it reads that service folder as `pacto init` does (the
   Dockerfile, Kubernetes files, interface specs and the rest; see
   [Pactify a service](pactify.md)) and returns the files it would add.

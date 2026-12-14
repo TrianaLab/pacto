@@ -182,6 +182,30 @@ func (m PlatformMap) environment(env string) *MapEnvironment {
 	return &m.Environments[i]
 }
 
+// Denies reports whether m's environment env denies by default
+// (limits.defaultDeny).
+func (m PlatformMap) Denies(env string) bool {
+	e := m.environment(env)
+	return e != nil && e.Limits != nil && e.Limits.DefaultDeny
+}
+
+// DenyNew is next with defaultDeny on in each environment was lacks: an
+// environment the canvas creates denies by default, while one that runs
+// keeps its value, so nothing cuts traffic that runs today.
+func (m PlatformMap) DenyNew(was PlatformMap) PlatformMap {
+	next := m.clone()
+	for i := range next.Environments {
+		e := &next.Environments[i]
+		if was.environment(e.Name) == nil {
+			if e.Limits == nil {
+				e.Limits = &EnvLimits{}
+			}
+			e.Limits.DefaultDeny = true
+		}
+	}
+	return next
+}
+
 // unavailable refuses consuming offering in env when the map lists the
 // offerings of env and offering is not among them (OfferingNotAccepted at
 // environments.<env>); nil when it is, or the map does not judge env.

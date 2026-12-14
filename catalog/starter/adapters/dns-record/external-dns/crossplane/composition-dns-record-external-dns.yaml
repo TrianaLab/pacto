@@ -1,7 +1,9 @@
 # The externalDns adapter of the dns-record interface: an external-dns
 # DNSEndpoint holding the one record. external-dns publishes it in the zone
 # it manages and removes it when the DNSEndpoint goes, so a record composed
-# for a preview environment goes with that environment's resource.
+# for a preview environment goes with that environment's resource. A record
+# with an empty target composes no DNSEndpoint: the gateway whose dns.record names
+# it points the name at its address once this resource reads Composed True.
 #
 # It never trusts its input: it reads the installation's lists from the
 # operator chart's ConfigMap pacto-operator-idp-allowed in
@@ -78,6 +80,12 @@ spec:
             metadata:
               annotations:
                 gotemplating.fn.crossplane.io/ready: "False"
+            {{- else if not $spec.target }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: DNSRecord
+            status:
+              record: {{ printf "%s %s" $record $spec.type | quote }}
             {{- else }}
             {{- $ready := "False" }}
             {{- with index $observed "endpoint" }}

@@ -222,7 +222,7 @@ func (s *Server) publishDraft(ctx context.Context, st BlockDrafts, w BlockWriter
 		if sw, err = s.declareWorkload(ctx, in.ServiceKey); err != nil {
 			return nil, err
 		}
-		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p)
+		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p, "")
 	}
 	if err != nil {
 		return nil, blockError(err)
