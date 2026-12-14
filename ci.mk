@@ -469,7 +469,7 @@ test-acceptance-kind-cluster-join:
 # and the pushed Flux bootstrap pins its digest so a re-pointed tag changes
 # nothing.
 test-acceptance-kind-cluster-install:
-	bash tests/acceptance/kind/cluster-install.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/cluster-install.yaml
 
 # Review people in a member cluster through its outbound channel on two kind
 # clusters, Keycloak (issuer A, token exchange) and Dex (issuer B): the member

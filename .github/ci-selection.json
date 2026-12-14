@@ -157,15 +157,15 @@
       "cluster-install": {
         "go": [
           "cmd/pacto",
-          "tests/acceptance/kind/joinsign"
+          "tests/acceptance/kind/joinsign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/scripts/retry.sh",
-          "tests/acceptance/kind/argocd-lib.sh",
-          "tests/acceptance/kind/cluster-install.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/joinsign/**"
+          "tests/acceptance/kind/joinsign/**",
+          "tests/acceptance/kind/scenarios/cluster-install.yaml",
+          "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
         ]
       },
       "cluster-join": {
