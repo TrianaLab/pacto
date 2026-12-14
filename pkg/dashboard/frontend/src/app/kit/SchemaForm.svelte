@@ -9,7 +9,7 @@
   export type JsonSchema = {
     type?: string | string[]; properties?: Record<string, JsonSchema>; required?: string[]; enum?: unknown[]; default?: unknown;
     minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number; writeOnly?: boolean; additionalProperties?: unknown;
-    'x-pacto-tier'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number;
+    'x-pacto-tier'?: string; 'x-pacto-allowed'?: string; 'x-pacto-domains'?: string[]; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number;
   };
   export type Refusal = { code: string; path: string; message: string };
   export type Leaf = { k: string; s: JsonSchema; required: boolean };
@@ -113,9 +113,38 @@
       rule, s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
     return parts.filter(Boolean).join('; ');
   }
+  // a host closed against the installation's allowed domains (x-pacto-allowed: domains, with the list the fleet read in
+  // x-pacto-domains): one of them or under one, as pkg/validation hostAllowed judges it at plan
+  const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
+  function domainError(s: JsonSchema, v: string): string {
+    const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
+    if (!ds) return '';
+    if (!ds.length) return 'This installation allows no domain yet: ask your platform team.';
+    const h = v.toLowerCase().replace(/\.$/, '');
+    return !h.includes('*') && ds.some((d) => { const x = d.toLowerCase().replace(/\.$/, ''); return !!x && (h === x || h.endsWith('.' + x)); }) ? '' : `Use a host under ${orList(ds)}.`;
+  }
+  // a five-field cron schedule in words, in UTC (the time zone backups run in); '' for one it cannot say plainly
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  export function cronWords(c: string): string {
+    const f = c.trim().split(/\s+/);
+    if (f.length !== 5) return '';
+    const [mi, h, dom, mon, dow] = f, num = (x: string) => /^\d+$/.test(x), hh = (x: string) => x.padStart(2, '0');
+    const at = num(mi) && num(h) ? `at ${hh(h)}:${hh(mi)} UTC` : '';
+    if (mon !== '*') return '';
+    if (at && dom === '*' && dow === '*') return `Every day ${at}`;
+    if (at && dom === '*' && num(dow) && +dow <= 7) return `Every ${DAYS[+dow % 7]} ${at}`;
+    if (at && num(dom) && dow === '*') return `On day ${dom} of every month ${at}`;
+    if (dom !== '*' || dow !== '*') return '';
+    if (num(mi) && h === '*') return `Every hour at ${mi} minutes past, UTC`;
+    if (/^\*\/\d+$/.test(mi) && h === '*') return `Every ${mi.slice(2)} minutes`;
+    if (mi === '0' && /^\*\/\d+$/.test(h)) return `Every ${h.slice(2)} hours, on the hour, UTC`;
+    return '';
+  }
+  const isCron = (k: string, s: JsonSchema) => s.format === 'cron' || /(^|\.)(schedule|cron)$/i.test(k);
   // the inline check as the person types, in plain words; '' when the value reads fine here (the plan judges the rest)
   export function inlineError(s: JsonSchema, v: string): string {
     if (v === '') return '';
+    const dom = domainError(s, v); if (dom) return dom;
     const t = Array.isArray(s.type) ? s.type.find((y) => y !== 'null') : s.type;
     if (t === 'integer' || t === 'number') {
       const n = Number(v), lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
@@ -152,7 +181,9 @@
       : t === 'object' || t === 'array' ? `Advanced settings${unit ? `, in ${unit}` : ''}: leave it empty unless your platform team asks you to set it.`
       : t === 'integer' || t === 'number' ? `A number${unit ? ` of ${unit}` : ''}.`
       : `${l.required ? 'Required' : 'Optional'}: type the value your service needs.`;
-    return [own, allows ? `Allows ${allows}.` : '', tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''].filter(Boolean).join(' ');
+    const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
+    const doms = ds?.length ? `Allowed domains: ${ds.slice(0, -1).join(', ')}${ds.length > 1 ? ' and ' : ''}${ds.at(-1)}.` : '';
+    return [own, doms, allows ? `Allows ${allows}.` : '', tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''].filter(Boolean).join(' ');
   }
 </script>
 
@@ -221,7 +252,7 @@
       <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if s.default === undefined && (!l.required || !v)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
     {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const live = inlineError(s, vals[l.k] ?? '')}
       <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleOf(l.k, s)} autocomplete="off" spellcheck="false" aria-invalid={er.length || live ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
-      {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{/if}
+      {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{:else if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
     {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, labelOf)}</p>{/each}{@render after?.(l.k, s)}
     </div>

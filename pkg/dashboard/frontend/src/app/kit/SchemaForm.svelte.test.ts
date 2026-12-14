@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, allowsOf, inlineError, ruleOf, plainRefusal, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -147,6 +147,36 @@ describe('SchemaForm', () => {
     const opts = (k: string) => [...el.querySelector<HTMLSelectElement>(`[name="p.${k}"]`)!.options].map((o) => o.textContent);
     expect([opts('method'), opts('region'), opts('tls')]).toEqual([['a', 'b'], ['Choose one', 'eu', 'us'], ['Not set', 'true', 'false']]);
   });
+  it('M6: says a cron schedule in words, with its time zone, next to the field', () => {
+    expect(cronWords('0 2 * * *')).toBe('Every day at 02:00 UTC');
+    expect(cronWords('30 3 * * 0')).toBe('Every Sunday at 03:30 UTC');
+    expect(cronWords('0 4 1 * *')).toBe('On day 1 of every month at 04:00 UTC');
+    expect(cronWords('15 * * * *')).toBe('Every hour at 15 minutes past, UTC');
+    expect(cronWords('*/10 * * * *')).toBe('Every 10 minutes');
+    expect(cronWords('0 */6 * * *')).toBe('Every 6 hours, on the hour, UTC');
+    expect(cronWords('1,2 3 * 4 *'), 'a schedule it cannot say plainly').toBe('');
+    expect(cronWords('nonsense')).toBe('');
+    const el = show({ schema: { type: 'object', properties: { schedule: { type: 'string', default: '0 2 * * *' } } }, vals: held({}), check: null });
+    expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe('Every day at 02:00 UTC');
+  });
+
+  it('C4: an installation list is a choice; a host is checked against the allowed domains as it is typed', async () => {
+    const schema: JsonSchema = { type: 'object', required: ['host', 'issuer'], properties: {
+      host: { type: 'string', description: 'The host the certificate names.', 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['example.com', 'apps.example.org'] },
+      issuer: { type: 'string', enum: ['letsencrypt-prod', 'internal-ca'] } } };
+    const vals = held({});
+    const el = show({ schema, vals, check: null });
+    expect(el.querySelector('select[name="p.issuer"]'), 'the allowed issuers are a list').not.toBeNull();
+    expect(el.querySelector('[data-sf-help="host"]')!.textContent).toContain('Allowed domains: example.com and apps.example.org.');
+    const host = el.querySelector<HTMLInputElement>('input[name="p.host"]')!;
+    for (const [v, bad] of [['api.example.com', false], ['EXAMPLE.com.', false], ['web.apps.example.org', false], ['*.example.com', true], ['api.evil.com', true], ['notexample.com', true]] as const) {
+      host.value = v; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+      expect(!!el.querySelector('[data-sf-live="host"]'), v).toBe(bad);
+    }
+    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under example.com or apps.example.org.');
+    expect(inlineError({ type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': [] }, 'a.b.c'), 'an empty list allows nothing').toBe('This installation allows no domain yet: ask your platform team.');
+  });
+
   it('finds a unit, a label and an example for any field name', () => {
     expect([unitOf('cpuMillis'), unitOf('retentionDays'), unitOf('plain')]).toEqual(['thousandths of a CPU', 'days', '']);
     expect([labelOf('backup.retentionDays'), labelOf('max_context_tokens')]).toEqual(['Retention', 'Max context tokens']);

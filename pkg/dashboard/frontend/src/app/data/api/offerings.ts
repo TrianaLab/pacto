@@ -112,9 +112,13 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
   for (const t of tune) {
     const ks = t.k.split('.'); let m = root;
     for (const k of ks.slice(0, -1)) m = (m.properties![k] ??= { type: 'object', additionalProperties: false, properties: {} });
-    const p = t.p, leaf: JsonSchema = {
+    // an installation list the fleet read (cold test 2 C4): the issuers it allows are a choice, the domains a host
+    // must be under are checked as the host is typed (the plan judges each installation's own list)
+    const p = t.p, al = p?.allowed?.length ? [...new Set(p.allowed.flatMap((a) => a.values))] : null;
+    const leaf: JsonSchema = {
       type: p?.type || (t.kind === 'range' ? 'number' : 'string'),
-      ...(t.vals && p?.type !== 'boolean' ? { enum: t.vals } : {}),
+      ...(t.vals && p?.type !== 'boolean' ? { enum: t.vals } : al && p?.allowedList !== 'domains' ? { enum: al } : {}),
+      ...(al && p?.allowedList === 'domains' ? { 'x-pacto-allowed': 'domains', 'x-pacto-domains': al } : {}),
       ...(p?.minimum != null ? { minimum: p.minimum } : {}), ...(p?.maximum != null ? { maximum: p.maximum } : {}),
       ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
       ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
