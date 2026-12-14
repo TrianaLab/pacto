@@ -178,3 +178,19 @@ describe('the route inventory (#600 M16 phase 3)', () => {
     expect(land('#/people/alice@example.com')).toBe('area');
   });
 });
+
+// The sidebar and the breadcrumb name the same section for a page (cold test minor 3): an interface or adapter page is
+// Build's, as its breadcrumb says, and a page whose breadcrumb starts at no section starts at the sidebar's.
+describe('the section of a page', () => {
+  it('is the same in the sidebar and the breadcrumb', async () => {
+    const { navKey } = await import('./ui.svelte.ts');
+    expect([navKey('/interfaces/backup'), navKey('/adapters/cnpg'), navKey('/services/a'), navKey('/golden-paths/x'), navKey('/clusters/c')]).toEqual(['build', 'build', 'home', 'offerings', 'sources']);
+    const { mount, unmount, flushSync } = await import('svelte');
+    const { default: Crumb } = await import('./kit/Crumb.svelte');
+    location.hash = '#/clusters/c1';
+    const app = mount(Crumb, { target: document.body, props: { parts: [['c1']] } });
+    flushSync();
+    expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Data sources', 'c1']);
+    unmount(app); document.body.innerHTML = '';
+  });
+});

@@ -14,7 +14,7 @@ record in the Audit log. It runs the Pacto dashboard and the real Pacto engine,
 compiled to WebAssembly, in your browser. The demo needs no server, and nothing
 you do leaves the tab.
 
-<a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
+<a href="../../demo/?story" class="md-button md-button--primary">Start the live demo →</a>
 <a href="../../demo/#/" class="md-button">Open the dashboard without the story</a>
 
 The story takes about three minutes. The opening screen states the download

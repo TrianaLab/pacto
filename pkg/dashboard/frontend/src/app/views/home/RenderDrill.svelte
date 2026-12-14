@@ -10,6 +10,7 @@
   import { withQ, pathOf, G, plural, compact, detailHref } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { drillItems, drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/api/home.ts';
+  import { findingKey } from '../../data/api/findings.ts';
   import DrillCause from './DrillCause.svelte';
   import { causeOf, worstFirst } from './cause.ts';
   import { nav, ui } from '../../ui.svelte.ts';
@@ -40,7 +41,9 @@
   const asOf = $derived(ownL.value?.meta?.asOf ?? '');
   const partial = $derived(ownL.value?.meta?.completeness === 'partial' || !!ownL.value?.truncated);
   // the finding whose cause is open: ?df=, else the worst
-  const df = $derived(Math.max(0, +(p.get('df') || 0) || 0));
+  // a Why? that names its finding (?dk=, findingKey) opens that one until another is selected
+  const dk = $derived(p.get('dk') || '');
+  const df = $derived(p.get('df') != null || !dk ? Math.max(0, +(p.get('df') || 0) || 0) : Math.max(0, (M?.items ?? []).findIndex((it) => findingKey(it) === dk)));
   let full = $state(false);
   const FT: Record<string, string> = { error: 'err', warning: 'warn' };
   // an external system's callers come from its neighbourhood; a source has none to read
@@ -71,7 +74,7 @@
   const crumbOf = (id: string) => (id === 'svc' ? M?.svc ?? '' : LEVELS[id].crumb);
   const dpHref = (arr: string[]) => withQ(pathOf(), { dp: arr.join(','), df: '' });
   const dfHref = (i: number) => withQ(pathOf(), { df: String(i) });
-  const close = $derived(withQ(pathOf(), { drill: '', dp: '', df: '' }));
+  const close = $derived(withQ(pathOf(), { drill: '', dp: '', df: '', dk: '' }));
   const runtime = $derived(M?.dim === 'runtime' && finds.length > 0);
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains

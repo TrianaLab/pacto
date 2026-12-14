@@ -12,6 +12,31 @@ describe('PageHeader', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
+  it('Show me how opens help for this page in place, and the guided demo only on request (cold test minor 8)', async () => {
+    const { nav } = await import('./ui.svelte.ts');
+    const host = vi.fn();
+    (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe = host;
+    nav.hash = '#/offerings';
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'Offerings' } });
+      flushSync();
+      const btn = document.querySelector<HTMLButtonElement>('[data-show-me]')!;
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      btn.click(); flushSync();
+      expect(host).not.toHaveBeenCalled();
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      const help = document.getElementById(btn.getAttribute('aria-controls')!)!;
+      expect(help.textContent).toContain('Request');
+      help.querySelector<HTMLButtonElement>('[data-show-me-demo]')!.click();
+      expect(host).toHaveBeenCalledWith('request');
+      btn.click(); flushSync();
+      expect(document.getElementById(btn.getAttribute('aria-controls')!)).toBeNull();
+    } finally {
+      delete (window as unknown as { __pactoShowMe?: unknown }).__pactoShowMe;
+      nav.hash = '';
+    }
+  });
+
   it('draws every header the pages used to write inline: a lead, a version in the title, a tail after the as-of and a second action group', () => {
     app = mount(PageHeader, { target: document.body, props: {
       title: 'payments', asOf: '2026-12-08T10:00:00Z', hId: 'title', focusable: true,

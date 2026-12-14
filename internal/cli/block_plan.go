@@ -604,7 +604,9 @@ publisher for this run only.
 
 --explain <path> plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
-block get --detail schema --path does.`,
+block get --detail schema --path does.
+
+` + blockFlowGuide,
 		Example: `  # What declaring the workload invoices would publish
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme
 

@@ -56,7 +56,7 @@ describe('the catalog pages', () => {
     const fold = document.querySelector('[data-not-available]')!;
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (2)');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
-    expect(document.querySelector('[data-partial]')?.textContent).toContain('unknown');
+    expect(document.querySelector('[data-partial]')?.textContent).toContain('may still exist');
     // consumer only: making offerings is Build's, one link at the foot; no table, no Audit log, no New offering
     expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/offer');
     expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
@@ -343,6 +343,22 @@ describe('the catalog pages', () => {
     show('#/offerings/queue', { page: page({ n: 'queue', key: 'starter/queue', from: ['starter-catalog'] }) });
     expect(document.querySelector('[data-starter-note]')).toBeNull();
     expect(document.querySelector('.ph .tag')?.textContent).toContain('signed by the Pacto starter catalog');
+  });
+
+  it('says who the catalog adds to, labels its filter rows, names each setting in words and lays the cards in one grid (C6)', () => {
+    const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: [], offerings: ['postgresql'] }, { n: 'cache', key: 'cache', v: '1.0.0', cat: 'cache', fam: 'keyValue', adapters: [], offerings: ['cache'] }];
+    const tune = [{ k: 'backupRetentionDays', kind: 'range' as const, range: [1, 35] as [number, number], def: '7' }, { k: 'egressCIDRs', kind: 'any' as const, type: 'array' }];
+    show('#/offerings?tab=add&for=gifts', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql', tune, fixed: ['engine'] }), off({ n: 'cache', key: 'cache', cat: 'cache', fam: 'keyValue', iface: 'cache', from: ['starter-catalog'] })], ifaces } });
+    expect(document.querySelector('[data-adding-to]')?.textContent).toContain('Adding to gifts');
+    expect([...document.querySelectorAll('.off-filt .off-fl')].map((x) => x.textContent)).toEqual(['Category', 'Type']);
+    // no row of empty squares on a card: its parts show only on the offering page, with their names
+    expect(document.querySelector('.offcards .shape .cells')).toBeNull();
+    expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tnk')].map((x) => [x.textContent, x.getAttribute('title')])).toEqual([['Backup retention (days)', 'Backup retention (days) · parameter backupRetentionDays'], ['Egress CIDRs', 'Egress CIDRs · parameter egressCIDRs']]);
+    expect(document.querySelector('[data-starter="cache"]')!.closest('p')!.textContent).toContain('Run by team platform · from the Pacto starter catalog');
+    // one grid across every group: a group heading spans it, the cards fill the width
+    expect(document.querySelectorAll('.offcards').length).toBe(1);
+    expect(document.querySelectorAll('.offcards > .off-grp').length).toBe(2);
+    expect(document.querySelector('[data-partial] a')?.getAttribute('href')).toBe('#/sources');
   });
 
   it('carries the service Request a resource started from, on the catalog card and the offering page', () => {

@@ -187,6 +187,21 @@ describe('the entity pages', () => {
     expect(text('.svc-lad')).toContain('No Stage delivers payments-service, so these are the environments its targets report.');
     expect(document.querySelector('.svc-lad [data-rung="production"] a')!.getAttribute('href')).toBe(`#/targets/${UID}/prod/Deployment/payments-service`);
   });
+  it('service: Where it runs says its order and its checks in words, never ladder jargon or bare symbols (cold test minor 6)', async () => {
+    const { default: SvcLadder } = await import('../../views/entity/SvcLadder.svelte');
+    const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { label: 'a, b', count: { platform: 6, services: 1, text: '6 +1', said: '6 platform checks + 1 added by services' }, tone: 'ok' } }];
+    const scenes = await import('../../iso/scenes.ts');
+    const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
+    app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
+    flushSync();
+    expect(text('#s-lad')).toBe('Where it runs 2 environments, in promotion order (ladder main)');
+    expect(text('.lad-gate')).toBe('✓ 6 platform checks + 1 added by services pass');
+    spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
+    unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
+    flushSync();
+    expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no promotion order for them');
+    spy.mockRestore();
+  });
   it('envCounts: the Environments count never reads 0 while the service runs somewhere', () => {
     expect(envCounts(0, [{ env: 'production' }, { env: 'staging' }, { env: 'staging' }], 0)).toBe('2 observed · 0 declared');
     expect(envCounts(3, [{ env: '' }], 1)).toBe('1 target reports no environment · 3 declared · 1 expired');

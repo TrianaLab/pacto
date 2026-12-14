@@ -56,6 +56,8 @@ describe('MeQueueHTML', () => {
     expect(fix[1].querySelector('.mq-keeps')!.textContent).toBe('Not keeping a release waiting');
     expect([...fix[0].querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?', 'What to do']);
     expect(fix[0].querySelector('a.mq-main')!.getAttribute('href')).toMatch(/drill=checks%3Ae%3Areadiness/);
+    // Why? names the finding it is about, so the drill opens that one (cold test minor 2)
+    expect(fix[0].querySelector('[data-why]')!.getAttribute('href')).toMatch(/dk=READINESS_BELOW_MINIMUM/);
     // no text lives only in a tooltip
     for (const el of document.querySelectorAll('#me-queue [title]')) expect(document.querySelector('#me-queue')!.textContent).toContain(el.getAttribute('title'));
     const dec = document.querySelector('#mq-decide ~ ol .mq-i')!;

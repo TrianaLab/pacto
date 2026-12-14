@@ -328,6 +328,12 @@ pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.
 .fld > span { color: var(--c-text-2); font-weight: var(--weight-medium); } .fld small { color: var(--c-text-3); font-size: var(--text-xs); }
 .fld textarea { height: auto; min-height: 80px; padding: var(--sp-2); appearance: none; } /* a themed field, never the browser look (its light surface is white too) */
 .form { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(26ch, 100%), 1fr)); }
+/* a schema form spans the request form and lays its fields in columns, never one tall column beside an empty area (cold test C4) */
+.form > [data-schemaform] { grid-column: 1 / -1; }
+fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
+fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
+.sf-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.sf-key { font-size: var(--text-2xs); font-weight: var(--weight-regular); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .btn.danger { color: var(--c-err); border-color: var(--c-err-border); }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -576,11 +582,11 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .cell.tu { border: 1.5px solid var(--c-accent); background: var(--c-accent-bg); color: var(--c-accent); }
 .cell.inl { display: inline-flex; block-size: 16px; min-inline-size: 18px; vertical-align: middle; }
 .tunes { display: grid; gap: 6px; }
-.tn { display: grid; grid-template-columns: fit-content(18ch) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: var(--text-xs); }
+.tn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: var(--text-xs); }
 .tnk { color: var(--c-text-2); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
 /* #600 M11: the Delivery token's .tk (further down) shares the class. A parameter name and the declared chip wrap whole,
    never cut (catalog-08): a dotted name breaks at its dots */
-.tn .tnk { display: block; min-inline-size: 0; cursor: default; white-space: normal; overflow-wrap: normal; } /* a segment too long for the column ends in an ellipsis (.tnk), never breaks mid-word */
+.tn .tnk { display: block; min-inline-size: 0; cursor: default; white-space: normal; overflow-wrap: normal; grid-column: 1 / -1; } /* a setting's name in words takes its own line over its values, so it is never cut (cold test C6) */
 .offcards .dcard p .tag { display: inline; white-space: normal; line-height: 18px; }
 .opt { padding: 0 7px; border: 1px solid var(--c-accent-border); border-radius: var(--radius-pill); color: var(--c-text-2); } .opt.def { background: var(--c-accent-bg); color: var(--c-accent); }
 .track { position: relative; block-size: 4px; background: var(--c-accent-border); border-radius: var(--radius-2); } .track i { position: absolute; top: -4px; inline-size: 12px; block-size: 12px; margin-left: -6px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
@@ -790,6 +796,9 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 @media (max-width: 640px) { .plist > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .plist > li .k { grid-column: 1 / -1; } }
 .kvg { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; font-size: var(--text-sm); } .kvg dt { color: var(--c-text-3); } .kvg dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .agg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+/* the catalog's filter rows each name what they filter; its cards fill one grid, a group heading across it (cold test C6) */
+.off-fr { display: flex; gap: var(--sp-3); align-items: baseline; } .off-fl { flex: none; min-inline-size: 6rem; color: var(--c-text-3); font-size: var(--text-xs); }
+.offcards > .off-grp { grid-column: 1 / -1; margin: var(--sp-3) 0 0; }
 .aggb { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); text-decoration: none; color: var(--c-text); font-size: var(--text-sm); background: var(--c-surface); } .aggb[aria-pressed="true"] { border-color: var(--c-accent); background: var(--c-accent-bg); color: var(--c-accent); } .aggb b { font-weight: var(--weight-bold); }
 .meter { position: relative; block-size: 12px; background: var(--c-surface-raised); border-radius: var(--radius-sm); overflow: visible; max-inline-size: 460px; } .meter > i { position: absolute; inset-block: 0; left: 0; border-radius: var(--radius-sm); background: var(--c-ok); } .meter > i.low { background: var(--c-warn); } .meter > b { position: absolute; top: -4px; bottom: -4px; inline-size: 2px; background: var(--c-text); } .meter > b::after { content: attr(data-l); position: absolute; top: -16px; left: 4px; font: 600 10px var(--font-sans); color: var(--c-text-2); white-space: nowrap; }
 .banner { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--c-warn-border); background: var(--c-warn-bg); border-radius: var(--radius-sm); font-size: var(--text-sm); } .banner.err { border-color: var(--c-err-border); background: var(--c-err-bg); }

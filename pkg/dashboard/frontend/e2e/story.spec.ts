@@ -23,7 +23,7 @@ const next = (page: Page) => coach(page).getByRole('button', { name: 'Next' });
 const app = (page: Page) => page.locator('#app');
 
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?story');
   await page.getByTestId('story-start').click({ timeout: T });
   await expect.poll(() => frameOf(page), { timeout: T }).toBe('fix');
 }
@@ -94,8 +94,13 @@ test.describe('the demo story', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  test('a bare address opens the story; Open the dashboard without the story lands on Home', async ({ page }) => {
+  test('a bare address opens the dashboard as Alice; ?story opens the story, and Open the dashboard without the story lands on Home', async ({ page }) => {
+    // a signed-in person lands on the dashboard, never on a menu of demos (cold test C9)
     await page.goto('/');
+    await expect(page.locator('.view.on h1').first()).toContainText('Home', { timeout: T });
+    await expect(page.locator('#user-btn')).toContainText('Alice');
+    await expect(page.getByTestId('story-opening')).toHaveCount(0);
+    await page.goto('/?story');
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('story-opening')).toContainText('Let agents change your platform safely.');
     await page.getByTestId('story-skip-all').click();
@@ -174,7 +179,7 @@ test.describe('the demo story', () => {
   });
 
   test('the opening offers one Show me how menu, one demo per user story and no shorter story', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/?story');
     await expect(page.getByTestId('story-start')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('story-short')).toHaveCount(0);
     await expect(page.getByText('Shorter story')).toHaveCount(0);
@@ -347,7 +352,7 @@ test.describe('the demo story by touch', () => {
     const phone = page.viewportSize()!.width <= 640;
     // A phone acts from the thumb bar; wider, the coach line carries the controls.
     const bar = phone ? page.getByTestId('story-thumb') : coach(page);
-    await page.goto('/');
+    await page.goto('/?story');
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
     expect(await touchProblems(page, 44, STORY), 'opening: touch targets').toEqual([]);
     await page.getByTestId('story-start').tap({ timeout: T });
@@ -474,12 +479,16 @@ test.describe('the short demos', () => {
     await expect(page.getByTestId('story-bar')).toBeInViewport();
   });
 
-  test("an area's Show me how opens its demo at the first step, and stands aside while a demo runs", async ({ page }) => {
+  test("an area's Show me how opens help in place, its demo only on request, and stands aside while a demo runs", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('/#/delivery');
     const show = app(page).locator('[data-show-me]');
     await expect(show).toHaveText('Show me how', { timeout: T });
     await show.click();
+    // help for this page, in place: the page and the engine stay as they are (cold test minor 8)
+    await expect(app(page).locator('.ph-help')).toContainText('Delivery shows each change');
+    expect(new URL(page.url()).hash).toBe('#/delivery');
+    await app(page).locator('[data-show-me-demo]').click();
     await expect.poll(() => new URL(page.url()).searchParams.get('frame'), { timeout: 60_000 }).toBe('see');
     expect(new URL(page.url()).searchParams.get('story')).toBe('delivery');
     await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
