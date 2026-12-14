@@ -15,8 +15,9 @@ import (
 // https://idp-RUN.acme.test). Once it signed, the hub lists that signer:
 // delivery.identities.signers gains {issuer, usernamePrefix oidc:, subjects
 // [^@]+@acme\.test, trustedRoot} (every run of the scenario so far stays
-// listed) through helm upgrade --reuse-values; with Dashboard the step then
-// waits for the operator-managed dashboard to be Ready again.
+// listed) through helm upgrade --reuse-values; with Member the member lists
+// it too (the cluster member), and with Dashboard the step then waits for the
+// hub's operator-managed dashboard to be Ready again.
 //
 //	joinSign: {person: approve, args: [-approver, oidc:alice@acme.test, -email, alice@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]}
 //
@@ -37,6 +38,7 @@ type joinSignStep struct {
 	Chart        string   `yaml:"chart,omitempty"`
 	Namespace    string   `yaml:"namespace,omitempty"`
 	Dashboard    bool     `yaml:"dashboard,omitempty"`
+	Member       bool     `yaml:"member,omitempty"`
 }
 
 func init() { register("joinSign", func() Typed { return &joinSignStep{} }) }
@@ -75,32 +77,44 @@ func (j *joinSignStep) Run(ctx context.Context, r *Runner, s *scope, a Action) e
 	case !res.ok():
 		return fail("joinsign %s signs", res.combined(), run)
 	}
-	signers, err := addSigner(s, issuer, root)
+	if err := listSigner(ctx, r, s, "hub", issuer, root, f[6], f[7], ns); err != nil {
+		return err
+	}
+	if j.Member {
+		if err := listSigner(ctx, r, s, "member", issuer, root, f[6], f[7], ns); err != nil {
+			return err
+		}
+	}
+	if !j.Dashboard {
+		return nil
+	}
+	return r.ops(ctx, s, []op{
+		{argv: kubectl("-n", ns, "get", "deploy", "pacto-dashboard"), wait: 2 * time.Minute, what: "the operator creates deployment/pacto-dashboard"},
+		{argv: kubectl("-n", ns, "rollout", "status", "deployment/pacto-dashboard", "--timeout=150s"), what: "the hub dashboard is Ready after the signer of " + issuer},
+	})
+}
+
+// listSigner lists the signer of issuer, whose trusted root is the file
+// root, on where (hub, or member: the cluster member), beside every signer
+// listed there before, through helm upgrade --reuse-values.
+func listSigner(ctx context.Context, r *Runner, s *scope, where, issuer, root, release, chart, ns string) error {
+	b, err := os.ReadFile(root)
 	if err != nil {
 		return err
 	}
-	list := []op{{argv: []string{"helm", "upgrade", f[6], f[7], "-n", ns, "--reuse-values", "--set-json", "delivery.identities.signers=" + signers,
-		"--wait", "--timeout", "240s"}, what: "the hub takes the signer of " + issuer}}
-	if j.Dashboard {
-		list = append(list,
-			op{argv: kubectl("-n", ns, "get", "deploy", "pacto-dashboard"), wait: 2 * time.Minute, what: "the operator creates deployment/pacto-dashboard"},
-			op{argv: kubectl("-n", ns, "rollout", "status", "deployment/pacto-dashboard", "--timeout=150s"),
-				what: "the hub dashboard is Ready after the signer of " + issuer})
-	}
-	return r.ops(ctx, s, list)
-}
-
-// addSigner appends the run's signer to the ones listed so far and returns
-// the list as JSON.
-func addSigner(s *scope, issuer, root string) (string, error) {
-	b, err := os.ReadFile(root)
-	if err != nil {
-		return "", err
+	key, cluster, timeout := joinSigners, "", "240s"
+	if where == "member" {
+		key, cluster, timeout = joinSigners+"_MEMBER", "member", "300s"
 	}
 	var list []map[string]string
-	_ = json.Unmarshal([]byte(s.saved[joinSigners]), &list)
+	_ = json.Unmarshal([]byte(s.saved[key]), &list)
 	list = append(list, map[string]string{"issuer": issuer, "usernamePrefix": "oidc:", "subjects": `[^@]+@acme\.test`, "trustedRoot": string(b)})
 	out, _ := json.Marshal(list)
-	s.saved[joinSigners] = string(out)
-	return string(out), nil
+	s.saved[key] = string(out)
+	res := r.exec(ctx, s, cluster, "", "helm", "upgrade", release, chart, "-n", ns, "--reuse-values", "--set-json", "delivery.identities.signers="+string(out),
+		"--wait", "--timeout", timeout)
+	if !res.ok() {
+		return fail("the %s takes the signer of %s", res.combined(), where, issuer)
+	}
+	return nil
 }

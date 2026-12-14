@@ -490,7 +490,7 @@ test-acceptance-kind-member-review:
 # allowlist, without a grant or from an unlisted issuer are refused or never
 # answered; the apply survives the member's Pacto stopping and the registry going.
 test-acceptance-kind-delivery-member:
-	bash tests/acceptance/kind/delivery-member.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-member.yaml
 
 # Operator-managed OFFLINE observation packaging: a declared Helm observation
 # source becomes a read-only mount whose stable Data Source identity and observed
