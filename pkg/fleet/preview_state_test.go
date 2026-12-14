@@ -76,12 +76,7 @@ func TestPreviewState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Environment != pvEnv || st.Owner != "dev@acme.io" || st.Expires != fixedNow().Add(time.Hour).Format(time.RFC3339) || st.TTLLeft != 3600 || st.Ready || st.Unread != "" {
-		t.Errorf("state %+v", st)
-	}
-	if st.From != "prod" {
-		t.Errorf("from %q, want prod (orders, sorted first, runs there)", st.From)
-	}
+	checkPreviewHeader(t, st)
 	checkPreviewBoxes(t, st)
 	if len(st.Refs) != 2 || !strings.Contains(st.Refs[0], "@"+testDigest(acme, "orders", "1.0.0-preview.ab12")) {
 		t.Errorf("refs %v, want orders then shop pinned to their digests", st.Refs)
@@ -110,6 +105,18 @@ func TestPreviewStateObservedCall(t *testing.T) {
 	q.snap.Relationships = append(q.snap.Relationships, Relationship{FromService: from, ToService: to, Provenance: ProvenanceObserved, envPairs: []envPair{{from: shopT, to: shopT}}})
 	if st, _ := q.PreviewState(pvEnv, fixedNow().Add(2*time.Hour)); st.Connections[3].OK == nil || !*st.Connections[3].OK || st.TTLLeft != 0 {
 		t.Errorf("observed call: %+v ttl %d", st.Connections[3], st.TTLLeft)
+	}
+}
+
+// checkPreviewHeader holds st's environment, owner, expiry and origin to
+// what the preview fleet declares.
+func checkPreviewHeader(t *testing.T, st *PreviewState) {
+	t.Helper()
+	if st.Environment != pvEnv || st.Owner != "dev@acme.io" || st.Expires != fixedNow().Add(time.Hour).Format(time.RFC3339) || st.TTLLeft != 3600 || st.Ready || st.Unread != "" {
+		t.Errorf("state %+v", st)
+	}
+	if st.From != "prod" {
+		t.Errorf("from %q, want prod (orders, sorted first, runs there)", st.From)
 	}
 }
 
@@ -216,8 +223,8 @@ func TestPreviewFromAndTemporaryOwner(t *testing.T) {
 	}
 }
 
-// TestPreviewHelpers: a provisioning phase as a box state, a route's
-// address, a wired connection, who asked for the preview and its time left.
+// TestPreviewHelpers: a preview's pinned ref, a provisioning phase as a box
+// state and a route's address.
 func TestPreviewHelpers(t *testing.T) {
 	for _, c := range []struct {
 		rev  ContractRevision
@@ -243,6 +250,11 @@ func TestPreviewHelpers(t *testing.T) {
 	if RouteURL(nil) != "" {
 		t.Error("no host has an address")
 	}
+}
+
+// TestPreviewConnectionAndRequester: a wired connection, who asked for the
+// preview and its time left.
+func TestPreviewConnectionAndRequester(t *testing.T) {
 	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredYes}); c.OK == nil || !*c.OK || c.To != "shop/db" {
 		t.Errorf("wired %+v", c)
 	}
