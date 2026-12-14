@@ -107,7 +107,7 @@ func (r *Runner) jq(ctx context.Context, s *scope, in, filter string, args map[s
 		if holds {
 			what = "jq -e " + f + " holds"
 		}
-		return res, fail("%s", tail(in, 1500)+"\n"+res.Stderr, what)
+		return res, fail("%s", tail(in, 1500)+"\n"+res.combined(), what)
 	}
 	return res, nil
 }

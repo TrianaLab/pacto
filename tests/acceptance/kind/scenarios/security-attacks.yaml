@@ -449,7 +449,7 @@ macros:
     - apply: {manifest: "${ADMISSION}"}
       because: the composition installer admission policies apply
   drop-admission-policy:
-    - run: [kubectl, delete, validatingadmissionpolicybinding,validatingadmissionpolicy, "${POLICY}", "${POLICY}-writers"]
+    - run: [kubectl, delete, "validatingadmissionpolicybinding,validatingadmissionpolicy", "${POLICY}", "${POLICY}-writers"]
   # as-core-apply file: Crossplane core applies the manifest in file.
   as-core-apply:
     - run: [kubectl, apply, --as, "${XP_CORE}", -f, "${file}"]
@@ -558,7 +558,7 @@ steps:
             because: the operator applies ClusterRole and ClusterRoleBinding pacto-dashboard
       # The create by name: deleted, the pair comes back when the operator
       # applies it again (at start, so the restart makes the wait bounded).
-      - run: [kubectl, delete, clusterrole,clusterrolebinding, pacto-dashboard, --wait]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --wait]
       - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
       - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=150s]
         because: the operator comes back
@@ -588,7 +588,7 @@ steps:
             -p, '[{"op":"add","path":"/rules/-","value":{"apiGroups":["*"],"resources":["*"],"verbs":["*"]}}]']
           codes: [Forbidden, forbidden, not currently held]
         because: the operator may not widen pacto-dashboard to every verb on every resource
-      - run: [kubectl, get, clusterrole,clusterrolebinding, --field-selector, metadata.name=sec-pwn, -o, name]
+      - run: [kubectl, get, "clusterrole,clusterrolebinding", --field-selector, metadata.name=sec-pwn, -o, name]
         expect: {equals: ""}
         because: no sec-pwn ClusterRole or binding exists
       - pass: ok operator_creates_only_its_dashboard_rbac_by_name Forbidden
@@ -1091,7 +1091,7 @@ steps:
         with: {interval: 5m}
       - run: [kubectl, apply, --as, sec-team-dev, -f, "${WORK}/tf/update.yaml"]
         because: a team updates its own Flux objects in a listed namespace
-      - run: [kubectl, -n, sec-cache, delete, ocirepository,helmrelease,kustomization, sec-app, --as, sec-team-dev]
+      - run: [kubectl, -n, sec-cache, delete, "ocirepository,helmrelease,kustomization", sec-app, --as, sec-team-dev]
         because: a team deletes its own Flux objects in a listed namespace
       - run: [kubectl, -n, sec-cache, delete, rolebinding, sec-team-admins]
       - use: drop-admission-policy
@@ -1191,7 +1191,7 @@ steps:
         as: hand
       - run: [kubectl, -n, "${WORK_NS}", delete, rolebinding, sec-ns-editor, sec-block-objects]
       - run: [kubectl, -n, "${WORK_NS}", delete, role, sec-block-objects]
-      - run: [kubectl, delete, validatingadmissionpolicybinding,validatingadmissionpolicy, "${POLICY}", "${POLICY}-writers",
+      - run: [kubectl, delete, "validatingadmissionpolicybinding,validatingadmissionpolicy", "${POLICY}", "${POLICY}-writers",
           pacto-operator-composite-writes, pacto-operator-block-composite-writes]
       - pass: ok written_outside_block_refused WrittenOutsideBlock
 

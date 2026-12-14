@@ -29,7 +29,7 @@ func TestKeys(t *testing.T) {
           dir: ${WORK}/keys
           ed25519: [upstream, org]
           ca: [{name: e2e-ca, days: 365}]
-          leaf: [{name: dex, ca: e2e-ca, dns: "pacto-dex.${SCENARIO}.svc"}]
+          leaf: [{name: "${LEAF:-dex}", ca: "${CA:-e2e-ca}", dns: "pacto-dex.${SCENARIO}.svc"}]
           trust: {path: "${WORK}/trust.yaml", keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]}
 `), &fake{}, nil)
 	tr.clock.t = time.Now()

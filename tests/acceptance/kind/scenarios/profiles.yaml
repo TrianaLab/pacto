@@ -177,7 +177,7 @@ setup:
         expect: {exit: any}
       - run: [helm, uninstall, "${HD}", -n, "${HD}", --wait]
         expect: {exit: any}
-      - run: [kubectl, delete, clusterrole,clusterrolebinding, pacto-dashboard, --ignore-not-found]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
         expect: {exit: any}
       - run: [kubectl, delete, ns, "${HD}", "${KD}", "${PLATFORM}", "${OB}", "${LV}", "${DNS}", hd-a, kd-a, lv-a, --ignore-not-found, --wait=false]
         expect: {exit: any}
@@ -390,7 +390,7 @@ steps:
             because: the hardened operator warns about the platform install's pacto-dashboard ClusterRole
       - pass: the hardened operator warns that it may not remove the platform install's ClusterRole
       - run: [helm, uninstall, "${KD}", -n, "${KD}", --wait]
-      - run: [kubectl, delete, clusterrole,clusterrolebinding, pacto-dashboard, --ignore-not-found]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
       - noPactoRBAC: {release: "${KD}"}
       # The platform release kept its pacto-environments Namespace; the next
       # platform release must own it afresh.
@@ -486,7 +486,7 @@ steps:
       # The platform operator applied the dashboard's ClusterRole at run
       # time, so helm leaves it; scenario 8's observe install renders its own
       # and would collide.
-      - run: [kubectl, delete, clusterrole,clusterrolebinding, pacto-dashboard, --ignore-not-found]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
       - run: [helm, uninstall, pacto-operator, -n, "${PLATFORM}", --wait]
         expect: {exit: any}
       - run: [kubectl, delete, ns, "${PLATFORM}", "${DNS}", pacto-environments, --wait=false]

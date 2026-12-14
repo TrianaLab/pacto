@@ -413,13 +413,13 @@ steps:
         because: H2 failed its health check
       - get: {kind: operation, name: promote-h2-rollback, namespace: "${H}"}
         save: RB2_JSON
-      - run: [jq, -e, --arg, from, "${H2_APPLIED}", '.spec.cause.verdict.citation.query | .signal == "traces" and (.from | type) == "number" and (.to | type) == "number" and .to > .from and (.where | index({"attr": "service.name", "eq": "payments"}))']
+      - run: [jq, -e, --arg, from, "${H2_APPLIED}", '.spec.cause.verdict.citation.query | fromjson | .signal == "traces" and (.from | type) == "number" and (.to | type) == "number" and .to > .from and (.where | index({"attr": "service.name", "eq": "payments"}))']
         stdin: ${RB2_JSON}
         because: the rollback cites the Mira query with absolute bounds
       # The citation re-runs: spans Mira had not flushed when the gate read
       # can only add to it, so the re-run finds at least what was cited and
       # the ratio is still over the limit.
-      - run: [jq, -c, .spec.cause.verdict.citation.query]
+      - run: [jq, -r, .spec.cause.verdict.citation.query]
         stdin: ${RB2_JSON}
         save: Q2
       - run: [jq, -r, .spec.cause.verdict.citation.errorQuery]

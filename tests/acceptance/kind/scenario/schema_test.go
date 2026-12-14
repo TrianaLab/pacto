@@ -31,6 +31,7 @@ func TestLoadErrors(t *testing.T) {
 		"var not str":   {header + "vars: {a: [1]}\nsteps: [{name: a, do: [{pass: x}]}]\n", "var a is not a string"},
 		"bad duration":  {"name: t\nbudget: soon\nsteps: [{name: a, do: [{pass: x}]}]\n", "invalid duration"},
 		"invalid":       {"name: T\nsteps: []\n", "lowercase dashed name"},
+		"flow comma":    {header + "steps: [{name: a, do: [{run: [kubectl, delete, a,b, x, \"c,d\", e]}]}]\n", "line 3: a,b is two items"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			writeScenario(t, dir, "profiles/broken.yaml", "vars: [\n")

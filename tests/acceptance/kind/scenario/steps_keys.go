@@ -78,11 +78,11 @@ func (k *keysStep) Run(_ context.Context, r *Runner, s *scope, _ Action) error {
 		}
 	}
 	for _, l := range k.Leaf {
-		dns, err := s.Expand(l.DNS)
+		f, err := s.expandAll([]string{l.Name, l.CA, l.DNS})
 		if err != nil {
 			return err
 		}
-		if err := writeLeaf(dir, l.Name, l.CA, dns, r.now()); err != nil {
+		if err := writeLeaf(dir, f[0], f[1], f[2], r.now()); err != nil {
 			return err
 		}
 	}

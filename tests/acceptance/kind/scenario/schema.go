@@ -430,8 +430,33 @@ func decode(path string) (*Scenario, error) {
 	if err := dec.Decode(&sc); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	var root yaml.Node
+	_ = yaml.Unmarshal(b, &root) // it decoded above
+	if err := flowComma(&root); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	sc.file = path
 	return &sc, nil
+}
+
+// flowComma refuses a,b inside a [flow, sequence]: YAML splits it into two
+// items, so [kubectl, delete, clusterrole,clusterrolebinding, x] deletes
+// ClusterRoles named clusterrolebinding and x. Quote the one argument.
+func flowComma(n *yaml.Node) error {
+	if n.Kind == yaml.SequenceNode && n.Style == yaml.FlowStyle {
+		for i := 0; i+1 < len(n.Content); i++ {
+			a, b := n.Content[i], n.Content[i+1]
+			if a.Kind == yaml.ScalarNode && a.Style == 0 && b.Line == a.Line && b.Column == a.Column+len(a.Value)+1 {
+				return fmt.Errorf("line %d: %s,%s is two items of a flow sequence; quote it as one", a.Line, a.Value, b.Value)
+			}
+		}
+	}
+	for _, c := range n.Content {
+		if err := flowComma(c); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // merge puts the profile first: its vars, templates, macros and setup come

@@ -52,8 +52,12 @@ macros:
   # Deployment and its Pacto), then signed keylessly as acme's release
   # workflow on main. Saves BUNDLE and DEPLOY.
   publish_service:
+    # openssl genpkey exits 0 when it cannot open -out, so the folder is
+    # made first and the key is checked.
+    - run: [mkdir, -p, "${SHOP}/${name}"]
     - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, ec_paramgen_curve:P-256, -out, "${SHOP}/${name}/sign.pem"]
       because: openssl makes the publish key
+    - check: {file: "${SHOP}/${name}/sign.pem", because: the publish key is on disk}
     - write: {path: "${SHOP}/${name}/.pactoignore", content: "sign.pem\nrender.sh\n"}
     - write:
         path: ${SHOP}/${name}/render.sh

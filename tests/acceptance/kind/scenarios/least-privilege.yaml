@@ -153,7 +153,7 @@ macros:
       with: {verb: watch, as: "${DASH1}", want: "false"}
   # stale-delete: the documented delete of the old dashboard RBAC.
   stale-delete:
-    - run: [kubectl, delete, clusterrole,clusterrolebinding, pacto-dashboard, --ignore-not-found]
+    - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
       because: the documented delete (${STALE_DELETE}) runs
   # tokenreview ns: the only cluster-scoped grant left is create on
   # tokenreviews for ns's pacto-dashboard.
@@ -183,7 +183,7 @@ setup:
         expect: {exit: any}
       - run: [helm, uninstall, "${R2}", -n, "${NS2}", --wait]
         expect: {exit: any}
-      - run: [kubectl, delete, clusterrole,clusterrolebinding, pacto-dashboard, --ignore-not-found]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
         expect: {exit: any}
       - run: [kubectl, delete, ns, "${NS1}", "${NS2}", lp-a, lp-b, lp-c, --ignore-not-found, --wait=false]
         expect: {exit: any}

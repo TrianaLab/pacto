@@ -170,9 +170,16 @@ func (s *scope) expandMap(m map[string]string) (map[string]string, error) {
 	return out, nil
 }
 
+// envValueMax bounds a value environ exports. Linux refuses any exec whose
+// one environment string passes 128 KiB, or whose strings together pass
+// ARG_MAX, with E2BIG: one saved log or rendered chart would fail every
+// later process. A larger value reaches a process as stdin or a file.
+// ponytail: per-value cap only; add a total budget if 64+ values near it.
+const envValueMax = 32 << 10
+
 // environ is what a subprocess sees: the process environment, then every
 // var that expands now and every saved value. A var that names a value not
-// saved yet is left out.
+// saved yet, or one over envValueMax, is left out.
 func (s *scope) environ() []string {
 	m := map[string]string{}
 	for _, k := range s.vars.Keys {
@@ -190,7 +197,7 @@ func (s *scope) environ() []string {
 	}
 	keys := make([]string, 0, len(m))
 	for k := range m {
-		if validEnvName(k) {
+		if validEnvName(k) && len(m[k]) <= envValueMax {
 			keys = append(keys, k)
 		}
 	}

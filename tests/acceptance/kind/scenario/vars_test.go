@@ -95,13 +95,14 @@ func TestEnviron(t *testing.T) {
 	s := testScope().with(map[string]string{"P": "param", "A": "shadow"})
 	s.saved["SAVED"] = "s"
 	s.saved["C_shop_0.1.0"] = "dotted"
+	s.saved["HUGE"] = strings.Repeat("x", envValueMax+1)
 	env := strings.Join(s.environ(), "\n")
 	for _, want := range []string{"\nA=shadow", "\nB=shadow-b", "\nP=param", "\nSAVED=s"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("environ lacks %q", want)
 		}
 	}
-	for _, bad := range []string{"C_shop_0.1.0", "LOOP=", "BAD="} {
+	for _, bad := range []string{"C_shop_0.1.0", "LOOP=", "BAD=", "HUGE="} {
 		if strings.Contains(env, bad) {
 			t.Errorf("environ holds %q", bad)
 		}

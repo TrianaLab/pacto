@@ -32,12 +32,14 @@ type Result struct {
 // ok reports a zero exit.
 func (r Result) ok() bool { return r.Err == nil && r.Exit == 0 }
 
-// combined is stdout and stderr as one text.
+// combined is stdout and stderr as one text, then why the process did not
+// run or was stopped (an exec refused with E2BIG writes no stderr).
 func (r Result) combined() string {
-	if r.Stderr == "" {
-		return r.Stdout
+	out := r.Stdout + r.Stderr
+	if r.Err != nil {
+		out += r.Err.Error()
 	}
-	return r.Stdout + r.Stderr
+	return out
 }
 
 // Commander is every process boundary of the runner: unit tests replace it.
