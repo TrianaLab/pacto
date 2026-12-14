@@ -177,6 +177,22 @@ describe('Frame', () => {
     d.remove();
   });
 
+  it('a single-key shortcut never fires from a field, even one that no longer holds focus (cold test 1 B7)', () => {
+    app = mount(Frame, { target: document.body, props });
+    for (const tag of ['input', 'textarea', 'select']) {
+      const f = document.createElement(tag); document.body.append(f);
+      f.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+      flushSync();
+      expect(ui.palette, tag).toBe(false);
+      f.remove();
+    }
+    const ce = document.createElement('div'); ce.setAttribute('contenteditable', 'true'); ce.innerHTML = '<b>x</b>'; document.body.append(ce);
+    ce.querySelector('b')!.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+    flushSync();
+    expect(ui.palette, 'contenteditable').toBe(false);
+    ce.remove();
+  });
+
   it('opens the palette with Ctrl K and navigates to a result', async () => {
     palette.items = [{ k: 'Service', t: 'payments-service', h: '#/services/payments-service' }];
     app = mount(Frame, { target: document.body, props });
