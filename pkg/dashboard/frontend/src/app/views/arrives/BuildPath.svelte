@@ -89,7 +89,7 @@
 
 <Crumb parts={[['Build', '#/build?home=1'], ['Path to production']]} />
 <PageHeader title="Path to production">
-  {#snippet actions()}<a class="btn" data-bk-canvas="1" href={withQ('#/build/canvas', { env: F?.env ? (M?.rungs.find((r) => r.id === F.env)?.name ?? '') : '' })}>Open the canvas</a>{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
+  {#snippet actions()}<a class="btn" data-bk-service="1" href={withQ('#/build/service', { env: F?.env ? (M?.rungs.find((r) => r.id === F.env)?.name ?? '') : '' })}>Build a service</a>{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>

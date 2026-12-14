@@ -12,19 +12,29 @@ export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split
 
 // The configurations of a service's current revision, each with the offering it claims; null when Pacto could not read it
 // uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)
+type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null } };
+// the current revision of a service as the fleet details it; null when Pacto could not read it
+const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
+  const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
+  const key = l.entities?.find((e) => e.label === service)?.key;
+  if (!key) return null;
+  const d = await api.fleetEntityDetail('service', key);
+  const rev = d.entity.kind === 'service' ? (d as { service: { currentRevision?: { key?: string } } }).service.currentRevision?.key : undefined;
+  const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
+  return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
+}).catch(() => null);
 export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[] }[] | null> {
-  return cached(`databox:cfgs:${service}`, async () => {
-    const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
-    const key = l.entities?.find((e) => e.label === service)?.key;
-    if (!key) return null;
-    const d = await api.fleetEntityDetail('service', key);
-    const rev = d.entity.kind === 'service' ? (d as { service: { currentRevision?: { key?: string } } }).service.currentRevision?.key : undefined;
-    const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
-    if (r?.entity.kind !== 'revision') return null;
-    const items = ((r as unknown as { revision: { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { value?: string }[] | null } }[] | null } } }).revision.configurations?.items ?? []);
-    const names = new Set(items.map((c) => c.name ?? ''));
-    return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))] }));
-  }).catch(() => null);
+  const r = await revisionOf(service);
+  if (!r) return null;
+  const items = r.configurations?.items ?? [];
+  const names = new Set(items.map((c) => c.name ?? ''));
+  return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))] }));
+}
+// the interfaces of a service's current revision a gateway can route (HTTP and gRPC ones; an event interface is not
+// routed), each with its port, 0 when the contract names none; null unread
+export async function portsOf(service: string): Promise<{ name: string; port: number; protocol: 'http' | 'grpc' }[] | null> {
+  const r = await revisionOf(service);
+  return r ? (r.interfaces?.items ?? []).filter((i) => i.name && i.type !== 'asyncapi').map((i) => ({ name: i.name!, port: i.port ?? 0, protocol: i.type === 'grpc' ? 'grpc' : 'http' })) : null;
 }
 
 // One data box with its backups, read for its page

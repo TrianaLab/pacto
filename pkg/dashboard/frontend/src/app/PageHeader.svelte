@@ -53,7 +53,7 @@
   setContext('pacto:ph-owner', () => !!owner);
   // The browser demo's "Show me how" (#600 M16 phase 12b): on an area's main page, the demo of its user story, offered
   // only by a host that runs the demos (boot.js: __pactoShowMe) and stood aside while one runs (html[data-story]).
-  const SHOW_ME: Record<string, string> = { '': 'fix', delivery: 'delivery', offerings: 'request', 'build/offer': 'offer', 'build/path': 'environment', 'build/canvas': 'preview' };
+  const SHOW_ME: Record<string, string> = { '': 'fix', delivery: 'delivery', offerings: 'request', 'build/offer': 'offer', 'build/path': 'environment', 'build/service': 'preview' };
   const showMe = $derived.by(() => {
     const host = (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe;
     const id = SHOW_ME[nav.hash.split('?')[0].replace(/^#\/?/, '')];

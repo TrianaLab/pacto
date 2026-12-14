@@ -2759,7 +2759,7 @@ export interface components {
             /** @description The block's name */
             name?: string;
             /**
-             * @description canvas for a change the canvas drew: an environment a ladder change adds denies by default (limits.defaultDeny)
+             * @description canvas for a change the dashboard's service builder drew: an environment a ladder change adds denies by default (limits.defaultDeny)
              * @enum {string}
              */
             origin?: "canvas";
@@ -3099,7 +3099,7 @@ export interface components {
             /** @description The block's name */
             name?: string;
             /**
-             * @description canvas for a change the canvas drew: an environment a ladder change adds denies by default (limits.defaultDeny)
+             * @description canvas for a change the dashboard's service builder drew: an environment a ladder change adds denies by default (limits.defaultDeny)
              * @enum {string}
              */
             origin?: "canvas";
@@ -9709,6 +9709,8 @@ export interface components {
             owner: string;
             /** @description The environment is ready for deliveries and every box is ready */
             ready: boolean;
+            /** @description The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names */
+            refs: string[];
             /**
              * Format: int64
              * @description Seconds until expires, 0 once it passed or when it is unknown

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, tidyOf, freeCell, groundRoute, visibleEdges, extendMinutes, CELL, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -171,7 +171,7 @@ describe('the canvas model (#452 Lane M)', () => {
     removeEdge(c, e.id);
     removeNode(c, a.id);
     expect(c.edges).toEqual([]);
-    expect(sentencesOf(c)).toEqual(['db waits for a service to claim it']);
+    expect(sentencesOf(c)).toEqual(['db waits for a service to use it']);
     expect(uniqName(c, 'b')).toBe('b-2');
     expect(uniqName(c, 'My Service!')).toBe('my-service');
     expect(uniqName(c, '!!!')).toBe('block');
@@ -184,7 +184,8 @@ describe('the canvas model (#452 Lane M)', () => {
     const c = empty(); svc(c, 'a');
     saveCanvas(c);
     expect(loadCanvas('dev').nodes.map((n) => n.name)).toEqual(['a']);
-    expect(loadCanvas('prod')).toEqual({ env: 'prod', nodes: [], edges: [] });
+    expect(loadCanvas('prod')).toEqual({ env: 'prod', scope: '', nodes: [], edges: [] });
+    expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas(empty());
     expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
     sessionStorage.setItem('pacto-canvas-draft', '{nope');
@@ -212,32 +213,52 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(k.cmd).toContain("pacto block plan service/svc --start '{\"scratch\":{}}' -o json > plan-1.json");
     expect(k.cmd).toContain('pacto block publish --plan plan-1.json --plan plan-2.json --change-set <id>');
     expect(k.mcp).toContain('pacto_block_publish');
-    expect(codeOf('dev', []).files[0].name).toBe('canvas.yaml');
+    expect(codeOf('shop', []).files[0].name).toBe('changes.yaml');
   });
 
-  it('lays the room on the ground: models by what they are, Tidy up in groups, free cells, routes around models and the near connections', () => {
+  it('lays one service on the ground: callers behind, what it calls to its right, what it uses in front, attachments in front of those', () => {
     const c = empty();
-    const gw = svc(c, 'edge', { gateway: true }), a = svc(c, 'a'), b = svc(c, 'b'), ext = svc(c, 'stripe', { start: { k: 'external', identity: 'stripe' } });
-    const db = offering(c, 'db', 'postgresql'), lone = offering(c, 'tls', 'certificate');
-    edge(connect(c, a.id, db.id, PAIRS)); const ab = edge(connect(c, a.id, b.id, PAIRS));
+    const a = svc(c, 'a'), caller = svc(c, 'caller'), b = svc(c, 'b'), ext = svc(c, 'stripe', { start: { k: 'external', identity: 'stripe' } });
+    const db = offering(c, 'db', 'postgresql'), bk = offering(c, 'nightly', 'backup'), lone = offering(c, 'tls', 'certificate');
+    edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, caller.id, a.id, PAIRS)); edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, bk.id, db.id, PAIRS));
     expect([modelOf(a, OFFS), modelOf(ext, OFFS), modelOf(db, OFFS), modelOf(lone, OFFS)]).toEqual(['service', 'external', 'offering-database', 'offering']);
-    const at = tidyOf(c);
-    expect(at[gw.id], 'gateways first').toEqual({ x: 0, y: 0 });
-    expect(at[db.id], 'a claim sits a row nearer its service').toEqual({ x: at[a.id].x, y: at[a.id].y + CELL });
+    const at = scopeLayout(c, a.id);
+    // on the isometric view a level row keeps x + y, and x - y runs left to right
+    const up = (id: string) => at[id].x + at[id].y, right = (id: string) => at[id].x - at[id].y;
+    expect(at[a.id]).toEqual({ x: 0, y: 0 });
+    expect(up(caller.id), 'a caller stands above').toBeLessThan(0);
+    expect(right(b.id), 'what it calls stands to its right').toBeGreaterThan(0);
+    expect(up(db.id), 'what it uses stands below').toBeGreaterThan(0);
+    expect(up(bk.id), 'a backup just below its database').toBeGreaterThan(up(db.id));
+    expect(right(lone.id), 'not connected yet: to its left').toBeLessThan(0);
     const pts = Object.values(at);
     expect(new Set(pts.map((p) => `${p.x},${p.y}`)).size, 'no two models share a cell').toBe(pts.length);
-    expect(lone.id in at && ext.id in at).toBe(true);
+    expect(Object.keys(scopeLayout(c, 'none')).length, 'no scope yet: a grid').toBe(c.nodes.length);
     expect(freeCell({ x: 0.4, y: 0 }, [{ x: 0, y: 0 }])).not.toEqual({ x: 0, y: 0 });
     expect(freeCell({ x: 9, y: 9 }, [{ x: 0, y: 0 }])).toEqual({ x: 9, y: 9 });
     // a straight route that would cross the model between the ends bends around it
-    const r = groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]);
-    expect(r.some((p) => p[1] !== 0), 'it bends').toBe(true);
+    expect(groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]).some((p) => p[1] !== 0), 'it bends').toBe(true);
     expect(groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, []).every((p) => p[1] === 0)).toBe(true);
-    expect(visibleEdges(c, '', false).size, 'nothing selected: no connection draws').toBe(0);
-    expect(visibleEdges(c, '', true).size).toBe(2);
-    expect(visibleEdges(c, b.id, false), 'b, its neighbour a and a\'s database').toEqual(new Set(c.edges.map((e) => e.id)));
-    expect(visibleEdges(c, ab.id, false).has(ab.id)).toBe(true);
-    expect(visibleEdges(c, lone.id, false).size).toBe(0);
+  });
+
+  it('detaches a published connection and writes a published offering again with changed values, as edits of its service', () => {
+    const c = empty();
+    const a = svc(c, 'a'), b = svc(c, 'b', { pub: true }), db = offering(c, 'db', 'postgresql');
+    a.pub = true; db.pub = true;
+    const claim = edge(connect(c, a.id, db.id, PAIRS)), call = edge(connect(c, a.id, b.id, PAIRS));
+    claim.pub = true; call.pub = true;
+    expect(changesOf(c, OFFS, {}).now, 'nothing changed').toEqual([]);
+    db.changed = true; db.values = { size: 's' };
+    const w = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
+    expect(w.edit.remove_configuration_refs).toEqual(['db']);
+    expect((w.edit.add_configuration_refs[0] as { name: string }).name).toBe('db');
+    expect(sentencesOf(c)).toContain('a writes db again with its new values');
+    removeEdge(c, claim.id); removeEdge(c, call.id);
+    const x = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
+    expect(x.edit.remove_dependencies).toEqual(['b']);
+    expect(sentencesOf(c)).toEqual(expect.arrayContaining(['a stops using db', 'a stops calling b']));
+    markPublished(c, []);
+    expect(c.gone, 'published: nothing left to detach').toEqual([]);
   });
 
   it('extends a preview past its current end, never to an end earlier than it has', () => {

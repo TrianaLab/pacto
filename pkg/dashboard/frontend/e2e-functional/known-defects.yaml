@@ -41,8 +41,9 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
-  # the canvas (#452 Lane M) is a route the baseline predates: its controls are asserted by the UC-CANVAS journeys
-  - { spec: UC-CANVAS, asserts: 'data-cb-', match: '^build-canvas extra ' }
+  # the service builder (#452 Lane M, item 15) is a set of routes the baseline predates: its controls are asserted by the
+  # UC-SERVICE-BUILD journeys
+  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-', match: '^(build-service|build-service-one|service-edit) extra ' }
   - { spec: UC-BACKUP, asserts: 'data-db-', match: '^service-data-box extra ' }
   # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
   # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources

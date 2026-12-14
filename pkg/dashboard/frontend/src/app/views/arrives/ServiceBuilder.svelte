@@ -1,11 +1,12 @@
 <script lang="ts">
-  // #/build/canvas, the canvas (#452 Lane M): one environment's room on Path to production, where building blocks are
-  // placed and connected. The palette is the catalog (every offering, golden paths as starts, the platform's environments
-  // and ladders); a service's edges are its routes through a gateway, the services it calls and the offerings it claims;
-  // an attachable offering lands on whatever the kernel says accepts it (GET /api/block/attachments), and while one is
-  // dragged every compatible target lights and the rest dim. Every gesture is a draft of the same block changes the other
-  // Build editors plan: Review and publish plans them and publishes them as one change set (ChangeFlow), Preview runs the
-  // reviewed services in a temporary environment first, and the room reads again on every live change.
+  // The service builder (#452 Lane M, item 15): ONE service and its direct neighbours in one environment, drawn on the
+  // service view's isometric scene (IsoStage) in its edit mode. Two doors open it: Edit on the service page (embedded) and
+  // Build > Build a service (#/build/service, #/build/service/<name>), which also starts a new service from every start.
+  // What it uses, what calls it, what it calls and what attaches to each are its neighbours; any other service is a link
+  // to that service's own builder. A small palette adds an offering or an attachment; a connection means the same
+  // whichever way it is drawn; a published connection can be detached and a published offering's values changed. Every
+  // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
+  // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { untrack } from 'svelte';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -21,14 +22,29 @@
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
-  import { plural, withQ } from '../../kit/kit.ts';
-  import { inputSchemaOf, withEntries, type Catalog, type Off } from '../../data/api/offerings.ts';
-  import { boxesOf } from '../../data/api/databox.ts';
-  import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, sentencesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, tidyOf, freeCell, groundRoute, visibleEdges, modelOf, extendMinutes, CELL, isNew as isNewN, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { plural, withQ, q } from '../../kit/kit.ts';
+  import { inputSchemaOf, withEntries, catalogWithFacts, type Catalog, type Off } from '../../data/api/offerings.ts';
+  import { soft } from '../../data/core.ts';
+  import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
+  import { boxesOf, portsOf } from '../../data/api/databox.ts';
+  import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, sentencesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
-  let { route, map = null, cat = null, pairs = null, refs = {}, owners = {} }: { route: Route; map?: PlatformMap; cat?: Catalog | null; pairs?: AttachPair[] | null; refs?: Record<string, string>; owners?: Record<string, string> } = $props();
+  // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
+  // service page instead of as a page of its own
+  let { route, svc = '', embedded = false }: { route?: Route; svc?: string; embedded?: boolean } = $props();
+  // the address's query: the route's on a page of its own, the service page's when drawn in it
+  const qp = $derived(route?.query ?? q());
+  // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
+  // service's reference and owner
+  let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
+  let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), read = $state(false);
+  $effect(() => { untrack(() => void Promise.all([readMap(), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), soft(api.fleetEntities({ kinds: ['service'], limit: 500 }))]).then(([m, ct, at, svcs, ents]) => {
+    map = m; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
+    owners = Object.fromEntries((ents?.entities ?? []).filter((e) => e.owner).map((e) => [e.label, e.owner!]));
+    names = [...new Set((ents?.entities ?? []).map((e) => e.label))].sort(); read = true;
+  })); });
   // each offering with its consume entries (read from its detail once it is on the canvas), so a claim writes the
   // configuration its snippet names
   let rich = $state<Record<string, Off>>({});
@@ -37,7 +53,17 @@
   $effect(() => { for (const n of c.nodes) if (n.offering) untrack(() => enrich(n.offering)); });
   const P = $derived(pairs ?? []);
   const envs = $derived(map?.rungs ?? []);
-  const env = $derived(route.query.get('env') || envs[0]?.name || '');
+  // the service it edits, by name: the door's, or the one picked or started here
+  let scope = $state('');
+  $effect.pre(() => { const s = svc; untrack(() => { scope = s; }); });
+  // the service as its page reads it: who calls it and what it calls, and the environments its Stages run in
+  let model = $state<ServiceModel | null>(null), unknown = $state('');
+  $effect(() => { const s = scope; untrack(() => { model = null; unknown = ''; if (s) void loadIso(s).then((m) => { if (scope !== s) return; model = m; if (!m && !c.nodes.some((n) => n.name === s)) unknown = s; }); }); });
+  // the environment: the address's, else the first its Stages run in, else the first of the platform map
+  const env = $derived(qp.get('env') || model?.stages?.[0] || envs[0]?.name || '');
+  // where this builder is: its own page, or the service page it is drawn in (the environment picker writes it)
+  const here = $derived(embedded ? `#/services/${encodeURIComponent(scope)}` : scope ? `#/build/service/${encodeURIComponent(scope)}` : '#/build/service');
+  const hereQ = (o: Record<string, string>) => withQ(here, { ...(embedded ? { edit: '1' } : {}), ...o });
   // the shared platform map draft (Path to production's): an attachable the canvas puts on the environment makes it
   // available there in that draft, so one Review and publish plans the map with the canvas
   let md = $state<EdDraft | null>(null);
@@ -45,25 +71,34 @@
 
   let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   const can = $derived(!actor().agent);
-  $effect.pre(() => { const e = env; untrack(() => { if (c.env !== e) c = seed(loadCanvas(e), e); }); });
-  // the room starts with the services that run in it (its Stages): drawn live, connected like any other
-  function seed(x: Canvas, e: string): Canvas {
-    const r = envs.find((y) => y.name === e);
-    for (const s of r?.svcs ?? []) if (!x.nodes.some((n) => n.name === s)) x.nodes.push({ id: `stage:${s}`, kind: 'service', name: s, start: { k: 'existing' }, pub: true });
-    return x;
+  let undo: string[] = [];
+  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; } }); });
+  // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
+  // uses and what attaches to each (from its current revision)
+  $effect(() => { const m = model, e = env; if (!m || !scope) return; untrack(() => seedScope(m, e)); });
+  function seedScope(m: ServiceModel, e: string) {
+    if (c.env !== e || c.scope !== m.name) return;
+    const add = (name: string, extra: Partial<CNode> = {}) => { const id = `stage:${name}`; if (!c.nodes.some((n) => n.id === id)) c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
+    const me = add(m.name);
+    for (const x of m.consumers) { const id = add(x.name); const eid = `dep:${x.name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
+    for (const d of m.deps.filter((x) => !x.offering && !x.unresolved)) { const id = add(d.name, d.ext ? { start: { k: 'external', identity: d.name } } : {}); const eid = `dep:${m.name}:${d.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: me, to: id, pub: true }); }
+    void seedClaims(node(c, me)!, e);
+    // its interfaces, so a gateway can route one; and which neighbours are gateways
+    void portsOf(m.name).then((ps) => { const n = node(c, me); if (n && ps && !n.ports?.length) n.ports = ps; });
+    for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub && x.id !== me)) markGateway(n);
   }
-  // the platform map pages its environments' services, so the room reads every Stage of its environment itself
-  // ponytail: 200 Stages a room (the read's most); page through when an environment holds more
-  $effect(() => { const e = env; untrack(() => void Promise.resolve().then(() => api.deliveryEnvironments({ environment: e, limit: 200 })).then((d) => {
-    if (c.env !== e) return;
-    const names = [...new Set((d?.environments ?? []).filter((m) => m.environment === e).map((m) => m.service).filter((n): n is string => !!n))];
-    let added = 0;
-    for (const s of names) if (!c.nodes.some((n) => n.name === s && n.kind === 'service')) { c.nodes.push({ id: `stage:${s}`, kind: 'service', name: s, start: { k: 'existing' }, pub: true }); added++; }
-    if (added) for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub).slice(0, 80)) void seedClaims(n, e);
-  }, () => undefined)); });
-  // and each running service's data stores and other claims, read from its current revision: drawn live under it
-  // ponytail: the first 80 services of a room; a bigger room shows its services and reads their claims on focus
-  $effect(() => { const e = env; untrack(() => { for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub).slice(0, 80)) void seedClaims(n, e); }); });
+  // a published service is a gateway when it uses the gateway offering
+  const markGateway = (n: CNode) => void boxesOf(n.name).then((cfgs) => { if (cfgs?.some((x) => x.offering === 'gateway')) { const y = node(c, n.id); if (y) y.gateway = true; } });
+  // an existing service placed from the list: drawn live, a neighbour once it is connected
+  function placeService(name: string) {
+    const id = `stage:${name}`;
+    if (!c.nodes.some((n) => n.id === id)) edit(() => { c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true }); });
+    const n = node(c, id)!; markGateway(n); sel = id;
+    say(`Placed ${name}. Drag from ${scope} onto it to call it${n.gateway ? ' or route through it' : ''}.`);
+  }
+  // Build > Build a service: an existing service opens its builder; a new one starts here and becomes the one it edits
+  function pickService(name: string) { const v = name.trim(); if (v && names.includes(v)) location.hash = withQ(`#/build/service/${encodeURIComponent(v)}`, { env }); else if (v) say(`No published service is called ${v}. Pick one from the list, or start a new one below.`); }
+  // what a running service uses and what attaches to each, read from its current revision: drawn live in front of it
   async function seedClaims(svc: CNode, e: string) {
     const cfgs = await boxesOf(svc.name);
     if (!cfgs || c.env !== e) return;
@@ -73,13 +108,19 @@
       c.nodes.push({ id: nid, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true });
       c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: nid, pub: true });
     }
+    // an offering it depends on with no configuration of it (an older contract): drawn live as what it uses
+    for (const d of model?.name === svc.name ? model.deps.filter((x) => x.offering && !x.unresolved) : []) {
+      const nid = `use:${svc.name}:${d.name}`;
+      if (c.nodes.some((x) => x.id === nid) || cfgs.some((x) => x.offering === d.offering)) continue;
+      c.nodes.push({ id: nid, kind: 'offering', name: d.name, offering: d.offering, pub: true });
+      c.edges.push({ id: `use:${svc.name}:${d.name}`, kind: 'claim', from: svc.id, to: nid, pub: true });
+    }
     // what its configurations attach to each other (a backup policy on its database), drawn live too
     for (const cfg of cfgs) for (const u of cfg.uses) {
       const eid = `attach:${svc.name}:${u}:${cfg.name}`, a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
       if (!c.edges.some((x) => x.id === eid) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: eid, kind: 'attach', from: a, to: t, pub: true });
     }
   }
-  let undo: string[] = [];
   const edit = (f: () => void) => { undo.push(JSON.stringify($state.snapshot(c))); if (undo.length > 100) undo.shift(); f(); saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan(); };
   function back() { const s = undo.pop(); if (!s) return; c = JSON.parse(s); saveCanvas(c); flow.reset(); queuePlan(); say('Undone.'); }
 
@@ -99,7 +140,7 @@
   const left = $derived(changesOf(c, offs, refs).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
-  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(env, cs)); });
+  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs)); });
   // after a publish: what it published is drawn live; the services it created get their edges in the next round
   let doneSet = '';
   $effect(() => {
@@ -120,31 +161,18 @@
   const queuePlan = () => { clearTimeout(timer); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
   const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => n.kind === 'service' || r.message.includes(n.name));
 
-  // ── focus and filter: one block and its neighbours, or the blocks whose name, team or kind matches; the rest fold
-  // into "+N more" ──
-  let q = $state('');
-  let focus = $state('');
   const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
-  const kindOf = (n: CNode) => (n.kind === 'service' ? (n.gateway ? 'gateway service' : 'service') : n.offering ?? '');
-  const shown = $derived.by(() => {
-    let ids = c.nodes.map((n) => n.id);
-    if (focus && node(c, focus)) { const near = new Set([focus, ...c.edges.filter((e) => e.from === focus || e.to === focus).flatMap((e) => [e.from, e.to])]); ids = ids.filter((i) => near.has(i)); }
-    const t = q.trim().toLowerCase();
-    if (t) ids = ids.filter((i) => { const n = node(c, i)!; return [n.name, teamOf(n), kindOf(n)].some((x) => x.toLowerCase().includes(t)); });
-    return new Set(ids);
-  });
-  const folded = $derived(c.nodes.length - shown.size);
-  // a name picked from the search focuses its block
-  function search(v: string) { q = v; const n = c.nodes.find((x) => x.name === v.trim()); if (n) { focus = n.id; sel = n.id; q = ''; say(`Focused on ${n.name} and its neighbours.`); } }
-  const showAll = () => { focus = ''; q = ''; };
-  // ?focus=<name> (a data box's Add a backup, a search elsewhere) opens on that block
-  $effect(() => { const f = route.query.get('focus'); if (!f) return; untrack(() => { const n = c.nodes.find((x) => x.name === f); if (n && focus !== n.id) { focus = n.id; sel = n.id; } }); });
+  const kindOf = (n: CNode) => (n.kind === 'service' ? (n.gateway ? 'gateway service' : n.start?.k === 'external' ? 'external system' : 'service') : n.offering ?? '');
+  // the service this builder edits, as a node (absent until it is picked or started)
+  const me = $derived(c.nodes.find((n) => n.kind === 'service' && n.name === scope));
+  // ?focus=<name> (a data box's Add a backup) opens with that block selected
+  $effect(() => { const f = qp.get('focus'); if (!f) return; untrack(() => { const n = c.nodes.find((x) => x.name === f); if (n) sel = n.id; }); });
 
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
   let palOpen = $state(true), sideOpen = $state(true);
   // the palette's search and its one open category
   let pq = $state(''), openG = $state(''), showMuted = $state(false);
-  const mutedN = $derived(paletteOf(offs, cat?.golden ?? []).filter((p) => p.muted).length);
+  const mutedN = $derived(paletteOf(offs, []).filter((p) => p.muted).length);
   let appEl: HTMLElement | undefined = $state();
   let top = $state(240);
   $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); window.addEventListener('resize', m); return () => window.removeEventListener('resize', m); });
@@ -157,28 +185,26 @@
   $effect.pre(() => { const w = who, e = env; untrack(() => { pos = loadPos(w, e); }); });
   // every model's cell: where it was put, else Tidy up's place for it
   const laid = $derived.by(() => {
-    const t = tidyOf(c);
+    const t = scopeLayout(c, me?.id ?? '');
     const at = new Map<string, Pt>();
-    for (const n of c.nodes) if (shown.has(n.id)) at.set(n.id, pos[n.id] ?? t[n.id] ?? { x: 0, y: 0 });
+    for (const n of c.nodes) at.set(n.id, pos[n.id] ?? t[n.id] ?? { x: 0, y: 0 });
     return at;
   });
-  // Show all connections draws every one, bundled on the ground; else the selected (or focused) block's and its neighbours'
-  let allEdges = $state(false);
-  const EDGE_WORDS: Record<CEdge['kind'], string> = { route: 'route', dep: 'calls', claim: 'claims', attach: 'attached' };
+  const EDGE_WORDS: Record<CEdge['kind'], string> = { route: 'is reached through', dep: 'calls', claim: 'uses', attach: 'is attached to' };
   const EDGE_CLS: Record<CEdge['kind'], string> = { route: 'delivers', dep: 'calls', claim: 'consumes', attach: 'other' };
-  const edgeLabel = (e: CEdge) => (e.kind === 'route' ? `${(node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol ?? 'http').toUpperCase()} ${e.port}` : EDGE_WORDS[e.kind]);
+  const edgeLabel = (e: CEdge) => { if (e.kind !== 'route') return EDGE_WORDS[e.kind]; const pr = node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol ?? 'http'; return e.port && e.port !== pr ? `${pr.toUpperCase()} ${e.port}` : pr.toUpperCase(); };
   const edgeWords = (e: CEdge) => `Connection: ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}`;
   const ST: Record<string, St> = { err: 'breaking', ok: 'ok', wait: 'unknown', draft: 'unknown' };
   const pvSt = (n: CNode): St | null => { const b = boxOf(n); return mode !== 'preview' || !b ? null : b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown'; };
-  // a model's kind line: what it is, new or a draft, its backup mark, and the connections it has that are not drawn
-  const klOf = (n: CNode, hidden: number) => [kindOf(n) + (n.kind === 'service' && isNewN(n) ? ' · new' : !n.pub ? ' · draft' : ''), n.kind === 'offering' && !ownerOf(c, n.id) ? 'unclaimed' : '', marks[n.id]?.text ?? '', hidden ? plural(hidden, 'link') : ''].filter(Boolean).join(' · ');
+  // a model's kind line in plain words: what it is, whether it is new or a change not published yet, and its backup mark
+  const klOf = (n: CNode) => [kindOf(n) + (n.kind === 'service' && isNewN(n) ? ' · new' : !n.pub || n.changed ? ' · not published' : ''), n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
   const build = (): Scene => {
     const ids = [...laid.keys()], ix = new Map(ids.map((id, i) => [id, i]));
     const nodes: INode[] = ids.map((id) => {
-      const n = node(c, id)!, p = laid.get(id)!, hidden = c.edges.filter((e) => (e.from === id || e.to === id) && !vis.has(e.id)).length;
+      const n = node(c, id)!, p = laid.get(id)!;
       const url = mode === 'preview' ? boxOf(n)?.url : undefined;
-      return { key: id, kind: modelOf(n, offs), name: n.name, x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : ST[stOf(n)]), kl: klOf(n, hidden), sub: teamOf(n) || undefined,
-        act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect here' : 'Does not take this connection') : 'Select to see its details, drag to move it, drag its dot to connect',
+      return { key: id, kind: modelOf(n, offs), name: n.name, x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : ST[stOf(n)]), kl: klOf(n), sub: teamOf(n) || undefined,
+        act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Calls or is called by ${scope}. Select it to see how; its own builder is linked there` : 'Select it to see and change its settings. Drag it to move it; drag its dot onto another to connect them',
         sel: sel === id || from === id, halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
     });
     const pts = ids.map((id) => laid.get(id)!);
@@ -189,17 +215,14 @@
       const a = laid.get(e.from), b = e.to === 'env' ? envAt : laid.get(e.to); if (!a || !b) continue;
       const i = ix.get(e.from)!, j = ix.get(e.to)!;
       const ok = mode === 'preview' ? connOf(e)?.ok : undefined;
-      const cls = `${ok === false ? 'breaking' : EDGE_CLS[e.kind]}${e.pub ? '' : ' draft'}${sel === e.id ? ' sel' : ''}${vis.has(e.id) ? '' : ' far'}`;
-      edges.push({ ...(vis.has(e.id) ? { key: e.id, aria: edgeWords(e) } : {}), cls, ids: `${i} ${j}`, path: groundRoute(a, b, pts.filter((p) => p !== a && p !== b)), label: edgeLabel(e), hover: true });
-      // a connection not drawn leaves a faint stub at each end, toward the other
-      if (!vis.has(e.id)) for (const [p, q, k] of [[a, b, i], [b, a, j]] as const) { const d = Math.hypot(q.x - p.x, q.y - p.y) || 1; edges.push({ cls: 'other stub', ids: `${k}`, path: [[p.x, p.y], [p.x + ((q.x - p.x) / d) * 1.2, p.y + ((q.y - p.y) / d) * 1.2]], from0: false, short: 0 }); }
+      const cls = `${ok === false ? 'breaking' : EDGE_CLS[e.kind]}${e.pub ? '' : ' draft'}${sel === e.id ? ' sel' : ''}`;
+      edges.push({ key: e.id, aria: edgeWords(e), cls, ids: `${i} ${j}`, path: groundRoute(a, b, pts.filter((p) => p !== a && p !== b)), label: edgeLabel(e), hover: true });
     }
-    return { nodes, plats: [], edges, label: `Blocks in ${env}`, note: c.nodes.length ? '' : 'Drag a building block here, or start with New service.' };
+    return { nodes, plats: [], edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`, note: c.nodes.length ? '' : unknown ? `Pacto has no contract for ${unknown}: open its page to describe it, or pick another service.` : scope ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
 
   // ── selection, connecting and dragging ──
   let sel = $state('');
-  const vis = $derived(visibleEdges(c, sel || focus, allEdges));
   let tab = $state<'settings' | 'produces' | 'live'>('settings');
   let from = $state(''); // the node a connection starts at (pointer or keyboard)
   let dragOff = $state(''); // the offering of a palette item being dragged
@@ -223,7 +246,7 @@
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
     undo.push(before); saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan();
-    say(`Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}.`); sel = r.id; selE();
+    say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${r.kind === 'claim' ? ' The settings on the right show what the app receives.' : ''}`); sel = r.id; selE();
     if (r.kind === 'attach' && r.to === 'env') availOnEnv(node(c, r.from)?.offering ?? '');
   }
   // an attachable on the environment is that offering available there, in the shared platform map draft
@@ -239,7 +262,7 @@
     pos = { ...pos, [id]: p }; if (done) savePos(who, env, $state.snapshot(pos));
   }
   const nudge = (id: string, dx: number, dy: number) => { const p = laid.get(id); if (p) moveTo(id, p.x + dx, p.y + dy, true); };
-  function tidy() { pos = {}; savePos(who, env, {}); say('Tidied up: every model is back beside what it uses.'); }
+  function tidy() { pos = {}; savePos(who, env, {}); say(`Tidied up: ${scope || 'the service'} in the middle, what calls it behind, what it uses in front.`); }
   // anyone moves models (view state); who may change the room also connects and drops
   const viewEdit: IsoEdit = {
     move: (n, x, y, done) => { if (n.key && n.key !== 'env') moveTo(n.key, x, y, done); },
@@ -264,11 +287,17 @@
     if (item.gp) { addService({ k: 'golden-path', ref: gpRef(item.gp), gp: item.gp.n }, uniqName(c, item.gp.n === 'shared-gateway' ? 'edge-gw' : 'svc'), item.gp.n.includes('gateway')); return; }
     const o = offs.find((x) => x.n === item.offering);
     if (!o) return;
+    // a service uses an offering once: the one it has is selected, to change its settings
+    const has = me && !attachable(o.n, P) ? c.nodes.find((n) => n.kind === 'offering' && n.offering === o.n && ownerOf(c, n.id) === me.id) : undefined;
+    if (has && !onto) { sel = has.id; tab = 'settings'; say(`${scope} already uses ${o.n} as ${has.name}. Its settings are on the right.`); return; }
     let n: CNode | undefined;
     edit(() => { n = addNode(c, { kind: 'offering', name: uniqName(c, o.n), offering: o.n, values: defaults(o) }); });
     sel = n!.id; say(`Placed ${n!.name}.`);
     const target = onto || (attachable(o.n, P) ? hinted(o.n) : '');
     if (target) { from = n!.id; join(target); }
+    // added to the service this builder edits: it uses it at once (an attachable waits to be put on what it attaches to)
+    else if (me && !attachable(o.n, P)) { from = me.id; join(n!.id); }
+    else if (attachable(o.n, P)) say(`Placed ${n!.name}. Drag it onto what it goes on: ${[...new Set(P.filter((p) => p.attachable === o.n).map((p) => p.target))].join(', ')}.`);
   }
   // the block a starter catalog recommends for an attachable, when exactly one is on the canvas
   function hinted(offering: string): string {
@@ -280,7 +309,9 @@
   function addService(start: Start, name: string, gateway = false) {
     let n: CNode | undefined;
     edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: '', ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
-    sel = n!.id; tab = 'settings'; startMenu = false; say(`Placed service ${n!.name}.`);
+    // the first service started here is the one this builder edits
+    if (!me) { scope = n!.name; c.scope = n!.name; saveCanvas($state.snapshot(c) as Canvas); }
+    sel = n!.id; tab = 'settings'; startMenu = false; say(`Started ${n!.name}. Give it a name and an owner team on the right, then add what it needs from the list on the left.`);
   }
   const STARTS: [Start['k'], string, string][] = [['scratch', 'From scratch', 'A name, an owner and its interfaces; fine tune it on the side'], ['workload', 'From a running workload', 'Adopt a Deployment or StatefulSet Pacto found'], ['repo', 'From a repository folder', 'Read the folder and describe what is there'], ['external', 'An external system', 'No workload, only its interfaces']];
   function newStart(k: Start['k']) {
@@ -300,7 +331,11 @@
     }
     place(it, onto); at();
   }
-  const palette = $derived(paletteOf(offs, cat?.golden ?? []));
+  // what a service can use: every offering (a golden path starts a service, at Build a service, never one added here)
+  const palette = $derived(paletteOf(offs, []));
+  // the other services it may call or route through, placed as neighbours
+  const otherSvcs = $derived(names.filter((n) => n !== scope && !c.nodes.some((x) => x.kind === 'service' && x.name === n)).sort());
+  const svcs = $derived(otherSvcs.filter((n) => !pq || n.includes(pq.trim().toLowerCase())));
   const groups = $derived([...new Set(palette.map((p) => p.group))]);
 
   // ── keyboard: Enter on a block starts a connection, Tab walks the lit targets, Enter joins, Esc cancels, Delete removes ──
@@ -330,7 +365,7 @@
   // Draft shows what you are building; Preview shows the same boxes live in the preview's temporary environment
   let mode = $state<'draft' | 'preview'>('draft');
   let pst = $state<PreviewState | null>(null);
-  let pvChanges: BlockChangeBody[] = [];
+  let pvChanges = $state<BlockChangeBody[]>([]);
   let now = $state(Date.now());
   $effect(() => { if (!pv) return; const t = setInterval(() => { now = Date.now(); }, 1000), r = setInterval(() => void readPreview(), 3000); return () => { clearInterval(t); clearInterval(r); }; });
   async function preview() {
@@ -345,6 +380,15 @@
       void readPreview();
     } catch (e) { pvErr = refusalOf(e); } finally { pvBusy = false; }
   }
+  // ?preview=<environment> (a to-do, the Delivery list): the preview running there, read back; its plans stay with the tab
+  // that started it, so this one offers Open app, Extend and Discard, and Publish from that tab or with Review and publish
+  $effect(() => { const name = qp.get('preview'); if (!name || pv?.environment === name) return; untrack(() => void api.blockPreviewState(name).then((st) => {
+    if (!st) return;
+    pv = { environment: name, expires: st.expires, changeSet: '', steps: st.refs.map((ref) => ({ ref, kind: 'service', name: '', status: 'published' })) } as unknown as BlockPreview;
+    pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = [];
+    const first = st.boxes.find((b) => b.kind === 'service')?.service;
+    if (!scope && first) scope = first;
+  }, (e: unknown) => { pvErr = refusalOf(e); })); });
   async function readPreview() {
     const env0 = pv?.environment;
     if (!env0) return;
@@ -406,11 +450,11 @@
   const selN = $derived(node(c, sel));
   const selEdge = $derived(c.edges.find((e) => e.id === sel));
   const selE = () => { tab = 'settings'; };
-  function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e || e.pub) return; edit(() => removeEdge(c, eid)); sel = ''; say(`Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`); }
+  function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e) return; edit(() => removeEdge(c, eid)); sel = ''; say(`Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`); }
   const selOff = $derived(selN?.kind === 'offering' ? offs.find((o) => o.n === selN.offering) : undefined);
   const renderOf = (n: CNode) => probe.plans.filter((p) => p.c.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)).flatMap((p) => p.plan?.render ?? []);
   const changeOf = (n: CNode) => { try { return changes().filter((x) => x.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)); } catch { return []; } };
-  const rename = (n: CNode, v: string) => { if (!validName(v)) { say('A name uses lower-case letters, digits and dashes, at most 63.'); return; } edit(() => { n.name = v; }); };
+  const rename = (n: CNode, v: string) => { if (!validName(v)) { say('A name uses lower-case letters, digits and dashes, at most 63.'); return; } const was = n.name === scope; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; };
   const setPorts = (n: CNode, ps: Port[]) => edit(() => { n.ports = ps; });
   // backups: an attachable whose interface family is backup, attached to a block that holds state; Restore is the delivery
   // operation on that block's Stage (one home: the Stage page's Restore), and a block with none offers Add a backup
@@ -432,77 +476,92 @@
   function addBackup(n: CNode) { const it = palette.find((p) => p.offering === backupKind(n)); if (it) place(it, n.id); }
 </script>
 
-<div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
+<div class="cb-root" class:embedded bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
-  <h1 class="cb-h1">Canvas</h1><span class="cb-helpw"><button type="button" class="cb-help" aria-label="About the canvas" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => { helpOn = !helpOn; if (helpOn) say('Place building blocks in an environment and connect them. Every change is a draft until you publish.'); }} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">Place building blocks in an environment and connect them. Every change is a draft until you publish; Preview runs it in a temporary environment first.</span></span>
-  {#if envs.length}<label class="cb-envp"><span class="visually-hidden">Environment</span><select data-cb-envsel aria-label="Environment, or a new environment or ladder" value={env} onchange={(e) => { const v = e.currentTarget.value; location.hash = v === '+env' ? '#/build/path?focus=new:env' : v === '+ladder' ? '#/build/path?new=ladder' : withQ('#/build/canvas', { env: v }); }}>{#each envs as r (r.id)}<option value={r.name}>{r.name}</option>{/each}{#if can}<option value="+env">New environment…</option><option value="+ladder">New ladder…</option>{/if}</select></label>{/if}
+  {#if embedded}<h2 class="h4 cb-h1">Editing {scope}</h2>{:else}<h1 class="cb-h1">{scope ? `Build ${scope}` : 'Build a service'}</h1>{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Preview tries it in a temporary environment.</span></span>
+  {#if envs.length}<label class="cb-envp"><span class="more">in</span><select data-cb-envsel aria-label="Environment it is built for" title="The environment you build it for" value={env} onchange={(e) => { location.hash = hereQ({ env: e.currentTarget.value }); }}>{#each envs as r (r.id)}<option value={r.name}>{r.name}</option>{/each}</select></label>{/if}
   <span class="cb-hsp"></span>
-  {#if can}<div class="cb-new"><button type="button" class="btn primary sm" data-cb-newsvc="1" aria-expanded={startMenu} onclick={() => (startMenu = !startMenu)}><span aria-hidden="true">+</span>{' '}New service</button>
-    {#if startMenu}<ul class="cb-starts card" role="menu" aria-label="Start a new service">{#each STARTS as [k, t, m] (k)}<li role="none"><button type="button" role="menuitem" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}
-      {#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li role="none"><button type="button" role="menuitem" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => addService({ k: 'golden-path', ref: gpRef(g), gp: g.n }, uniqName(c, g.n.includes('gateway') ? 'edge-gw' : 'svc'), g.n.includes('gateway'))}><b>From golden path {g.n}</b><span class="more">A new service from the template</span></button></li>{/each}</ul>{/if}</div>
-    <a class="btn sm" href="#/build/new?goal=offer&return=canvas" data-cb-newoff="1"><span aria-hidden="true">+</span>{' '}New offering</a>{/if}
+  {#if scope && !embedded && names.includes(scope)}<a class="btn sm" href="#/services/{encodeURIComponent(scope)}" data-cb-svcpage="1">Open its page</a>{/if}
+  {#if embedded}<a class="btn sm" href="#/services/{encodeURIComponent(scope)}" data-cb-done="1" title="Leave editing; what you changed stays as a draft in this tab">Done</a>{/if}
   <CodeBtn {code} />
 </header>
 
-{#if !map}<div class="empty"><b>Pacto could not read the environments</b>The canvas opens in an environment of the platform map, which is unknown, not empty.</div>
+{#if !read}<p class="empty" role="status">Reading the platform…</p>
+{:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
-<div class="cb-app" class:np={!palOpen} class:ns={!sideOpen}>
-  {#if palOpen}<section class="cb-pal card" aria-label="Palette">
-    <input type="search" class="cb-pq" placeholder="Add…" aria-label="Find a block to add" value={pq} data-cb-pq oninput={(e) => (pq = e.currentTarget.value)} />
+<div class="cb-app" class:np={!palOpen || !me} class:ns={!sideOpen}>
+  {#if palOpen && me}<section class="cb-pal card" aria-label="What you can add">
+    <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>
+    <input type="search" class="cb-pq" placeholder="e.g. database" aria-label="Search what you can add" value={pq} data-cb-pq oninput={(e) => (pq = e.currentTarget.value)} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
-    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (showMuted || !p.muted) && (!pq || p.label.includes(pq.trim().toLowerCase())))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) openG = g; }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
-      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><IsoMini kind={it.model} w={28} /><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}</div>
-    {#if mutedN}<label class="chk more cb-muted"><input type="checkbox" bind:checked={showMuted} data-cb-showmuted /> Show not offered here ({mutedN})</label>{/if}
-    <p class="more cb-hint">{plural(envs.find((r) => r.name === env)?.svcs?.length ?? 0, 'Stage')} in {env}. Drag a block onto the room or onto a block, or press Enter on it.</p>
+    {#if me}    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (showMuted || !p.muted) && (!pq || p.label.includes(pq.trim().toLowerCase())))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) openG = g; }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
+      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><IsoMini kind={it.model} w={28} /><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if svcs.length}<details class="cb-grp" open={!!pq || openG === 'Services'} ontoggle={(e) => { if (e.currentTarget.open) openG = 'Services'; }}><summary class="h4">Other services <span class="more">{svcs.length}</span></summary><ul class="cb-items">{#each svcs.slice(0, 50) as n (n)}<li><button type="button" class="cb-pi" data-cb-palsvc={n} disabled={!can} title="Place {n} to call it from {scope}, or to route {scope} through it" onclick={() => placeService(n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{n}</span>{#if owners[n]}<span class="more">{owners[n]}</span>{/if}</button></li>{/each}</ul></details>{/if}</div>
+{/if}    {#if mutedN}<label class="chk more cb-muted"><input type="checkbox" bind:checked={showMuted} data-cb-showmuted /> Show not offered here ({mutedN})</label>{/if}
+    <p class="more cb-hint">{scope ? `Click one to add it to ${scope}, or drag it onto the drawing or onto a block it goes on.` : 'Pick or start a service first.'}{#if can && me} Not in the list? <a href="#/build/new?goal=offer" data-cb-newoff="1">Offer something new</a>.{/if}</p>
   </section>{/if}
 
-  <section class="cb-room card" aria-label="Room {env}" data-live>
+  <section class="cb-room card" aria-label={scope ? `${scope} and what it connects to` : 'Build a service'} data-live>
     {#snippet roomTools()}<span class="cb-tools">
-      <button type="button" class="btn sm" aria-pressed={palOpen} data-cb-paltoggle="1" onclick={() => (palOpen = !palOpen)}>Palette</button>
-      <input type="search" class="cb-q" list="cb-names" placeholder="Find on canvas" aria-label="Find a block on the canvas by name, team or kind" value={q} data-cb-q oninput={(e) => search(e.currentTarget.value)} />
-      <datalist id="cb-names">{#each c.nodes as n (n.id)}<option value={n.name}>{kindOf(n)}{teamOf(n) ? ` · ${teamOf(n)}` : ''}</option>{/each}</datalist>
-      {#if sel && selN && focus !== sel}<button type="button" class="btn sm" data-cb-focus="1" onclick={() => { focus = sel; say(`Focused on ${selN?.name} and its neighbours.`); }}>Focus</button>{/if}
-      {#if folded}<button type="button" class="btn sm" data-cb-more="1" onclick={showAll}>+{folded} more</button>{/if}
+      {#if me}<button type="button" class="btn sm" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={() => (palOpen = !palOpen)}>Add</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
       {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Preview</button></span>{/if}
-      <span class="more cb-count" title="{plural(c.nodes.length, 'block')} · {plural(c.edges.length, 'connection')}">{plural(c.nodes.length, 'block')}</span>
-      <button type="button" class="btn sm" aria-pressed={allEdges} data-cb-alledges="1" aria-label="All links: show every connection" onclick={() => { allEdges = !allEdges; say(allEdges ? `Every connection shows (${c.edges.length}).` : 'Only the selected block\'s connections and its neighbours\' show.'); }}>All links</button>
-      <button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} onclick={tidy}>Tidy up</button>
-      <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" onclick={() => (sideOpen = !sideOpen)}>Details</button>
+      <span class="cb-hsp"></span>
+      <button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} title="Put every block you moved back in its place" onclick={tidy}>Tidy up</button>
+      <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the settings of what you select" onclick={() => (sideOpen = !sideOpen)}>Settings</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
-      <IsoStage {build} label="Room {env}" cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} />
+      <IsoStage {build} label={scope ? `${scope} in ${env}` : `Build a service in ${env}`} cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} />
     </div>
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
         <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv} onclick={preview}>{pvBusy ? 'Starting preview…' : 'Preview'}</button></p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={env} home={withQ('#/build/canvas', { env })} {sentences} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr><b class="mono">{pvErr.code}</b> {pvErr.message}</p>
         {:else if pv && (mode === 'preview' || !msg)}<p class="cb-pvbar" data-cb-pv={pvState}><b>Preview {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pst?.owner ? ` · ${pst.owner}` : ''}
         {#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}
-        <button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" onclick={extend}>Extend 2 h</button><button type="button" class="btn sm" data-cb-discard="1" onclick={discard}>Discard</button>{#if can}<button type="button" class="btn primary sm" data-cb-pvpublish="1" disabled={pvState !== 'ready'} onclick={publishPreviewed}>Publish</button>{/if}</p>
+        <button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" onclick={extend}>Extend 2 h</button><button type="button" class="btn sm" data-cb-discard="1" onclick={discard}>Discard</button>{#if can && pvChanges.length}<button type="button" class="btn primary sm" data-cb-pvpublish="1" disabled={pvState !== 'ready'} title="Publish exactly what the preview runs" onclick={publishPreviewed}>Publish</button>{/if}</p>
         {:else}<p class="more" role="status" aria-live="polite" data-cb-msg>{msg}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
       </div>
     </div>
   </section>
 
-  {#if sideOpen}<aside class="cb-side card" aria-label="Details">
-    {#if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
+  {#if sideOpen}<aside class="cb-side card" aria-label="Settings">
+    {#if scope && !me}<p class="more" role="status">{unknown ? `Pacto has no contract for ${unknown}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
+    {:else if !me}
+      <h2 class="h4">Which service?</h2>
+      <p class="more">Change one that already runs, or start a new one.</p>
+      <label class="cb-f">A service that exists <input list="cb-svcs" placeholder="Type its name" data-cb-pick onchange={(e) => pickService(e.currentTarget.value)} /></label>
+      <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
+      {#if can}<h3 class="h4">Or start a new service</h3>
+      <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => addService({ k: 'golden-path', ref: gpRef(g), gp: g.n }, uniqName(c, g.n.includes('gateway') ? 'edge-gw' : 'svc'), g.n.includes('gateway'))}><b>From the golden path {g.n}</b><span class="more">A ready template your platform team keeps</span></button></li>{/each}
+        {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}
+    {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <h2 class="h4">Connection <span class="more">{EDGE_WORDS[selEdge.kind]}</span></h2>
       <p data-cb-edgewords>{#if selEdge.kind === 'claim'}{ea?.name} uses {eb?.name} ({eb?.offering}).{:else if selEdge.kind === 'route'}{ea?.name}'s interface {selEdge.port} is reached through {eb?.name}.{:else if selEdge.kind === 'dep'}{ea?.name} calls {eb?.name}; {ea?.name} restarts on publish.{:else}{ea?.name} is attached to {eb?.name ?? env}.{/if}</p>
       {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} {env} disabled={!!selEdge.pub || !can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (x) x.env = m; })} />{/if}
-      {#if selEdge.pub}<p class="more">Published. Change it on <a href="#/services/{encodeURIComponent(ea?.name ?? '')}">{ea?.name}</a>.</p>{:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
+      {#if selEdge.pub && (selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) : selEdge.from) !== me?.id}{@const owner = node(c, selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) ?? '' : selEdge.from)}<p class="more" data-cb-theirs>It runs today and belongs to {owner?.name}: to change it, <a href={withQ(`#/build/service/${encodeURIComponent(owner?.name ?? '')}`, { env })} data-cb-open-builder={owner?.name}>build {owner?.name}</a>.</p>
+      {:else if can && selEdge.pub}<p class="more">It runs today. Detach it and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Detach</button>
+      {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
     {:else if selN}
       <h2 class="h4">{selN.name} <span class="more">{kindOf(selN)}</span></h2>
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ['produces', 'Produces'], ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
-        {#if selN.pub}<p class="more">Published. <a href="#/services/{encodeURIComponent(selN.kind === 'service' ? selN.name : node(c, ownerOf(c, selN.id) ?? '')?.name ?? '')}">Open it</a> to change what runs.</p>
+        {#if selN.pub && selN.kind === 'service' && selN.id !== me.id}
+          <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it to ${selN.gateway ? 'route through it' : 'call it'}.`}</p>
+          <p class="more">To change {selN.name} itself, open its own builder.</p>
+          <p><a class="btn sm" href={withQ(`#/build/service/${encodeURIComponent(selN.name)}`, { env })} data-cb-open-builder={selN.name}>Build {selN.name}</a> <a class="linkb more" href="#/services/{encodeURIComponent(selN.name)}">Its page</a></p>
+        {:else if selN.pub && selN.kind === 'service'}<p class="more">{scope} runs today. Add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>
+        {:else if selN.pub && selOff}<p class="more">Runs today{ownerOf(c, selN.id) ? `, used by ${node(c, ownerOf(c, selN.id)!)?.name}` : ''}. Changing a value writes it again when you publish.</p>
+          {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}{#if ownerOf(c, selN.id)}: <a href={dataHref(selN)} data-cb-boxpage="1">its backups and Restore</a>{/if}.</p>
+          {:else if backupKind(selN) && can}<button type="button" class="linkb more" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Add a backup</button>{/if}
+          <SchemaForm schema={inputSchemaOf(selOff.tune)} vals={selN.values ?? {}} check={null} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." />
+        {:else if selN.pub}<p class="more">Runs today.</p>
         {:else}<label class="cb-f">Name <input value={selN.name} data-cb-name-input onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
           {#if selN.kind === 'service'}
             <label class="cb-f">Owner team <input value={selN.owner ?? ''} placeholder="your team" data-cb-owner onchange={(e) => edit(() => { selN.owner = e.currentTarget.value.trim(); })} /></label>
@@ -521,7 +580,7 @@
             {:else if backupKind(selN) && can}<button type="button" class="linkb more" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Add a backup</button>{/if}
             <SchemaForm schema={inputSchemaOf(selOff.tune)} vals={selN.values ?? {}} check={null} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." />
           {/if}
-          {#if can}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove from canvas</button>{/if}
+          {#if can}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}
         {/if}
         {#each refusedOf(selN) as r (r.code + r.message)}<p class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}</p>{/each}
       {:else if tab === 'produces'}
@@ -531,8 +590,8 @@
         <p data-cb-live>{#if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
     {:else}
-      <h2 class="h4">The plan <span class="more">{plural(sentences.length, 'change')}</span></h2>
-      {#if sentences.length}<ol class="rows">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span></li>{/each}</ol>{:else}<p class="more">Nothing yet. Select a block to tune it.</p>{/if}
+      <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
+      {#if sentences.length}<ol class="rows">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span></li>{/each}</ol>{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if probe.errs.length}<ul class="rows" role="alert">{#each probe.errs as r (r.code + r.message)}<li><b class="mono">{r.code}</b> {r.message}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}

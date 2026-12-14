@@ -41,6 +41,8 @@
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
+  import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
+  import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
   import { attention, att, todoOf } from '../../data/attention.svelte.ts';
   let { m }: { m: ServiceModel } = $props();
@@ -50,6 +52,9 @@
   const todo = $derived(todoOf(A, m.name));
   const enc = $derived(encodeURIComponent(m.name));
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
+  // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
+  const editing = $derived(p.get('edit') === '1' && tab === 'overview');
+  const mayEdit = $derived(m.state !== 'inferred' && canChange(m.team || ''));
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
   const dec = $derived(todo.find((x) => x.group === 'decide'));
   const fix1 = $derived(todo.find((x) => x.group === 'fix' && x.raw));
@@ -121,7 +126,8 @@
   <DataStores svc={m.name} />
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{m.consumers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if m.consumers.length}<p class="svc-by">{#each m.consumers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)}>{c.name}</a>{/each}{#if m.consumers.length > 8} · {m.consumers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
-<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>
+<!-- the same scene in its Edit mode (#452 item 15): what it uses, what calls it and what it calls, changed in place -->
+<div id="svc-map">{#if editing}<ServiceBuilder svc={m.name} embedded />{:else}<Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>{#if mayEdit}<p class="svc-editl"><a class="btn sm" href={withQ(`#/services/${enc}`, { edit: '1' })} data-svc-edit="1" title="Add a database, a backup or a route, connect it to other services and publish the change">Edit what {m.name} uses</a></p>{/if}{/if}</div>
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />

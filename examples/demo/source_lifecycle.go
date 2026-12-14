@@ -119,7 +119,31 @@ func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if !ok || rev == nil {
 		return nil
 	}
+	if _, pv := block.PreviewOf(rev.Version); pv {
+		return p.newestRelease(rev.Service)
+	}
 	return p.byRef[rev.ResolvedRef]
+}
+
+// newestRelease is the bundle of service's newest revision that no preview
+// published: a preview's prerelease runs in its temporary environment, yet a
+// plan starts from the release, as the app's planner reads tags without
+// previews (block.WithoutPreviews). Nil when the tab holds none.
+func (p demoServicePlanner) newestRelease(service string) *contract.Bundle {
+	var best *contract.Bundle
+	var top *semver.Version
+	for _, b := range p.byRef {
+		if b == nil || b.Contract == nil || b.Contract.Service.Name != service {
+			continue
+		}
+		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+			continue
+		}
+		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {
+			best, top = b, v
+		}
+	}
+	return best
 }
 
 // bindingDraft is the next patch of the offering c names with the binding

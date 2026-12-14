@@ -383,8 +383,8 @@ describe('the edit mode of the shared scene', () => {
 
   it('is the only block renderer: the canvas route draws through IsoStage and no other file draws the models', () => {
     const src = import.meta.glob('../**/*.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-    const canvas = src['../views/arrives/BuildCanvas.svelte'];
-    expect(canvas, 'the canvas route').toBeTruthy();
+    const canvas = src['../views/arrives/ServiceBuilder.svelte'];
+    expect(canvas, 'the service builder').toBeTruthy();
     expect(canvas).toMatch(/import IsoStage from '\.\.\/\.\.\/iso\/IsoStage\.svelte'/);
     expect(canvas, 'no drawing of its own').not.toMatch(/<svg|<rect|<circle|<path/);
     const drawers = Object.entries(src).filter(([, s]) => /iso-m-|M\[[^\]]+\]\[3\]\(\)/.test(s)).map(([f]) => f).sort();

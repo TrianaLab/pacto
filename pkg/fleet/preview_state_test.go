@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +83,9 @@ func TestPreviewState(t *testing.T) {
 		t.Errorf("from %q, want prod (orders, sorted first, runs there)", st.From)
 	}
 	checkPreviewBoxes(t, st)
+	if len(st.Refs) != 2 || !strings.Contains(st.Refs[0], "@"+testDigest(acme, "orders", "1.0.0-preview.ab12")) {
+		t.Errorf("refs %v, want orders then shop pinned to their digests", st.Refs)
+	}
 	if len(st.Connections) != 4 || st.Connections[0].OK != nil || st.Connections[0].Why == "" {
 		t.Fatalf("connections %+v", st.Connections)
 	}
@@ -215,6 +219,19 @@ func TestPreviewFromAndTemporaryOwner(t *testing.T) {
 // TestPreviewHelpers: a provisioning phase as a box state, a route's
 // address, a wired connection, who asked for the preview and its time left.
 func TestPreviewHelpers(t *testing.T) {
+	for _, c := range []struct {
+		rev  ContractRevision
+		want string
+	}{
+		{ContractRevision{RequestedRef: "oci://r/a:1", Version: "1.0.0-preview.ab", Digest: "sha256:d"}, "oci://r/a:1.0.0-preview.ab@sha256:d"},
+		{ContractRevision{ResolvedRef: "oci://r:5000/a@sha256:d", Version: "2.0.0", Digest: "sha256:d"}, "oci://r:5000/a:2.0.0@sha256:d"},
+		{ContractRevision{RequestedRef: "oci://r/a:1"}, "oci://r/a"},
+		{ContractRevision{}, ""},
+	} {
+		if got := previewRef(&c.rev); got != c.want {
+			t.Errorf("previewRef(%+v) = %q, want %q", c.rev, got, c.want)
+		}
+	}
 	for phase, want := range map[string]string{"Ready": BoxReady, "Requested": BoxProvisioning, "Deleting": BoxUnknown, StatusUnknown: BoxUnknown} {
 		if got, _ := phaseBox(phase, "why"); got != want {
 			t.Errorf("%s: %s", phase, got)

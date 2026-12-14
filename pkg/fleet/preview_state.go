@@ -61,6 +61,7 @@ type PreviewState struct {
 	Ready       bool                `json:"ready" doc:"The environment is ready for deliveries and every box is ready"`
 	Boxes       []PreviewBox        `json:"boxes" nullable:"false"`
 	Connections []PreviewConnection `json:"connections" nullable:"false"`
+	Refs        []string            `json:"refs" nullable:"false" doc:"The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names"`
 	Unread      string              `json:"unread,omitempty" doc:"Why part of the answer is unknown: some sources are partial, stale or unavailable"`
 }
 
@@ -81,7 +82,7 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 	x := q.environmentIndex()
 	decls := x.decls[env]
 	slices.SortFunc(decls, func(a, b envDeclaration) int { return cmp.Compare(a.rev.ServiceKey, b.rev.ServiceKey) })
-	st := &PreviewState{Environment: env, Boxes: []PreviewBox{}, Connections: []PreviewConnection{}}
+	st := &PreviewState{Environment: env, Boxes: []PreviewBox{}, Connections: []PreviewConnection{}, Refs: []string{}}
 	for _, dc := range decls {
 		q.previewDeclaration(st, dc, x.targets[env], d.Provisioning)
 	}
@@ -99,6 +100,9 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets []*TargetRecord, env *ProvisioningStatus) {
 	name := dc.rev.Service
 	st.Owner = cmp.Or(st.Owner, requester(dc.rev))
+	if r := previewRef(dc.rev); r != "" {
+		st.Refs = append(st.Refs, r)
+	}
 	if dc.env.Expires != "" && (st.Expires == "" || dc.env.Expires < st.Expires) {
 		st.Expires = dc.env.Expires
 	}
@@ -112,6 +116,30 @@ func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets 
 		st.Boxes = append(st.Boxes, offeringBox(name, cfg, p))
 		st.Connections = append(st.Connections, wiredConnection(name, cfg.Name, p))
 	}
+}
+
+// previewRef is the reference an extend or a discard names revision rev
+// by: its repository, tagged with its version and pinned to its digest
+// (the kernel reads the preview from the tag and checks the digest), empty
+// when Pacto read no reference.
+func previewRef(rev *ContractRevision) string {
+	ref := cmp.Or(rev.ResolvedRef, rev.RequestedRef)
+	if ref == "" {
+		return ""
+	}
+	if i := strings.Index(ref, "@"); i >= 0 {
+		ref = ref[:i]
+	}
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		ref = ref[:i]
+	}
+	if rev.Version != "" {
+		ref += ":" + rev.Version
+	}
+	if rev.Digest != "" {
+		ref += "@" + rev.Digest
+	}
+	return ref
 }
 
 // requester is who asked for revision rev: the first signer its signature

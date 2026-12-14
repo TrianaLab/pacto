@@ -2078,7 +2078,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pi:hover { border-color: var(--c-accent-border); }
 .cb-pi[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
 .cb-pl { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cb-pi .more { flex: none; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
+.cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
 .cb-count { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
 .cb-conn input { inline-size: 100%; }
@@ -2094,9 +2094,15 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .db-runs { list-style: none; margin: 0; padding: 0; }
 
 /* the canvas route is an app layout: the page never scrolls, the room takes every pixel below one header row */
-main:has(.cb-root) { padding-block: var(--sp-2) 0; }
-.page:has(.cb-root) { gap: 0; }
+main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
+.page:has(.cb-root:not(.embedded)) { gap: 0; }
 .cb-root { display: flex; flex-direction: column; gap: var(--sp-2); block-size: calc(100dvh - var(--cb-top) - var(--sp-2)); min-block-size: 0; }
+.cb-root.embedded { block-size: min(720px, calc(100dvh - 120px)); }
+/* the builder's start list (Build a service with no service yet) and the service page's Edit link */
+.cb-startl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.cb-startl .cb-pi { flex-direction: column; align-items: flex-start; gap: 0; text-align: start; }
+.cb-palh { margin: 0; font-size: var(--text-base); overflow-wrap: anywhere; }
+.svc-editl { margin: var(--sp-2) 0 0; }
 .cb-head { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-block-size: 40px; }
 .cb-h1 { margin: 0; font: 700 var(--text-lg) var(--font-display); }
 .cb-hsp { flex: 1 1 auto; }
@@ -2106,7 +2112,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 .cb-tip { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-tip); inline-size: max-content; max-inline-size: 320px; padding: var(--sp-2); font-size: var(--text-sm); color: var(--c-text); box-shadow: var(--shadow-md); display: none; max-inline-size: min(320px, 80vw); }
 .cb-helpw:hover .cb-tip, .cb-tip.on { display: block; }
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
-.cb-envp select { min-block-size: 32px; }
+.cb-envp { display: inline-flex; align-items: center; gap: var(--sp-1); } .cb-envp select { min-block-size: 32px; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(240px, 300px); gap: var(--sp-2); }
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); }
@@ -2127,7 +2133,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }
 .iso-e.stub { opacity: .4; pointer-events: none; } .iso-e.stub .flw { marker-end: none; }
-.iso-e.draft .flw { stroke-dasharray: 6 4; }
+.iso-e.draft .flw { stroke-dasharray: 1 5; stroke-width: 2.6; } /* not published yet: dotted, where every live one flows dashed */
 .iso-e.sel .flw, .iso-e[data-key]:focus-visible .flw { stroke-width: 3.4; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-port { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; cursor: crosshair; }

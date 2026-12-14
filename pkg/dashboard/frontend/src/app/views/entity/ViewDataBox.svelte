@@ -38,5 +38,5 @@
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>
-  {:else}<p class="more" data-db-nopolicy><a href={withQ('#/build/canvas', { env, focus: svc })} data-db-addbackup="1">Add a backup</a></p>{/if}
+  {:else}<p class="more" data-db-nopolicy><a href={withQ(`#/services/${encodeURIComponent(svc)}`, { edit: '1', env, focus: name })} data-db-addbackup="1">Add a backup</a></p>{/if}
 {/if}

@@ -1,4 +1,5 @@
-// The canvas of Build (#452 Lane M): the building blocks of one environment's room, placed and connected. The canvas holds
+// The service builder (#452 Lane M, item 15): one service and its direct neighbours in one environment, placed and
+// connected on the service view's isometric scene. The builder holds
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
@@ -24,12 +25,19 @@ export type CNode = {
   offering?: string; values?: Record<string, string>;
   // published by an earlier Review and publish: drawn live, never planned again
   pub?: boolean;
+  // a published offering whose values were changed here: its configuration is written again with them
+  changed?: boolean;
 };
 // route: a service's interface sent through a gateway service; dep: a service calls another; claim: a service takes an
 // offering; attach: an attachable offering onto a target (an offering node, a service or the room's environment)
 // env: on a claim, the names the app reads each output key of the offering's Secret under, where they differ from the default
 export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; from: string; to: string; port?: string; env?: Record<string, string>; pub?: boolean };
-export type Canvas = { env: string; nodes: CNode[]; edges: CEdge[] };
+// scope: the service the builder edits (its name; empty while a new one is being started)
+// gone: published connections removed here, by kind, the service they leave and the name they carried (a configuration
+// or the service it called), each written as a remove_* edit of that service
+// (an offering the service depends on, with no configuration of it, leaves as a dependency: kind dep)
+export type Gone = { kind: CEdge['kind']; from: string; name: string };
+export type Canvas = { env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[] };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -56,7 +64,17 @@ export function removeNode(c: Canvas, nid: string) {
   c.nodes = c.nodes.filter((n) => n.id !== nid);
   c.edges = c.edges.filter((e) => e.from !== nid && e.to !== nid);
 }
-export const removeEdge = (c: Canvas, eid: string) => { c.edges = c.edges.filter((e) => e.id !== eid); };
+// removing a published connection detaches it: the service it leaves drops that configuration or dependency on publish
+export function removeEdge(c: Canvas, eid: string) {
+  const e = c.edges.find((x) => x.id === eid);
+  c.edges = c.edges.filter((x) => x.id !== eid);
+  if (!e?.pub) return;
+  const leaves = e.kind === 'attach' ? ownerOf(c, e.from) : e.from, t = node(c, e.kind === 'attach' ? e.from : e.to);
+  // assigned, then read back: on a reactive canvas the array assigned is wrapped, and a push on the original is lost
+  if (!c.gone) c.gone = [];
+  // an offering the service only depends on (drawn from its dependencies, id use:) leaves as a dependency
+  if (leaves && t) c.gone.push({ kind: e.id.startsWith('use:') ? 'dep' : e.kind, from: leaves, name: e.kind === 'route' ? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${t.name}-${e.port}` : t.name });
+}
 
 // the service that claims an offering node, if any
 export const ownerOf = (c: Canvas, nid: string) => c.edges.find((e) => e.kind === 'claim' && e.to === nid)?.from;
@@ -67,9 +85,10 @@ export const attachable = (offering: string | undefined, pairs: readonly AttachP
 // service that existed before it. The edges of a service it just created wait for the next round (changesOf later).
 export function markPublished(c: Canvas, created: readonly string[]) {
   for (const e of c.edges) if (!created.includes(e.from)) e.pub = true;
+  c.gone = (c.gone ?? []).filter((g) => created.includes(g.from));
   for (const n of c.nodes) {
     if (n.kind === 'service') { n.pub = true; if (n.start?.k !== 'existing') n.start = { k: 'existing' }; }
-    else if (c.edges.some((e) => e.to === n.id && e.kind === 'claim' && e.pub)) n.pub = true;
+    else if (c.edges.some((e) => e.to === n.id && e.kind === 'claim' && e.pub)) { n.pub = true; delete n.changed; }
   }
 }
 // the targets an attachable offering node may land on: every node whose target the kernel pairs it with, and the room's
@@ -184,6 +203,16 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       if (base) push('add_configuration_refs', { ...base, name: `${route}-${t.name}-${e.port}`, values: { ...((base.values as object) ?? {}), ...values } });
     } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true }); else wait = true; }
   }
+  // a published offering with changed values is written again: removed and added back with them in the same edit
+  for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
+    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering);
+    if (!t?.changed || !o) continue;
+    const cfgs = (requestEdit(o, t.values ?? {}).add_configuration_refs as Record<string, unknown>[] | undefined) ?? [];
+    push('remove_configuration_refs', t.name);
+    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name });
+  }
+  // what was detached here leaves the service on publish
+  for (const g of (c.gone ?? []).filter((x) => x.from === s.id)) push(g.kind === 'dep' ? 'remove_dependencies' : 'remove_configuration_refs', g.name);
   // attachments land on this service: those whose attachable or target is a configuration it claims, or the service itself
   for (const e of c.edges.filter((x) => x.kind === 'attach' && !x.pub && owned.has(x.from))) {
     const a = node(c, e.from)!, t = e.to === s.id ? null : node(c, e.to);
@@ -222,15 +251,17 @@ export function sentencesOf(c: Canvas): string[] {
     else if (e.kind === 'dep') out.push(`${a} calls ${b}; ${a} restarts on publish${tail}`);
     else out.push(`Attach ${a} to ${b}${tail}`);
   }
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push(`${n.name} waits for a service to claim it`);
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push(`${nm(ownerOf(c, n.id) ?? '')} writes ${n.name} again with its new values`);
+  for (const g of c.gone ?? []) out.push(g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}`);
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push(`${n.name} waits for a service to use it`);
   return out;
 }
 
 // the canvas draft of one environment, kept in the tab like the platform map draft; a draft that does not parse starts over
 const KEY = 'pacto-canvas-draft';
-export function loadCanvas(env: string): Canvas {
-  try { const d = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (d?.env === env && Array.isArray(d.nodes) && Array.isArray(d.edges)) return d; } catch { /* starts over */ }
-  return { env, nodes: [], edges: [] };
+export function loadCanvas(env: string, scope = ''): Canvas {
+  try { const d = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (d?.env === env && (d.scope ?? '') === scope && Array.isArray(d.nodes) && Array.isArray(d.edges)) return d; } catch { /* starts over */ }
+  return { env, scope, nodes: [], edges: [] };
 }
 export const saveCanvas = (c: Canvas | null) => { try { if (c && (c.nodes.length || c.edges.length)) sessionStorage.setItem(KEY, JSON.stringify(c)); else sessionStorage.removeItem(KEY); } catch { /* storage off: the draft lives in the page */ } };
 
@@ -263,12 +294,12 @@ export function toYaml(v: unknown, ind = ''): string {
 
 // The canvas draft as the Code view shows it: each change as YAML, and the CLI and MCP calls that plan and publish the
 // same set
-export function codeOf(env: string, cs: readonly BlockChangeBody[]): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
+export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
   const files = cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) }));
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
-  return { title: `Canvas: ${env}`, ref: `canvas/${env}`, cmd, mcp, files: files.length ? files : [{ name: 'canvas.yaml', kind: 'draft', text: '# Nothing placed yet: every block the canvas changes appears here as its change.' }] };
+  return { title: `Build ${name}`, ref: `service-builder/${name}`, cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
 }
 
 // ── geometry: free positions and edges routed around boxes ──
@@ -317,35 +348,41 @@ export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
   const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => len(p) - len(q));
   return clear[0] ?? cands[0];
 }
-// ── the isometric room: models on whole cells of a ground, three cells apart, so a route runs between them ──
-export const CELL = 3;
+// ── the isometric room: models on whole cells of a ground, spaced so a route runs between them ──
 // the model a node draws as: a service, a gateway service, an external system, or the offering's family
 const offModel = (o: Off | undefined, name = '') => kindOfOffering(`${o?.fam ?? ''} ${o?.cat ?? ''} ${name}`);
 export function modelOf(n: CNode, offs: readonly Off[]): string {
   if (n.kind === 'service') return n.start?.k === 'external' ? 'external' : 'service';
   return offModel(offs.find((x) => x.n === n.offering), n.offering);
 }
-// Tidy up: each service with what it owns in a group (the service, then its claims a row nearer), groups packed in rows;
-// unclaimed offerings close the last row. Gateways come first.
-export function tidyOf(c: Canvas): Record<string, Pt> {
-  const owned = (sid: string) => c.edges.filter((e) => e.kind === 'claim' && e.from === sid).map((e) => e.to);
-  const svcs = c.nodes.filter((n) => n.kind === 'service').sort((a, b) => Number(!!b.gateway) - Number(!!a.gateway));
-  const taken = new Set<string>();
-  const groups = svcs.map((s) => { const own = owned(s.id).filter((id) => !taken.has(id)); own.forEach((id) => taken.add(id)); return [s.id, ...own]; });
-  const loose = c.nodes.filter((n) => n.kind === 'offering' && !taken.has(n.id)).map((n) => n.id);
-  for (let i = 0; i < loose.length; i += 3) groups.push(loose.slice(i, i + 3));
-  // a group is as wide as its claims (at least one cell) and two rows deep: rows as wide as they run deep make a square
-  // ground, which the isometric view draws as a diamond as wide as a stage is
-  const cols = Math.max(1, Math.ceil(Math.sqrt(2 * groups.reduce((n, g) => n + Math.max(1, g.length - 1), 0))));
-  const at: Record<string, Pt> = {}; let x = 0, y = 0;
-  for (const g of groups) {
-    const w = Math.max(1, g.length - (c.nodes.find((n) => n.id === g[0])?.kind === 'service' ? 1 : 0));
-    if (x && x + w > cols) { x = 0; y += 2; }
-    const svc = c.nodes.find((n) => n.id === g[0])?.kind === 'service';
-    if (svc) { at[g[0]] = { x: x * CELL, y: y * CELL }; g.slice(1).forEach((id, i) => (at[id] = { x: (x + i) * CELL, y: (y + 1) * CELL })); }
-    else g.forEach((id, i) => (at[id] = { x: (x + i) * CELL, y: y * CELL }));
-    x += w;
+// Tidy up, around the one service the builder edits, in rows that read level on the isometric view (a level row keeps
+// x + y fixed): what calls it in a row above it, what it uses in a row below it with what attaches to each just below
+// that, the services and external systems it calls in a column to its right, and anything not connected yet in a column
+// to its left.
+export const CELL = 4;
+const at2 = (r: number, t: number): Pt => ({ x: r + t, y: r - t });
+export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
+  const at: Record<string, Pt> = {};
+  const busy = (q: Pt) => Object.values(at).some((p) => p.x === q.x && p.y === q.y);
+  // a row spreads three cells a model, so each name plate fits beside the next; a column two
+  const line = (ids: string[], f: (k: number) => Pt, step = 3) => ids.forEach((id, i) => { if (!at[id]) at[id] = f((i - (ids.length - 1) / 2) * step); });
+  if (!node(c, sid)) { c.nodes.forEach((n, i) => (at[n.id] = at2(Math.floor(i / 4) * CELL, ((i % 4) - 1.5) * 2))); return at; }
+  at[sid] = { x: 0, y: 0 };
+  // an attachable it uses (a backup, a certificate) stands with what it attaches to, not in the row
+  const uses = c.edges.filter((e) => e.from === sid && e.kind === 'claim' && !c.edges.some((x) => x.kind === 'attach' && x.from === e.to)).map((e) => e.to);
+  const callers = [...new Set(c.edges.filter((e) => e.to === sid && e.kind !== 'attach').map((e) => e.from))];
+  const calls = [...new Set(c.edges.filter((e) => e.from === sid && (e.kind === 'dep' || e.kind === 'route')).map((e) => e.to))];
+  line(callers, (k) => at2(-CELL, Math.round(k)));
+  line(uses, (k) => at2(CELL, Math.round(k)));
+  line(calls, (k) => at2(Math.round(k), CELL + 2), 2);
+  // what attaches to something already placed stands just below it, side by side
+  for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
+    const t = at[e.to] ?? at[e.from], free = at[e.to] ? e.from : e.to;
+    if (!t || at[free]) continue;
+    let q = { x: t.x + CELL / 2, y: t.y + CELL / 2 }; while (busy(q)) q = { x: q.x + 2, y: q.y - 2 };
+    at[free] = q;
   }
+  c.nodes.filter((n) => !at[n.id]).forEach((n, i) => { let q = at2(((i % 4) - 1.5) * 2, -(CELL + 2) - Math.floor(i / 4) * 3); while (busy(q)) q = { x: q.x - 2, y: q.y + 2 }; at[n.id] = q; });
   return at;
 }
 // the nearest free cell to p: none of the other models within a cell of it
@@ -356,19 +393,14 @@ export function freeCell(p: Pt, others: readonly Pt[]): Pt {
   return r;
 }
 // a route on the ground between two models, around every other model: routeEdge works in pixels, so the ground is scaled
-// by 30 and back; a model's footprint, with its height drawn behind it, takes 1.6 cells
-const GS = 30, FOOT = 0.8 * GS;
+// by 30 and back
+// ponytail: the drawn height of a model hides the ground behind it (toward -x and -y), so its footprint reaches 1.3
+// cells back and 0.7 in front; a route that keeps out of it never runs behind a model on screen
+const GS = 30, BACK = 1.3 * GS, FRONT = 0.7 * GS;
 export function groundRoute(a: Pt, b: Pt, others: readonly Pt[]): number[][] {
-  const r = (p: Pt): Rect => ({ x: p.x * GS - FOOT, y: p.y * GS - FOOT, w: 2 * FOOT, h: 2 * FOOT });
-  return routeEdge(r(a), r(b), others.map(r)).map((p) => [p.x / GS, p.y / GS]);
-}
-// which connections draw: with Show all every one; else those of the selected (or focused) block and of its neighbours
-export function visibleEdges(c: Canvas, at: string, all: boolean): Set<string> {
-  if (all) return new Set(c.edges.map((e) => e.id));
-  if (!at) return new Set();
-  const e0 = c.edges.find((e) => e.id === at);
-  const near = new Set(e0 ? [e0.from, e0.to] : [at, ...c.edges.filter((e) => e.from === at || e.to === at).flatMap((e) => [e.from, e.to])]);
-  return new Set(c.edges.filter((e) => e.id === at || near.has(e.from) || near.has(e.to)).map((e) => e.id));
+  const end = (p: Pt): Rect => ({ x: p.x * GS - FRONT, y: p.y * GS - FRONT, w: 2 * FRONT, h: 2 * FRONT });
+  const ob = (p: Pt): Rect => ({ x: p.x * GS - BACK, y: p.y * GS - BACK, w: BACK + FRONT, h: BACK + FRONT });
+  return routeEdge(end(a), end(b), others.map(ob)).map((p) => [p.x / GS, p.y / GS]);
 }
 
 // Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now

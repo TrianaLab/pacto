@@ -7,18 +7,18 @@ import { api } from '../../lib/api.ts';
 const base = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
 
 describe('preview to-do', () => {
-  it('asks the requester of a ready preview to try it, with the way back to the canvas', () => {
+  it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 });
-    expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/build/canvas?env=staging&preview=preview-ab12' });
+    expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/build/service?env=staging&preview=preview-ab12' });
     const A = attentionOf({ ...base, previews: [{ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 }] });
     expect(A?.review.map((x) => x.key)).toEqual(['preview:preview-ab12']);
   });
   it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {
-    expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your preview preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/canvas?preview=preview-ab12' });
+    expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your preview preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
     expect(previewItem({ name: 'preview-ab12', from: '', ready: true, ttlLeft: 20 })?.why).toContain('1 minute');
     expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
     expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 0 })).toBeNull();
-    expect(canvasHref('preview-a b')).toBe('#/build/canvas?preview=preview-a%20b');
+    expect(canvasHref('preview-a b')).toBe('#/build/service?preview=preview-a%20b');
   });
   it('reads the state of the previews the person owns only, once each', async () => {
     const spy = vi.spyOn(api, 'blockPreviewState').mockImplementation(async (env: string) => {

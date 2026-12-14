@@ -134,7 +134,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NoPortForPolicy` | Pacto checked the port a NetworkPolicy allows a connection on and the interface, route or adapter it reaches declares none | give the interface a port in interfaces[], name an interface with a port in the route, or give the adapter's outputs.endpoint a port | `pacto_block_plan` |
 | `NoEgressTarget` | Pacto checked where a service's egress to an external dependency goes and the dependency names no cidrs, and the cluster reports no CNI that enforces FQDN policies | list the address ranges of the dependency in dependencies[].cidrs | `pacto_block_plan` |
 | `EgressUnenforceable` | Pacto checked the egress it renders against its target and the policy cannot narrow it there: the adapter's endpoint names no pods or address range, or only the CNI's FQDN policy reaches the dependency | give the adapter's outputs.endpoint a selector or cidr, or write the CNI's FQDN policy for the dependency | `pacto_block_plan` |
-| `WouldDenyObservedFlow` | Pacto checked the calls it observed against the connections the contracts declare and one is undeclared, so the default-deny NetworkPolicy would deny it | declare the dependency in the caller's contract (Connect on the canvas), or stop the call before default deny is on | `pacto_block_plan` |
+| `WouldDenyObservedFlow` | Pacto checked the calls it observed against the connections the contracts declare and one is undeclared, so the default-deny NetworkPolicy would deny it | declare the dependency in the caller's contract (connect it in the service builder), or stop the call before default deny is on | `pacto_block_plan` |
 
 ## Provision
 

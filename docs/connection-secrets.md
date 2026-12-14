@@ -102,5 +102,5 @@ key, each a `secretKeyRef` to the Secret's key. `env` needs pactoVersion 2.6
 (`NEEDS_PACTO_2_6` otherwise).
 
 The dashboard reads what a connection gives the app from
-`GET /api/block/connection`, and the canvas sets `env` through the service
-edit `add_configuration_refs`.
+`GET /api/block/connection`, and the service builder sets `env` through the
+service edit `add_configuration_refs`.

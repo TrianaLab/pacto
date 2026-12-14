@@ -94,6 +94,19 @@ func TestDemoPreview(t *testing.T) {
 	}
 	adapter()
 	checkReadyPreview(t, h, pv)
+	// the reviewed plan stays the same while the preview runs: it starts from the release, never the preview's prerelease
+	var again struct {
+		IntentDigest string `json:"intentDigest"`
+	}
+	post(t, h, "/api/block/plan", change, &again)
+	if again.IntentDigest != plan.IntentDigest {
+		t.Fatalf("planned again during the preview: %s, want %s", again.IntentDigest, plan.IntentDigest)
+	}
+	// a link to the preview (a to-do) reads the revision it extends or discards, pinned to the same digest
+	_, st := previewState(t, h, pv.Environment)
+	if len(st.Refs) != 1 || !strings.HasSuffix(pv.Steps[0].Ref, strings.TrimPrefix(st.Refs[0], "oci://")) {
+		t.Fatalf("refs %v, want the preview's %s", st.Refs, pv.Steps[0].Ref)
+	}
 	var out dashboard.BlockPublishedSet
 	post(t, h, "/api/block/preview/discard", dashboard.BlockPreviewDiscardInput{Refs: []string{extendPreview(t, h, pv)}}, &out)
 	adapter()

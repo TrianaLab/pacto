@@ -680,17 +680,31 @@ routes:
       - + New environment
       - + New ladder
       - 'Agent prompt: …'
-  - id: build-canvas
-    dashboard: '#/build/canvas?env=test'
+  - id: build-service
+    dashboard: '#/build/service?env=dev'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
     actions:
-      - + New service
-      - + New offering
-      - Palette
-      - Details
+      - Add
+      - Settings
+  - id: build-service-one
+    dashboard: '#/build/service/payments-webhooks?env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+    actions:
+      - Open its page
+  - id: service-edit
+    dashboard: '#/services/payments-service?edit=1&env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+    actions:
+      - Done
   - id: service-data-box
     dashboard: '#/services/subscriptions/data/database'
     landmarks:

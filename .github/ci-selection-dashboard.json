@@ -331,7 +331,6 @@
     "arrives": [
       "UC-AGENT",
       "UC-BUILD-WRITE",
-      "UC-CANVAS",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
       "UC-GP-CREATE",
@@ -341,6 +340,7 @@
       "UC-OFFER-AUTHOR",
       "UC-REPO-BADGE",
       "UC-SECURITY-LENS",
+      "UC-SERVICE-BUILD",
       "UC-SETTINGS",
       "UC-SHARE-CATALOG",
       "UC-WELCOME"

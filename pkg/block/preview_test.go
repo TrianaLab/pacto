@@ -199,8 +199,13 @@ func TestExtendChange(t *testing.T) {
 // bad ref publishes nothing.
 func TestExtendPreview(t *testing.T) {
 	var planned []Change
-	plan := func(c Change) (Plan, error) { planned = append(planned, c); return Plan{Kind: c.Kind, Name: c.Name, Change: c}, nil }
-	publish := func(_ int, p Plan) (Ref, error) { return Ref{Repo: "r/" + p.Name, Version: "0.3.1-preview.ab.1", Digest: "sha256:e"}, nil }
+	plan := func(c Change) (Plan, error) {
+		planned = append(planned, c)
+		return Plan{Kind: c.Kind, Name: c.Name, Change: c}, nil
+	}
+	publish := func(_ int, p Plan) (Ref, error) {
+		return Ref{Repo: "r/" + p.Name, Version: "0.3.1-preview.ab.1", Digest: "sha256:e"}, nil
+	}
 	x, err := ExtendPreview([]string{"oci://r/invoices:0.3.1-preview.ab@sha256:9"}, 2*time.Hour, previewNow, plan, publish)
 	if err != nil || x.Expires != "2026-12-13T12:00:00Z" || len(x.Steps) != 1 || x.Steps[0].Ref != "oci://r/invoices:0.3.1-preview.ab.1@sha256:e" || !PreviewExtends(planned[0]) {
 		t.Fatalf("%v %+v", err, x)

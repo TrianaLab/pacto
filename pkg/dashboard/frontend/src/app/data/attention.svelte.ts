@@ -128,8 +128,9 @@ export function attentionOf(i: AttInput): Attention | null {
 // A preview the signed-in person asked for: its environment (preview-<id>), the one it previews from, whether it is ready
 // and the seconds it has left
 export type PreviewTodo = { name: string; from: string; ready: boolean; ttlLeft: number };
-// canvasHref opens a preview on the canvas of the environment it previews from
-export const canvasHref = (name: string, from = '') => `#/build/canvas?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
+// canvasHref opens a preview in the service builder, in the environment it previews from: the builder reads which
+// service it runs and offers Open app, Extend, Discard and Publish
+export const canvasHref = (name: string, from = '') => `#/build/service?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
 // previewItem: a ready preview asks its requester to try it, then publish or discard it; under an hour left, it reminds
 // them it ends. A preview neither ready nor ending soon asks nothing yet.
 export function previewItem(p: PreviewTodo): AttItem | null {

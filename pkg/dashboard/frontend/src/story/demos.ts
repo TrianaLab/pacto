@@ -383,11 +383,11 @@ export const ENVIRONMENT: Story = {
 };
 
 // ---- Try a change before it ships ----
-// Build > Canvas (#452 Lane M item 12): place a new service in the dev room, run it in a preview (a temporary vcluster
-// environment the demo's adapter makes ready a few seconds later), watch it turn ready, then discard it.
+// Build > Build a service (#452 Lane M items 12 and 15): start a new service in dev, run it in a preview (a temporary
+// vcluster environment the demo's adapter makes ready a few seconds later), watch it turn ready, then discard it.
 const PROOM = 'dev';
-const CANVAS = `#/build/canvas?env=${PROOM}`;
-const onCanvas = () => path() === '/build/canvas';
+const CANVAS = `#/build/service?env=${PROOM}`;
+const onCanvas = () => path().startsWith('/build/service');
 const changes = () => Number(q<HTMLElement>('#app [data-cb-bar]')?.dataset.cbBar ?? 0);
 const pvBar = () => q<HTMLElement>('#app [data-cb-pv]');
 const pvReady = () => pvBar()?.dataset.cbPv === 'ready';
@@ -396,7 +396,7 @@ export const PREVIEW: Story = {
   id: 'preview', title: 'Try a change before it ships', line: 'Run a change in a temporary environment, see it work, then publish or discard it.',
   acts: { place: 'Place', preview: 'Preview', ready: 'Ready', discard: 'Discard' },
   recap: [
-    ['Place', `a new service in the ${PROOM} room, a draft nobody published`],
+    ['Place', `a new service for ${PROOM}, a draft nobody published`],
     ['Preview', 'the change runs in a temporary environment of its own, as a prerelease'],
     ['Ready', 'its environment and every box read ready, with the time left'],
     ['Discard', 'the preview ends and the promoter retires its environment'],
@@ -406,13 +406,12 @@ export const PREVIEW: Story = {
     bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Try a change before it ships.' }),
     step({
       id: 'place', act: 'place', pace: 'hold', action: 'Place a new service from scratch.', detected: 'service placed',
-      narration: `The canvas draws the ${PROOM} room. Press + New service and start one from scratch: it is a draft until you publish.`,
+      narration: `Build a service opens on its 3D view. Start a new one from scratch: it is a draft until you publish.`,
       route: () => stay(onCanvas(), CANVAS),
-      target: () => q<HTMLElement>('#app [data-cb-start="scratch"]') ?? q<HTMLElement>('#app [data-cb-newsvc]'),
+      target: () => q<HTMLElement>('#app [data-cb-start="scratch"]'),
       done: () => changes() > 0,
       result: () => q<HTMLElement>('#app [data-cb-bar]'),
       async skip() {
-        if (!q('#app [data-cb-start="scratch"]')) click(q('#app [data-cb-newsvc]'));
         await until(() => q('#app [data-cb-start="scratch"]'));
         click(q('#app [data-cb-start="scratch"]'));
         await until(() => changes() > 0);
@@ -444,6 +443,6 @@ export const PREVIEW: Story = {
       result: () => q<HTMLElement>('#app [data-cb-bar]'),
     }),
     bookend({ id: 'explore', act: 'end', world: 1, route: CANVAS, action: 'Explore freely.',
-      narration: 'You ran a change in a temporary environment, saw it ready and discarded it. The canvas is yours now, with the same data.' }),
+      narration: 'You ran a change in a temporary environment, saw it ready and discarded it. The builder is yours now, with the same data.' }),
   ],
 };
