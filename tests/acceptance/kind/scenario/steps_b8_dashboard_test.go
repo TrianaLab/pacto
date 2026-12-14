@@ -123,7 +123,7 @@ func TestMCPCall(t *testing.T) {
 	if fl := newRawRunner(t, steps("      - mcpCall: {url: 'http://${LREG}', token: t, tool: rpcerror}\n        expect: {exit: any}\n"), &fake{}, srv).failure(t); fl != nil || auth != "Bearer t" {
 		t.Errorf("%v auth %q", fl, auth)
 	}
-	if _, err := Load(writeScenario(t, t.TempDir(), "s.yaml", steps("      - mcpCall: {url: u}\n"))); err == nil || !strings.Contains(err.Error(), "needs the endpoint url and a tool") {
+	if _, err := Load(writeScenario(t, t.TempDir(), "s.yaml", steps("      - mcpCall: {url: u}\n"))); err == nil || !strings.Contains(err.Error(), "exactly one of method, tool, initialize or listen") {
 		t.Errorf("Load: %v", err)
 	}
 }

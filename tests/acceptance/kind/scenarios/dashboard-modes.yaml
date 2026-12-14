@@ -274,13 +274,13 @@ steps:
           http: {url: "${DASH}/.well-known/oauth-protected-resource/mcp"}
           expect: {json: [{path: "{.resource}", equals: "${MCP}"}]}
           because: the protected-resource metadata names ${MCP}
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", method: tools/list, out: "${WORK}/tools.json"}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", method: tools/list, out: "${WORK}/tools.json"}
       - run: [jq, -e, '[.result.tools[].name] | index("pacto_fleet_status") != null and (map(select(test("approve") or startswith("pacto_delivery_"))) == [])', "${WORK}/tools.json"]
         because: the NOTES token's tools are the fleet reads without delivery or approve
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_fleet_status}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_fleet_status}
         expect: {contains: ['"asOf"', '"completeness"']}
         because: pacto_fleet_status has asOf and completeness
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_capabilities, out: "${WORK}/caps.json"}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_capabilities, out: "${WORK}/caps.json"}
       - run: [jq, -e, '.caller.fleetOnly == true and (.caller.hint | contains("--audience pacto-dashboard")) and .installation.mcp.served == true', "${WORK}/caps.json"]
         because: pacto_capabilities says the NOTES token reads the fleet only on a served MCP endpoint
       - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", -X, POST, -H, "Authorization: Bearer ${OTHER}", -H, "Content-Type: application/json",
@@ -292,20 +292,20 @@ steps:
   - name: mcp_session
     title: "SCENARIO 1e: an agent subscribes on /mcp and is notified of a new service"
     do:
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", initialize: true}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", initialize: true}
         save: SID
         because: an initialize with the NOTES token opens an MCP session
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: notifications/initialized}
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/list, out: "${WORK}/topics.json"}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: notifications/initialized}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/list, out: "${WORK}/topics.json"}
       - run: [jq, -e, '[.result.resources[].uri] as $$u | ["fleet","attention","delivery","clusters"] | all("pacto://changes/\(.)" as $$t | $$u | index($$t) != null)', "${WORK}/topics.json"]
         because: the session lists the change topics
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: prompts/list, out: "${WORK}/prompts.json"}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: prompts/list, out: "${WORK}/prompts.json"}
       - run: [jq, -e, '[.result.prompts[].name] as $$p | ["pacto_create_infrastructure","pacto_promote","pacto_investigate"] | all(. as $$n | $$p | index($$n) != null)', "${WORK}/prompts.json"]
         because: the session lists the flow prompts
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/subscribe, params: '{"uri":"pacto://changes/fleet"}', out: "${WORK}/sub.json"}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/subscribe, args: '{"uri":"pacto://changes/fleet"}', out: "${WORK}/sub.json"}
       - run: [jq, -e, '.result and (.error | not)', "${WORK}/sub.json"]
         because: the session subscribes to pacto://changes/fleet
-      - mcpRPC: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", listen: "${WORK}/events.jsonl"}
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", listen: "${WORK}/events.jsonl"}
       - apply: {template: ledger}
       - wait:
           timeout: 2m

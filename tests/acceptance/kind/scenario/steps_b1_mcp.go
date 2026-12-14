@@ -5,41 +5,44 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 // mcpStep is one exchange with an MCP endpoint (lib.sh mcp_rpc, mcp_tool,
 // mcp_session, mcp_rpc_session, mcp_listen), exactly one of:
 //
-//	mcpRPC: {url: U, token: T, method: tools/list, params: '{}'}   the JSON answer
-//	mcpRPC: {url: U, token: T, tool: NAME, params: '{...}'}        the tool's text, "ERROR: ..." on a refusal
-//	mcpRPC: {url: U, token: T, initialize: true}                   opens a session: its Mcp-Session-Id
-//	mcpRPC: {url: U, token: T, session: S, listen: FILE}           S's notifications, one JSON a line, into FILE
+//	mcpCall: {url: U, token: T, method: tools/list, args: '{}'}    the JSON answer
+//	mcpCall: {url: U, token: T, tool: NAME, args: '{...}'}         the tool's text
+//	mcpCall: {url: U, token: T, initialize: true}                  opens a session: its Mcp-Session-Id
+//	mcpCall: {url: U, token: T, session: S, listen: FILE}          S's notifications, one JSON a line, into FILE
 //
-// With session, a call runs in that session (protocol 2025-11-25; stateless
-// calls speak 2025-06-18), and a method under notifications/ is sent with no
-// id. The answer is the action's output (expect, save); out writes it to a
-// file too. A listener runs until the scenario ends.
-//
-// Batch 4 owns the kind mcp and batch 8 mcpCall (one stateless tool call);
-// this one covers what the dashboard-modes
-// scenario asks of an MCP endpoint, for the cleanup to merge.
+// A tool's refusal (a JSON-RPC error or an isError result) is a failed exit
+// printing "ERROR: <text>", as is an answer that is no JSON-RPC; an endpoint
+// that does not answer is a failed exit too. With session, a call runs in
+// that session (protocol 2025-11-25; stateless calls speak 2025-06-18), and
+// a method under notifications/ is sent with no id. The answer is the
+// action's output (expect, save) and, as a check's step source, the
+// check's; out writes it to a file too. Timeout calls again every 3s until
+// the action's expect holds. A listener runs until the scenario ends.
 type mcpStep struct {
-	URL        string `yaml:"url"`
-	Token      string `yaml:"token,omitempty"`
-	Session    string `yaml:"session,omitempty"`
-	Method     string `yaml:"method,omitempty"`
-	Tool       string `yaml:"tool,omitempty"`
-	Params     string `yaml:"params,omitempty"`
-	Initialize bool   `yaml:"initialize,omitempty"`
-	Listen     string `yaml:"listen,omitempty"`
-	Out        string `yaml:"out,omitempty"`
+	URL        string   `yaml:"url"`
+	Token      string   `yaml:"token,omitempty"`
+	Session    string   `yaml:"session,omitempty"`
+	Method     string   `yaml:"method,omitempty"`
+	Tool       string   `yaml:"tool,omitempty"`
+	Args       string   `yaml:"args,omitempty"`
+	Initialize bool     `yaml:"initialize,omitempty"`
+	Listen     string   `yaml:"listen,omitempty"`
+	Out        string   `yaml:"out,omitempty"`
+	Timeout    Duration `yaml:"timeout,omitempty"`
 }
 
-func init() { register("mcpRPC", func() Typed { return &mcpStep{} }) }
+func init() { register("mcpCall", func() Typed { return &mcpStep{} }) }
 
 func (m *mcpStep) Validate() []error {
 	n := 0
@@ -50,55 +53,79 @@ func (m *mcpStep) Validate() []error {
 	}
 	var errs []error
 	if n != 1 {
-		errs = append(errs, errors.New("mcpRPC takes exactly one of method, tool, initialize or listen"))
+		errs = append(errs, errors.New("mcpCall takes exactly one of method, tool, initialize or listen"))
 	}
 	if m.URL == "" {
-		errs = append(errs, errors.New("mcpRPC needs the url"))
+		errs = append(errs, errors.New("mcpCall needs the url"))
 	}
 	if m.Listen != "" && m.Session == "" {
-		errs = append(errs, errors.New("mcpRPC listen needs the session"))
+		errs = append(errs, errors.New("mcpCall listen needs the session"))
 	}
 	return errs
 }
 
 func (m *mcpStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
-	f, err := s.expandAll([]string{m.URL, m.Token, m.Session, m.Method, m.Tool, orDefault(m.Params, "{}"), m.Listen, m.Out})
-	if err != nil {
+	var res Result
+	var broke error // the exchange itself (not its answer) went wrong
+	call := func() (bool, string, error) {
+		if res, broke = m.Result(ctx, r, s, a); broke != nil {
+			return false, "", broke
+		}
+		err := expectIn(s, a.Expect, res)
+		return err == nil, res.combined(), err
+	}
+	if m.Timeout == 0 {
+		_, _, err := call()
+		if broke != nil || (err != nil && !isClaim(err)) {
+			return err
+		}
+	} else if err := r.poll(ctx, time.Duration(m.Timeout), 3*time.Second, "the MCP answer holds", call); broke != nil || (err != nil && !isClaim(err)) {
 		return err
 	}
-	url, session, method, tool, params, listen, out := f[0], f[2], f[3], f[4], f[5], f[6], f[7]
+	return r.finish(s, a, res)
+}
+
+// Result is one exchange's answer.
+func (m *mcpStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Result, error) {
+	f, err := s.expandAll([]string{m.URL, m.Token, m.Session, m.Method, m.Tool, orDefault(m.Args, "{}"), m.Listen, m.Out})
+	if err != nil {
+		return Result{}, err
+	}
+	url, session, method, tool, args, listen, out := f[0], f[2], f[3], f[4], f[5], f[6], f[7]
 	header := m.header(f[1], session)
 	if listen != "" {
 		header["Accept"] = "text/event-stream"
-		return r.mcpListen(ctx, url, header, listen)
+		return Result{}, r.mcpListen(ctx, url, header, listen)
+	}
+	if !json.Valid([]byte(args)) {
+		return Result{}, fmt.Errorf("the arguments of %s are no JSON: %s", tool+method, args)
 	}
 	header["Content-Type"] = "application/json"
 	switch {
 	case m.Initialize:
-		method, params = "initialize", `{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}`
+		method, args = "initialize", `{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}`
 	case tool != "":
-		method, params = "tools/call", `{"name":`+jsonString(tool)+`,"arguments":`+params+`}`
+		method, args = "tools/call", `{"name":`+jsonString(tool)+`,"arguments":`+args+`}`
 	}
-	resp, raw, err := r.mcpPost(ctx, url, header, rpcBody(method, params))
+	resp, raw, err := r.mcpPost(ctx, url, header, rpcBody(method, args))
 	if err != nil {
-		return fail("the MCP endpoint %s answers %s", err.Error(), url, method)
+		return Result{Exit: 1, Stderr: fmt.Sprintf("the MCP endpoint %s answers %s: %s", url, method, err)}, nil
 	}
-	answer := sseData(raw)
+	res := Result{Stdout: sseData(raw)}
 	switch {
 	case m.Initialize:
-		answer = resp.Header.Get("Mcp-Session-Id")
-		if answer == "" {
-			return fail("an initialize at %s opens a session (Mcp-Session-Id)", string(raw), url)
+		if res.Stdout = resp.Header.Get("Mcp-Session-Id"); res.Stdout == "" {
+			res = Result{Exit: 1, Stderr: fmt.Sprintf("an initialize at %s opens no session (Mcp-Session-Id): %s", url, raw)}
 		}
 	case tool != "":
-		answer = toolText(answer)
+		res = toolResult(res.Stdout, resp.StatusCode)
 	}
 	if out != "" {
-		if err := os.WriteFile(out, []byte(answer+"\n"), 0o644); err != nil {
-			return err
+		if err := os.WriteFile(out, []byte(res.Stdout+"\n"), 0o644); err != nil {
+			return Result{}, err
 		}
 	}
-	return r.finish(s, a, Result{Stdout: answer})
+	return res, nil
 }
 
 // header is what every request carries: the protocol version (a session's
@@ -149,24 +176,25 @@ func (r *Runner) mcpPost(ctx context.Context, url string, header map[string]stri
 	return resp, raw, err
 }
 
-// sseData is the JSON of an answer: its SSE data lines, or its lines that
-// open an object when it is plain JSON.
+// sseData is the JSON of an answer: its SSE data lines, or the body when
+// it is plain JSON.
 func sseData(raw []byte) string {
 	var keep []string
 	for _, l := range strings.Split(string(raw), "\n") {
-		l = strings.TrimRight(l, "\r")
-		if d, ok := strings.CutPrefix(l, "data: "); ok {
+		if d, ok := strings.CutPrefix(strings.TrimRight(l, "\r"), "data: "); ok {
 			keep = append(keep, d)
-		} else if strings.HasPrefix(l, "{") {
-			keep = append(keep, l)
 		}
+	}
+	if len(keep) == 0 {
+		return strings.TrimSpace(string(raw))
 	}
 	return strings.Join(keep, "\n")
 }
 
-// toolText is a tools/call answer's text: the first content's, or
-// "ERROR: ..." for a JSON-RPC error or a tool error.
-func toolText(answer string) string {
+// toolResult is a tools/call answer: the first content's text, or a failed
+// exit printing "ERROR: ..." for a JSON-RPC error, a tool error or an
+// answer that is no JSON-RPC.
+func toolResult(answer string, status int) Result {
 	var a struct {
 		Error *struct {
 			Message string `json:"message"`
@@ -179,7 +207,7 @@ func toolText(answer string) string {
 		} `json:"result"`
 	}
 	if json.Unmarshal([]byte(answer), &a) != nil {
-		return answer
+		return Result{Exit: 1, Stderr: fmt.Sprintf("HTTP %d, no JSON-RPC answer: %s", status, answer)}
 	}
 	text := ""
 	if len(a.Result.Content) > 0 {
@@ -187,11 +215,11 @@ func toolText(answer string) string {
 	}
 	switch {
 	case a.Error != nil:
-		return "ERROR: " + a.Error.Message
+		return Result{Exit: 1, Stdout: "ERROR: " + a.Error.Message}
 	case a.Result.IsError:
-		return "ERROR: " + text
+		return Result{Exit: 1, Stdout: "ERROR: " + text}
 	}
-	return text
+	return Result{Stdout: text}
 }
 
 // mcpListen opens a session's notification stream and copies its data
