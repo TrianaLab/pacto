@@ -601,7 +601,7 @@ test-acceptance-kind-gitops-kargo:
 # publishes only what it covers (never the unsigned version), and an Argo CD
 # Application applies the promote and the rollback.
 test-acceptance-kind-delivery-argocd:
-	bash tests/acceptance/kind/delivery-argocd.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-argocd.yaml
 
 # Profile platform from an empty cluster: Flux arrives only through the Pacto
 # release's platform.flux.install value (vendored upstream, first at upgradeFrom),
@@ -646,7 +646,7 @@ test-acceptance-kind-day-one-agent:
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:
-	bash tests/acceptance/kind/delivery-lifecycle.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-lifecycle.yaml
 
 # eBPF runtime conformance: the operator-managed node agent attaches to a real
 # kernel, and every runtime contract field's documented verdict is reproduced
