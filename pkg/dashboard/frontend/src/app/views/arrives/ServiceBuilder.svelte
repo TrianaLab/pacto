@@ -113,6 +113,9 @@
     say(`Placed ${name}. Drag from ${scope} onto it to call it${n.gateway ? ' or route through it' : ''}.`);
   }
   // Build > Build a service: an existing service opens its builder; a new one starts here and becomes the one it edits
+  // a typed name opens its service at once when it names one and starts no other ("payments" waits while
+  // payments-webhooks exists: Enter or leaving the field opens it)
+  const onlyName = (raw: string) => { const v = raw.trim(); return names.includes(v) && !names.some((n) => n !== v && n.startsWith(v)); };
   // a fleet past the first page of names: a name the list lacks is asked for by name
   async function pickService(name: string) {
     const v = name.trim();
@@ -670,7 +673,7 @@
     {:else if !me}
       <h2 class="h4">Which service?</h2>
       <p class="more">Change one that already runs, or start a new one.</p>
-      <label class="cb-f">A service that exists <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (names.includes(e.currentTarget.value.trim())) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
+      <label class="cb-f">A service that exists <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
       {#if can}<h3 class="h4">Or start a new service</h3>
       <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => startFrom(g)}><b>From the golden path {g.n}</b><span class="more">A ready template your platform team keeps</span></button></li>{/each}
