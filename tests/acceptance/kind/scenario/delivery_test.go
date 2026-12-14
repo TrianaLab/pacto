@@ -94,7 +94,7 @@ func TestDeliverFailures(t *testing.T) {
 			f.first("get operation p1 ", ok(`{"status":{"phase":"Concluded","outcome":"RolledBack"}}`))
 		}, "", "team-a/p1 concludes Succeeded/"},
 		"unreadable": {func(f *fake) { f.first("get operation p1 ", bad("NotFound")) }, "", "the Operation team-a/p1 can be read: got NotFound"},
-		"never":      {func(f *fake) { f.first("get operation p1 ", ok(`{"status":{"phase":"Running"}}`)) }, "", "within 4m0s, team-a/p1 concludes"},
+		"never":      {func(f *fake) { f.first("get operation p1 ", ok(`{"status":{"phase":"Running"}}`)) }, "", "within 15m0s, team-a/p1 concludes"},
 		"approve":    {func(f *fake) { f.first("delivery approve", bad("forbidden")) }, "", "carol approves team-a/p1: got forbidden"},
 		"pointer": {func(f *fake) {
 			f.first("get stage", ok(`{"status":{"published":["sha256:d1"],"pointer":"sha256:old"}}`))
@@ -507,5 +507,60 @@ func TestUncoveredEdges(t *testing.T) {
 	tr := newRawRunner(t, header+"clusters: {m: '${NOPE}'}\nsteps: [{name: a, do: [{portForward: {namespace: n, target: t, local: '1', remote: '1'}, cluster: m}]}]\n", &fake{}, nil)
 	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "undefined variable NOPE") {
 		t.Fatalf("port-forward cluster: %v", fl)
+	}
+}
+
+// A promote waiting for its resources has carol approve, once each, the
+// provisions of its Stage held for a person.
+func TestDeliverApprovesHeldProvisions(t *testing.T) {
+	const (
+		waiting = `{"spec":{"stage":"shop-staging"},"status":{"phase":"Running","message":"waiting for the resources the revision asks for"}}`
+		held    = `{"items":[
+ {"metadata":{"name":"v2"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/provision"},"status":{"phase":"Held"}},
+ {"metadata":{"name":"v3"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/provision"},"status":{"phase":"Running"}},
+ {"metadata":{"name":"v4"},"spec":{"stage":"other","type":"delivery.pacto.trianalab.io/provision"},"status":{"phase":"Held"}},
+ {"metadata":{"name":"p2"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/promote"},"status":{"phase":"Held"}}]}`
+	)
+	run := func(over func(*fake)) (*testRunner, *fake, error) {
+		f := deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`)).
+			first("get operation p1 ", ok(waiting), ok(waiting), ok(succeeded)).
+			first("get operations.delivery.pacto.trianalab.io -n team-a", ok(held)).
+			first("get operation v2 ", ok(heldPre))
+		if over != nil {
+			over(f)
+		}
+		tr := newRawRunner(t, strings.Replace(steps(deliverAction), "steps:", deliveryVars+"steps:", 1), f, registry())
+		fl := tr.failure(t)
+		if fl == nil {
+			return tr, f, nil
+		}
+		return tr, f, fl
+	}
+	tr, f, err := run(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var approved []string
+	for _, c := range f.calls {
+		if j := strings.Join(c.Argv, " "); strings.Contains(j, "delivery approve") {
+			approved = append(approved, j)
+		}
+	}
+	if len(approved) != 1 || !strings.Contains(approved[0], "approve v2 -n team-a") || !strings.Contains(tr.out.String(), "p1 waits for its resources and v2 is held: carol approves") {
+		t.Errorf("approved %v\n%s", approved, tr.out.String())
+	}
+	for name, tc := range map[string]struct {
+		over func(*fake)
+		want string
+	}{
+		"list":    {func(f *fake) { f.first("get operations.delivery", Result{Exit: -1, Err: errors.New("down")}) }, "down"},
+		"read":    {func(f *fake) { f.first("get operation v2 ", bad("NotFound")) }, "the Operation team-a/v2 can be read"},
+		"approve": {func(f *fake) { f.first("delivery approve v2", bad("forbidden")) }, "carol approves team-a/v2: got forbidden"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, _, err := run(tc.over); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%v, want %q", err, tc.want)
+			}
+		})
 	}
 }

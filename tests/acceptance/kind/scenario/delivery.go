@@ -376,15 +376,18 @@ func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, wa
 	return op, nil
 }
 
-// settle waits up to four minutes for an Operation to conclude, approver
+// settle waits up to fifteen minutes for an Operation to conclude, approver
 // answering each hold once: an Operation can be held twice, before it
-// applies and after (VerifyUnknown), and each hold asks its own question. An
-// approval that fails ends the wait.
+// applies and after (VerifyUnknown), and each hold asks its own question.
+// An applied promote verifies once the resources its revision asks for read
+// Ready, so while it is waiting for them approver also approves, once each,
+// the provisions of its Stage held for a person (idp-catalog-lib.sh settle).
+// An approval that fails ends the wait.
 func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string) (*operation, error) {
 	var op *operation
 	var approveErr error
-	approved := ""
-	err := r.poll(ctx, 4*time.Minute, 3*time.Second, fmt.Sprintf("%s/%s concludes", ns, name), func() (bool, string, error) {
+	approved, provs := "", map[string]bool{}
+	err := r.poll(ctx, 15*time.Minute, 3*time.Second, fmt.Sprintf("%s/%s concludes", ns, name), func() (bool, string, error) {
 		var err error
 		if op, err = r.getOp(ctx, s, ns, name); err != nil {
 			return false, err.Error(), nil
@@ -396,12 +399,42 @@ func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string
 			}
 			approved = op.Status.Question
 		}
+		if op.Spec.Stage != "" && strings.HasPrefix(op.Status.Message, "waiting for the") {
+			if approveErr = r.approveHeldProvisions(ctx, s, ns, name, op.Spec.Stage, approver, provs); approveErr != nil {
+				return true, "", nil
+			}
+		}
 		return op.Status.Phase == "Concluded", op.summary(), nil
 	})
 	if approveErr != nil {
 		return nil, approveErr
 	}
 	return op, err
+}
+
+// approveHeldProvisions approves, as approver, each provision of stage in ns
+// held for a person that done does not name yet, and adds it to done.
+func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, stage, approver string, done map[string]bool) error {
+	list, err := r.kubeJSON(ctx, s, "operations.delivery.pacto.trianalab.io", "-n", ns)
+	if err != nil {
+		return err
+	}
+	for _, it := range items(list) {
+		prov := str(it, "metadata", "name")
+		if done[prov] || str(it, "spec", "type") != "delivery.pacto.trianalab.io/provision" || str(it, "spec", "stage") != stage || str(it, "status", "phase") != "Held" {
+			continue
+		}
+		done[prov] = true
+		r.printf("  %s waits for its resources and %s is held: %s approves\n", name, prov, approver)
+		op, err := r.getOp(ctx, s, ns, prov)
+		if err == nil {
+			err = r.approve(ctx, s, ns, prov, approver, op)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // approve records, as approver with a fresh login, the decision the
