@@ -74,7 +74,7 @@ test.describe('permissions', () => {
   });
   test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
     await open(page, '#/build/golden-paths/http-service');
-    await view(page).locator('summary[data-ask], button[data-ask]').first().click();
+    await view(page).locator('button[data-ask]').first().click();
     const item = page.locator('.ovm-ask:visible');
     if (await item.count()) await item.first().click();
     await expect(view(page).locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." })).toBeVisible({ timeout: 15_000 });

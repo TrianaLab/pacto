@@ -119,7 +119,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
-      await view(page).locator(`[data-canon="${kind}"] summary[aria-label="More actions"]`).first().click();
+      await view(page).locator(`[data-canon="${kind}"] button[aria-label="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Show in Audit log' }).filter({ visible: true })).toHaveCount(1);
@@ -297,7 +297,7 @@ test.describe('CRUD: settings rows', () => {
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
-    await row.locator('summary[aria-label="More actions"]').click();
+    await row.locator('button[aria-label="More actions"]').click();
     await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
@@ -688,7 +688,7 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
     await open(page, `#/delivery/decisions/${MINE}`);
     // one confirm (M15l services P17): More's Withdraw request opens the acting kit's dialog directly
-    await view(page).locator('.ph-more > summary').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
+    await view(page).locator('.ph-more > button').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
     await page.locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
     await expect(dlg(page)).toContainText('What will happen');
@@ -788,7 +788,7 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
     const owned = view(page).locator('.owner-line');
     if (await owned.count()) { await expect(owned).toContainText('view only'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
-    await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('summary[aria-label="More actions"]')).first().click();
+    await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('button[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');
     await closes(page);

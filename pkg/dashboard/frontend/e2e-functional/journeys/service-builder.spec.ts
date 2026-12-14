@@ -302,7 +302,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
     // More > Request a resource opens the same builder
     await open(page, `#/services/${SVC}`);
-    await page.locator('main .view.on .ph-more summary').click();
+    await page.locator('main .view.on .ph-more > button').click();
     await expect(page.locator('[data-svc-request]').first()).toHaveAttribute('href', `#/services/${SVC}?edit=1`);
   });
 

@@ -18,7 +18,7 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
     await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
-    await view(page).locator('.ph-more > summary').click();
+    await view(page).locator('.ph-more > button').click();
     await expect(menuItem(page, 'Withdraw draft'), 'saved drafts can be withdrawn, under More').toBeVisible();
     await page.keyboard.press('Escape');
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
@@ -83,7 +83,7 @@ test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
   });
   test('[UC-SERVICE-LIFECYCLE] happy: a contract with three or more lifecycle actions folds them under More actions', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
-    const more = view(page).locator('.ph-actions summary[aria-label="More actions"]');
+    const more = view(page).locator('.ph-actions button[aria-label="More actions"]');
     await expect(more).toBeVisible();
     await more.click();
     await expect(menuItem(page, 'Deprecate service')).toBeVisible();
@@ -211,7 +211,7 @@ test.describe('UC-SERVICE', () => {
   });
   test('[UC-SERVICE] happy: Change the owner in 3 clicks or fewer', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await view(page).locator('.ph-actions summary[aria-label="More actions"]').click();
+    await view(page).locator('.ph-actions button[aria-label="More actions"]').click();
     await menuItem(page, 'Change owner').click();
     await expect(dialog(page)).toContainText(`Change owner ${SVC}`);
   });

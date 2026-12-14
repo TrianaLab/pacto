@@ -68,7 +68,7 @@ await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]])
   } catch (e) { ok(false, `${name}: crashed ${e.message.split('\n')[0]}`); } await p.context().close(); })); /* parallel: each iteration has its own page */
 // delete: the ⋯ menu's lifecycle dialog confirms and leaves a status with undo
 { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(8000); try { await open(p, BASE + '&as=pat' + (ENV.REAL ? real('#/offerings/dns-record') : '#/offerings/dns-record')); /* pat (team platform) may delete an offering */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
-  if (await p.locator('#app .ph .ovm > summary').count()) { await p.click('#app .ph .ovm > summary'); await p.click('.ovm-i:has-text("Delete offering")'); } else await p.click('#app .ph .ph-del:has-text("Delete offering")'); await p.waitForTimeout(300);
+  if (await p.locator('#app .ph .ovm > button').count()) { await p.click('#app .ph .ovm > button'); await p.click('.ovm-i:has-text("Delete offering")'); } else await p.click('#app .ph .ph-del:has-text("Delete offering")'); await p.waitForTimeout(300);
   // the real build: the demo fleet is read in part (registry-mirror), so what uses an offering is unknown and the delete is refused
   // with OfferingInUse at its impact step, which is that dialog's honest end (unknown is never "nothing uses it")
   const refused = ENV.REAL && (await p.locator('#dlg-root .dlg .callout.err b.mono').filter({ hasText: 'OfferingInUse' }).waitFor({ timeout: 4000 }).then(() => true, () => false));
