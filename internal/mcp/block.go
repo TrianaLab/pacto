@@ -424,12 +424,17 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"To change one service as the dashboard's service builder does, read it with pacto_fleet_get service:<name>, then plan kind service " +
 			"with edit add_configuration_refs (use an offering), attach [{attachable, target}] (put one configuration on another), add_dependencies " +
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
+			"Examples, with refs from pacto_block_list and parameters from pacto_block_get detail input_schema: a nightly backup of the database " +
+			"configuration db is {add_configuration_refs: [{name: nightly, ref: <backup>, values: {schedule: \"0 2 * * *\", storageLocation: <location>}}], " +
+			"attach: [{attachable: nightly, target: db}]}; a route through the shared gateway edge-gateway (the service that owns it) is " +
+			"{add_configuration_refs: [{name: web, ref: <http-route>, values: {host: <host>, gateway: edge-gateway}}, {name: tls, ref: <certificate>, " +
+			"values: {host: <host>, issuer: <issuer>}}], attach: [{attachable: tls, target: web}]}. " +
 			"Start from a flow prompt, such as fix_problem." + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
-			"name":         {Type: "string", Description: "The block's name"},
+			"name":         {Type: "string", Description: "The block's name; with kind service and no start, the service's repository under registry (orders reads <registry>/orders) or its full oci://host/path"},
 			"action":       {Type: "string", Enum: []string{string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)}, Description: "What the change does to the block"},
-			"registry":     {Type: "string", Description: "The registry the block is published to, as host/path"},
+			"registry":     {Type: "string", Description: "The registry the block is published to, as host/path; needed unless name is oci:// or this server has the installation's registry"},
 			"version":      {Type: "string", Description: "The version a person publishes, MAJOR.MINOR.PATCH above the newest"},
 			"owner":        {Type: "string", Description: "The team that owns the block"},
 			"start":        {Type: "object", Description: "Where the draft starts, exactly one of " + block.StartKeys},
@@ -527,10 +532,14 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_publish",
 		Annotations: writes(false, false, true),
-		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
-			"a person accepts, on behalf of the person you name. A plan holding codes that need a person writes nothing: the answer is " +
-			"the decision to prepare for that person. Run pacto_impact first. intent_digests publishes several in dependency order under one " +
-			"change_set; the first failure stops the rest, and resume_from at the failed step retries from there.",
+		Description: "Publish the plan pacto_block_plan answered, by its intent digest. The plan already names who the change affects " +
+			"(impact, or detail.impact on a service edit), so no pacto_impact call is needed. Every MCP caller is an agent, so it writes a draft " +
+			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
+			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person. " +
+			"intent_digests publishes several in dependency order under one change_set; the first failure stops the rest, and resume_from at the failed step retries from there. " +
+			"preview tries reviewed plans in a temporary environment before they publish (pacto block preview on the CLI); add_environments with " +
+			"lifetime temporary and an offering declares one in the contract instead. You start, extend and discard a preview on your own; " +
+			"a preview whose plan needs a person is refused, and publishing the change still takes a person.",
 		InputSchema: inputSchema(map[string]property{
 			"intent_digest":  {Type: "string", Description: "The intentDigest of the plan you reviewed"},
 			"intent_digests": {Type: "array", Items: "string", Description: "Several intentDigests, published in dependency order"},
@@ -538,7 +547,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 			"change_set":     {Type: "string", Description: "The change set id the audit records name", Pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
 			"on_behalf_of":   {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"preview": {Type: "object", Description: "Run the plans (edits of published services and new services) in a temporary environment instead of publishing them: " +
-				"{offering (name, default vcluster, or ref with compatibility), values, ttl_minutes (15-4320, default 240)}. " +
+				"{offering (name, default vcluster, or ref with compatibility), values (the offering's parameters: pacto_block_get detail input_schema), ttl_minutes (15-4320, default 240)}. " +
 				"Answers the environment and a route's url; read its state with pacto_fleet_get environment"},
 			"discard_preview": {Type: "array", Items: "string", Description: "End a preview: the refs its steps answered"},
 			"extend_preview":  {Type: "array", Items: "string", Description: "Extend a preview to extend_minutes (15-4320) from now: the refs its newest steps answered"},
@@ -1051,8 +1060,28 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := jsonResult(map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": a.OnBehalfOf})
+	ans := map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": a.OnBehalfOf}
+	if cmd := acceptCommand(ctx); cmd != "" {
+		ans["acceptCommand"] = cmd
+	}
+	r, err := jsonResult(ans)
 	return r, nil, err
+}
+
+// acceptCommand is the exact command a person runs to accept the draft the
+// engine just wrote under ctx's caller, a declaration's or an acceptance's;
+// "" when the engine names none.
+func acceptCommand(ctx context.Context) string {
+	s := app.BlockCallerOf(ctx).Seen
+	switch {
+	case s == nil:
+		return ""
+	case s.Declared != nil:
+		return s.Declared.Plan.AcceptCLI
+	case s.Accepted != nil:
+		return s.Accepted.AcceptCLI
+	}
+	return ""
 }
 
 // blockPublishSet publishes the plans a.IntentDigests name one by one, in

@@ -25,9 +25,11 @@ type capabilitiesAnswer struct {
 	Observed  bool               `json:"observed"`
 	Delivery  bool               `json:"delivery"`
 	Caller    capabilitiesCaller `json:"caller"`
-	Writes    bool               `json:"writes"`
-	Transport string             `json:"transport"`
-	AsOf      time.Time          `json:"asOf"`
+	// Writes is whether this server exposes any write; Caller.Writes is
+	// only whether the caller may propose and cancel delivery operations.
+	Writes    bool      `json:"writes"`
+	Transport string    `json:"transport"`
+	AsOf      time.Time `json:"asOf"`
 	// Installation is the one answer GET /api/capabilities gives too.
 	Installation fleet.Installation `json:"installation"`
 }
@@ -60,8 +62,9 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 		Description: "Report what this server serves: its modes (fleet, delivery, bundle or publish), the contract tools it offers, " +
 			"whether fleet, impact, observed edges and delivery are available, who you are to it (caller.user with callerSource " +
 			"reviewed, token or local; with delivery your class, whether the identity policy was read and classAsOf, when the class was read; " +
-			"fleetOnly, with a hint, when your token reads the fleet only), whether writes are " +
-			"exposed (delivery propose and cancel for you, a bundle's mutating operations, pacto_publish or declaration drafts), the transport " +
+			"fleetOnly, with a hint, when your token reads the fleet only), writes (whether this server exposes any write: block drafts, " +
+			"pacto_publish, a bundle's mutating operations or delivery), caller.writes (whether you may propose and cancel delivery operations, " +
+			"from your class; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
 			"A null installation value is unknown, never a no. Read-only.",
 		InputSchema: map[string]any{"type": "object"},

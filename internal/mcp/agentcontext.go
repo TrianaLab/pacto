@@ -209,6 +209,18 @@ the outcome by subscription with the correlation id.
 5. Outcome: on a server with a live source, subscribe to the delivery change
    topic; the notice that the operation concluded carries your
    correlation_id.
+
+"Publish" names more than one step. A change to a service reaches what runs
+in this order:
+
+1. Plan the change as a block plan, or edit pacto.yaml in a local folder.
+2. A person signs it: an agent's block publish writes a draft, and its
+   acceptCommand is the pacto block publish command the person runs.
+3. When the contract has a publish section, pacto publish builds and pushes
+   its artifacts.
+4. A promote moves the new version onto a Stage, or a provision creates
+   the infrastructure its offerings ask for.
+5. A person approves the operation when its plan asks for one.
 `
 
 func writeRefusals(b *strings.Builder) {
