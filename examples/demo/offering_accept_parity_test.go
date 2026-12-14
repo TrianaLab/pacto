@@ -65,10 +65,10 @@ func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
 		t.Errorf("plan declares no %s: %s", want, p.Declarations)
 	}
 	codeOf := func(err error) refusal.Code { x, _ := refusal.As(err); return x.Code }
-	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: "sha256:old"}); codeOf(err) != refusal.PlanStale {
+	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: "sha256:old"}, ""); codeOf(err) != refusal.PlanStale {
 		t.Errorf("a moved plan: %v", err)
 	}
-	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}); codeOf(err) != refusal.PersonSigningUnavailable {
+	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}, ""); codeOf(err) != refusal.PersonSigningUnavailable {
 		t.Errorf("publish: %v", err)
 	}
 }
@@ -85,7 +85,7 @@ func TestDemoBlockWriterSignsForAPerson(t *testing.T) {
 	if err != nil || ticket != p.IntentDigest {
 		t.Fatalf("plan: %v, ticket %q for %q", err, ticket, p.IntentDigest)
 	}
-	ref, draft, err := w.Publish(nil, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest})
+	ref, draft, err := w.Publish(nil, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}, "")
 	if err != nil || draft || ref.Repo != demoDeclareRegistry+"/s3-bucket" || ref.Version != "0.1.0" || !strings.HasPrefix(ref.Digest, "sha256:") {
 		t.Fatalf("publish: %v draft %v ref %+v", err, draft, ref)
 	}

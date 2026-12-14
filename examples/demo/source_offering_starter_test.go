@@ -44,11 +44,11 @@ func TestDemoStarterOfferingPublishedIsRequestable(t *testing.T) {
 	if err != nil || intent == "" {
 		t.Fatalf("plan: %v (intent %q)", err, intent)
 	}
-	ref, draft, err := w.Publish(nil, nil, p)
+	ref, draft, err := w.Publish(nil, nil, p, "")
 	if err != nil || draft || ref.Digest == "" || len(revs) != 1 {
 		t.Fatalf("publish: %+v %v %v (%d revisions)", ref, draft, err, len(revs))
 	}
-	if _, _, err := (demoBlockWriter{k: demoBlocks(nil), tab: tab}).Publish(nil, nil, p); err == nil || len(revs) != 1 {
+	if _, _, err := (demoBlockWriter{k: demoBlocks(nil), tab: tab}).Publish(nil, nil, p, ""); err == nil || len(revs) != 1 {
 		t.Errorf("an unidentified caller folded a revision: %v", err)
 	}
 	partners, err := NewEmbedSource(os.DirFS("partners"))
@@ -96,7 +96,7 @@ func TestDemoOfferingFromAnInterface(t *testing.T) {
 	if err != nil || intent == "" || !strings.Contains(string(p.Declarations), "ref: "+im.Interface.Ref) {
 		t.Fatalf("plan: %v (intent %q)\n%s", err, intent, p.Declarations)
 	}
-	if _, draft, err := w.Publish(nil, nil, p); err != nil || draft || len(revs) != 1 {
+	if _, draft, err := w.Publish(nil, nil, p, ""); err != nil || draft || len(revs) != 1 {
 		t.Fatalf("publish: %v %v (%d revisions)", draft, err, len(revs))
 	}
 	assertBuiltOffering(t, revs, "orders-queue")

@@ -508,8 +508,9 @@ func reqContext(r *http.Request) context.Context {
 }
 
 // Publish plans the change again and publishes it only when it is still the
-// plan the person reviewed.
-func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
+// plan the person reviewed. The demo writes no audit record, so the change
+// set it is published under is not kept.
+func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan, _ string) (block.Ref, bool, error) {
 	now, _, err := w.Plan(r, s, p.Change)
 	if err != nil {
 		return block.Ref{}, false, err
@@ -580,7 +581,7 @@ func (w demoBlockWriter) PlanPending(r *http.Request, c block.Change) (block.Pla
 // PublishPending publishes a pending draft's plan as Publish does: planned
 // again and refused when it moved.
 func (w demoBlockWriter) PublishPending(r *http.Request, p block.Plan) (block.Ref, bool, error) {
-	return w.Publish(r, nil, p)
+	return w.Publish(r, nil, p, "")
 }
 
 // Test runs the conformance suite on the draft plan p would publish,

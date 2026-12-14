@@ -62,7 +62,7 @@ func publishStoryFix(t *testing.T, w *storyWorld) fleet.RawRevision {
 	if len(p.Files) < 2 {
 		t.Errorf("the draft keeps only %d files of the bundle", len(p.Files))
 	}
-	ref, draft, err := wr.Publish(nil, nil, p)
+	ref, draft, err := wr.Publish(nil, nil, p, "")
 	if err != nil || draft || ref.Version != "2.2.1" || len(folded) != 1 {
 		t.Fatalf("publish: %+v %v %v, %d folded", ref, draft, err, len(folded))
 	}
