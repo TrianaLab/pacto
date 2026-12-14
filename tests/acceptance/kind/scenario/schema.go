@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,33 +100,44 @@ type Step struct {
 // Action is one typed thing a step does. Exactly one kind field is set; the
 // common fields below it qualify it.
 type Action struct {
-	Harness     string            `yaml:"harness,omitempty"`
-	Run         []string          `yaml:"run,omitempty"`
-	Pacto       []string          `yaml:"pacto,omitempty"`
-	Get         *Get              `yaml:"get,omitempty"`
-	Apply       *Apply            `yaml:"apply,omitempty"`
-	Write       *Write            `yaml:"write,omitempty"`
-	Artifact    *Artifact         `yaml:"artifact,omitempty"`
-	Sign        *Sign             `yaml:"sign,omitempty"`
-	Deliver     *Deliver          `yaml:"deliver,omitempty"`
-	Pod         *Pod              `yaml:"pod,omitempty"`
-	Kill        []KillTarget      `yaml:"kill,omitempty"`
-	PortForward *PortForward      `yaml:"portForward,omitempty"`
-	Retired     *Retired          `yaml:"retired,omitempty"`
-	DeleteKept  *DeleteKept       `yaml:"deleteKept,omitempty"`
-	Wait        *Wait             `yaml:"wait,omitempty"`
-	Always      *Wait             `yaml:"always,omitempty"`
-	Check       *Check            `yaml:"check,omitempty"`
-	Use         string            `yaml:"use,omitempty"`
-	Pass        string            `yaml:"pass,omitempty"`
-	With        map[string]string `yaml:"with,omitempty"`
-	Dir         string            `yaml:"dir,omitempty"`
-	As          string            `yaml:"as,omitempty"`
-	Cluster     string            `yaml:"cluster,omitempty"`
-	Env         map[string]string `yaml:"env,omitempty"`
-	Expect      *Expect           `yaml:"expect,omitempty"`
-	Save        *Save             `yaml:"save,omitempty"`
-	Because     string            `yaml:"because,omitempty"`
+	Harness     string       `yaml:"harness,omitempty"`
+	Run         []string     `yaml:"run,omitempty"`
+	Pacto       []string     `yaml:"pacto,omitempty"`
+	Get         *Get         `yaml:"get,omitempty"`
+	Apply       *Apply       `yaml:"apply,omitempty"`
+	Write       *Write       `yaml:"write,omitempty"`
+	Artifact    *Artifact    `yaml:"artifact,omitempty"`
+	Sign        *Sign        `yaml:"sign,omitempty"`
+	Deliver     *Deliver     `yaml:"deliver,omitempty"`
+	Pod         *Pod         `yaml:"pod,omitempty"`
+	Kill        []KillTarget `yaml:"kill,omitempty"`
+	PortForward *PortForward `yaml:"portForward,omitempty"`
+	Retired     *Retired     `yaml:"retired,omitempty"`
+	DeleteKept  *DeleteKept  `yaml:"deleteKept,omitempty"`
+	Wait        *Wait        `yaml:"wait,omitempty"`
+	Always      *Wait        `yaml:"always,omitempty"`
+	Check       *Check       `yaml:"check,omitempty"`
+	Use         string       `yaml:"use,omitempty"`
+	Pass        string       `yaml:"pass,omitempty"`
+	// Stop ends a named background process or port-forward.
+	Stop    string            `yaml:"stop,omitempty"`
+	With    map[string]string `yaml:"with,omitempty"`
+	Dir     string            `yaml:"dir,omitempty"`
+	As      string            `yaml:"as,omitempty"`
+	Cluster string            `yaml:"cluster,omitempty"`
+	Env     map[string]string `yaml:"env,omitempty"`
+	Expect  *Expect           `yaml:"expect,omitempty"`
+	Save    *Save             `yaml:"save,omitempty"`
+	Because string            `yaml:"because,omitempty"`
+	// Stdin feeds a run or pacto action.
+	Stdin string `yaml:"stdin,omitempty"`
+	// Timeout bounds a run or pacto action (default 10m).
+	Timeout Duration `yaml:"timeout,omitempty"`
+	// Infra marks the action an infrastructure step named so: it is tried
+	// three times, 10s then 20s apart, and when it never works the run
+	// prints INFRASTRUCTURE FAILED and exits 75 (a pull, a third-party
+	// install), as lib.sh infra did.
+	Infra string `yaml:"infra,omitempty"`
 
 	// Typed is a registered step (registry.go); TypedKind its key.
 	Typed     Typed  `yaml:"-"`
@@ -208,9 +220,10 @@ type KillTarget struct {
 	AllNamespaces bool   `yaml:"allNamespaces,omitempty"`
 }
 
-// PortForward keeps a kubectl port-forward open for the rest of the run,
-// unless the local port already answers.
+// PortForward keeps a kubectl port-forward open for the rest of the run
+// (or until a stop of its Name), unless the local port already answers.
 type PortForward struct {
+	Name      string `yaml:"name,omitempty"`
 	Namespace string `yaml:"namespace"`
 	Target    string `yaml:"target"`
 	Local     string `yaml:"local"`
@@ -259,23 +272,27 @@ type Budget struct {
 // Check reads one thing and holds when Expect holds on it. Exactly one of
 // the sources (or All/Any/Not) is set.
 type Check struct {
-	Run        []string          `yaml:"run,omitempty"`
-	Pacto      []string          `yaml:"pacto,omitempty"`
-	Get        *Get              `yaml:"get,omitempty"`
-	Tags       string            `yaml:"tags,omitempty"`
-	Digest     string            `yaml:"digest,omitempty"`
-	File       string            `yaml:"file,omitempty"`
-	Operations *Operations       `yaml:"operations,omitempty"`
-	HTTP       *HTTP             `yaml:"http,omitempty"`
-	All        []Check           `yaml:"all,omitempty"`
-	Any        []Check           `yaml:"any,omitempty"`
-	Not        *Check            `yaml:"not,omitempty"`
-	As         string            `yaml:"as,omitempty"`
-	Cluster    string            `yaml:"cluster,omitempty"`
-	Dir        string            `yaml:"dir,omitempty"`
-	Env        map[string]string `yaml:"env,omitempty"`
-	Expect     *Expect           `yaml:"expect,omitempty"`
-	Because    string            `yaml:"because,omitempty"`
+	Run        []string    `yaml:"run,omitempty"`
+	Pacto      []string    `yaml:"pacto,omitempty"`
+	Get        *Get        `yaml:"get,omitempty"`
+	Tags       string      `yaml:"tags,omitempty"`
+	Digest     string      `yaml:"digest,omitempty"`
+	File       string      `yaml:"file,omitempty"`
+	Operations *Operations `yaml:"operations,omitempty"`
+	HTTP       *HTTP       `yaml:"http,omitempty"`
+	All        []Check     `yaml:"all,omitempty"`
+	Any        []Check     `yaml:"any,omitempty"`
+	Not        *Check      `yaml:"not,omitempty"`
+	// Step is a registered step read as a source (StepSource).
+	Step    *StepSource       `yaml:"step,omitempty"`
+	As      string            `yaml:"as,omitempty"`
+	Cluster string            `yaml:"cluster,omitempty"`
+	Dir     string            `yaml:"dir,omitempty"`
+	Env     map[string]string `yaml:"env,omitempty"`
+	Stdin   string            `yaml:"stdin,omitempty"`
+	Timeout Duration          `yaml:"timeout,omitempty"`
+	Expect  *Expect           `yaml:"expect,omitempty"`
+	Because string            `yaml:"because,omitempty"`
 }
 
 // Operations lists the Operations of Stage of one type moving to a digest
@@ -299,7 +316,7 @@ type HTTP struct {
 }
 
 // Expect is what an output must show. Exit is success (the default),
-// failure or any. Contains, NotContains and Matches read stdout and stderr
+// failure, any or one exit code ("3"). Contains, NotContains and Matches read stdout and stderr
 // together; Equals and Lines read stdout; JSON reads stdout from its first
 // line that opens an object or array.
 type Expect struct {
@@ -328,15 +345,22 @@ type JSONExpect struct {
 	// Lines makes each line one item instead of each word (values with
 	// spaces: a range over a list with {"\n"} after each).
 	Lines bool `yaml:"lines,omitempty"`
+	// Inner is a JSONPath evaluated on the JSON value Path yields (a
+	// document stored in a ConfigMap field).
+	Inner string `yaml:"inner,omitempty"`
 }
 
 // Save names the var an action's output is saved to: its trimmed stdout,
-// the first match of Regex, or the result of a JSONPath, then put into
-// Format where it reads {}.
+// the first match of Regex (on stdout and stderr together), or the result
+// of a JSONPath (and of Inner on the JSON value that yields), then put into
+// Format where it reads {}. From reads stdout, stderr or combined instead.
+// Every field expands vars.
 type Save struct {
 	Var    string `yaml:"var"`
 	Regex  string `yaml:"regex,omitempty"`
 	Path   string `yaml:"path,omitempty"`
+	Inner  string `yaml:"inner,omitempty"`
+	From   string `yaml:"from,omitempty"`
 	Format string `yaml:"format,omitempty"`
 }
 
@@ -511,16 +535,31 @@ func (sc *Scenario) validateAction(w string, a Action) []error {
 	if a.As != "" && !validIdentity(a.As) {
 		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, a.As))
 	}
-	if a.Cluster != "" {
-		if _, ok := sc.Clusters[a.Cluster]; !ok {
-			errs = append(errs, fmt.Errorf("%s: no cluster %s", w, a.Cluster))
-		}
+	errs = append(errs, sc.validateCluster(w, a.Cluster)...)
+	if a.Use != "" && (a.Expect != nil || a.Save != nil) {
+		errs = append(errs, fmt.Errorf("%s: a use takes no expect or save (put them on the macro's actions)", w))
 	}
 	errs = append(errs, validateExpect(w, a.Expect)...)
-	if a.Save != nil {
+	if a.Save != nil && !strings.Contains(a.Save.Regex, "${") {
 		errs = append(errs, validateRegex(w, a.Save.Regex)...)
 	}
+	if a.Save != nil && a.Save.From != "" && a.Save.From != "stdout" && a.Save.From != "stderr" && a.Save.From != "combined" {
+		errs = append(errs, fmt.Errorf("%s: save from %q is stdout, stderr or combined", w, a.Save.From))
+	}
 	return errs
+}
+
+// validateCluster: a cluster the scenario names, or one a ${param} names
+// (checked when it runs).
+// A nil scenario (a typed step's own checks) knows no clusters: it skips this.
+func (sc *Scenario) validateCluster(w, cluster string) []error {
+	if sc == nil {
+		return nil
+	}
+	if _, ok := sc.Clusters[cluster]; cluster == "" || ok || strings.Contains(cluster, "${") {
+		return nil
+	}
+	return []error{fmt.Errorf("%s: no cluster %s", w, cluster)}
 }
 
 // validateKind checks the fields of the action's one kind.
@@ -543,11 +582,11 @@ func (sc *Scenario) validateKind(w string, a Action) []error {
 			errs = append(errs, fmt.Errorf("%s: no macro %s", w, a.Use))
 		}
 	case a.Wait != nil:
-		errs = append(errs, validateWait(w, a.Wait, false)...)
+		errs = append(errs, sc.validateWait(w, a.Wait, false)...)
 	case a.Always != nil:
-		errs = append(errs, validateWait(w, a.Always, true)...)
+		errs = append(errs, sc.validateWait(w, a.Always, true)...)
 	case a.Check != nil:
-		errs = append(errs, validateCheck(w, *a.Check)...)
+		errs = append(errs, sc.validateCheck(w, *a.Check)...)
 	case a.Typed != nil:
 		errs = append(errs, validateTyped(w, a.Typed)...)
 	}
@@ -559,7 +598,7 @@ func (sc *Scenario) validateKind(w string, a Action) []error {
 	return errs
 }
 
-func validateWait(w string, wt *Wait, always bool) []error {
+func (sc *Scenario) validateWait(w string, wt *Wait, always bool) []error {
 	var errs []error
 	switch {
 	case always && wt.For <= 0:
@@ -567,20 +606,27 @@ func validateWait(w string, wt *Wait, always bool) []error {
 	case !always && wt.Timeout <= 0 && wt.Budget == nil:
 		errs = append(errs, fmt.Errorf("%s: wait needs a timeout or a budget", w))
 	}
-	return append(errs, validateCheck(w, wt.Check)...)
+	return append(errs, sc.validateCheck(w, wt.Check)...)
 }
 
-func validateCheck(w string, c Check) []error {
+// validateCheck is a typed step's check validated on its own.
+func validateCheck(w string, c Check) []error { return (*Scenario)(nil).validateCheck(w, c) }
+
+func (sc *Scenario) validateCheck(w string, c Check) []error {
 	var errs []error
 	if n := c.sources(); n != 1 {
 		return []error{fmt.Errorf("%s: a check has exactly one source, this one has %d", w, n)}
 	}
 	for _, sub := range append(append([]Check{}, c.All...), c.Any...) {
-		errs = append(errs, validateCheck(w, sub)...)
+		errs = append(errs, sc.validateCheck(w, sub)...)
 	}
 	if c.Not != nil {
-		errs = append(errs, validateCheck(w, *c.Not)...)
+		errs = append(errs, sc.validateCheck(w, *c.Not)...)
 	}
+	if c.Step != nil {
+		errs = append(errs, validateTyped(w, c.Step.Typed)...)
+	}
+	errs = append(errs, sc.validateCluster(w, c.Cluster)...)
 	if c.As != "" && !validIdentity(c.As) {
 		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, c.As))
 	}
@@ -592,10 +638,8 @@ func validateExpect(w string, e *Expect) []error {
 		return nil
 	}
 	var errs []error
-	switch e.Exit {
-	case "", "success", "failure", "any":
-	default:
-		errs = append(errs, fmt.Errorf("%s: exit %q is success, failure or any", w, e.Exit))
+	if _, err := strconv.Atoi(e.Exit); err != nil && !contains([]string{"", "success", "failure", "any"}, e.Exit) {
+		errs = append(errs, fmt.Errorf("%s: exit %q is success, failure, any or an exit code", w, e.Exit))
 	}
 	for _, m := range e.Matches {
 		errs = append(errs, validateRegex(w, m)...)
@@ -650,6 +694,7 @@ func (a Action) kindList() []string {
 	add(a.Check != nil, "check")
 	add(a.Use != "", "use")
 	add(a.Pass != "", "pass")
+	add(a.Stop != "", "stop")
 	add(a.Typed != nil, a.TypedKind)
 	return k
 }
@@ -667,7 +712,7 @@ func (a Action) kind() string {
 func (c Check) sources() int {
 	n := 0
 	for _, set := range []bool{len(c.Run) > 0, len(c.Pacto) > 0, c.Get != nil, c.Tags != "", c.Digest != "", c.File != "",
-		c.Operations != nil, c.HTTP != nil, len(c.All) > 0, len(c.Any) > 0, c.Not != nil} {
+		c.Operations != nil, c.HTTP != nil, len(c.All) > 0, len(c.Any) > 0, c.Not != nil, c.Step != nil} {
 		if set {
 			n++
 		}

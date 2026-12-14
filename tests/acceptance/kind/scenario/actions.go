@@ -60,6 +60,8 @@ func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
 	switch {
 	case a.Typed != nil:
 		return a.Typed.Run(ctx, r, s, a)
+	case a.Stop != "":
+		return r.stop(s, a.Stop)
 	case a.Artifact != nil:
 		return r.artifact(ctx, s, a)
 	case a.Sign != nil:
@@ -86,7 +88,7 @@ func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
 
 // sourceOf is the check an action that reads something is.
 func sourceOf(a Action) Check {
-	return Check{Run: a.Run, Pacto: a.Pacto, Get: a.Get, As: a.As, Cluster: a.Cluster, Dir: a.Dir, Env: a.Env, Expect: a.Expect, Because: a.Because}
+	return Check{Run: a.Run, Pacto: a.Pacto, Get: a.Get, As: a.As, Cluster: a.Cluster, Dir: a.Dir, Env: a.Env, Stdin: a.Stdin, Timeout: a.Timeout, Expect: a.Expect, Because: a.Because}
 }
 
 // finish checks an action's output against its expectation and saves it.
@@ -102,29 +104,40 @@ func (r *Runner) save(s *scope, sv *Save, res Result) error {
 	if sv == nil {
 		return nil
 	}
-	name, err := s.Expand(sv.Var)
+	f, err := s.expandAll([]string{sv.Var, sv.Regex, sv.Path, sv.Inner, sv.Format})
 	if err != nil {
 		return err
 	}
-	v := strings.TrimSpace(res.Stdout)
+	name, re, path, inner, format := f[0], f[1], f[2], f[3], f[4]
+	from := sv.From
+	if from == "" && re != "" {
+		from = "combined"
+	}
+	text := map[string]string{"": res.Stdout, "stdout": res.Stdout, "stderr": res.Stderr, "combined": res.combined()}[from]
+	v := strings.TrimSpace(text)
 	switch {
-	case sv.Regex != "":
-		m := regexp.MustCompile(sv.Regex).FindStringSubmatch(res.combined())
+	case re != "":
+		rx, err := regexp.Compile(re)
+		if err != nil {
+			return fmt.Errorf("save %s: the expanded regex %q: %w", name, re, err)
+		}
+		m := rx.FindStringSubmatch(text)
 		if m == nil {
-			return fail("the output holds a match of %s to save as %s", res.combined(), sv.Regex, name)
+			return fail("the output holds a match of %s to save as %s", text, re, name)
 		}
 		v = m[len(m)-1]
-	case sv.Path != "":
-		if v, err = jsonPathOf(res.Stdout, sv.Path); err != nil {
+	case path != "":
+		if v, err = jsonPathOf(text, path); err != nil {
 			return err
+		}
+		if inner != "" {
+			if v, err = jsonPathOf(v, inner); err != nil {
+				return err
+			}
 		}
 	}
-	if sv.Format != "" {
-		f, err := s.Expand(sv.Format)
-		if err != nil {
-			return err
-		}
-		v = strings.ReplaceAll(f, "{}", v)
+	if format != "" {
+		v = strings.ReplaceAll(format, "{}", v)
 	}
 	s.saved[name] = v
 	return nil
@@ -187,6 +200,13 @@ func reasonLines(res Result) string {
 // (the reg wrapper: the forwarded registry reached as the host the cluster
 // reads).
 func (r *Runner) command(ctx context.Context, s *scope, argv []string, pacto bool, as, cluster, dir string, extra map[string]string) (Cmd, error) {
+	cluster, err := s.Expand(cluster) // a macro parameter may name it
+	if err != nil {
+		return Cmd{}, err
+	}
+	if _, ok := r.sc.Clusters[cluster]; cluster != "" && !ok {
+		return Cmd{}, fmt.Errorf("no cluster %s (clusters names the kubeconfig of each)", cluster)
+	}
 	head, err := s.expandAll([]string{dir, r.sc.Clusters[cluster]})
 	if err != nil {
 		return Cmd{}, err
@@ -412,8 +432,13 @@ func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward, clus
 	if err != nil {
 		return err
 	}
+	name, err := s.Expand(p.Name)
+	if err != nil {
+		return err
+	}
 	addr := "127.0.0.1:" + f[2]
 	if r.dial(addr) {
+		r.keep(name, func() {}) // someone else's: a stop of it is a no-op
 		return nil
 	}
 	// A forward of the runner's own that stopped answering (the registry's
@@ -430,8 +455,7 @@ func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward, clus
 	if err != nil {
 		return err
 	}
-	r.stops = append(r.stops, stop)
-	r.forwards[addr] = stop
+	r.forwards[addr] = r.keep(name, stop)
 	for i := 0; i < 30; i++ {
 		if r.dial(addr) {
 			return nil

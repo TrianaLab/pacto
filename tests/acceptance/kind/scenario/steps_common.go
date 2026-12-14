@@ -124,9 +124,10 @@ func lines(out string) []string {
 	return keep
 }
 
-// orDefault is v, or def when v is empty.
-func orDefault(v, def string) string {
-	if v == "" {
+// orDefault is v, or def when v is the zero value.
+func orDefault[T comparable](v, def T) T {
+	var zero T
+	if v == zero {
 		return def
 	}
 	return v

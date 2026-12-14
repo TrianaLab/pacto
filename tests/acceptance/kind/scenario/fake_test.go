@@ -32,6 +32,8 @@ type fake struct {
 	started  []Cmd
 	startErr error
 	stopped  int
+	// timeouts are, per call made under a deadline, how long it had left.
+	timeouts []time.Duration
 }
 
 func (f *fake) on(match string, results ...Result) *fake {
@@ -53,6 +55,9 @@ func (f *fake) Run(ctx context.Context, c Cmd) Result {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, c)
+	if d, ok := ctx.Deadline(); ok {
+		f.timeouts = append(f.timeouts, time.Until(d))
+	}
 	if ctx.Err() != nil {
 		return Result{Exit: -1, Err: ctx.Err()}
 	}

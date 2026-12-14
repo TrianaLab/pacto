@@ -26,7 +26,7 @@ func TestBackground(t *testing.T) {
 		"bad log":   {"      - background: {argv: [a], log: '${NOPE}'}\n", &fake{}, "undefined variable NOPE"},
 		"bad argv":  {"      - background: {argv: ['${NOPE}'], log: l}\n", &fake{}, "undefined variable NOPE"},
 		"no start":  {"      - background: {argv: [a], log: l}\n", &fake{startErr: errors.New("no exec")}, "no exec"},
-		"validated": {"      - background: {argv: [], log: l}\n", &fake{}, "needs argv and log"},
+		"validated": {"      - background: {argv: [], log: l}\n", &fake{}, "needs argv"},
 	} {
 		var fl *Failure
 		if name == "validated" {
