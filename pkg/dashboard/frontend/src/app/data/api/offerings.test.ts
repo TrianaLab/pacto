@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage } = await import('./offerings.ts');
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage, familyOf } = await import('./offerings.ts');
 const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -207,3 +207,14 @@ describe('the catalog read', () => {
   });
 });
 
+
+describe('familyOf', () => {
+  beforeEach(() => { resetCore(); entities.mockReset(); });
+  it('reads the family of the offering that name names, by that name, and "" when none is read', async () => {
+    entities.mockResolvedValueOnce({ entities: [{ label: 'postgresql-ha', family: 'relational' }, { label: 'postgresql', family: 'relational' }], total: 2 });
+    expect(await familyOf('postgresql')).toBe('relational');
+    expect(entities).toHaveBeenCalledWith({ kinds: ['offering'], text: 'postgresql', limit: 50 });
+    entities.mockRejectedValueOnce(new Error('down'));
+    expect(await familyOf('cache')).toBe('');
+  });
+});

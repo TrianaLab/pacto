@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { api } from '../../../lib/api.ts';
   import { boxesOf } from '../../data/api/databox.ts';
-  import { catalog } from '../../data/api/offerings.ts';
+  import { familyOf } from '../../data/api/offerings.ts';
   import { withQ } from '../../kit/kit.ts';
 
   // add: may the person change the service (Add opens its builder); restore: the address asked for Restore (?restore=1)
@@ -18,9 +18,11 @@
   let sec = $state<HTMLElement>();
   $effect(() => { const s = svc; untrack(() => void read(s)); });
   async function read(s: string) {
-    const [cfgs, cat] = await Promise.all([boxesOf(s), catalog().catch(() => null)]);
+    const cfgs = await boxesOf(s);
     if (!cfgs) { rows = 'unread'; return; }
-    const data = cfgs.filter((c) => DATA.includes(cat?.offerings.find((o) => o.n === c.offering)?.fam ?? ''));
+    // each offering looked up by its name, never off the catalog's first page
+    const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
+    const data = cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? ''));
     rows = await Promise.all(data.map(async (c): Promise<Row> => {
       const b = await api.fleetBackups(s, c.name).catch(() => null);
       const r = b?.runs?.[0];

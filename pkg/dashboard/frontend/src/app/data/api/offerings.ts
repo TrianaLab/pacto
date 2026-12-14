@@ -354,6 +354,12 @@ export function filteredOfferings(cat: string, fam: string): Promise<{ offerings
 
 // The catalog with every declared offering's facts, when its one page holds them all (the catalog's own fleets); past one
 // page it carries none, and a page reads the facts of the cards it draws.
+// The family of the offering name names (relational, keyValue...), read by that name alone so a catalog past its first
+// page still answers; '' when no offering of that name is read.
+export async function familyOf(name: string): Promise<string> {
+  const page = await cached(`off:fam:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch(() => null);
+  return (page?.entities ?? []).find((x) => x.label === name && x.family)?.family ?? '';
+}
 export async function catalogWithFacts(): Promise<Catalog> {
   const c = await catalog();
   const ds = c.offerings.filter((o) => o.prov === 'declared');
