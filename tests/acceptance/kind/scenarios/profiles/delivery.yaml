@@ -736,18 +736,23 @@ macros:
       with: {label: H, svc: payments}
     - use: published
       with: {ns: test, stage: payments, digest: "${H}"}
-    - run: ["${PACTO}", delivery, propose, --on-behalf-of, dana@example.com, -n, test, --stage, payments, --to, "${G}", --name, race-g, --reason, agent a]
-      env: {KUBECONFIG: "${AGENT_A}"}
-      because: agent-a proposes G
-    - run: ["${PACTO}", delivery, propose, --on-behalf-of, dana@example.com, -n, test, --stage, payments, --to, "${H}", --name, race-h, --reason, agent b]
-      env: {KUBECONFIG: "${AGENT_B}"}
-      because: agent-b proposes H
+    # Both agents propose at once and alice approves both at once: the race
+    # is between the two promotes under contention, as delivery.sh's
+    # background jobs had it.
+    - parallel:
+        - run: ["${PACTO}", delivery, propose, --on-behalf-of, dana@example.com, -n, test, --stage, payments, --to, "${G}", --name, race-g, --reason, agent a]
+          env: {KUBECONFIG: "${AGENT_A}"}
+          because: agent-a proposes G
+        - run: ["${PACTO}", delivery, propose, --on-behalf-of, dana@example.com, -n, test, --stage, payments, --to, "${H}", --name, race-h, --reason, agent b]
+          env: {KUBECONFIG: "${AGENT_B}"}
+          because: agent-b proposes H
     - use: held-or-concluded
       with: {ns: test, op: race-g}
     - use: held-or-concluded
       with: {ns: test, op: race-h}
-    - personLogin: {user: alice, group: team-payments, namespace: test, operation: race-g, decision: approve, note: race, ifHeld: true}
-    - personLogin: {user: alice, group: team-payments, namespace: test, operation: race-h, decision: approve, note: race, ifHeld: true}
+    - parallel:
+        - personLogin: {user: alice, group: team-payments, namespace: test, operation: race-g, decision: approve, note: race, ifHeld: true}
+        - personLogin: {user: alice, group: team-payments, namespace: test, operation: race-h, decision: approve, note: race, ifHeld: true}
     - wait:
         timeout: 180s
         check:
@@ -762,8 +767,10 @@ macros:
           because: race-h concludes
     - run: [kubectl, -n, test, get, operations, -o, json]
       save: RACE
-    - run: [jq, -e, -r, '[.items[] | select(.metadata.name == "race-g" or .metadata.name == "race-h") | "\(.status.outcome)/\(.status.verification)"] | (length == 2 and all(. == "Succeeded/Verified" or . == "Superseded/" or . == "Rejected/") and (map(select(. == "Succeeded/Verified")) | length) == 1) | if . then "one winner" else error("not exactly one winner") end']
+    - run: [jq, -e, -r, '[.items[] | select(.metadata.name == "race-g" or .metadata.name == "race-h") | "\(.status.outcome // "")/\(.status.verification // "")"] as $o | $o | (length == 2 and all(. == "Succeeded/Verified" or . == "Superseded/" or . == "Rejected/") and (map(select(. == "Succeeded/Verified")) | length) == 1) | if . then "one winner" else error("not exactly one winner: \($o)") end']
       stdin: ${RACE}
+      # An absent verification reads "" as in delivery.sh's outcome (jq's
+      # "\(null)" would read "null" and fail a Superseded loser).
       because: one of the two racing promotes won, the other was superseded or rejected
     - run: [jq, -r, '.items[] | select((.metadata.name == "race-g" or .metadata.name == "race-h") and .status.outcome == "Succeeded") | .spec.params.to']
       stdin: ${RACE}

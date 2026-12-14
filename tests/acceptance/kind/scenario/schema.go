@@ -121,15 +121,18 @@ type Action struct {
 	Use         string       `yaml:"use,omitempty"`
 	Pass        string       `yaml:"pass,omitempty"`
 	// Stop ends a named background process or port-forward.
-	Stop    string            `yaml:"stop,omitempty"`
-	With    map[string]string `yaml:"with,omitempty"`
-	Dir     string            `yaml:"dir,omitempty"`
-	As      string            `yaml:"as,omitempty"`
-	Cluster string            `yaml:"cluster,omitempty"`
-	Env     map[string]string `yaml:"env,omitempty"`
-	Expect  *Expect           `yaml:"expect,omitempty"`
-	Save    *Save             `yaml:"save,omitempty"`
-	Because string            `yaml:"because,omitempty"`
+	Stop string `yaml:"stop,omitempty"`
+	// Parallel starts every branch together and waits for all of them
+	// (parallel.go): a race between two agents, two people.
+	Parallel []Action          `yaml:"parallel,omitempty"`
+	With     map[string]string `yaml:"with,omitempty"`
+	Dir      string            `yaml:"dir,omitempty"`
+	As       string            `yaml:"as,omitempty"`
+	Cluster  string            `yaml:"cluster,omitempty"`
+	Env      map[string]string `yaml:"env,omitempty"`
+	Expect   *Expect           `yaml:"expect,omitempty"`
+	Save     *Save             `yaml:"save,omitempty"`
+	Because  string            `yaml:"because,omitempty"`
 	// Stdin feeds a run or pacto action.
 	Stdin string `yaml:"stdin,omitempty"`
 	// Timeout bounds a run or pacto action (default 10m).
@@ -549,6 +552,9 @@ func (sc *Scenario) validateAction(w string, a Action) []error {
 	if a.Use != "" && (a.Expect != nil || a.Save != nil) {
 		errs = append(errs, fmt.Errorf("%s: a use takes no expect or save (put them on the macro's actions)", w))
 	}
+	if len(a.Parallel) > 0 {
+		errs = append(errs, sc.validateParallel(w, a)...)
+	}
 	errs = append(errs, validateExpect(w, a.Expect)...)
 	return append(errs, validateSave(w, a.Save)...)
 }
@@ -752,6 +758,7 @@ func (a Action) kindList() []string {
 	add(a.Use != "", "use")
 	add(a.Pass != "", "pass")
 	add(a.Stop != "", "stop")
+	add(len(a.Parallel) > 0, "parallel")
 	add(a.Typed != nil, a.TypedKind)
 	return k
 }

@@ -52,12 +52,14 @@ func (r *Runner) dispatch(ctx context.Context, cur *cursor, s *scope, a Action) 
 	case a.Always != nil:
 		return r.always(ctx, s, a.Always)
 	}
-	return r.dispatchTyped(ctx, s, a)
+	return r.dispatchTyped(ctx, cur, s, a)
 }
 
 // dispatchTyped runs the domain steps.
-func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
+func (r *Runner) dispatchTyped(ctx context.Context, cur *cursor, s *scope, a Action) error {
 	switch {
+	case len(a.Parallel) > 0:
+		return r.parallel(ctx, cur, s, a.Parallel)
 	case a.Typed != nil:
 		return a.Typed.Run(ctx, r, s, a)
 	case a.Stop != "":
