@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -16,7 +17,8 @@ import (
 // read (a workload, a folder) with a code.
 func TestDemoNewService(t *testing.T) {
 	ifs := []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}, {Name: "rpc", Port: 9090, Protocol: "grpc"}}
-	gp := block.Ref{Repo: "reg.io/acme/web"}
+	q := fleet.NewQuery(demoFleet(t))
+	gp, gone := block.Ref{Repo: "reg.io/acme/http-service"}, block.Ref{Repo: "reg.io/acme/nope"}
 	wl := "shop/Deployment/a"
 	for _, tc := range []struct {
 		c    block.Change
@@ -25,7 +27,8 @@ func TestDemoNewService(t *testing.T) {
 	}{
 		{c: block.Change{Kind: block.KindService, Name: "svc", Owner: "payments", Start: &block.Start{Scratch: &block.Scratch{Interfaces: ifs}}}, want: "owner: {team: payments}"},
 		{c: block.Change{Kind: block.KindService, Name: "pay", Start: &block.Start{External: &block.ExternalRef{Identity: "stripe"}}}, want: "external: stripe"},
-		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gp}}, want: "origin:"},
+		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gp}}, want: `origin: {ref: "oci://demo.pacto.local/http-service:1.2.0", digest: "sha256:`},
+		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gone}}, code: refusal.TemplateNotFound},
 		{c: block.Change{Kind: block.KindService, Name: "w", Start: &block.Start{Workload: &wl}}, code: refusal.ClusterUnreachable},
 		{c: block.Change{Kind: block.KindService, Name: "d", Start: &block.Start{Scratch: &block.Scratch{Dir: "x"}}}, code: refusal.ArgumentInvalid},
 		{c: block.Change{Kind: block.KindService, Name: "e", Start: &block.Start{External: &block.ExternalRef{}}}, code: refusal.ArgumentInvalid},
@@ -33,7 +36,7 @@ func TestDemoNewService(t *testing.T) {
 		{c: block.Change{Kind: block.KindService, Name: "o", Owner: "Bad Team", Start: &block.Start{Scratch: &block.Scratch{}}}, code: refusal.ArgumentInvalid},
 		{c: block.Change{Kind: block.KindService, Name: "i", Start: &block.Start{Scratch: &block.Scratch{Interfaces: []block.InlineInterface{{Name: "x", Port: 0, Protocol: "http"}}}}}, code: refusal.ArgumentInvalid},
 	} {
-		p, ok, err := demoNewService(tc.c)
+		p, ok, err := demoNewService(tc.c, q)
 		if !ok {
 			t.Fatalf("%s: not a start", tc.c.Name)
 		}
@@ -47,7 +50,7 @@ func TestDemoNewService(t *testing.T) {
 			t.Errorf("%s: %s %v", tc.c.Name, p.Declarations, err)
 		}
 	}
-	if _, ok, _ := demoNewService(block.Change{}); ok {
+	if _, ok, _ := demoNewService(block.Change{}, q); ok {
 		t.Fatal("no start")
 	}
 }
@@ -79,5 +82,54 @@ func TestApplyAttach(t *testing.T) {
 	}
 	if _, err = run("[{attachable: nope, target: db}]"); err == nil {
 		t.Fatal("an unknown configuration")
+	}
+}
+
+// revsSource is a fleet source of revs alone.
+type revsSource []fleet.RawRevision
+
+func (revsSource) ID() string   { return "local" }
+func (revsSource) Kind() string { return "local" }
+func (s revsSource) Collect(context.Context) (*fleet.Collection, error) {
+	return &fleet.Collection{Revisions: s}, nil
+}
+
+// TestEveryGoldenPathStartsAValidService (B8): a new service the canvas
+// starts from each golden path the demo holds plans with no refusal, the
+// kernel's review included, and the fleet reads its published revision
+// valid. A golden path added to the demo is covered with no edit here.
+func TestEveryGoldenPathStartsAValidService(t *testing.T) {
+	snap := demoFleet(t)
+	q := fleet.NewQuery(snap)
+	k := demoBlockKernel(nil, func() *fleet.Query { return q })
+	paths := 0
+	for key, s := range snap.Services {
+		if !s.Template || s.Inferred() || len(s.Revisions) == 0 {
+			continue
+		}
+		paths++
+		gp := block.ParseRef("oci://" + string(key))
+		for _, kind := range []block.Kind{block.KindService, block.KindGoldenPath} {
+			p, err := k.PlanChange(t.Context(), block.Change{Kind: kind, Name: "notify", Owner: "payments", Start: &block.Start{GoldenPath: &gp}})
+			if err != nil || len(p.Refusals) > 0 {
+				t.Fatalf("%s as %s: %+v %v", key, kind, p.Refusals, err)
+			}
+			rev, err := requestRevision(p, "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			built, err := fleet.Build(t.Context(), fleet.BuildOptions{}, revsSource{rev})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range built.Revisions {
+				if !r.Valid || built.Services[r.ServiceKey].Status == fleet.StatusInvalid {
+					t.Errorf("%s as %s: the fleet reads it invalid: %+v", key, kind, r.Validation)
+				}
+			}
+		}
+	}
+	if paths == 0 {
+		t.Fatal("the demo holds no golden path")
 	}
 }

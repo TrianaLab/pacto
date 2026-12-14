@@ -3,10 +3,13 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"path"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // demoNewService is the first draft of a new service the canvas places
@@ -15,7 +18,9 @@ import (
 // 0.1.0 with its owner team. ok says c is such a start; a workload or a
 // repository folder needs a cluster or a folder the tab has none of, so it
 // is refused with the code a live host answers for a start it cannot read.
-func demoNewService(c block.Change) (p block.Plan, ok bool, err error) {
+// A golden path start pins the origin to the revision of q's fleet it names,
+// as pacto init --from does.
+func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err error) {
 	s := c.Start
 	if s == nil || (s.Scratch == nil && s.External == nil && s.GoldenPath == nil && s.Workload == nil) {
 		return block.Plan{}, false, nil
@@ -27,7 +32,7 @@ func demoNewService(c block.Change) (p block.Plan, ok bool, err error) {
 	if err != nil {
 		return block.Plan{}, true, err
 	}
-	ifaces, fields, err := startFields(s, fields)
+	ifaces, fields, err := startFields(s, fields, q)
 	if err != nil {
 		return block.Plan{}, true, err
 	}
@@ -65,7 +70,7 @@ func ownerField(fields, owner string) (string, error) {
 
 // startFields is what start s adds to a new service: its interfaces and the
 // service fields it names, or why the tab cannot read it.
-func startFields(s *block.Start, fields string) ([]block.InlineInterface, string, error) {
+func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineInterface, string, error) {
 	switch {
 	case s.Workload != nil:
 		return nil, "", refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo reads no cluster to adopt "+cmp.Or(*s.Workload, "a workload")+" from; a live dashboard reads the workload's ports and callers")
@@ -78,11 +83,40 @@ func startFields(s *block.Start, fields string) ([]block.InlineInterface, string
 	case s.External != nil:
 		return s.External.Interfaces, fields + ", external: " + s.External.Identity, nil
 	}
-	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + ", origin: {ref: \"" + s.GoldenPath.String() + "\"}", nil
+	rev := goldenPathRevision(q, *s.GoldenPath)
+	if rev == nil {
+		return nil, "", refusal.New(refusal.TemplateNotFound, "start.golden_path", "the tab reads no golden path at "+s.GoldenPath.String()+": pick one under Start a new service")
+	}
+	origin := fmt.Sprintf(", origin: {ref: %q, digest: %q}", rev.RequestedRef, rev.Digest)
+	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + origin, nil
 }
 
-// newService says c creates a service the tab folds as its first revision.
+// goldenPathRevision is the revision of the golden path r names in q's
+// fleet, by the last segment of its repository (the canvas names it by its
+// fleet key): the one r's digest or version pins, else the newest; nil when
+// the fleet holds none.
+func goldenPathRevision(q *fleet.Query, r block.Ref) *fleet.ContractRevision {
+	snap := q.SnapshotForSerialization()
+	var out *fleet.ContractRevision
+	for _, s := range snap.Services {
+		if !s.Template || s.Name != path.Base(r.Repo) {
+			continue
+		}
+		for _, k := range s.Revisions {
+			rev := snap.Revisions[k]
+			switch {
+			case r.Digest != "" && rev.Digest != r.Digest, r.Version != "" && rev.Version != r.Version:
+			case out == nil || semver.Compare(rev.Version, out.Version) > 0:
+				out = rev
+			}
+		}
+	}
+	return out
+}
+
+// newService says c creates a service the tab folds as its first revision:
+// a scratch, external or golden path start the tab planned.
 func newService(c block.Change) bool {
-	_, ok, err := demoNewService(c)
-	return ok && err == nil && (c.Kind == block.KindService || c.Kind == block.KindGoldenPath)
+	s := c.Start
+	return s != nil && (s.Scratch != nil || s.External != nil || s.GoldenPath != nil) && (c.Kind == block.KindService || c.Kind == block.KindGoldenPath)
 }
