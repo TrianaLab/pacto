@@ -122,6 +122,19 @@ describe('the catalog pages', () => {
     expect(s.properties!.highAvailability).toEqual({ type: 'boolean', default: 'false' });
   });
 
+  it('C4: an installation list read by the fleet is a choice for issuers and a domain check for hosts', () => {
+    const t = shapeOf([
+      { path: 'host', configuration: 'default', tier: 'contract', required: true, sensitive: false, type: 'string', allowedList: 'domains', allowed: [{ installation: 'a', values: ['example.com'] }, { installation: 'b', values: ['example.org', 'example.com'] }] },
+      { path: 'issuer', configuration: 'default', tier: 'contract', required: true, sensitive: false, type: 'string', allowedList: 'issuers', allowed: [{ installation: 'a', values: ['letsencrypt-prod'] }] },
+      { path: 'other', configuration: 'default', tier: 'contract', required: false, sensitive: false, type: 'string', allowedList: 'issuers', allowedUnknown: true },
+    ] as never).tune;
+    const s = inputSchemaOf(t);
+    expect(s.properties!.host).toMatchObject({ 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['example.com', 'example.org'] });
+    expect(s.properties!.host.enum).toBeUndefined();
+    expect(s.properties!.issuer.enum).toEqual(['letsencrypt-prod']);
+    expect(s.properties!.other.enum, 'a list nobody read stays a free field').toBeUndefined();
+  });
+
   it('writes a request as pacto_edit arguments: the dependency once, an environment the contract lacks added with its values, the settings of a used offering replaced', () => {
     const withDep = { ...pg, snippet: { ...pg.snippet!, entries: { ...pg.snippet!.entries!, dependency: { name: 'postgresql', ref: 'oci://r/postgresql', required: true, compatibility: '^17.0.0' } } } } as Off;
     const e = requestEdit(withDep, { size: 'medium' }, [{ name: 'test', file: 'environments/test.yaml', added: true, values: { postgresql: { storageGi: 20 } } }]);

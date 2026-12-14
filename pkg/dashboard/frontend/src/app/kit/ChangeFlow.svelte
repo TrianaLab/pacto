@@ -8,7 +8,7 @@
   // commit: a change Pacto never publishes (an adoption's annotations): the review shows what a person commits in Git, open,
   // says so instead of Who publishes, and offers no publish.
   import type { Snippet } from 'svelte';
-  import { plural, withQ } from './kit.ts';
+  import { andList, withQ } from './kit.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
   import { actor } from '../../lib/session.svelte.ts';
@@ -16,8 +16,17 @@
   export type Sentence = { text: string; remove?: () => void };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '' }: Props = $props();
+  // version: one line on why the version moves (the service builder's); from: a second thing to publish, chosen inside the
+  // same review (the service builder's running preview: exactly what it runs), so there is one ship action
+  export type From = { label: string; note: string; ready: boolean; publish: () => unknown };
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null }: Props = $props();
+  let useFrom = $state(false);
+  $effect(() => { if (!from) useFrom = false; });
+  // the drawer is drawn on the page itself, so no box around the form (a sticky bar, a card) clips it under the top bar
+  const toBody = (el: HTMLElement) => { document.body.append(el); return { destroy: () => el.remove() }; };
+  // the result never links to the page the person is on
+  const away = (h: string) => h.split('?')[0] !== location.hash.split('?')[0];
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
   const person = $derived({ agent: actor().agent, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   const verb = $derived(verbOf({ request, ...person }));
@@ -37,23 +46,25 @@
   {#if !n}<p class="empty" data-cf-empty>Nothing to publish</p>{:else}
   <ol class="rows cf-sents" aria-label="The change">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
-  <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `${plural(reached.length, 'service')} that use${reached.length === 1 ? 's' : ''} ${name} ${reached.length === 1 ? 'is' : 'are'} reached: ${reached.join(', ')}.` : `No service that uses ${name} is reached.`}{grade ? ` Graded ${grade === 'NON_BREAKING' ? 'not breaking' : grade === 'BREAKING' ? 'breaking' : 'possibly breaking'} against what is published.` : ''}{/if}</p>
+  {#if version}<p class="more" data-cf-version>{version}</p>{/if}
+  <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `It also affects ${andList(reached)}.` : 'No other service is affected.'}{grade ? ` ${grade === 'NON_BREAKING' ? 'Nothing that is published breaks.' : grade === 'BREAKING' ? 'It breaks what is published: the services that use it need a change too.' : 'It may break what is published.'}` : ''}{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
-  <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri="OK"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">OK: Pacto planned it with no refusal</span></li>{/if}</ul>
+  <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri="OK"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">Ready to publish: Pacto checked the change and found no problem.</span></li>{/if}</ul>
   {#if commit}{#if yaml}<details class="md" open><summary>What to commit (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
+  {#if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if useFrom}<p class="more">{from.note}</p>{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
   <p data-cf-who>{whoPublishes(person)}</p>{/if}{/if}
-  <div class="actions">{#if n && !commit}<button type="button" class="btn primary" data-cf-publish="1" disabled={!flow.ready} onclick={() => flow.publish()}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
+  <div class="actions">{#if n && !commit}<button type="button" class="btn primary" data-cf-publish="1" disabled={useFrom && from ? !from.ready : !flow.ready} title={useFrom && from && !from.ready ? 'It waits until the preview is ready' : undefined} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
 {/snippet}
 
 <ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>
 {#if res}
   <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>
-    <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a><a class="btn" href={home} data-cf-home="1">Open {name}</a></p></div>
+    <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a>{#if away(home)}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
-  <div class="actions"><button type="button" class="btn primary" data-cf-review="1" disabled={!n || flow.busy} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</button></div>
+  <div class="actions"><button type="button" class="btn{n ? ' primary' : ''}" data-cf-review="1" disabled={!n || flow.busy} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</button></div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  {#if step === 1 && drawer}<div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Review and publish" data-cf-drawer="1"><header><h2>Review and publish</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div>{/if}
+  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

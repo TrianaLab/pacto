@@ -12,7 +12,7 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -56,7 +56,7 @@ describe('ChangeFlow', () => {
     const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing', remove: removed }, { text: 'Summary: payments' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect([...d.querySelectorAll('.cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Summary: payments']);
-    expect(q('[data-cf-impact]')!.textContent).toContain('2 services that use pay are reached: checkout, ledger.');
+    expect(q('[data-cf-impact]')!.textContent).toBe('It also affects checkout and ledger.');
     expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed.');
     expect(q('[data-cf-publish]')!.textContent).toBe('Publish 2 changes');
     expect(q('details.md summary')!.textContent).toBe('Show the change (YAML)');
@@ -78,13 +78,61 @@ describe('ChangeFlow', () => {
     expect(q<HTMLAnchorElement>('[data-cf-home]')!.getAttribute('href')).toBe('#/services/pay');
   });
 
-  it('opens the review as a side panel over the page, closed by Keep editing', async () => {
+  it('opens the review as a side panel over the page, with its title and a close control, closed by Keep editing', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const { q } = put({ sentences: [{ text: 'Owner: team payments → team billing' }], drawer: true });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-drawer] [data-cf-publish]')).not.toBeNull();
+    // C2: the panel sits on the page itself, above the top bar, never inside the box that holds the form
+    const d = document.querySelector<HTMLElement>('body > .cf-portal > [data-cf-drawer]')!;
+    expect(d, 'drawn on the page, never clipped by the form\'s box').not.toBeNull();
+    expect(q('[data-cf-drawer]'), 'not inside the form').toBeNull();
+    expect(d.querySelector('header h2')!.textContent).toBe('Review and publish');
+    expect(d.querySelector('[data-cf-publish]')).not.toBeNull();
     expect(q('.the-form'), 'the page stays behind the panel').not.toBeNull();
-    q<HTMLButtonElement>('[data-cf-drawer] .icon-btn')!.click(); flushSync();
-    expect(q('[data-cf-drawer]')).toBeNull();
+    d.querySelector<HTMLButtonElement>('header [aria-label="Close"]')!.click(); flushSync();
+    expect(document.querySelector('[data-cf-drawer]')).toBeNull();
+    expect(document.querySelector('.drawer-bg'), 'its backdrop goes with it').toBeNull();
+  });
+
+  it('C2: says what the change affects, that it is ready and why the version moves, in plain sentences', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', grade: 'NON_BREAKING' } as never);
+    const { q, d } = put({ sentences: [{ text: 'pay gets a postgresql database in test and prod' }], version: 'pay goes from 1.8.0 to 1.9.0: each publish is a new version, and what runs today keeps its version until it is delivered.' });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-impact]')!.textContent).toBe('No other service is affected. Nothing that is published breaks.');
+    expect(q('[data-tri="OK"]')!.textContent).toContain('Ready to publish: Pacto checked the change and found no problem.');
+    expect(q('[data-cf-version]')!.textContent).toBe('pay goes from 1.8.0 to 1.9.0: each publish is a new version, and what runs today keeps its version until it is delivered.');
+    expect(d.textContent).not.toMatch(/refusal|is reached/);
+  });
+
+  it('M11: Nothing to publish looks disabled, never like the primary action', () => {
+    const { q } = put({ sentences: [] });
+    expect(q('[data-cf-review]')!.classList.contains('primary')).toBe(false);
+  });
+
+  it('M4: offers no link to the page you are already on', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true } as never);
+    const { q } = put({ sentences: [{ text: 'x' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    location.hash = '#/services/pay?edit=1';
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    expect(q('[data-cf-result]')).not.toBeNull();
+    expect(q('[data-cf-home]'), 'already on pay').toBeNull();
+    location.hash = '';
+  });
+
+  it('C7: one ship action: the review offers to publish exactly what the preview runs instead', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const pub = vi.spyOn(api, 'blockPublish');
+    const run = vi.fn().mockResolvedValue(undefined);
+    const { q, d } = put({ sentences: [{ text: 'x' }], from: { label: 'What the preview pv-1 runs', note: 'The plans it ran, as they are: nothing is planned again.', ready: true, publish: run } });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    const opts = [...d.querySelectorAll<HTMLInputElement>('[data-cf-from] input[type=radio]')];
+    expect(opts.map((o) => o.closest('label')!.textContent!.trim())).toEqual(['The change as it is planned now', 'What the preview pv-1 runs']);
+    opts[1].click(); flushSync();
+    expect(q('[data-cf-from]')!.textContent).toContain('nothing is planned again');
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    expect(run).toHaveBeenCalledOnce();
+    expect(pub).not.toHaveBeenCalled();
   });
 });

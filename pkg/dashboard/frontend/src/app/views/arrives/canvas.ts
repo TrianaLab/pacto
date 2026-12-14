@@ -263,21 +263,29 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = []): ChangeIt
     // the edges of a service this publish creates run right after it, in the same change set
     const after = [e.from, e.kind === 'attach' ? ownerOf(c, e.from) : ''].map((i) => node(c, i ?? '')).find((n) => n && isNew(n));
     const tail = after ? `, right after ${after.name} is created` : '';
-    if (e.kind === 'claim') return `${a} gets ${t?.offering} as ${b}${attachable0(c, e.to) ? '' : where}${tail}`;
-    if (e.kind === 'route') return `Route ${a}'s interface ${e.port} through ${b}${tail}`;
-    if (e.kind === 'dep') return `${a} calls ${b}; ${a} restarts on publish${tail}`;
-    return `Attach ${a} to ${b}${tail}`;
+    if (e.kind === 'claim') return `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
+    if (e.kind === 'route') return `${a} is reached through ${b} on its ${e.port} interface${tail}`;
+    if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
+    return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
   };
   for (const e of draft) {
     // the claim an attachment brings is said with it
     if (e.kind === 'claim' && attachable0(c, e.to)) continue;
     const brought = e.kind === 'attach' ? draft.find((x) => x.kind === 'claim' && x.to === e.from) : undefined;
-    out.push(brought ? { text: said(e), parts: [said(brought), said(e)] } : { text: said(e) });
+    out.push(brought ? { text: said(e), parts: [`${nm(brought.from)} holds ${nm(e.from)} in its contract`, `${nm(e.from)} goes on ${nm(e.to)}`] } : { text: said(e) });
   }
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: `${nm(ownerOf(c, n.id) ?? '')} writes ${n.name} again with its new values` });
   for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
+}
+// an offering in a sentence, from the reader's side: "a postgresql database", its own name added only when it differs
+// ("a postgresql database named orders-db"), never "postgresql as postgresql"
+const NOUN: Record<string, string> = { 'offering-database': 'database', 'offering-cache': 'cache', 'offering-queue': 'queue', 'offering-bucket': 'bucket' };
+function what(n: CNode | undefined): string {
+  const o = n?.offering ?? n?.name ?? '', noun = NOUN[kindOfOffering(o)];
+  const words = noun && !o.includes(noun) ? `${o} ${noun}` : o;
+  return `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}${n && n.name !== o ? ` named ${n.name}` : ''}`;
 }
 // an offering node that is attached to something (the source of an attach edge): its claim is said with the attachment
 const attachable0 = (c: Canvas, nid: string) => c.edges.some((x) => x.kind === 'attach' && x.from === nid && !x.pub);
@@ -367,12 +375,16 @@ export const saveCanvas = (c: Canvas | null) => {
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
 // a start, sorted by group and name
 // model: the isometric model the item stands as on the room, drawn beside its name
-export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string };
+export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string };
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
-  const out: PaletteItem[] = offs.map((o) => ({ key: `off:${o.n}`, label: o.n, group: groupOf(o), model: offModel(o, o.n), offering: o.n, ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }));
+  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
+// The Add list's search (cold test 2 B5): every word typed is found in the item's name, its group, its interface's
+// category and family, its summary or a synonym of what it is ("database" finds postgresql, "tls" the certificate)
+const SYN: Record<string, string> = { 'offering-database': 'database db sql relational', 'offering-cache': 'cache key value memory', 'offering-queue': 'queue messaging topic events', 'offering-bucket': 'bucket storage object files', certificate: 'tls ssl https cert', backup: 'restore snapshot', gateway: 'ingress traffic', 'http-route': 'route ingress dns host', 'grpc-route': 'route ingress dns host' };
+export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
 const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];
@@ -463,7 +475,8 @@ const at2 = (r: number, t: number): Pt => ({ x: r + t, y: r - t });
 export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   const at: Record<string, Pt> = {};
   const busy = (q: Pt) => Object.values(at).some((p) => p.x === q.x && p.y === q.y);
-  // a row spreads three cells a model, so each name plate fits beside the next; a column two
+  // a row spreads three cells a model, so each name plate fits beside the next; a column too, so a plate clears the model
+  // above it (cold test 2 C6: two cells hid edge-gateway's plate behind payments-worker's)
   const line = (ids: string[], f: (k: number) => Pt, step = 3) => ids.forEach((id, i) => { if (!at[id]) at[id] = f((i - (ids.length - 1) / 2) * step); });
   if (!node(c, sid)) { c.nodes.forEach((n, i) => (at[n.id] = at2(Math.floor(i / 4) * CELL, ((i % 4) - 1.5) * 2))); return at; }
   at[sid] = { x: 0, y: 0 };
@@ -473,7 +486,7 @@ export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   const calls = [...new Set(c.edges.filter((e) => e.from === sid && (e.kind === 'dep' || e.kind === 'route')).map((e) => e.to))];
   line(callers, (k) => at2(-CELL, Math.round(k)));
   line(uses, (k) => at2(CELL, Math.round(k)));
-  line(calls, (k) => at2(Math.round(k), CELL + 2), 2);
+  line(calls, (k) => at2(Math.round(k), CELL + 2));
   // what attaches to something already placed stands just below it, side by side
   for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
     const t = at[e.to] ?? at[e.from], free = at[e.to] ? e.from : e.to;
@@ -507,4 +520,39 @@ export function groundRoute(a: Pt, b: Pt, others: readonly Pt[]): number[][] {
 export function extendMinutes(expires: string | undefined, now: number, add: number): number {
   const left = expires ? Math.max(0, Math.ceil((+new Date(expires) - now) / 60000)) : 0;
   return left + add;
+}
+
+// ── cold test 2 (2026-12-14) ──
+// M2: the variable name an app usually reads a key under: the configuration's name and the key, in capitals
+// (postgresql's uri reads POSTGRESQL_URI), never a bare lower-case key; a key already in that form stays
+export function envSuggest(cfg: string, key: string): string {
+  const up = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
+  const p = up(cfg), k = up(key);
+  return k.startsWith(p + '_') ? k : `${p}_${k}`;
+}
+// M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
+const UNIT: [RegExp, string][] = [[/Gi$/, ' GiB'], [/Mi$/, ' MiB'], [/Days$/, ' days'], [/Hours$/, ' hours'], [/Minutes$/, ' minutes']];
+export function youGet(o: Pick<Off, 'tune'>): string {
+  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').map(([k, v]) => {
+    const leaf = k.split('.').pop() ?? k, u = UNIT.find(([re]) => re.test(leaf));
+    return `${(u ? leaf.replace(u[0], '') : leaf).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()} ${v}${u?.[1] ?? ''}`;
+  }).join(', ');
+}
+// C4: the host a certificate on target names: a route's own host, else the target under the service under the first
+// allowed domain (a wildcard's base); '' when no allowed domain is known, so nothing is guessed
+export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[]): string {
+  const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
+  if (own) return own;
+  const d = domains[0]?.replace(/^\*\./, '');
+  if (!d) return '';
+  return target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`;
+}
+// C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
+// drawn as that attachment only, so it never reads as something the service calls or uses
+export const drawnEdges = (c: Canvas): CEdge[] => c.edges.filter((e) => !(e.kind === 'claim' && c.edges.some((x) => x.kind === 'attach' && x.from === e.to)));
+// C6: the connections of the service and of what it uses, each in words, for the side panel's list
+const CONN: Record<CEdge['kind'], string> = { route: 'is reached through', dep: 'calls', claim: 'uses', attach: 'is attached to' };
+export function connectionsOf(c: Canvas, sid: string): { id: string; text: string }[] {
+  const mine = new Set([sid, ...c.edges.filter((e) => e.from === sid && e.kind === 'claim').map((e) => e.to)]);
+  return drawnEdges(c).filter((e) => mine.has(e.from) || mine.has(e.to)).map((e) => ({ id: e.id, text: `${node(c, e.from)?.name} ${CONN[e.kind]} ${e.to === 'env' ? c.env : node(c, e.to)?.name}` }));
 }

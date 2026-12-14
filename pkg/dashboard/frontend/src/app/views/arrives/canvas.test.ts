@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -112,7 +112,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const ed = changesOf(c2, OFFS, {}).now[0].edit as Record<string, { name: string; values: Record<string, unknown> }[]>;
     expect(ed.add_configuration_refs[0]).toMatchObject({ name: 'grpc-route-edge-gw-rpc', values: { gateway: 'edge-gw', interface: 'rpc', visibility: 'public', host: 'api.edge-gw' } });
     expect(changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now).toEqual([]);
-    expect(sentencesOf(c2)).toEqual(["Route api's interface rpc through edge-gw"]);
+    expect(sentencesOf(c2)).toEqual(['api is reached through edge-gw on its rpc interface']);
   }, 10_000);
 
   it('plans a new service from its start now and its edges once it is published; a call waits for the callee\'s ref', () => {
@@ -127,7 +127,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(r.now).toEqual([{ kind: 'service', name: 'app', owner: 'payments', start: { scratch: { interfaces: [{ name: 'api', port: 8080, protocol: 'http' }] } }, origin: 'canvas' }]);
     expect(r.later.map((x) => x.name)).toEqual(['app', 'old']);
     expect(sentencesOf(c)).toContain('Create service app from scratch, owned by payments');
-    expect(sentencesOf(c)).toContain('old calls app; old restarts on publish');
+    expect(sentencesOf(c)).toContain('old calls app and restarts when you publish');
     markPublished(c, [app.id]);
     expect(isNew(app)).toBe(false);
     r = changesOf(c, OFFS, { app: 'oci://reg.io/acme/app:0.1.0', ledger: 'oci://reg.io/acme/ledger:1.0.0' });
@@ -175,7 +175,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), b = svc(c, 'b'), db = offering(c, 'db', 'postgresql');
     const e = edge(connect(c, a.id, b.id, PAIRS));
     edge(connect(c, a.id, db.id, PAIRS));
-    expect(sentencesOf(c)).toEqual(['a calls b; a restarts on publish', 'a gets postgresql as db']);
+    expect(sentencesOf(c)).toEqual(['a calls b and restarts when you publish', 'a gets a postgresql database named db']);
     removeEdge(c, e.id);
     removeNode(c, a.id);
     expect(c.edges).toEqual([]);
@@ -332,9 +332,13 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
     const items = changeItemsOf(c, ['test', 'prod']);
-    expect(items.map((i) => i.text)).toEqual(['a gets postgresql as db in test and prod', 'Attach tls to db']);
-    expect(items[1].parts).toEqual(['a gets certificate as tls', 'Attach tls to db']);
-    expect(sentencesOf(c)).toEqual(['a gets postgresql as db', 'Attach tls to db']);
+    expect(items.map((i) => i.text)).toEqual(['a gets a postgresql database named db in test and prod', 'db gets a certificate named tls']);
+    expect(items[1].parts).toEqual(['a holds tls in its contract', 'tls goes on db']);
+    expect(sentencesOf(c)).toEqual(['a gets a postgresql database named db', 'db gets a certificate named tls']);
+    // C2: the name is said once when it is the offering's own
+    const c2 = empty(), s2 = svc(c2, 'payments-webhooks'), pg = offering(c2, 'postgresql');
+    edge(connect(c2, s2.id, pg.id, PAIRS));
+    expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['payments-webhooks gets a postgresql database in test and prod']);
   });
 
   it('B1: says it runs today only when a target runs it', () => {
@@ -376,5 +380,71 @@ describe('the canvas model (#452 Lane M)', () => {
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
     const at = scopeLayout(c, a.id), up = (id: string) => at[id].x + at[id].y;
     expect(up(cert.id) - up(db.id), 'a whole row below its database').toBeGreaterThanOrEqual(2 * CELL);
+  });
+
+  it('B5: the Add list search matches categories and synonyms, never only names', () => {
+    const p = paletteOf([...OFFS, off('mysql', 'relational', { cat: 'database' }), off('redis', 'keyValue', { cat: 'cache' })], []);
+    const hits = (q: string) => p.filter((x) => paletteMatch(x, q)).map((x) => x.label);
+    expect(hits('database'), 'database finds the databases').toEqual(['mysql', 'postgresql']);
+    expect(hits('db')).toEqual(['mysql', 'postgresql']);
+    expect(hits('tls'), 'a synonym').toEqual(['certificate']);
+    expect(hits('data'), 'the category').toEqual(expect.arrayContaining(['backup', 'mysql', 'postgresql', 'redis']));
+    expect(hits('POSTGRES'), 'case does not matter').toEqual(['postgresql']);
+    expect(hits('  '), 'an empty search shows all').toHaveLength(p.length);
+    expect(hits('nothing-like-it')).toEqual([]);
+  });
+
+  it('M2: suggests prefixed variable names, never a bare lower-case key', () => {
+    expect(envSuggest('postgresql', 'uri')).toBe('POSTGRESQL_URI');
+    expect(envSuggest('orders-db', 'host')).toBe('ORDERS_DB_HOST');
+    expect(envSuggest('postgresql', 'POSTGRESQL_HOST'), 'already prefixed').toBe('POSTGRESQL_HOST');
+    expect(envSuggest('cache', 'redis.port')).toBe('CACHE_REDIS_PORT');
+  });
+
+  it('M3: says what an offering gives by default, in words', () => {
+    const pg = off('postgresql', 'relational', { tune: [
+      { k: 'class', kind: 'enum', vals: ['small', 'large'], def: 'large' },
+      { k: 'storageGi', kind: 'range', def: '10' },
+      { k: 'version', kind: 'enum', vals: ['15', '16'], def: '16' },
+      { k: 'backupRetentionDays', kind: 'range', def: '7' },
+      { k: 'note', kind: 'any' },
+    ] as never });
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, backup retention 7 days');
+    expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
+  });
+
+  it('C4: suggests the certificate host from what it goes on and the allowed domains', () => {
+    const c = empty();
+    const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
+    expect(hostSuggest(c, route, 'payments-webhooks', []), 'a route: its own host').toBe('pay.example.com');
+    expect(hostSuggest(c, db, 'payments-webhooks', ['example.com', 'example.org'])).toBe('postgresql.payments-webhooks.example.com');
+    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('postgresql.payments-webhooks.apps.example.com');
+    expect(hostSuggest(c, db, 'payments-webhooks', []), 'no domain known: no guess').toBe('');
+    expect(hostSuggest(c, a, 'payments-webhooks', ['example.com'])).toBe('payments-webhooks.example.com');
+  });
+
+  it('C5: an attachable is drawn under what it attaches to, never as a dependency of the service', () => {
+    const c = empty();
+    const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate'), lone = offering(c, 'lone', 'certificate');
+    edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
+    // a claim on a certificate not attached to anything yet is still drawn, so it is not lost
+    c.edges.push({ id: 'cl-lone', kind: 'claim', from: a.id, to: lone.id });
+    const kinds = drawnEdges(c).map((e) => `${e.kind}:${c.nodes.find((n) => n.id === e.from)?.name}>${c.nodes.find((n) => n.id === e.to)?.name}`);
+    expect(kinds).toEqual(['claim:a>db', 'attach:tls>db', 'claim:a>lone']);
+  });
+
+  it('C6: lists the connections of the service, each in words, so a thin line never has to be hit', () => {
+    const c = empty();
+    const a = svc(c, 'a'), b = svc(c, 'b'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
+    edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
+    expect(connectionsOf(c, a.id).map((x) => x.text)).toEqual(['a calls b', 'a uses db', 'tls is attached to db']);
+  });
+
+  it('C6: what it calls stands in a column three cells apart, so each name plate clears the model above it', () => {
+    const c = empty();
+    const a = svc(c, 'a'), b = svc(c, 'b'), d = svc(c, 'd');
+    edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, a.id, d.id, PAIRS));
+    const at = scopeLayout(c, a.id);
+    expect(Math.abs(at[b.id].x - at[d.id].x)).toBeGreaterThanOrEqual(3);
   });
 });

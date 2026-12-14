@@ -3,8 +3,8 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
-  import type { Snippet } from 'svelte';
+  import { scene, fits, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
+  import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
   import { navTo } from '../kit/kit.ts';
@@ -63,13 +63,15 @@
   // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
   // in the edit mode a scene changes with every move: it frames every new scene until the person zooms, pans or moves a
   // model, then the camera stays where they left it until Fit
-  let touched = false;
+  let touched = false, framed = false;
   const touch = () => { touched = !!edit; };
   // what Fit did, said to a screen reader (a scene already framed shows no change)
   let framedSay = $state('');
   const reframe = () => { touched = false; vb = L.vb; fit(); framedSay = `Every model shows, ${sc.nodes.length}.`; };
+  // a scene already framed in the edit mode keeps the camera while what it draws still fits (cold test 2 C6: a publish
+  // re-framed the drawing until its labels were too small to read)
   $effect(() => {
-    const v = L.vb; if (touched) return; vb = v;
+    const v = L.vb; if (touched || (edit && framed && fits(untrack(() => vb), v))) return; vb = v; framed = !!sc.nodes.length;
     requestAnimationFrame(() => {
       if (!svgEl) return;
       top = (tlEl?.offsetHeight ?? 32) + 20;
@@ -193,7 +195,7 @@
         {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
         {:else}<g class={p.cls}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
       {/each}
-      {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}><path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
+      {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- conduit labels after every conduit, so no conduit that shares a lane draws over a label -->
       {#each L.edges as e, i (i)}{#if e.lb}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><g class="lb" class:hide={e.lb.hide}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g></g>{/if}{/each}
       {#each L.nodes as o (o.i)}

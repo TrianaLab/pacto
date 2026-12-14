@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
-import { scene, ladderStack, sat, shapeOf, SHAPE, plateLines, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import { scene, fits, ladderStack, sat, shapeOf, SHAPE, plateLines, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
@@ -394,5 +394,27 @@ describe('the edit mode of the shared scene', () => {
     expect(canvas, 'no drawing of its own').not.toMatch(/<svg|<rect|<circle|<path/);
     const drawers = Object.entries(src).filter(([, s]) => /iso-m-|M\[[^\]]+\]\[3\]\(\)/.test(s)).map(([f]) => f).sort();
     expect(drawers, 'only the shared scene draws a model').toEqual(['./IsoDefs.svelte', './IsoMini.svelte', './IsoStage.svelte']);
+  });
+});
+
+describe('the builder\'s drawing (cold test 2 C6)', () => {
+  it('a hover label shows at a free spot along its line, never over a model or its plate', () => {
+    const nodes: INode[] = [{ kind: 'service', name: 'a', x: 0, y: 0, state: 'ok' }, { kind: 'service', name: 'b', x: 12, y: 0, state: 'ok' }, { kind: 'service', name: 'payments-worker-in-the-middle', x: 6, y: 0, state: 'ok' }];
+    const L = scene({ nodes, plats: [], edges: [{ cls: 'calls', ids: '0 1', a: [0, 0], b: [12, 0], label: 'is attached to', hover: true }], label: 't' });
+    const lb = L.edges[0].lb!, mid = L.nodes.find((n) => n.n.name.startsWith('payments'))!, pl = mid.plate!;
+    const xy = (tf: string) => /translate\(([-\d.]+),([-\d.]+)\)/.exec(tf)!.slice(1).map(Number);
+    const hit = (x: number, y: number, w: number, h: number) => lb.x < x + w && x < lb.x + lb.w && lb.y < y + h && y < lb.y + 17;
+    const [px, py] = xy(pl.tf), [sx, sy] = xy(mid.tf);
+    expect(hit(px, py, +pl.w, pl.ph), 'clear of the plate').toBe(false);
+    expect(hit(sx - 17, sy - 34, 34, 45), 'clear of the model').toBe(false);
+    expect(lb.hide, 'still shown only on hover').toBe(true);
+  });
+  it('a connection takes a wide invisible hit area, so a thin line can be selected', () => {
+    const host = stage(() => ({ nodes: [{ kind: 'service', name: 'a', x: 0, y: 0, state: 'ok' }, { kind: 'service', name: 'b', x: 4, y: 0, state: 'ok' }], plats: [], edges: [{ key: 'e1', aria: 'a calls b', cls: 'calls', ids: '0 1', a: [0, 0], b: [4, 0] }], label: 't' }), { edit: { move: () => {}, edge: () => true } });
+    expect(host.querySelector('.iso-e[data-key="e1"] path.hit')).not.toBeNull();
+  });
+  it('keeps the camera while the new drawing still fits the view', () => {
+    expect(fits([0, 0, 100, 100], [10, 10, 50, 50])).toBe(true);
+    expect(fits([0, 0, 100, 100], [10, 10, 95, 50])).toBe(false);
   });
 });

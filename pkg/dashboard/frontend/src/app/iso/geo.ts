@@ -12,6 +12,8 @@ export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * C
 // the ground point (z 0) a screen point in SVG units projects from: P's inverse, for dragging a model on the ground
 export const Pinv = (sx: number, sy: number): [number, number] => [(sx / CX + sy / SY) / 2, (sy / SY - sx / CX) / 2];
 const f1 = (n: number) => Math.round(n * 10) / 10;
+// whether the view box b lies inside the view box a ([x, y, w, h]): a scene that still fits keeps the camera
+export const fits = (a: readonly number[], b: readonly number[]) => b[0] >= a[0] && b[1] >= a[1] && b[0] + b[2] <= a[0] + a[2] && b[1] + b[3] <= a[1] + a[3];
 const pts = (a: V3[]) => a.map((p) => P(p[0], p[1], p[2]).map(f1).join(',')).join(' ');
 const F2 = (p: [number, number]) => p.map(f1).join(',');
 
@@ -221,13 +223,14 @@ export function scene(sc: Scene): Layout {
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
-      // a hover label claims no space: drawn hidden at the middle, shown while its conduit is lit
-      const prefer = e.hover ? [] : e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
+      // a hover label claims no space: drawn hidden, shown while its conduit is lit, at the first spot along it that no
+      // plate, model or shown label covers (the middle when none is free)
+      const prefer = e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
       const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
       let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
-      const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }
-      lb = { hide: !best, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
+      const [mx, my] = best || at(0.5); if (best && !e.hover) { occ.add(best[2]); vbq.push(best[2]); }
+      lb = { hide: !best || !!e.hover, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
     return { ...(e.key ? { key: e.key, aria: e.aria } : {}), cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
   });
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
