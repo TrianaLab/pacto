@@ -59,18 +59,20 @@ func waitedChanges(plan *ProvisionPlan) []ProvisionChange {
 }
 
 // newestReport is the newest verified, observed report on the object of c
-// in the plan's environment about the plan's revision (any revision when
-// the plan names none), nil for none.
+// in the plan's environment, nil for none. A create counts only a report
+// about the plan's revision (any when the plan names none): the resource
+// does not exist before it. An update counts the newest report of any
+// revision: the resource serves the version while its change waits, for a
+// person's approval or the provider. The object is namespace/name, or the
+// name alone for a cluster-scoped composite.
 func newestReport(reports []fleet.RawProvisioning, plan *ProvisionPlan, c ProvisionChange) *fleet.RawProvisioning {
-	object := c.Name
-	if c.Namespace != "" {
-		object = c.Namespace + "/" + c.Name
-	}
 	var newest *fleet.RawProvisioning
 	for i := range reports {
 		r := &reports[i]
-		if !r.Verified || r.Outcome != string(evidence.Observed) || r.Environment != plan.Environment || objectOf(r.ExternalRef) != object ||
-			(plan.Revision != "" && r.ContractRef != "" && r.ContractRef != plan.Revision) {
+		object := objectOf(r.ExternalRef)
+		if !r.Verified || r.Outcome != string(evidence.Observed) || r.Environment != plan.Environment ||
+			(object != c.Name && object != c.Namespace+"/"+c.Name) ||
+			(c.Action == ProvisionCreate && plan.Revision != "" && r.ContractRef != "" && r.ContractRef != plan.Revision) {
 			continue
 		}
 		if newest == nil || reportAt(*r).After(reportAt(*newest)) {

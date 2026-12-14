@@ -57,6 +57,14 @@ func TestProvisionsSettled(t *testing.T) {
 			t.Errorf("%s: pending %q, want %q", name, pending, c.pending)
 		}
 	}
+	// An update counts the resource's report of any revision; a composite
+	// the change names in a namespace may be cluster-scoped (name alone).
+	update := &ProvisionPlan{Environment: "staging", Revision: plan.Revision, Changes: []ProvisionChange{
+		{Action: ProvisionUpdate, Configuration: "backups", Namespace: "team-a", Name: "orders-backups-staging"}}}
+	old := report("Backup orders-backups-staging", string(evidence.PhaseReady), "", "oci://r/orders@sha256:old", at)
+	if failed, pending := ProvisionsSettled(update, []fleet.RawProvisioning{old}, ""); failed != "" || pending != "" {
+		t.Errorf("an update served by the resource's earlier report waits: %q %q", failed, pending)
+	}
 	if !WaitsOnProvisions(plan) || WaitsOnProvisions(nil) || WaitsOnProvisions(&ProvisionPlan{Changes: plan.Changes[2:]}) {
 		t.Error("WaitsOnProvisions: a create or update waits, a delete or no plan does not")
 	}

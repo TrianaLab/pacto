@@ -278,15 +278,27 @@ approve_hold() {
 # before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
 # hold asks its own question.
 settle() {
-  local i question approved=""
-  for i in $(seq 1 80); do
+  local i question approved="" stage prov provs=" "
+  stage="$(kubectl -n "$APP_NS" get operation "$1" -o jsonpath="{.spec.stage}" 2>/dev/null)"
+  for i in $(seq 1 300); do
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
       echo "  $1 is held ($question): carol approves"
       approve_hold "$1"
       approved="$question"
     fi
-    [ "$i" = 80 ] || sleep 3
+    # An applied promote verifies once the resources its revision asks for
+    # read Ready: carol approves the provision of the Stage held for her.
+    if [ -n "$stage" ] && field "$APP_NS" "$1" message | grep -q '^waiting for the'; then
+      for prov in $(kubectl -n "$APP_NS" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "$stage" \
+        '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s and .status.phase == "Held") | .metadata.name'); do
+        [[ "$provs" != *" $prov "* ]] || continue
+        provs+="$prov "
+        echo "  $1 waits for its resources and $prov is held: carol approves"
+        approve_hold "$prov"
+      done
+    fi
+    [ "$i" = 300 ] || sleep 3
   done
   return 1
 }
