@@ -168,6 +168,8 @@ asymmetry:
   - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^x-offer-step3 extra tab:Interface #$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'the offering its placement pins', match: '^x-build-env extra button:<catalog tiles>$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built missing .+$' }
+  # an inferred offering under review (?accept=1) opens its Declare dialog over the page: the menu behind it is not drawn
+  - { spec: UC-OFFER-ACCEPT, asserts: 'the plan says what publishing writes', match: '^offering-accept missing button:Ask to (delete|retire) offering \*$' }
   # the starter catalog's categories (ai and the rest) are the demo's data: the baseline's catalog had none of them
   - { spec: UC-OFFER-REQUEST, asserts: 'its category ai is a filter', match: '^(offerings|x-offerings-cat) extra link:ai$' }
   - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^x-build-offer-built extra .+$' }
