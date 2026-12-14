@@ -153,7 +153,7 @@ export interface paths {
         };
         /**
          * What a connection gives the app
-         * @description Answers what a claim of an offering in your view gives the consuming workload in an environment, as the promoter's connection patch injects it into the workload's containers: the Secret the offering's outputs declare and each key, the Secret key it is read from and the environment variable the app reads it as when the service's configuration maps no other name (configurations[].env). A canvas shows it in a connection's inspector and lays the person's names over it.
+         * @description Answers what a claim of an offering in your view gives the consuming workload in an environment, as the promoter's connection patch injects it into the workload's containers: the Secret the offering's outputs declare and each key, the Secret key it is read from and the environment variable the app reads it as when the service's configuration maps no other name (configurations[].env). With service and configuration, the Secret is the name that claim gets, known before anything is created. A canvas shows it in a connection's inspector and lays the person's names over it.
          */
         get: operations["block-connection"];
         put?: never;
@@ -9156,7 +9156,7 @@ export interface components {
             keys: components["schemas"]["Fleet.OfferingConnectionKey"][];
             /** @description Why the offering gives the workload no Secret, when it gives none */
             none?: string;
-            /** @description The Secret the keys land in, in the service's namespace; {name} stands for the claim's resource name. Empty when the offering gives the workload no Secret */
+            /** @description The Secret the keys land in, in the service's namespace: the name the claim gets when the request names the service and its configuration, else with {name} for the claim's resource name. Empty when the offering gives the workload no Secret */
             secret: string;
             /** @description Why Pacto cannot tell what the offering gives the workload; keys is empty then */
             unread?: string;
@@ -13079,6 +13079,11 @@ export interface components {
             /** @description The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster */
             targets?: components["schemas"]["Fleet.OfferingTargets"];
             unresolvedUses: components["schemas"]["Fleet.UnresolvedUses"];
+            /**
+             * Format: int64
+             * @description The distinct services that declare a use of the offering, the count its catalog row shows; a service with several uses counts once
+             */
+            usedBy: number;
         };
         ProductOfferingProvider: {
             availability: components["schemas"]["ProductAvailability"];
@@ -15743,6 +15748,10 @@ export interface operations {
                 offering: string;
                 /** @description The environment whose adapter gives the connection; the default environment when absent */
                 environment?: string;
+                /** @description The consuming service; with configuration, the Secret answers the name its claim gets */
+                service?: string;
+                /** @description The service's configuration that claims the offering; with service, the Secret answers the name its claim gets */
+                configuration?: string;
             };
             header?: never;
             path?: never;
