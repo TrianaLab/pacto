@@ -46,8 +46,12 @@ spec:
           provider: pacto.runtime
 ```
 
-The checks run at once on the time since Flux applied the version; one taking
-over a minute is Unknown. The promoter works on `delivery.promoter.workers`
+The checks run on the time since the verify window opened; one taking over a
+minute is Unknown. The window opens once Flux applied the version and every
+resource the version's revision asks the provider for (its database, cache or
+anything else it provisions) reads Ready. One that reads Failed fails the
+promote (`ProvisionFailed`), and one still not Ready after 30 minutes ends it
+`ProvisionTimeout`. The promoter works on `delivery.promoter.workers`
 (4 by default) operations and Stages at a time, so a slow provider holds up no
 others. Any Fail rolls the version back, all Pass verifies it and anything
 else waits; when `window` runs out a person is asked to accept the unknown or

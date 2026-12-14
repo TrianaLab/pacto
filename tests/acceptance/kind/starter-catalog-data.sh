@@ -415,7 +415,7 @@ phase_env() {
     local kept
     kept="$(kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io -o json 2>/dev/null | jq -r '[.items[] | select((.metadata.ownerReferences // []) | length == 0) | .metadata.name] | join(" ")')"
     [ -n "$kept" ] || sc_fail "the retire of the persistent $ENV kept none of its releases in $VCNS: $(kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, o: .metadata.ownerReferences}]')"
-    pass "$del: carol retired the persistent $ENV; its composite and member are gone and its releases are kept unowned ($kept), deletionPolicy Orphan"
+    pass "$del: carol retired the persistent $ENV; its composite and member are gone. The retire leaves retained data, as a persistent environment's does: its releases stay, unowned, until a person's delete-data ($kept)"
   fi
 }
 

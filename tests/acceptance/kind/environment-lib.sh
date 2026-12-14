@@ -236,7 +236,7 @@ vc_helm() { helm --kubeconfig "$VC_KUBECONFIG" "${VC_HELM_ARGS[@]}" "$@"; }
 # state and the tail of its log, printed before a member check fails.
 member_diag() {
   echo "  -- member Stages:"; vc get stages.delivery.pacto.trianalab.io -A -o wide 2>&1 | sed 's/^/    /'
-  echo "  -- member Operations:"; vc get operations.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '.items[]? | {op: "\(.metadata.namespace)/\(.metadata.name)", type: .spec.type, phase: .status.phase, reason: .status.reason}' 2>&1 | sed 's/^/    /'
+  echo "  -- member Operations:"; vc get operations.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '.items[]? | {op: "\(.metadata.namespace)/\(.metadata.name)", type: .spec.type, phase: .status.phase, reason: .status.reason, message: .status.message}' 2>&1 | sed 's/^/    /'
   echo "  -- member placement state:"; vc -n pacto-delivery get configmap -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, d: (.data // {} | keys)}]' 2>&1 | sed 's/^/    /'
   echo "  -- member Stage publisher verdicts:"; vc get stages.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", published: .status.published, verdicts: .status.publisher.verdicts}]' 2>&1 | sed 's/^/    /'
   echo "  -- member placement rows:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | map({service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source, confirm})})' 2>&1 | sed 's/^/    /'
@@ -489,6 +489,19 @@ member_apply() {
     vc -n "${op%%/*}" get operations.delivery.pacto.trianalab.io "${op#*/}" -o json 2>/dev/null
   }
   local broke="" i row id
+  # breakglass drops spec.verify once from the pointer, as soon as it
+  # carries DIGEST; it holds (returns 0) once that is done.
+  breakglass() {
+    [ -z "$broke" ] || return 0
+    ptr_json | jq -e --arg d "$digest" '.spec.suspend != true and .spec.ref.digest == $d and .spec.verify != null' >/dev/null 2>&1 || return 1
+    local who g groups=()
+    who="$(vc auth whoami -o json)"
+    while IFS= read -r g; do groups+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who")
+    vc --as "$(jq -r .status.userInfo.username <<<"$who")" --as-group pacto:break-glass "${groups[@]}" \
+      -n "$ENV" patch ocirepository "$ptr" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
+      || sc_fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
+    broke=1
+  }
   for i in $(seq 1 300); do
     # bob decides every intent the hub's plan names and every hold the member raised for a person.
     id="$(intent "$digest")"
@@ -503,15 +516,7 @@ member_apply() {
       APPROVED+="$id "
       joinsign_person "held-$run-$i" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
     done < <(held_rows)
-    if [ -z "$broke" ] && ptr_json | jq -e --arg d "$digest" '.spec.suspend != true and .spec.ref.digest == $d and .spec.verify != null' >/dev/null 2>&1; then
-      local who g groups=()
-      who="$(vc auth whoami -o json)"
-      while IFS= read -r g; do groups+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who")
-      vc --as "$(jq -r .status.userInfo.username <<<"$who")" --as-group pacto:break-glass "${groups[@]}" \
-        -n "$ENV" patch ocirepository "$ptr" --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
-        || sc_fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
-      broke=1
-    fi
+    breakglass
     promote | jq -e '.status.phase == "Concluded"' >/dev/null 2>&1 && break
     [ "$i" != 300 ] || { member_diag; sc_fail "the promote of $SVC $version in $ENV never concluded: $(promote | jq -c '.status | {phase, outcome, reason}')"; }
     sleep 3
@@ -519,9 +524,22 @@ member_apply() {
   # An autonomous Stage may promote the same CI-signed version itself while
   # alice's request is in flight: her promote then finds the pointer already
   # moved to it (PointerMoved), and the version runs all the same.
-  runs_digest() { [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ]; }
-  promote | jq -e '.status.outcome == "Succeeded"' >/dev/null || { promote | jq -e '.status.reason == "PointerMoved"' >/dev/null && runs_digest; } \
-    || { member_diag; sc_fail "the promote of $SVC $version in $ENV concluded $(promote | jq -c '.status | {outcome, reason, message}')"; }
+  # That autonomous promote waits on the same break-glass drop before Flux
+  # fetches the version (the loop may have ended before the pointer carried
+  # it), and the operation that moved the pointer must conclude Succeeded:
+  # one stuck there would freeze the Stage behind it (ExecutionDeadline).
+  mover() {
+    local uid
+    uid="$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.lastOp}' 2>/dev/null)"
+    [ -n "$uid" ] && vc -n "$ENV" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -c --arg u "$uid" 'first(.items[] | select(.metadata.uid == $u)) // empty'
+  }
+  moved_ok() { [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ] && mover | jq -e '.status.outcome == "Succeeded"' >/dev/null; }
+  if ! promote | jq -e '.status.outcome == "Succeeded"' >/dev/null; then
+    promote | jq -e '.status.reason == "PointerMoved"' >/dev/null \
+      || { member_diag; sc_fail "the promote of $SVC $version in $ENV concluded $(promote | jq -c '.status | {outcome, reason, message}')"; }
+    eventually 120 breakglass || { member_diag; sc_fail "the member's pointer $ENV/$ptr never carried $digest for the break-glass drop of spec.verify"; }
+    eventually 300 moved_ok || { member_diag; sc_fail "the operation that moved $ENV/$ptr to $digest never concluded Succeeded: $(mover | jq -c '{name: .metadata.name, status: (.status | {phase, outcome, reason, message})}')"; }
+  fi
   pass "$SVC $version applied in $ENV on $M_UID after alice's request ($op)"
 }
 # member_provisions_settle BUNDLE — bob decides every provision the member

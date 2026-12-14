@@ -1856,9 +1856,20 @@ spec:
                       Held is when the operation was last held for a person. An approval
                       created before it answered an earlier question and does not count.
                     type: string
+                  provisionDeadline:
+                    description: |-
+                      ProvisionDeadline is how long an applied promote waits for the
+                      resources its revision asks for before it verifies (ProvisionWait);
+                      set while it waits.
+                    type: string
                   started:
                     type: string
                   verifyDeadline:
+                    type: string
+                  verifyStarted:
+                    description: |-
+                      VerifyStarted is when the verify window started: when the version
+                      was applied, or once the resources its revision asks for read Ready.
                     type: string
                 type: object
               verdicts:
@@ -3756,9 +3767,20 @@ spec:
                       Held is when the operation was last held for a person. An approval
                       created before it answered an earlier question and does not count.
                     type: string
+                  provisionDeadline:
+                    description: |-
+                      ProvisionDeadline is how long an applied promote waits for the
+                      resources its revision asks for before it verifies (ProvisionWait);
+                      set while it waits.
+                    type: string
                   started:
                     type: string
                   verifyDeadline:
+                    type: string
+                  verifyStarted:
+                    description: |-
+                      VerifyStarted is when the verify window started: when the version
+                      was applied, or once the resources its revision asks for read Ready.
                     type: string
                 type: object
               verdicts:

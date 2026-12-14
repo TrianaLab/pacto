@@ -1270,6 +1270,15 @@ type Times struct {
 	ExecutionDeadline string `json:"executionDeadline,omitempty"`
 	// +optional
 	VerifyDeadline string `json:"verifyDeadline,omitempty"`
+	// ProvisionDeadline is how long an applied promote waits for the
+	// resources its revision asks for before it verifies (ProvisionWait);
+	// set while it waits.
+	// +optional
+	ProvisionDeadline string `json:"provisionDeadline,omitempty"`
+	// VerifyStarted is when the verify window started: when the version
+	// was applied, or once the resources its revision asks for read Ready.
+	// +optional
+	VerifyStarted string `json:"verifyStarted,omitempty"`
 }
 
 // OperationStatus is written only by the promoter.

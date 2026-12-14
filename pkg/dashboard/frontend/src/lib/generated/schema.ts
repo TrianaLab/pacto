@@ -4822,8 +4822,10 @@ export interface components {
             executionDeadline?: string;
             finished?: string;
             held?: string;
+            provisionDeadline?: string;
             started?: string;
             verifyDeadline?: string;
+            verifyStarted?: string;
         };
         "Delivery.TrustedKey": {
             identity?: string;

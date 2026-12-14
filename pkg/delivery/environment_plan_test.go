@@ -468,6 +468,14 @@ func TestEnvironmentDeleteRemovesWhatItComposed(t *testing.T) {
 	if c := envChange(t, planOf(retire)); c.Action != ProvisionDelete || c.Stateful || !c.Destructive || c.DeletionPolicy != DeletionDelete || c.DeletesNamespace || c.Reason != "no accepted revision or rung declares it" {
 		t.Fatalf("stateless retire: %+v", c)
 	}
+	stateful := unattendedIn()
+	stateful.Environment.Created = created(later)
+	stateful.Environment.Created.Lifetime = contract.EnvironmentPersistent
+	stateful.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful}
+	if c := envChange(t, planOf(stateful)); c.Action != ProvisionDelete || !c.Stateful || c.DeletionPolicy != DeletionOrphan ||
+		!strings.Contains(c.Reason, "the retire leaves retained data") {
+		t.Fatalf("persistent stateful retire: %+v", c)
+	}
 	in := unattendedIn(accepted("payments", now, preview("pr-482", earlier, nil)))
 	in.Environment.Created = created(earlier)
 	c := envChange(t, planOf(in))

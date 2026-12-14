@@ -661,10 +661,21 @@ YAML
   infra "roll out etcd and the zone's CoreDNS" kubectl -n "$SC_DNSNS" rollout status deploy/etcd deploy/zone --timeout=300s
   # The operator chart's own external-dns, its provider coredns reading the
   # zone's etcd from its environment.
-  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
-    --set platform.externalDNS.install=true --set platform.externalDNS.provider=coredns \
-    --set 'platform.externalDNS.env[0].name=ETCD_URLS' --set "platform.externalDNS.env[0].value=http://etcd.$SC_DNSNS.svc:2379" \
-    --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.externalDNS (provider coredns) did not roll out"
+  local etcd="http://etcd.$SC_DNSNS.svc:2379"
+  if [ "${FS_ENV_KIND:-}" = vcluster ]; then
+    # A produced member's release is the hub's member HelmRelease, which
+    # Flux owns: its values change on the hub (platform.member.values).
+    MEMBER_EXTRA="$(jq -c --arg u "$etcd" '. * {platform: {externalDNS: {install: true, provider: "coredns", env: [{name: "ETCD_URLS", value: $u}]}}}' <<<"$MEMBER_EXTRA")"
+    member_values
+    KUBECONFIG="$HUB_KUBECONFIG" helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values \
+      --set-json "platform.member.values=$MEMBER_VALUES" --wait --timeout 300s >/dev/null \
+      || sc_fail "the hub did not take platform.externalDNS (provider coredns) for the member"
+  else
+    helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values \
+      --set platform.externalDNS.install=true --set platform.externalDNS.provider=coredns \
+      --set 'platform.externalDNS.env[0].name=ETCD_URLS' --set "platform.externalDNS.env[0].value=$etcd" \
+      --wait --timeout 300s >/dev/null || sc_fail "helm upgrade with platform.externalDNS (provider coredns) did not roll out"
+  fi
   eventually 200 hr_ready pacto-operator-external-dns \
     || sc_fail "the HelmRelease pacto-operator-external-dns never read Ready: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
   kubectl -n external-dns rollout status deploy/external-dns --timeout=180s >/dev/null || sc_fail "the chart's external-dns is not Ready"
