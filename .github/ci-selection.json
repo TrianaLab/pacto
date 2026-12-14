@@ -716,14 +716,14 @@
       },
       "member-review": {
         "go": [
-          "tests/acceptance/kind/joinsign"
+          "tests/acceptance/kind/joinsign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "release/scripts/retry.sh",
           "tests/acceptance/kind/fixtures/member/**",
           "tests/acceptance/kind/joinsign/**",
-          "tests/acceptance/kind/member-review.sh"
+          "tests/acceptance/kind/scenarios/member-review.yaml"
         ]
       },
       "multi-cluster": {

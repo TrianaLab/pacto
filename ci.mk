@@ -479,7 +479,7 @@ test-acceptance-kind-cluster-install:
 # an idle link outlives the ingress timeout, a stopped member is hidden, no
 # token is logged and the member may not impersonate.
 test-acceptance-kind-member-review:
-	bash tests/acceptance/kind/member-review.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/member-review.yaml
 
 # Deliver to a remote cluster through its member on two kind clusters and an
 # authenticated zot: a person's signed request on the member's request stream
