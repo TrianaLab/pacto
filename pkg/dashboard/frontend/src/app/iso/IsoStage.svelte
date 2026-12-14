@@ -5,6 +5,7 @@
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, defs, M, EDGE_CLS, EDGE_COL, ST_WORD, U, type Scene, type INode, type Shape, type St } from './geo.ts';
   import type { Snippet } from 'svelte';
+  import Shapes from './Shapes.svelte';
   import { navTo } from '../kit/kit.ts';
   import { isoEnts } from '../kit/post.ts';
   type Props = {
@@ -140,7 +141,7 @@
   const TIPST: Record<St, string> = { ok: 'ok', attention: 'warn', unknown: 'neutral', breaking: 'err' };
 </script>
 
-{#snippet shapes(list: Shape[])}{#each list as s, i (i)}{#if s.e === 'polygon'}<polygon class={s.c} points={s.p} />{:else if s.e === 'path'}<path class={s.c} d={s.d} />{:else if s.e === 'ellipse'}<ellipse class={s.c} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} />{:else}<circle class={s.c} cx={s.cx} cy={s.cy} r={s.r} />{/if}{/each}{/snippet}
+{#snippet shapes(list: Shape[])}<Shapes {list} />{/snippet}
 {#snippet mini(kind: string, st: St)}<svg width="64" height="54" viewBox="{-1.45 * U} {-1.75 * U} {2.9 * U} {2.45 * U}" aria-hidden="true"><g class="iso-n s-{st}{kind === 'external' ? ' ext' : ''}"><use href="#iso-m-{kind}" /></g></svg>{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="iso-stage {cls}" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
