@@ -16,6 +16,9 @@ const held = (v: Record<string, string>) => { const s = $state(v); return s; };
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('SchemaForm', () => {
+  it('offers no control for a field its schema deprecates (cold test 2, C10)', () => {
+    expect(leaves({ type: 'object', properties: { backup: { type: 'boolean', deprecated: true }, class: { type: 'string' } } }).map((l) => l.k)).toEqual(['class']);
+  });
   it('formMirrorsSchema: offers one control per field of every fixture schema, with its enum and bounds', () => {
     const schemas = [...new Map(ROWS.map((r) => [JSON.stringify(r.schema), r.schema])).values()];
     expect(schemas.length).toBeGreaterThan(0);

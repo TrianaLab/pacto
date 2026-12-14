@@ -89,7 +89,8 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts 
 // part the platform fixes beyond the schema, so fixed stays empty: the figure never claims one.
 export function shapeOf(ps: readonly Param[] | null | undefined): { fixed: string[]; tune: Tune[] } {
   const tune: Tune[] = [];
-  for (const p of ps ?? []) {
+  // a field the schema deprecates is left out: no form offers it (cold test 2, C10)
+  for (const p of (ps ?? []).filter((x) => !x.deprecated)) {
     const def = p.default == null ? undefined : String(p.default);
     const lo = p.minimum ?? p.exclusiveMinimum, hi = p.maximum ?? p.exclusiveMaximum;
     if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def, p });

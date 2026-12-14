@@ -27,6 +27,10 @@ describe('an ownership conflict', () => {
 describe('the catalog read', () => {
   beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
 
+  it('leaves out a field its schema deprecates, so no form offers it (cold test 2, C10)', () => {
+    const sh = shapeOf([param({ path: 'backup', type: 'boolean', deprecated: true }), param({ path: 'size', type: 'string' })] as never);
+    expect(sh.tune.map((t) => t.k)).toEqual(['size']);
+  });
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
     const ps = [
       param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' }),

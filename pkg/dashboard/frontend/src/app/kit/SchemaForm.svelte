@@ -9,14 +9,15 @@
   export type JsonSchema = {
     type?: string | string[]; properties?: Record<string, JsonSchema>; required?: string[]; enum?: unknown[]; default?: unknown;
     minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number; writeOnly?: boolean; additionalProperties?: unknown;
-    'x-pacto-tier'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number;
+    'x-pacto-tier'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number; deprecated?: boolean;
   };
   export type Refusal = { code: string; path: string; message: string };
   export type Leaf = { k: string; s: JsonSchema; required: boolean };
 
-  // Every field a value is set on, by dotted name, in the schema's order.
+  // Every field a value is set on, by dotted name, in the schema's order; a field the schema deprecates is left out, as
+  // the offering keeps it only for older values (cold test 2, C10)
   export function leaves(s: JsonSchema, at = ''): Leaf[] {
-    return Object.entries(s.properties ?? {}).flatMap(([k, p]) => p.properties && !p.writeOnly ? leaves(p, at + k + '.') : [{ k: at + k, s: p, required: !!s.required?.includes(k) }]);
+    return Object.entries(s.properties ?? {}).filter(([, p]) => !p.deprecated).flatMap(([k, p]) => p.properties && !p.writeOnly ? leaves(p, at + k + '.') : [{ k: at + k, s: p, required: !!s.required?.includes(k) }]);
   }
   const typeOf = (s: JsonSchema) => (Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type) ?? '';
   // A typed value as the check takes it: a number the field types as one, a boolean likewise; anything else as typed, so
