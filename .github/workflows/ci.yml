@@ -602,14 +602,18 @@ jobs:
           - { leg: crawl, shard: 24, of: 24 }
           - { leg: journeys, shard: 1, of: 2 }
           - { leg: journeys, shard: 2, of: 2 }
-          - { leg: detectors, shard: 1, of: 8 }
-          - { leg: detectors, shard: 2, of: 8 }
-          - { leg: detectors, shard: 3, of: 8 }
-          - { leg: detectors, shard: 4, of: 8 }
-          - { leg: detectors, shard: 5, of: 8 }
-          - { leg: detectors, shard: 6, of: 8 }
-          - { leg: detectors, shard: 7, of: 8 }
-          - { leg: detectors, shard: 8, of: 8 }
+          - { leg: detectors, shard: 1, of: 12 }
+          - { leg: detectors, shard: 2, of: 12 }
+          - { leg: detectors, shard: 3, of: 12 }
+          - { leg: detectors, shard: 4, of: 12 }
+          - { leg: detectors, shard: 5, of: 12 }
+          - { leg: detectors, shard: 6, of: 12 }
+          - { leg: detectors, shard: 7, of: 12 }
+          - { leg: detectors, shard: 8, of: 12 }
+          - { leg: detectors, shard: 9, of: 12 }
+          - { leg: detectors, shard: 10, of: 12 }
+          - { leg: detectors, shard: 11, of: 12 }
+          - { leg: detectors, shard: 12, of: 12 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -634,6 +638,9 @@ jobs:
         timeout-minutes: 65
         env:
           FAST: '1'
+          # one job at a time: the VQA job's eight pages each boot the engine, and a second job beside them on a hosted
+          # runner's four cores starves until its pages load empty
+          P: '1'
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
         if: failure()
