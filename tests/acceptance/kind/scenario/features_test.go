@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,17 @@ func TestExactExit(t *testing.T) {
 	}
 	if _, msg := outcome(t, "      - run: [ok]\n        expect: {exit: \"0\"}\n", f); msg != "" {
 		t.Fatal(msg)
+	}
+	// A macro parameter names the exit.
+	macro := header + "macros: {m: [{run: [three], expect: {exit: '${want}'}}]}\nsteps: [{name: a, do: [{use: m, with: {want: '%s'}}]}]\n"
+	if fl := newTestRunner(t, fmt.Sprintf(macro, "3"), f, nil).failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	if fl := newTestRunner(t, fmt.Sprintf(macro, "maybe"), f, nil).failure(t); fl == nil || !strings.Contains(fl.Error(), `exit "maybe" is success, failure, any or an exit code`) {
+		t.Fatal(fl)
+	}
+	if fl := newRawRunner(t, steps("      - run: [three]\n        expect: {exit: '${NOPE}'}\n"), f, nil).failure(t); fl == nil || !strings.Contains(fl.Error(), "undefined variable NOPE") {
+		t.Fatal(fl)
 	}
 }
 

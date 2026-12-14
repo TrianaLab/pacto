@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -653,7 +652,7 @@ func validateExpect(w string, e *Expect) []error {
 		return nil
 	}
 	var errs []error
-	if _, err := strconv.Atoi(e.Exit); err != nil && !contains([]string{"", "success", "failure", "any"}, e.Exit) {
+	if !validExit(e.Exit) && !strings.Contains(e.Exit, "${") {
 		errs = append(errs, fmt.Errorf("%s: exit %q is success, failure, any or an exit code", w, e.Exit))
 	}
 	for _, m := range e.Matches {

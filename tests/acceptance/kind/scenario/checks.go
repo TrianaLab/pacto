@@ -304,16 +304,24 @@ func (e *startError) Error() string { return e.err.Error() }
 func (e *startError) Unwrap() error { return e.err }
 
 func expectExit(exit string, res Result) error {
-	if code, err := strconv.Atoi(exit); err == nil && res.Exit != code {
-		return fail("exit %d", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()), code)
-	}
+	code, err := strconv.Atoi(exit)
 	switch {
+	case err == nil && res.Exit != code:
+		return fail("exit %d", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()), code)
 	case (exit == "" || exit == "success") && !res.ok():
 		return fail("exit 0", fmt.Sprintf("exit %d: %s", res.Exit, res.combined()))
 	case exit == "failure" && res.ok():
 		return fail("a non-zero exit", "exit 0: "+res.combined())
+	case err != nil && !validExit(exit):
+		// A macro parameter named it: validate could not.
+		return fmt.Errorf("exit %q is success, failure, any or an exit code", exit)
 	}
 	return nil
+}
+
+func validExit(exit string) bool {
+	_, err := strconv.Atoi(exit)
+	return err == nil || contains([]string{"", "success", "failure", "any"}, exit)
 }
 
 func expectText(e *Expect, all string) error {

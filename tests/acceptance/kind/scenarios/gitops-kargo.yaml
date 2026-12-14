@@ -67,19 +67,17 @@ macros:
       expect: {matches: ['sha256:[0-9a-f]{64}']}
       because: pacto pushes ${name} ${version} and names its digest
   # template_host / template_image: the script with only bin on PATH, under
-  # the runner's /bin/sh or busybox sh in the locally built image; the
-  # wrapper prints the script's exit status.
+  # the runner's /bin/sh or busybox sh in the locally built image.
   template_host:
-    - run: [env, -i, "PATH=${bin}", "STUB_RC=${rc}", "NEW=${NEW_REF}", "TARGETS=${targets}", "ALLOW_UNVERIFIED=${allow}",
-        /bin/sh, -c, '/bin/sh -c "$$1"; echo "exit $$?"', sh, "${SCRIPT}"]
-      expect: {matches: ['(?m)^exit ${want}$'], contains: ["${text}"]}
+    - run: [env, -i, "PATH=${bin}", "STUB_RC=${rc}", "NEW=${NEW_REF}", "TARGETS=${targets}", "ALLOW_UNVERIFIED=${allow}", /bin/sh, -c, "${SCRIPT}"]
+      expect: {exit: "${want}", contains: ["${text}"]}
       because: "host: ${what}, targets=${targets}, allow-unverified=${allow} exits ${want} with ${text}"
     - pass: "host: ${what}, targets=${targets}, allow-unverified=${allow} -> exit ${want}"
   template_image:
     - run: [docker, run, --rm, --entrypoint, /bin/sh, -v, "${bin}:/bin-under-test:ro", -e, PATH=/bin-under-test,
-        -e, "STUB_RC=${rc}", -e, "NEW=${NEW_REF}", -e, "TARGETS=${targets}", -e, "ALLOW_UNVERIFIED=${allow}", -e, "SCRIPT=${SCRIPT}",
-        "${DASH_IMG}", -c, '/bin/sh -c "$$SCRIPT"; echo "exit $$?"']
-      expect: {matches: ['(?m)^exit ${want}$'], contains: ["${text}"]}
+        -e, "STUB_RC=${rc}", -e, "NEW=${NEW_REF}", -e, "TARGETS=${targets}", -e, "ALLOW_UNVERIFIED=${allow}",
+        "${DASH_IMG}", -c, "${SCRIPT}"]
+      expect: {exit: "${want}", contains: ["${text}"]}
       because: "image: ${what}, targets=${targets}, allow-unverified=${allow} exits ${want} with ${text}"
     - pass: "image: ${what}, targets=${targets}, allow-unverified=${allow} -> exit ${want}"
   cases_host:
@@ -113,8 +111,8 @@ macros:
     - use: template_image
       with: {what: no pacto on PATH, want: "1", text: impact exit 127, bin: "${NOBIN}", rc: "0", targets: snapshot, allow: "true"}
   verdict:
-    - run: [sh, -c, '"$$@"; echo "exit $$?"', sh, "${PACTO}", impact, "${old}", "${new}", --local, "${fleet}", --target-state, "${targets}"]
-      expect: {matches: ['(?m)^exit ${want}$', 'Release gate:']}
+    - run: ["${PACTO}", impact, "${old}", "${new}", --local, "${fleet}", --target-state, "${targets}"]
+      expect: {exit: "${want}", matches: ['Release gate:']}
       save: {var: GATE_LINE, regex: '(Release gate:[^\n]*)'}
       because: "${what}: pacto impact exits ${want}"
     - pass: "${what}: exit ${want} (${GATE_LINE})"
@@ -238,15 +236,14 @@ steps:
       - run: [mkdir, -p, "${NOBIN}"]
       - run: [chmod, "755", "${STUB}", "${NOBIN}", "${STUB}/pacto"]
       - use: cases_host
-      - run: [env, -i, "PATH=${STUB}", STUB_RC=0, "NEW=${NEW_REF}", TARGETS=bogus, ALLOW_UNVERIFIED=true,
-          /bin/sh, -c, '/bin/sh -c "$$1"; echo "exit $$?"', sh, "${SCRIPT}"]
-        expect: {matches: ['(?m)^exit 1$'], contains: [targets must be snapshot or k8s], notContains: ["[impact]"]}
+      - run: [env, -i, "PATH=${STUB}", STUB_RC=0, "NEW=${NEW_REF}", TARGETS=bogus, ALLOW_UNVERIFIED=true, /bin/sh, -c, "${SCRIPT}"]
+        expect: {exit: "1", contains: [targets must be snapshot or k8s], notContains: ["[impact]"]}
         because: "host: a bad targets value exits 1 and never runs pacto"
       - use: cases_image
       - run: [docker, run, --rm, --entrypoint, /bin/sh, -v, "${STUB}:/bin-under-test:ro", -e, PATH=/bin-under-test,
-          -e, STUB_RC=0, -e, "NEW=${NEW_REF}", -e, TARGETS=bogus, -e, ALLOW_UNVERIFIED=true, -e, "SCRIPT=${SCRIPT}",
-          "${DASH_IMG}", -c, '/bin/sh -c "$$SCRIPT"; echo "exit $$?"']
-        expect: {matches: ['(?m)^exit 1$'], contains: [targets must be snapshot or k8s], notContains: ["[impact]"]}
+          -e, STUB_RC=0, -e, "NEW=${NEW_REF}", -e, TARGETS=bogus, -e, ALLOW_UNVERIFIED=true,
+          "${DASH_IMG}", -c, "${SCRIPT}"]
+        expect: {exit: "1", contains: [targets must be snapshot or k8s], notContains: ["[impact]"]}
         because: "image: a bad targets value exits 1 and never runs pacto"
 
   - name: offline_verdicts
