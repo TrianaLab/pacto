@@ -206,13 +206,16 @@ func (r *Runner) entryVersion(kind, name string) (string, error) {
 
 // resolveFn: ${ref:NAME} is the copied offering or golden path NAME at its
 // catalog version, pinned by digest; ${kinds:GROUP} every composite kind of
-// GROUP the cluster serves, comma separated.
+// GROUP the cluster serves, comma separated; ${pin:NAME} the image lib.sh
+// pins as NAME.
 func (r *Runner) resolveFn(fn, arg string) (string, error) {
 	switch fn {
 	case "ref":
 		return r.refOf(arg)
 	case "kinds":
 		return r.kindsOf(arg)
+	case "pin":
+		return r.libPin(arg)
 	}
 	return "", fmt.Errorf("no resolver %s", fn)
 }

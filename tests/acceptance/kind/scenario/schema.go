@@ -166,7 +166,7 @@ type Artifact struct {
 
 // Sign has the organization's CI sign, in one run, the copied Offerings
 // with the canonical interfaces and adapters that bind them, plus Refs
-// (REPO@DIGEST), and the installation trust that run (harness idp_trust_ci).
+// (REPO@DIGEST), and the installation trust that run (trustCI).
 type Sign struct {
 	Offerings []string `yaml:"offerings,omitempty"`
 	Refs      []string `yaml:"refs,omitempty"`
@@ -678,7 +678,7 @@ func (c Check) sources() int {
 var (
 	refRe      = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(\}|:-|:)`)
 	paramRe    = regexp.MustCompile(`\$\{[^}]*\}`)
-	builtinVar = []string{"WORK", "SCENARIO", "rc"}
+	builtinVar = []string{"WORK", "SCENARIO", "ROOT", "rc"}
 )
 
 // checkRefs: every ${NAME} outside harness lines names a var, an export, a

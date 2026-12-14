@@ -30,6 +30,10 @@ type Runner struct {
 	vars    *scope
 	report  *Report
 	stops   []func()
+	// forwards are the port-forwards the runner keeps, by local address;
+	// clusters the kind clusters being created in the background, by name.
+	forwards map[string]func()
+	clusters map[string]chan Result
 }
 
 // Failure names everything about a claim that did not hold: the scenario,
@@ -128,7 +132,9 @@ func newRunner(sc *Scenario, cmd Commander, out io.Writer, root string) *Runner 
 			}
 			return err == nil
 		},
-		vars: newScope(sc.Vars),
+		vars:     newScope(sc.Vars),
+		forwards: map[string]func(){},
+		clusters: map[string]chan Result{},
 	}
 	r.vars.fn = r.resolveFn
 	r.report = &Report{Scenario: sc.Name, File: sc.file, Result: "running"}
@@ -170,6 +176,7 @@ func (r *Runner) Run(parent context.Context) error {
 		r.vars.saved["WORK"] = dir
 	}
 	r.vars.saved["SCENARIO"] = r.sc.Name
+	r.vars.saved["ROOT"] = r.root
 	r.printf("== scenario %s (budget %s) ==\n", r.sc.Name, time.Duration(r.sc.Budget))
 	err := r.phases(ctx)
 	rc := "0"
