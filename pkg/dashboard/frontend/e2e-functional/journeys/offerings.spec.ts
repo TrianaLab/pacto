@@ -38,11 +38,13 @@ test.describe('UC-OFFER-REQUEST', () => {
     await view(page).locator('[data-cb-pick]').fill(NO_PG); // a name that names a service opens its builder as it is typed
     await expect(page).toHaveURL(new RegExp(`#/build/service/${NO_PG}`));
     await expect(view(page).locator(`.cb-room .iso-n[data-name^="${OFFER}"]`), 'the offering is added at once').toBeVisible({ timeout: 30_000 });
+    // what the app receives opens on request from the connection listed under Your changes (cold test 2 M2)
+    await c.click(view(page).locator(`[data-cb-conn="${NO_PG} uses ${OFFER}"]`));
     await expect(view(page).locator('[data-cb-secret]'), 'what the app receives, with the real Secret name').not.toContainText('{name}');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
-    await expect(d.locator('.cf-sents'), 'Review and publish says the request in one sentence, with the environments').toContainText(`${NO_PG} gets ${OFFER} as ${OFFER} in`);
-    await expect(d.locator('.cf-sents'), 'and the version it goes to').toContainText('→', { timeout: 20_000 });
+    await expect(d.locator('.cf-sents'), 'Review and publish says the request in one sentence, with the environments').toContainText(`${NO_PG} gets a ${OFFER} database in`);
+    await expect(d.locator('[data-cf-version]'), 'and the version it goes to').toContainText(/goes from|first version/, { timeout: 20_000 });
     await expect(d.locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
     const pub = d.locator('[data-cf-publish]');
     await expect(pub).toBeEnabled({ timeout: 15_000 });
