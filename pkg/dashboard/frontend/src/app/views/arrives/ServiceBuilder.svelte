@@ -229,9 +229,12 @@
   // B5: the builder a door opens with something to do is scrolled into view, with the focus where to act (on the service
   // page it is drawn below the fold)
   const reveal = (el?: () => HTMLElement | undefined) => requestAnimationFrame(() => { if (embedded) appEl?.scrollIntoView({ block: 'start' }); el?.()?.focus(); });
-  $effect(() => { const f = qp.get('find'); if (f && !once.has('find:' + f)) untrack(() => { once.add('find:' + f); pq = f; palOpen = true; reveal(() => pqEl); }); });
-  // ?try=1 (the service page's Try a change in a temporary environment): the same builder, its Try button in focus
-  $effect(() => { if (qp.get('try') && read && !once.has('try')) untrack(() => { once.add('try'); drop('try'); say('Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.'); reveal(() => tryEl); }); });
+  $effect(() => { const f = qp.get('find'); if (f && !once.has('find:' + f)) untrack(() => { once.add('find:' + f); pq = f; palOpen = true; }); });
+  // the search takes the focus once it is drawn (the platform is read first)
+  $effect(() => { if (qp.get('find') && pqEl && !once.has('find-focus')) untrack(() => { once.add('find-focus'); reveal(() => pqEl); }); });
+  // ?try=1 (the service page's Try a change in a temporary environment): the same builder, saying how, with the Add
+  // list's search in focus (Try waits for a change, so it cannot take the focus yet)
+  $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); drop('try'); say('Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.'); reveal(() => pqEl); }); });
   $effect(() => { if (embedded && (qp.get('add') || qp.get('focus')) && read && !once.has('reveal')) untrack(() => { once.add('reveal'); reveal(); }); });
   $effect(() => {
     const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
@@ -255,7 +258,7 @@
   let palOpen = $state(true), sideOpen = $state(true);
   // the palette's search and its one open category
   let pq = $state(''), openG = $state(''), showMuted = $state(false);
-  let pqEl = $state<HTMLInputElement>(), tryEl = $state<HTMLButtonElement>(), sideEl = $state<HTMLElement>();
+  let pqEl = $state<HTMLInputElement>(), sideEl = $state<HTMLElement>();
   // M5: a block's settings open at their top
   $effect(() => { void sel; if (sideEl) sideEl.scrollTop = 0; });
   // C8: Route a service through a gateway: the picker says so and waits for an explicit pick
@@ -672,7 +675,7 @@
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
-        <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv || !!blocked} title={blocked ? blocked.message : pv ? 'A temporary environment runs already: discard it to start another' : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} bind:this={tryEl} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button></p>{/snippet}
+        <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv || !!blocked} title={blocked ? blocked.message : pv ? 'A temporary environment runs already: discard it to start another' : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button></p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} version={bump} from={fromPv} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>

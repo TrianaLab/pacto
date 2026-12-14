@@ -415,8 +415,8 @@ export const PREVIEW: Story = {
       },
     }),
     step({
-      id: 'preview', act: 'preview', pace: 'hold', action: 'Preview it.', detected: 'preview started',
-      narration: 'Press Preview: the change runs in a temporary environment built from the vcluster offering, as a prerelease nobody else gets.',
+      id: 'preview', act: 'preview', pace: 'hold', action: 'Try it in a temporary environment.', detected: 'preview started',
+      narration: 'Press Try in a temporary environment: the change runs in a temporary environment built from the vcluster offering, as a prerelease nobody else gets.',
       route: () => stay(onCanvas(), CANVAS),
       target: () => q<HTMLElement>('#app [data-cb-preview]'),
       done: () => !!pvBar(),
