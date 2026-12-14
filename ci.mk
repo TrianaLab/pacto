@@ -225,7 +225,7 @@ test-acceptance-kind-observe:
 # and keeps observation, the target snapshot push and delivery, while the
 # Crossplane CRDs and resources stay.
 test-acceptance-kind-idp:
-	bash tests/acceptance/kind/idp.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp.yaml
 
 # Managed resources on a real API server: helm grants list on the catalog's
 # managed kinds and an XRD's claim and composite plurals only when it runs after
@@ -234,7 +234,7 @@ test-acceptance-kind-idp:
 # signed provisioning record puts one resource through an offering and the
 # hand-applied claim reads outside the contract.
 test-acceptance-kind-managed-resources:
-	bash tests/acceptance/kind/managed-resources.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/managed-resources.yaml
 
 # Provisioning through Crossplane on a real API server: a consumer's running
 # revision gets its XR created through a provision Operation with no person,
@@ -243,7 +243,7 @@ test-acceptance-kind-managed-resources:
 # is refused (WrittenOutsideBlock); the adapter's ServiceAccount writes XRs only, a forged intent writes
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
-	bash tests/acceptance/kind/crossplane-provisioning.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/crossplane-provisioning.yaml
 
 # Producers on a real API server (515-S5b): at profile platform the producer
 # installer installs a provider a person published by digest, with
@@ -269,7 +269,7 @@ test-acceptance-kind-producer-member:
 # operator chart the host names (with Flux, Envoy Gateway and cert-manager)
 # inside it; deleting it uninstalls both releases and keeps the volume.
 test-acceptance-kind-idp-starter-vcluster:
-	bash tests/acceptance/kind/idp-starter-vcluster.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-starter-vcluster.yaml
 
 # platform mode with the starter catalog from an empty cluster: one helm install
 # with profile platform, Dex and the allowed lists, the catalog copied with pacto
@@ -280,7 +280,7 @@ test-acceptance-kind-idp-starter-vcluster:
 # leaves the cluster unchanged; an expiring certificate raises
 # PROVISIONING_EXPIRING.
 test-acceptance-kind-idp-starter:
-	bash tests/acceptance/kind/idp-starter.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-starter.yaml
 
 # Extending platform mode with no Pacto change: with no catalog the operator runs
 # and the offering lists are empty and complete; the organization's own
@@ -291,7 +291,7 @@ test-acceptance-kind-idp-starter:
 # beside the starter exposure offerings on Envoy Gateway and serves HTTPS.
 # The operator image and the chart keep their digests throughout.
 test-acceptance-kind-idp-starter-extend:
-	bash tests/acceptance/kind/idp-starter-extend.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-starter-extend.yaml
 
 # The starter catalog end to end (#452 Lane J): each scenario requests
 # starter offerings through the one block path in every environment kind and
@@ -357,7 +357,7 @@ test-acceptance-kind-starter-catalog-cloud:
 # platform.crossplane.install false provisions through the existing
 # Composition, and helm uninstall leaves Crossplane and every XR Ready.
 test-acceptance-kind-brownfield-crossplane:
-	bash tests/acceptance/kind/brownfield-crossplane.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/brownfield-crossplane.yaml
 
 # Environments as offerings on a real API server, one phase per CI leg
 # (ENV_OFFERINGS_PHASES): create, where a preview environment payments
@@ -402,7 +402,7 @@ test-acceptance-kind-environment-offerings-fullstack:
 # same codes as A, provisions it into the guarded namespace once its setup
 # ran and grades A's breaking upgrade the way A does.
 test-acceptance-kind-idp-share-blocks:
-	bash tests/acceptance/kind/idp-share-blocks.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-share-blocks.yaml
 
 # Federation with a second installation (E68): the parent provisions a child
 # installation on a second kind cluster through its pacto offering, the child
@@ -411,7 +411,7 @@ test-acceptance-kind-idp-share-blocks:
 # partial and named, and the token writes nothing. Named after the share-blocks
 # scenario it extends, so its CI leg installs the same ORAS and crossplane CLI.
 test-acceptance-kind-idp-share-blocks-federation:
-	bash tests/acceptance/kind/idp-share-blocks-federation.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml
 
 # OpenCost as a cost source (E100): OpenCost reads Prometheus in kind, a
 # labelled workload's cost is attributed to its service with its source and

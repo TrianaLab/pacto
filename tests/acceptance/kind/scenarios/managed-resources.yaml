@@ -1,0 +1,248 @@
+# Managed resources on a real API server (#592), the declarative port of
+# managed-resources.sh: the chart grants the list of the catalog's managed
+# kinds only once helm runs after their CRDs appear, the operator reads two
+# Crossplane claims and their RDS Instances, the published orders consumer
+# joins its database through the connection Secret name in its pod spec, a
+# signed provisioning record puts one resource through the postgresql
+# offering and the hand-applied claim reads outside the contract.
+#
+# No Crossplane runs: the CRDs, the XRD, the composites, the claims and the
+# Instances (with the status a provider writes) are fixtures under
+# fixtures/managed. The scenario signs the ResourceProvisioned record itself,
+# with a key the trust config grants ResourceProvisioned for the postgresql
+# provider repository only.
+name: managed-resources
+summary: helm grants list on the managed kinds once their CRDs exist, the operator reads both claims, and a signed record puts one of two resources through the postgresql offering
+profile: platform
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-managed}
+  NS: pacto-system
+  REL: pacto-operator
+  DETECTED: pacto-operator-detected
+  CLUSTERROLE: pacto-operator-manager
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "18541"
+  LOCAL_EV_PORT: "18542"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  ACCOUNT: "123456789012"
+  REGION: eu-west-1
+  ORDERS_DB: external:aws/rds/${ACCOUNT}/${REGION}/orders-db
+  LEGACY_DB: external:aws/rds/${ACCOUNT}/${REGION}/legacy-db
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/managed
+  EVKEYS: ${WORK}/evidence-keys
+
+templates:
+  trust: |
+    apiVersion: pacto.dev/evidence-trust/v1
+    keys:
+      - keyId: platform-adapter
+        producerId: platform-adapter
+        publicKeyFile: platform-adapter.pub
+        allowedObservationKinds: [ResourceProvisioned]
+        allowedProviderRepos: [${REG_HOST}/demo/postgresql]
+
+macros:
+  # redetect: detection runs at start and every five minutes; a restart reads now.
+  redetect:
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+    - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+      because: the restarted operator is Ready
+  # at-provider instance db version: what the provider writes once the database exists.
+  at-provider:
+    - run: [kubectl, patch, instances.rds.aws.upbound.io, "${instance}", --subresource=status, --type=merge,
+        -p, '{"status":{"atProvider":{"arn":"arn:aws:rds:${REGION}:${ACCOUNT}:db:${db}","engine":"postgres","engineVersion":"${version}"}}}']
+      because: the provider status of ${instance} is written
+  # rules group: the ClusterRole's rules for apiGroups [group] alone, as one JSON array.
+  rules:
+    - platformJQ:
+        run: [kubectl, get, clusterrole, "${CLUSTERROLE}", -o, json]
+        filter: '[.rules[] | select(.apiGroups == [$$g])]'
+        args: {g: "${group}"}
+      save: ${var}
+
+setup:
+  - name: registry
+    title: the in-cluster registry and the platform adapter's key, granted ResourceProvisioned for the postgresql provider only
+    do:
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+        save: REG_IP
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - pacto: [evidence, keygen, --out, "${EVKEYS}", --key-id, platform-adapter]
+        because: pacto evidence keygen writes the platform adapter's key
+      - write: {path: "${EVKEYS}/trust.yaml", template: trust}
+      - run: [kubectl, -n, "${NS}", create, secret, generic, pacto-evidence-trust, "--from-file=trust.yaml=${EVKEYS}/trust.yaml",
+          "--from-file=platform-adapter.pub=${EVKEYS}/platform-adapter.pub"]
+        because: the trust Secret pacto-evidence-trust is created
+  - name: publish
+    title: publish the postgresql provider and the orders consumer that depends on it
+    do:
+      - run: [cp, -R, "${FIX}/provider", "${FIX}/consumer", "${WORK}/"]
+      - run: [sed, -i.bak, "s#__REG_HOST__#${REG_HOST}#", "${WORK}/consumer/pacto.yaml"]
+      # Pushed AS the in-cluster host, so the operator, the Evidence Server and
+      # the CLI below name one repository for each.
+      - pacto: [push, "oci://${REG_HOST}/demo/postgresql:1.0.0", -p, "${WORK}/provider"]
+        save: {var: PROVIDER_REF, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/postgresql@{}"}
+        because: the postgresql provider is published
+      - pacto: [push, "oci://${REG_HOST}/demo/orders:1.0.0", -p, "${WORK}/consumer"]
+        save: {var: CONSUMER_REF, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/orders@{}"}
+        because: the orders consumer is published
+      - pass: published ${PROVIDER_REF} and ${CONSUMER_REF}
+
+steps:
+  - name: install
+    title: the CRDs arrive after the chart, so their kinds are not granted
+    do:
+      - run: [helm, install, "${REL}", "${OP_CHART}", -n, "${NS}", --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}",
+          --set, "image.tag=${VER}", --set, image.pullPolicy=Never, --set, dashboard.enabled=false, --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, evidence.enabled=true, --set, evidence.trust.existingSecret=pacto-evidence-trust, --set, evidence.trust.configKey=trust.yaml,
+          --set, "evidence.registry.subjects[0]=${CONSUMER_REF}", --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-evidence
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=150s]
+        because: the Evidence Server becomes Ready
+      - pass: the operator and its Evidence Server are Ready
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: shop}}"}
+      - run: [kubectl, apply, -f, "${FIX}/consumer.yaml"]
+      - run: [sed, "s#__CONSUMER_REF__#${CONSUMER_REF}#", "${FIX}/consumer-pacto.yaml"]
+        save: CONSUMER_PACTO
+      - apply: {manifest: "${CONSUMER_PACTO}"}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: pacto, name: orders, namespace: shop}
+            expect: {json: [{path: "{.status.contract.resolvedRef}", empty: false}]}
+            because: the orders Pacto resolves ${CONSUMER_REF}
+      - pass: the orders Pacto resolved its published revision
+      - run: [kubectl, apply, -f, "${FIX}/crds.yaml"]
+      - run: [kubectl, wait, --for, condition=established, --timeout=60s, -f, "${FIX}/crds.yaml"]
+        because: the managed CRDs are established
+      - run: [kubectl, apply, -f, "${FIX}/xrd.yaml", -f, "${FIX}/composites.yaml", -f, "${FIX}/claim-offering.yaml", -f, "${FIX}/claim-outside.yaml"]
+      - get: {kind: xpostgresqlinstances.platform.example.org, name: orders-db-x1}
+        save: {var: ORDERS_XR_UID, path: "{.metadata.uid}"}
+      - get: {kind: xpostgresqlinstances.platform.example.org, name: legacy-db-x1}
+        save: {var: LEGACY_XR_UID, path: "{.metadata.uid}"}
+      - run: [sed, -e, "s#__ORDERS_XR_UID__#${ORDERS_XR_UID}#", -e, "s#__LEGACY_XR_UID__#${LEGACY_XR_UID}#", "${FIX}/instances.yaml"]
+        save: INSTANCES
+      - apply: {manifest: "${INSTANCES}"}
+      - use: at-provider
+        with: {instance: orders-db-x1-rds, db: orders-db, version: "15.4"}
+      - use: at-provider
+        with: {instance: legacy-db-x1-rds, db: legacy-db, version: "14.9"}
+      - pass: the XRD, two claims, their composites and their RDS Instances exist
+      - use: redetect
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+          filter: '.entries[]? | select(.kind == "managed-resources") | .completeness == "partial" and .hint == $$h and (.details | index("unread rds.aws.upbound.io/instances"))'
+          args: {h: "helm upgrade <release> <chart> --reuse-values"}
+          wait: 360s
+        because: the managed-resources row reads partial with the helm upgrade hint
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+          filter: '.entries[]? | select(.kind == "managed-resources") | "\(.completeness): \(.reason); hint: \(.hint)"'
+          raw: true
+        save: ROW
+      - pass: "managed-resources: ${ROW}"
+      - use: rules
+        with: {group: rds.aws.upbound.io, var: RDS}
+      - use: rules
+        with: {group: platform.example.org, var: CLAIMS}
+      - check:
+          all:
+            - {run: [echo, "${RDS}"], expect: {equals: "[]"}}
+            - {run: [echo, "${CLAIMS}"], expect: {equals: "[]"}}
+          because: the ClusterRole grants no managed kind before helm ran
+      - pass: the ClusterRole grants no managed kind until helm runs again
+
+  - name: upgrade
+    title: helm grants list on the catalog kinds and the XRD's plurals, nothing more
+    do:
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, --wait, --timeout, 240s]
+        because: helm upgrade --reuse-values rolls out
+      - use: rules
+        with: {group: rds.aws.upbound.io, var: RDS}
+      - platformJQ:
+          input: ${RDS}
+          filter: 'length == 1 and .[0].verbs == ["list"] and (.[0].resources | index("instances"))'
+        because: rds.aws.upbound.io is granted list on instances alone
+      - use: rules
+        with: {group: platform.example.org, var: CLAIMS}
+      - platformJQ:
+          input: ${CLAIMS}
+          filter: 'length == 1 and .[0].verbs == ["list"] and (.[0].resources | sort) == ["postgresqlinstances", "xpostgresqlinstances"]'
+        because: platform.example.org is granted list on its claim and composite plurals alone
+      - platformJQ:
+          run: [kubectl, get, clusterrole, "${CLUSTERROLE}", -o, json]
+          filter: '[.rules[] | (.apiGroups // []) + (.resources // []) + .verbs | .[] | select(. == "*")] == []'
+        because: the ClusterRole holds no wildcard
+      - platformJQ:
+          input: ${RDS}
+          filter: .[0].resources
+        save: RDS_RESOURCES
+      - pass: list on rds.aws.upbound.io ${RDS_RESOURCES} and platform.example.org postgresqlinstances, xpostgresqlinstances; no wildcard
+      - use: redetect
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+          filter: '([.managedResources[]? | select(.claim != null and .claim != "")] | length == 2) and any(.entries[]?; .kind == "managed-resources" and .completeness == "complete")'
+          wait: 360s
+        because: the detected ConfigMap holds both resources with their claims
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+          filter: '[.managedResources[] | "\(.identity) (\(.claim))"] | join(", ")'
+          raw: true
+        save: DETECTED_RESOURCES
+      - pass: "detected: ${DETECTED_RESOURCES}"
+
+  - name: offering
+    title: a signed record puts orders-db through the postgresql offering
+    do:
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
+      - pacto: [evidence, provisioned, --contract, "${CONSUMER_REF}", --dependency, postgresql, --provider, postgresql, --phase, Ready,
+          --external-ref, "PostgreSQLInstance shop/orders-db", --environment, prod, --collector, platform-adapter]
+        save: PROVISIONED
+      - write: {path: "${WORK}/provisioned.json", content: "${PROVISIONED}"}
+      - pacto: [evidence, sign, "${WORK}/provisioned.json", --key, "${EVKEYS}/platform-adapter.key", --key-id, platform-adapter,
+          --producer, platform-adapter, --sequence, "1", --id, managed-orders-db-1]
+        save: ENVELOPE
+      - write: {path: "${WORK}/provisioned.envelope.json", content: "${ENVELOPE}"}
+      - pacto: [evidence, send, "${WORK}/provisioned.envelope.json", --url, "http://127.0.0.1:${LOCAL_EV_PORT}"]
+        because: the Evidence Server accepts the provisioning record
+      - pass: the Evidence Server accepted the signed ResourceProvisioned record for orders' postgresql dependency
+      # pacto fleet over the cluster, its detected ConfigMap, the Evidence
+      # Server and both published revisions, as JSON.
+      - platformJQ:
+          pacto: [fleet, get, "${ORDERS_DB}", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --evidence-url, "http://127.0.0.1:${LOCAL_EV_PORT}",
+            --oci, "${PROVIDER_REF}", --oci, "${CONSUMER_REF}", --output-format, json]
+          filter: '.external.resources | length == 1 and .[0].contract == "offering" and .[0].claim == "PostgreSQLInstance shop/orders-db" and .[0].engine == "postgres 15.4"'
+          wait: 120s
+        because: orders-db reads through the postgresql offering
+      - pacto: [fleet, get, "${ORDERS_DB}", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --evidence-url, "http://127.0.0.1:${LOCAL_EV_PORT}",
+          --oci, "${PROVIDER_REF}", --oci, "${CONSUMER_REF}", --output-format, json]
+        save: ORDERS_JSON
+      - platformJQ:
+          input: ${ORDERS_JSON}
+          filter: '.external.resources[0] | "\(.type) \(.name), claim \(.claim), \(.engine), \(.contract) offering \(.offering.label)"'
+          raw: true
+        save: ORDERS_LINE
+      - pass: "orders-db: ${ORDERS_LINE}"
+      - platformJQ:
+          input: ${ORDERS_JSON}
+          filter: '[.external.sources[] | select(.kind == "pod-spec" and .match == "resource" and .provenance == "inferred" and (.service | test("(^|/)orders$")))] | length >= 1'
+        because: orders is joined to orders-db through its connection Secret
+      - pass: orders joins orders-db through the connection Secret orders-db-conn (inferred, pod spec)
+      - platformJQ:
+          pacto: [fleet, get, "${LEGACY_DB}", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --evidence-url, "http://127.0.0.1:${LOCAL_EV_PORT}",
+            --oci, "${PROVIDER_REF}", --oci, "${CONSUMER_REF}", --output-format, json]
+          filter: '.external.resources | length == 1 and .[0].contract == "outside" and .[0].claim == "PostgreSQLInstance shop/legacy-db" and (.[0] | has("offering") | not)'
+        because: legacy-db reads outside the contract
+      - pass: legacy-db, the hand-applied claim, reads outside the contract
+      - platformJQ:
+          pacto: [fleet, overview, --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --evidence-url, "http://127.0.0.1:${LOCAL_EV_PORT}",
+            --oci, "${PROVIDER_REF}", --oci, "${CONSUMER_REF}", --output-format, json]
+          filter: .summary.match.resources.throughOfferings == 1 and .summary.match.resources.discovered == 2
+        because: the match tally counts 1 of 2 resources through offerings
+      - pass: "resources through offerings: 1 of 2"

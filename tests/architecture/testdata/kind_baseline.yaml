@@ -24,7 +24,7 @@ kinds:
       admission: raw claim applied by hand in a guarded namespace
       after_apply: out of range
     parity: block plan <kind>[/<name>]
-    e2e: crossplane-provisioning.sh
+    e2e: scenarios/crossplane-provisioning.yaml
   golden-path:
     conformance:
       check: "n/a: a golden path has no consumer values to check"
@@ -96,7 +96,7 @@ kinds:
       admission: "n/a: a source writes nothing to a cluster"
       after_apply: "n/a: a source writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: idp-share-blocks.sh
+    e2e: scenarios/idp-share-blocks.yaml
   producer:
     conformance:
       check: "n/a: a producer has no consumer values to check"
@@ -150,7 +150,7 @@ kinds:
       admission: "n/a: an interface writes nothing a cluster admits; its XRD ships in its Crossplane package"
       after_apply: "n/a: an interface writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: crossplane-provisioning.sh
+    e2e: scenarios/crossplane-provisioning.yaml
   adapter:
     conformance:
       check: "n/a: an adapter has no consumer values to check; pacto block test runs the conformance kit"
@@ -159,4 +159,4 @@ kinds:
       admission: "n/a: the provider adapter writes the target through the bound offering (CI5)"
       after_apply: "n/a: the provider adapter checks the composed resources against creates (CI5)"
     parity: block plan <kind>[/<name>]
-    e2e: crossplane-provisioning.sh
+    e2e: scenarios/crossplane-provisioning.yaml
