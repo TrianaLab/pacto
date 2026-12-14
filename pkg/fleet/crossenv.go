@@ -212,3 +212,24 @@ func noExpiry(e TemporaryEnvironment) int {
 	}
 	return 0
 }
+
+// CallEnvironments are the environments the observed calls rel folds ran
+// in, read from the targets both ends map to, sorted, each once. It is nil
+// when no call maps to targets with environments, or when rel kept as many
+// target pairs as it may (maxEnvPairs), so others may be missing: the
+// environment is then unknown, never narrowed.
+func (s *FleetSnapshot) CallEnvironments(rel Relationship) []string {
+	if len(rel.envPairs) >= maxEnvPairs {
+		return nil
+	}
+	var out []string
+	for _, p := range rel.envPairs {
+		for _, k := range []TargetKey{p.from, p.to} {
+			if t := s.Targets[k]; t != nil && t.Environment != "" && !slices.Contains(out, t.Environment) {
+				out = append(out, t.Environment)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}

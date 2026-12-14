@@ -111,6 +111,10 @@ WrittenOutsideBlock
 RenderDiffers
 ConnectionContainerAmbiguous
 ConnectionContainersUnread
+NoPortForPolicy
+NoEgressTarget
+EgressUnenforceable
+WouldDenyObservedFlow
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy
@@ -161,6 +165,8 @@ TargetNotAllowed
 OverlayWidens
 ApplierOverlap
 ReplicasNeedPersistence
+PublicGatewayWithoutTLS
+RoutePortNotAnInterface
 NoPrincipal
 SelfPrincipal
 NotAPerson

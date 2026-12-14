@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 166 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 171 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -82,6 +82,9 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `interface.outputs.status[].echoes` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
 | `interface.conditions` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.conditions[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.network` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.network.port` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.network.protocol` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.creates` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.creates[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
 | `interface.creates[].group` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -157,6 +160,8 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `dependencies[].requires[].timeout` | `static-only` | - | - | - | SCHEMA_VIOLATION when not a duration; GUARANTEE_UNMET when the provider offers less |
 | `dependencies[].version` | `static-only` | - | - | - | EXTERNAL_VERSION_REQUIRED, VERSION_WITH_REF, COMPATIBILITY_WITHOUT_REF |
 | `dependencies[].identity` | `static-only` | - | - | - | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before 2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6 |
+| `dependencies[].cidrs` | `static-only` | - | - | - | SCHEMA_VIOLATION, NoEgressTarget at plan time |
+| `dependencies[].cidrs[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `breaks` | `static-only` | - | - | - | SCHEMA_VIOLATION, NEEDS_PACTO_2_5 |
 | `breaks[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, PARSE_ERROR |
 | `breaks[].consumers` | `static-only` | - | - | - | SCHEMA_VIOLATION, DUPLICATE_BREAK_CONSUMER, BREAK_NAMES_SELF |
@@ -925,6 +930,48 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | SCHEMA_VIOLATION |
 | Limitations | the provider adapter and the conformance kit read it from later phases of release C |
 | Tests | unit: `pkg/diff/canonical_test.go:TestDiffCanonicalOutputsConditionsAndCreates`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/invalid` |
+
+### `interface.network`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The port and protocol a consumer reaches every adapter of the interface on. |
+| Runtime | `static-only` |
+| Evidence | none: the NetworkPolicy Pacto renders from it is the plan's render, never a runtime fact |
+| Rule | schema: an object with a port; an adapter endpoint that names no port takes this one |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | rendered only where the environment''s placement sets limits.defaultDeny |
+| Tests | unit: `pkg/block/network_test.go:TestDataEndpoints`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network/invalid` |
+
+### `interface.network.port`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The port a consumer connects to. |
+| Runtime | `static-only` |
+| Evidence | none: the NetworkPolicy Pacto renders from it is the plan's render, never a runtime fact |
+| Rule | schema: 1-65535 |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | rendered only where the environment''s placement sets limits.defaultDeny |
+| Tests | unit: `pkg/block/network_test.go:TestDataEndpoints`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.port/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.port/invalid` |
+
+### `interface.network.protocol`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The transport protocol, as a NetworkPolicy port names it; TCP when absent. |
+| Runtime | `static-only` |
+| Evidence | none: the NetworkPolicy Pacto renders from it is the plan's render, never a runtime fact |
+| Rule | schema: TCP, UDP or SCTP |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | rendered only where the environment''s placement sets limits.defaultDeny |
+| Tests | unit: `pkg/block/network_test.go:TestDataEndpoints`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol/invalid` |
+
+| Value | Runtime | Meaning | Rule | Outcomes | Limitations | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `TCP` | `static-only` | the TCP transport, which every starter interface uses | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=TCP` |
+| `UDP` | `static-only` | the UDP transport | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=UDP` |
+| `SCTP` | `static-only` | the SCTP transport | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=SCTP` |
 
 ### `interface.creates`
 
@@ -1957,6 +2004,30 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | IDENTITY_WITHOUT_EXTERNAL, INVALID_EXTERNAL_IDENTITY, INVALID_WORKLOAD_IDENTITY, NEEDS_PACTO_2_5 before 2.5, NEEDS_PACTO_2_6 for a SPIFFE ID before 2.6 |
 | Limitations | Pacto never observes the external system here; the identity only names the node consumers join |
 | Tests | unit: `pkg/validation/crossfield_test.go:TestIdentityWithoutExternal`, `pkg/validation/crossfield_test.go:TestIdentityWithRef`, `pkg/validation/crossfield_test.go:TestIdentityInvalid`, `pkg/validation/crossfield_test.go:TestIdentityReserved`, `pkg/validation/crossfield_test.go:TestIdentityValid`, `pkg/validation/crossfield_test.go:TestWorkloadIdentity`, `pkg/validation/structural_test.go:TestIdentityNeeds25`, `pkg/diff/dependency_test.go:TestDiffDependencyIdentityNonBreaking`, `pkg/fleet/external_test.go:TestJoinIdentityOverridesAlias`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/with-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload-without-ref`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5` |
+
+### `dependencies[].cidrs`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The address ranges an external dependency is reached at. |
+| Runtime | `static-only` |
+| Evidence | none: the NetworkPolicy Pacto renders from it is the plan's render, never a runtime fact |
+| Rule | schema: unique CIDR strings, at least one; read only on an external dependency, where a default-deny environment allows egress to them (NoEgressTarget without them) |
+| Outcomes | SCHEMA_VIOLATION, NoEgressTarget at plan time |
+| Limitations | rendered only where the environment''s placement sets limits.defaultDeny |
+| Tests | unit: `pkg/block/network_test.go:TestNetworkExternalEgress`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs/invalid` |
+
+### `dependencies[].cidrs[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One address range, such as 203.0.113.0/24. |
+| Runtime | `static-only` |
+| Evidence | none: the NetworkPolicy Pacto renders from it is the plan's render, never a runtime fact |
+| Rule | schema: an address and a prefix length |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | rendered only where the environment''s placement sets limits.defaultDeny |
+| Tests | unit: `pkg/block/network_test.go:TestNetworkExternalEgress`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs[]/invalid` |
 
 ### `breaks`
 

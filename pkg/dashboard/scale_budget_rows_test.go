@@ -126,6 +126,7 @@ var notPageReads = map[string]string{
 	"connect":                    "how an agent connects to this dashboard's MCP endpoint, no fleet volume",
 	"delivery-adoptions":         "the GitOps objects that declare a step, read from the cluster: sized by declared objects, never by services",
 	"delivery-day2-facts":        "one Stage's workload, pod quota and backups (at most 20), no fleet volume",
+	"live-stream":                "a Server-Sent Events stream naming only the asOf and the changed entities of each snapshot change, no page read",
 	"block-drafts":               "one cursor page of the pending agent drafts in the drafts repository, sized by drafts, never by services",
 }
 

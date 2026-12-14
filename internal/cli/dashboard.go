@@ -218,6 +218,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				CORSOrigin: corsOrigin,
 				Fleet:      managerFleetProvider(mgr),
 				Published:  managerPublished(mgr),
+				Changed:    mgr.Changed,
 				Impact:     impactProviderForFleet(svc, identity.auth.Local(), fopts.Provenance),
 				AcceptPlan: dashboardAcceptPlan(svc, fopts.Provenance.Trust),
 				// The shared agent prompts, the text the MCP prompts give.

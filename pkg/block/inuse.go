@@ -49,6 +49,8 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 	if c.Kind == KindCatalog {
 		why = "comes from " + r.String()
 		msg = places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
+	} else if routes := routesStillUse(uses, path.Base(r.Repo)); routes != "" {
+		msg = routes + " (" + places(uses) + "): move them to another gateway or remove them first"
 	}
 	if c.Kind == KindService && c.Action == ActionRetire {
 		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them
@@ -197,12 +199,16 @@ func folded(intent, base, facts string) string {
 
 // factsOf is the digest of the facts change c is decided from, "" when it
 // reads none: what uses the block a removal names, and the installation
-// facts the values of an edit that fills a block are checked against. A
-// uses answer that cannot be read is the in-use refusal.
-func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, *refusal.Refusal) {
+// facts the values of an edit that fills a block are checked against, and
+// the digest each gateway a service plan's routes name was pinned at. A
+// uses answer that cannot be read is the in-use refusal; a gateway that
+// cannot be read, its refusal.
+func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *refusal.Refusal) {
+	c := p.Change
 	var read struct {
-		Uses  *[]Use `json:"uses,omitempty"`
-		Facts *Facts `json:"facts,omitempty"`
+		Uses     *[]Use            `json:"uses,omitempty"`
+		Facts    *Facts            `json:"facts,omitempty"`
+		Gateways map[string]string `json:"gateways,omitempty"`
 	}
 	if removes(c) && !keeps(spec, c) && spec.InUse != nil {
 		uses, err := spec.InUse(ctx, k, removedRef(c))
@@ -215,7 +221,14 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, 
 		f := k.facts(ctx)
 		read.Facts = &f
 	}
-	if read.Uses == nil && read.Facts == nil {
+	gw := k.gateways(ctx, p)
+	if len(gw.refusals) > 0 {
+		return "", &gw.refusals[0]
+	}
+	if len(gw.pins) > 0 {
+		read.Gateways = gw.pins
+	}
+	if read.Uses == nil && read.Facts == nil && read.Gateways == nil {
 		return "", nil
 	}
 	data, _ := json.Marshal(read) // plain values; marshalling cannot fail
@@ -231,7 +244,7 @@ func digestOf(data []byte) string {
 func (k *Kernel) seal(ctx context.Context, spec KindSpec, p *Plan) error {
 	base, r := k.head(ctx, p.Change)
 	if r == nil {
-		p.FactsDigest, r = k.factsOf(ctx, spec, p.Change)
+		p.FactsDigest, r = k.factsOf(ctx, spec, *p)
 	}
 	if r != nil {
 		p.Refusals = append(p.Refusals, *r)
@@ -252,7 +265,7 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (P
 	if r != nil {
 		return p, r
 	}
-	facts, r := k.factsOf(ctx, spec, p.Change)
+	facts, r := k.factsOf(ctx, spec, p)
 	if r != nil {
 		return p, r
 	}

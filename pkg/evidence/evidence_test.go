@@ -823,3 +823,36 @@ func TestProducedClusterBounded(t *testing.T) {
 		t.Errorf("wire form = %s", raw)
 	}
 }
+
+// TestProvisionedObjects: each object names a kind Pacto reads, a condition
+// that kind reports, a Kubernetes status, a sha256 hash and an object name;
+// a NetworkPolicy never reads Enforced False, and a report holds at most
+// MaxProvisionObjects.
+func TestProvisionedObjects(t *testing.T) {
+	ok := ProvisionedObject{Kind: "Gateway", Name: "infra/shared", Hash: "sha256:" + strings.Repeat("0", 64),
+		Condition: ConditionProgrammed, Status: ConditionFalse}
+	p := ProvisionedObservation{Provider: "gateway-api", Phase: PhaseReady, Objects: []ProvisionedObject{ok,
+		{Kind: "NetworkPolicy", Name: "deny", Hash: ok.Hash, Condition: ConditionEnforced, Status: ConditionUnknown}}}
+	if err := ValidateProvisioned(p); err != nil {
+		t.Fatal(err)
+	}
+	for name, mod := range map[string]func(*ProvisionedObject){
+		"kind":           func(o *ProvisionedObject) { o.Kind = "Pod" },
+		"condition":      func(o *ProvisionedObject) { o.Condition = ConditionReady },
+		"status":         func(o *ProvisionedObject) { o.Status = "Maybe" },
+		"enforced false": func(o *ProvisionedObject) { o.Kind, o.Condition = "NetworkPolicy", ConditionEnforced },
+		"hash":           func(o *ProvisionedObject) { o.Hash = "md5:00" },
+		"name":           func(o *ProvisionedObject) { o.Name = "A/B/C" },
+		"long name":      func(o *ProvisionedObject) { o.Name = strings.Repeat("a", 63) + "/" + strings.Repeat("a", 254) },
+	} {
+		o := ok
+		mod(&o)
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "gateway-api", Phase: PhaseReady, Objects: []ProvisionedObject{o}}); err == nil {
+			t.Errorf("%s: accepted %+v", name, o)
+		}
+	}
+	p.Objects = make([]ProvisionedObject, MaxProvisionObjects+1)
+	if err := ValidateProvisioned(p); err == nil {
+		t.Error("too many objects accepted")
+	}
+}

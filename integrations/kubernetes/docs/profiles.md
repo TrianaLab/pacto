@@ -209,6 +209,11 @@ wherever Crossplane is served, and adds:
   Secrets or Crossplane packages;
 - read on XRDs and Compositions, and `get` and `update` by name on its key
   Secret and state ConfigMap, which the operator creates;
+- `get`, `list` and `watch` on Gateways, HTTPRoutes, GRPCRoutes,
+  NetworkPolicies, Certificates and DNSEndpoints, so each report names the
+  objects a composite composed with one condition each, and `get` by name on
+  the `cilium` and `calico-node` DaemonSets, the evidence a NetworkPolicy is
+  enforced;
 - a trust entry that lets its key report `ResourceProvisioned` only.
 
 The chart README lists every rule under Privileges.

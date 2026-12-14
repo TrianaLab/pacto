@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -69,6 +70,9 @@ type blockArgs struct {
 	overlay string
 	// adopt are the adoption plan's flags, registered on pacto block plan.
 	adopt adoptArgs
+	// interfaces are the interfaces a scratch or external start names
+	// inline, as <name>:<port>/<protocol>.
+	interfaces []string
 }
 
 // register adds the shared flags to f.
@@ -120,6 +124,34 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.BoolVar(&a.req.RequirePostQuantum, "require-post-quantum", false, "with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)")
 	f.StringArrayVar(&a.acceptUnsigned, "accept-unsigned", nil, "with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more")
 	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
+	f.StringArrayVar(&a.interfaces, "interface", nil, "with scratch (no folder) or external:, an interface the service exposes, as <name>:<port>/<protocol> (http or grpc); repeat it for more")
+}
+
+// inlineInterfaces sets the interfaces --interface names on start, a
+// scratch or external start; any other start refuses them.
+func (a *blockArgs) inlineInterfaces(start *block.Start) error {
+	if len(a.interfaces) == 0 {
+		return nil
+	}
+	var list *[]block.InlineInterface
+	switch start.Name() {
+	case "scratch":
+		list = &start.Scratch.Interfaces
+	case "external":
+		list = &start.External.Interfaces
+	default:
+		return refusal.New(refusal.ArgumentInvalid, "--interface", "--interface names an interface of a new service: it goes with --start scratch or --start external:<identity>")
+	}
+	for _, f := range a.interfaces {
+		name, rest, _ := strings.Cut(f, ":")
+		port, protocol, _ := strings.Cut(rest, "/")
+		n, err := strconv.Atoi(port)
+		if err != nil {
+			return refusal.New(refusal.ArgumentInvalid, "--interface", "--interface "+f+" is no <name>:<port>/<protocol>, such as api:8080/http")
+		}
+		*list = append(*list, block.InlineInterface{Name: name, Port: n, Protocol: protocol})
+	}
+	return nil
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
@@ -195,7 +227,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, err
 	}
 	c.Start = start
-	if err := a.goldenPathOptions(start); err != nil {
+	if err := cmp.Or(a.goldenPathOptions(start), a.inlineInterfaces(start)); err != nil {
 		return c, err
 	}
 	if c.Kind == block.KindAdoption {
@@ -746,7 +778,9 @@ func printRender(w io.Writer, objs []block.Object) {
 
 func newBlockPublishCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
-	var planFile, pending string
+	var pending string
+	var planFiles []string
+	var resumeFrom int
 	var approval block.Approval
 	cmd := &cobra.Command{
 		Use:   "publish [<kind>[/<name>]]",
@@ -800,7 +834,10 @@ pending list.`,
 			if pending != "" {
 				return a.publishPending(cmd, svc, v, d, pending, approval)
 			}
-			p, err := a.publishPlan(planFile, args)
+			if len(planFiles) > 1 || resumeFrom != 0 {
+				return a.publishSet(cmd, svc, v, d, planFiles, resumeFrom, approval)
+			}
+			p, err := a.publishPlan(strings.Join(planFiles, ""), args) // ponytail: one --plan or none here
 			if err != nil {
 				return err
 			}
@@ -812,7 +849,9 @@ pending list.`,
 	}
 	a.register(cmd.Flags())
 	f := cmd.Flags()
-	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed")
+	f.StringArrayVar(&planFiles, "plan", nil, "the plan pacto block plan -o json printed; repeat it to publish several in dependency order under one --change-set")
+	f.IntVar(&resumeFrom, "resume-from", 0, "with several --plan, the step to resume from: the failed step of the previous run")
+	f.StringVar(&approval.ChangeSet, "change-set", "", "the change set the publish belongs to, named in its audit record; with several --plan, a fresh one when unset")
 	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent planned (pacto block drafts), stored under --registry")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed: a different plan is refused")
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
@@ -848,11 +887,77 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	var r block.Ref
 	if dp := bc.Seen.DeclarePlan; dp == nil || dp.Unchanged == "" {
 		r, err = k.Publish(ctx, p, approval)
+		auditChangeSet(ctx, p, r, approval, err)
 	}
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
 	return printBlockPublished(cmd, v, a.output, r, bc.Seen, err)
+}
+
+// auditChangeSet writes the audit record of a publish that names a change
+// set, once it wrote r: a person who groups a terminal publish with others
+// asks for the record the dashboard and MCP write of every publish.
+func auditChangeSet(ctx context.Context, p block.Plan, r block.Ref, approval block.Approval, err error) {
+	if err == nil && approval.ChangeSet != "" {
+		auditBlock(ctx, "cli", approval.OnBehalfOf, p.Change, r, approval.ChangeSet)
+	}
+}
+
+// publishSet publishes the reviewed plans files hold one by one, in
+// dependency order (block.PublishSet) from step from, under one change
+// set: every file is read first, and one with no intent digest publishes
+// nothing. A failed step fails the command, naming the step to resume from.
+func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, files []string, from int, approval block.Approval) error {
+	approval.ChangeSet = cmp.Or(approval.ChangeSet, block.NewChangeSet())
+	plans := make([]block.Plan, len(files))
+	for i, f := range files {
+		p, err := a.publishPlan(f, nil)
+		if err == nil && p.IntentDigest == "" {
+			err = refusal.New(refusal.ArgumentInvalid, "--plan", f+" holds no intent digest: save the plan pacto block plan -o json printed")
+		}
+		if err != nil {
+			return err
+		}
+		plans[i] = p
+	}
+	k := d.blockKernel(svc)
+	steps, err := block.PublishSet(plans, from, func(_ int, p block.Plan) (block.Ref, error) {
+		bc, err := a.caller(cmd, svc, d, p.Change)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		bc.Declare.Draft = bc.Declare.Draft || approval.Agent
+		ctx := app.WithBlockCaller(cmd.Context(), bc)
+		r, err := k.Publish(ctx, p, approval)
+		auditChangeSet(ctx, p, r, approval, err)
+		return r, err
+	})
+	if err != nil {
+		return err
+	}
+	return printPublishSet(cmd, v, a.output, approval.ChangeSet, steps)
+}
+
+// printPublishSet prints each step of an ordered publish, and fails when
+// one failed, naming the step a retry resumes from.
+func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet string, steps []block.PublishStep) error {
+	var err error
+	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
+		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
+	}
+	if blockJSON(v, output) {
+		return printJSONExit(cmd, struct {
+			ChangeSet string              `json:"changeSet"`
+			Steps     []block.PublishStep `json:"steps"`
+		}{changeSet, steps}, err)
+	}
+	w := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(w, "change set %s\n", changeSet)
+	for i, s := range steps {
+		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
+	}
+	return err
 }
 
 // afterPublish runs once publish wrote r: --pr opens the pull request and

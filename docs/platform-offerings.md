@@ -267,5 +267,4 @@ and never names them:
 Environment files change only `tunable` fields (`x-pacto-tier`);
 [Offering parameters](contract-reference/environments.md#offering-parameters)
 lists the codes. [Offering parameter rules](offering-schema.md) covers
-closed schemas, `x-pacto-allowed`, `x-pacto-dependency`, `x-pacto-refusal`,
-digest pins and setup steps.
+closed schemas, the `x-pacto-*` keywords, digest pins and setup steps.

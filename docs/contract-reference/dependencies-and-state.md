@@ -22,6 +22,7 @@ Declares dependencies on other services via their Pacto contracts.
 | `external` | boolean | No | `true` when something outside this Pacto system delivers the dependency. Needs `pactoVersion: "2.1"` |
 | `version` | string | Only for `external` without `ref` | The version it runs against, as free text |
 | `identity` | string | No | On `external` without `ref`, the canonical identity of the external system. See [Name an external system](#name-an-external-system). Needs `pactoVersion: "2.5"`. With `ref`, the SPIFFE ID the provider's workload presents. See [Name the provider's workload](#name-the-providers-workload). Needs `pactoVersion: "2.6"` |
+| `cidrs` | string list | No | Only for `external`. The address ranges the dependency is reached at, which an environment that denies by default allows egress to. See [Allow only the traffic contracts declare](../network-policies.md). Needs `pactoVersion: "2.6"` |
 | `requires` | list | No | Guarantees this service relies on from the provider. See [Required guarantees](#required-guarantees). Needs `pactoVersion: "2.2"` |
 
 !!! note

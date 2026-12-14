@@ -1,12 +1,14 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -196,8 +198,9 @@ type BlockWriter interface {
 	Plan(r *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error)
 	// Publish writes plan p, bound to the intent digest the person
 	// reviewed: a draft on their behalf (draft true) or signed by their
-	// fresh login.
-	Publish(r *http.Request, w *DeclareWorkload, p block.Plan) (ref block.Ref, draft bool, err error)
+	// fresh login. changeSet, when set, groups the publish with the others
+	// of one action in its audit record.
+	Publish(r *http.Request, w *DeclareWorkload, p block.Plan, changeSet string) (ref block.Ref, draft bool, err error)
 	// Test runs the conformance suite on the draft plan p would publish,
 	// planned again for the person; it writes nothing.
 	Test(r *http.Request, w *DeclareWorkload, p block.Plan) (block.Report, error)
@@ -247,6 +250,7 @@ type BlockChangeInput struct {
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
 	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs); its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
 	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
+	Origin              string                    `json:"origin,omitempty" enum:"canvas" doc:"canvas for a change the canvas drew: an environment a ladder change adds denies by default (limits.defaultDeny)"`
 	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
 
@@ -254,7 +258,8 @@ type BlockChangeInput struct {
 // decodes its arguments.
 func (in BlockChangeInput) change() (block.Change, error) {
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
-		Language: in.Language, Variables: in.Variables, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit}
+		Language: in.Language, Variables: in.Variables, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
+		Origin: in.Origin}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
 	}
@@ -305,7 +310,26 @@ type blockPlanOutput struct{ Body BlockPlan }
 type BlockPublishInput struct {
 	BlockChangeInput
 	IntentDigest string `json:"intentDigest" minLength:"1" maxLength:"128" doc:"The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale"`
+	ChangeSet    string `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent"`
 }
+
+// BlockPublishSetInput is the changes a person reviewed, published in
+// dependency order with one change set id.
+type BlockPublishSetInput struct {
+	Changes    []BlockPublishInput `json:"changes" minItems:"1" maxItems:"64" doc:"The reviewed changes, each with its intent digest; they publish in dependency order (ladder and placement, interface, adapter, offering, services in the order given, policy and Stage), not in the order listed"`
+	ChangeSet  string              `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every block's audit record names; a fresh one when absent. A retry passes the one the first answer named"`
+	ResumeFrom int                 `json:"resumeFrom,omitempty" minimum:"0" maximum:"63" doc:"The step to resume from, by its position in steps: the failed step of the previous answer; the steps before it are skipped"`
+}
+
+// BlockPublishedSet is what an ordered publish wrote, step by step.
+type BlockPublishedSet struct {
+	ChangeSet string              `json:"changeSet" doc:"The change set every block's audit record names"`
+	Steps     []block.PublishStep `json:"steps" doc:"Every block in publish order: published, failed (the first failure stops the rest) or skipped"`
+}
+
+type blockPublishSetInput struct{ Body BlockPublishSetInput }
+
+type blockPublishSetOutput struct{ Body BlockPublishedSet }
 
 // BlockPublished is what a publish wrote.
 type BlockPublished struct {
@@ -401,12 +425,56 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		if err != nil {
 			return nil, err
 		}
-		ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest})
+		ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest}, in.Body.ChangeSet)
 		if err != nil {
 			return nil, blockError(err)
 		}
 		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: draft}}, nil
 	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-publish-set", Method: http.MethodPost, Path: "/api/block/publish/set", Tags: []string{"Blocks"},
+		Summary:     "Publish reviewed block changes in order",
+		Description: "Publishes several changes a person planned and reviewed, one by one through the same path POST /api/block/publish takes, in dependency order and under one change set id. The first failure stops the rest: the answer says what landed, and a retry with resumeFrom at the failed step resumes there. A change that does not decode refuses the whole set before anything is written.",
+	}, func(ctx context.Context, in *blockPublishSetInput) (*blockPublishSetOutput, error) {
+		return s.publishSet(ctx, w, in.Body)
+	})
+	s.registerBlockPreview(api, w)
+}
+
+// publishSet decodes every change of in first, then publishes them in
+// dependency order through w, one by one, under one change set id.
+func (s *Server) publishSet(ctx context.Context, w BlockWriter, in BlockPublishSetInput) (*blockPublishSetOutput, error) {
+	set := cmp.Or(in.ChangeSet, block.NewChangeSet())
+	subjects, plans, err := s.decodeSet(ctx, in.Changes, set)
+	if err != nil {
+		return nil, err
+	}
+	steps, err := block.PublishSet(plans, in.ResumeFrom, func(i int, p block.Plan) (block.Ref, error) {
+		ref, _, err := w.Publish(requestFrom(ctx), subjects[i], p, set)
+		return ref, err
+	})
+	if err != nil {
+		return nil, blockError(err)
+	}
+	return &blockPublishSetOutput{Body: BlockPublishedSet{ChangeSet: set, Steps: steps}}, nil
+}
+
+// decodeSet decodes every reviewed change of a set under change set set,
+// each with its subject and as the plan its intent digest names.
+func (s *Server) decodeSet(ctx context.Context, changes []BlockPublishInput, set string) ([]*DeclareWorkload, []block.Plan, error) {
+	subjects := make([]*DeclareWorkload, len(changes))
+	plans := make([]block.Plan, len(changes))
+	for i, item := range changes {
+		if item.ChangeSet != "" && item.ChangeSet != set {
+			return nil, nil, blockError(refusal.New(refusal.ArgumentInvalid, "changes["+strconv.Itoa(i)+"].changeSet", "every change of a set publishes under the set's changeSet: drop it from the change"))
+		}
+		subject, c, err := s.blockChange(ctx, item.BlockChangeInput)
+		if err != nil {
+			return nil, nil, err
+		}
+		subjects[i], plans[i] = subject, block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: item.IntentDigest}
+	}
+	return subjects, plans, nil
 }
 
 // planView is plan p as the routes answer it, with the ticket that starts

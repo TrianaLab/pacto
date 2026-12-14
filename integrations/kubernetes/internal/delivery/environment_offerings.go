@@ -128,7 +128,7 @@ func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, 
 	if r.InstallerRole == "" {
 		return
 	}
-	for _, o := range delivery.InstallerObjects(ns, r.InstallerRole) {
+	for _, o := range delivery.InstallerObjects(name, r.InstallerRole) {
 		if why := r.store().createOwned(ctx, &st.state, &unstructured.Unstructured{Object: o}, o["kind"].(string), delivery.ServiceRef{}, name); why != "" {
 			st.missed = append(st.missed, why)
 			return

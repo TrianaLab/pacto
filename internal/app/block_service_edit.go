@@ -248,10 +248,13 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	}
 	reg := s.store(caller.Declare)
 	newest, _, b, err := newestPublished(ctx, reg, d.repo, AcceptOptions{})
-	if err != nil {
+	pinned := c.Start != nil && c.Start.Revision != nil
+	if r, ok := refusal.As(err); err != nil && (!ok || r.Code != refusal.NotPublished || !pinned || c.Preview == "") {
+		// A new service's preview revision edits (its discard) with no
+		// published version beside it; any other edit needs one.
 		return d, revisionUnread(d.repo, err)
 	}
-	if c.Start != nil && c.Start.Revision != nil {
+	if pinned {
 		if b, err = reg.Pull(ctx, d.repo+"@"+c.Start.Revision.Digest); err != nil {
 			return d, refusal.New(refusal.NotFound, "start.revision", "reading "+d.repo+"@"+c.Start.Revision.Digest+": "+err.Error())
 		}
@@ -265,7 +268,14 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	}
 	d.diff = *diff.Compare(ctx, b.Contract, nc, b.FS, mapFS(d.files))
 	d.from, d.to = b, &contract.Bundle{Contract: nc, FS: mapFS(d.files)}
-	return d, d.raise(newest, c.Edit.Set["version"])
+	if err := d.raise(newest, c.Edit.Set["version"]); err != nil || c.Preview == "" {
+		return d, err
+	}
+	// A preview's revision is a prerelease of the version the edit
+	// publishes, which never becomes the head the reviewed plan publishes over.
+	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview)
+	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	return d, nil
 }
 
 // raise sets d's version: the one the edit sets, checked against the bump

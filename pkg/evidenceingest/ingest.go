@@ -979,6 +979,9 @@ type ProvisioningDTO struct {
 	// Cluster is the identity of the cluster an environment offering
 	// produced (see evidence.ProducedCluster).
 	Cluster *evidence.ProducedCluster `json:"cluster,omitempty"`
+	// Objects are the native objects the resource composed (see
+	// evidence.ProvisionedObject).
+	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
 }
 
 // UsageDTO is one provider-reported usage observation: what the resource a
@@ -1153,7 +1156,7 @@ func appendResourceReports(out *TargetsResponse, rec Record, budget int) int {
 			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: string(p.Phase), Outcome: string(o.Outcome),
 			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt, UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap,
 			ConnectionSecret: p.ConnectionSecret,
-			ExpiresAt:        p.ExpiresAt, Reason: p.Reason, Cluster: p.Cluster,
+			ExpiresAt:        p.ExpiresAt, Reason: p.Reason, Cluster: p.Cluster, Objects: p.Objects,
 		})
 	}
 	return budget

@@ -73,13 +73,13 @@ func TestDashboardBlocks(t *testing.T) {
 	p, ticket, err := w.Plan(r, nil, block.Change{Kind: block.KindService, Name: "pay"})
 	expect(t, err == nil && p.IntentDigest == "sha256:i" && ticket == "" && pl.changes[0].Registry == "reg.io/acme",
 		"plan in the dashboard's registry: %v %+v", err, pl.changes)
-	ref, draft, err := w.Publish(r, nil, block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: "pay", Registry: "reg.io/acme/team"}, IntentDigest: "sha256:i"})
+	ref, draft, err := w.Publish(r, nil, block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: "pay", Registry: "reg.io/acme/team"}, IntentDigest: "sha256:i"}, "")
 	expect(t, err == nil && draft && ref.Repo == "reg.io/acme/team/pay" && pl.approved[0].Agent,
 		"a publish is a draft below the registry: %v %v %+v", err, ref, pl.approved)
 	_, _, err = w.Plan(r, nil, block.Change{Kind: block.KindService, Registry: "evil.io/x"})
 	rf, ok := refusal.As(err)
 	expect(t, ok && rf.Code == refusal.NotAllowed && rf.Path == "registry", "another registry is refused: %v", err)
-	_, _, err = w.Publish(r, nil, block.Plan{Kind: block.KindService, Change: block.Change{Kind: block.KindService, Registry: "reg.io/acmeX"}, IntentDigest: "sha256:i"})
+	_, _, err = w.Publish(r, nil, block.Plan{Kind: block.KindService, Change: block.Change{Kind: block.KindService, Registry: "reg.io/acmeX"}, IntentDigest: "sha256:i"}, "")
 	expect(t, err != nil, "a sibling registry is refused")
 	_, _, err = w.Plan(r, nil, block.Change{Kind: block.KindService, Start: &block.Start{Workload: new(string)}})
 	expect(t, err != nil && !errors.Is(err, context.Canceled), "a workload with no cluster fails: %v", err)
@@ -131,10 +131,11 @@ func TestDashboardBlocksSharedSigns(t *testing.T) {
 	expect(t, err == nil && p.IntentDigest != "" && ticket == "ticket-"+p.IntentDigest && strings.Contains(string(p.Declarations), "invoices"),
 		"plan %v %q %+v", err, ticket, p)
 	expect(t, slices.Contains(h.bearers, "https:// person-token"), "the cluster is read as the person: %v", h.bearers)
-	ref, draft, err := w.Publish(h.req(), &subject, block.Plan{Kind: p.Kind, Change: invoicesChange(), IntentDigest: p.IntentDigest})
+	ref, draft, err := w.Publish(h.req(), &subject, block.Plan{Kind: p.Kind, Change: invoicesChange(), IntentDigest: p.IntentDigest}, "canvas-1")
 	expect(t, err == nil && !draft && ref.Version == "0.1.0", "publish %v %v %v", err, ref, draft)
 	expect(t, slices.Equal(h.reviews, []string{"/billing/deployments/update/invoices"}), "reviews %v", h.reviews)
-	expect(t, strings.Contains(h.log.String(), "verb=block-publish") && strings.Contains(h.log.String(), "actor=ana@acme.com"), "audit %s", h.log)
+	expect(t, strings.Contains(h.log.String(), "verb=block-publish") && strings.Contains(h.log.String(), "actor=ana@acme.com") &&
+		strings.Contains(h.log.String(), "changeSet=canvas-1"), "audit %s", h.log)
 	got, err := publish.SignersOf(t.Context(), publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), h.w.host), h.ss.Root, false, ref.Repo, ref.Digest)
 	expect(t, err == nil && len(got) == 1 && got[0].Subject == "ana@acme.com", "signed by the person: %+v %v", got, err)
 }
@@ -161,11 +162,11 @@ func TestDashboardBlocksSharedRefusals(t *testing.T) {
 	c.Registry = "evil.io/x"
 	_, _, err = w.Plan(h.req(), &subject, c)
 	expect(t, refusalCode(err) == refusal.NotAllowed, "another registry %v", err)
-	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:old"})
+	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:old"}, "")
 	expect(t, refusalCode(err) == refusal.PlanStale, "a moved plan %v", err)
 	p, _, _ := w.Plan(h.req(), &subject, invoicesChange())
 	h.d.take = func(*http.Request, string) (string, bool) { return "", false }
-	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: p.IntentDigest})
+	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: p.IntentDigest}, "")
 	expect(t, refusalCode(err) == refusal.SignerNotAllowed, "a used login %v", err)
 	h.st.Method = "token"
 	_, _, err = w.Plan(h.req(), &subject, invoicesChange())
@@ -185,7 +186,7 @@ func TestDashboardBlocksSharedRefusals(t *testing.T) {
 	h = newDeclareHost(t, false, true)
 	w = sharedBlocks(t, h)
 	h.allow = func(_, verb string) (bool, error) { return verb != "update", nil }
-	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"})
+	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"}, "")
 	expect(t, refusalCode(err) == refusal.NotAllowed && len(h.tags(t)) == 0, "no update on the workload %v", err)
 }
 
@@ -200,7 +201,7 @@ func TestDashboardBlocksSharedForeignRepo(t *testing.T) {
 	dev := h.addDevInvoices(t)
 	dp, _, err := w.Plan(h.req(), &dev, invoicesChange())
 	expect(t, err == nil, "dev plans: %v", err)
-	_, _, err = w.Publish(h.req(), &dev, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: dp.IntentDigest})
+	_, _, err = w.Publish(h.req(), &dev, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: dp.IntentDigest}, "")
 	expect(t, refusalCode(err) == refusal.NotAllowed && slices.Equal(h.tags(t), []string{"draft-1"}), "another workload's repository %v %v", err, h.tags(t))
 }
 
@@ -249,7 +250,7 @@ func TestDashboardBlocksSharedGoldenPath(t *testing.T) {
 	c := block.Change{Kind: block.KindGoldenPath, Start: &block.Start{Inferred: &block.Ref{Repo: "default/springboot-service"}}}
 	p, ticket, err := w.Plan(h.req(), &tw, c)
 	expect(t, err == nil && ticket != "" && strings.Contains(string(p.Declarations), "template: {}"), "plan %v %+v", err, p)
-	ref, draft, err := w.Publish(h.req(), &tw, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest})
+	ref, draft, err := w.Publish(h.req(), &tw, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}, "")
 	expect(t, err == nil && !draft && ref.Version == "0.1.0", "publish %v %v", err, ref)
 	expect(t, slices.Contains(h.reviews, "/pacto-delivery/pactos/update/"), "reviews %v", h.reviews)
 	_, _, err = w.Plan(h.req(), &tw, c)
@@ -275,7 +276,7 @@ func TestDashboardBlocksSharedClaimAndErrors(t *testing.T) {
 	ghost.Name = name
 	_, _, err = w.Plan(h.req(), &ghost, block.Change{Kind: block.KindService, Start: &block.Start{Workload: &name}})
 	expect(t, err != nil, "a workload the cluster does not run %v", err)
-	_, _, err = w.Publish(h.req(), nil, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"})
+	_, _, err = w.Publish(h.req(), nil, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"}, "")
 	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "no subject %v", err)
 }
 

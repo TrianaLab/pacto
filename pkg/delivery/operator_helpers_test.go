@@ -3,6 +3,8 @@ package delivery
 import (
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // TestOperatorHelpers: the helpers only the Kubernetes integration calls
@@ -14,8 +16,9 @@ func TestOperatorHelpers(t *testing.T) {
 	if AdoptionAPIVersion(KindApplication) != "argoproj.io/v1alpha1" || AdoptionAPIVersion("Deployment") != "" {
 		t.Error("adoption apiVersion")
 	}
-	objs := InstallerObjects("pacto-env-pr-1", "pacto-composition-installer")
-	if len(objs) == 0 || objs[0]["kind"] != "ServiceAccount" {
+	objs := InstallerObjects("pr-1", "pacto-composition-installer")
+	if len(objs) == 0 || objs[0]["kind"] != "ServiceAccount" || dig(objs[0], "metadata", "namespace") != EnvironmentNamespaceOf("pr-1") ||
+		dig(objs[1], "metadata", "annotations").(map[string]any)[block.AnnotationFrom] != "environment/pr-1" {
 		t.Errorf("installer objects %v", objs)
 	}
 	Mira{}.advisory()

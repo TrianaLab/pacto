@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // BlockUses is who uses the block r names in snap, the in-use answer of
@@ -60,6 +61,9 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 			out = append(out, block.Use{Service: n})
 		}
 	}
+	if kind == block.KindService {
+		out = append(out, routeUses(snap, name)...)
+	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
 	}
@@ -67,6 +71,27 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 		return out, &block.PartialUses{Uses: out, Reason: partial}
 	}
 	return out, nil
+}
+
+// routeUses is a use per route behind the gateway service gateway: each
+// configuration of a service's newest contract read whose values.gateway
+// names it (the one property x-pacto-service may close), sorted by
+// service and route.
+func routeUses(snap *FleetSnapshot, gateway string) []block.Use {
+	var out []block.Use
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rec := snap.Services[key]
+		rev := NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
+		if rev == nil {
+			continue
+		}
+		for _, cfg := range rev.Contract.Configurations {
+			if cfg.Values[schemax.GatewayProperty] == gateway {
+				out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " route " + cfg.Name, Route: cfg.Name})
+			}
+		}
+	}
+	return out
 }
 
 // OfferingProviders is every service of snap that provides the offering name.

@@ -587,6 +587,7 @@ func (s *Server) stubProvidersForSchemaExport() {
 		BlockAsker
 	}{}
 	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
+	s.opts.Changed = func() <-chan struct{} { return nil }
 }
 
 // schemaCreator registers both create-service routes for the schema export.

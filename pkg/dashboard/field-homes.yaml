@@ -129,6 +129,8 @@ schema:
   "dependencies[].requires[].timeout": {today: "RevisionEntity / Declared dependencies", home: {page: revision, section: dependencies}}
   "dependencies[].version": {today: "ServiceEntity / Resources from offerings", home: {page: revision, section: dependencies}}
   "dependencies[].identity": {today: "none", home: {page: revision, section: dependencies}}
+  "dependencies[].cidrs": {container: its fields have their own entries}
+  "dependencies[].cidrs[]": {today: "none", home: {page: revision, section: dependencies}}
   "breaks": {container: its fields have their own entries}
   "breaks[]": {container: its fields have their own entries}
   "breaks[].consumers": {container: its fields have their own entries}
@@ -223,6 +225,9 @@ schema:
   "interface.outputs.status[].echoes": {today: "none", home: {page: revision, section: interface}}
   "interface.conditions": {container: its fields have their own entries}
   "interface.conditions[]": {today: "none", home: {page: revision, section: interface}}
+  "interface.network": {container: its fields have their own entries}
+  "interface.network.port": {today: "none", home: {page: revision, section: interface}}
+  "interface.network.protocol": {today: "none", home: {page: revision, section: interface}}
   "interface.creates": {container: its fields have their own entries}
   "interface.creates[]": {container: its fields have their own entries}
   "interface.creates[].group": {today: "none", home: {page: revision, section: interface}}

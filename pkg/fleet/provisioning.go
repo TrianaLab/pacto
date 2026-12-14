@@ -37,30 +37,31 @@ const (
 // speaks for the use. Verified is true only for reports accepted through
 // signed envelopes.
 type ProvisioningStatus struct {
-	Environment   string     `json:"environment,omitempty"`
-	Entry         string     `json:"entry,omitempty"`
-	Phase         string     `json:"phase" enum:"Requested,Provisioning,Ready,Failed,Deleting,Unknown"`
-	ReportedPhase string     `json:"reportedPhase,omitempty"`
-	Revision      *EntityRef `json:"revision,omitempty"`
-	Provider      string     `json:"provider,omitempty"`
-	ExternalRef   string     `json:"externalRef,omitempty"`
-	Secret        string     `json:"secret,omitempty" doc:"The Secret the provider wrote the connection keys to, from the current signed report; empty when no such report names one"`
-	Source        string     `json:"source,omitempty"`
-	SourceKind    string     `json:"sourceKind,omitempty"`
-	Producer      string     `json:"producer,omitempty"`
-	ProducerKeyID string     `json:"producerKeyId,omitempty"`
-	Provenance    string     `json:"provenance" enum:"observed"`
-	Verified      bool       `json:"verified"`
-	AsOf          *time.Time `json:"asOf,omitempty"`
-	Stale         bool       `json:"stale,omitempty"`
-	Conflict      []string   `json:"conflict,omitempty"`
-	Reason        string     `json:"reason,omitempty"`
-	Suggestion    string     `json:"suggestion,omitempty" doc:"One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain"`
-	Conformance   string     `json:"conformance,omitempty" enum:"mismatch" doc:"mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so"`
-	Mismatches    []string   `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
-	Wired         string     `json:"wired,omitempty" enum:"yes,no,unknown" doc:"For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret"`
-	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage,values-unobservable" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched, values-unobservable for a Helm release whose values its provider does not report (mismatches lists where its render differs from the values captured at draft, evidence only); empty for any other resource"`
-	ExpiresAt     *time.Time `json:"expiresAt,omitempty" doc:"When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none"`
+	Environment   string                       `json:"environment,omitempty"`
+	Entry         string                       `json:"entry,omitempty"`
+	Phase         string                       `json:"phase" enum:"Requested,Provisioning,Ready,Failed,Deleting,Unknown"`
+	ReportedPhase string                       `json:"reportedPhase,omitempty"`
+	Revision      *EntityRef                   `json:"revision,omitempty"`
+	Provider      string                       `json:"provider,omitempty"`
+	ExternalRef   string                       `json:"externalRef,omitempty"`
+	Secret        string                       `json:"secret,omitempty" doc:"The Secret the provider wrote the connection keys to, from the current signed report; empty when no such report names one"`
+	Source        string                       `json:"source,omitempty"`
+	SourceKind    string                       `json:"sourceKind,omitempty"`
+	Producer      string                       `json:"producer,omitempty"`
+	ProducerKeyID string                       `json:"producerKeyId,omitempty"`
+	Provenance    string                       `json:"provenance" enum:"observed"`
+	Verified      bool                         `json:"verified"`
+	AsOf          *time.Time                   `json:"asOf,omitempty"`
+	Stale         bool                         `json:"stale,omitempty"`
+	Conflict      []string                     `json:"conflict,omitempty"`
+	Reason        string                       `json:"reason,omitempty"`
+	Suggestion    string                       `json:"suggestion,omitempty" doc:"One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain"`
+	Conformance   string                       `json:"conformance,omitempty" enum:"mismatch" doc:"mismatch when the current signed report lists paths where the resource differs from the request; empty when no such report says so"`
+	Mismatches    []string                     `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
+	Wired         string                       `json:"wired,omitempty" enum:"yes,no,unknown" doc:"For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret"`
+	Wrap          string                       `json:"wrap,omitempty" enum:"observe,ready-to-manage,values-unobservable" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched, values-unobservable for a Helm release whose values its provider does not report (mismatches lists where its render differs from the values captured at draft, evidence only); empty for any other resource"`
+	ExpiresAt     *time.Time                   `json:"expiresAt,omitempty" doc:"When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none"`
+	Objects       []evidence.ProvisionedObject `json:"objects,omitempty" doc:"The native objects the resource composed, each with a hash and one condition, from the current signed report; empty when it names none"`
 	// usageNotReportedBy is the producer of the current signed report when it
 	// states it reports no usage; never serialized.
 	usageNotReportedBy string
@@ -111,6 +112,7 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches), Wrap: raw.Wrap,
 			ConnectionSecret: raw.ConnectionSecret,
 			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason, Cluster: copyCluster(raw.Cluster),
+			Objects: slices.Clone(raw.Objects),
 		})
 		snap.sawAdapter(&snap.Provisioning[len(snap.Provisioning)-1])
 	}
@@ -152,7 +154,7 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	}
 	return evidence.ValidateProvisioned(evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef,
 		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches, Wrap: raw.Wrap,
-		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret, Cluster: raw.Cluster}) == nil
+		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret, Cluster: raw.Cluster, Objects: raw.Objects}) == nil
 }
 
 // copyCluster is a copy of c, so a record never shares its source's.
@@ -168,7 +170,7 @@ func copyCluster(c *evidence.ProducedCluster) *evidence.ProducedCluster {
 // no payload; the environment it is about still names its row.
 func unobservedProvisioning(raw RawProvisioning) bool {
 	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil && raw.Wrap == "" && raw.ConnectionSecret == "" &&
-		raw.ExpiresAt == nil && raw.Reason == "" && raw.Cluster == nil && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
+		raw.ExpiresAt == nil && raw.Reason == "" && raw.Cluster == nil && raw.Objects == nil && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
 }
 
 // aheadOfAccept reports whether a report dated observedAt runs more than
@@ -871,7 +873,7 @@ func (st *ProvisioningStatus) readStatements(rec *ProvisioningRecord) {
 	if !rec.Verified {
 		return
 	}
-	st.Mismatches, st.Wrap = slices.Clone(rec.Mismatches), rec.Wrap
+	st.Mismatches, st.Wrap, st.Objects = slices.Clone(rec.Mismatches), rec.Wrap, slices.Clone(rec.Objects)
 	// A Helm release's mismatches are evidence captured at draft, never a
 	// difference found in what runs.
 	if len(st.Mismatches) > 0 && st.Wrap != evidence.WrapValuesUnobservable {

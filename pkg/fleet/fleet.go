@@ -2170,6 +2170,8 @@ type ProvisioningRecord struct {
 	// Cluster is the report's identity of the cluster an environment
 	// offering produced; nil for any other resource.
 	Cluster *evidence.ProducedCluster `json:"cluster,omitempty"`
+	// Objects are the report's native objects, each with one condition.
+	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

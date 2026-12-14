@@ -299,7 +299,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // Merging release C's backlog (ReplicasNeedPersistence, WrittenOutsideBlock,
 // ToolNotGranted and the Stage block codes in the code enum every tool
 // repeats) over that adds about 3 KB.
-const toolsListCeiling = 512_000
+// Merging the canvas backend (#668: its gateway, network and preview codes,
+// the ordered publish arguments and inline interfaces) measures 519.8 KB;
+// the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 520_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

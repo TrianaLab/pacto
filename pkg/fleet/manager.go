@@ -51,6 +51,8 @@ type Manager struct {
 	interval    time.Duration
 	// lastErr is the last refresh failure since current was published.
 	lastErr error
+	// changed is closed, and replaced, when a snapshot is published.
+	changed chan struct{}
 
 	flightMu sync.Mutex
 	inflight *refreshCall
@@ -76,7 +78,7 @@ type ManagerOptions struct {
 // published until the first successful Refresh. Only the first options value is
 // read.
 func NewManager(build Builder, opts ...ManagerOptions) *Manager {
-	m := &Manager{build: build, now: time.Now}
+	m := &Manager{build: build, now: time.Now, changed: make(chan struct{})}
 	if len(opts) > 0 {
 		if opts[0].Now != nil {
 			m.now = opts[0].Now
@@ -197,10 +199,20 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	}
 	m.mu.Lock()
 	m.current, m.publishedAt, m.lastErr = snap, m.now(), nil
+	close(m.changed)
+	m.changed = make(chan struct{})
 	m.mu.Unlock()
 	logging.LoggerFromContext(ctx).Debug("fleet snapshot published", "snapshotId", snap.SnapshotID, "services", len(snap.Services))
 	close(call.done)
 	return nil
+}
+
+// Changed returns a channel closed when the next snapshot is published. A
+// reader takes it before reading the snapshot, so no publish slips between.
+func (m *Manager) Changed() <-chan struct{} {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.changed
 }
 
 // Start records interval as the expected refresh interval, refreshes

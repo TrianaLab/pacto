@@ -540,6 +540,7 @@ pacto block plan <kind>[/<name>] [flags]
       --git-host string                     with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                   help for plan
       --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
+      --interface stringArray               with scratch (no folder) or external:, an interface the service exposes, as <name>:<port>/<protocol> (http or grpc); repeat it for more
       --kind string                         with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -578,6 +579,53 @@ pacto block plan <kind>[/<name>] [flags]
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
       --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
+```
+
+### `pacto block preview`
+
+Runs the plans pacto block plan -o json saved (--plan, repeated), each an
+edit of a published service or a new service (scratch, workload, external or
+golden path), in a temporary environment built from an environment offering:
+each change is planned again with the environment added and published,
+signed by you, as a prerelease &lt;version&gt;-preview.&lt;id&gt;. The
+promoter provisions the environment from that declaration and retires it at
+the end of --ttl. The reviewed plans stay as they were: pacto block publish
+--plan publishes them unchanged afterwards.
+
+--discard ends a preview early: each revision it published is published
+again without the environment, and a person approves the retire.
+
+```
+pacto block preview [flags]
+```
+
+**Examples:**
+
+```
+  # Preview two reviewed edits on the starter catalog's vcluster for two hours
+  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
+
+  # Read the preview's environment
+  pacto fleet entity environment preview-1a2b3c4d
+
+  # Discard it
+  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:...
+```
+
+**Flags:**
+
+```
+      --change-set string      the change set every publish names; a fresh one when unset
+      --compatibility string   with an oci:// --offering, the semver range of its versions the environment accepts
+      --discard stringArray    end a preview: a revision it published, oci://repo:version@digest; repeat it for more
+  -h, --help[=true|false]      help for preview
+      --offering string        the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
+  -o, --output string          output: text or json (default "text")
+      --plan stringArray       a reviewed plan pacto block plan -o json printed; repeat it for more
+      --registry string        the registry the services are published to, as host/path
+      --trust-file string      a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
+      --ttl duration           how long the preview lives, 15m to 72h (default 4h0m0s)
+      --values string          the values the environment sets on the offering's parameters, as one JSON object
 ```
 
 ### `pacto block publish`
@@ -647,6 +695,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --block string                        the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                        with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration                with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
+      --change-set string                   the change set the publish belongs to, named in its audit record; with several --plan, a fresh one when unset
       --contribution-trust string           with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string               the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                     with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
@@ -662,6 +711,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -h, --help[=true|false]                   help for publish
       --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                       the intent digest of the plan you reviewed: a different plan is refused
+      --interface stringArray               with scratch (no folder) or external:, an interface the service exposes, as <name>:<port>/<protocol> (http or grpc); repeat it for more
       --kind string                         with adoption/<name>: the kind of the object, as the plan named it
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
@@ -675,7 +725,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
       --pending string                      the id of a pending draft an agent planned (pacto block drafts), stored under --registry
-      --plan string                         the plan pacto block plan -o json printed
+      --plan stringArray                    the plan pacto block plan -o json printed; repeat it to publish several in dependency order under one --change-set
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
       --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
@@ -685,6 +735,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
       --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
+      --resume-from int                     with several --plan, the step to resume from: the failed step of the previous run
       --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
@@ -853,6 +904,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   -h, --help[=true|false]                   help for test
       --implements string                   with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of
       --intent string                       the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
+      --interface stringArray               with scratch (no folder) or external:, an interface the service exposes, as <name>:<port>/<protocol> (http or grpc); repeat it for more
       --language string                     with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --live[=true|false]                   run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof
       --max-items int                       with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
