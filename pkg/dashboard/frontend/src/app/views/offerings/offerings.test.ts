@@ -250,6 +250,14 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.cost-sec .s')?.textContent).toMatch(/^from OpenCost on eu-prod/);
   });
 
+  it('counts the services that request it once each, the same number as Used by (cold test 2, C10)', () => {
+    const d3 = { ...detail, offering: { ...detail.offering, consumers: { total: 3, items: [...detail.offering.consumers.items, { compatibility: '^17.0.0', consumer: { label: 'billing', status: 'Compliant' } }] } } };
+    show('#/offerings/postgresql', { page: { ...page({}, d3), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } } });
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2.');
+    expect(document.body.textContent).toContain('2 services request it');
+    expect(document.body.textContent).not.toContain('3 services request it');
+  });
+
   it('draws an offering page in three tabs: Overview for a consumer, How it is built and History (M16 phase 10)', async () => {
     show('#/offerings/postgresql', { page: { ...page(), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } }, mine: new Set(['billing']) });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
