@@ -30,7 +30,7 @@ service:
   name: subscriptions
   version: 1.0.0
   owner:
-    team: team-billing
+    team: billing
 workload: service
 configurations:
   - name: database

@@ -308,12 +308,15 @@ export function palDecisions(decs: { title: string; outcome: string; mayDecide: 
   palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
 }
 // The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
-// delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter.
+// delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter. The read pages
+// its services, so each typed word (but a start of "Stage") asks for the services whose name holds it: a fleet of more
+// services than one page still finds its Stage.
 export async function stageItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const env = await readEnvironments({}).catch(() => null);
+  const qs = [...new Set(words.filter((w) => !'stage'.startsWith(w)))].slice(0, 3);
+  const reads = await Promise.all((qs.length ? qs : ['']).map((q) => readEnvironments(q ? { q } : {}).catch(() => null)));
   const seen = new Set<string>();
-  return (env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
+  return reads.flatMap((env) => env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
     .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: [r.version, r.cluster].filter(Boolean).join(' · '), h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }

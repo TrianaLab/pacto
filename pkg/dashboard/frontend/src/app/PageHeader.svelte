@@ -54,19 +54,14 @@
   // The browser demo's "Show me how" (#600 M16 phase 12b, cold test minor 8): on an area's main page, help for that page
   // in place, with the guided demo of its user story one click further for whoever asks for it (leaving the page is the
   // reader's choice, never the button's). Offered only by a host that runs the demos (boot.js: __pactoShowMe) and stood
-  // aside while one runs (html[data-story]).
-  const SHOW_ME: Record<string, [demo: string, help: string]> = {
-    '': ['fix', 'Home lists what your teams have to do. Decide waits for your answer, Fix is something broken and Review is worth a look. Open Why? on an item to see its cause, or Fix to change it.'],
-    delivery: ['delivery', 'Delivery shows each change on its way to production. A change waits at a gate until its checks pass or a person approves it. Open a change to see why it waits and what to do next.'],
-    offerings: ['request', 'Offerings are the databases, caches, queues and more that your platform team runs. Pick one and choose Request to add it to a service, or start a new service from a golden path.'],
-    'build/offer': ['offer', 'An offering is something your platform team runs for other teams. Build one from an interface, pick the adapter each environment uses, then publish it so teams can request it.'],
-    'build/path': ['environment', 'The ladder is the order a change moves through your environments, from test to production. Add an environment, place it on the ladder, then publish the change.'],
-    'build/service': ['preview', 'Change a service here: add what it uses, try the change in a temporary environment, then publish it.'],
-  };
+  // aside while one runs (html[data-story]). The help lives in showMe.ts, loaded only where such a host runs, so the
+  // dashboard's first load carries none of it.
+  const showHost = (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe;
+  let SHOW_ME = $state<Record<string, [demo: string, help: string]>>({});
+  if (showHost) void import('./showMe.ts').then((x) => (SHOW_ME = x.SHOW_ME));
   const showMe = $derived.by(() => {
-    const host = (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe;
     const hit = SHOW_ME[nav.hash.split('?')[0].replace(/^#\/?/, '')];
-    return host && hit ? { help: hit[1], demo: () => host(hit[0]) } : null;
+    return showHost && hit ? { help: hit[1], demo: () => showHost(hit[0]) } : null;
   });
   let helpOpen = $state(false);
   const uid = $props.id();

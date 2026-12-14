@@ -19,7 +19,8 @@ describe('PageHeader', () => {
     nav.hash = '#/offerings';
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'Offerings' } });
-      flushSync();
+      // the help loads lazily, only where a host runs the demos
+      await vi.waitFor(() => { flushSync(); expect(document.querySelector('[data-show-me]')).not.toBeNull(); });
       const btn = document.querySelector<HTMLButtonElement>('[data-show-me]')!;
       expect(btn.getAttribute('aria-expanded')).toBe('false');
       btn.click(); flushSync();

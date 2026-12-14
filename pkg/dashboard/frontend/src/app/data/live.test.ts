@@ -192,9 +192,9 @@ describe('streamLive', () => {
     expect(es).toBe(made[0]);
     expect(streamLive(undefined)).toBeNull();
     // the browser demo serves the API in the tab, where no stream exists: the poll reads alone
-    (window as unknown as { __pactoServe?: unknown }).__pactoServe = () => null;
+    (window as unknown as { __pactoReady?: unknown }).__pactoReady = Promise.resolve();
     expect(streamLive(ES as never)).toBeNull();
-    delete (window as unknown as { __pactoServe?: unknown }).__pactoServe;
+    delete (window as unknown as { __pactoReady?: unknown }).__pactoReady;
     poll.paused = true;
     expect(streamLive(ES as never)).toBeNull();
     poll.paused = false;
