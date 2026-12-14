@@ -98,6 +98,7 @@ steps:
       - get: {kind: pods, allNamespaces: true}
         cluster: member
       - run: [printenv]
+        env: {EXTRA: "${NS}-x"}
         save: PLAIN
       - pass: ${D_ns} ${P} ${PLAIN}
 `, f, nil)
@@ -119,6 +120,9 @@ steps:
 	}
 	if _, err := os.Stat(push.Dir); err != nil {
 		t.Errorf("dir not created: %v", err)
+	}
+	if !strings.Contains(strings.Join(f.call(t, "printenv").Env, "\n"), "EXTRA=ns-x") {
+		t.Error("run env not set")
 	}
 	if !strings.Contains(strings.Join(f.call(t, "get pods -A").Env, "\n"), "KUBECONFIG=/member-kc") {
 		t.Error("cluster kubeconfig not set")

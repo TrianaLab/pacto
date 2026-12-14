@@ -84,12 +84,12 @@ func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
 
 // sourceOf is the check an action that reads something is.
 func sourceOf(a Action) Check {
-	return Check{Run: a.Run, Pacto: a.Pacto, Get: a.Get, As: a.As, Cluster: a.Cluster, Dir: a.Dir, Expect: a.Expect, Because: a.Because}
+	return Check{Run: a.Run, Pacto: a.Pacto, Get: a.Get, As: a.As, Cluster: a.Cluster, Dir: a.Dir, Env: a.Env, Expect: a.Expect, Because: a.Because}
 }
 
 // finish checks an action's output against its expectation and saves it.
 func (r *Runner) finish(s *scope, a Action, res Result) error {
-	if err := expect(a.Expect, res); err != nil {
+	if err := expectIn(s, a.Expect, res); err != nil {
 		return err
 	}
 	return r.save(s, a.Save, res)

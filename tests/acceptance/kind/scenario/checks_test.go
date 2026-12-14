@@ -220,3 +220,58 @@ func TestExpect(t *testing.T) {
 		}
 	}
 }
+
+// TestExpectExpandsVars: an expectation and its because name vars, saved
+// values and macro parameters (run 49149004774 compared against a literal
+// ${OWN}).
+func TestExpectExpandsVars(t *testing.T) {
+	f := (&fake{}).on("digest-of", ok("sha256:own")).on("pub", ok("Published order-1\n{\"n\":\"order-1\",\"l\":[\"a b\"]}"))
+	tr := newTestRunner(t, header+`vars: {WANT: order-1}
+macros:
+  probe:
+    - run: [pub]
+      expect:
+        contains: ["${payload}"]
+        notContains: ["${other}"]
+        matches: ["${pattern}"]
+        json: [{path: "{.n}", equals: "${payload}", matches: "^${payload}$", contains: ["${payload}"], notContains: ["${other}"]}]
+      because: the message ${payload} is read back
+steps:
+  - name: a
+    do:
+      - run: [digest-of]
+        save: OWN
+      - check: {run: [digest-of], expect: {equals: "${OWN}"}, because: "${OWN} is kept"}
+      - run: [digest-of]
+        expect: {equals: "${OWN}"}
+      - use: probe
+        with: {payload: "${WANT}", other: order-2, pattern: "order-1|b3JkZXItMQ"}
+`, f, nil)
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	tr = newTestRunner(t, steps("      - run: [digest-of]\n        expect: {equals: \"x${WORK}\"}\n        because: \"the digest is ${SCENARIO}'s\"\n"), f, nil)
+	fl := tr.failure(t)
+	if fl == nil || !strings.Contains(fl.Expectation, "the digest is t's (the output is \"x"+tr.vars.saved["WORK"]) {
+		t.Fatalf("because and expectation not expanded: %v", fl)
+	}
+}
+
+func TestExpectExpansionErrors(t *testing.T) {
+	f := (&fake{}).on("x", ok("out")).on("gone", Result{Exit: -1, Err: errors.New("no kubectl")})
+	for name, tc := range map[string]struct{ actions, want string }{
+		"equals":      {"      - run: [x]\n        expect: {equals: '${NOPE}'}\n", "undefined variable NOPE"},
+		"json":        {"      - run: [x]\n        expect: {json: [{path: '{.a}', notContains: ['${NOPE}']}]}\n", "undefined variable NOPE"},
+		"regex":       {"      - run: [x]\n        expect: {matches: ['${P}']}\n", `the expanded regex "("`},
+		"json regex":  {"      - run: [x]\n        expect: {json: [{path: '{.a}', matches: '${P}'}]}\n", `the expanded regex "("`},
+		"because raw": {"      - run: [x]\n        expect: {equals: y}\n        because: the ${NOPE} claim\n", "the ${NOPE} claim (the output is"},
+		"because err": {"      - check: {run: [gone], because: it answers}\n", "no kubectl"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fl := newRawRunner(t, strings.Replace(steps(tc.actions), "steps:", "vars: {P: '('}\nsteps:", 1), f, nil).failure(t)
+			if fl == nil || !strings.Contains(fl.Error(), tc.want) {
+				t.Fatalf("%v, want %q", fl, tc.want)
+			}
+		})
+	}
+}

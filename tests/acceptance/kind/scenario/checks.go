@@ -30,7 +30,7 @@ func (r *Runner) source(ctx context.Context, s *scope, c Check) (Result, error) 
 		if len(c.Pacto) > 0 {
 			argv = c.Pacto
 		}
-		cmd, err := r.command(ctx, s, argv, len(c.Pacto) > 0, c.As, c.Cluster, c.Dir, nil)
+		cmd, err := r.command(ctx, s, argv, len(c.Pacto) > 0, c.As, c.Cluster, c.Dir, c.Env)
 		if err != nil {
 			return Result{}, err
 		}
@@ -107,7 +107,7 @@ func (r *Runner) holds(ctx context.Context, s *scope, c Check) error {
 	case c.Not != nil:
 		err := r.holds(ctx, s, *c.Not)
 		if err == nil {
-			return fail("%s", "it held", describe(c))
+			return fail("%s", "it held", describe(s, c))
 		}
 		if isClaim(err) {
 			return nil
@@ -118,15 +118,12 @@ func (r *Runner) holds(ctx context.Context, s *scope, c Check) error {
 	if err != nil {
 		return err
 	}
-	if err := expect(c.Expect, res); err != nil {
-		if c.Because != "" {
-			var cl *claim
-			errors.As(err, &cl)
-			return &claim{what: c.Because + " (" + cl.what + ")", got: cl.got}
-		}
-		return err
+	err = expectIn(s, c.Expect, res)
+	var cl *claim
+	if c.Because != "" && errors.As(err, &cl) {
+		return &claim{what: s.because(c.Because) + " (" + cl.what + ")", got: cl.got}
 	}
-	return nil
+	return err
 }
 
 func isClaim(err error) bool {
@@ -135,9 +132,9 @@ func isClaim(err error) bool {
 }
 
 // describe names a check for a not: its because, or what it read.
-func describe(c Check) string {
+func describe(s *scope, c Check) string {
 	if c.Because != "" {
-		return "not: " + c.Because
+		return "not: " + s.because(c.Because)
 	}
 	b, _ := json.Marshal(c)
 	return "not: " + string(b)
@@ -240,6 +237,16 @@ func (r *Runner) budget(s *scope, b *Budget) (*TimingEntry, error) {
 		}
 	}
 	return nil, fmt.Errorf("no time-to-Ready budget for %s in %s in %s", f[0], f[1], path)
+}
+
+// expectIn expands an expectation in s (vars, saved values, macro
+// parameters), then checks res against it.
+func expectIn(s *scope, e *Expect, res Result) error {
+	e, err := s.expandExpect(e)
+	if err != nil {
+		return err
+	}
+	return expect(e, res)
 }
 
 // expect checks a result; a nil expectation is exit success.

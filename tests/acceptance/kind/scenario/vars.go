@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -209,4 +210,63 @@ func validEnvName(k string) bool {
 		}
 	}
 	return k != ""
+}
+
+// because is a claim's text expanded; a text that does not expand is shown
+// as written (it only words a failure).
+func (s *scope) because(text string) string {
+	if v, err := s.Expand(text); err == nil {
+		return v
+	}
+	return text
+}
+
+// expandExpect is a copy of e with every string expanded; a regex that no
+// longer compiles once expanded is an error.
+func (s *scope) expandExpect(e *Expect) (*Expect, error) {
+	if e == nil {
+		return nil, nil
+	}
+	out := *e
+	var err error
+	all := func(list []string) []string {
+		if err != nil || list == nil {
+			return list
+		}
+		var v []string
+		v, err = s.expandAll(list)
+		return v
+	}
+	one := func(p *string) *string {
+		if err != nil || p == nil {
+			return p
+		}
+		var v string
+		v, err = s.Expand(*p)
+		return &v
+	}
+	out.Contains, out.NotContains, out.Matches, out.Equals = all(e.Contains), all(e.NotContains), all(e.Matches), one(e.Equals)
+	out.JSON = make([]JSONExpect, len(e.JSON))
+	for i, j := range e.JSON {
+		j.Path, j.Matches = *one(&j.Path), *one(&j.Matches)
+		j.Equals, j.Contains, j.NotContains = one(j.Equals), all(j.Contains), all(j.NotContains)
+		out.JSON[i] = j
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, re := range append(append([]string{}, out.Matches...), jsonRegexes(out.JSON)...) {
+		if _, err := regexp.Compile(re); err != nil {
+			return nil, fmt.Errorf("the expanded regex %q: %w", re, err)
+		}
+	}
+	return &out, nil
+}
+
+func jsonRegexes(list []JSONExpect) []string {
+	var out []string
+	for _, j := range list {
+		out = append(out, j.Matches)
+	}
+	return out
 }

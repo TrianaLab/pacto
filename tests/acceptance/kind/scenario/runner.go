@@ -256,7 +256,7 @@ func (r *Runner) action(ctx context.Context, cur *cursor, s *scope, i int, a Act
 		f.Expectation = err.Error()
 	}
 	if a.Because != "" {
-		f.Expectation = a.Because + " (" + f.Expectation + ")"
+		f.Expectation = s.because(a.Because) + " (" + f.Expectation + ")"
 	}
 	return f
 }

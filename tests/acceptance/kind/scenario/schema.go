@@ -123,8 +123,6 @@ type Action struct {
 	As          string            `yaml:"as,omitempty"`
 	Cluster     string            `yaml:"cluster,omitempty"`
 	Env         map[string]string `yaml:"env,omitempty"`
-	Stdin       string            `yaml:"stdin,omitempty"`
-	Timeout     Duration          `yaml:"timeout,omitempty"`
 	Expect      *Expect           `yaml:"expect,omitempty"`
 	Save        *Save             `yaml:"save,omitempty"`
 	Because     string            `yaml:"because,omitempty"`
@@ -257,22 +255,23 @@ type Budget struct {
 // Check reads one thing and holds when Expect holds on it. Exactly one of
 // the sources (or All/Any/Not) is set.
 type Check struct {
-	Run        []string    `yaml:"run,omitempty"`
-	Pacto      []string    `yaml:"pacto,omitempty"`
-	Get        *Get        `yaml:"get,omitempty"`
-	Tags       string      `yaml:"tags,omitempty"`
-	Digest     string      `yaml:"digest,omitempty"`
-	File       string      `yaml:"file,omitempty"`
-	Operations *Operations `yaml:"operations,omitempty"`
-	HTTP       *HTTP       `yaml:"http,omitempty"`
-	All        []Check     `yaml:"all,omitempty"`
-	Any        []Check     `yaml:"any,omitempty"`
-	Not        *Check      `yaml:"not,omitempty"`
-	As         string      `yaml:"as,omitempty"`
-	Cluster    string      `yaml:"cluster,omitempty"`
-	Dir        string      `yaml:"dir,omitempty"`
-	Expect     *Expect     `yaml:"expect,omitempty"`
-	Because    string      `yaml:"because,omitempty"`
+	Run        []string          `yaml:"run,omitempty"`
+	Pacto      []string          `yaml:"pacto,omitempty"`
+	Get        *Get              `yaml:"get,omitempty"`
+	Tags       string            `yaml:"tags,omitempty"`
+	Digest     string            `yaml:"digest,omitempty"`
+	File       string            `yaml:"file,omitempty"`
+	Operations *Operations       `yaml:"operations,omitempty"`
+	HTTP       *HTTP             `yaml:"http,omitempty"`
+	All        []Check           `yaml:"all,omitempty"`
+	Any        []Check           `yaml:"any,omitempty"`
+	Not        *Check            `yaml:"not,omitempty"`
+	As         string            `yaml:"as,omitempty"`
+	Cluster    string            `yaml:"cluster,omitempty"`
+	Dir        string            `yaml:"dir,omitempty"`
+	Env        map[string]string `yaml:"env,omitempty"`
+	Expect     *Expect           `yaml:"expect,omitempty"`
+	Because    string            `yaml:"because,omitempty"`
 }
 
 // Operations lists the Operations of Stage of one type moving to a digest
