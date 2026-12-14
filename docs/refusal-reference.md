@@ -190,6 +190,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 | `UIExposedWithoutLogin` | Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot | name an oidc-auth configuration in ui.login, or leave ui.expose off | `pacto_check` |
 | `ParameterNotBelow` | Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it | set the parameter below the one the message names, or raise that one | `pacto_check` |
+| `ConnectionEnvInvalid` | Pacto checked the env of a configuration against the connection keys its offering gives the workload, and it maps a key the offering does not give or gives two keys one name | map only the keys the message lists, each to its own environment variable name | `pacto_check` |
 | `ENVIRONMENT_OFFERING_NOT_CLUSTER` | Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster) | name an offering that produces a cluster: pacto fleet offerings --consumable lists them | `pacto_fleet_entities` |
 | `TargetNotAllowed` | Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them | pick a target the offering lists: pacto block get &lt;offering&gt; --detail schema shows them | `pacto_block_check` |
 | `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
@@ -197,6 +198,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ReplicasNeedPersistence` | Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server | set persistence: true, so each replica keeps a volume, or keep replicas at 1 | `pacto_check` |
 | `PublicGatewayWithoutTLS` | Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS | name a certificate configuration in tls.certificate, or make the gateway's class internal | `pacto_check` |
 | `RoutePortNotAnInterface` | Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to | name one of the service's interfaces in interface, and give that interface a port | `pacto_check` |
+| `AttachmentNotAccepted` | Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it | attach it to a target that accepts it, or choose an adapter that consumes it in every environment | `pacto_block_plan` |
 
 ## Delivery
 

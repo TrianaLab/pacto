@@ -7,10 +7,11 @@ vi.mock('../../lib/api.ts', () => ({
     sources: async () => ({ discovering: false }),
     deliveryInbox: async () => ({ heldPage: { total: 2 } }),
     blockDrafts: async () => ({ drafts: [{ id: 'd1' }] }),
+    liveStreamURL: () => location.origin + '/api/live/stream',
   },
 }));
 
-const { liveTick, forceTick, poll, stopLive, drawsMoves } = await import('./live.svelte.ts');
+const { liveTick, forceTick, poll, stopLive, drawsMoves, streamLive } = await import('./live.svelte.ts');
 const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
 const { cached, resetCore } = await import('./core.ts');
 const { frame, loadInbox } = await import('./frame.svelte.ts');
@@ -143,5 +144,30 @@ describe('drawsMoves', () => {
   it('lands a move nobody asked for on Delivery and Home only', () => {
     expect(['#/delivery', '#/delivery/stages', '', '#/', '#/?lens=security'].every(drawsMoves)).toBe(true);
     expect(['#/build', '#/services/payments', '#/metrics'].some(drawsMoves)).toBe(false);
+  });
+});
+
+describe('streamLive', () => {
+  it('reads the page again on each change event, closes a stream the host refuses and opens none while paused', () => {
+    const made: { url: string; on: Record<string, () => void>; readyState: number; closed: boolean; onerror?: () => void }[] = [];
+    class ES { url: string; on: Record<string, () => void> = {}; readyState = 0; closed = false; onerror?: () => void;
+      constructor(u: string) { this.url = u; made.push(this); }
+      addEventListener(k: string, f: () => void) { this.on[k] = f; }
+      close() { this.closed = true; } }
+    poll.paused = false;
+    overview.mockResolvedValue(answer('s9'));
+    const es = streamLive(ES as never)!;
+    expect(made[0].url).toBe(location.origin + '/api/live/stream');
+    made[0].on.change();
+    expect(overview).toHaveBeenCalled();
+    made[0].readyState = 0; made[0].onerror!();
+    expect(made[0].closed).toBe(false); // the browser reconnects
+    made[0].readyState = 2; made[0].onerror!();
+    expect(made[0].closed).toBe(true);
+    expect(es).toBe(made[0]);
+    expect(streamLive(undefined)).toBeNull();
+    poll.paused = true;
+    expect(streamLive(ES as never)).toBeNull();
+    poll.paused = false;
   });
 });

@@ -4,12 +4,12 @@
 pactoVersion: "2.6"
 service:
   name: oidc-auth-envoy-gateway
-  version: 1.0.0
+  version: 1.1.0
   summary: OpenID Connect login through an Envoy Gateway SecurityPolicy on the route
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.1.0
     adapter: envoyGateway
 state:
   type: stateless

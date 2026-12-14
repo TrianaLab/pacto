@@ -375,6 +375,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		if r.Offering != nil {
 			connectionNote(&res, at+".ref", cfg.Name, r)
 		}
+		checkConnectionEnv(&res, at+".env", cfg, r)
 		checkAdapterValues(&res, c, at, cfg, r, refs)
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)

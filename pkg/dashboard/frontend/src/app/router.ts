@@ -20,7 +20,7 @@ const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] 
 // through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   '': () => import('./views/home/index.ts'),
-  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
+  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'services/*/data': () => import('./views/entity/data.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
   ...Object.fromEntries(['build', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'teams', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),

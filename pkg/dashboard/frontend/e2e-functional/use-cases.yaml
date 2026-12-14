@@ -184,6 +184,15 @@ usecases:
     kind: write
     routes: [build-path, build-offer, build-golden, build-goal-offer]
     stories: [510-S10]
+  - id: UC-CANVAS
+    title: Build a stack on the canvas - place services and offerings in an environment, connect them in either direction, attach what the kernel pairs, remove a connection, focus one service among many, preview and publish as one change set
+    kind: write
+    routes: [build-canvas]
+    actions: [+ New service, + New offering, Palette, Details]
+    ops: [block-attachments, block-publish-set, block-preview, block-preview-discard, live-stream]
+    cli: [pacto block preview]
+    stories: [461, 465]
+    docs: [Create infrastructure]
   - id: UC-VERSION-HISTORY
     title: Read a contract's version history - filter by signer, range, jump and breaking, page its keys and environments, compare two revisions with ?compare=
     kind: read

@@ -8,13 +8,13 @@
 pactoVersion: "2.6"
 service:
   name: secrets-store
-  version: 2.0.0
+  version: 2.1.0
   offering: secrets-store
   summary: Secrets from OpenBao or a cloud secret manager, synced into the service's namespace by External Secrets Operator
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.1.0
 workload: service
 state:
   type: stateless

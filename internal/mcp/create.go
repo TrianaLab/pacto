@@ -86,6 +86,9 @@ type ConfigurationRefInput struct {
 	Required      bool           `json:"required,omitempty"`
 	Configuration string         `json:"configuration,omitempty"`
 	Values        map[string]any `json:"values,omitempty"`
+	// Env names the environment variable the app reads each connection key
+	// of the offering as (pactoVersion 2.6).
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // EnvironmentInput describes an environment to add. File defaults to
@@ -446,9 +449,11 @@ func editMinVersion(input EditInput) string {
 }
 
 // needs26 reports whether input adds an environment with no values file or
-// with an offering, which pactoVersion 2.6 allows.
+// with an offering, or a configuration reference with env, which
+// pactoVersion 2.6 allows.
 func needs26(input EditInput) bool {
-	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil })
+	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil }) ||
+		slices.ContainsFunc(input.AddConfigurationRefs, func(in ConfigurationRefInput) bool { return len(in.Env) > 0 })
 }
 
 // needs24 reports whether input sets a field pactoVersion 2.4 added.
@@ -1013,6 +1018,9 @@ func addConfigurationRefs(m map[string]any, inputs []ConfigurationRefInput) []st
 		}
 		if len(in.Values) > 0 {
 			entry["values"] = in.Values
+		}
+		if len(in.Env) > 0 {
+			entry["env"] = in.Env
 		}
 		configs = append(configs, entry)
 		changes = append(changes, fmt.Sprintf("added configuration reference %q", name))

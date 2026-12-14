@@ -230,7 +230,11 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 		return revisionDraft{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no published revision: edit the service's folder with pacto_edit")
 	}
 	return s.revisionDraftWith(ctx, c, func(name string, old map[string][]byte) (map[string][]byte, any, error) {
-		return editInFolder(ctx, caller, name, old, c.Edit.Set)
+		files, set, err := s.attachInto(ctx, subjectRepo(c, caller.Declare.Registry), old, c.Edit.Set)
+		if err != nil {
+			return nil, nil, err
+		}
+		return editInFolder(ctx, caller, name, files, set)
 	})
 }
 

@@ -1,0 +1,38 @@
+// A data box (#452 Lane M, backup and restore): one configuration of a service that claims an offering holding state
+// (PostgreSQL, a bucket, a volume), read from the service's current revision, with its backups as the fleet reads them
+// (GET /api/fleet/backups: the policy attached to it, what its offering can restore, its runs and the range you can
+// return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
+import { api } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
+
+export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
+export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string };
+// the offering a configuration ref names: the last path segment of its repository
+export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
+
+// The configurations of a service's current revision, each with the offering it claims; null when Pacto could not read it
+export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string }[] | null> {
+  return cached(`databox:cfgs:${service}`, async () => {
+    const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
+    const key = l.entities?.find((e) => e.label === service)?.key;
+    if (!key) return null;
+    const d = await api.fleetEntityDetail('service', key);
+    const rev = d.entity.kind === 'service' ? (d as { service: { currentRevision?: { key?: string } } }).service.currentRevision?.key : undefined;
+    const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
+    if (r?.entity.kind !== 'revision') return null;
+    const items = ((r as unknown as { revision: { configurations?: { items?: { name?: string; ref?: string }[] | null } } }).revision.configurations?.items ?? []);
+    return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? '') }));
+  }).catch(() => null);
+}
+
+// One data box with its backups, read for its page
+export async function readDataBox(service: string, name: string, env = ''): Promise<DataBox | null> {
+  const [cfgs, dlv] = await Promise.all([boxesOf(service), Promise.resolve().then(() => api.deliveryEnvironments({ service })).catch(() => null)]);
+  const c = cfgs?.find((x) => x.name === name);
+  if (!c) return null;
+  const envs = [...new Set((dlv?.members ?? []).filter((m) => m.service?.name === service).map((m) => m.environment).filter(Boolean))] as string[];
+  const backups = await api.fleetBackups(service, name, env || envs[0]).catch((e: unknown) => { void e; return null; });
+  return { service, ...c, envs, backups };
+}
+// a box shows its Backups section only when a policy is attached and its offering says what it can restore
+export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;

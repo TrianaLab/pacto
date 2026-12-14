@@ -128,6 +128,7 @@ func TestEditMinVersionTable(t *testing.T) {
 		{"ref selector", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg", Configuration: "provisioning"}}}, "2.4"},
 		{"ref values", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg", Values: map[string]any{"size": "small"}}}}, "2.4"},
 		{"ref only", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg"}}}, ""},
+		{"ref env", EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg", Env: map[string]string{"uri": "DB_URL"}}}}, "2.6"},
 		{"environment lifetime", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", Lifetime: "temporary"}}}, "2.4"},
 		{"environment expires", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", Expires: "2026-11-20"}}}, "2.4"},
 		{"environment owner", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", Owner: &contract.Owner{Team: "perf"}}}}, "2.4"},

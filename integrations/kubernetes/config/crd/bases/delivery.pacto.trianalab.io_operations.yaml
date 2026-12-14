@@ -247,8 +247,9 @@ spec:
                     minimum: 0
                     type: integer
                   restore:
-                    description: Restore is what a restore operation brings back and
-                      where.
+                    description: |-
+                      Restore is what a restore operation brings back and where; on a
+                      backup, only the configuration it backs up.
                     properties:
                       configuration:
                         description: |-
@@ -454,6 +455,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/backup
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -980,6 +982,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - backup
                               type: string
                             adapter:
                               description: |-
@@ -1015,8 +1018,9 @@ spec:
                                 keys:
                                   items:
                                     description: |-
-                                      ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      ConnectionKey is one key the workload reads, named as the configuration's
+                                      env names it, else as the offering's outputs.keys does, and the key of
+                                      the Secret it is read from.
                                     properties:
                                       key:
                                         type: string
@@ -2108,8 +2112,9 @@ spec:
                     minimum: 0
                     type: integer
                   restore:
-                    description: Restore is what a restore operation brings back and
-                      where.
+                    description: |-
+                      Restore is what a restore operation brings back and where; on a
+                      backup, only the configuration it backs up.
                     properties:
                       configuration:
                         description: |-
@@ -2315,6 +2320,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/backup
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -2841,6 +2847,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - backup
                               type: string
                             adapter:
                               description: |-
@@ -2876,8 +2883,9 @@ spec:
                                 keys:
                                   items:
                                     description: |-
-                                      ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      ConnectionKey is one key the workload reads, named as the configuration's
+                                      env names it, else as the offering's outputs.keys does, and the key of
+                                      the Secret it is read from.
                                     properties:
                                       key:
                                         type: string

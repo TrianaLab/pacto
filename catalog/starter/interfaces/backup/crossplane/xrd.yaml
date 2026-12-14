@@ -1,5 +1,5 @@
-# The XRD of the backup interface: scheduled backups of one service's
-# namespace and its stateful claims. The core every adapter honours sits at
+# The XRD of the backup interface: scheduled backups of one data store,
+# a database or a bucket that names the backup in its backup input. The core every adapter honours sits at
 # spec, each adapter's extensions at spec.extensions.<adapterKey>, which
 # Pacto validates against that adapter's schema; the adapter picks the
 # Composition. volumeSnapshotClass stays declared for the composites starter
@@ -22,7 +22,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: Scheduled backups of one service's namespace and its stateful claims.
+          description: Scheduled backups of one data store, a database or a bucket that names the backup in its backup input.
           properties:
             spec:
               type: object

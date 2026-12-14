@@ -680,6 +680,17 @@ routes:
       - + New environment
       - + New ladder
       - 'Agent prompt: …'
+  - id: build-canvas
+    dashboard: '#/build/canvas?env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+    actions:
+      - + New service
+      - + New offering
+      - Palette
+      - Details
   - id: build-offer
     dashboard: '#/build/offer'
     landmarks:

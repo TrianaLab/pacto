@@ -43,7 +43,10 @@ func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan,
 		if b == nil {
 			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
 		}
-		return requestDraft(adapterkit.FilesOf(b.FS), c)
+		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments())
+	}
+	if p, ok, err := demoNewService(c); ok {
+		return p, err
 	}
 	if c.Start != nil || !block.LifecycleChange(c) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service, or a request from Offerings; declare an inferred service from its page")

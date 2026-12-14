@@ -508,8 +508,8 @@ func reqContext(r *http.Request) context.Context {
 }
 
 // Publish plans the change again and publishes it only when it is still the
-// plan the person reviewed.
-func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
+// plan the person reviewed, under the change set changeSet names.
+func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan, changeSet string) (block.Ref, bool, error) {
 	now, _, err := w.Plan(r, s, p.Change)
 	if err != nil {
 		return block.Ref{}, false, err
@@ -520,7 +520,7 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	if w.person(r) {
 		return w.publishAs(w.who(r), now)
 	}
-	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
+	ref, err := w.k.Publish(reqContext(r), now, block.Approval{ChangeSet: changeSet})
 	return ref, true, err
 }
 
@@ -538,6 +538,12 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	switch {
 	case w.tab.stores(now):
 		return w.tab.publish(now, who), false, nil
+	case folds && newService(now.Change):
+		rev, err := requestRevision(now, who)
+		if err == nil {
+			err = w.tab.onRevision(rev)
+		}
+		return refOf(rev), false, err
 	case folds && (fix || isRequest(now.Change)):
 		return w.nextRevision(now, who, fix)
 	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
@@ -580,7 +586,7 @@ func (w demoBlockWriter) PlanPending(r *http.Request, c block.Change) (block.Pla
 // PublishPending publishes a pending draft's plan as Publish does: planned
 // again and refused when it moved.
 func (w demoBlockWriter) PublishPending(r *http.Request, p block.Plan) (block.Ref, bool, error) {
-	return w.Publish(r, nil, p)
+	return w.Publish(r, nil, p, "")
 }
 
 // Test runs the conformance suite on the draft plan p would publish,

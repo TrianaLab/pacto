@@ -134,9 +134,8 @@ test.describe('UC-DAY2-OP', () => {
     await view(page).getByRole('button', { name: 'Scale', exact: true }).first().click();
     for (const f of ['Replicas', 'Reverts after', 'Reason']) await expect(field(page, f), `Scale asks for ${f}`).toBeVisible();
     await page.keyboard.press('Escape');
-    await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
-    for (const f of ['Snapshot', 'Point in time']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
-    await page.keyboard.press('Escape');
+    // a restore is an action on a backed-up data box, from that box's page: a service's page lists none (#452 Lane M)
+    await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ }), 'no restore or backup on a service page').toHaveCount(0);
     // an inferred service has no Stage: Freeze says so, and planning is refused at the Stage with a code
     await view(page).getByRole('button', { name: 'Freeze', exact: true }).first().click();
     await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);

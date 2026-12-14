@@ -102,6 +102,12 @@ type BlockPublishBody = operations['block-publish']['requestBody']['content']['a
 export type BlockPlan = components['schemas']['BlockPlan'];
 export type ServiceErrorBudgets = components['schemas']['Fleet.ServiceErrorBudgets'];
 export type BlockPublished = components['schemas']['BlockPublished'];
+type BlockPublishSetBody = operations['block-publish-set']['requestBody']['content']['application/json'];
+/** An ordered publish: every block in publish order under one change set id, and how each ended. */
+export type BlockPublishedSet = components['schemas']['BlockPublishedSet'];
+type BlockPreviewBody = operations['block-preview']['requestBody']['content']['application/json'];
+/** A preview of reviewed service changes in a temporary environment of their own. */
+export type BlockPreview = components['schemas']['Block.Preview'];
 export type BlockList = components['schemas']['BlockList'];
 /** One page of the pending agent drafts the viewer sees, and how many their view hides. */
 export type BlockDraftList = components['schemas']['BlockDraftList'];
@@ -691,6 +697,29 @@ export const api = {
   /** Publishes the plan a person reviewed, bound to its intent digest. */
   blockPublish: (body: BlockPublishBody): Promise<BlockPublished> =>
     unwrap(client.POST('/api/block/publish', { body })),
+  /** Publishes several reviewed plans in dependency order under one change set; resumeFrom retries from a failed step. */
+  blockPublishSet: (body: BlockPublishSetBody): Promise<BlockPublishedSet> =>
+    unwrap(client.POST('/api/block/publish/set', { body })),
+  /** Runs reviewed service changes in a temporary environment from an environment offering (vcluster by default). */
+  blockPreview: (body: BlockPreviewBody): Promise<BlockPreview> =>
+    unwrap(client.POST('/api/block/preview', { body })),
+  /** Ends a preview: each preview revision publishes again without the preview's environment. */
+  blockPreviewDiscard: (refs: string[], changeSet?: string): Promise<BlockPublishedSet> =>
+    unwrap(client.POST('/api/block/preview/discard', { body: { refs, ...(changeSet ? { changeSet } : {}) } })),
+  /** The address of the live stream (GET /api/live/stream, Server-Sent Events), which EventSource reads itself. */
+  liveStreamURL: (): string => location.origin + '/api/live/stream',
+  /** What may attach to what, as the kernel's one rule answers it for every offering in your view: each pair names the
+   *  attachable, the target (an offering, service or environment) and the input it lands on. */
+  blockAttachments: (): Promise<JSON200<'block-attachments'>> => unwrap(client.GET('/api/block/attachments')),
+  /** What a workload receives from an offering's connection Secret: each output key, the Secret key it comes from and
+   *  the environment variable it lands in by default, in one environment (the default one when none is named). */
+  // ponytail: untyped until the generated SDK carries /api/block/connection
+  blockConnection: (offering: string, environment?: string): Promise<{ secret?: string; keys?: { key: string; secretKey: string; env: string }[] | null; mount?: string; unread?: string }> =>
+    unwrap((client as unknown as { GET: (p: string, o: unknown) => Promise<never> }).GET('/api/block/connection', { params: { query: { offering, ...(environment ? { environment } : {}) } } })),
+  /** A data box's backups: the policy attached to it, what its offering can restore, its runs and the range to return to. */
+  // ponytail: untyped until the generated SDK carries /api/fleet/backups
+  fleetBackups: (service: string, configuration: string, environment?: string): Promise<{ policy?: { offering: string; configuration: string; schedule?: string; retention?: string; kind?: string } | null; restore?: string[] | null; runs?: { name: string; kind?: string; at: string; status: 'succeeded' | 'failed'; reason?: string }[] | null; range?: { from?: string; to?: string } | null; unread?: string }> =>
+    unwrap((client as unknown as { GET: (p: string, o: unknown) => Promise<never> }).GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),
   /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
   blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>
     unwrap(client.GET('/api/block/drafts', { params: { query } })),

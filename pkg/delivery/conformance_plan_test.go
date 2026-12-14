@@ -22,6 +22,7 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
+	"attachment not accepted":                                  "pkg/block TestAttach; internal/app TestServiceAttach",
 	"no port for a network policy":                             "pkg/block TestNetworkRefusals; pkg/block TestServicePlanRendersItsNetwork",
 	"no egress target":                                         "pkg/block TestNetworkExternalEgress",
 	"egress unenforceable":                                     "pkg/block TestNetworkRefusals; pkg/block TestDataEndpoints",

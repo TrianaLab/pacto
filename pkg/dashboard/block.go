@@ -110,6 +110,11 @@ type BlockList struct {
 
 type blockListOutput struct{ Body BlockList }
 
+type blockConnectionInput struct {
+	Offering    string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
+	Environment string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
+}
+
 type blockGetInput struct {
 	Ref      string `query:"ref" required:"true" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
 	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite,install,consumers,history" doc:"The one view to answer; the summary when absent"`
@@ -216,6 +221,11 @@ type BlockWriter interface {
 	PublishPending(r *http.Request, p block.Plan) (ref block.Ref, draft bool, err error)
 }
 
+// BlockAttachments is what may attach to what in the caller's view.
+type BlockAttachments struct {
+	Pairs []fleet.AttachPair `json:"pairs" nullable:"false"`
+}
+
 // BlockAccept is one dependency range a change accepts.
 type BlockAccept struct {
 	Field string `json:"field,omitempty" maxLength:"253" doc:"The dependency; empty accepts every proposed range"`
@@ -248,7 +258,7 @@ type BlockChangeInput struct {
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
-	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs); its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
+	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
 	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
 	Origin              string                    `json:"origin,omitempty" enum:"canvas" doc:"canvas for a change the canvas drew: an environment a ladder change adds denies by default (limits.defaultDeny)"`
 	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
@@ -387,6 +397,27 @@ func (s *Server) registerBlockOperations(api huma.API) {
 		}
 		return &blockTestOutput{Body: out}, nil
 	})
+	if s.opts.Fleet != nil {
+		huma.Register(api, huma.Operation{
+			OperationID: "block-attachments", Method: http.MethodGet, Path: "/api/block/attachments", Tags: []string{"Blocks"},
+			Summary: "What may attach to what",
+			Description: "Lists every attachment the catalog in your view allows: each attachable offering (its interface declares interface.attaches) against each offering, " +
+				"the service itself and an environment, judged by the rule pacto block plan applies to edit.attach, with the input it lands on, the environments " +
+				"whose adapter takes it when only some do, and the target its interface recommends. A canvas offers these targets while an attachable is dragged.",
+		}, fleetGet(s, func(_ context.Context, q *fleet.Query, _ *struct{}) (BlockAttachments, error) {
+			return BlockAttachments{Pairs: q.Attachments()}, nil
+		}))
+		huma.Register(api, huma.Operation{
+			OperationID: "block-connection", Method: http.MethodGet, Path: "/api/block/connection", Tags: []string{"Blocks"},
+			Summary: "What a connection gives the app",
+			Description: "Answers what a claim of an offering in your view gives the consuming workload in an environment, as the promoter's connection patch " +
+				"injects it into the workload's containers: the Secret the offering's outputs declare and each key, the Secret key it is read from and the " +
+				"environment variable the app reads it as when the service's configuration maps no other name (configurations[].env). A canvas shows it in a " +
+				"connection's inspector and lays the person's names over it.",
+		}, fleetGet(s, func(_ context.Context, q *fleet.Query, in *blockConnectionInput) (fleet.OfferingConnection, error) {
+			return q.OfferingConnection(in.Offering, in.Environment), nil
+		}))
+	}
 	if s.opts.BlockWrites != nil {
 		s.registerBlockWrites(api, s.opts.BlockWrites)
 	}

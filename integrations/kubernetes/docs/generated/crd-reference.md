@@ -110,7 +110,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.publisher.subject` | `string` | yes |  |  |  |
 | `spec.params.record` | `string` | no |  |  | Record is the id of the upstream stand-in an acknowledge accepts. |
 | `spec.params.replicas` | `integer` | no |  |  | Replicas is the replica count a scale-override sets until ExpiresAt. |
-| `spec.params.restore` | `object` | no |  |  | Restore is what a restore operation brings back and where. |
+| `spec.params.restore` | `object` | no |  |  | Restore is what a restore operation brings back and where; on a backup, only the configuration it backs up. |
 | `spec.params.restore.configuration` | `string` | no |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql); empty is the one configuration of the running revision whose offering keeps a backup. |
 | `spec.params.restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
 | `spec.params.restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
@@ -149,7 +149,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.source.to.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
 | `spec.source.to.url` | `string` | yes |  |  |  |
 | `spec.stage` | `string` | no |  |  | Stage is the name of a Stage in the operation's namespace; empty on an operation that provisions an environment, which has no Stage before its cluster exists. |
-| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/restore`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release`, `delivery.pacto.trianalab.io/restart`, `delivery.pacto.trianalab.io/scale-override`, `delivery.pacto.trianalab.io/rotate-secret`, `delivery.pacto.trianalab.io/pause`, `delivery.pacto.trianalab.io/resume`, `delivery.pacto.trianalab.io/break-glass`, `delivery.pacto.trianalab.io/unplanned-change` |  |
+| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/restore`, `delivery.pacto.trianalab.io/backup`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release`, `delivery.pacto.trianalab.io/restart`, `delivery.pacto.trianalab.io/scale-override`, `delivery.pacto.trianalab.io/rotate-secret`, `delivery.pacto.trianalab.io/pause`, `delivery.pacto.trianalab.io/resume`, `delivery.pacto.trianalab.io/break-glass`, `delivery.pacto.trianalab.io/unplanned-change` |  |
 | `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override or an unplanned-change the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
 | `status.actorClass` | `string` | no |  |  | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
@@ -262,7 +262,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.predicted` | `string` | yes |  |  | Prediction is what plan() expects the promoter to do. |
 | `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
-| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
+| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore`, `backup` |  |
 | `status.plan.provision.changes[].adapter` | `string` | no |  |  | Adapter is the repository of the adapter the offering binds for this change's environment and class, and AdapterDigest its digest; both empty for an offering that implements no interface, so the plan digests of those are unchanged. |
 | `status.plan.provision.changes[].adapterDigest` | `string` | no |  |  | AdapterDigest is the digest of that adapter: an existing resource keeps it until a person approves a move to another adapter. |
 | `status.plan.provision.changes[].class` | `string` | no |  |  | Class is the class the consumer requests; for an offering that implements an interface, the Composition the bound adapter picks for it (its classes entry, the default one for an absent class). |

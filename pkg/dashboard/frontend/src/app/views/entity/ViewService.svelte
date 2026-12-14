@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DataStores from './DataStores.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
@@ -117,6 +118,7 @@
 <SvcLadder {m} title="Where it runs" />
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span></h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
+  <DataStores svc={m.name} />
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{m.consumers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if m.consumers.length}<p class="svc-by">{#each m.consumers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)}>{c.name}</a>{/each}{#if m.consumers.length > 8} · {m.consumers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
 <div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>

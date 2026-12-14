@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -827,4 +828,30 @@ func TestBlockPublishSetRoute(t *testing.T) {
 	}
 	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
 	postJSON(t, anon+"/api/block/publish/set", in, http.StatusForbidden, nil)
+}
+
+// TestBlockAttachmentsRoute: the route answers the view's attachments, the
+// fleet's own read, never null; with no attachable offering in view, none.
+func TestBlockAttachmentsRoute(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{})})
+	var got map[string][]fleet.AttachPair
+	getJSON(t, base+"/api/block/attachments", http.StatusOK, &got)
+	if pairs, ok := got["pairs"]; !ok || pairs == nil || len(pairs) != len(q.Attachments()) {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestBlockConnectionRoute: the route answers the fleet's own read of what
+// an offering in view gives the workload in the environment asked, keys
+// never null, and refuses a request with no offering.
+func TestBlockConnectionRoute(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{})})
+	var got fleet.OfferingConnection
+	getJSON(t, base+"/api/block/connection?offering=postgresql&environment=staging", http.StatusOK, &got)
+	if want := q.OfferingConnection("postgresql", "staging"); !reflect.DeepEqual(got, want) || got.Keys == nil {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	getJSON(t, base+"/api/block/connection", http.StatusUnprocessableEntity, nil)
 }

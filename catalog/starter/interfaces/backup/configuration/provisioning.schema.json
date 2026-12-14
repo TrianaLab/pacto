@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Backup",
-  "description": "The common core of scheduled backups of one service's namespace and its stateful claims: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "description": "The common core of scheduled backups of one data store, a database or a bucket that names this configuration in its backup input: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
   "x-pacto-restore": ["namespace", "snapshot"],

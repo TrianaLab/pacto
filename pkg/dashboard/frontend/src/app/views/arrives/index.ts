@@ -1,9 +1,10 @@
 // The area module the router loads for build, settings, vulnerabilities and repositories (#600, M10): the
 // router lines for each, drawing its view with what data/api/arrives.ts read for the address. Build is its home (#/build)
-// and four pages: Path to production, Offer something, Golden paths and Advanced (#600 M16 phase 9), with the page of one
+// and four pages: Path to production (with its canvas, #452 Lane M), Offer something, Golden paths and Advanced (#600 M16 phase 9), with the page of one
 // offering and of one golden path, where each is changed (#600 M16 phase 13b-2: Build builds, Offerings consumes).
 import ViewBuild from './ViewBuild.svelte';
 import BuildPath from './BuildPath.svelte';
+import BuildCanvas from './BuildCanvas.svelte';
 import BuildOffer from './BuildOffer.svelte';
 import BuildGolden from './BuildGolden.svelte';
 import BuildOfferPage from './BuildOfferPage.svelte';
@@ -31,6 +32,7 @@ const nm = (r: Route) => r.seg[2] ?? '';
 export const pages = [
   page({ match: (r) => build('new')(r) && !!goalOf(r.query), view: CfView, load: readCreatePage }),
   page({ match: build('registry'), view: ViewRegistry, load: readRegistryPage }),
+  page({ match: build('canvas'), view: BuildCanvas, load: async () => { const [map, c, at, svcs, ents] = await Promise.all([readMap(), cat(), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), soft(api.fleetEntities({ kinds: ['service'], limit: 500 }))]); return { map, cat: c, pairs: at ? at.pairs ?? [] : null, refs: Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref])), owners: Object.fromEntries((ents?.entities ?? []).filter((e) => e.owner).map((e) => [e.label, e.owner!])) }; } }),
   page({ match: build('path'), view: BuildPath, load: async () => { const [map, c, inbox] = await Promise.all([readMap(), cat(), soft(api.deliveryInbox({}))]); return { map, cat: c, ladder: inbox?.ladder ?? null }; } }),
   page({ match: one('offer'), view: BuildOfferPage, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(nm(r)), readMap(), myServices()]); return { page: p, map, mine, name: nm(r) }; } }),
   page({ match: one('golden-paths'), view: BuildGoldenPage, load: async (r) => { const [gp, map] = await Promise.all([goldenPathPage(nm(r)), readMap()]); return { gp, map, name: nm(r) }; } }),

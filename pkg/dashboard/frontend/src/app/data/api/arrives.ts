@@ -153,7 +153,7 @@ export function cfChartPick(ref: string): CfPick | { code: string; message: stri
 export const cfRunPick = (r: Release): CfPick => ({ src: 'run', id: r.name, title: r.name, says: `${r.name}, adopted as it runs today`, tag: `${r.cluster} / ${r.ns}`, start: { wrap: { kind: r.kind, name: r.name, namespace: r.ns } }, params: [] });
 // The STARTER_GRP: the starter offerings by what they are for. A starter no group names lands in Other, so a
 // new one in catalog/starter shows up before this list learns it.
-const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['http-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
+const STARTER_GRP: [string, string, string[]][] = [['network', 'Network', ['gateway', 'http-route', 'grpc-route', 'certificate', 'dns-record']], ['data', 'Data', ['postgresql', 'cache', 'bucket', 'queue']], ['security', 'Security', ['oidc-auth', 'secrets-store']], ['runtime', 'Runtime', ['vcluster', 'agent-sandbox', 'model']], ['operations', 'Operations', ['observability', 'backup', 'pacto']]];
 export function starterGroups(items: CfPick[]): [string, string, CfPick[]][] {
   const named = new Set(STARTER_GRP.flatMap((g) => g[2]));
   return [...STARTER_GRP.map(([k, l, ids]) => [k, l, ids.map((id) => items.find((x) => x.id === id)).filter((x): x is CfPick => !!x)] as [string, string, CfPick[]]), ['other', 'Other', items.filter((x) => !named.has(x.id))] as [string, string, CfPick[]]].filter((g) => g[2].length);
@@ -441,6 +441,17 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
   if (!values) try { values = parseYaml(src); } catch (e) { return { code: 'ArgumentInvalid', message: `The edited Code view is not YAML Pacto can read, ${e instanceof Error ? e.message : String(e)}. Fix that line, or Discard the edit to plan the form.` }; }
   if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a platform map: write environments and ladders as keys, or Discard the edit to plan the form.' };
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
+}
+
+// The platform map draft as the block changes one Review and publish plans (MapReview and the canvas): the draft's gate
+// blocks, the platform map (ladder/platform-map) and every placement its environments write. A draft that does not plan
+// throws its refusal. origin: canvas on a change the canvas draws, so an environment it adds denies by default.
+export function mapChanges(m: NonNullable<PlatformMap>, G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
+  const errs = edErrors(d, m);
+  if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
+  const c = ladderChange(G, d, src); if ('code' in c) throw c;
+  const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
+  return [...pol, origin ? { ...c, origin } : c, ...edPlacements(d, runsOn)];
 }
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.

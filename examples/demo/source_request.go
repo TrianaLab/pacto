@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing/fstest"
 
@@ -24,7 +27,7 @@ import (
 // (block.ServiceEditPaths), the ones the dashboard's request sets. The
 // app plans them with pacto_edit's engine; the tab drafts the same
 // contract here, since that engine does not run in the browser.
-var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values"}
+var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach"}
 
 // isRequest says c is a request: it sets only requestKeys, and adds a
 // configuration or a dependency.
@@ -37,7 +40,7 @@ func isRequest(c block.Change) bool {
 			return false
 		}
 	}
-	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil
+	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil
 }
 
 // requestArgs are the request's arguments, decoded as pacto_edit decodes
@@ -67,6 +70,12 @@ type requestArgs struct {
 		Configuration string         `json:"configuration"`
 		Values        map[string]any `json:"values"`
 	} `json:"set_environment_values"`
+	// Attach puts each attachable configuration on its target configuration
+	// (empty: the service itself), as the kernel's attach edit does.
+	Attach []struct {
+		Attachable string `json:"attachable"`
+		Target     string `json:"target"`
+	} `json:"attach"`
 }
 
 // requestDraft is the next version of the service whose files are files
@@ -76,7 +85,7 @@ type requestArgs struct {
 // it names added and each environment's values written to the file its
 // entry names. The minor version is raised, and a 2.x pactoVersion below
 // 2.4 to 2.4, where configuration values arrived.
-func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
+func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachPair) (block.Plan, error) {
 	bad := func(why string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why)
 	}
@@ -95,6 +104,9 @@ func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
 	}
 	if why := applyEntries(root, c.Name, a); why != "" {
 		return bad(why)
+	}
+	if err := applyAttach(seqOf(root, "configurations"), a, pairs); err != nil {
+		return block.Plan{}, err
 	}
 	out, why := environmentValues(root, files, c.Name, a)
 	if why != "" {
@@ -138,6 +150,67 @@ func applyEntries(root *yaml.Node, name string, a requestArgs) string {
 		}
 	}
 	return ""
+}
+
+// applyAttach sets each attachable configuration's name at the input its
+// target configuration takes, by the view's attach pairs (the kernel's one
+// rule, block.Attach, folded by fleet.Query.Attachments): a pair the view
+// does not hold is AttachmentNotAccepted, naming what the attachable does
+// attach to, as the kernel refuses it.
+func applyAttach(cfgs *yaml.Node, a requestArgs, pairs []fleet.AttachPair) error {
+	offering := func(n *yaml.Node) string {
+		repo, _, _ := strings.Cut(strings.TrimPrefix(valueOf(n, "ref"), "oci://"), "@")
+		repo, _, _ = strings.Cut(path.Base(repo), ":")
+		return repo
+	}
+	for i, at := range a.Attach {
+		an, tn := named(cfgs, at.Attachable), named(cfgs, at.Target)
+		where := "edit.attach[" + strconv.Itoa(i) + "]"
+		if an == nil || (at.Target != "" && tn == nil) {
+			return refusal.New(refusal.ArgumentInvalid, where, "attach names configurations of the service: "+at.Attachable+" and "+cmp.Or(at.Target, "the service itself"))
+		}
+		target := "service"
+		if tn != nil {
+			target = offering(tn)
+		}
+		k := slices.IndexFunc(pairs, func(p fleet.AttachPair) bool { return p.Attachable == offering(an) && p.Target == target })
+		if k < 0 {
+			var to []string
+			for _, p := range pairs {
+				if p.Attachable == offering(an) {
+					to = append(to, p.Target)
+				}
+			}
+			return refusal.New(refusal.AttachmentNotAccepted, where, offering(an)+" does not attach to "+target).WithCLI("attach it to one of: " + strings.Join(to, ", "))
+		}
+		if tn != nil {
+			setValue(mapOf(tn, "values"), strings.Split(pairs[k].Input, "."), at.Attachable)
+		}
+	}
+	return nil
+}
+
+// mapOf is the mapping under key in m, added empty when absent.
+func mapOf(m *yaml.Node, key string) *yaml.Node {
+	if v := mapValue(m, key); v != nil && v.Kind == yaml.MappingNode {
+		return v
+	}
+	v := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, v)
+	return v
+}
+
+// setValue sets the scalar v at the dotted path segs below mapping m.
+func setValue(m *yaml.Node, segs []string, v string) {
+	for _, s := range segs[:len(segs)-1] {
+		m = mapOf(m, s)
+	}
+	last := segs[len(segs)-1]
+	if n := mapValue(m, last); n != nil {
+		*n = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
+		return
+	}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: last}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
 }
 
 // environmentValues is files with each environment's values a sets written

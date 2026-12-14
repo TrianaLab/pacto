@@ -64,6 +64,18 @@ export function startLive() {
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.
   window.addEventListener('pacto:moved', () => { if (!poll.paused && drawsMoves(location.hash)) { forceTick(true); void loadInbox(); } });
   void liveTick();
+  streamLive();
+}
+
+// streamLive follows GET /api/live/stream (Server-Sent Events): each change event reads the page again now, as the poll's
+// next pass would. A host that serves no stream (the browser demo, a static export) or one that drops it leaves the poll as
+// the only reader; the browser reconnects a stream the server closes after a while.
+export function streamLive(ES: typeof EventSource | undefined = globalThis.EventSource): EventSource | null {
+  if (poll.paused || !ES || isOffline()) return null;
+  const es = new ES(api.liveStreamURL());
+  es.addEventListener('change', () => void liveTick());
+  es.onerror = () => { if (es.readyState === 2) es.close(); };
+  return es;
 }
 
 // forceTick is the suite's __liveTick(changed): changed lands a new snapshot (the cache empties and the page re-reads),

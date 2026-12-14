@@ -8,11 +8,11 @@
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
-  import { api } from '../../../lib/api.ts';
+  import { api, type BlockChangeBody } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import { AGENTS_PROPOSE } from '../../kit/agentGuard.ts';
-  import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edLoad, edSave, edFrom, edGraph, edDiff, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { ClusterLabels } from '../../data/api/delivery.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -23,7 +23,6 @@
   const d = $derived(draft ?? own);
   const G = $derived(map && d ? edGraph(map, d) : null);
   const diff = $derived(map && d ? edDiff(map, d) : []);
-  const errs = $derived(map && d ? edErrors(d, map) : []);
 
   let clusters = $state<string[]>([]);
   let labels = $state<ClusterLabels>(null);
@@ -38,11 +37,8 @@
     places: [...new Set([slugName(r.name), ...r.envs.map((t) => slugName(`${r.name}-${t.name}`))])] })) : []);
   const gone = $derived(goneEnvs.flatMap((x) => x.places));
   const change = () => {
-    if (!G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
-    if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
-    const c = ladderChange(G, d, code ?? mapYaml(G, d)); if ('code' in c) throw c;
-    const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
-    return [...pol, c, ...edPlacements(d, (s) => selMatch(s, clusters, labels))];
+    if (!map || !G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
+    return mapChanges(map, G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
   };
   const flow = createBlockFlow(change, { named: true });
   let unErr = $state<Refusal | null>(null);

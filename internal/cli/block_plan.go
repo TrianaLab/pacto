@@ -49,8 +49,11 @@ type blockArgs struct {
 	set, reset []string
 	// implements is the interface an offering implements (--implements).
 	implements string
-	proposed   bool
-	upgrade    bool
+	// attach are the attachments a service edit makes, as
+	// <attachable>=<target> (--attach).
+	attach   []string
+	proposed bool
+	upgrade  bool
 	// vuln is the vulnerability an accept edit accepts, its until date and why.
 	vuln block.AcceptVulnerability
 	// withdrawVuln is the vulnerability whose exception a withdraw edit ends.
@@ -125,6 +128,12 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringArrayVar(&a.acceptUnsigned, "accept-unsigned", nil, "with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more")
 	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
 	f.StringArrayVar(&a.interfaces, "interface", nil, "with scratch (no folder) or external:, an interface the service exposes, as <name>:<port>/<protocol> (http or grpc); repeat it for more")
+}
+
+// registerAttach adds --attach to f, on pacto block plan and publish
+// (pacto block test's --attach attaches its report).
+func (a *blockArgs) registerAttach(f *pflag.FlagSet) {
+	f.StringArrayVar(&a.attach, "attach", nil, "with service/<name>, attach a configuration of the service that claims an attachable offering (a certificate, a DNS record) to the configuration whose input takes it, as <attachable>=<target>; <attachable>= attaches it to the service itself. A target that does not take it is refused AttachmentNotAccepted; repeat it for more")
 }
 
 // inlineInterfaces sets the interfaces --interface names on start, a
@@ -352,13 +361,24 @@ func (a *blockArgs) paths(c *block.Change) error {
 	if a.implements != "" {
 		a.set = append(a.set, "implements="+a.implements) // pacto_block_plan sends it as edit.implements
 	}
-	if len(a.set) == 0 && len(a.reset) == 0 {
+	if len(a.set) == 0 && len(a.reset) == 0 && len(a.attach) == 0 {
 		return nil
 	}
 	if c.Edit == nil {
 		c.Edit = &block.Edit{}
 	}
 	c.Edit.Reset = a.reset
+	var attach []any
+	for _, kv := range a.attach {
+		attachable, target, ok := strings.Cut(kv, "=")
+		if !ok || attachable == "" {
+			return refusal.New(refusal.ArgumentInvalid, "--attach", kv+" is no <attachable>=<target>")
+		}
+		attach = append(attach, map[string]any{"attachable": attachable, "target": target}) // pacto_block_plan sends it as edit.attach
+	}
+	if attach != nil {
+		c.Edit.Set = map[string]any{block.AttachPath: attach}
+	}
 	for _, kv := range a.set {
 		key, raw, ok := strings.Cut(kv, "=")
 		if !ok || key == "" {
@@ -665,6 +685,7 @@ block get --detail schema --path does.`,
 		},
 	}
 	a.register(cmd.Flags())
+	a.registerAttach(cmd.Flags())
 	a.adopt.register(cmd.Flags())
 	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
@@ -848,6 +869,7 @@ pending list.`,
 		},
 	}
 	a.register(cmd.Flags())
+	a.registerAttach(cmd.Flags())
 	f := cmd.Flags()
 	f.StringArrayVar(&planFiles, "plan", nil, "the plan pacto block plan -o json printed; repeat it to publish several in dependency order under one --change-set")
 	f.IntVar(&resumeFrom, "resume-from", 0, "with several --plan, the step to resume from: the failed step of the previous run")

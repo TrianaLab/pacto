@@ -24,6 +24,10 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
+	if c.Start != nil && c.Start.GoldenPath != nil { // a new service from the golden path (the canvas)
+		p, _, err := demoNewService(c)
+		return p, err
+	}
 	v, verr := semver.StrictNewVersion(c.Version)
 	switch {
 	case c.Version == "":

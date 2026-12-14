@@ -238,8 +238,15 @@ const (
 	// A route whose interface (x-pacto-interface) is none of the service's
 	// interfaces[] with a port.
 	RoutePortNotAnInterface Code = "RoutePortNotAnInterface"
+	// An attachable offering (a certificate, a DNS record) attached to a
+	// target its interface does not attach to, or whose interface or
+	// adapter has no input that consumes it.
+	AttachmentNotAccepted Code = "AttachmentNotAccepted"
 	// A parameter that must stay below another (x-pacto-below) and does not.
 	ParameterNotBelow Code = "ParameterNotBelow"
+	// A configuration's env (pactoVersion 2.6) that maps a key its offering
+	// does not give the workload, or gives two keys one name.
+	ConnectionEnvInvalid Code = "ConnectionEnvInvalid"
 	// An offering parameter schema past the size bounds
 	// (schemax.CheckBounds).
 	SchemaTooLarge Code = "SchemaTooLarge"
@@ -665,6 +672,7 @@ var catalog = []Entry{
 	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
 	{Code: UIExposedWithoutLogin, Family: FamilyParameters, Meaning: "Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot", Next: "name an oidc-auth configuration in ui.login, or leave ui.expose off", MCP: "pacto_check"},
 	{Code: ParameterNotBelow, Family: FamilyParameters, Meaning: "Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it", Next: "set the parameter below the one the message names, or raise that one", MCP: "pacto_check"},
+	{Code: ConnectionEnvInvalid, Family: FamilyParameters, Meaning: "Pacto checked the env of a configuration against the connection keys its offering gives the workload, and it maps a key the offering does not give or gives two keys one name", Next: "map only the keys the message lists, each to its own environment variable name", MCP: "pacto_check"},
 	{Code: EnvironmentOfferingNotCluster, Family: FamilyParameters, Meaning: "Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster)", Next: "name an offering that produces a cluster: pacto fleet offerings --consumable lists them", MCP: "pacto_fleet_entities"},
 	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_check"},
 	{Code: OverlayWidens, Family: FamilyParameters, Meaning: "Pacto checked that an import overlay only narrows the publisher's parameter space", Next: "remove the widening part of the overlay and plan the import again", MCP: "pacto_block_plan"},
@@ -672,6 +680,7 @@ var catalog = []Entry{
 	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
 	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
 	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
+	{Code: AttachmentNotAccepted, Family: FamilyParameters, Meaning: "Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it", Next: "attach it to a target that accepts it, or choose an adapter that consumes it in every environment", MCP: "pacto_block_plan"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},

@@ -55,9 +55,11 @@ each bound adapter that declares none. The starter `http-route` and
 
 In platform mode Pacto adds one patch to the Kustomization it created for a
 managed Stage, and mediation accepts no other patch there. The patch gives
-an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys it
-gives an `env` entry per key and a pod volume named like the Secret that
-projects each key at its own name.
+an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys, or
+the consuming configuration's `env` names the variable the app reads a key as
+(see [Naming what the app reads](contract-reference/configuration-and-policy.md#naming-what-the-app-reads)),
+it gives an `env` entry per key and a pod volume named like the Secret that
+projects each key at the name the app reads it as.
 
 The patch goes to the workload's only container, whatever its name, at the
 pod template of its kind (a CronJob's under `jobTemplate`). When the workload

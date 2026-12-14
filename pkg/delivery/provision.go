@@ -37,6 +37,9 @@ const (
 	// ProvisionRestore is the one change of a restore operation: the
 	// resource stays and its offering restores data (ProvisionChange.Restore).
 	ProvisionRestore = "restore"
+	// ProvisionBackup is the one change of a backup operation: the resource
+	// stays and its offering takes a backup now.
+	ProvisionBackup = "backup"
 )
 
 // WrapManage is the Wrap of the update that moves a wrapped workload the
@@ -54,8 +57,8 @@ const (
 // environment. It carries no values: it is Operation status, and the values
 // travel only on the signed provision intent.
 type ProvisionChange struct {
-	// +kubebuilder:validation:Enum=create;update;replace;delete;restore
-	Action string `json:"action" enum:"create,update,replace,delete,restore" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete or restore (a restore operation's)"`
+	// +kubebuilder:validation:Enum=create;update;replace;delete;restore;backup
+	Action string `json:"action" enum:"create,update,replace,delete,restore,backup" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's) or backup (a backup operation's)"`
 	// Kind is the resource kind the provider's adapter last reported for
 	// this offering; empty before its first report.
 	// +optional
@@ -333,7 +336,8 @@ type request struct {
 	config, offering, provider string
 	repo, digest, class        string
 	values                     map[string]any
-	doc                        any // the offering's configuration schema, nil when unreadable
+	env                        map[string]string // the configuration's env: the name the workload reads each connection key as
+	doc                        any               // the offering's configuration schema, nil when unreadable
 	stateful                   bool
 	binding                    *producer.Binding // the offering's producers file (its bound adapter's for an implementing offering), nil when it ships none
 	// adapter and adapterDigest name the adapter an implementing offering
@@ -405,7 +409,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
 		}
 		if cur != nil {
-			c.Connection = connectionOf(cur.binding, c.Name)
+			c.Connection = connectionOf(cur.binding, c.Name, cur.env)
 			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
 				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
 				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})
@@ -494,7 +498,7 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	values := claimValues(claim, env)
 	repo, _, digest := contract.SplitOCIRef(r.Ref)
 	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
-		repo: repo, digest: digest, values: values, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
+		repo: repo, digest: digest, values: values, env: claim.Env, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
 	req.class, _ = values[schemax.ClassProperty].(string)
 	var why string
 	if req.binding, why = offeringBinding(r.OfferingFS); why != "" {

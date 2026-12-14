@@ -182,7 +182,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	r, found := refs[name]
 	switch {
-	case found && r.Err == nil && r.Offering != nil && r.Offering.Service.Offering == slug:
+	case found && r.Err == nil && Provides(r, slug):
 		return nil
 	case refs == nil || found && r.Err != nil:
 		return []RuleFinding{{Code: refusal.DependencyOfferingUnchecked, Path: at,
@@ -191,7 +191,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	var candidates []string
 	for _, n := range slices.Sorted(maps.Keys(refs)) {
-		if o := refs[n].Offering; o != nil && o.Service.Offering == slug && !environmentKey(n) {
+		if Provides(refs[n], slug) && !environmentKey(n) {
 			candidates = append(candidates, n)
 		}
 	}
@@ -201,6 +201,16 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	return []RuleFinding{{Code: refusal.ParameterOutOfRange, Path: at,
 		Message: name + " is no configuration of this service providing " + slug, Next: next}}
+}
+
+// Provides reports whether r, a resolved configuration, provides what a
+// dependency slot names (x-pacto-dependency): its offering's name, or the
+// name of the canonical interface that offering implements.
+func Provides(r ResolvedConfigRef, slug string) bool {
+	if r.Offering == nil {
+		return false
+	}
+	return r.Offering.Service.Offering == slug || r.Interface != nil && r.Interface.Contract != nil && r.Interface.Contract.Service.Name == slug
 }
 
 // belowFindings refuses each parameter of the offering schema doc that

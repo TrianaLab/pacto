@@ -1,10 +1,11 @@
 # The seaweedfs adapter of the bucket interface: s3-compatible buckets
 # served by SeaweedFS from the service's namespace. It honours every core
-# field and guarantee of the interface. It declares no extension.
+# field and guarantee of the interface. Its extensions: backup
+# (consumer-owned), the backup configuration that keeps a copy of the bucket.
 pactoVersion: "2.6"
 service:
   name: bucket-seaweedfs
-  version: 1.0.0
+  version: 1.1.0
   summary: S3-compatible buckets served by SeaweedFS from the service's namespace
   owner:
     team: platform

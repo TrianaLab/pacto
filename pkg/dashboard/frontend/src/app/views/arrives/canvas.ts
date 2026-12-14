@@ -1,0 +1,257 @@
+// The canvas of Build (#452 Lane M): the building blocks of one environment's room, placed and connected. The canvas holds
+// no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
+// start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
+// as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
+import type { BlockChangeBody } from '../../../lib/api.ts';
+
+// a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
+// or an environment of the platform map
+export type Start =
+  | { k: 'golden-path'; ref: string; gp: string }
+  | { k: 'scratch' }
+  | { k: 'workload'; workload: string }
+  | { k: 'repo'; dir: string }
+  | { k: 'external'; identity: string }
+  | { k: 'existing' };
+export type Port = { name: string; port: number; protocol: 'http' | 'grpc' };
+export type CNode = {
+  id: string; kind: 'service' | 'offering'; name: string;
+  // a service: where it starts, its owner team and the interfaces it exposes (a gateway service routes, none of its own)
+  start?: Start; owner?: string; ports?: Port[]; gateway?: boolean;
+  // an offering: its catalog name, the values set in the side panel
+  offering?: string; values?: Record<string, string>;
+  // published by an earlier Review and publish: drawn live, never planned again
+  pub?: boolean;
+};
+// route: a service's interface sent through a gateway service; dep: a service calls another; claim: a service takes an
+// offering; attach: an attachable offering onto a target (an offering node, a service or the room's environment)
+// env: on a claim, the names the app reads each output key of the offering's Secret under, where they differ from the default
+export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; from: string; to: string; port?: string; env?: Record<string, string>; pub?: boolean };
+export type Canvas = { env: string; nodes: CNode[]; edges: CEdge[] };
+// one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
+export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
+
+export const LANES = ['edge', 'svc', 'data'] as const;
+export type Lane = (typeof LANES)[number];
+export const LANE_WORDS: Record<Lane, string> = { edge: 'Edge', svc: 'Services', data: 'Data' };
+// the lane of a node: a gateway and what attaches at the edge (routes, names, certificates) on top, services in the middle,
+// everything else a service claims below
+const EDGE_FAMILIES = ['gateway', 'route', 'dns', 'certificate', 'authentication'];
+export function laneOf(n: CNode, offs: readonly Off[]): Lane {
+  if (n.kind === 'service') return n.gateway ? 'edge' : 'svc';
+  const o = offs.find((x) => x.n === n.offering);
+  return EDGE_FAMILIES.includes(o?.fam ?? '') ? 'edge' : 'data';
+}
+
+const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+export const validName = (n: string) => n.length <= 63 && NAME.test(n);
+// a name no node of the canvas has yet: base, else base-2, base-3, ...
+export function uniqName(c: Canvas, base: string): string {
+  const b = (base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'block').slice(0, 56);
+  let n = b, i = 2;
+  while (c.nodes.some((x) => x.name === n)) n = `${b}-${i++}`;
+  return n;
+}
+let seq = 0;
+const id = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+export const node = (c: Canvas, nid: string) => c.nodes.find((n) => n.id === nid);
+export function addNode(c: Canvas, n: Omit<CNode, 'id'>): CNode {
+  const x = { ...n, id: id('n') } as CNode;
+  c.nodes.push(x);
+  return x;
+}
+// removing a node removes every edge that touches it
+export function removeNode(c: Canvas, nid: string) {
+  c.nodes = c.nodes.filter((n) => n.id !== nid);
+  c.edges = c.edges.filter((e) => e.from !== nid && e.to !== nid);
+}
+export const removeEdge = (c: Canvas, eid: string) => { c.edges = c.edges.filter((e) => e.id !== eid); };
+
+// the service that claims an offering node, if any
+export const ownerOf = (c: Canvas, nid: string) => c.edges.find((e) => e.kind === 'claim' && e.to === nid)?.from;
+// is an offering attachable (the kernel answers at least one pair for it)
+export const attachable = (offering: string | undefined, pairs: readonly AttachPair[]) => !!offering && pairs.some((p) => p.attachable === offering);
+
+// After a publish, what it published is drawn live and planned no more: every service it created, and the edges of every
+// service that existed before it. The edges of a service it just created wait for the next round (changesOf later).
+export function markPublished(c: Canvas, created: readonly string[]) {
+  for (const e of c.edges) if (!created.includes(e.from)) e.pub = true;
+  for (const n of c.nodes) {
+    if (n.kind === 'service') { n.pub = true; if (n.start?.k !== 'existing') n.start = { k: 'existing' }; }
+    else if (c.edges.some((e) => e.to === n.id && e.kind === 'claim' && e.pub)) n.pub = true;
+  }
+}
+// the targets an attachable offering node may land on: every node whose target the kernel pairs it with, and the room's
+// environment ('env'); everything else dims. A service target needs the pair 'service'; an offering node needs to be
+// claimed by a service (the attachment is a value of that service's configuration), and so does the attachable.
+export function attachTargets(c: Canvas, nid: string, pairs: readonly AttachPair[]): string[] {
+  const a = node(c, nid);
+  return a?.offering ? targetsOf(c, a.offering, pairs, nid) : [];
+}
+// the same for an attachable offering not placed yet (dragged from the palette)
+export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPair[], except = ''): string[] {
+  const mine = pairs.filter((p) => p.attachable === offering);
+  const out = c.nodes.filter((t) => t.id !== except && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
+  return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
+}
+// the kernel's hint for an attachable: the target a starter catalog recommends, if any
+export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
+
+// connect two blocks, in either order: the kinds of the two ends say who consumes and who provides, never the drag
+// direction. An attachable lands on what accepts it (a backup dropped on a service lands on the one data store of that
+// service that accepts it, or the canvas offers them: options), a service claims an offering, a service routes one of its
+// ports through a gateway service, and a service calls another (that pair alone reads in the order drawn: caller first).
+// Answers the edge, or why the two do not connect, in plain words.
+export type Refused = { why: string; options?: string[] };
+export function connect(c: Canvas, from: string, to: string, pairs: readonly AttachPair[], port = ''): CEdge | Refused {
+  let a = node(c, from), b = to === 'env' ? null : node(c, to) ?? null;
+  if (!a || (!b && to !== 'env') || from === to) return { why: 'Pick two different blocks.' };
+  const att = (n: CNode) => n.kind === 'offering' && attachable(n.offering, pairs);
+  // the provider second: an attachable is the source, an offering a service claims the target, a gateway the target
+  if (b && ((att(b) && !att(a)) || (a.kind === 'offering' && !att(a) && b.kind === 'service') || (a.kind === 'service' && b.kind === 'service' && a.gateway && !b.gateway))) [a, b, from, to] = [b, a, to, from];
+  if (c.edges.some((e) => (e.from === from && e.to === to) || (e.from === to && e.to === from))) return { why: 'They are connected already.' };
+  let kind: CEdge['kind'];
+  if (att(a)) {
+    if (b?.kind === 'service' && !attachTargets(c, from, pairs).includes(to)) {
+      // a backup on a service goes on what holds that service's state: its claimed blocks that accept it
+      const stores = attachTargets(c, from, pairs).filter((t) => t !== 'env' && ownerOf(c, t) === to);
+      if (stores.length === 1) to = stores[0];
+      else if (stores.length) return { why: `${b.name} has ${stores.length} blocks ${a.name} attaches to: pick one.`, options: stores };
+      else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
+      b = node(c, to)!;
+    }
+    if (!attachTargets(c, from, pairs).includes(to)) return { why: `${a.name} does not attach to ${b?.name ?? c.env}: ${notAccepted(a, b, c, pairs)}` };
+    // the attachment is a value of one service's configurations: the service the target is, or the one that claims it,
+    // claims the attachable too
+    const own = b ? (b.kind === 'service' ? b.id : ownerOf(c, b.id)) : ownerOf(c, from);
+    const was = ownerOf(c, from);
+    if (b && !own) return { why: `Connect a service to ${b.name} first: the attachment is a setting of the service that claims it.` };
+    if (b && was && was !== own) return { why: `${a.name} is claimed by ${node(c, was)?.name}; attach it to a block of that service, or place another ${a.offering}.` };
+    if (own && !was) c.edges.push({ id: id('e'), kind: 'claim', from: own, to: from });
+    kind = 'attach';
+  } else if (!b) return { why: `${a.name} does not attach to ${c.env}: only an attachable offering, such as a backup, goes on an environment.` };
+  else if (a.kind === 'offering' && b.kind === 'offering') return { why: `${a.name} and ${b.name} are both offerings: connect each to the service that uses it.` };
+  else if (b.kind === 'offering') { if (ownerOf(c, to) && ownerOf(c, to) !== from) return { why: `${b.name} is claimed by ${node(c, ownerOf(c, to)!)?.name}.` }; kind = 'claim'; }
+  else if (b.gateway && a.gateway) return { why: `${a.name} and ${b.name} are both gateways: route a service through one of them.` };
+  else if (b.gateway) { if (!a.ports?.length) return { why: `${a.name} exposes no interface with a port to route.` }; kind = 'route'; port ||= a.ports[0].name; }
+  else kind = 'dep';
+  const e: CEdge = { id: id('e'), kind, from, to, ...(kind === 'route' ? { port } : {}) };
+  c.edges.push(e);
+  return e;
+}
+// why an attachable does not land on a target, in the kernel's terms: what the attachable attaches to
+function notAccepted(a: CNode, b: CNode | null, c: Canvas, pairs: readonly AttachPair[]): string {
+  const to = [...new Set(pairs.filter((p) => p.attachable === a.offering).map((p) => p.target))];
+  const what = b ? (b.kind === 'service' ? 'a service' : b.offering) : 'an environment';
+  return to.length ? `it attaches to ${andOr(to)}, and ${what} accepts none of it (AttachmentNotAccepted)` : `the catalog declares nothing ${a.offering} attaches to (AttachmentNotAccepted)`;
+}
+const andOr = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
+
+// the start of a new service as the kernel takes it (block.StartKeys)
+export function startBody(n: CNode): Record<string, unknown> | undefined {
+  const s = n.start, ifs = (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol }));
+  switch (s?.k) {
+    case 'golden-path': return { golden_path: s.ref };
+    case 'scratch': return { scratch: { interfaces: ifs } };
+    case 'workload': return { workload: s.workload };
+    case 'repo': return { scratch: { dir: s.dir } };
+    case 'external': return { external: { identity: s.identity, interfaces: ifs } };
+    default: return undefined;
+  }
+}
+// the reference a golden-path start names: the golden path's entity key as an oci:// reference
+export const gpRef = (g: Pick<Gp, 'key'>) => (g.key.includes('://') ? g.key : 'oci://' + g.key.replace(/^(svc|service|template):/, ''));
+export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start && n.start.k !== 'existing';
+
+// The edit one service's edges make: each claimed offering as its configuration (named after the node), each route as an
+// http-route or grpc-route configuration through the gateway, each service it calls as a dependency, and each attachment
+// as the kernel's attach path (the attachable's configuration onto the target's, or onto the service itself).
+// refs: the published reference of each service by name; a call to a service with none yet waits for the next round (wait).
+export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>): { edit: Record<string, unknown[]>; wait: boolean } {
+  const out: Record<string, unknown[]> = {};
+  let wait = false;
+  const push = (k: string, v: unknown) => (out[k] ??= []).push(v);
+  const owned = new Set(c.edges.filter((e) => e.kind === 'claim' && e.from === s.id).map((e) => e.to));
+  for (const e of c.edges.filter((x) => x.from === s.id && !x.pub)) {
+    const t = node(c, e.to);
+    if (!t) continue;
+    if (e.kind === 'claim') {
+      const o = offs.find((x) => x.n === t.offering);
+      if (!o) continue;
+      const r = requestEdit(o, t.values ?? {});
+      for (const d of (r.add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
+      const env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
+      // a catalog row read without its consume entries still names the reference its snippet pins
+      const cfgs = (r.add_configuration_refs as Record<string, unknown>[] | undefined) ?? (o.snippet?.ref ? [{ ref: o.snippet.ref, required: true }] : []);
+      for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
+    } else if (e.kind === 'route') {
+      const p = s.ports?.find((x) => x.name === e.port);
+      const route = p?.protocol === 'grpc' ? 'grpc-route' : 'http-route';
+      const o = offs.find((x) => x.n === route);
+      const values = { host: `${s.name}.${t.name}`, visibility: 'public', gateway: t.name, interface: e.port };
+      const base = o ? (requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] : undefined;
+      if (base) push('add_configuration_refs', { ...base, name: `${route}-${t.name}-${e.port}`, values: { ...((base.values as object) ?? {}), ...values } });
+    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true }); else wait = true; }
+  }
+  // attachments land on this service: those whose attachable or target is a configuration it claims, or the service itself
+  for (const e of c.edges.filter((x) => x.kind === 'attach' && !x.pub && owned.has(x.from))) {
+    const a = node(c, e.from)!, t = e.to === s.id ? null : node(c, e.to);
+    if (e.to !== s.id && (!t || !owned.has(t.id))) continue;
+    push('attach', { attachable: a.name, target: t?.name ?? '' });
+  }
+  return { edit: out, wait };
+}
+
+// Every block change the canvas makes, in the order the plan reads best (the ordered publish orders them again by kind):
+// each new service's start, then each service's edit. A new service's edit needs its first revision published, and a
+// call needs the called service's, so they wait for the next round (later).
+export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record<string, string>>): { now: BlockChangeBody[]; later: BlockChangeBody[] } {
+  const now: BlockChangeBody[] = [], later: BlockChangeBody[] = [];
+  for (const s of c.nodes.filter((n) => n.kind === 'service')) {
+    // a new service from a golden path is the golden-path kind's start (block.KindGoldenPath), every other start the service's
+    if (isNew(s)) now.push({ kind: s.start!.k === 'golden-path' ? 'golden-path' : 'service', name: s.name, ...(s.owner ? { owner: s.owner } : {}), start: startBody(s)!, origin: 'canvas' } as BlockChangeBody);
+    const { edit, wait } = serviceEdit(c, s, offs, refs);
+    if (Object.keys(edit).length || wait) (isNew(s) || wait ? later : now).push({ kind: 'service', name: s.name, edit, origin: 'canvas' } as BlockChangeBody);
+  }
+  return { now, later };
+}
+
+// What the canvas changes, one plain sentence a node or edge, as Review and publish lists them
+export function sentencesOf(c: Canvas): string[] {
+  const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
+  const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
+  const out = c.nodes.filter(isNew).map((n) => `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}`);
+  for (const e of c.edges.filter((x) => !x.pub)) {
+    const a = nm(e.from), b = nm(e.to), t = node(c, e.to);
+    // the edges of a service this publish creates run right after it, in the same change set
+    const after = [e.from, e.kind === 'attach' ? ownerOf(c, e.from) : ''].map((i) => node(c, i ?? '')).find((n) => n && isNew(n));
+    const tail = after ? `, right after ${after.name} is created` : '';
+    if (e.kind === 'claim') out.push(`${a} gets ${t?.offering} as ${b}${tail}`);
+    else if (e.kind === 'route') out.push(`Route ${a}'s interface ${e.port} through ${b}${tail}`);
+    else if (e.kind === 'dep') out.push(`${a} calls ${b}; ${a} restarts on publish${tail}`);
+    else out.push(`Attach ${a} to ${b}${tail}`);
+  }
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push(`${n.name} waits for a service to claim it`);
+  return out;
+}
+
+// the canvas draft of one environment, kept in the tab like the platform map draft; a draft that does not parse starts over
+const KEY = 'pacto-canvas-draft';
+export function loadCanvas(env: string): Canvas {
+  try { const d = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (d?.env === env && Array.isArray(d.nodes) && Array.isArray(d.edges)) return d; } catch { /* starts over */ }
+  return { env, nodes: [], edges: [] };
+}
+export const saveCanvas = (c: Canvas | null) => { try { if (c && (c.nodes.length || c.edges.length)) sessionStorage.setItem(KEY, JSON.stringify(c)); else sessionStorage.removeItem(KEY); } catch { /* storage off: the draft lives in the page */ } };
+
+// the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
+// a start, sorted by group and name
+export type PaletteItem = { key: string; label: string; group: string; offering?: string; gp?: Gp; muted?: string };
+export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
+  const out: PaletteItem[] = offs.map((o) => ({ key: `off:${o.n}`, label: o.n, group: groupOf(o), offering: o.n, ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }));
+  for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, group: 'Golden paths', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
+  return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
+}
+const GROUP: Record<string, string> = { networking: 'Traffic', security: 'Security', data: 'Data', messaging: 'Data', storage: 'Data', observability: 'Operations', platform: 'Platform', ai: 'AI' };
+const groupOf = (o: Off) => GROUP[o.cat ?? ''] ?? (o.cat ? o.cat[0].toUpperCase() + o.cat.slice(1) : 'Other');

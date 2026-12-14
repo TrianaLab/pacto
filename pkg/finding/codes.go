@@ -140,6 +140,7 @@ const (
 	// An offering a configuration names that declares nothing it gives the
 	// workload: no connection is wired.
 	CodeConnectionOutputsUndeclared Code = Code(refusal.ConnectionOutputsUndeclared)
+	CodeConnectionEnvInvalid        Code = Code(refusal.ConnectionEnvInvalid)   // a configuration's env maps a key its offering does not give, or two keys to one name
 	CodeExtensionNotPortable        Code = Code(refusal.ExtensionNotPortable)   // a consumer sets an adapter extension, so it only works where that adapter is bound
 	CodeAdapterPartialCoverage      Code = Code(refusal.AdapterPartialCoverage) // an adapter serves only some of the interface's classes
 	CodeExtensionNotApplied         Code = Code(refusal.ExtensionNotApplied)    // extension values for an adapter bound only in other environments are dropped
@@ -288,6 +289,7 @@ var registry = map[Code]codeMeta{
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeConnectionOutputsUndeclared:    {CategoryInconclusive, SeverityInfo},
+	CodeConnectionEnvInvalid:           {CategoryConfigurationViolation, SeverityError},
 	CodeExtensionNotPortable:           {CategoryConfigurationViolation, SeverityWarning},
 	CodeAdapterPartialCoverage:         {CategoryConfigurationViolation, SeverityWarning},
 	CodeExtensionNotApplied:            {CategoryConfigurationViolation, SeverityWarning},

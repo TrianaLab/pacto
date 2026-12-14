@@ -4,7 +4,13 @@
 # bucket beside the continuous write-ahead log archive, so the database
 # can be recovered to any point within backupRetentionDays. The
 # cloudnativepg extensions (instances, cpu, memory) override the size the
-# class gives. A governed restore (spec.restore, written by the Pacto
+# class gives. With tls.certificate the Cluster serves TLS with the key
+# pair in the Secret <tls.certificate>-tls, which the certificate
+# configuration of that name writes, and names the same Secret as its
+# server CA. With backup (a core field), the Cluster and every object CloudNativePG
+# makes for it (pods, volume claims, Secrets) carry the label
+# pacto.trianalab.io/backup: <backup>, which the backup configuration of
+# that name selects. A governed restore (spec.restore, written by the Pacto
 # provider adapter) creates a new Cluster beside this one, bootstrapped by
 # recovery from the archive (recoveryTarget.targetTime) or a named Backup;
 # status.restored names it. Images are pinned by digest; the map below
@@ -36,6 +42,9 @@ spec:
                   "18" "ghcr.io/cloudnative-pg/postgresql:18.6@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533" }}
             {{- $observed := default (dict) .observed.resources }}
             {{- $ext := dig "extensions" "cloudnativepg" (dict) $spec }}
+            {{- /* the backup configuration this database names: Velero selects what carries its label */}}
+            {{- $backup := default "" $spec.backup }}
+            {{- with $backup }}{{ $_ := set $pactoLabels "pacto.trianalab.io/backup" . }}{{ end }}
             {{- $instances := default 1 (get $ext "instances") }}
             {{- $cpu := default "250m" (get $ext "cpu") }}
             {{- $memory := default "512Mi" (get $ext "memory") }}
@@ -57,6 +66,15 @@ spec:
                 limits: {memory: {{ $memory }}}
               bootstrap:
                 initdb: {database: app, owner: app}
+              {{- with $backup }}
+              inheritedMetadata:
+                labels: {pacto.trianalab.io/backup: {{ . }}}
+              {{- end }}
+              {{- with dig "tls" "certificate" "" $ext }}
+              certificates:
+                serverTLSSecret: {{ . }}-tls
+                serverCASecret: {{ . }}-tls
+              {{- end }}
               {{- with $spec.backupBucket }}
               backup:
                 retentionPolicy: {{ $spec.backupRetentionDays }}d

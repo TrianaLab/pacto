@@ -90,6 +90,7 @@ schema:
   "configurations[].configuration": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
   "configurations[].values": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
   "configurations[].required": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
+  "configurations[].env": {today: none, home: {page: revision, section: configuration}}
   "environments": {container: its fields have their own entries}
   "environments[]": {container: its fields have their own entries}
   "environments[].name": {today: "RevisionEntity / Environments", home: {page: revision, section: environments}}
@@ -228,6 +229,10 @@ schema:
   "interface.network": {container: its fields have their own entries}
   "interface.network.port": {today: "none", home: {page: revision, section: interface}}
   "interface.network.protocol": {today: "none", home: {page: revision, section: interface}}
+  "interface.attaches": {container: its fields have their own entries}
+  "interface.attaches.to": {today: "none", home: {page: revision, section: interface}}
+  "interface.attaches.to[]": {today: "none", home: {page: revision, section: interface}}
+  "interface.attaches.hint": {today: "none", home: {page: revision, section: interface}}
   "interface.creates": {container: its fields have their own entries}
   "interface.creates[]": {container: its fields have their own entries}
   "interface.creates[].group": {today: "none", home: {page: revision, section: interface}}

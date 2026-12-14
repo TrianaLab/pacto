@@ -300,9 +300,13 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // ToolNotGranted and the Stage block codes in the code enum every tool
 // repeats) over that adds about 3 KB.
 // Merging the canvas backend (#668: its gateway, network and preview codes,
-// the ordered publish arguments and inline interfaces) measures 519.8 KB;
-// the ceiling keeps about 0.9 KB of headroom.
-const toolsListCeiling = 520_700
+// the ordered publish arguments and inline interfaces) measures 519.8 KB.
+// Moldable attachments (AttachmentNotAccepted in the code enum every tool
+// repeats and pacto_block_plan's edit.attach) measure 521.3 KB. A
+// configuration's env (ConnectionEnvInvalid in the code enum every tool
+// repeats and env on add_configuration_refs) measures 522.8 KB; the ceiling
+// keeps about 0.9 KB of headroom.
+const toolsListCeiling = 523_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

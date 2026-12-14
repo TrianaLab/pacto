@@ -100,7 +100,7 @@ func TestDemoOfferingBindingEdit(t *testing.T) {
 	if prod := string(p.Files["producers.yaml"]); !strings.Contains(prod, "test:\n    ref: "+ref) || !strings.Contains(string(p.Declarations), "version: 17.1.1") {
 		t.Fatalf("plan:\n%s\n%s", p.Declarations, prod)
 	}
-	if _, _, err := w.Publish(nil, nil, p); err == nil || !strings.Contains(err.Error(), "nobody signs in the demo") {
+	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "nobody signs in the demo") {
 		t.Fatalf("publish: %v", err)
 	}
 	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": ""}}}); err == nil || !strings.Contains(err.Error(), "names no digest") {

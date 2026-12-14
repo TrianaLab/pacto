@@ -118,6 +118,29 @@ func TestConnectionKeyMapRenamesKeys(t *testing.T) {
 	}
 }
 
+// TestConnectionEnvNamesKeys: a configuration's env names the variable the
+// workload reads each key as, so a Secret read whole is read key by key
+// instead: a mapped key under its env name, every other under its own, each
+// from the Secret key keyMap maps it from; the plan's connection says the
+// same, and the patch gives one env entry each.
+func TestConnectionEnvNamesKeys(t *testing.T) {
+	svc := ServiceRef{Name: "invoices"}
+	rev := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), "outputs: {keys: [uri, password], secret: '{name}-app', keyMap: {password: pass}}\n"))
+	rev.Bundle.Contract.Configurations[0].Env = map[string]string{"uri": "DB_URL"}
+	secret := ResourceName("", "invoices", "database", "staging") + "-app"
+	want := []Connection{{Secret: secret, Keys: []ConnectionKey{{Name: "DB_URL", Key: "uri"}, {Name: "password", Key: "pass"}}}}
+	if got, unread := Connections(svc, rev, "staging"); !reflect.DeepEqual(got, want) || unread != "" {
+		t.Fatalf("got %+v %q", got, unread)
+	}
+	if c := planProvision(Revision{}, rev, nil).Changes[0]; !reflect.DeepEqual(c.Connection, &want[0]) {
+		t.Fatalf("plan: %+v", c.Connection)
+	}
+	p, _ := ConnectionPatch(svc, WorkloadRef{Kind: "Deployment", Name: "invoices"}, []string{"app"}, want)
+	if s, _ := p["patch"].(string); !strings.Contains(s, `{"name":"DB_URL","valueFrom":{"secretKeyRef":{"key":"uri","name":"`+secret+`"}}}`) {
+		t.Fatalf("patch: %s", s)
+	}
+}
+
 // TestUndeclaredOutputsNoted: a configuration whose offering declares
 // nothing it gives the workload wires no connection, and the provision plan
 // says so with ConnectionOutputsUndeclared and how to declare outputs.

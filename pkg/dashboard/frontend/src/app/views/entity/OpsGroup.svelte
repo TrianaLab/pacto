@@ -10,8 +10,12 @@
     ['resume', 'Unfreeze', 'promotions continue', 'delivery.pacto.trianalab.io/unfreeze'],
     ['rollback', 'Roll back', 'back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
     ['restore', 'Restore', 'brings the data back from a snapshot; the current data becomes a snapshot first', 'delivery.pacto.trianalab.io/restore'],
+    ['backup', 'Back up now', 'takes a backup of one data box now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
     ['break-glass', 'Emergency access', "time-boxed elevated access with a reason, a person's approval and auto-revoke", 'delivery.pacto.trianalab.io/break-glass'],
   ];
+  // the operations on one data box (#452 Lane M item 9): opened from that box's page only (?op=restore&configuration=),
+  // never listed on a Stage, so a service with no backup policy shows neither
+  export const ON_BOX = ['restore', 'backup'];
   export const opCmd = (type: string, stage = '<stage>', extra = '') => `pacto delivery propose --stage ${stage} --type ${type}${extra} --reason "<why>"`;
   // the replica bounds the scale-override contract admits (delivery.AdmitDay2); the namespace's pod quota lowers the top
   export const REPLICAS = [0, 1000] as const;
@@ -153,6 +157,8 @@
   }
   // the panel names the replicas, the quota and the snapshots before any dialog opens
   $effect(() => { void svc; void env; void findStage(); });
+  // ?configuration=<name> names which configuration a restore brings back (the canvas's Restore on a backed-up block)
+  const cfgQ = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('configuration') ?? '';
   // ?op=<id> opens that operation's dialog once (Ask again with changes, after a request is withdrawn)
   $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => open(o)); });
   const open = (o: Op) => {
@@ -184,7 +190,8 @@
   const req = (o: Op) => ({
     namespace: stage!.namespace, stage: stage!.stage, type: o[3], reason: f.reason.trim() || undefined,
     ...(o[0] === 'promote' ? { to: cand?.to, ...(f.behalf.trim() ? { onBehalfOf: f.behalf.trim() } : {}) } : {}),
-    ...(o[0] === 'restore' ? { restore: { ...(f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {}), ...(f.tns.trim() ? { targetNamespace: f.tns.trim() } : {}) } } : {}),
+    ...(o[0] === 'backup' ? { params: { configuration: cfgQ() } } : {}),
+    ...(o[0] === 'restore' ? { restore: { ...(cfgQ() ? { configuration: cfgQ() } : {}), ...(f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {}), ...(f.tns.trim() ? { targetNamespace: f.tns.trim() } : {}) } } : {}),
     ...(params(o) ? { params: params(o) } : {}),
   });
   // The one confirm: Pacto plans the operation (a rollback is the undo the Stage offers for the change it runs),
@@ -244,4 +251,4 @@
 
 <section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env} · level {level}</span></h3><p class="more">Every operation is planned, shows its impact, follows the operation policy and lands in the Audit log. Agents may prepare; {env === 'production' ? 'production waits for an approval where the Stage asks for one' : 'a person confirms'}. No shell, no exec.</p>
   <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
-  <div class="actions">{#each DAY2.filter((o) => !bgMore || o[0] !== 'break-glass') as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" disabled={off(o)} title={off(o) ? (frozen ? 'The Stage is frozen: Unfreeze it first' : 'The Stage is not frozen') : undefined} onclick={() => open(o)}>{o[1]}</button>{/each}<AgentPrompt spec={spec(DAY2[3])} /></div></section>
+  <div class="actions">{#each DAY2.filter((o) => (!bgMore || o[0] !== 'break-glass') && !ON_BOX.includes(o[0])) as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" disabled={off(o)} title={off(o) ? (frozen ? 'The Stage is frozen: Unfreeze it first' : 'The Stage is not frozen') : undefined} onclick={() => open(o)}>{o[1]}</button>{/each}<AgentPrompt spec={spec(DAY2[3])} /></div></section>

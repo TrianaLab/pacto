@@ -39,7 +39,7 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	if err != nil || !strings.Contains(string(p.Declarations), "deprecated: \"2026-12-03\"") || !strings.Contains(string(p.Declarations), `pactoVersion: "2.4"`) {
 		t.Fatalf("deprecate: %s %v", p.Declarations, err)
 	}
-	if _, _, err := w.Publish(nil, nil, p); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
 		t.Fatalf("publish: %v", err)
 	}
 	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "nobody", Edit: deprecate.Edit}); err == nil {
@@ -66,7 +66,7 @@ func TestDemoOfferingRetire(t *testing.T) {
 	if err != nil || !strings.Contains(string(p.Declarations), "sunset:") || p.IntentDigest == "" {
 		t.Fatalf("retire: %s %v", p.Declarations, err)
 	}
-	if _, _, err := w.Publish(nil, nil, p); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
 		t.Fatalf("publish: %v", err)
 	}
 }
@@ -146,7 +146,7 @@ func TestDemoRequest(t *testing.T) {
 	if got := string(p.Files["environments/test.yaml"]); !strings.Contains(got, "database:\n    size: small") {
 		t.Fatalf("test values: %q", got)
 	}
-	ref, draft, err := w.Publish(nil, nil, p)
+	ref, draft, err := w.Publish(nil, nil, p, "")
 	if err != nil || draft || len(*folded) != 1 || (*folded)[0].Bundle.Contract.Service.Version != "4.3.0" || ref.Version != "4.3.0" {
 		t.Fatalf("publish: %v %v %v %d", ref, draft, err, len(*folded))
 	}

@@ -160,6 +160,7 @@ SchemaTooLarge
 OfferingRefNotPinned
 UIExposedWithoutLogin
 ParameterNotBelow
+ConnectionEnvInvalid
 ENVIRONMENT_OFFERING_NOT_CLUSTER
 TargetNotAllowed
 OverlayWidens
@@ -167,6 +168,7 @@ ApplierOverlap
 ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
+AttachmentNotAccepted
 NoPrincipal
 SelfPrincipal
 NotAPerson

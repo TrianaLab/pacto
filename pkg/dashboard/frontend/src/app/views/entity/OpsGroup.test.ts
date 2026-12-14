@@ -129,7 +129,7 @@ describe('the day-2 operations dialog', () => {
     await settle();
     expect(document.querySelector('[role=dialog] input[data-opf=claim], [role=dialog] input[data-opf=key]')).toBeNull();
     ui.dialog = null; flushSync();
-    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore'); // a data box's page opens it (?op=restore)
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('input[data-opf=config]')).toBeNull();
@@ -147,7 +147,7 @@ describe('the day-2 operations dialog', () => {
     vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: 'restoring into payments replaces Deployment payments', citation: { code: 'DestructiveNeedsPerson' } }] } as never);
     const g = frame();
     await settle();
-    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore'); // a data box's page opens it (?op=restore)
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
@@ -162,7 +162,7 @@ describe('the day-2 operations dialog', () => {
       const propose = vi.spyOn(api, 'deliveryPropose');
       const g = frame();
       await settle();
-      g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+      (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore'); // a data box's page opens it (?op=restore)
       await settle();
       const dlg = document.querySelector('[role=dialog]')!;
       const ns = dlg.querySelector<HTMLInputElement>('input[data-opf=tns]')!;

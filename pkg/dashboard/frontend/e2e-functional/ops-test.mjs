@@ -6,7 +6,7 @@
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
-const OPS = ['Promote', 'Restart', 'Scale', 'Rotate secret', 'Freeze', 'Unfreeze', 'Roll back', 'Restore'];
+const OPS = ['Promote', 'Restart', 'Scale', 'Rotate secret', 'Freeze', 'Unfreeze', 'Roll back'];
 
 // operations live on the Stage page only (#600 M16 phase 7)
 await p.go('#/stages/payments-worker/prod');

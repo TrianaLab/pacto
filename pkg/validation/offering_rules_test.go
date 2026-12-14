@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -142,6 +143,11 @@ func TestDependencyKeywordNamesConfiguration(t *testing.T) {
 		}
 	}
 	if got := rules(t, tls(5), refs, acme); got != nil {
+		t.Fatal(got)
+	}
+	// An offering named otherwise provides the interface it implements.
+	tlsOffering := ConfigRefs{"tls": {Offering: offering("tls"), Interface: &adapterkit.Bundle{Contract: offering("certificate")}}}
+	if got := rules(t, tls("tls"), tlsOffering, acme); got != nil {
 		t.Fatal(got)
 	}
 }

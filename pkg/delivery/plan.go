@@ -379,7 +379,7 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		planProvisionOp(in, p)
 		routeToServiceTeam(in, p)
-	case TypeRestore:
+	case TypeRestore, TypeBackup:
 		planRestoreOp(in, p)
 		routeToServiceTeam(in, p)
 	case TypeAdopt, TypeRelease:

@@ -1,0 +1,244 @@
+package fleet
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+)
+
+// BackupFamily is the interface family of a backup offering.
+const BackupFamily = "backup"
+
+// The statuses of a BackupRun.
+const (
+	BackupSucceeded = "succeeded"
+	BackupFailed    = "failed"
+)
+
+// MaxBackupRuns bounds the runs one Backups answer lists, newest first.
+const MaxBackupRuns = 20
+
+// BackupsQuery names one data box: a configuration of a service that claims
+// a data offering (PostgreSQL, a bucket, a volume), in one environment
+// (empty: the one its targets run in).
+type BackupsQuery struct {
+	Service, Configuration, Environment string
+}
+
+// BackupsView is what a data box's Backups section reads: the backup policy
+// attached to it (nil for none), the restores its offering offers, the
+// backup runs in the namespace it runs in and the range a restore reaches.
+// Unread says why Pacto cannot tell the runs or the restores; runs it
+// cannot read are never listed.
+type BackupsView struct {
+	Service       string        `json:"service"`
+	Configuration string        `json:"configuration"`
+	Environment   string        `json:"environment,omitempty" doc:"The environment the runs were read in"`
+	Namespace     string        `json:"namespace,omitempty" doc:"The namespace the runs were read in"`
+	Policy        *BackupPolicy `json:"policy" doc:"The backup policy attached to the data box; null for none"`
+	Restore       []string      `json:"restore" doc:"What the data box's offering restores (x-pacto-restore): snapshot, pointInTime or namespace; empty when it declares none"`
+	Runs          []BackupRun   `json:"runs" doc:"The backup runs of the data box, newest first, at most 20"`
+	Range         *BackupRange  `json:"range" doc:"The range a restore can return to; null when no backup is kept"`
+	Unread        string        `json:"unread,omitempty" doc:"Why Pacto cannot tell the runs or the restores"`
+}
+
+// BackupPolicy is the configuration of a backup offering attached to a data
+// box, and the schedule, retention and kind it declares.
+type BackupPolicy struct {
+	Offering      string `json:"offering" doc:"The backup offering"`
+	Configuration string `json:"configuration" doc:"The configuration of the service that claims it"`
+	Schedule      string `json:"schedule,omitempty" doc:"When a backup runs, as a cron expression"`
+	Retention     string `json:"retention,omitempty" doc:"How long a backup is kept, such as 30d"`
+	Kind          string `json:"kind,omitempty" doc:"How it backs up: databaseNative, fileCopy or csiSnapshot"`
+}
+
+// BackupRun is one backup that completed or failed.
+type BackupRun struct {
+	Name   string `json:"name" doc:"What a restore names as its snapshot"`
+	Kind   string `json:"kind" doc:"The object that holds it, as Kind.group"`
+	At     string `json:"at,omitempty" doc:"When it completed or failed (RFC 3339)"`
+	Status string `json:"status" enum:"succeeded,failed"`
+	Reason string `json:"reason,omitempty" doc:"Why it failed"`
+}
+
+// BackupRange is the range a restore can return to: from the oldest kept
+// backup, or the start of the continuous log, to the newest.
+type BackupRange struct {
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+}
+
+// BackupReader reads, as the caller, the backups in namespace that completed
+// or failed and how many days back a point-in-time restore there reaches
+// (0 for none).
+type BackupReader func(ctx context.Context, namespace string) ([]BackupRun, int32, error)
+
+// Backups answers bq from the service's newest revision: its configuration
+// bq names is the data box; a value at any input of it that names another
+// configuration whose offering's interface family is backup is its policy,
+// and the box's offering schema says what it restores. With a policy and a
+// restore, read (nil reads none) lists the runs, in the namespace the
+// service runs in, whose name holds <service>-<configuration>-<environment>
+// of the box or the policy: how the resource name of its claim starts.
+func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader, now time.Time) (*BackupsView, error) {
+	s, err := q.resolveService(bq.Service)
+	if err != nil {
+		return nil, err
+	}
+	rev := NewestRevision(q.snap, s, readableRevision)
+	if rev == nil || !slices.ContainsFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == bq.Configuration }) {
+		return nil, &NotFoundError{Kind: "configuration", ID: bq.Service + "/" + bq.Configuration}
+	}
+	v := &BackupsView{Service: s.Name, Configuration: bq.Configuration, Restore: []string{}, Runs: []BackupRun{}}
+	v.Policy = q.backupPolicy(rev, bq.Configuration)
+	box, ok := q.configurationSchema(rev, bq.Configuration)
+	if !ok {
+		v.Unread = "Pacto cannot read the offering schema of configuration " + bq.Configuration + ", so it cannot tell what it restores"
+		return v, nil
+	}
+	v.Restore = append(v.Restore, schemax.Restores(box)...)
+	if v.Policy == nil || len(v.Restore) == 0 {
+		return v, nil
+	}
+	v.Environment, v.Namespace = q.backupTarget(s, bq.Environment)
+	switch {
+	case v.Namespace == "":
+		v.Unread = s.Name + " runs in no namespace Pacto knows, so its backups cannot be read"
+		return v, nil
+	case read == nil:
+		v.Unread = "this server reads no backups from the cluster"
+		return v, nil
+	}
+	runs, days, err := read(ctx, v.Namespace)
+	if err != nil {
+		v.Unread = "the backups in " + v.Namespace + " could not be read: " + err.Error()
+		return v, nil
+	}
+	mine := []string{claimPrefix(s.Name, bq.Configuration, v.Environment), claimPrefix(s.Name, v.Policy.Configuration, v.Environment)}
+	for _, r := range runs {
+		if len(v.Runs) < MaxBackupRuns && slices.ContainsFunc(mine, func(n string) bool { return strings.Contains(r.Name, n) }) {
+			v.Runs = append(v.Runs, r)
+		}
+	}
+	v.Range = backupRange(v.Runs, v.Restore, days, now)
+	return v, nil
+}
+
+// backupPolicy is the policy attached to configuration box of rev: the
+// first configuration, in value order, that a value of box names and whose
+// offering's interface family is backup; nil for none.
+func (q *Query) backupPolicy(rev *ContractRevision, box string) *BackupPolicy {
+	cfgs := rev.Contract.Configurations
+	for _, name := range valueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
+		i := slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == name && name != box })
+		if i < 0 {
+			continue
+		}
+		to, _ := refSchemaFile(q.snap, rev, name)
+		if to == nil || q.family(to) != BackupFamily {
+			continue
+		}
+		vals := cfgs[i].Values
+		p := &BackupPolicy{Offering: to.Contract.Service.Name, Configuration: name}
+		p.Schedule, _ = vals["schedule"].(string)
+		p.Kind, _ = vals["method"].(string)
+		if days, ok := vals["retentionDays"]; ok {
+			p.Retention = fmt.Sprint(days) + "d"
+		}
+		return p
+	}
+	return nil
+}
+
+// valueStrings are the string values of values, depth first in key order.
+func valueStrings(values any) []string {
+	switch v := values.(type) {
+	case string:
+		return []string{v}
+	case map[string]any:
+		var out []string
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			out = append(out, valueStrings(v[k])...)
+		}
+		return out
+	case []any:
+		var out []string
+		for _, e := range v {
+			out = append(out, valueStrings(e)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// family is the interface family of the offering rev, or of the interface
+// it implements; "" when Pacto cannot tell.
+func (q *Query) family(rev *ContractRevision) string {
+	if impl := rev.Contract.Service.Implements; rev.Contract.Interface == nil && impl != nil {
+		rev = q.revisionAt(impl.Ref)
+	}
+	if rev == nil || rev.Contract.Interface == nil {
+		return ""
+	}
+	return rev.Contract.Interface.Family
+}
+
+// configurationSchema is the offering schema configuration name of rev
+// selects, parsed; false when it cannot be read.
+func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[string]any, bool) {
+	to, path := refSchemaFile(q.snap, rev, name)
+	if to == nil {
+		return nil, false
+	}
+	data, why := readBundleFile(to, path, maxSchemaBytes)
+	doc, err := schemax.Parse(data, path)
+	return doc, why == "" && err == nil
+}
+
+// backupTarget is the environment and namespace s runs in: its first
+// target, by key, in env (any environment when env is empty).
+func (q *Query) backupTarget(s *ServiceRecord, env string) (string, string) {
+	for _, k := range slices.Sorted(slices.Values(s.Targets)) {
+		if t := q.snap.Targets[k]; env == "" || t.Environment == env {
+			return cmp.Or(env, t.Environment), t.Scope
+		}
+	}
+	return env, ""
+}
+
+// backupRange is the range runs and a continuous log of days (with restore
+// listing pointInTime) let a restore return to; nil when neither keeps one.
+func backupRange(runs []BackupRun, restore []string, days int32, now time.Time) *BackupRange {
+	if days > 0 && slices.Contains(restore, schemax.RestorePointInTime) {
+		return &BackupRange{From: now.Add(-time.Duration(days) * 24 * time.Hour).UTC().Format(time.RFC3339), To: now.UTC().Format(time.RFC3339)}
+	}
+	var r *BackupRange
+	for _, run := range runs { // newest first
+		if run.Status != BackupSucceeded || run.At == "" {
+			continue
+		}
+		if r == nil {
+			r = &BackupRange{To: run.At}
+		}
+		r.From = run.At
+	}
+	return r
+}
+
+// claimPrefix is how the resource name of the claim of service's
+// configuration in env starts (delivery.ResourceName): a DNS label.
+func claimPrefix(service, configuration, env string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(service+"-"+configuration+"-"+env))
+}

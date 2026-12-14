@@ -56,7 +56,7 @@ func TestDemoException(t *testing.T) {
 	if err != nil || !strings.Contains(string(p.Declarations), `"until":"`+until+`"`) || p.IntentDigest == "" {
 		t.Fatalf("update: %s %v", p.Declarations, err)
 	}
-	if ref, draft, err := w.Publish(nil, nil, p); err != nil || !draft || ref.Version != "pacto-accept-draft-1" {
+	if ref, draft, err := w.Publish(nil, nil, p, ""); err != nil || !draft || ref.Version != "pacto-accept-draft-1" {
 		t.Fatalf("publish: %+v %v %v", ref, draft, err)
 	}
 	if p, err := plan(block.AcceptVulnerability{ID: "CVE-2026-39120", Reason: "fixed", Withdraw: true}); err != nil || !strings.Contains(string(p.Declarations), `"withdrawn":true`) {

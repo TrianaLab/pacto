@@ -374,3 +374,15 @@ func TestEndpointIsChecked(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkloadKeys: the keys a binding gives the workload are outputs.keys,
+// then each keyMap key they leave out, sorted; a nil binding gives none.
+func TestWorkloadKeys(t *testing.T) {
+	b := &Binding{Outputs: Outputs{Keys: []string{"uri", "user"}, KeyMap: map[string]string{"user": "username", "z": "zz", "a": "aa"}}}
+	if got := b.WorkloadKeys(); !slices.Equal(got, []string{"uri", "user", "a", "z"}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := (*Binding)(nil).WorkloadKeys(); got != nil {
+		t.Fatalf("nil: %v", got)
+	}
+}

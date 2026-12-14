@@ -1,0 +1,58 @@
+package testutil
+
+import (
+	"path"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
+
+// CanonicalBackupsConfigs are the configurations of orders in
+// CanonicalBackups: db, the data box, names nightly in its backup input;
+// nightly claims the backup offering; plain claims the postgresql interface
+// directly; queue an offering that implements no interface; lost an offering
+// no revision holds. $PG, $BK, $IF and $QU stand for the refs.
+const CanonicalBackupsConfigs = "  - {name: db, required: true, ref: \"$PG\", values: {class: medium, backup: nightly, tags: [a, b]}}\n" +
+	"  - {name: nightly, required: true, ref: \"$BK\", values: {schedule: \"0 2 * * *\", retentionDays: 7, method: databaseNative, storageLocation: default}}\n" +
+	"  - {name: plain, required: false, ref: \"$IF\", values: {class: small}}\n" +
+	"  - {name: queue, required: false, ref: \"$QU\"}\n" +
+	"  - {name: lost, required: false, ref: \"oci://registry.acme.io/gone@sha256:" + "6666666666666666666666666666666666666666666666666666666666666666" + "\"}\n"
+
+// CanonicalBackups is CanonicalCollection whose postgresql offering restores
+// points in time and snapshots, beside a backup interface (family backup)
+// and its offering, which restore snapshots into another namespace, and the
+// plain offering queue; orders declares configs (CanonicalBackupsConfigs
+// when empty) and runs in namespace shop.
+func CanonicalBackups(t testing.TB, configs string) *fleet.Collection {
+	t.Helper()
+	col := CanonicalCollection(t)
+	off := col.Revisions[CanonicalOfferingRev].Bundle
+	off.FS = Overlay(off.FS, map[string]string{"configuration/provisioning.schema.json": `{"type":"object","x-pacto-restore":["pointInTime","snapshot"]}`})
+	ifaceRef := "oci://registry.acme.io/catalog/interfaces/backup@" + canonicalDigest("7", "7")
+	offRef := "oci://registry.acme.io/catalog/backup@" + canonicalDigest("8", "8")
+	queueRef := "oci://registry.acme.io/catalog/queue@" + canonicalDigest("9", "9")
+	at := col.Revisions[0].FetchedAt
+	rev := func(b *contract.Bundle, ref string) fleet.RawRevision {
+		repo, dgst, _ := strings.Cut(contract.TrimOCIScheme(ref), "@")
+		return fleet.RawRevision{Bundle: b, Domain: path.Dir(repo), RequestedRef: ref, ResolvedRef: ref, Digest: dgst, FetchedAt: at}
+	}
+	schema := func(doc string) fstest.MapFS { return fstest.MapFS{"core.json": {Data: []byte(doc)}} }
+	backup := `{"type":"object","x-pacto-restore":["namespace","snapshot"]}`
+	provisioning := "configurations:\n  - {name: provisioning, schema: core.json, required: true}\n"
+	iface := mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: backup, version: 1.0.0, owner: {team: platform}}\ninterface:\n  apiVersion: catalog.pacto.trianalab.io/v1\n"+
+		"  kind: Backup\n  xrd: crossplane/xrd.yaml\n  category: storage\n  family: backup\n  outputs: {status: [{path: phase, required: true}]}\n  conditions: [Ready]\n  creates: [{group: velero.io}]\n"+
+		provisioning, schema(backup))
+	offering := mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: backup, version: 1.0.0, offering: backup, owner: {team: platform}, implements: {ref: '"+ifaceRef+"'}}\n"+provisioning, schema(backup))
+	queue := mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: queue, version: 1.0.0, offering: queue, owner: {team: platform}}\n"+provisioning, schema(`{"type":"object"}`))
+	if configs == "" {
+		configs = CanonicalBackupsConfigs
+	}
+	yml := "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0, owner: {team: shop}}\nconfigurations:\n" +
+		strings.NewReplacer("$PG", CanonicalOfferingRef, "$BK", offRef, "$IF", CanonicalInterfaceRef, "$QU", queueRef).Replace(configs)
+	col.Revisions[5].Bundle = mapBundle(t, yml, fstest.MapFS{})
+	col.Revisions = append(col.Revisions, rev(iface, ifaceRef), rev(offering, offRef), rev(queue, queueRef))
+	return col
+}
