@@ -171,7 +171,7 @@ describe('the catalog pages', () => {
     await settle();
     expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'gifts', repository: undefined, intentDigest: undefined });
     expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i', revision: 'r1' }));
-    expect(document.querySelector('.peak h2')?.textContent).toContain('gifts 0.1.0 is saved as a draft');
+    expect(document.querySelector('.peak h2')?.textContent).toContain('Service saved as a draft: gifts 0.1.0');
   });
 
   it('Start from it lands on the new service, which resolves at once with its next step (M16 phase 10)', async () => {
@@ -187,8 +187,14 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     const { default: EntityPage } = await import('../entity/EntityPage.svelte');
     app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'quill' } }); flushSync();
-    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Created from http-service. Next: push the repository.');
-    expect(document.querySelector('pre.code')?.textContent).toBe('pacto init quill --from oci://r/http-service');
+    // a confirmation with a next step in the browser (cold test 2, C12); the reference and the command come second
+    expect(document.querySelector('[data-created] h2')?.textContent).toContain('Service created');
+    expect(document.body.textContent).not.toContain('push the repository');
+    expect(document.querySelector<HTMLAnchorElement>('[data-created-next]')?.getAttribute('href')).toBe('#/services/quill?edit=1');
+    const more = document.querySelector('details[data-created-ref]')!;
+    expect(more.hasAttribute('open'), 'the digest and the command are folded').toBe(false);
+    expect(more.querySelector('pre.code')?.textContent).toBe('pacto init quill --from oci://r/http-service');
+    expect(more.textContent).toContain('oci://r/quill:0.1.0');
   });
 
   it('lists the sensitive files a person reviews, ahead of the preview', async () => {
