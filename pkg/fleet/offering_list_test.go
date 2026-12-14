@@ -596,3 +596,17 @@ func TestOfferingUsedByMatchesTheCard(t *testing.T) {
 		}
 	}
 }
+
+// TestOfferingRowSummary: an offering row reads its first declaring
+// provider's one-line summary, so a catalog card says what it is in words
+// (cold test 2, M1).
+func TestOfferingRowSummary(t *testing.T) {
+	pg := svc24("pg", "16.1.0", "postgresql")
+	pg.Service.Summary = "PostgreSQL databases with point-in-time recovery"
+	mq := svc24("mq", "1.0.0", "queue")
+	q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{ociRev(acme, pg, nil), ociRev(acme, mq, nil)}})
+	rows := offeringRows(t, q, EntityFilter{})
+	if rows["postgresql"].Summary != pg.Service.Summary || rows["queue"].Summary != "" {
+		t.Errorf("summaries = %q / %q", rows["postgresql"].Summary, rows["queue"].Summary)
+	}
+}

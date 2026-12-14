@@ -40,7 +40,7 @@ export type Off = {
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
 };
-export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
+export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; url?: string; acceptable?: boolean; _muted?: boolean };
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
   golden: Gp[]; gpTotal: number;
@@ -248,7 +248,7 @@ export function inferredOf(r: ProductEntityRef): Off {
 }
 
 export function goldenOf(list: ProductEntityList): Gp[] {
-  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0 }));
+  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0, summary: r.summary || undefined }));
   for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, sig: 'signature Unknown', created: 0, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
   return out;
 }

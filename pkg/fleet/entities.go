@@ -1046,6 +1046,7 @@ func (q *Query) buildOfferingList() offeringListMemo {
 		}
 		if s.OfferingProvenance == ProvenanceDeclared {
 			ref.OfferingProvenance = ProvenanceDeclared
+			ref.Summary = cmp.Or(ref.Summary, s.Summary) // the first declaring provider's one-line purpose
 		}
 		ref.Services++
 		ref.Targets += len(s.Targets)
