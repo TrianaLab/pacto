@@ -1,0 +1,245 @@
+# The real cross-major operator upgrade, v4 -> v6 chart + CRD migration, the
+# declarative port of upgrade-v4-v5.sh. Unlike reconcile.yaml (which
+# upgrades a 0.0.0-prev fixture that is the new chart repackaged with an
+# older number), this installs the ACTUAL previous-major operator: the
+# v4.7.0 chart (byte-faithful fixture, fixtures/pacto-operator-v4) with its
+# v4 CRDs, driven by the real published v4 controller image 4.7.0 pinned by
+# digest. It then performs the DOCUMENTED CRD migration (the v4 CRDs handed
+# to the release with Helm's label and annotations, as upgrade.md says) and
+# upgrades to the v6 chart built from the working tree, proving an existing
+# v4-stored Pacto survives the schema change (same UID, no decode error),
+# reconciles under v6 to a status that carries a post-v4 field, the
+# operator's storage migrator rewrites every stored object as v1 and the
+# uninstall keeps the CRDs (helm.sh/resource-policy: keep).
+#
+# The v6 image is this tree's operator image retagged (CI's shared image
+# archive path); only its name is asserted. The dashboard is enabled: the
+# real v4.7.0 operator sets up a cached ClusterRoleBinding watch whose RBAC
+# the chart grants only when dashboard.enabled=true.
+name: upgrade
+summary: a v4-stored Pacto survives the upgrade to the v6 chart, reconciles under v6 and is migrated to v1 storage
+profile: operator
+budget: 45m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  NS: pacto-upgrade
+  DEMO_NS: upgrade-demo
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5613"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  FIXTURE: ${ROOT}/tests/acceptance/kind/fixtures/pacto-operator-v4
+  V4_REPO: ghcr.io/trianalab/pacto-operator/pacto-controller
+  V4_TAG: 4.7.0
+  # The historical v4 image pinned by digest, so a republished :4.7.0 cannot
+  # silently change what this migration installs (SOURCE.md).
+  V4_DIGEST: sha256:a2e8e27dd8b080e797436ab376cef3f95467c7f91c9408bacc09aad8ff769e7d
+  NEW_REPO: pacto/operator
+  NEW_TAG: 6.0.0-e2e
+  NEW_IMG: ${NEW_REPO}:${NEW_TAG}
+  CRD_PACTOS: pactos.pacto.trianalab.io
+  CRD_REVS: pactorevisions.pacto.trianalab.io
+  CRD_NROS: noderuntimeobservations.pacto.trianalab.io
+  PAUSE: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  MIGRATED_RE: 'storage migration: pactos\.pacto\.trianalab\.io rewrote [1-9][0-9]* objects as v1'
+  WARNING: pacto.trianalab.io/v1alpha1 is deprecated; use v1 (removed in chart 8.0)
+templates:
+  orders-v4: |
+    apiVersion: pacto.trianalab.io/v1alpha1
+    kind: Pacto
+    metadata: {name: orders, namespace: "${DEMO_NS}"}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: orders, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: orders, kind: Deployment}}
+macros:
+  only_v1_stored:
+    - wait:
+        timeout: 2m
+        check:
+          get: {kind: crd, name: "${crd}"}
+          expect: {json: [{path: "{.status.storedVersions[*]}", equals: v1, count: 1}]}
+          because: ${crd} stores v1 only
+    - pass: "${crd} storedVersions: [v1]"
+
+setup:
+  - name: charts
+    title: the v6 image, the v4 fixture chart (as 4.7.0) and the v6 chart (as 6.0.0)
+    do:
+      - run: [docker, tag, "${OP_IMG}", "${NEW_IMG}"]
+        because: the v6 operator image is tagged
+      - images: {cluster: "${CLUSTER}", load: ["${NEW_IMG}"]}
+      # The v4.7.0 release was cut from a 0.1.0 source with a package-time
+      # version override; reproduce that exactly.
+      - run: [helm, package, "${FIXTURE}", --version, 4.7.0, --app-version, 4.7.0, -d, "${WORK}/v4"]
+        save: {var: V4_CHART, regex: 'saved it to: (\S+\.tgz)'}
+        because: the v4 fixture chart packages
+      - run: [helm, package, "${PACTO_CHART}", --version, 6.0.0, --app-version, "${NEW_TAG}", -d, "${WORK}/v6"]
+        save: {var: NEW_CHART, regex: 'saved it to: (\S+\.tgz)'}
+        because: the v6 chart packages
+  - name: clean_slate
+    title: no Pacto CRD is left, so helm's first install installs the v4 CRDs
+    do:
+      # Helm skips crds/ that already exist, and a leftover cluster-scoped
+      # object would block the install with an ownership conflict.
+      - run: [kubectl, delete, ns, "${DEMO_NS}", --ignore-not-found, --wait=false]
+      - run: [kubectl, delete, crd, "${CRD_PACTOS}", "${CRD_REVS}", "${CRD_NROS}", --ignore-not-found, --wait=false]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-operator-manager, pacto-dashboard, --ignore-not-found, --wait=false]
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: crd, name: "${CRD_PACTOS}"}
+            expect: {exit: failure}
+            because: the Pacto CRD is gone
+
+steps:
+  - name: pin
+    title: "STEP 0: the v4 image is pinned by digest (fail closed if the tag was republished)"
+    do:
+      - run: [docker, buildx, imagetools, inspect, "${V4_REPO}:${V4_TAG}", --format, "{{json .Manifest}}"]
+        expect: {json: [{path: "{.digest}", equals: "${V4_DIGEST}"}]}
+        because: ${V4_REPO}:${V4_TAG} still resolves to ${V4_DIGEST} (SOURCE.md)
+      - pass: "v4 image pinned: ${V4_REPO}:${V4_TAG} == ${V4_DIGEST}"
+
+  - name: install_v4
+    title: "STEP 1: install the REAL v4 chart (4.7.0) and its v4 CRDs"
+    do:
+      - helm:
+          install: ${V4_CHART}
+          namespace: ${NS}
+          createNamespace: true
+          set: ["image.repository=${V4_REPO}", "image.tag=${V4_TAG}", image.pullPolicy=IfNotPresent, dashboard.enabled=true]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=120s]
+        because: the v4 operator rolls out
+      # The installed CRD is the v4 schema: its printer columns are v4-shaped.
+      - get: {kind: crd, name: "${CRD_PACTOS}"}
+        expect: {json: [{path: "{.spec.versions[0].additionalPrinterColumns[*].name}", contains: [Passed]}]}
+        because: the installed Pacto CRD is the v4 schema (a Passed column)
+      - get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+        expect: {json: [{path: "{.spec.template.spec.containers[0].image}", matches: ':4\.7\.0'}]}
+        because: the operator runs the v4 image 4.7.0
+      - pass: the v4 chart, its v4 CRDs and the v4 image 4.7.0 run
+
+  - name: v4_reconciles
+    title: "STEP 2: a representative v4-shaped Pacto CR, reconciled by v4"
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${DEMO_NS}\"}}"}
+      - run: [kubectl, -n, "${DEMO_NS}", create, deployment, orders, "--image=${PAUSE}"]
+        expect: {exit: any}
+      - run: [kubectl, -n, "${DEMO_NS}", rollout, status, deployment/orders, --timeout=90s]
+        because: the orders workload rolls out
+      - apply: {template: orders-v4}
+      # The v4 operator embeds an older engine core, so any verdict will do:
+      # the point is that v4 RECONCILES the CR and writes a status.
+      - pactoStatus: {namespace: "${DEMO_NS}", name: orders}
+        save: V4_STATUS
+        because: the v4 operator writes status.contractStatus
+      - get: {kind: pacto, name: orders, namespace: "${DEMO_NS}"}
+        save: {var: V4_UID, path: "{.metadata.uid}"}
+      - pass: "v4 reconciled: contractStatus=${V4_STATUS} uid=${V4_UID}"
+
+  - name: hand_crds
+    title: "STEP 3: hand the v4 CRDs to the Helm release"
+    do:
+      # The v4 chart installed its CRDs from crds/, which Helm never records;
+      # the v6 chart renders them as templates, so without Helm's ownership
+      # label and annotations helm upgrade stops with "invalid ownership
+      # metadata". This is the command upgrade.md documents. The Pacto group
+      # holds exactly the two CRDs v4 ships.
+      - get: {kind: crd}
+        expect:
+          json:
+            - {path: '{.items[?(@.spec.group=="pacto.trianalab.io")].metadata.name}', count: 2, contains: ["${CRD_PACTOS}", "${CRD_REVS}"]}
+        because: the Pacto group holds exactly the v4 CRDs
+      - run: [kubectl, label, crd, "${CRD_PACTOS}", "${CRD_REVS}", app.kubernetes.io/managed-by=Helm, --overwrite]
+      - run: [kubectl, annotate, crd, "${CRD_PACTOS}", "${CRD_REVS}", --overwrite, meta.helm.sh/release-name=pacto-operator, "meta.helm.sh/release-namespace=${NS}"]
+      - pass: "handed to the release: ${CRD_PACTOS} ${CRD_REVS}"
+
+  - name: upgrade_v6
+    title: "STEP 4: helm upgrade to the v6 chart (built from the working tree)"
+    do:
+      - helm:
+          upgrade: ${NEW_CHART}
+          namespace: ${NS}
+          set: [global.imageRegistry=, "image.repository=${NEW_REPO}", "image.tag=${NEW_TAG}", image.pullPolicy=Never, dashboard.enabled=true, controller.stabilizationWindow=5s]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=120s]
+        because: the v6 operator rolls out
+      # helm upgrade itself migrates the CRDs: the schema changed and the CRD
+      # v4 never had (NodeRuntimeObservation) exists.
+      - get: {kind: crd, name: "${CRD_NROS}"}
+        because: helm upgrade created the NodeRuntimeObservation CRD
+      - get: {kind: crd, name: "${CRD_PACTOS}"}
+        expect: {json: [{path: "{.spec.versions[0].additionalPrinterColumns[*].name}", contains: [Errors]}]}
+        because: helm upgrade migrated the Pacto CRD to the v6 schema (an Errors column)
+      # The stored v4 CR remains readable under the new CRD, same UID: it was
+      # NOT silently dropped by the schema change.
+      - get: {kind: pacto, name: orders, namespace: "${DEMO_NS}"}
+        expect: {json: [{path: "{.metadata.uid}", equals: "${V4_UID}"}]}
+        because: the existing Pacto CR is still stored and readable under the v6 CRD, its uid unchanged
+      - get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+        expect:
+          json:
+            - {path: "{.spec.template.spec.containers[0].image}", matches: 'pacto/operator:6\.0\.0-e2e'}
+            - {path: "{.spec.template.spec.containers[0].args}", matches: stabilization-window=5s}
+        because: the operator rolled to the v6 image with --stabilization-window=5s
+      - pass: the CRDs migrated, the existing CR is still stored (uid unchanged) and the operator runs v6
+
+  - name: v6_reconciles
+    title: the v6 operator reconciles the pre-existing CR to a v6 status
+    do:
+      - pactoStatus: {namespace: "${DEMO_NS}", name: orders, status: Compliant}
+      - get: {kind: pacto, name: orders, namespace: "${DEMO_NS}"}
+        expect:
+          json:
+            - {path: "{.metadata.uid}", equals: "${V4_UID}"}
+            - {path: "{.status.evaluationCoverage}", empty: false}
+        save: {var: COV, path: "{.status.evaluationCoverage}"}
+        because: the same CR (not recreated) carries the post-v4 status.evaluationCoverage
+      - pass: "same CR (uid=${V4_UID}) now carries the post-v4 status.evaluationCoverage: ${COV}"
+      - pass: "migration summary: v4 contractStatus='${V4_STATUS}' -> v6 contractStatus='Compliant'"
+
+  - name: storage_v1
+    title: "STEP 4b: the operator migrates storage to v1"
+    do:
+      # The v4 CRDs stored objects as v1alpha1; the upgraded CRDs store v1.
+      # The migrator rewrites every object and then drops v1alpha1 from
+      # status.storedVersions. NodeRuntimeObservation was created fresh.
+      - use: only_v1_stored
+        with: {crd: "${CRD_PACTOS}"}
+      - use: only_v1_stored
+        with: {crd: "${CRD_REVS}"}
+      - use: only_v1_stored
+        with: {crd: "${CRD_NROS}"}
+      - run: [kubectl, -n, "${NS}", logs, deploy/pacto-operator]
+        expect: {matches: ["${MIGRATED_RE}"]}
+        save: {var: MIGRATED, regex: '(storage migration: pactos\S* rewrote \d+ objects as v1)'}
+        because: the operator logs the storage migration of pactos
+      - pass: "operator logged: ${MIGRATED}"
+      - run: [kubectl, get, pactos.v1alpha1.pacto.trianalab.io, -n, "${DEMO_NS}"]
+        expect: {contains: ["${WARNING}"]}
+        because: a v1alpha1 read returns the deprecation warning
+      - pass: "v1alpha1 read warns: ${WARNING}"
+      - run: [kubectl, -n, "${DEMO_NS}", get, pactos.v1.pacto.trianalab.io, orders, -o, "jsonpath={.apiVersion} {.metadata.uid}"]
+        expect: {equals: "pacto.trianalab.io/v1 ${V4_UID}"}
+        because: the CR reads as v1 with its original uid
+      - pass: "same CR reads as v1: pacto.trianalab.io/v1 ${V4_UID}"
+
+  - name: uninstall
+    title: "STEP 5: clean uninstall"
+    do:
+      - helm: {uninstall: true, namespace: "${NS}"}
+      - releaseGone: {namespace: "${NS}", objects: [deploy/pacto-operator], timeout: 3s}
+      - pass: operator runtime resources removed
+      - run: [kubectl, get, crd, "${CRD_PACTOS}", "${CRD_REVS}", "${CRD_NROS}"]
+        because: helm uninstall keeps every CRD (helm.sh/resource-policy keep)
+      - pass: CRDs kept on uninstall
+
+diagnostics:
+  - run: [kubectl, -n, "${NS}", logs, deploy/pacto-operator, --tail=50]
+    expect: {exit: any}
+  - run: [kubectl, get, crd, "${CRD_PACTOS}", "${CRD_REVS}", "${CRD_NROS}", -o, "jsonpath={range .items[*]}{.metadata.name}={.status.storedVersions} {end}"]
+    expect: {exit: any}

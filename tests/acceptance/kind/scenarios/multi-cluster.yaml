@@ -1,0 +1,192 @@
+# Multi-cluster reads, the declarative port of multi-cluster.sh: one
+# `pacto dashboard` started on the runner with --context reads two real kind
+# clusters, and a signed-in reader sees only what each cluster's own RBAC
+# lets them read. Only real API servers answer a SubjectAccessReview, a
+# TokenReview and a kube-system UID. No operator runs here: the dashboard
+# reads the Pacto CRs (applied with no status) straight from each cluster.
+#
+#   cluster A (CLUSTER)      namespaces mc-a (the reader's Role) and mc-b
+#   cluster B (CLUSTER_B)    namespace mc-a (the same name, no grant)
+#   contexts: kind-A, an alias context of kind-A, kind-B
+#
+# Claims: the alias context reaches cluster A again, so A is read once (two
+# Kubernetes sources, one per cluster); sign-in runs against the first
+# context (a ServiceAccount token of cluster A signs in); the reader sees
+# mc-a of cluster A only (a grant on mc-a in A never shows mc-a in B, and
+# mc-b in A stays hidden); cluster B is not-reviewable, named by a
+# CLUSTER_HIDDEN limitation, and the answer is partial with HTTP 200.
+name: multi-cluster
+summary: one dashboard reads two clusters through three contexts and a reader sees only what each cluster's RBAC grants
+profile: operator
+budget: 40m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  CLUSTER_B: ${CLUSTER}-mc-b
+  NS: mc-a
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5614"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  PORT: "18541"
+  BASE: http://127.0.0.1:${PORT}
+  CRD: ${PACTO_CHART}/files/crds/pacto.trianalab.io_pactos.yaml
+  CTX_A: kind-${CLUSTER}
+  CTX_B: kind-${CLUSTER_B}
+clusters:
+  b: ${WORK}/kubeconfig-${CLUSTER_B}
+templates:
+  pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: "${name}", namespace: "${ns}"}
+    spec:
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: "${name}", version: 1.0.0, owner: {team: payments}}
+      target: {workloadRef: {name: "${name}", kind: Deployment}}
+  reader: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: reader, namespace: mc-a}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: pacto-reader, namespace: mc-a}
+    rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch]}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: pacto-reader, namespace: mc-a}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-reader}
+    subjects: [{kind: ServiceAccount, name: reader, namespace: mc-a}]
+setup:
+  - name: two_clusters
+    title: cluster B, and one kubeconfig holding both clusters plus an alias context of cluster A
+    do:
+      - kindCluster: {name: "${CLUSTER_B}"}
+      - run: [kubectl, config, view, --flatten]
+        env: {KUBECONFIG: "${WORK}/kubeconfig-${CLUSTER}:${WORK}/kubeconfig-${CLUSTER_B}"}
+        save: MERGED
+        because: the two kubeconfigs merge
+      - write: {path: "${WORK}/kubeconfig-mc", content: "${MERGED}\n"}
+      - run: [echo, "${WORK}/kubeconfig-mc"]
+        save: KUBECONFIG
+      - run: [kubectl, config, set-context, mc-alias, "--cluster=${CTX_A}", "--user=${CTX_A}"]
+      - run: [kubectl, config, use-context, "${CTX_A}"]
+
+steps:
+  - name: fixtures
+    title: the Pacto CRD and Pactos in both clusters, a reader in cluster A
+    do:
+      - run: [kubectl, apply, --server-side, -f, "${CRD}"]
+        because: the Pacto CRD applies in cluster A
+      - run: [kubectl, apply, --server-side, -f, "${CRD}"]
+        cluster: b
+        because: the Pacto CRD applies in cluster B
+      # A just-created CRD can have no status.conditions yet; kubectl wait
+      # then fails at once instead of waiting, so it is retried.
+      - wait:
+          timeout: 2m
+          check:
+            run: [kubectl, wait, --for, condition=established, --timeout=10s, crd/pactos.pacto.trianalab.io]
+            because: the Pacto CRD is established in cluster A
+      - wait:
+          timeout: 2m
+          check:
+            run: [kubectl, wait, --for, condition=established, --timeout=10s, crd/pactos.pacto.trianalab.io]
+            cluster: b
+            because: the Pacto CRD is established in cluster B
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: mc-a}}"}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: mc-b}}"}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: mc-a}}"}
+        cluster: b
+      - apply: {template: pacto}
+        with: {ns: mc-a, name: payments}
+      - apply: {template: pacto}
+        with: {ns: mc-b, name: ledger}
+      - apply: {template: pacto}
+        with: {ns: mc-a, name: payments}
+        cluster: b
+      - apply: {template: reader}
+      - get: {kind: ns, name: kube-system}
+        expect: {json: [{path: "{.metadata.uid}", empty: false}]}
+        save: {var: UID_A, path: "{.metadata.uid}"}
+      - get: {kind: ns, name: kube-system}
+        cluster: b
+        expect: {json: [{path: "{.metadata.uid}", empty: false}]}
+        save: {var: UID_B, path: "{.metadata.uid}"}
+      - check:
+          not:
+            get: {kind: ns, name: kube-system}
+            cluster: b
+            expect: {json: [{path: "{.metadata.uid}", equals: "${UID_A}"}]}
+          because: the two clusters report two kube-system UIDs
+      - pass: cluster A is ${UID_A}, cluster B is ${UID_B}
+
+  - name: dashboard
+    title: the dashboard reads three contexts on two clusters
+    do:
+      - check:
+          not: {run: [curl, -sS, -o, /dev/null, --max-time, "2", "${BASE}/"]}
+          because: nothing answers on 127.0.0.1:${PORT} before the dashboard starts
+      - background:
+          argv: ["${PACTO}", dashboard, --no-cache, --port, "${PORT}", --token-login, --context, "${CTX_A}", --context, mc-alias, --context, "${CTX_B}"]
+          log: ${WORK}/dashboard.log
+        dir: ${WORK}/dashboard
+      - wait:
+          timeout: 2m
+          check:
+            run: [curl, -sS, -o, /dev/null, --max-time, "3", "${BASE}/"]
+            because: the dashboard answers on 127.0.0.1:${PORT}
+      - pass: the dashboard answers
+
+  - name: sign_in
+    title: a ServiceAccount token of cluster A signs in
+    do:
+      - run: [kubectl, -n, mc-a, create, token, reader, --audience, pacto-dashboard, --duration, 10m]
+        save: TOKEN
+        because: a token of the reader is minted
+      # The sign-in page's POST: its own Origin, and the link flag the NOTES
+      # sign-in link posts. The cookie is read from the response headers.
+      - run: [curl, -s, -D, -, -X, POST, -H, "Origin: ${BASE}", -H, "Content-Type: application/json", -d, '{"token":"${TOKEN}","link":true}', "${BASE}/auth/token"]
+        save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+        because: a ServiceAccount token of cluster A (the first context) signs in
+      - pass: "a ServiceAccount token of cluster A signs in: sign-in runs against the first context"
+
+  - name: reader_view
+    title: the reader sees mc-a of cluster A only, cluster B hidden as not-reviewable
+    do:
+      - wait:
+          timeout: 2m
+          check:
+            because: the reader's view is mc-a of cluster A alone with cluster B hidden as not-reviewable
+            all:
+              - run: [curl, -sSf, -o, "${WORK}/targets.json", -H, "Cookie: __Host-pacto-session=${SESSION}", "${BASE}/api/fleet/entities?kinds=target"]
+              - run:
+                  - jq
+                  - -e
+                  - --arg
+                  - a
+                  - ${UID_A}
+                  - --arg
+                  - b
+                  - ${UID_B}
+                  - |
+                    ([.entities[] | .key] == [$$a + "/mc-a/kubernetes/payments"]) and
+                    .meta.completeness == "partial" and
+                    ([.meta.sources[] | select(.kind == "kubernetes")] | length) == 2 and
+                    ([.meta.clusters[] | select(.id == $$b) | .access] == ["not-reviewable"]) and
+                    ([.meta.limitations[] | select(.code == "CLUSTER_HIDDEN" and .source == $$b)] | length) == 1
+                  - ${WORK}/targets.json
+      - pass: "the alias context is read once: one Kubernetes source per cluster"
+      - pass: the reader sees mc-a of cluster A only; mc-a of cluster B and mc-b of cluster A stay hidden
+      - pass: cluster B is not-reviewable, named by CLUSTER_HIDDEN, and the answer is partial with HTTP 200
+
+diagnostics:
+  - run: [cat, "${WORK}/targets.json"]
+    expect: {exit: any}
+  - run: [tail, -n, "50", "${WORK}/dashboard.log"]
+    expect: {exit: any}
+teardown:
+  - run: [kind, delete, cluster, --name, "${CLUSTER_B}"]
+    expect: {exit: any}
