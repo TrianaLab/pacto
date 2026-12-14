@@ -577,3 +577,22 @@ func TestInvalidOfferingIsNamed(t *testing.T) {
 		t.Fatalf("an inferred list: %v %+v", err, inf.Meta.Limitations)
 	}
 }
+
+// Minor 1: an offering's page counts the services that use it once, by
+// the rule its catalog card counts them, however many rows each service's
+// uses take (a dependency and a configuration of one service are one).
+func TestOfferingUsedByMatchesTheCard(t *testing.T) {
+	q := rowFleet(t)
+	for name, row := range offeringRows(t, q, EntityFilter{}) {
+		d, err := q.EntityDetail(KindOffering, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Offering.UsedBy != row.Consumers {
+			t.Errorf("%s: the page says used by %d, the card %d", name, d.Offering.UsedBy, row.Consumers)
+		}
+		if name == "postgresql" && d.Offering.Consumers.Total == d.Offering.UsedBy {
+			t.Error("the fixture holds no service with two uses of postgresql, so the rows and the count never differ")
+		}
+	}
+}

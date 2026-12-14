@@ -151,14 +151,14 @@ describe('Home', () => {
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
       { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
-      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent },
+      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
     ] as never;
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
     expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0, then run pacto ci.");
     // Fix opens the change on the exact contract line; the owner the drawer names is the service's
-    expect(c.querySelector('.dc-acts [data-fix]')?.textContent, 'a finding Pacto cannot change from here offers What to do, never Fix').toBe('What to do');
+    expect(c.querySelector('.dc-acts [data-fix]')?.textContent).toBe('Fix');
     expect(c.querySelector('.dc-keeps')?.textContent).toBe('Not keeping a release waiting');
     expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
     // the failing nodes name the cause in words; the code is their second line
@@ -168,6 +168,18 @@ describe('Home', () => {
     expect(document.querySelector('.drill')?.classList.contains('full')).toBe(false);
     (document.querySelector('.drill [aria-pressed]') as HTMLButtonElement).click(); flushSync();
     expect(document.querySelector('.drill')?.classList.contains('full')).toBe(true);
+  });
+
+  // B1: the dashboard never offers a Fix it cannot carry out. A finding with no contract line Pacto changes from here (an
+  // unresolved dependency) has no Fix; the Agent prompt stays
+  it('offers no Fix for a finding the dashboard cannot change, only the Agent prompt', async () => {
+    const { itemPk } = await import('../../data/api/home.ts');
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const it = { severity: 'error', category: 'unresolved', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses ledger', summary: 'declared dependency is unresolved', reason: 'the declared dependency ledger is not resolved in the fleet', nextStep: 'Publish ledger, or fix the reference in the contract of orders', service: 'orders', entity: ent };
+    show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+    const c = document.querySelector('.drill .dcause')!;
+    expect(c.querySelector('.dc-acts [data-fix]')).toBeNull();
+    expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
   });
 
   it('opens the finding the Why? names (?dk=), not the worst one (cold test minor 2)', async () => {

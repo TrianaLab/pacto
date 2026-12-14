@@ -12,8 +12,10 @@
   type Conn = Awaited<ReturnType<typeof api.blockConnection>>;
   let conn = $state<Conn | null>(null);
   let why = $state('');
-  $effect(() => { const o = offering, e = env; untrack(() => { conn = null; why = ''; api.blockConnection(o, e).then((x) => (conn = x), (err) => (why = refusalOf(err).message)); }); });
-  // the Secret by its real name: the offering's template filled with the configuration's name
+  // the claim (the service and its configuration) asks for the real Secret name the claim gets
+  const svcName = $derived(node(c, edge.from)?.name ?? ''), cfgName = $derived(node(c, edge.to)?.name ?? '');
+  $effect(() => { const o = offering, e = env, cl = { service: svcName, configuration: cfgName }; untrack(() => { conn = null; why = ''; api.blockConnection(o, e, cl).then((x) => (conn = x), (err) => (why = refusalOf(err).message)); }); });
+  // the Secret by its real name: the server's, else the offering's template filled with the configuration's name
   const secret = $derived(conn?.secret ? secretName(conn.secret, node(c, edge.to)?.name ?? offering) : `${offering}'s connection Secret`);
   const first = $derived(conn?.keys?.[0]);
   // the plan judges each name (the kernel refuses one that is no environment variable name)

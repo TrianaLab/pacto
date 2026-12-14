@@ -76,7 +76,7 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 	if ans.Refusals = demoCreateRefusals(p, in, providers, partial, initCLI); len(ans.Refusals) > 0 {
 		return ans
 	}
-	ans.Plan = demoCreatePlan(who, p, in, repo, initCLI, from)
+	ans.Plan = demoCreatePlan(who, p, in, repo, initCLI, from, providers)
 	if person(who) {
 		// a person signs with the tab's simulated login (demoSigningFor); the ticket is the intent
 		ans.Plan.Signer, ans.Plan.State = demoPersonSigner(who), contract.DeclarationDeclared
@@ -261,23 +261,26 @@ func demoInitCLI(p dashboard.CreateServicePath, in dashboard.CreateServiceInput)
 }
 
 // demoCreatePlan is what creating in's service from p would publish, as a
-// draft for who: version 0.1.0 with no deploy artifact, the path's origin and
-// the values set on each offering, and from's digest folded into the intent
-// when a draft is being accepted.
-func demoCreatePlan(who string, p dashboard.CreateServicePath, in dashboard.CreateServiceInput, repo, initCLI string, from *demoDraft) *dashboard.CreateServicePlan {
+// draft for who: version 0.1.0 with no deploy artifact, the path's origin
+// pinned by digest and the values set on each offering, required and pinned
+// to the provider's revision, and from's digest folded into the intent when
+// a draft is being accepted.
+func demoCreatePlan(who string, p dashboard.CreateServicePath, in dashboard.CreateServiceInput, repo, initCLI string, from *demoDraft, providers map[string]fleet.ConsumableProvider) *dashboard.CreateServicePlan {
 	revision := cmp.Or(in.Revision, "pacto-create:"+who+":"+demoNow().UTC().Format(time.RFC3339))
 	var b strings.Builder
 	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 0.1.0\n", in.Name)
 	if in.Owner != "" {
 		fmt.Fprintf(&b, "  owner:\n    team: %s\n", in.Owner)
 	}
-	fmt.Fprintf(&b, "  origin:\n    ref: %s\n", p.Ref)
+	ref, digest, _ := strings.Cut(p.Ref, "@")
+	fmt.Fprintf(&b, "  origin:\n    ref: %s\n    digest: %s\n", ref, digest)
 	if len(in.Offerings) > 0 {
 		b.WriteString("configurations:\n")
 	}
 	for _, pick := range in.Offerings {
 		values, _ := json.Marshal(pick.Values) // ponytail: decoded values always marshal
-		fmt.Fprintf(&b, "- name: %s\n  values: %s\n", cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering), values)
+		rev := p.View.SnapshotForSerialization().Revisions[fleet.RevisionKey(providers[pick.Offering].Revision.Key)]
+		fmt.Fprintf(&b, "- name: %s\n  ref: %s\n  required: true\n  values: %s\n", cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering), rev.ResolvedRef, values)
 	}
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"}, Fields: []contract.Inferred{},
 		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDraft, Asker: unsignedAsker, OnBehalfOf: who}}

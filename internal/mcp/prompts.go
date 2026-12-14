@@ -136,7 +136,7 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and propose it unless a gate fails; a person decides what stays Unknown.",
+		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, publish and promote the new revision, plan the provision and propose it unless a gate fails; a person decides what stays Unknown.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
 			{Name: "offering", Description: "The offering to use, when you know it"},
@@ -211,12 +211,17 @@ func arg(args map[string]string, name string) string {
 }
 
 // Conditions of pacto_create_infrastructure's steps that one agent turn may
-// not meet: the offering may already be in the contract, and on a draft
-// server the provision waits for a person to publish the draft.
+// not meet: the offering may already be in the contract, on a draft server
+// the provision waits for a person to publish the draft, and a server with
+// both edit paths takes the plan only when the agent holds no checkout.
 const (
 	notDeclared = "the contract does not already use the offering"
 	published   = "the revision that uses the offering is published"
+	noCheckout  = "you hold no checkout of the service"
 )
+
+// tunableOnly is what every edit step of pacto_create_infrastructure sets.
+const tunableOnly = "Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. "
 
 func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	svc := arg(args, "service")
@@ -224,23 +229,42 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 		s.do("Find the offering: call pacto_fleet_entities with consumable true"+textFilter(args["offering"])+". "+
 			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities"),
 	}
+	planEdit := "pacto_block_plan with kind service, name " + svc + " and edit {add_configuration_refs: [{name, ref, configuration, values}]} from the row's snippet " +
+		"(environment values with set_environment_values)"
 	if !s("pacto_edit") && s("pacto_block_plan") {
-		steps = append(steps, s.do("Add the offering to the published contract of "+svc+" as a draft: call pacto_block_plan with kind service, name "+svc+
-			" and edit {add_configuration_refs: [{name, ref, configuration, values}]} from the row's snippet (environment values with set_environment_values). "+
-			"Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. "+
-			"The plan checks the edit, names who it affects and stores a draft a person publishes; plan the provision once the new revision is published. "+
+		steps = append(steps, s.do("Add the offering to the published contract of "+svc+" as a draft: call "+planEdit+". "+tunableOnly+
+			"The plan checks the edit, names who it affects and stores a draft a person publishes in the dashboard or with pacto block publish. "+
 			"Skip this step when the contract already uses the offering.", "pacto_block_plan").onlyWhen(notDeclared))
-		for _, f := range provisionSteps(s) {
+		for _, f := range append([]flowStep{promoteStep(s)}, provisionSteps(s)...) {
 			steps = append(steps, f.onlyWhen(published))
 		}
 		return steps
 	}
-	return append(append(steps,
-		s.do("Add the offering to the contract of "+svc+" with pacto_edit, from the row's snippet. Set only the parameters the offering schema marks "+
-			"x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. A person without a stdio server copies the snippet into pacto.yaml. "+
-			"Skip this step when the contract already uses the offering.", "pacto_edit").onlyWhen(notDeclared),
-		s.do("Check the contract with pacto_check until it reports valid.", "pacto_check")),
-		provisionSteps(s)...)
+	edit := s.do("Add the offering to the contract of "+svc+" with pacto_edit in the service's folder, from the row's snippet. "+tunableOnly+
+		"A person without a stdio server copies the snippet into pacto.yaml. Skip this step when the contract already uses the offering.", "pacto_edit").onlyWhen(notDeclared)
+	publish := say("Publish the edited revision so a Stage can take it: run pacto publish in the folder. Skip this step when the contract already used the offering.")
+	if s("pacto_publish") {
+		publish = s.do("Publish the edited revision with pacto_publish so a Stage can take it. Skip this step when the contract already used the offering.", "pacto_publish").onlyWhen(notDeclared)
+	}
+	if s("pacto_block_plan") {
+		edit.text += " With no checkout, call " + planEdit + " instead."
+		edit = edit.callsWhen(s, "pacto_block_plan", noCheckout)
+	}
+	if s("pacto_block_publish") {
+		publish.text += " Publish a plan with pacto_block_publish instead: a person runs the acceptCommand it answers."
+		publish = publish.callsWhen(s, "pacto_block_publish", noCheckout)
+	}
+	return append(append(steps, edit, s.do("Check the contract with pacto_check until it reports valid.", "pacto_check"), publish,
+		promoteStep(s).onlyWhen(notDeclared)), provisionSteps(s)...)
+}
+
+// promoteStep moves the published revision onto the Stage: a provision
+// plans the revision the Stage runs, never a newer one.
+func promoteStep(s served) flowStep {
+	return s.do("Promote the new revision onto the Stage, since a provision plans the revision the Stage runs: call pacto_delivery_operation_plan "+
+		"with type delivery.pacto.trianalab.io/promote, the Stage and to the new version, then propose it with pacto_delivery_operation_propose. "+
+		"A person approves it when floor.human is true. When "+planRefused+", stop and act on the refusal code's next step.",
+		"pacto_delivery_operation_plan", "pacto_delivery_operation_propose").stopsWhen(planRefused)
 }
 
 // planRefused is when a provision or promote plan stops the flow. An

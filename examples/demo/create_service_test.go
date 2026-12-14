@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // createDemo is the demo's dashboard with its in-memory creator, signed in
@@ -36,7 +37,7 @@ func createInput(values map[string]any) dashboard.CreateServiceInput {
 }
 
 // TestDemoCreatorPlansHTTPService: the demo plans invoice-runs from http-service
-// 1.1.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
+// 1.2.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
 // postgresql 17.2.0 leads the offerings.
 func TestDemoCreatorPlansHTTPService(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
@@ -53,11 +54,12 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 	}
 	o := ans.Offerings[0]
 	for what, ok := range map[string]bool{
-		"path":         p.PathName == "http-service" && p.PathVersion == "1.1.0" && strings.Contains(p.Path, "@sha256:"),
+		"path":         p.PathName == "http-service" && p.PathVersion == "1.2.0" && strings.Contains(p.Path, "@sha256:"),
 		"repository":   p.BundleRepo == "demo.pacto.local/invoice-runs" && p.Version == "0.1.0",
 		"signature":    p.Signature.Status == fleet.StepStatusUnknown,
 		"signer":       p.Signer.Subject == "alice" && p.Signer.Class == "human" && ans.Signing.Mode == "fresh-login",
 		"revision":     strings.HasPrefix(p.Revision, "pacto-create:alice:"),
+		"valid":        len(validation.ValidateStructuralRaw([]byte(p.Contract.Text)).Errors) == 0,
 		"init":         strings.Contains(p.InitCLI, "pacto init invoice-runs --from "),
 		"contract":     strings.Contains(p.Contract.Text, `"storageGi":50`),
 		"offering":     o.Offering == "postgresql" && o.Version == "17.2.0" && o.Requested,

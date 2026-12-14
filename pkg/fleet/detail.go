@@ -1302,6 +1302,10 @@ const MaxOfferingProviders = 25
 type OfferingDetailData struct {
 	Providers OfferingProvidersPreview `json:"providers"`
 	Consumers OfferingUsesPreview      `json:"consumers"`
+	// UsedBy counts the distinct services that declare a use of a provider,
+	// by the rule the catalog row's consumers counts them: one service with
+	// several use rows (a dependency and a configuration) counts once.
+	UsedBy int `json:"usedBy" doc:"The distinct services that declare a use of the offering, the count its catalog row shows; a service with several uses counts once"`
 	// HiddenConsumers counts the distinct services the caller's permissions hide
 	// that depend on or reference a provider of the offering. They are never
 	// named. Zero outside a restricted answer.
@@ -1910,7 +1914,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 		Meta: meta, Entity: entity,
 		Offering: &OfferingDetailData{
 			Providers: OfferingProvidersPreview{Total: total, Count: len(items), Truncated: trunc, Items: items},
-			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
+			Consumers: offeringUsesPreview(uses), UsedBy: len(declared), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
 			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,

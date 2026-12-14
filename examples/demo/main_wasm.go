@@ -236,7 +236,7 @@ const demoReadyAfter = 4 * time.Second
 func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
 	go func() {
 		time.Sleep(demoReadyAfter)
-		f.ready = append(f.ready, requestReady(rev, c)...)
+		f.ready = append(f.ready, requestReady(f.cur.Load(), rev, c)...)
 		if err := f.fold(); err != nil {
 			js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
 		}

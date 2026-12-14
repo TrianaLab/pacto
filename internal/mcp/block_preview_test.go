@@ -36,7 +36,7 @@ func (p *previewPlanner) Publish(_ context.Context, pl block.Plan, _ block.Appro
 }
 
 // routeContract is a service whose route serves orders.example.com.
-const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com}}\n"
+const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com}, required: true}\n"
 
 // TestAppURL: the first route of a plan's contract gives the address; a
 // contract with none, or none that parses, gives none.

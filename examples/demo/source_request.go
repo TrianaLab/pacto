@@ -47,13 +47,8 @@ func isRequest(c block.Change) bool {
 // them (internal/mcp's DependencyInput, ConfigurationRefInput,
 // EnvironmentInput and EnvironmentValuesInput).
 type requestArgs struct {
-	AddDependencies []struct {
-		Name          string `json:"name" yaml:"name"`
-		Ref           string `json:"ref,omitempty" yaml:"ref,omitempty"`
-		Required      bool   `json:"required,omitempty" yaml:"required,omitempty"`
-		Compatibility string `json:"compatibility,omitempty" yaml:"compatibility,omitempty"`
-	} `json:"add_dependencies"`
-	RemoveConfigurationRefs []string `json:"remove_configuration_refs"`
+	AddDependencies         []requestDependency `json:"add_dependencies"`
+	RemoveConfigurationRefs []string            `json:"remove_configuration_refs"`
 	AddConfigurationRefs    []struct {
 		Name          string         `json:"name,omitempty" yaml:"name,omitempty"`
 		Ref           string         `json:"ref" yaml:"ref"`
@@ -76,6 +71,14 @@ type requestArgs struct {
 		Attachable string `json:"attachable"`
 		Target     string `json:"target"`
 	} `json:"attach"`
+}
+
+// requestDependency is one dependency a request adds.
+type requestDependency struct {
+	Name          string `json:"name" yaml:"name"`
+	Ref           string `json:"ref,omitempty" yaml:"ref,omitempty"`
+	Required      bool   `json:"required,omitempty" yaml:"required,omitempty"`
+	Compatibility string `json:"compatibility,omitempty" yaml:"compatibility,omitempty"`
 }
 
 // requestDraft is the next version of the service whose files are files

@@ -48,8 +48,8 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		}
 		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments())
 	}
-	if p, ok, err := demoNewService(c); ok {
-		return p, err
+	if pl, ok, err := demoNewService(c, p.q()); ok {
+		return pl, err
 	}
 	if c.Start != nil || !block.LifecycleChange(c) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service, or a request from Offerings; declare an inferred service from its page")
@@ -108,8 +108,10 @@ func (p demoServicePlanner) current(c block.Change) []byte {
 	return nil
 }
 
-// bundle is the bundle of the current revision of the service c names,
-// nil when the tab holds none.
+// bundle is the bundle of the newest published release of the service c
+// names, nil when the tab holds none. A plan starts from the newest
+// published revision, as the app's planner does, never from the one a
+// Stage runs: two publishes in a row then take two versions (B3).
 func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if p.q == nil {
 		return nil
@@ -119,10 +121,7 @@ func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if !ok || rev == nil {
 		return nil
 	}
-	if _, pv := block.PreviewOf(rev.Version); pv {
-		return p.newestRelease(rev.Service)
-	}
-	return p.byRef[rev.ResolvedRef]
+	return cmp.Or(p.newestRelease(rev.Service), p.byRef[rev.ResolvedRef])
 }
 
 // newestRelease is the bundle of service's newest revision that no preview

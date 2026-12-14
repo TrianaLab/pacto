@@ -445,14 +445,15 @@ test.describe('UC-HOME rebuilt', () => {
     await expect(page.locator('main .home-skel'), 'the page replaces it').toHaveCount(0);
   });
   // FIND WHAT BLOCKS A SERVICE: from #/, "Why is chargebacks-service 1.3.0 not reaching prod?" in 3 clicks or fewer, by the
-  // Fix row or by the node; the Why? drawer names the failing check, its owner and Fix
+  // Fix row or by the node; the Why? drawer names the failing check, its owner and the Agent prompt
   test('[UC-HOME] happy: why chargebacks-service 1.3.0 is not reaching prod takes 3 clicks or fewer, from the Fix row or the node', async ({ page }) => {
     test.skip(LIVE, 'the seeded chargebacks-service story is the demo\'s');
     const check = async () => {
       const c = page.locator('.drill .dcause').first();
       await expect(c.locator('.dc-keeps'), 'the release it keeps waiting and the failing check').toContainText(/Keeps chargebacks-service 1\.3\.0 waiting at prod: Readiness 50 of 80/);
       await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team will be asked to fix it\.$/);
-      await expect(c.locator('[data-fix]'), 'and Fix').toBeVisible();
+      await expect(c.locator('[data-fix]'), 'no Fix: the dashboard cannot change a readiness score, so it offers no action it cannot carry out').toHaveCount(0);
+      await expect(c.locator('.dc-acts .apb'), 'the Agent prompt instead').toBeVisible();
     };
     await open(page, '#/');
     const row = view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first();
@@ -467,7 +468,7 @@ test.describe('UC-HOME rebuilt', () => {
     await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2
     await check();
   });
-  test('[UC-HOME] edge: Fix opens the change on the exact contract line, and a finding with no such line says what to do', async ({ page }) => {
+  test('[UC-HOME] edge: Fix opens the change on the exact contract line, and a finding with no such line offers no Fix', async ({ page }) => {
     await open(page, '#/');
     const q = view(page).locator('#me-queue');
     await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
@@ -482,9 +483,6 @@ test.describe('UC-HOME rebuilt', () => {
     await expect(d.locator('[data-cf-publish]')).toBeVisible();
     await d.locator('[data-dclose]').last().click();
     const other = q.locator('#mq-fix ~ ol .mq-i', { hasText: 'raise readiness' }).first();
-    if (await other.count()) {
-      await other.locator('[data-fix]').click();
-      await expect(dialog(page).locator('[data-fix-next]'), 'what to do, in words').not.toBeEmpty();
-    }
+    if (await other.count()) await expect(other.locator('[data-fix]'), 'never a Fix the dashboard cannot carry out').toHaveCount(0);
   });
 });

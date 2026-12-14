@@ -385,11 +385,22 @@ func TestFlowPromptsCarrySteps(t *testing.T) {
 	}
 }
 
-// provisionStepsHold says the provision plan is required and ends a
-// refused flow, the refusals after it are read only then, and the
-// delivery changes are subscribed to.
+// lastPlan is the index of the last operation plan in calls, -1 for none:
+// the create flow plans a promote before its provision.
+func lastPlan(calls []stepCall) int {
+	for i := len(calls) - 1; i >= 0; i-- {
+		if calls[i].Tool == "pacto_delivery_operation_plan" {
+			return i
+		}
+	}
+	return -1
+}
+
+// provisionStepsHold says the provision plan (after the promote's) is
+// required and ends a refused flow, the refusals after it are read
+// only then, and the delivery changes are subscribed to.
 func provisionStepsHold(calls []stepCall) bool {
-	plan := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_operation_plan" })
+	plan := lastPlan(calls)
 	return plan >= 0 && calls[plan].Required && calls[plan].StopWhen != "" && calls[plan+1].Tool == "pacto_delivery_refusals" && !calls[plan+1].Required &&
 		slices.ContainsFunc(calls, func(c stepCall) bool { return c.Resource == "pacto://changes/delivery" && c.Required })
 }
@@ -468,6 +479,44 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 	}
 }
 
+// TestCreatePublishesAndPromotesBeforeProvision: a provision plans the
+// revision the Stage runs, so the edited contract is published and promoted
+// first, each only when the edit was made; beside the contract files the
+// prompt says which edit and publish path fits an agent with no checkout.
+func TestCreatePublishesAndPromotesBeforeProvision(t *testing.T) {
+	args := map[string]string{"service": "orders"}
+	type call struct{ tool, when string }
+	order := func(s served) []call {
+		var out []call
+		for _, c := range flowPrompts[0].meta(args, s)[stepsMetaKey].([]stepCall) {
+			out = append(out, call{c.Tool + c.Resource, c.When})
+		}
+		return out[:min(len(out), 8)]
+	}
+	all := func(string) bool { return true }
+	want := []call{{"pacto_fleet_entities", ""}, {"pacto_edit", notDeclared}, {"pacto_block_plan", noCheckout}, {"pacto_check", ""},
+		{"pacto_publish", notDeclared}, {"pacto_block_publish", noCheckout}, {"pacto_delivery_operation_plan", notDeclared}, {"pacto_delivery_operation_propose", notDeclared}}
+	if got := order(all); !slices.Equal(got, want) {
+		t.Errorf("stdio server: %v, want %v", got, want)
+	}
+	text := strings.Join(flowPrompts[0].text(args, all), "\n")
+	for _, w := range []string{"pacto_edit in the service's folder", "With no checkout, call pacto_block_plan with kind service, name orders",
+		"Publish the edited revision with pacto_publish", "a person runs the acceptCommand it answers", "type delivery.pacto.trianalab.io/promote"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("the create prompt lacks %q:\n%s", w, text)
+		}
+	}
+	local := func(n string) bool { return n == "pacto_edit" || n == "pacto_check" || n == "pacto_fleet_entities" }
+	if text := strings.Join(flowPrompts[0].text(args, local), "\n"); !strings.Contains(text, "run pacto publish in the folder") || strings.Contains(text, "pacto_block") {
+		t.Errorf("a server with no publish tool: %s", text)
+	}
+	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
+	want = []call{{"pacto_fleet_entities", ""}, {"pacto_block_plan", notDeclared}, {"pacto_delivery_operation_plan", published}, {"pacto_delivery_operation_propose", published}}
+	if got := order(drafts)[:4]; !slices.Equal(got, want) {
+		t.Errorf("draft server: %v, want %v", got, want)
+	}
+}
+
 // TestPlanFlowsProposeOnUnknown: an Unknown verdict never counts as Pass
 // and never stops a provision or promote flow: the plan is Held, the agent
 // proposes it and a person decides. Only Rejected, Waits or Fail stop it,
@@ -483,7 +532,7 @@ func TestPlanFlowsProposeOnUnknown(t *testing.T) {
 			t.Errorf("%s does not propose on Unknown:\n%s", name, text)
 		}
 		calls, _ := promptSteps(t, live, name, args)
-		if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_operation_plan" }); i < 0 || calls[i].StopWhen != planRefused {
+		if i := lastPlan(calls); i < 0 || calls[i].StopWhen != planRefused {
 			t.Errorf("%s: %+v", name, calls)
 		}
 	}

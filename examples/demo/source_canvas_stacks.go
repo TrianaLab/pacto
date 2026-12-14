@@ -152,7 +152,7 @@ func (s stackService) files(refs map[string]string) fstest.MapFS {
 		claim("cache", "cache", "memoryMiB: 256, evictionPolicy: allkeys-lru")
 	}
 	if s.queue {
-		claim("events", "queue", "retentionHours: 72")
+		claim("events", "queue", "retentionHours: 168")
 	}
 	fsys["pacto.yaml"] = &fstest.MapFile{Data: []byte(b.String())}
 	return fsys

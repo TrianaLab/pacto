@@ -1,0 +1,97 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
+)
+
+// seenPlanner publishes as the engine does: it records on the caller's
+// BlockSeen the draft it wrote (a declaration, an acceptance or neither).
+type seenPlanner struct {
+	echoPlanner
+	declared *app.DeclareResult
+	accepted *app.AcceptResult
+}
+
+func (p *seenPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	s := app.BlockCallerOf(ctx).Seen
+	s.Declared, s.Accepted = p.declared, p.accepted
+	return p.echoPlanner.Publish(ctx, pl, a)
+}
+
+// TestBlockPublishAnswersAcceptCommand: a draft the engine names an accept
+// command for answers that exact command in acceptCommand, a declaration's
+// and an acceptance's alike; a write that names none answers no
+// acceptCommand, never a guessed one.
+func TestBlockPublishAnswersAcceptCommand(t *testing.T) {
+	const declare = "pacto block publish service --start workload:orders --registry reg.io/acme --from-draft draft-1"
+	const accept = "pacto block publish service/oci://reg.io/acme/orders --from-draft reg.io/acme/orders:pacto-accept-draft-1"
+	for name, tc := range map[string]struct {
+		pl   *seenPlanner
+		want any
+	}{
+		"declaration": {&seenPlanner{declared: &app.DeclareResult{Plan: app.DeclarePlan{AcceptCLI: declare}}}, declare},
+		"acceptance":  {&seenPlanner{accepted: &app.AcceptResult{AcceptCLI: accept}}, accept},
+		"none":        {&seenPlanner{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: tc.pl}})
+			plans := &blockPlans{plans: map[string]block.Plan{}}
+			plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders"})
+			caller := func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+				return app.WithBlockCaller(ctx, app.BlockCaller{Seen: &app.BlockSeen{}}), nil
+			}
+			server := newBareServer("test", mcpsdk.ServerOptions{})
+			registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, Caller: caller}, plans)
+			m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
+			if m["written"] != true || m["acceptCommand"] != tc.want {
+				t.Fatalf("%v", m)
+			}
+		})
+	}
+}
+
+// TestAgentHelpNamesTheMissingSteps: the help a cold agent missed is in the
+// descriptions: the backup schedule and the shared gateway examples, where
+// an offering's parameters are read, that a plan already carries its
+// impact, the person's accept command, what name and registry take, how
+// the writes of pacto_capabilities differ and the chain from a plan to
+// what runs.
+func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
+	res, err := catalogSession(t, mustNew("test", Authoring{}, composedModes(t, true))).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc := map[string]string{}
+	for _, tool := range res.Tools {
+		in, _ := json.Marshal(tool.InputSchema)
+		desc[tool.Name] = tool.Description + string(in)
+	}
+	for tool, wants := range map[string][]string{
+		"pacto_block_plan": {`schedule: "0 2 * * *"`, "attach: [{attachable: nightly, target: db}]", "gateway: edge-gateway", "attach: [{attachable: tls, target: web}]",
+			"pacto_block_get detail input_schema", "the service's repository under registry", "needed unless name is oci://"},
+		"pacto_edit":          {"schedule", "pacto_block_get detail input_schema", "pacto_block_plan kind service"},
+		"pacto_block_publish": {"already names who the change affects", "acceptCommand", "pacto block preview", "lifetime temporary", "extend and discard a preview on your own"},
+		"pacto_capabilities":  {"caller.writes (whether you may propose and cancel delivery operations"},
+	} {
+		for _, w := range wants {
+			if !strings.Contains(desc[tool], w) {
+				t.Errorf("%s lacks %q", tool, w)
+			}
+		}
+	}
+	if strings.Contains(desc["pacto_block_publish"], "Run pacto_impact first") {
+		t.Error("pacto_block_publish still asks for pacto_impact, which takes no plan")
+	}
+	if ctx := AgentContext(func(string) bool { return true }); !strings.Contains(ctx, "acceptCommand is the pacto block publish command the person runs") ||
+		!strings.Contains(ctx, "pacto publish builds and pushes") {
+		t.Error("the agent context lacks the chain from a plan to what runs")
+	}
+}
