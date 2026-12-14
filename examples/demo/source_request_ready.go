@@ -5,7 +5,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -67,7 +66,7 @@ func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change) []fleet
 			out = append(out, fleet.RawProvisioning{Service: ct.Service.Name, Digest: rev.Digest, Kind: u.kind, Name: u.name,
 				Environment: env, Provider: u.name, ExternalRef: name, ConnectionSecret: claimSecret(q, u.ref, env, name),
 				Phase: string(evidence.PhaseReady), Outcome: string(evidence.Observed), Producer: demoAdapter, ProducerKeyID: demoAdapter + "-4b2a9c1e",
-				ObservedAt: time.Now(), Verified: true})
+				ObservedAt: demoNow(), Verified: true})
 		}
 	}
 	return out

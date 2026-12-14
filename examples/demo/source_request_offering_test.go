@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -87,4 +88,14 @@ func requestOffering(t *testing.T, wr demoBlockWriter, q *fleet.Query, offering 
 	if _, _, err := wr.Publish(nil, nil, p, ""); err != nil {
 		t.Fatalf("%s: %v", offering, err)
 	}
+}
+
+// TestDemoRequestOfferingResolvesLater: a request made minutes after the
+// demo loaded is reported at the demo's clock, so its reports still speak
+// for its revision.
+func TestDemoRequestOfferingResolvesLater(t *testing.T) {
+	clock := demoClock
+	demoClock = time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	t.Cleanup(func() { demoClock = clock })
+	TestDemoRequestOfferingResolves(t)
 }

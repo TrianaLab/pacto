@@ -76,7 +76,7 @@ func TestDemoPreview(t *testing.T) {
 	h, adapter, f := previewDemo(t)
 	add := map[string]any{"add_configuration_refs": []any{
 		map[string]any{"name": "web", "ref": routeRef(t, f.cur.Load()), "configuration": "provisioning", "required": true,
-			"values": map[string]any{"host": "loyalty.apps.example.io", "visibility": "public"}},
+			"values": map[string]any{"host": "loyalty.apps.example.io", "visibility": "internal"}},
 		map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"), "required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}},
 	}}
 	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}

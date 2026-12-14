@@ -1464,6 +1464,7 @@ api:
     "unresolvedUses.count": {today: "OfferingEntity", home: {page: offering, section: consumers}}
     "unresolvedUses.provenance": {today: "parent: OfferingEntity", home: {page: offering, section: consumers}}
     "unresolvedUses.reason": {today: "OfferingEntity / Consumers", home: {page: offering, section: consumers}}
+    "usedBy": {today: "none", home: {page: offering, section: header}}
     "targets": {container: its fields have their own entries}
     "targets.asOf": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
     "targets.completeness": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
