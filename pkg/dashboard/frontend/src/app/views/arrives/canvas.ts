@@ -41,7 +41,8 @@ export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; fr
 // or the service it called), each written as a remove_* edit of that service
 // (an offering the service depends on, with no configuration of it, leaves as a dependency: kind dep)
 export type Gone = { kind: CEdge['kind']; from: string; name: string };
-export type Canvas = { env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[] };
+// id: the draft's own key in the tab (loadCanvas gives every draft one)
+export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[] };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -336,13 +337,32 @@ export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}'
 // a golden-path draft's name: the team and the template (payments-http-service), never a bare svc
 export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp);
 
-// the canvas draft of one environment, kept in the tab like the platform map draft; a draft that does not parse starts over
+// The builder's drafts, kept in the tab (cold test 1 B7): one per environment and service, each under its own id, so a
+// refresh, a seed, a switch of environment or a rename never writes over another. A draft ends only when the person
+// removes everything in it; a new service started at Build a service, not yet published, opens again there.
+// A store that does not parse starts over.
 const KEY = 'pacto-canvas-draft';
+type Drafts = Record<string, Canvas>;
+const drafts = (): Drafts => { try { const d = JSON.parse(sessionStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
+const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges);
+const newId = () => id('cv');
+// loadCanvas: the draft of service scope in env; with no service (Build a service), the newest draft there whose service
+// is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
 export function loadCanvas(env: string, scope = ''): Canvas {
-  try { const d = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (d?.env === env && (d.scope ?? '') === scope && Array.isArray(d.nodes) && Array.isArray(d.edges)) return d; } catch { /* starts over */ }
-  return { env, scope, nodes: [], edges: [] };
+  const all = Object.values(drafts()).filter(ok).filter((d) => d.env === env).reverse();
+  const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
+  return d ? { ...d, id: d.id ?? newId() } : { id: newId(), env, scope, nodes: [], edges: [] };
 }
-export const saveCanvas = (c: Canvas | null) => { try { if (c && (c.nodes.length || c.edges.length)) sessionStorage.setItem(KEY, JSON.stringify(c)); else sessionStorage.removeItem(KEY); } catch { /* storage off: the draft lives in the page */ } };
+// saveCanvas files c under its id, as the newest draft; a draft with nothing left in it is removed
+export const saveCanvas = (c: Canvas | null) => {
+  if (!c) return;
+  try {
+    const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
+    delete all[id];
+    if (c.nodes.length || c.edges.length) all[id] = { ...c, id };
+    if (Object.keys(all).length) sessionStorage.setItem(KEY, JSON.stringify(all)); else sessionStorage.removeItem(KEY);
+  } catch { /* storage off: the draft lives in the page */ }
+};
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
 // a start, sorted by group and name

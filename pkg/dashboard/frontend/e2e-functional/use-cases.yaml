@@ -487,6 +487,12 @@ usecases:
     sections: ['Calm live updates']
     ops: [get-stats]
     stories: [460]
+  - id: UC-OWN-WORK
+    title: Your own work stays and shows - a publish lands on the page at once, a new-service draft and a running preview survive the page reading again and leaving the builder, the golden paths stay after a publish, and a reload of the browser demo keeps what you published
+    kind: write
+    routes: [build-service, service]
+    sections: ['Calm live updates']
+    ops: [block-publish-set, block-preview, block-preview-state, block-preview-discard]
   - id: UC-LEGACY-READS
     title: The service list, sources and stats reads the offline export and older clients use still answer
     kind: read

@@ -25,6 +25,7 @@
   import { plural, withQ, q } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft } from '../../data/core.ts';
+  import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
@@ -61,7 +62,10 @@
   const envs = $derived(map?.rungs ?? []);
   // the service it edits, by name: the door's, or the one picked or started here
   let scope = $state('');
-  $effect.pre(() => { const s = svc; untrack(() => { scope = s; }); });
+  // only a new door moves it: the page reads again on every live tick with the same svc, which must never reset a service
+  // started here (cold test 1 B7)
+  let door: string | undefined;
+  $effect.pre(() => { const s = svc; untrack(() => { if (s !== door) { door = s; scope = s; } }); });
   // the service as its page reads it: who calls it and what it calls, and the environments its Stages run in
   let model = $state<ServiceModel | null>(null), unknown = $state('');
   $effect(() => { const s = scope; untrack(() => { model = null; unknown = ''; if (s) void loadIso(s).then((m) => { if (scope !== s) return; model = m; if (!m && !c.nodes.some((n) => n.name === s)) unknown = s; }); }); });
@@ -81,7 +85,7 @@
   let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   const can = $derived(!actor().agent);
   let undo: string[] = [];
-  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; } }); });
+  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; if (!s && c.scope) scope = c.scope; } }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -455,6 +459,7 @@
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to preview: a preview runs new services and service changes. Place a service first.' };
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await api.blockPreview({ changes: pvChanges as never });
+      keepPv();
       mode = 'preview';
       void readPreview();
     } catch (e) { pvErr = refusalOf(e); } finally { pvBusy = false; }
@@ -463,14 +468,16 @@
   // that started it, so this one offers Open app, Extend and Discard, and Publish from that tab or with Review and publish
   // a preview still starting is read again every few seconds, so its boxes turn ready without a live stream
   $effect(() => { if (!pv || pvState === 'ready') return; const t = setInterval(() => void readPreview(), 3000); return () => clearInterval(t); });
+  // the preview this tab started for the service reopens the same way, with its plans, so Publish works again (cold test 1 B10)
   let pvLink = '';
-  $effect(() => { const name = qp.get('preview'); if (!name || name === pvLink || pv?.environment === name) return; pvLink = name; untrack(() => void api.blockPreviewState(name).then((st) => {
+  $effect(() => { const kp = scope ? keptPreview(scope) : null; const name = qp.get('preview') || kp?.environment; if (!name || name === pvLink || pv?.environment === name) return; pvLink = name; const mine = kp?.environment === name ? kp : null; untrack(() => void api.blockPreviewState(name).then((st) => {
     if (!st) return;
-    pv = { environment: name, expires: st.expires, changeSet: '', steps: st.refs.map((ref) => ({ ref, kind: 'service', name: '', status: 'published' })) } as unknown as BlockPreview;
-    pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = [];
+    pv = { environment: name, expires: st.expires, changeSet: mine?.changeSet ?? '', steps: st.refs.map((ref) => ({ ref, kind: 'service', name: '', status: 'published' })) } as unknown as BlockPreview;
+    pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = mine?.changes ?? [];
     const first = st.boxes.find((b) => b.kind === 'service')?.service;
     if (!scope && first) scope = first;
-  }, (e: unknown) => { const r = refusalOf(e); pvErr = r.code === 'NoRegistry' || r.code === 'NotFound' ? { code: 'NotFound', message: `The preview ${name} has ended or was discarded: nothing runs there now.` } : r; })); });
+  }, (e: unknown) => { const r = refusalOf(e); if (r.code === 'NoRegistry' || r.code === 'NotFound') dropPreview(name); pvErr = r.code === 'NoRegistry' || r.code === 'NotFound' ? { code: 'NotFound', message: `The preview ${name} has ended or was discarded: nothing runs there now.` } : r; })); });
+  const keepPv = () => { if (pv && scope) keepPreview({ service: scope, environment: pv.environment, expires: pv.expires ?? '', changeSet: pv.changeSet ?? '', refs: (pv.steps ?? []).map((x) => x.ref ?? '').filter(Boolean), changes: $state.snapshot(pvChanges) as BlockChangeBody[] }); };
   async function readPreview() {
     const env0 = pv?.environment;
     if (!env0) return;
@@ -484,7 +491,7 @@
   }
   async function discard() {
     if (!pv) return;
-    try { await api.blockPreviewDiscard((pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), pv.changeSet); pv = null; pst = null; pvState = ''; mode = 'draft'; say('Preview discarded: its environment is retired.'); } catch (e) { pvErr = refusalOf(e); }
+    try { await api.blockPreviewDiscard((pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), pv.changeSet); dropPreview(pv.environment); pv = null; pst = null; pvState = ''; mode = 'draft'; say('Preview discarded: its environment is retired.'); } catch (e) { pvErr = refusalOf(e); }
   }
   // Extend: two more hours past its end; each preview revision publishes again with the later end, and the refs it answers
   // are the ones a later extend, discard or publish names (never a superseded one, which would bring a discarded one back)
@@ -497,6 +504,7 @@
     try {
       const r = await api.blockPreviewExtend((pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.now(), EXTEND_MIN), pv.changeSet);
       pv = { ...pv, expires: r.expires ?? pv.expires, steps: (r.steps ?? pv.steps) as BlockPreview['steps'] };
+      keepPv();
       now = Date.now(); pvErr = null; void readPreview();
       pvSaid = `Extended: it now ends at ${clock(pv.expires)}, ${leftWords(Math.max(0, Math.round((+new Date(pv.expires ?? 0) - now) / 1000)))}.`;
     } catch (e) { pvErr = refusalOf(e); } finally { extBusy = false; }

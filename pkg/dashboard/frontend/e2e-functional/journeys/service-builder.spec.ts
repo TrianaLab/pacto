@@ -197,6 +197,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar, 'still running after the extend').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     // the same preview, opened from a link (a to-do, the Delivery list), offers Extend and Discard
     const name = await page.evaluate(() => document.querySelector('[data-cb-pv] b')?.textContent?.replace(/^Preview /, '') ?? '');
+    // B10: the service page lists the running preview under Where it runs
+    await page.evaluate((h) => { location.hash = h; }, `#/services/${SVC}`); await settled(page);
+    await expect(view(page).locator(`[data-svc-preview="${name}"]`)).toBeVisible({ timeout: 20_000 });
     await page.evaluate((h) => { location.hash = h; }, `#/build/service?env=${ENV}&preview=${name}`); await settled(page);
     await expect(view(page).locator('[data-cb-pv]')).toContainText(name, { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-extend]')).toBeVisible();

@@ -47,6 +47,7 @@
   import { attention, att, todoOf } from '../../data/attention.svelte.ts';
   import { fixLineOf } from '../../data/fix.ts';
   import { boxesOf } from '../../data/api/databox.ts';
+  import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
   let { m }: { m: ServiceModel } = $props();
   const p = $derived(q());
@@ -119,6 +120,9 @@
   let gw = $state(false);
   $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); untrack(() => void boxesOf(n).then((c) => { if (n === m.name && c?.some((x) => x.offering === 'gateway')) gw = true; })); });
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
+  // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
+  let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
+  $effect(() => { const n = m.name; untrack(() => void previewsOf(n).then((x) => { if (n === m.name) pvs = x; })); });
   const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
@@ -132,6 +136,7 @@
 <section class="sec svc-todo" aria-labelledby="s-todo-h"><h2 class="h4" id="s-todo-h">To do {#if A}<span class="more" id="s-todo">{todo.length} of {A.label}'s {A.total}</span>{/if}</h2>
   {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
 <SvcLadder {m} title="Where it runs" />
+{#if pvs.length}<p class="more svc-pvs" data-svc-previews>{#each pvs as v (v.environment)}<span>Preview {v.environment}: {v.ready === null ? 'state unknown' : v.ready ? 'ready' : 'starting'}{v.expires ? `, until ${new Date(v.expires).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''} · <a href={withQ(`#/services/${enc}`, { edit: '1', preview: v.environment })} data-svc-preview={v.environment}>Open it in the builder</a></span>{/each}</p>{/if}
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <DataStores svc={m.name} add={mayEdit} restore={p.get('restore') === '1'} />

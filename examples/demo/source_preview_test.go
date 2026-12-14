@@ -187,3 +187,35 @@ func routeRef(t *testing.T, q *fleet.Query) string {
 	t.Fatal("no http-route offering")
 	return ""
 }
+
+// TestDemoPreviewStaysOffTheServicePage: while a preview of loyalty-service
+// runs a database, the service's page reads its released revision: no
+// "points" data store, and the current revision is no preview's
+// (cold test 1 C7).
+func TestDemoPreviewStaysOffTheServicePage(t *testing.T) {
+	h, adapter, f := previewDemo(t)
+	add := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"),
+		"required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}}}}
+	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+	}
+	post(t, h, "/api/block/plan", change, &plan)
+	var pv block.Preview
+	post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv)
+	adapter()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/entities/service?key="+previewService, nil))
+	var d fleet.EntityDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil || d.Service == nil || d.Service.CurrentRevision == nil {
+		t.Fatalf("detail %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(d.Service.CurrentRevision.Label, "-preview.") {
+		t.Errorf("current revision %s is the preview's", d.Service.CurrentRevision.Label)
+	}
+	for _, c := range d.Service.Configurations.Items {
+		if c.Name == "points" {
+			t.Errorf("the preview's data store shows on the service page: %+v", c)
+		}
+	}
+}

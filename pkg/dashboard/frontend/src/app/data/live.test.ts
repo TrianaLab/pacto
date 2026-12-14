@@ -11,7 +11,7 @@ vi.mock('../../lib/api.ts', () => ({
   },
 }));
 
-const { liveTick, forceTick, poll, stopLive, drawsMoves, streamLive } = await import('./live.svelte.ts');
+const { liveTick, forceTick, poll, stopLive, drawsMoves, streamLive, startLive } = await import('./live.svelte.ts');
 const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
 const { cached, resetCore } = await import('./core.ts');
 const { frame, loadInbox } = await import('./frame.svelte.ts');
@@ -29,7 +29,7 @@ describe('live data from the real poll', () => {
     resetLive();
     resetCore();
     overview.mockReset();
-    document.body.innerHTML = '<main><section data-live="x"><button id="b">b</button></section></main>';
+    document.body.innerHTML = '<main><section data-live="x"><input id="b"></section></main>';
     poll.paused = false;
   });
   afterEach(() => {
@@ -60,7 +60,7 @@ describe('live data from the real poll', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('queues an update while the reader touches a live region, and Apply lands it', async () => {
+  it('queues an update while the reader edits a field in a live region, and Refresh lands it', async () => {
     overview.mockResolvedValue(answer('s1'));
     await liveTick();
     const t0 = live.tick;
@@ -88,7 +88,7 @@ describe('live data from the real poll', () => {
     overview.mockResolvedValue(answer('s4'));
     vi.setSystemTime(new Date('2026-11-30T10:00:31Z'));
     await liveTick();
-    expect(live.announced).toMatch(/2 updates are waiting/);
+    expect(live.announced).toBe('New data is available. It shows when you leave the field, or press Refresh.');
   });
 
   it('polls every 10 s, and not at all while paused (?live=0)', async () => {
@@ -122,6 +122,31 @@ describe('live data from the real poll', () => {
     forceTick(true);
     expect(live.tick).toBe(t0 + 2);
     expect(live.pending).toBe(0);
+  });
+});
+
+describe('pacto:refresh (cold test 1 B2)', () => {
+  it("lands the person's own write at once, even while they edit a field; a host's move waits until they leave it", async () => {
+    vi.useFakeTimers();
+    resetLive(); resetCore();
+    document.body.innerHTML = '<main><section data-live="x"><input id="f"></section></main>';
+    overview.mockResolvedValue(answer('s1'));
+    poll.paused = true;
+    startLive();
+    await vi.advanceTimersByTimeAsync(0);
+    (document.getElementById('f') as HTMLInputElement).focus();
+    const t0 = live.tick;
+    window.dispatchEvent(new Event('pacto:refresh'));
+    expect(live.tick, 'their own publish lands').toBe(t0 + 1);
+    expect(live.pending).toBe(0);
+    window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }));
+    expect(live.tick, "the host's move waits while they type").toBe(t0 + 1);
+    expect(live.pending).toBe(1);
+    (document.getElementById('f') as HTMLInputElement).blur();
+    await vi.runAllTimersAsync();
+    expect(live.tick, 'and lands once they leave the field').toBe(t0 + 2);
+    expect(live.pending).toBe(0);
+    stopLive(); poll.paused = false; vi.useRealTimers();
   });
 });
 
