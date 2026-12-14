@@ -428,7 +428,25 @@ func (embedBlocks) List(context.Context, block.ListQuery) (block.ListPage, error
 	return block.ListPage{}, errors.New("the demo lists no blocks")
 }
 
-func (embedBlocks) Head(context.Context, string) (string, error) { return "", nil }
+// Head is the digest of the newest release the fleet holds of repo (the
+// bookings stack's shared gateway, which a route names, is one), "" for none.
+func (g embedBlocks) Head(_ context.Context, repo string) (string, error) {
+	var digest string
+	var top *semver.Version
+	for k, b := range g {
+		d, ok := strings.CutPrefix(k, contract.OCIScheme+repo+"@")
+		if !ok || b == nil || b.Contract == nil {
+			continue
+		}
+		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+			continue // a preview's prerelease is never a head (block.WithoutPreviews)
+		}
+		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {
+			digest, top = d, v
+		}
+	}
+	return digest, nil
+}
 
 func (embedBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 

@@ -143,7 +143,14 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
   else if (a.kind === 'offering' && b.kind === 'offering') return { why: `${a.name} and ${b.name} are both offerings: connect each to the service that uses it.` };
   else if (b.kind === 'offering') { if (ownerOf(c, to) && ownerOf(c, to) !== from) return { why: `${b.name} is claimed by ${node(c, ownerOf(c, to)!)?.name}.` }; kind = 'claim'; }
   else if (b.gateway && a.gateway) return { why: `${a.name} and ${b.name} are both gateways: route a service through one of them.` };
-  else if (b.gateway) { if (!a.ports?.length) return { why: `${a.name} exposes no interface with a port to route.` }; kind = 'route'; port ||= a.ports[0].name; }
+  else if (b.gateway) {
+    if (!a.ports?.length) return { why: `${a.name} declares no HTTP or gRPC interface, so ${b.name} has nothing to route. Add one to its pacto.yaml (interfaces, with a port), publish it, then connect it again.` };
+    port ||= (a.ports.find((p) => p.port > 0) ?? a.ports[0]).name;
+    const p = a.ports.find((x) => x.name === port);
+    // a gateway sends traffic to a port: an interface that names none cannot be routed until it does
+    if (p && !p.port) return { why: `${a.name}'s interface ${p.name} declares no port, so ${b.name} cannot route it. Add port: <number> to interfaces.${p.name} in ${a.name}'s pacto.yaml (with pacto_edit or in its repository), publish it, then connect it again.` };
+    kind = 'route';
+  }
   else kind = 'dep';
   const e: CEdge = { id: id('e'), kind, from, to, ...(kind === 'route' ? { port } : {}) };
   c.edges.push(e);
@@ -199,7 +206,8 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       const route = p?.protocol === 'grpc' ? 'grpc-route' : 'http-route';
       const o = offs.find((x) => x.n === route);
       const values = { host: `${s.name}.${t.name}`, visibility: 'public', gateway: t.name, interface: e.port };
-      const base = o ? (requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] : undefined;
+      // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
+      const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
       if (base) push('add_configuration_refs', { ...base, name: `${route}-${t.name}-${e.port}`, values: { ...((base.values as object) ?? {}), ...values } });
     } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true }); else wait = true; }
   }

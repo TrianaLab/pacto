@@ -20,7 +20,8 @@ import (
 // stays behind ?scale because the Delivery read pages 25 services, and 66
 // would push the story's own off its first page. edge-gateway is the shared
 // gateway, made as the starter shared-gateway golden path makes one: it runs
-// no workload and claims the gateway offering. The services routed through
+// no workload and claims the gateway offering, with the certificate its https
+// listener serves. The services routed through
 // it name it as the gateway of their http-route or grpc-route claims; each
 // database claims PostgreSQL 17.2.0 with a backup configuration at its
 // backup input, but for bookings-reports', which has none. Built in memory
@@ -89,7 +90,7 @@ func stackEnvironments() []stackRoom {
 func stackRevisions(src *EmbedSource, byRef map[string]*contract.Bundle) []fleet.RawRevision {
 	refs := map[string]string{"postgresql": "oci://ghcr.io/trianalab/pacto/postgresql:17.2.0@" + demoDigest(src, "postgresql", "17.2.0")}
 	for ref := range byRef {
-		for _, o := range []string{"backup", "cache", "queue", "gateway", "http-route", "grpc-route"} {
+		for _, o := range []string{"backup", "cache", "queue", "gateway", "http-route", "grpc-route", "certificate"} {
 			if strings.HasPrefix(ref, catalogRegistry+"offerings/"+o+"@") {
 				refs[o] = ref
 			}
@@ -133,7 +134,9 @@ func (s stackService) files(refs map[string]string) fstest.MapFS {
 	}
 	switch {
 	case s.name == stackGateway:
-		claim("gateway", "gateway", "class: public, listeners: [{protocol: http, port: 80, hostname: bookings.apps.example.io}]")
+		// a public gateway serves its certificate, so a public route through it plans (the starter shared-gateway's shape)
+		claim("gateway", "gateway", "class: public, listeners: [{protocol: https, port: 443, hostname: bookings.apps.example.io}], tls: {certificate: gateway-tls}")
+		claim("gateway-tls", "certificate", "host: bookings.apps.example.io, issuer: letsencrypt-prod")
 	case s.route != "":
 		route := s.route + "-route"
 		claim(route+"-"+stackGateway+"-api", route, fmt.Sprintf("host: %s.%s, visibility: public, gateway: %s, interface: api", s.name, stackGateway, stackGateway))

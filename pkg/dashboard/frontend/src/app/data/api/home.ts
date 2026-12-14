@@ -367,8 +367,10 @@ export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
   let a: Awaited<ReturnType<typeof api.fleetAccept>>;
-  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { const r = e as ApiError; return { title: `Accept range on ${svc}`, plan: [refusalText(r)], impact: '', why: '', signed: false, done: 'Not accepted' }; }
-  if (a.refusal || !a.plan) return { title: `Accept range on ${svc}`, plan: [a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.'], impact: '', why: '', signed: false, done: 'Not accepted' };
+  // a plan Pacto cannot make offers no Accept button: the dialog says why and what to do instead
+  const cannot = (why: string): ActionPlan => ({ title: `Accept range on ${svc}`, plan: ['Nothing is accepted: Pacto could not plan it.'], impact: '', why: '', signed: false, done: 'Not accepted', refused: why });
+  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { return cannot(refusalText(e as ApiError)); }
+  if (a.refusal || !a.plan) return cannot(a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.');
   digests.set(svc, a.plan.intentDigest);
   return {
     title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, signed: true, done: 'Range accepted',
@@ -380,7 +382,7 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string } | 
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
   const intentDigest = digests.get(svc);
-  if (!intentDigest) throw new Error('plan the acceptance first');
+  if (!intentDigest) throw new Error('Pacto has no plan of this acceptance yet: close this and open Accept range again');
   let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
   try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
   if (a.refusal) throw new Error(refusalText(a.refusal as never));

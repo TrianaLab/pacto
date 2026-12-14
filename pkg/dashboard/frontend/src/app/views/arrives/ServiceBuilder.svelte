@@ -50,7 +50,7 @@
   let rich = $state<Record<string, Off>>({});
   const offs = $derived(((cat?.offerings ?? []) as Off[]).map((o) => rich[o.n] ?? o));
   const enrich = (name?: string) => { const o = (cat?.offerings ?? []).find((x) => x.n === name); if (o && !rich[o.n]) void withEntries(o).then((x) => { if (x) rich[o.n] = x; }); };
-  $effect(() => { for (const n of c.nodes) if (n.offering) untrack(() => enrich(n.offering)); });
+  $effect(() => { for (const n of c.nodes) if (n.offering) untrack(() => enrich(n.offering)); if (c.edges.some((e) => e.kind === 'route')) untrack(() => { enrich('http-route'); enrich('grpc-route'); }); });
   const P = $derived(pairs ?? []);
   const envs = $derived(map?.rungs ?? []);
   // the service it edits, by name: the door's, or the one picked or started here

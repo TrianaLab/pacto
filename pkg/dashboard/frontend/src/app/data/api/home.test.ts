@@ -205,7 +205,11 @@ describe('home data: Accept range', () => {
 
   it('shows a refusal with its code and the command that does it instead', async () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
-    expect((await acceptPlan('accept:range:orders'))?.plan[0]).toBe('Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.');
+    // refused: the dialog offers no Accept button (refused disables it) and says why and what does it instead
+    expect(await acceptPlan('accept:range:orders')).toMatchObject({ refused: 'Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.', plan: ['Nothing is accepted: Pacto could not plan it.'] });
+    vi.spyOn(api, 'fleetAccept').mockRejectedValue({ status: 500, message: 'down' } as never);
+    expect((await acceptPlan('accept:range:orders'))?.refused).toContain('down');
+    await expect(acceptConfirm('accept:range:other')).rejects.toThrow('open Accept range again');
     expect(await acceptPlan('approve:x')).toBeNull();
   });
 });

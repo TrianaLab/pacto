@@ -100,7 +100,10 @@ describe('the canvas model (#452 Lane M)', () => {
   it('routes a service through a gateway service by one of its interfaces, as an http or grpc route', () => {
     const c = empty();
     const gw = svc(c, 'edge-gw', { gateway: true }), api = svc(c, 'api', { start: { k: 'scratch' }, ports: [{ name: 'web', port: 8080, protocol: 'http' }, { name: 'rpc', port: 9090, protocol: 'grpc' }] }), bare = svc(c, 'bare');
-    expect(connect(c, bare.id, gw.id, PAIRS)).toMatchObject({ why: 'bare exposes no interface with a port to route.' });
+    expect(connect(c, bare.id, gw.id, PAIRS)).toMatchObject({ why: expect.stringContaining('bare declares no HTTP or gRPC interface') });
+    // an interface with no port: the refusal names the field to add
+    const noport = svc(c, 'noport', { ports: [{ name: 'api', port: 0, protocol: 'http' }] });
+    expect(connect(c, noport.id, gw.id, PAIRS)).toMatchObject({ why: expect.stringContaining('Add port: <number> to interfaces.api in noport\'s pacto.yaml') });
     expect(edge(connect(c, api.id, gw.id, PAIRS)).port).toBe('web');
     expect(connect(c, api.id, gw.id, PAIRS, 'rpc')).toMatchObject({ why: 'They are connected already.' });
     const c2 = empty();
@@ -144,6 +147,11 @@ describe('the canvas model (#452 Lane M)', () => {
     const bare = OFFS.map((o) => ({ ...o, snippet: o.snippet ? { ...o.snippet, entries: undefined } : undefined }));
     expect((changesOf(c, bare, {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'oci://reg.io/acme/postgresql:1.0.0', required: true, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
     expect(changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now).toEqual([]);
+    // and so does a route through a gateway
+    const gw = svc(c, 'edge-gw', { gateway: true }); shop.ports = [{ name: 'api', port: 8080, protocol: 'http' }];
+    edge(connect(c, shop.id, gw.id, PAIRS));
+    const route = (changesOf(c, bare, {}).now[0].edit as Record<string, { name: string; ref: string }[]>).add_configuration_refs.find((x) => x.name === 'http-route-edge-gw-api');
+    expect(route?.ref).toBe('oci://reg.io/acme/http-route:1.0.0');
   });
 
   it('writes every start as the kernel takes it', () => {

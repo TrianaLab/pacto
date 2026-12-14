@@ -121,6 +121,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await join(page, SVC, 'edge-gateway');
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`);
     await expect(view(page).locator('.cb-side')).toContainText(/reached through edge-gateway/);
+    // its api listens on a port, so the kernel plans the route
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d).toContainText(`Route ${SVC}'s interface api through edge-gateway`);
+    await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   });
 
   test('[UC-SERVICE-BUILD] happy: detach a connection that runs today, see it in the changes, and undo it', async ({ page }) => {

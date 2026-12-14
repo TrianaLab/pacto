@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -57,7 +59,8 @@ func TestDemoStackClaims(t *testing.T) {
 		t.Fatalf("revisions of %d stack services, want %d", len(newest), len(bookingsStack))
 	}
 	gw := newest[stackGateway].Contract
-	if gw.Workload != "" || len(gw.Configurations) != 1 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") {
+	// the gateway and the certificate its https listener serves
+	if gw.Workload != "" || len(gw.Configurations) != 2 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") || !strings.Contains(gw.Configurations[1].Ref, "/offerings/certificate@") {
 		t.Errorf("gateway = workload %v, configurations %+v", gw.Workload, gw.Configurations)
 	}
 	routes := stackRoutes(t, newest)
@@ -161,4 +164,24 @@ func verdictCode(p delivery.Plan, code refusal.Code) bool {
 		}
 	}
 	return false
+}
+
+// TestStackGatewayHasAHead: a route names the shared gateway by its
+// repository, so the fleet answers the head of a repository it holds: its
+// newest release, never a preview's prerelease, and nothing for another
+// repository.
+func TestStackGatewayHasAHead(t *testing.T) {
+	b := func(v string) *contract.Bundle {
+		return &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "gw", Version: v}}}
+	}
+	g := embedBlocks{
+		"oci://demo.pacto.local/gw@sha256:a": b("1.0.0"), "oci://demo.pacto.local/gw@sha256:b": b("1.1.0"),
+		"oci://demo.pacto.local/gw@sha256:c": b("1.2.0-preview.ab"), "oci://demo.pacto.local/other@sha256:d": b("9.0.0"),
+	}
+	if d, _ := g.Head(context.Background(), "demo.pacto.local/gw"); d != "sha256:b" {
+		t.Fatalf("head %q, want the newest release sha256:b", d)
+	}
+	if d, _ := g.Head(context.Background(), "demo.pacto.local/none"); d != "" {
+		t.Fatalf("head of nothing %q", d)
+	}
 }

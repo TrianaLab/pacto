@@ -179,7 +179,10 @@ func (r tabBlocks) Head(ctx context.Context, repo string) (string, error) {
 			return b.Ref.Digest, nil
 		}
 	}
-	return r.own.Head(ctx, repo)
+	if d, err := r.own.Head(ctx, repo); d != "" || err != nil || r.fleet == nil {
+		return d, err
+	}
+	return r.fleet.Head(ctx, repo)
 }
 
 func (tabBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
