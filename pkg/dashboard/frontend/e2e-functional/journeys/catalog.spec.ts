@@ -81,7 +81,7 @@ test.describe('UC-SERVICE error budgets', () => {
     await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks? /);
     const row = view(page).locator('#svc-infra .rows li').first();
     await expect(row).toBeVisible();
-    const status = (await row.locator('.r').boundingBox())!, data = (await view(page).locator('[data-svc-data], section[aria-labelledby="s-data-h"]').first().boundingBox())!;
+    const status = (await row.locator('.r > *').first().boundingBox())!, data = (await view(page).locator('[data-svc-data], section[aria-labelledby="s-data-h"]').first().boundingBox())!;
     expect(data.x - (status.x + status.width), 'a Uses status sits by its name, well clear of the Data column').toBeGreaterThan(48);
     // the sidebar marks Home as the section the page sits in, apart from Home itself (M8)
     await expect(page.locator('#side a[data-route="home"]')).toHaveAttribute('aria-current', 'true');

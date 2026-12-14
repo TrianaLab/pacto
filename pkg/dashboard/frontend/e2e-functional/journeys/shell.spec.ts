@@ -36,8 +36,10 @@ test.describe('search hands focus to the page', () => {
     await open(page, '#/');
     await page.locator('#top-search').click();
     await page.locator('#sq').fill('payments-webhooks');
-    await page.locator('#sres [role=option]').filter({ hasText: 'payments-webhooks' }).first().click();
-    await expect(page).toHaveURL(/#\/services\/payments-webhooks/);
+    const opts = page.locator('#sres [role=option]');
+    await expect.poll(async () => (await opts.first().innerText().catch(() => '')).trim(), { timeout: 10_000 }).toMatch(/^payments-webhooks\b/);
+    await opts.first().click();
+    await expect(page).toHaveURL(/#\/services\/payments-webhooks$/);
     await expect(view(page).locator('h1')).toHaveText('payments-webhooks', { timeout: 20_000 });
     await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? '')).toBe('main');
   });
