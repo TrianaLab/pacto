@@ -391,6 +391,7 @@ test.describe('UC-RUNTIME', () => {
   test('[UC-RUNTIME] happy: a target says whether what runs matches the contract', async ({ page }) => {
     await open(page, '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service');
     await expect(view(page)).toContainText('Does what runs match what the contract declares?');
+    await expect(view(page).locator('#t-find summary'), 'the conformance findings are counted in words, never their codes').toContainText(/\d+ findings? of \d+ kinds?|none/);
   });
   test('[UC-RUNTIME] edge: an unknown target is said so', async ({ page }) => {
     await unknownEntity(page, '#/targets/no-such-cluster/prod/Deployment/no-such-e2e');

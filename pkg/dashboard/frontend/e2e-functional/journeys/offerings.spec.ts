@@ -191,6 +191,12 @@ test.describe('UC-GP-ACCEPT', () => {
 // whoever may change an offering or golden path finds it on Build through one Edit in Build link.
 test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
   const EDITOR = '[data-owedit], [data-del], [data-bind-edit], [data-canon], [data-declare], [data-avail-on], .pend-drafts, [data-cat-import], [data-gpb-add], [data-gpb-rm]';
+  // Offer something builds an offering from an interface and an adapter per environment (#600 M16 phase 13b-2)
+  test('[UC-OFFER-AUTHOR] happy: Offer something starts an offering from an interface', async ({ page }) => {
+    await open(page, '#/build/new?goal=offer', { as: 'pat' });
+    await view(page).locator('[data-cftab="iface"]').click();
+    await expect(view(page).locator('[data-cfpick^="iface|"]').first(), 'an offering starts from an interface').toBeVisible();
+  });
   test('[UC-OFFER-AUTHOR] edge: no editor on any #/offerings or #/golden-paths route, as the platform team', async ({ page }) => {
     test.setTimeout(300_000);
     const found: string[] = [];

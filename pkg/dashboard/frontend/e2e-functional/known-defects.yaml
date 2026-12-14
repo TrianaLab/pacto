@@ -13,6 +13,8 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # Offerings' How it is built is read-only since Build builds (13b-2): its adapter fields live on the Build page
+  - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built@(1440|390) button:.+$', got: 'missing' }
   # ---- #600 M15l (the product DRY audit): an environment's zoom borrows no moving change's service for Operations; each
   # Stage holds its own (delivery.spec.ts walks it) ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env@(1440|390) button:(\*|Restore|Rotate secret|Scale) > (select|text|toggle):.+$', got: 'missing' }
@@ -156,6 +158,16 @@ asymmetry:
   # baseline has no route for its tabs; its History reads the revisions the catalog journey asserts and How it is built
   # carries the interface and adapter editor the interfaces journey drives
   - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^x-build-offer-history extra .+$' }
+  # a target's conformance findings are counted in words since the lexicon fix (13b-1): the baseline's summary listed codes
+  - { spec: UC-RUNTIME, asserts: 'the conformance findings are counted in words, never their codes', match: '^target copy button:Conformance findings.+$' }
+  # Build builds, Offerings consumes (13b-2): an offering's and a golden path's Build pages are new (no baseline route),
+  # Offer something starts from an interface, the starter catalog adds environment offerings to the panel's tiles, and
+  # Offerings' How it is built is read-only (its editor moved to Build)
+  - { spec: UC-OFFER-AUTHOR, asserts: 'the CLI path is the same plan', match: '^build-offering extra .+$' }
+  - { spec: UC-GP-ACCEPT, asserts: 'the impact names the services created from it', match: '^build-golden-path extra .+$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^x-offer-step3 extra tab:Interface #$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'the offering its placement pins', match: '^x-build-env extra button:<catalog tiles>$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built missing .+$' }
   # the starter catalog's categories (ai and the rest) are the demo's data: the baseline's catalog had none of them
   - { spec: UC-OFFER-REQUEST, asserts: 'its category ai is a filter', match: '^(offerings|x-offerings-cat) extra link:ai$' }
   - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^x-build-offer-built extra .+$' }

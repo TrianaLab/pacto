@@ -40,7 +40,7 @@ describe('MeQueueHTML', () => {
   });
 
   // #600 M16 phase 6: each item leads with its action and offers Why? and its one primary verb; a Fix says which release
-  // it keeps waiting, in text and never only in a tooltip; the first three of Fix show and the rest fold under Show N more
+  // it keeps waiting, in text and never only in a tooltip; the first three of Fix show and the rest fold under Show all
   it('leads each item with its action, offers Why? and the primary verb, and folds Fix after three', () => {
     const svcs = ['a', 'b', 'c', 'd', 'e'];
     const findings = svcs.map((s) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
