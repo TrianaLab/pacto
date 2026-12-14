@@ -18,7 +18,7 @@ import (
 )
 
 // TestBlockSourceApplierOverlapCLI (E79, conformance row "applier
-// overlap"): the commands the kind step idp-share-blocks.sh STEP 5b runs.
+// overlap"): the commands the kind scenario scenarios/idp-share-blocks.yaml (step overlap) runs.
 // An agent publishes an Argo CD source over namespace payments with its
 // own key, reading sources.allowedHosts from --trust-file; a Flux source
 // over the same namespace is refused ApplierOverlap naming both, with no

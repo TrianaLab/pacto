@@ -1,0 +1,813 @@
+# Extending platform mode (#609), the declarative port of
+# idp-starter-extend.sh: the organization's own offerings appear and work
+# exactly like the copied starter ones, its own adapter of a starter
+# interface is bound in one environment, a starter offering is removed with
+# registry and cluster operations only, one contract consumes the
+# organization's own offering beside the starter exposure offerings on Envoy
+# Gateway, and platform mode works with no catalog at all. The operator image
+# and the chart stay the same digests from the first step to the last.
+#
+# The install is profile platform-starter's; every upgrade after it runs
+# from one packaged chart whose digest is recorded. The organization accepts
+# what it publishes the way idp-starter does: its CI signs keylessly
+# (keylesssign, a private Sigstore). A person's interactive Sigstore login is
+# the only signer pacto block publish writes a version with, so the
+# acceptance of an inferred offering is published by a person: keylesssign
+# -serve keeps the private Sigstore running beside an identity provider for
+# one test person, the installation trusts its root and lists that issuer in
+# delivery.identities.signers, and the command's own fresh login is answered
+# with her password.
+name: idp-starter-extend
+summary: the organization's own offerings and adapter work like the starter ones, a starter offering is removed with registry and cluster operations, and the operator image and chart never change
+profile: platform-starter
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-idp-starter-extend}
+  LOCAL_REG_PORT: "5641"
+  LOCAL_EV_PORT: "5642"
+  LOCAL_PUBLIC_PORT: "5643"
+  EV: http://127.0.0.1:${LOCAL_EV_PORT}
+  DETECTED: pacto-operator-detected
+  DETECTED_JSON: 'jsonpath={.data.detected\.json}'
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures
+  STARTER: ${ROOT}/catalog/starter
+  CNPG: ${ROOT}/catalog/starter/adapters/postgresql/cloudnativepg
+  AD: ${WORK}/acme-postgres
+  PERSON: carol@example.com
+  CHART_PKG_DIR: ${WORK}/chart-packaged
+
+templates:
+  inventory: |
+    pactoVersion: "2.6"
+    service:
+      name: inventory
+      version: 0.1.0
+      owner: {team: ${APP_NS}}
+    workload: service
+  # A contract of svc 0.1.0 owned by APP_NS with the configurations lines
+  # configurations and a staging environment.
+  contract: |
+    pactoVersion: "2.6"
+    service:
+      name: ${svc}
+      version: 0.1.0
+      owner: {team: ${APP_NS}}
+    workload: service
+    configurations:
+    ${configurations}
+    environments:
+      - name: staging
+        file: environments/staging.yaml
+  acme-postgres: |
+    pactoVersion: "2.6"
+    service:
+      name: acme-postgres
+      version: 1.0.0
+      summary: PostgreSQL on the platform team's own CloudNativePG Composition
+      owner: {team: team-platform}
+      implements: {ref: "${IFACE_REF}", adapter: acmePostgres}
+    state:
+      type: stateful
+      persistence: {scope: shared, durability: persistent}
+      dataCriticality: high
+    configurations:
+      - {name: extensions, schema: configuration/extensions.schema.json, required: false}
+    # The interface's readiness binds every adapter: the static leg refuses
+    # one that lacks a claim the interface makes.
+    readiness:
+      minScore: 80
+      expires: "2027-12-01"
+      claims:
+        - {id: docs, type: document, category: documentation, status: done, evidence: docs/setup/generic.md, weight: 40,
+           description: What the adapter composes and how to install the operator it needs}
+        - {id: point-in-time-recovery, type: document, category: backup-recovery, status: done,
+           evidence: docs/setup/generic.md, weight: 60,
+           description: Write-ahead log archive and daily base backups into the backupBucket bucket}
+  acme-postgres-producers: |
+    target: {apiVersion: ${GROUP}/v1, kind: PostgreSQL}
+    classes: {small: acme-postgres-small}
+    creates:
+      - {group: postgresql.cnpg.io, kind: Cluster}
+      - {group: postgresql.cnpg.io, kind: ScheduledBackup}
+    outputs:
+      keys: [uri, host, port, dbname, user, password]
+      secret: "{name}-app"
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${svc}
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-staging}
+    spec:
+      interval: 1m
+      url: oci://${REG_HOST}/acme/apps/${svc}
+      insecure: true
+      ref: {tag: unreleased}
+  stage: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${svc}-deployer, namespace: ${APP_NS}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: ${svc}-deployer, namespace: ${APP_NS}}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+      - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+      - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+      - {apiGroups: [${GROUP}], resources: [postgresqls], verbs: ["*"]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${svc}-deployer, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ${svc}-deployer}
+    subjects: [{kind: ServiceAccount, name: ${svc}-deployer}]
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${svc}, namespace: ${APP_NS}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${svc}}
+      path: ./
+      prune: true
+      targetNamespace: ${APP_NS}
+      serviceAccountName: ${svc}-deployer
+      wait: true
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}-staging, namespace: ${APP_NS}}
+    spec:
+      service: {name: ${svc}}
+      environment: staging
+      applyRef: {kind: OCIRepository, name: ${svc}}
+      workload: {kind: Deployment, name: ${svc}}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+
+macros:
+  # op-images as: the image IDs the operator's running pods run, one line.
+  op-images:
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, deploy, pacto-operator, -o, json]
+        filter: '.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",")'
+        raw: true
+      save: OP_SELECTOR
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, pods, -l, "${OP_SELECTOR}", -o, json]
+        filter: '[.items[] | select(.metadata.deletionTimestamp == null) | .status.containerStatuses[0].imageID] | unique | join(",") | select(. != "")'
+        raw: true
+      save: ${as}
+      because: the operator runs a pod with an image ID
+  # chart-sum as: the digest of the packaged chart and every chart the
+  # release's revisions ran, as as_FILE and as_HISTORY.
+  chart-sum:
+    - run: [sha256sum, "${EXT_CHART}"]
+      save: {var: "${as}_FILE", regex: '^([0-9a-f]{64})'}
+    - platformJQ:
+        run: [helm, history, pacto-operator, -n, "${NS}", -o, json]
+        filter: '[.[].chart] | unique | join(",")'
+        raw: true
+      save: ${as}_HISTORY
+  # offerings filter wait because: pacto fleet offerings over the
+  # organization's registry; rooted reads it with the organization's
+  # Sigstore root, once it exists.
+  offerings:
+    - platformJQ:
+        pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json]
+        filter: ${filter}
+        wait: ${wait}
+      because: ${because}
+  rooted:
+    - platformJQ:
+        pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json]
+        filter: ${filter}
+        args: {k: "${ORG_KEY}"}
+        wait: ${wait}
+      because: ${because}
+  # inferred filter wait because: pacto fleet offerings --inferred over the
+  # registry and what the operator detected.
+  inferred:
+    - platformJQ:
+        pacto: [fleet, offerings, --inferred, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+        filter: ${filter}
+        wait: ${wait}
+        raw: true
+      because: ${because}
+  check-refuses:
+    - platformJQ:
+        pacto: [validate, --output-format, json, "${dir}"]
+        anyExit: true
+        filter: .valid == false and any(.errors[]; .code == $$c) and (.next | length > 0)
+        args: {c: "${code}"}
+      because: pacto validate ${dir} refuses ${code} with a next step
+  # schema-edit from to filter: a copy of the offering from at to whose
+  # provisioning schema the jq filter edits.
+  schema-edit:
+    - run: [cp, -R, "${from}", "${to}"]
+    - run: [jq, "${filter}", "${from}/configuration/provisioning.schema.json"]
+      save: EDITED_SCHEMA
+    - write: {path: "${to}/configuration/provisioning.schema.json", content: "${EDITED_SCHEMA}\n"}
+  # contract svc configurations: the contract of svc in WORK/svc-0.1.0/svc.
+  contract:
+    - write: {path: "${WORK}/${svc}-0.1.0/${svc}/environments/staging.yaml", content: "{}\n"}
+    - write: {path: "${WORK}/${svc}-0.1.0/${svc}/pacto.yaml", template: contract}
+      with: {svc: "${svc}", configurations: "${configurations}"}
+  # publish svc: pacto push the contract of svc 0.1.0 and its deploy
+  # artifact; saves C_svc_0.1.0 and D_svc_0.1.0.
+  publish:
+    - pacto: [push, "oci://${REG_HOST}/acme/${svc}:0.1.0", -p, "${WORK}/${svc}-0.1.0/${svc}"]
+      save: {var: "C_${svc}_0.1.0", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
+      because: pushing ${svc}:0.1.0 resolves a digest
+    - artifact:
+        ref: ${LREG}/acme/apps/${svc}:held-0.1.0
+        mediaType: ${FLUX_LAYER_TYPE}
+        files:
+          deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: ${svc}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: ${svc}}}
+              template:
+                metadata: {labels: {app: ${svc}}, annotations: {version: "0.1.0"}}
+                spec:
+                  containers: [{name: app, image: "registry.k8s.io/pause:3.9", envFrom: [{secretRef: {name: ${svc}-database-staging-app, optional: true}}, {secretRef: {name: ${svc}-cache-staging-valkey-auth, optional: true}}, {secretRef: {name: ${svc}-login-staging-oidc-client, optional: true}}, {secretRef: {name: ${svc}-backups-staging-s3, optional: true}}]}]
+          pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: ${svc}, labels: {delivery.pacto.trianalab.io/environment: staging}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${C_${svc}_0.1.0}"}
+              target: {workloadRef: {name: ${svc}, kind: Deployment}}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_${svc}_0.1.0}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${svc}_0.1.0
+  # ship svc: the Stage svc-staging, svc 0.1.0 promoted (carol approving each
+  # hold) and its provision concluded; saves P_svc.
+  ship:
+    - apply: {template: pointer}
+      with: {svc: "${svc}"}
+      as: break-glass
+      because: creating the delivery pointer OCIRepository ${APP_NS}/${svc} under break-glass is allowed
+    - apply: {template: stage}
+      with: {svc: "${svc}"}
+      as: hand
+    - deliver: {service: "${svc}", environment: staging, namespace: "${APP_NS}", version: 0.1.0, artifact: "${D_${svc}_0.1.0}",
+        repository: "acme/apps/${svc}", noProvision: true}
+    - provisioned: {namespace: "${APP_NS}", stage: "${svc}-staging", contract: "${C_${svc}_0.1.0}"}
+      save: P_${svc}
+  # ready kind name timeout: the composite reads Ready.
+  ready:
+    - platformJQ:
+        run: [kubectl, -n, "${APP_NS}", get, "${kind}", "${name}", -o, json]
+        filter: any(.status.conditions[]?; .type == "Ready" and .status == "True")
+        wait: ${timeout}
+      because: the ${kind} ${name} reads Ready
+  # digest repo tag as: the manifest digest repo:tag names, as as.
+  digest:
+    - run: [curl, -fsS, -o, /dev/null, -D, "-", -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${LREG}/v2/${repo}/manifests/${tag}"]
+      save: {var: "${as}", regex: '(?i)docker-content-digest: (sha256:[0-9a-f]+)'}
+      because: ${repo}:${tag} names a digest
+
+setup:
+  - name: digests_at_start
+    title: one packaged chart for every upgrade, and the operator image and chart recorded
+    do:
+      - chart: {dir: "${CHART_PKG_DIR}", package: true}
+        save: EXT_CHART
+      - use: op-images
+        with: {as: IMAGES_AT_START}
+      - use: chart-sum
+        with: {as: CHART_AT_START}
+      - pass: the operator runs ${IMAGES_AT_START} from the chart sha256:${CHART_AT_START_FILE} ${CHART_AT_START_HISTORY}
+
+steps:
+  - name: no_pack
+    title: platform mode with no catalog
+    do:
+      - write: {path: "${WORK}/inventory/pacto.yaml", template: inventory}
+      - pacto: [push, "oci://${REG_HOST}/acme/inventory:0.1.0", -p, "${WORK}/inventory"]
+        because: pushing the service inventory succeeds
+      - platformJQ:
+          pacto: [block, list, --registry, "${REG_HOST}/acme", --kind, offering, -o, json]
+          filter: '.blocks == [] and (.partial // "") == ""'
+        because: pacto block list --kind offering is empty and complete with no catalog
+      # A fleet with no service and no target reads completeness "empty" (no
+      # source produced a record), never "partial": nothing was missed.
+      - use: offerings
+        with: {filter: '.count == 0 and (.completeness == "complete" or .completeness == "empty") and (.limitations // [] | length == 0)', wait: 90s,
+          because: pacto fleet offerings is empty and complete with no catalog}
+      - pass: with no catalog pacto block list --kind offering and pacto fleet offerings are empty and complete
+      - run: [kubectl, apply, -f, "${FIX}/redis-cache/composition.yaml"]
+        because: the redis-small Composition is accepted
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, apply, -f, "${FIX}/redis-cache/xrd.yaml"]
+            because: the redis-cache XRD is accepted
+      - use: inferred
+        with: {filter: '[.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from][0]', wait: 540s,
+          because: the redis-cache XRD becomes an inferred offering}
+      - platformJQ:
+          pacto: [fleet, offerings, --inferred, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+          filter: '[.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from][0]'
+          raw: true
+        save: REDIS_FROM
+      - pass: "the user-authored XRD rediscaches.cache.acme.io is the inferred offering redis-cache: ${REDIS_FROM}"
+      - run: [helm, get, values, pacto-operator, -n, "${NS}", -o, yaml]
+        save: RELEASE_VALUES
+      - write: {path: "${WORK}/release-values.yaml", content: "${RELEASE_VALUES}\n"}
+      - run: [helm, template, pacto-operator, "${EXT_CHART}", -n, "${NS}", -f, "${WORK}/release-values.yaml", --set, profile=govern]
+        expect: {exit: failure, contains: [needs profile platform]}
+        because: the platform values under profile govern are refused for the profile
+      - platformJQ:
+          input: ${RELEASE_VALUES}
+          rawInput: true
+          filter: >-
+            reduce split("\n")[] as $$l ({skip: false, out: []};
+            if ($$l | startswith("platform:")) then .skip = true
+            elif ($$l | test("^[^ ]")) then .skip = false | .out += [$$l]
+            elif .skip then . else .out += [$$l] end) | .out | join("\n")
+          raw: true
+        save: DEFAULT_VALUES
+      - write: {path: "${WORK}/default-values.yaml", content: "${DEFAULT_VALUES}\n"}
+      - run: [helm, install, pacto-default-check, "${EXT_CHART}", -n, "${NS}", -f, "${WORK}/default-values.yaml", --set, profile=govern, --dry-run=client]
+        save: {var: RENDERED, regex: '(?s)^(.*)$'}
+        because: the chart renders under profile govern
+      - platformJQ:
+          input: ${RENDERED}
+          rawInput: true
+          filter: '(contains("Source: pacto-operator/templates/idp/") or test("- --(platform|allowed)-") or contains("offering catalog")) | not'
+        because: profile govern renders no platform object, no platform flag and no catalog line
+      - pass: under profile govern the chart refuses the platform values and, without them, renders no platform object and names no catalog
+
+  - name: extend
+    title: the catalog, the organization's own offerings and a consumer
+    do:
+      - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      # One Configuration per package the plan installs, never a count
+      # pinned here.
+      - platformJQ:
+          run: [cat, "${WORK}/catalog-plan.json"]
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+        save: CFGS
+      - platformJQ:
+          run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
+          filter: '(.items | length) == ($$n | tonumber) and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))'
+          args: {n: "${CFGS}"}
+          wait: 600s
+        because: the ${CFGS} Configurations all read Healthy
+      # The organization's key as the fleet names a publisher: key: and the
+      # first 12 hex of the SHA-256 of its public key.
+      - run: [openssl, pkey, -in, "${KEYS}/org.key", -pubout, -outform, DER, -out, "${WORK}/org.der"]
+        because: openssl reads the organization's public key
+      - run: [openssl, dgst, -sha256, -r, "${WORK}/org.der"]
+        save: {var: ORG_KEY, regex: '^([0-9a-f]{12})', format: "key:{}"}
+      - use: offerings
+        with: {filter: '.offerings[] | select(.label == "postgresql" and .declaration != "inferred") | .label', wait: 180s,
+          because: the copied postgresql is listed}
+      # Each read is one fresh pacto process whose signature checks share a
+      # 20s budget: wait for a read that checked the copy and judge that same
+      # read.
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json]
+          filter: '[.offerings[] | select(.label == "postgresql" and .declaration != "inferred") | .publishers[]?] | join(",") | select(. != "" and (contains("not checked") | not))'
+          raw: true
+          wait: 180s
+        save: COPY_LABEL
+        because: the copied postgresql's publisher is checked
+      - check:
+          run: [echo, "${COPY_LABEL}"]
+          expect: {contains: ["${ORG_KEY}"]}
+          because: the copied postgresql is listed with the organization's key ${ORG_KEY} as publisher
+      - pass: the catalog is copied and its ${CFGS} Configurations are Healthy; the rewritten copies read publisher ${COPY_LABEL}
+      - use: schema-edit
+        with: {from: "${FIX}/ledger-db", to: "${WORK}/ledger-open", filter: .additionalProperties = true}
+      - use: check-refuses
+        with: {dir: "${WORK}/ledger-open", code: OfferingSchemaOpen}
+      - use: schema-edit
+        with: {from: "${FIX}/ledger-db", to: "${WORK}/ledger-range", filter: .properties.retentionDays.default = 7}
+      - use: check-refuses
+        with: {dir: "${WORK}/ledger-range", code: DefaultOutOfRange}
+      - pacto: [validate, "${FIX}/ledger-db"]
+        because: pacto validate passes the closed ledger-db offering
+      - pacto: [push, "oci://${REG_HOST}/acme/offerings/ledger-db:1.0.0", -p, "${FIX}/ledger-db", --sign-key, "${KEYS}/org.key"]
+        because: pushing ledger-db signed with the organization's key succeeds
+      - pass: pacto validate refuses an open ledger-db schema and a default outside its range, passes the closed one, and ledger-db is pushed signed with the organization's key
+      # The organization's private Sigstore runs for the rest of the
+      # scenario, beside the identity provider carol logs in to.
+      - run: [openssl, rand, -hex, "12"]
+        save: PERSON_PW
+      - platformDaemon:
+          name: sigstore
+          run: ["${SIGN_BIN}", -serve, "${WORK}/sigstore.env", -root, "${KEYS}/trusted_root.json", -person, "${PERSON}:${PERSON_PW}"]
+          envFile: ${WORK}/sigstore.env
+          exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]
+        because: the private Sigstore starts
+      - run: [jq, -n, --arg, iss, "${OIDC_ISSUER}", --arg, fulcio, "${FULCIO_URL}", --arg, tsa, "${TSA_URL}", --rawfile, root, "${KEYS}/trusted_root.json",
+          '{delivery: {publishers: {trustedRoot: $$root}, identities: {signers: [{issuer: $$iss, clientID: "sigstore", subjects: "carol@example\\.com",
+            fulcioURL: $$fulcio, timestampURL: $$tsa, trustedRoot: $$root}]}},
+            declare: {defaultApprovers: {bootstrap: [{name: "carol", issuer: $$iss, subject: "^carol@example\\.com$$"}]}}}']
+        save: SIGSTORE_VALUES
+      - write: {path: "${WORK}/sigstore-values.yaml", content: "${SIGSTORE_VALUES}"}
+      - run: [helm, upgrade, pacto-operator, "${EXT_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/sigstore-values.yaml", --wait, --timeout, 300s]
+        because: helm upgrade with the organization's trusted root and signer rolls out
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter is Ready after the upgrade
+      # The upgrade restarts the readers, so the inferred offering is read again.
+      - platformJQ:
+          pacto: [fleet, offerings, --inferred, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+          filter: '[.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from][0] | ltrimstr("oci://")'
+          raw: true
+          wait: 120s
+        save: FROM
+        because: the inferred redis-cache names a reference to accept it from
+      # Setting the first owner of redis-cache takes a default approver under
+      # a verified owner policy. The chart's declare block names carol one,
+      # the operator publishes it in its signed target snapshot, and the CLI
+      # verifies that snapshot with a trust config holding the installation
+      # key the detected ConfigMap advertises, scoped to this cluster.
+      - get: {kind: namespace, name: kube-system}
+        save: {var: UID_K, path: "{.metadata.uid}"}
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+          filter: .installation.snapshotKey // empty
+          raw: true
+          wait: 90s
+        save: SNAP_KEY
+        because: the detected ConfigMap advertises installation.snapshotKey
+      - run: [jq, -n, --arg, k, "${SNAP_KEY}", --arg, u, "${UID_K}",
+          '{keys: [{name: ("installation-" + $$u[0:8]), publicKey: ("-----BEGIN PUBLIC KEY-----\n" + ([$$k | scan(".{1,64}")] | join("\n")) + "\n-----END PUBLIC KEY-----\n"), streams: [$$u + "/pacto-targets/snapshot"]}]}']
+        save: TARGETS_TRUST
+      - write: {path: "${WORK}/targets-trust.yaml", content: "${TARGETS_TRUST}"}
+      # The plan reads the owner policy once the operator published a
+      # snapshot carrying it after the upgrade.
+      - platformJQ:
+          pacto: [block, plan, offering/redis-cache, --start, "inferred:${FROM}", --registry, "${REG_HOST}/acme/offerings", --version, 1.0.0, --owner, team-platform,
+            --detected, "k8s:${NS}/${DETECTED}", --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}", --timestamp-url, "${TSA_URL}", --rekor-url=,
+            --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", -o, json]
+          filter: 'select(.declare != null and ([.declare.notes[]?, .notes[]?.message] | map(select(type == "string")) | any(contains("verified owner policy")) | not))'
+          wait: 120s
+        save: DECL_PLAN
+        because: pacto block plan offering/redis-cache reads a verified owner policy from the target snapshots
+      - platformJQ:
+          input: ${DECL_PLAN}
+          filter: '(.intentDigest // "" | startswith("sha256:")) and (.declarations | contains("offering: redis-cache"))'
+        because: the acceptance plan declares offering redis-cache with an intent digest
+      - platformJQ:
+          input: ${DECL_PLAN}
+          filter: .intentDigest
+          raw: true
+        save: INTENT
+      - check:
+          tags: acme/offerings/redis-cache
+          expect: {equals: "[]"}
+          because: planning the acceptance writes nothing to acme/offerings/redis-cache
+      # carol publishes the plan she reviewed: the command logs her in itself,
+      # a forced fresh login she answers with her password, and signs as her.
+      - platformAsPerson:
+          pacto: [block, publish, offering/redis-cache, --start, "inferred:${FROM}", --registry, "${REG_HOST}/acme/offerings", --version, 1.0.0, --owner, team-platform,
+            --detected, "k8s:${NS}/${DETECTED}", --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}", --timestamp-url, "${TSA_URL}", --rekor-url=,
+            --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", --intent, "${INTENT}", -o, json]
+          issuer: ${OIDC_ISSUER}
+          user: ${PERSON}
+          password: ${PERSON_PW}
+          forced: true
+        because: carol publishes offering/redis-cache as herself after a forced login
+      - platformJQ:
+          run: [curl, -fsS, "http://${LREG}/v2/acme/offerings/redis-cache/tags/list"]
+          filter: '(.tags // [] | sort) as $$t | ($$t | index("1.0.0")) and ($$t | all(.[]; startswith("draft-") | not))'
+        because: carol's publish writes redis-cache 1.0.0 as a version
+      - pacto: [pull, "oci://${REG_HOST}/acme/offerings/redis-cache:1.0.0", -o, "${WORK}/redis-cache"]
+        because: pulling redis-cache 1.0.0 succeeds
+      - run: [cat, "${WORK}/redis-cache/pacto.inferred.yaml"]
+        expect: {contains: ["state: declared", "${PERSON}"]}
+        because: redis-cache 1.0.0 is declared by carol
+      - pass: redis-cache planned with intent ${INTENT} and declared 1.0.0 by carol after her own login, signed as her
+      - use: digest
+        with: {repo: acme/offerings/redis-cache, tag: 1.0.0, as: REDIS_DIGEST}
+      - run: [echo, "oci://${REG_HOST}/acme/offerings/redis-cache:1.0.0@${REDIS_DIGEST}"]
+        save: OWN_REDIS
+      - use: contract
+        with:
+          svc: orders
+          configurations: '  - {name: cache, ref: "${OWN_REDIS}", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}'
+      - use: contract
+        with:
+          svc: invoices
+          configurations: |-
+              - {name: route, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${HOST}, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
+              - {name: tls, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: ${HOST}, issuer: e2e-ca}}
+              - {name: login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true, values: {identityProvider: dex, route: route}}
+              - {name: cache, ref: "${OWN_REDIS}", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}
+      - use: publish
+        with: {svc: orders}
+      - use: publish
+        with: {svc: invoices}
+      - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -fulcio, "${FULCIO_URL}", -tsa, "${TSA_URL}", -registry, "${LREG}", -subject, "${CI_SUBJECT}",
+          -repository, "${SOURCE}", "acme/offerings/redis-cache@${REDIS_DIGEST}", "acme/apps/orders@${D_orders_0.1.0}", "acme/apps/invoices@${D_invoices_0.1.0}"]
+        because: redis-cache and the deploy artifacts are signed as ${CI_SUBJECT}
+      - use: rooted
+        with:
+          filter: >-
+            def label($$x): [.offerings[] | select(.label == $$x and .declaration != "inferred") | .publishers[]?] | join(",");
+            ("," + label("redis-cache") + "," | contains(",acme,")) and (label("ledger-db") | contains($$k))
+            and any(.offerings[]; .label == "postgresql" and .declaration != "inferred")
+          wait: 180s
+          because: redis-cache and ledger-db are listed beside the starter offerings with the organization as publisher
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json]
+          filter: '[.offerings[] | select(.label == "ledger-db" and .declaration != "inferred") | .publishers[]?] | join(",")'
+          raw: true
+        save: ORG_KEY_LABEL
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json, --consumable]
+          filter: any(.offerings[]; .label == "redis-cache")
+          wait: 180s
+        because: the redis-cache the organization signed is consumable
+      - pass: redis-cache (publisher acme) and ledger-db (publisher ${ORG_KEY_LABEL}) are listed beside the starter offerings; redis-cache is consumable
+      - apply: {template: planner}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: edit lets carol create an Approval in ${APP_NS} (the chart's -edit role is aggregated)
+      - use: ship
+        with: {svc: orders}
+      - use: ready
+        with: {kind: rediscaches.cache.acme.io, name: orders-cache-staging, timeout: 600s}
+      - pass: "${P_orders} provisioned orders-cache-staging from the user-authored redis-cache offering: Ready"
+
+  - name: adapt
+    title: the organization's own postgresql adapter, bound in staging
+    do:
+      # acme-postgres implements the copied canonical postgresql interface
+      # under its own adapter key, acmePostgres, so it never clashes with the
+      # starter cloudnativepg key. It serves small only, through its own
+      # Composition (the starter's small one, renamed and reading
+      # extensions.acmePostgres).
+      - run: [cat, "${STARTER}/catalog.yaml"]
+        save: {var: IFACE_VERSION, regex: '\{name: postgresql, kind: interface, [^}]*version: ([0-9.]+)'}
+      - use: digest
+        with: {repo: acme/interfaces/postgresql, tag: "${IFACE_VERSION}", as: IFACE_DIGEST}
+      - run: [echo, "oci://${REG_HOST}/acme/interfaces/postgresql:${IFACE_VERSION}@${IFACE_DIGEST}"]
+        save: IFACE_REF
+      - run: [mkdir, -p, "${AD}/configuration", "${AD}/crossplane", "${AD}/docs/setup"]
+      - run: [cp, "${CNPG}/configuration/extensions.schema.json", "${AD}/configuration/"]
+      - run: [cp, "${CNPG}/docs/setup/generic.md", "${AD}/docs/setup/"]
+      - run: [sed, -e, s/postgresql-cloudnativepg-small/acme-postgres-small/, -e, 's/"extensions" "cloudnativepg"/"extensions" "acmePostgres"/',
+          "${CNPG}/crossplane/composition-postgresql-cloudnativepg-small.yaml"]
+        save: AD_COMPOSITION
+      - write: {path: "${AD}/crossplane/composition-acme-postgres-small.yaml", content: "${AD_COMPOSITION}\n"}
+      - write: {path: "${AD}/pacto.yaml", template: acme-postgres}
+      - write: {path: "${AD}/producers.yaml", template: acme-postgres-producers}
+      - run: [kubectl, apply, -f, "${AD}/crossplane/composition-acme-postgres-small.yaml"]
+        because: the acme-postgres-small Composition is accepted
+      - pacto: [push, "oci://${REG_HOST}/acme/adapters/postgresql/acme-postgres:1.0.0", -p, "${AD}", --sign-key, "${KEYS}/org.key"]
+        save: {var: ACME_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+        because: pushing the acme-postgres adapter succeeds
+      - run: [echo, "oci://${REG_HOST}/acme/adapters/postgresql/acme-postgres:1.0.0@${ACME_DIGEST}"]
+        save: ACME_REF
+      # The organization's CI tests the adapter and attests its conformance
+      # proof as its own workflow identity; the installation lists that
+      # identity with attests: [adapter] beside the catalog's signer.
+      - run: ["${SIGN_BIN}", -proof, -root, "${KEYS}/trusted_root.json", -fulcio, "${FULCIO_URL}", -tsa, "${TSA_URL}", -registry, "${LREG}",
+          -subject, "${CI_SUBJECT}", -repository, "${SOURCE}", "acme/adapters/postgresql/acme-postgres@${ACME_DIGEST}"]
+        because: the acme-postgres conformance proof is attested as ${CI_SUBJECT}
+      - run: [jq, -n, --rawfile, up, "${KEYS}/upstream.pub", --arg, ci, "${CI_SUBJECT}",
+          '{blocks: {publishers: [{key: $$up, kinds: ["interface", "adapter"], attests: ["adapter"]}, {identity: $$ci, issuer: "https://token.actions.githubusercontent.com", attests: ["adapter"]}]}}']
+        save: ATTESTER_VALUES
+      - write: {path: "${WORK}/attester-values.yaml", content: "${ATTESTER_VALUES}"}
+      - run: [helm, upgrade, pacto-operator, "${EXT_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/attester-values.yaml", --wait, --timeout, 300s]
+        because: helm upgrade listing the organization's CI as an adapter attester rolls out
+      # The binding: staging takes acme-postgres, every other environment
+      # keeps the starter default. Staging hosts no production and the
+      # adapter writes the interface's own composite kind, so no person is
+      # needed (D16).
+      - platformJQ:
+          pacto: [block, plan, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.staging.ref=${ACME_REF}", --detected, "k8s:${NS}/${DETECTED}",
+            --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", -o, json]
+          filter: select(.intentDigest | startswith("sha256:"))
+          wait: 120s
+        save: BIND_PLAN
+        because: pacto block plan offering/postgresql --set adapters.staging.ref plans
+      - platformJQ:
+          input: ${BIND_PLAN}
+          filter: '[.needsPerson[]?] | index("BindingNeedsPerson") | not'
+        because: binding staging to an adapter of the interface's own kind needs no person
+      - platformJQ:
+          input: ${BIND_PLAN}
+          filter: '[.notes[]? | .code] | index("ADAPTER_PARTIAL_COVERAGE")'
+        because: the binding plan notes that acme-postgres serves small only
+      - platformJQ:
+          input: ${BIND_PLAN}
+          filter: .intentDigest
+          raw: true
+        save: BIND_INTENT
+      - pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.staging.ref=${ACME_REF}", --detected, "k8s:${NS}/${DETECTED}",
+          --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", --intent, "${BIND_INTENT}", --sign-key, "${KEYS}/org.key",
+          --rekor-url=, -o, json]
+        save: BIND_OUT
+        because: publishing the postgresql binding succeeds
+      - platformJQ:
+          input: ${BIND_OUT}
+          filter: .ref // empty
+          raw: true
+        save: PG_REF
+        because: the binding publish names its reference
+      - platformJQ:
+          input: '"${PG_REF}"'
+          filter: capture("^oci://[^@]*:(?<v>[0-9][0-9.]*)@sha256:").v
+          raw: true
+        save: PG_BOUND
+        because: the binding publish names a version
+      - pass: "acme-postgres is attested by ${CI_SUBJECT} and bound in staging: postgresql ${PG_BOUND} (partial coverage noted, no person needed)"
+      # reports sets a cloudnativepg extension: in staging, where
+      # acme-postgres is bound, the provision renders without it
+      # (EXTENSION_NOT_APPLIED) and the composite picks the organization's
+      # Composition.
+      - use: contract
+        with:
+          svc: reports
+          configurations: '  - {name: database, ref: "${PG_REF}", configuration: provisioning, required: true, values: {class: small, version: "17", extensions: {cloudnativepg: {instances: 2}}}}'
+      - use: publish
+        with: {svc: reports}
+      - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -fulcio, "${FULCIO_URL}", -tsa, "${TSA_URL}", -registry, "${LREG}", -subject, "${CI_SUBJECT}",
+          -repository, "${SOURCE}", "acme/apps/reports@${D_reports_0.1.0}"]
+        because: the reports deploy artifact is signed as ${CI_SUBJECT}
+      - use: ship
+        with: {svc: reports}
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${P_reports}", -o, json]
+          filter: '.status.plan.provision.changes | any(.name == "reports-database-staging" and ((.droppedExtensions // []) | index("cloudnativepg")))'
+        because: the provision of reports-database-staging drops the cloudnativepg extension
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: "postgresqls.${GROUP}", name: reports-database-staging, namespace: "${APP_NS}"}
+            because: the PostgreSQL reports-database-staging is created
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", reports-database-staging, -o, json]
+          filter: '.spec.crossplane.compositionRef.name == "acme-postgres-small" and ((.spec.extensions // {}) | has("cloudnativepg") | not)'
+        because: reports-database-staging picks acme-postgres-small without the cloudnativepg extension
+      - use: ready
+        with: {kind: "postgresqls.${GROUP}", name: reports-database-staging, timeout: 600s}
+      - pass: "${P_reports}: reports-database-staging renders through acme-postgres-small without the cloudnativepg extension (EXTENSION_NOT_APPLIED) and reads Ready"
+      # A second catalog copy keeps every row and the binding.
+      - pacto: [block, plan, offering, --start, "catalog:oci://${PACK}", --registry, "${REG_HOST}/acme", --trust-key, "${KEYS}/upstream.pub", -o, json]
+        save: SECOND_PLAN
+        because: pacto block plan of the second catalog copy plans
+      - write: {path: "${WORK}/catalog-plan-2.json", content: "${SECOND_PLAN}"}
+      - pacto: [block, publish, --plan, "${WORK}/catalog-plan-2.json", --registry, "${REG_HOST}/acme", --trust-key, "${KEYS}/upstream.pub",
+          --sign-key, "${KEYS}/org.key", --rekor-url=, -o, json]
+        because: pacto block publish of the second catalog copy succeeds
+      - platformJQ:
+          input: ${SECOND_PLAN}
+          filter: '[.declarations | split("\n") | (index("---") // length) as $$i | .[:$$i][] | select(test("action: (copy|rewrite)"))] == []'
+        because: the second catalog copy writes no row
+      - check:
+          tags: acme/postgresql
+          expect: {contains: ['"${PG_BOUND}"']}
+          because: the second catalog copy keeps the binding ${PG_BOUND}
+      - pass: a second catalog copy keeps every row and the binding postgresql ${PG_BOUND}
+
+  - name: remove
+    title: queue leaves the catalog
+    do:
+      - platformJQ:
+          run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
+          filter: 'first(.items[] | select(.spec.package | test("/crossplane/queue[:@]")) | .metadata.name)'
+          raw: true
+        save: QUEUE_CFG
+        because: a Configuration installs the copied queue package
+      - run: [kubectl, delete, configurations.pkg.crossplane.io, "${QUEUE_CFG}", --wait=false]
+      - catalogShare: {drop: acme/queue, index: acme/pacto-index}
+      - catalogShare: {drop: acme/crossplane/queue, index: acme/pacto-index}
+      - wait:
+          timeout: 360s
+          check:
+            not: {get: {kind: compositeresourcedefinitions.apiextensions.crossplane.io, name: "queues.${GROUP}"}}
+            because: the queue XRD goes with its Configuration
+      # Each round reads the registry twice: a stuck listing fails here,
+      # naming which list still holds queue.
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json]
+                expect: {json: [{path: '{range .offerings[?(@.label=="queue")]}{.declaration}{"|"}{end}', matches: '^(inferred\|)*$'}]}
+                because: queue leaves the declared offerings
+              - pacto: [fleet, offerings, --inferred, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+                expect: {json: [{path: "{.offerings[*].inferredOffering.offering}", notContains: [queue]}]}
+                because: queue leaves the inferred offerings
+      - pass: queue left the declared and the inferred offerings
+
+  - name: expose
+    title: invoices on Envoy Gateway with the organization's redis-cache beside the starter offerings
+    do:
+      - use: ship
+        with: {svc: invoices}
+      - use: ready
+        with: {kind: "tlscertificates.${GROUP}", name: invoices-tls-staging, timeout: 600s}
+      - use: ready
+        with: {kind: "oidcauths.${GROUP}", name: invoices-login-staging, timeout: 600s}
+      - use: ready
+        with: {kind: "routes.${GROUP}", name: invoices-route-staging, timeout: 600s}
+      - use: ready
+        with: {kind: rediscaches.cache.acme.io, name: invoices-cache-staging, timeout: 600s}
+      - check:
+          all:
+            - get: {kind: gatewayclasses.gateway.networking.k8s.io, name: pacto}
+              expect: {json: [{path: "{.spec.controllerName}", matches: '^gateway\.envoyproxy\.io/'}]}
+            - get: {kind: gatewayclasses.gateway.networking.k8s.io, name: pacto-internal}
+              expect: {json: [{path: "{.spec.controllerName}", matches: '^gateway\.envoyproxy\.io/'}]}
+          because: the GatewayClasses pacto and pacto-internal are Envoy Gateway's
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].metadata.name}", empty: false}]}
+        save: {var: PUBLIC_SVC, path: "{.items[0].metadata.name}"}
+        because: Envoy Gateway runs a proxy Service for the GatewayClass pacto
+      - portForward: {namespace: "${GWNS}", target: "svc/${PUBLIC_SVC}", local: "${LOCAL_PUBLIC_PORT}", remote: "443"}
+      - wait:
+          timeout: 300s
+          check:
+            run: [curl, -s, -o, /dev/null, -w, "%{http_code} %{redirect_url}", --max-time, "10", --cacert, "${KEYS}/e2e-ca.crt",
+              --connect-to, "${HOST}:443:127.0.0.1:${LOCAL_PUBLIC_PORT}", "https://${HOST}/"]
+            expect: {exit: any, matches: ['^302 ${DEX_ISSUER}/']}
+            because: an unauthenticated GET https://${HOST}/ on Envoy Gateway is sent to Dex
+      - pass: "${P_invoices}: invoices serves https://${HOST}/ on Envoy Gateway with the run's CA, sends a visitor to Dex, and its redis-cache reads Ready"
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
+      # invoices', orders' and reports' own revisions too, with the
+      # postgresql binding reports resolves: the fleet notes a report whose
+      # revision or use it never read as PROVISIONING_UNMATCHED.
+      - wait:
+          timeout: 270s
+          check:
+            all:
+              - pacto: [fleet, entity, service, invoices, --oci, "${C_invoices_0.1.0}", --local, "", --k8s, --evidence-url, "${EV}",
+                  --oci, "${C_invoices_0.1.0}", --oci, "${C_orders_0.1.0}", --oci, "${C_reports_0.1.0}", --oci, "${PG_REF}", --oci, "${OWN_REDIS}",
+                  --oci, "${ref:http-route}", --oci, "${ref:certificate}", --oci, "${ref:oidc-auth}"]
+                dir: ${WORK}
+                expect:
+                  matches:
+                    - '(?m)staging +Ready +.* ${APP_NS}/invoices-route-staging( |$)'
+                    - '(?m)staging +Ready +.* ${APP_NS}/invoices-tls-staging( |$)'
+                    - '(?m)staging +Ready +.* ${APP_NS}/invoices-login-staging( |$)'
+                    - '(?m)staging +Ready +.* ${APP_NS}/invoices-cache-staging( |$)'
+              - pacto: [fleet, attention, --service, invoices, --output-format, json, --local, "", --k8s, --evidence-url, "${EV}",
+                  --oci, "${C_invoices_0.1.0}", --oci, "${C_orders_0.1.0}", --oci, "${C_reports_0.1.0}", --oci, "${PG_REF}", --oci, "${OWN_REDIS}",
+                  --oci, "${ref:http-route}", --oci, "${ref:certificate}", --oci, "${ref:oidc-auth}"]
+                dir: ${WORK}
+                expect: {notContains: ['"PROVISIONING_']}
+            because: the fleet reads invoices' four resources Ready with no PROVISIONING_ item
+      - pass: the fleet reads invoices' route, tls, login and the organization's cache Ready, reported by crossplane-adapter, with no PROVISIONING_ item
+
+  - name: digests
+    title: the operator image and the chart never changed
+    do:
+      - use: op-images
+        with: {as: IMAGES_AT_END}
+      - use: chart-sum
+        with: {as: CHART_AT_END}
+      - check:
+          all:
+            - {run: [echo, "${IMAGES_AT_END}"], expect: {equals: "${IMAGES_AT_START}"}, because: the operator image is unchanged}
+            - {run: [echo, "${CHART_AT_END_FILE}"], expect: {equals: "${CHART_AT_START_FILE}"}, because: the packaged chart is unchanged}
+            - {run: [echo, "${CHART_AT_END_HISTORY}"], expect: {equals: "${CHART_AT_START_HISTORY}"}, because: every revision ran the same chart}
+      - pass: "digests: operator image ${IMAGES_AT_END} and chart sha256:${CHART_AT_END_FILE} ${CHART_AT_END_HISTORY} unchanged"
+
+diagnostics:
+  - run: [kubectl, get, rediscaches.cache.acme.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "compositeresourcedefinitions.apiextensions.crossplane.io,gatewayclasses.gateway.networking.k8s.io", -o, wide]
+    expect: {exit: any}

@@ -1,0 +1,535 @@
+# Federation with a second installation (#637, E68), the declarative port of
+# idp-share-blocks-federation.sh: a parent installation provisions a child
+# through its pacto offering, the child imports the parent's catalog, the
+# parent reads the child's fleet with the fleet-read token the child's
+# operator mints, and that token writes nothing.
+#
+# Two kind clusters, one operator each. The parent is the profile platform
+# cluster profile platform-starter installs (CLUSTER), with the starter
+# catalog seeded. The child is CLUSTER-fed-child, reached through its own
+# kubeconfig (cluster child): the parent's pacto offering installs this
+# build's operator chart there through Flux, read from the parent's
+# in-cluster registry at the digest it was pushed with, with this build's
+# images loaded under the names the chart defaults to.
+#
+# The parent reads the child the way an operator-mounted pacto-installation
+# source does: a pacto dashboard on the runner with the data source block
+# published in the parent's registry and the token in
+# PACTO_FEDERATION_TOKEN_FED_CHILD, bound to its host by
+# PACTO_FEDERATION_HOST_FED_CHILD and trusted through a detection file that
+# names the signing key for kind source. A source URL is https only, so the
+# child's port-forwarded dashboard is served behind tlsfront with a
+# certificate for localhost, signed by a CA the parent trusts.
+name: idp-share-blocks-federation
+summary: a parent provisions a child installation through its pacto offering, reads the child's fleet with the fleet-read token the child mints, and that token writes nothing
+profile: platform-starter
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-federation}
+  LOCAL_REG_PORT: "5711"
+  LOCAL_CHILD_PORT: "5712"
+  LOCAL_FRONT_PORT: "5713"
+  LOCAL_PARENT_PORT: "5714"
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures
+  CHILD: ${CLUSTER}-fed-child
+  CHILD_KC: ${WORK}/kubeconfig-child
+  # Where the pacto offering installs the child.
+  CHILD_NS: pacto-operator-system
+  P_CI: https://github.com/p/platform/.github/workflows/catalog.yml@refs/heads/main
+  GH_ISSUER: https://token.actions.githubusercontent.com
+  XR_NAME: fleet-child-staging
+  CHILD_DASH: http://127.0.0.1:${LOCAL_CHILD_PORT}
+  PARENT: http://127.0.0.1:${LOCAL_PARENT_PORT}
+  FED: ${WORK}/starter-fed
+clusters:
+  child: ${CHILD_KC}
+
+templates:
+  compose-flux: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: e2e-crossplane-compose-flux
+      labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+    rules:
+    - apiGroups: [source.toolkit.fluxcd.io]
+      resources: [ocirepositories]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [helm.toolkit.fluxcd.io]
+      resources: [helmreleases]
+      verbs: [get, list, watch, create, update, patch, delete]
+  fleet: |
+    pactoVersion: "2.6"
+    service:
+      name: fleet
+      version: 0.1.0
+      owner: {team: ${APP_NS}}
+    workload: service
+    configurations:
+      - name: child
+        ref: "${ref:pacto}"
+        configuration: provisioning
+        required: true
+        values: {profile: default, registry: "${CHILD_REG_HOST}/child", cluster: {kubeconfigRef: fed-child-kubeconfig}}
+    environments:
+      - name: staging
+        file: environments/staging.yaml
+  orders-pacto: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: orders}
+    ---
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: orders, namespace: orders}
+    spec:
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: orders, version: 1.0.0, owner: {team: orders}}
+      target: {workloadRef: {name: orders, kind: Deployment}}
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: fleet
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/apply-ref: fleet-staging}
+    spec:
+      interval: 1m
+      url: oci://${REG_HOST}/acme/apps/fleet
+      insecure: true
+      ref: {tag: unreleased}
+  stage: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: fleet-deployer, namespace: ${APP_NS}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: fleet-deployer, namespace: ${APP_NS}}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+      - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+      - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+      - {apiGroups: [${GROUP}], resources: [postgresqls], verbs: ["*"]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: fleet-deployer, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: fleet-deployer}
+    subjects: [{kind: ServiceAccount, name: fleet-deployer}]
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: fleet, namespace: ${APP_NS}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: fleet}
+      path: ./
+      prune: true
+      targetNamespace: ${APP_NS}
+      serviceAccountName: fleet-deployer
+      wait: true
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: fleet-staging, namespace: ${APP_NS}}
+    spec:
+      service: {name: fleet}
+      environment: staging
+      applyRef: {kind: OCIRepository, name: fleet}
+      workload: {kind: Deployment, name: fleet}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/fleet"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+
+macros:
+  # fed-composition file: the pacto composition copy reads this build's
+  # chart from the parent's registry at the digest it was pushed with, and
+  # maps the profiles to this build's chart (the catalog maps profile
+  # platform to the name of the chart it pins).
+  fed-composition:
+    - run: [perl, -pi, -e, 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/charts/pacto-operator$|$1url: oci://${REG_HOST}/charts/pacto-operator\n$1insecure: true|; s|ref: \{digest: sha256:[0-9a-f]{64}\}|ref: {digest: ${CHART_DIGEST}}|', "${file}"]
+      because: the pacto composition copy ${file} is rewritten to read the pushed chart
+    - run: [grep, -q, "${CHART_DIGEST}", "${file}"]
+      because: the pacto composition copy ${file} reads the pushed chart
+    - run: [perl, -pi, -e, 's|\{\{ \$$_ := set \$$values "profile" "idp" \}\}|{{ \$$_ := set \$$values "profile" "platform" }}{{ else if eq (toString \$$values.profile) "default" }}{{ \$$_ := set \$$values "profile" "govern" }}|', "${file}"]
+    - run: [grep, -qF, 'set $$values "profile" "govern"', "${file}"]
+      because: the pacto composition copy ${file} maps the profiles to this build's chart
+
+setup:
+  - name: parent
+    title: profile platform with the starter catalog seeded and a signed catalog
+    do:
+      # The pacto offering's HelmRelease runs as pacto-composition-installer
+      # of the XR's namespace, which the chart renders for the namespaces it
+      # lists, and Crossplane composes Flux's kinds once the platform team
+      # grants them.
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "platform.compositionInstaller.namespaces[0]=${APP_NS}",
+          --wait, --timeout, 300s]
+        because: helm upgrade with platform.compositionInstaller.namespaces rolls out
+      - apply: {template: compose-flux}
+      # This build's operator chart, in the parent's registry; the pacto
+      # composition reads it there at the digest it was pushed with.
+      - chart: {dir: "${WORK}/chart-push", package: true}
+        save: CHART_TGZ
+      - run: [helm, push, "${CHART_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: CHART_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm push of the operator chart prints its digest
+      - run: [cp, -R, "${ROOT}/catalog/starter", "${FED}"]
+      # The pacto offering binds the helm adapter of the pacto interface,
+      # whose Composition renders the chart; the legacy package keeps its own
+      # copy.
+      - use: fed-composition
+        with: {file: "${FED}/adapters/pacto/helm/crossplane/composition-pacto-helm.yaml"}
+      - use: fed-composition
+        with: {file: "${FED}/crossplane/pacto/composition-pacto-installation.yaml"}
+      - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key", dir: "${FED}"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      - platformJQ:
+          run: [cat, "${WORK}/catalog-plan.json"]
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+        save: CFG_COUNT
+      - platformJQ:
+          run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
+          filter: '(.items | length) == ($$n | tonumber) and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))'
+          args: {n: "${CFG_COUNT}"}
+          wait: 600s
+        because: the starter Configurations all read Healthy
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/pactoinstallations.${GROUP}", --timeout=120s]
+        because: the PactoInstallation XRD reads Established
+      - keys: {dir: "${KEYS}", ed25519: [p]}
+      - pacto: [push, "oci://${REG_HOST}/p/offerings/team-cache:1.0.0", -p, "${FIX}/team-cache", --sign-key, "${KEYS}/p.key"]
+        save: {var: P_CACHE_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+        because: the parent pushes team-cache 1.0.0 signed with its key
+      - catalogShare: {repo: p/catalogs/parent, name: parent, entry: team-cache, ref: "${REG_HOST}/p/offerings/team-cache@${P_CACHE_DIGEST}",
+          root: "${KEYS}/root-p.json", subject: "${P_CI}", repository: https://github.com/p/platform}
+        save: P_PACK
+      - pass: the parent runs profile platform with the pacto offering served (${CHART_DIGEST}) and its CI signed catalog parent (${P_PACK})
+
+steps:
+  - name: child
+    title: the parent provisions the child through its pacto offering
+    do:
+      # The child gets its own kubeconfig, so kubectl keeps reaching the
+      # parent; the child's steps name cluster child.
+      - run: [kind, create, cluster, --name, "${CHILD}", --wait, 90s, --kubeconfig, "${CHILD_KC}"]
+        because: kind creates the cluster ${CHILD}
+      # The chart pulls its operator image by the name it defaults to, at
+      # its appVersion: this build's image, loaded under that name, is what
+      # runs.
+      - run: [cat, "${PACTO_CHART}/Chart.yaml"]
+        save: {var: APP_VER, regex: '(?m)^appVersion: "?([^"\s]+)'}
+      - run: [docker, tag, "${OP_IMG}", "ghcr.io/trianalab/pacto/operator:${APP_VER}"]
+        because: this build's operator image is tagged as the chart's default
+      - images: {cluster: "${CHILD}", load: ["ghcr.io/trianalab/pacto/operator:${APP_VER}", "${DASH_IMG}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: child-registry}}"}
+        cluster: child
+      # The registry step reads the default kubeconfig: it points at the
+      # child while the child's registry is installed.
+      - run: [echo, "${KUBECONFIG}"]
+        save: PARENT_KC
+      - run: [echo, "${CHILD_KC}"]
+        save: KUBECONFIG
+      - registry: {namespace: child-registry, cluster: "${CHILD}"}
+      - run: [echo, "${PARENT_KC}"]
+        save: KUBECONFIG
+      # The parent's provider adapter reads the child's settings block from
+      # the child's registry, so the registry answers on the child node's
+      # address, which the child's pods and the parent's both reach.
+      - run: [kubectl, -n, child-registry, patch, svc, pacto-registry, -p, '{"spec":{"type":"NodePort"}}']
+        cluster: child
+        because: the child's registry is exposed on its node
+      - get: {kind: nodes}
+        cluster: child
+        save: {var: CHILD_NODE, path: '{.items[0].status.addresses[?(@.type=="InternalIP")].address}'}
+      - get: {kind: svc, name: pacto-registry, namespace: child-registry}
+        cluster: child
+        save: {var: CHILD_NODE_PORT, path: "{.spec.ports[0].nodePort}"}
+      - run: [echo, "${CHILD_NODE}:${CHILD_NODE_PORT}"]
+        save: CHILD_REG_HOST
+      # helm-controller impersonates the installer in the child, which the
+      # child's cluster-admin binds, through the child's kubeconfig in a
+      # Secret of the XR's namespace.
+      - run: [kubectl, create, clusterrolebinding, pacto-parent-installer, --clusterrole=cluster-admin, "--serviceaccount=${APP_NS}:pacto-composition-installer"]
+        cluster: child
+        because: the child binds the parent's installer
+      - run: [kind, get, kubeconfig, --internal, --name, "${CHILD}"]
+        save: CHILD_INTERNAL
+      - write: {path: "${WORK}/child.kubeconfig", content: "${CHILD_INTERNAL}\n"}
+      - run: [kubectl, -n, "${APP_NS}", create, secret, generic, fed-child-kubeconfig, "--from-file=value=${WORK}/child.kubeconfig"]
+        because: the Secret fed-child-kubeconfig is created
+      - write: {path: "${WORK}/fleet/environments/staging.yaml", content: "{}\n"}
+      - write: {path: "${WORK}/fleet/pacto.yaml", template: fleet}
+      - pacto: [push, "oci://${REG_HOST}/acme/fleet:0.1.0", -p, "${WORK}/fleet"]
+        save: {var: C_FLEET, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/fleet@{}"}
+        because: pushing fleet:0.1.0 resolves a digest
+      - artifact:
+          ref: ${LREG}/acme/apps/fleet:held-0.1.0
+          mediaType: ${FLUX_LAYER_TYPE}
+          files:
+            deployment.yaml: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata: {name: fleet}
+              spec:
+                replicas: 1
+                selector: {matchLabels: {app: fleet}}
+                template:
+                  metadata: {labels: {app: fleet}, annotations: {version: "0.1.0"}}
+                  spec:
+                    containers: [{name: app, image: "registry.k8s.io/pause:3.9", envFrom: [{secretRef: {name: fleet-database-staging-app, optional: true}}, {secretRef: {name: fleet-cache-staging-valkey-auth, optional: true}}, {secretRef: {name: fleet-login-staging-oidc-client, optional: true}}, {secretRef: {name: fleet-backups-staging-s3, optional: true}}]}]
+            pacto.yaml: |
+              apiVersion: pacto.trianalab.io/v1
+              kind: Pacto
+              metadata: {name: fleet, labels: {delivery.pacto.trianalab.io/environment: staging}}
+              spec:
+                checkIntervalSeconds: 30
+                contractRef: {oci: "${C_FLEET}"}
+                target: {workloadRef: {name: fleet, kind: Deployment}}
+          annotations:
+            delivery.pacto.trianalab.io/contract: ${C_FLEET}
+            org.opencontainers.image.source: ${SOURCE}
+        save: D_FLEET
+      # The pacto offering, its interface and adapters, and the deploy
+      # artifact, accepted the same way.
+      - sign: {offerings: [pacto], refs: ["acme/apps/fleet@${D_FLEET}"]}
+      - apply: {template: planner}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: edit lets carol create an Approval in ${APP_NS} (the chart's -edit role is aggregated)
+      - apply: {template: pointer}
+        as: break-glass
+        because: creating the delivery pointer OCIRepository ${APP_NS}/fleet under break-glass is allowed
+      - apply: {template: stage}
+        as: hand
+      - deliver: {service: fleet, environment: staging, namespace: "${APP_NS}", version: 0.1.0, artifact: "${D_FLEET}", repository: acme/apps/fleet, noProvision: true}
+      - provisioned: {namespace: "${APP_NS}", stage: fleet-staging, contract: "${C_FLEET}"}
+        save: P_FLEET
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, "pactoinstallations.${GROUP}", "${XR_NAME}", -o, json]
+          filter: any(.status.conditions[]?; .type == "Ready" and .status == "True")
+          wait: 900s
+        because: the PactoInstallation ${XR_NAME} reads Ready
+      - get: {kind: "pactoinstallations.${GROUP}", name: "${XR_NAME}", namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.endpoint}", empty: false}]}
+        save: {var: ENDPOINT, path: "{.status.endpoint}"}
+        because: the PactoInstallation names its endpoint
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: helmreleases.helm.toolkit.fluxcd.io, name: "${XR_NAME}-pacto", namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.spec.suspend}", equals: "true"}]}
+            because: the HelmRelease ${XR_NAME}-pacto is suspended once the child reads Ready
+      - run: [kubectl, -n, "${CHILD_NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+        cluster: child
+        because: the child's operator is Available
+      - pass: ${P_FLEET} installed the child through the pacto offering; ${XR_NAME} is Ready (endpoint ${ENDPOINT}) and the parent stopped reconciling it
+      # The child governs itself: its team shares its fleet with the parent
+      # and reads the parent's catalog with the parent's key.
+      - run: [jq, -n, --rawfile, p, "${KEYS}/p.pub", --arg, ref, "${REG_HOST}/p/catalogs/parent:1.0.0", --arg, pci, "${P_CI}", --arg, gh, "${GH_ISSUER}",
+          '{publishers: [{key: $$p}], catalogs: [{name: "parent", ref: $$ref, identity: $$pci, issuer: $$gh}]}']
+        save: TRUST_CHILD
+      - write: {path: "${WORK}/trust-child.yaml", content: "${TRUST_CHILD}"}
+      - write: {path: "${WORK}/child-blocks.yaml", content: "{\"blocks\": ${TRUST_CHILD}}"}
+      # The child takes its release over from the parent's helm-controller,
+      # which applied it server-side: its fields are the child's now
+      # (--force-conflicts).
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${CHILD_NS}", --reuse-values, -f, "${WORK}/child-blocks.yaml", --force-conflicts,
+          --set, dashboard.auth.tokenSignIn.fleetReadSecret=pacto-fleet-read, --set, "insecureRegistries[0]=${CHILD_REG_HOST}", --wait, --timeout, 300s]
+        cluster: child
+        because: the child's own helm upgrade rolls out
+      - wait:
+          timeout: 360s
+          check:
+            get: {kind: secret, name: pacto-fleet-read, namespace: "${CHILD_NS}"}
+            cluster: child
+            expect: {json: [{path: "{.data.token}", empty: false}]}
+            because: the child's operator mints a fleet-read token into Secret pacto-fleet-read
+      - platformJQ:
+          run: [kubectl, -n, "${CHILD_NS}", get, secret, pacto-fleet-read, -o, json]
+          filter: .data.token | @base64d
+          raw: true
+        cluster: child
+        save: FED_TOKEN
+      - pass: "the child upgraded its own release: its operator minted the fleet-read token into pacto-fleet-read"
+
+  - name: import
+    title: the child lists the parent's catalog as trusted
+    do:
+      - run: [kubectl, -n, "${CHILD_NS}", get, configmap, pacto-operator-blocks, -o, 'jsonpath={.data.blocks\.yaml}']
+        cluster: child
+        expect: {contains: ["${P_CI}"]}
+        because: the child's ConfigMap pacto-operator-blocks names the parent's catalog
+      - platformJQ:
+          pacto: [block, list, --source, catalogs, --trust-file, "${WORK}/trust-child.yaml", --trusted-root, "${KEYS}/root-p.json", -o, json]
+          filter: any(.blocks[]; .name == "team-cache" and .catalog == "parent" and .trust == "trusted")
+        because: with the child's trust lists, team-cache is listed trusted from the parent's catalog
+      - pass: with the child's trust lists, team-cache is listed trusted from catalog parent
+
+  - name: read_child
+    title: the parent reads the child's fleet with the fleet-read token
+    do:
+      - apply: {template: orders-pacto}
+        cluster: child
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${CHILD_NS}"}
+            cluster: child
+            because: the child's operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${CHILD_NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
+        cluster: child
+        because: the child's dashboard becomes ready
+      - portForward: {namespace: "${CHILD_NS}", target: svc/pacto-dashboard, local: "${LOCAL_CHILD_PORT}", remote: "3000"}
+        cluster: child
+      - keys:
+          dir: ${KEYS}
+          ca: [{name: fed-ca, days: 30}]
+          leaf: [{name: fed-front, ca: fed-ca, dns: localhost}]
+          ed25519: [fed]
+      - run: [go, build, -o, "${WORK}/tlsfront", ./tests/acceptance/kind/tlsfront]
+        dir: ${ROOT}
+        because: tlsfront builds
+      - platformDaemon:
+          name: front
+          run: ["${WORK}/tlsfront", -listen, "127.0.0.1:${LOCAL_FRONT_PORT}", -to, "${CHILD_DASH}", -cert, "${KEYS}/fed-front.crt", -key, "${KEYS}/fed-front.key"]
+      - wait:
+          timeout: 60s
+          check:
+            run: [curl, -s, -o, /dev/null, --max-time, "5", --cacert, "${KEYS}/fed-ca.crt", "https://localhost:${LOCAL_FRONT_PORT}/"]
+            because: tlsfront answers on https://localhost:${LOCAL_FRONT_PORT}
+      - write: {path: "${WORK}/trust-sources.yaml", content: "sources:\n  allowedHosts: [localhost]\n"}
+      - pacto: [block, publish, source/fed-child, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-sources.yaml", --sign-key, "${KEYS}/fed.key",
+          --rekor-url=, -o, json, --values-json, '{"type":"pacto-installation","url":"https://localhost:${LOCAL_FRONT_PORT}","token":{"secretKeyRef":{"name":"fed-child-token","key":"token"}}}']
+        because: the parent publishes the pacto-installation source fed-child
+      # The parent reads a source only when its installation trusts who
+      # signed it for kind source and lists its host in sources.allowedHosts:
+      # the runner's dashboard reads both from a detection file, as an
+      # operator advertises them. The token reaches the reader as the env the
+      # operator fills from the source's secretKeyRef, bound to the host a
+      # person approved it for.
+      # ponytail: the file reads stale 15 minutes after asOf; the steps below
+      # finish well inside that.
+      - run: [jq, -n, --rawfile, k, "${KEYS}/fed.pub",
+          '{schemaVersion: "1", asOf: (now | todate), installation: {registry: "", blocks: {publishers: [{key: $$k, kinds: ["source"]}], sources: {allowedHosts: ["localhost"]}}}}']
+        save: PARENT_DETECTED
+      - write: {path: "${WORK}/parent-detected.json", content: "${PARENT_DETECTED}"}
+      - platformDaemon:
+          name: parent
+          run: ["${PACTO}", dashboard, --no-cache, --port, "${LOCAL_PARENT_PORT}", --registry, "${REG_HOST}/acme", --detected, "${WORK}/parent-detected.json"]
+        dir: ${WORK}
+        env:
+          HTTP_PROXY: http://${LREG}
+          NO_PROXY: ""
+          no_proxy: ""
+          PACTO_INSECURE_REGISTRIES: ${REG_HOST}
+          PACTO_FEDERATION_TOKEN_FED_CHILD: ${FED_TOKEN}
+          PACTO_FEDERATION_HOST_FED_CHILD: localhost:${LOCAL_FRONT_PORT}
+          SSL_CERT_FILE: ${KEYS}/fed-ca.crt
+      - platformJQ:
+          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
+          filter: >-
+            .items[0] | .name == "fed-child" and .status == "available" and (.error == null)
+            and (.asOf | length > 0) and ([.domains[]?.services[]?.name] | index("orders") != null)
+          wait: 300s
+        because: the parent reads the child's fleet, its services available
+      # The parent relays the child's own completeness, as the child answers it.
+      - platformJQ:
+          run: [curl, -fsS, --max-time, "30", -H, "Authorization: Bearer ${FED_TOKEN}", "${CHILD_DASH}/api/fleet/federation"]
+          filter: .completeness
+          raw: true
+        save: CHILD_COMPLETENESS
+      - platformJQ:
+          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
+          filter: .items[0].completeness == $$c
+          args: {c: "${CHILD_COMPLETENESS}"}
+          wait: 120s
+        because: the parent relays the child's own completeness (${CHILD_COMPLETENESS})
+      - platformJQ:
+          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
+          filter: '"asOf \(.items[0].asOf), completeness \(.items[0].completeness)"'
+          raw: true
+        save: CHILD_READ
+      - pass: "GET /api/fleet/installations?installation=fed-child: the child's services (orders) available, ${CHILD_READ}"
+
+  - name: unreachable
+    title: an unreachable child is partial and named, never empty
+    do:
+      - platformDaemon: {name: front, stop: true}
+      - platformJQ:
+          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations"]
+          filter: >-
+            .completeness == "partial" and any(.items[]; .name == "fed-child" and .status != "available" and .completeness == "partial"
+            and (.error.message | contains("fed-child")))
+          wait: 300s
+        because: the unreachable child is partial and named
+      - platformJQ:
+          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations"]
+          filter: '[.items[] | select(.name == "fed-child") | .error.message][0]'
+          raw: true
+        save: UNREACHABLE
+      - pass: "with the child out of reach, the parent's answer is partial: ${UNREACHABLE}"
+
+  - name: read_only
+    title: the fleet-read token writes nothing on the child
+    do:
+      - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", --max-time, "30", -X, POST, -H, "Authorization: Bearer ${FED_TOKEN}", -H, "Content-Type: application/json",
+          -d, "{}", "${CHILD_DASH}/api/fleet/federation"]
+        expect: {exit: any, equals: "405"}
+        because: a POST to /api/fleet/federation with the fleet-read token answers 405
+      - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", --max-time, "30", -X, POST, -H, "Authorization: Bearer ${FED_TOKEN}", -H, "Content-Type: application/json",
+          -d, "{}", "${CHILD_DASH}/api/block/plan"]
+        expect: {exit: any, equals: "401"}
+        because: a POST to /api/block/plan with the fleet-read token asks for a sign-in (401)
+      - platformMCP:
+          url: ${CHILD_DASH}/mcp
+          token: ${FED_TOKEN}
+          method: tools/list
+          jq: '[.result.tools[]?.name] | index("pacto_fleet_status") != null and index("pacto_block_publish") == null'
+        expect: {equals: "true"}
+        because: the child's /mcp lists the fleet-read token the fleet tools and no write tool
+      - pass: "the fleet-read token: a POST to /api/fleet/federation is 405, /api/block/plan asks for a sign-in and /mcp lists it no write tool"
+
+diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", get, "pactoinstallations.${GROUP}", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "ocirepositories,helmreleases", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/helm-controller, --tail=200]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${CHILD_NS}", get, "deploy,pods,secrets", -o, wide]
+    cluster: child
+    expect: {exit: any}
+  - run: [kubectl, -n, "${CHILD_NS}", logs, deploy/pacto-operator, --tail=200]
+    cluster: child
+    expect: {exit: any}
+teardown:
+  - run: [kind, delete, cluster, --name, "${CHILD}"]
+    expect: {exit: any}

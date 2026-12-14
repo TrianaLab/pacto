@@ -135,23 +135,19 @@
       },
       "brownfield-crossplane": {
         "go": [
-          "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "catalog/starter/**",
-          "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
-          "release/mirror/push.sh",
-          "release/scripts/retry.sh",
-          "tests/acceptance/kind/argocd-lib.sh",
-          "tests/acceptance/kind/brownfield-crossplane.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "catalog/starter/interfaces/postgresql/**",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/brownfield/**",
+          "tests/acceptance/kind/fixtures/observe/**",
           "tests/acceptance/kind/fixtures/provisioning/**",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/brownfield-crossplane.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform.yaml"
         ]
       },
       "cluster-install": {
@@ -184,18 +180,17 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
-          "tests/acceptance/kind/provisionforge"
+          "tests/acceptance/kind/provisionforge",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
+          "cmd/pacto/**",
           "docs/refusal-reference.md",
-          "integrations/kubernetes/Dockerfile",
-          "release/scripts/retry.sh",
-          "tests/acceptance/kind/argocd-lib.sh",
-          "tests/acceptance/kind/crossplane-provisioning.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/fixtures/provisioning/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/provisionforge/**"
+          "tests/acceptance/kind/provisionforge/**",
+          "tests/acceptance/kind/scenarios/crossplane-provisioning.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform.yaml"
         ]
       },
       "dashboard": {
@@ -592,14 +587,16 @@
       },
       "idp": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/idp/**",
-          "tests/acceptance/kind/idp.sh",
-          "tests/acceptance/kind/profiles-lib.sh"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/idp.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform.yaml"
         ]
       },
       "idp-share-blocks": {
@@ -607,20 +604,20 @@
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
-          "tests/acceptance/kind/personlogin"
+          "tests/acceptance/kind/personlogin",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
+          "cmd/pacto/**",
           "docs/refusal-reference.md",
-          "integrations/kubernetes/Dockerfile",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/fixtures/**",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/idp-share-blocks.sh",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/personlogin/**"
+          "tests/acceptance/kind/personlogin/**",
+          "tests/acceptance/kind/scenarios/idp-share-blocks.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "idp-share-blocks-federation": {
@@ -628,19 +625,18 @@
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario",
           "tests/acceptance/kind/tlsfront"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/fixtures/**",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/idp-share-blocks-federation.sh",
           "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml",
           "tests/acceptance/kind/tlsfront/**"
         ]
       },
@@ -648,45 +644,52 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/idp-starter.sh",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/fixtures/starter-catalog/**",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/idp-starter.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "idp-starter-extend": {
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/fixtures/**",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/idp-starter-extend.sh",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/idp-starter-extend.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "idp-starter-vcluster": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
         "paths": [
           "catalog/starter/adapters/vcluster/vcluster/crossplane/**",
           "catalog/starter/interfaces/vcluster/**",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/idp-starter-vcluster.sh"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/idp-starter-vcluster.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform.yaml"
         ]
       },
       "least-privilege": {
@@ -706,11 +709,16 @@
       },
       "managed-resources": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/managed/**",
-          "tests/acceptance/kind/managed-resources.sh"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/managed-resources.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform.yaml"
         ]
       },
       "member-review": {
