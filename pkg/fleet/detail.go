@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/readiness"
@@ -2687,11 +2688,16 @@ func (q *Query) ownershipUnknown(s *ServiceRecord) bool {
 }
 
 // newestInUse is a service's current revision: the newest in use, else the
-// newest known, nil when there is none.
+// newest known, nil when there is none. A revision a preview published
+// stands for the service only when it has no other: a preview is a try in
+// its own environment, so what it adds never shows as what the service runs.
 func newestInUse(active, all []*ContractRevision) *ContractRevision {
-	pick := active
-	if len(pick) == 0 {
-		pick = all
+	var pick []*ContractRevision
+	for _, p := range [][]*ContractRevision{withoutPreviews(active), withoutPreviews(all), active, all} {
+		if len(p) > 0 {
+			pick = p
+			break
+		}
 	}
 	var cur *ContractRevision
 	for _, r := range pick {
@@ -2700,6 +2706,11 @@ func newestInUse(active, all []*ContractRevision) *ContractRevision {
 		}
 	}
 	return cur
+}
+
+// withoutPreviews is rs without the revisions a preview published.
+func withoutPreviews(rs []*ContractRevision) []*ContractRevision {
+	return slices.DeleteFunc(slices.Clone(rs), func(r *ContractRevision) bool { _, ok := block.PreviewOf(r.Version); return ok })
 }
 
 // currentRevisionContent projects the policies and configurations of cur, the
