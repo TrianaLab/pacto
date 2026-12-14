@@ -205,17 +205,24 @@ kubectl_reconnect_shim() {
   mkdir -p "$WORK/bin"
   cat > "$WORK/bin/kubectl" <<'SHIM'
 #!/usr/bin/env bash
-for try in 1 2 3 4 5; do
+# A command that reads stdin (-f -, exec -i) reads it once: it is kept, so a
+# retry reads the same input instead of an empty one.
+in=/dev/stdin
+for a in "$@"; do
+  case "$a" in -|-i|--stdin|--filename=-) in="$(mktemp)"; cat > "$in"; break ;; esac
+done
+for try in 1 2 3 4 5 6 7 8 9 10; do
   err="$(mktemp)"
-  "$KUBECTL_REAL" "$@" 2>"$err"
+  "$KUBECTL_REAL" "$@" 2>"$err" <"$in"
   rc=$?
-  if [ "$rc" -ne 0 ] && [ "$try" -lt 5 ] && grep -qE 'connect: connection refused|The connection to the server .* was refused' "$err"; then
+  if [ "$rc" -ne 0 ] && [ "$try" -lt 10 ] && grep -qE 'connect: connection refused|The connection to the server .* was refused' "$err"; then
     rm -f "$err"
-    sleep 2
+    sleep 3
     continue
   fi
   cat "$err" >&2
   rm -f "$err"
+  [ "$in" = /dev/stdin ] || rm -f "$in"
   exit "$rc"
 done
 SHIM

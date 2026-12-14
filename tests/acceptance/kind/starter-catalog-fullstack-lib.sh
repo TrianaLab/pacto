@@ -369,8 +369,11 @@ fs_release() { oras tag --plain-http "$LREG/acme/apps/$FS_SVC@$(fs_d "$1")" "$1"
 fs_gateway_pf() {
   local svc
   find_svc() {
-    svc="$(kubectl -n "$GWNS" get svc -l "gateway.envoyproxy.io/owning-gatewayclass=pacto,gateway.envoyproxy.io/owning-gateway-namespace=$1" \
-      -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)"
+    # The class pacto merges its Gateways into one proxy (mergeGateways), so
+    # its Service carries the class, never one Gateway's namespace.
+    svc="$(kubectl -n "$GWNS" get svc -l "gateway.envoyproxy.io/owning-gatewayclass=pacto" \
+      -o jsonpath='{.items[*].metadata.name}' 2>/dev/null)"
+    svc="${svc%% *}"
     [ -n "$svc" ]
   }
   eventually 100 find_svc "$1" || sc_fail "Envoy Gateway runs no public proxy for the Gateway in $1"

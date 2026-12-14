@@ -75,8 +75,11 @@ type product struct {
 
 var (
 	envoyGateway = product{suffix: "envoy-gateway", namespace: "envoy-gateway-system"}
-	certManager  = product{suffix: "cert-manager", namespace: "cert-manager",
-		values: map[string]any{"crds": map[string]any{"enabled": true}}}
+	// cert-manager owns the Secret it issues into by the Certificate
+	// (enableCertificateOwnerRef), so retiring a certificate offering
+	// deletes its TLS Secret with it instead of leaving the key behind.
+	certManager = product{suffix: "cert-manager", namespace: "cert-manager",
+		values: map[string]any{"crds": map[string]any{"enabled": true}, "enableCertificateOwnerRef": true}}
 	externalDNS = product{suffix: "external-dns", namespace: "external-dns"}
 )
 

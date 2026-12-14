@@ -106,6 +106,9 @@ func TestIdpInstallsAppliesFluxObjectsWhenServed(t *testing.T) {
 		}
 	}
 	cm := get(t, c, helmReleases, ns, fullname+"-cert-manager")
+	if on, _, _ := unstructured.NestedBool(cm.Object, "spec", "values", "enableCertificateOwnerRef"); !on {
+		t.Error("cert-manager HelmRelease does not own the Secrets it issues by their Certificate")
+	}
 	if on, _, _ := unstructured.NestedBool(cm.Object, "spec", "values", "crds", "enabled"); !on {
 		t.Error("cert-manager HelmRelease does not set crds.enabled")
 	}

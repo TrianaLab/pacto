@@ -127,7 +127,8 @@ func restoreChange(in PlanInput) (*ProvisionChange, []note) {
 	c := &ProvisionChange{Action: ProvisionRestore, Namespace: in.Namespace,
 		Name:          ResourceName(in.Stage.Service.Domain, in.Stage.Service.Name, r.Configuration, env),
 		Configuration: r.Configuration, Offering: req.offering, OfferingRepository: req.repo, OfferingDigest: req.digest,
-		Class: req.class, Stateful: req.stateful, DeletionPolicy: DeletionDelete, Restore: &r}
+		Class: req.renderClass(), Adapter: req.adapter, AdapterDigest: req.adapterDigest,
+		Stateful: req.stateful, DeletionPolicy: DeletionDelete, Restore: &r}
 	if c.Stateful {
 		c.DeletionPolicy = DeletionOrphan
 	}
