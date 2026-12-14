@@ -208,32 +208,34 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/budgetcheck",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
+          "cmd/pacto/**",
           "examples/ci/github/pacto.yml",
-          "integrations/kubernetes/Dockerfile",
           "tests/acceptance/budgetcheck/**",
-          "tests/acceptance/kind/day-one.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/fixtures/day-one/**",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/day-one.yaml",
+          "tests/acceptance/kind/scenarios/profiles/day-one.yaml"
         ]
       },
       "day-one-agent": {
         "go": [
           "cmd/pacto",
           "tests/acceptance/budgetcheck",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
+          "cmd/pacto/**",
           "examples/ci/github/pacto.yml",
-          "integrations/kubernetes/Dockerfile",
           "tests/acceptance/budgetcheck/**",
-          "tests/acceptance/kind/day-one.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/fixtures/day-one/**",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/day-one-agent.yaml",
+          "tests/acceptance/kind/scenarios/profiles/day-one.yaml"
         ]
       },
       "delivery": {
@@ -280,15 +282,14 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
-          "tests/acceptance/kind/laddersign"
+          "tests/acceptance/kind/laddersign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-environments.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/laddersign/**"
+          "tests/acceptance/kind/laddersign/**",
+          "tests/acceptance/kind/scenarios/delivery-environments.yaml"
         ]
       },
       "delivery-idp-flux": {

@@ -623,7 +623,7 @@ test-acceptance-kind-delivery-idp-flux:
 # a delete made while the promoter was down is reported once, and helm
 # uninstall deletes only the namespace Pacto recorded creating, when asked.
 test-acceptance-kind-delivery-environments:
-	bash tests/acceptance/kind/delivery-environments.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-environments.yaml
 
 # A platform map with two ladders that share dev and production: each service
 # gets its Stages along the ladder the map assigns it, by its team or by default.
@@ -636,13 +636,13 @@ test-acceptance-kind-delivery-ladders:
 # and declares a service whose pacto.yaml has 2 lines through pacto ci --publish
 # and a 15-line CI caller. tests/acceptance/budgetcheck holds the rule.
 test-acceptance-kind-day-one:
-	bash tests/acceptance/kind/day-one.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/day-one.yaml
 
 # The same journey through MCP only: an agent's ServiceAccount does every step
 # a person types over the dashboard's /mcp, and the apiserver's audit log shows
 # it wrote no cluster object.
 test-acceptance-kind-day-one-agent:
-	DAY_ONE_MODE=agent KIND_CLUSTER=$${KIND_CLUSTER:-pacto-day-one-agent} bash tests/acceptance/kind/day-one.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/day-one-agent.yaml
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:
