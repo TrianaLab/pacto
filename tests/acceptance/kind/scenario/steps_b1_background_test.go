@@ -41,3 +41,22 @@ func TestBackground(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundEnvFile(t *testing.T) {
+	f := &fake{}
+	tr := newRawRunner(t, steps(`      - background: {name: sigstore, argv: [signer, -serve], envFile: '${WORK}/s.env', exports: [FULCIO_URL]}
+      - pass: ${FULCIO_URL}
+      - stop: sigstore
+`), f, nil)
+	writeFiles(t, tr.vars.saved["WORK"], map[string]string{"s.env": "FULCIO_URL=http://f\nnoise\n"})
+	if fl := tr.failure(t); fl != nil || !strings.Contains(tr.out.String(), "PASS: http://f") || f.stopped != 1 {
+		t.Fatalf("%v %s stopped %d", fl, tr.out.String(), f.stopped)
+	}
+	if fl := newRawRunner(t, steps("      - background: {argv: [signer], envFile: '${WORK}/none.env'}\n"), &fake{}, nil).failure(t); fl == nil ||
+		!strings.Contains(fl.Error(), "within 1m0s, signer writes") {
+		t.Errorf("%v", fl)
+	}
+	if _, err := Load(writeScenario(t, t.TempDir(), "s.yaml", steps("      - background: {argv: [s], exports: [K]}\n      - pass: ${K}\n"))); err != nil {
+		t.Errorf("exports validate: %v", err)
+	}
+}
