@@ -24,6 +24,7 @@
   import Term from '../../kit/Term.svelte';
   import LadLine from '../delivery/LadLine.svelte';
   import SvcLadder from './SvcLadder.svelte';
+  import { ladderRows } from '../../iso/scenes.ts';
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
@@ -70,7 +71,8 @@
   // then a change it rolls out now (an approved promotion on its way), with what the status says beside it
   const rolling = $derived(m.dlv?.rolling?.length ? `Rolling out to ${m.dlv.rolling.join(' and ')}.` : '');
   // a published version newer than every version that runs says so first, with what runs where beside it (cold test 2, B1)
-  const runs = $derived(andList([...new Map(m.targets.filter((t) => t.env && t.version).map((t) => [t.env, `${t.env} runs ${t.version}`])).values()]));
+  // (what runs where as Where it runs reads it: its Stages, else its targets)
+  const runs = $derived(andList((ladderRows(m)?.rows ?? []).filter((r) => r.vers.length).map((r) => `${r.env} runs ${andList(r.vers)}`)));
   const undelivered = $derived(m.undelivered ? `${m.undelivered} is published, not delivered yet${runs ? `: ${runs}` : ''}.` : '');
   const verdict = $derived([undelivered, dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
   const probOf = (pk?: string) => m.problems.find((x) => x.pk === pk);
@@ -85,9 +87,13 @@
     const prov = new Set(m.claims.map((c) => c.provider));
     // a finding about the dependency (it names it as its provider) makes it a Problem whatever its range reads
     const bad = (n: string) => m.problems.some((x) => x.dim === 'deps' && x.ref?.name === n && x.sev !== 'unknown') || m.deps.find((d) => d.name === n)?.rangeStatus === 'out-of-range';
-    const cl = m.claims.map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
-    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = bad(d.name) ? TRI['out-of-range'] : TRI[d.rangeStatus] ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
-    return [...cl, ...ds];
+    // Can't tell always says why (cold test 2, B1): a version published and not delivered yet has no report, else the
+    // provider reports nothing, or Pacto reads no version of the dependency to check its range against
+    const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
+    const cl = m.claims.map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = bad(d.name) ? TRI['out-of-range'] : TRI[d.rangeStatus] ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), what: `routes ${r.route} through it`, tone: 'ok', word: 'Route' }));
+    return [...cl, ...ds, ...rt];
   });
 
   const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
@@ -127,8 +133,11 @@
   $effect(() => { if (editing && scrollOnEdit) untrack(() => { scrollOnEdit = false; requestAnimationFrame(() => document.getElementById('svc-map')?.scrollIntoView({ block: 'start' })); }); });
   const toEdit = () => { scrollOnEdit = true; };
   // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
-  let gw = $state(false);
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); untrack(() => void boxesOf(n).then((c) => { if (n === m.name && c?.some((x) => x.offering === 'gateway')) gw = true; })); });
+  // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
+  // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
+  let gw = $state(false), via = $state<{ gateway: string; route: string }[]>([]);
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) gw = true; via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name })); })); });
+  const callers = $derived([...m.consumers.map((c) => ({ name: c.name, how: '' })), ...(m.routedBy ?? []).filter((r) => !m.consumers.some((c) => c.name === r.service)).map((r) => ({ name: r.service, how: `route ${r.route}` }))]);
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
   let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
@@ -150,7 +159,7 @@
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" onclick={toEdit} title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <DataStores svc={m.name} add={mayEdit} restore={p.get('restore') === '1'} />
-  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{m.consumers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if m.consumers.length}<p class="svc-by">{#each m.consumers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)}>{c.name}</a>{/each}{#if m.consumers.length > 8} · {m.consumers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
+  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{callers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
 <!-- the same scene in its Edit mode (#452 item 15): what it uses, what calls it and what it calls, changed in place -->
 <div id="svc-map">{#if editing}<ServiceBuilder svc={m.name} embedded />{:else}<Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>{/if}</div>

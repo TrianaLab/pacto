@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
 import fixtures from './kit.fixtures.json';
-import { localStamp } from './kit.ts';
+import { localStamp, lineDiff } from './kit.ts';
 import St from './St.svelte';
 import Pv from './Pv.svelte';
 import Crumb from './Crumb.svelte';
@@ -171,4 +171,14 @@ it('names one concept per glossary term', () => {
   expect(GL.provider[1]).toMatch(/dependency/);
   expect(GL.binding[1]).toMatch(/adapter binding[\s\S]*identity binding/);
   expect(GL.owner[0]).toBe('Owner (team)');
+});
+
+// cold test 2, C3: Show the change reads as a diff against the published file, with a little context around each change
+describe('lineDiff', () => {
+  it('marks what a change adds and drops, with context, and folds what it leaves alone', () => {
+    const was = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].join('\n');
+    const now = ['a', 'b', 'c', 'd', 'e', 'f', 'G', 'h', 'i'].join('\n');
+    expect(lineDiff(was, now, 1)).toBe(['…', '  f', '- g', '+ G', '  h', '+ i'].join('\n'));
+    expect(lineDiff(was, was)).toBe('');
+  });
 });

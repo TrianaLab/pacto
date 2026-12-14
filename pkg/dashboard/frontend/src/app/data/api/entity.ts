@@ -19,7 +19,7 @@ import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
-import { plural, complianceTone } from '../../kit/kit.ts';
+import { plural, complianceTone, andList } from '../../kit/kit.ts';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -204,6 +204,8 @@ export type ServiceModel = {
   // version and revKey: the newest published revision every section is built from (pageRevision); undelivered: that
   // version when it is newer than every version a target runs ('' when something runs it)
   template?: boolean; domain: string; version: string; revKey?: string; undelivered?: string; summary: string;
+  // a gateway service: the routes other services send through it (fleet routesBehind), each said under Is called by
+  routedBy?: { service: string; route: string }[];
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
@@ -312,6 +314,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
     kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key,
+    routedBy: (s.routesBehind ?? []).map((r) => ({ service: r.service, route: r.route })),
     undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.key !== s.currentRevision.key ? s.publishedRevision.version ?? '' : '',
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
@@ -869,3 +872,12 @@ export async function loadCluster(name: string) {
 // Every answer an entity page draws, by kind (EntityPage's VIEWS): nocontract is a service with no contract yet.
 export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null })
   | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | { kind: 'nocontract'; name: string };
+
+// What a route through a gateway service reaches, said from the facts (cold test 2, C8): who owns the gateway, and that its
+// owner does not accept the route (the kernel pins the gateway's published version and asks no second person; see
+// pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
+export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
+  const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;
+  const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
+  return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
+}

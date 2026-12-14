@@ -26,7 +26,7 @@
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
-  import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
+  import { loadIso, gatewayNote, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, seedRevision, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
@@ -69,11 +69,16 @@
   // the service as its page reads it: who calls it and what it calls, and the environments its Stages run in
   let model = $state<ServiceModel | null>(null), unknown = $state('');
   $effect(() => { const s = scope; untrack(() => { model = null; unknown = ''; if (s) void loadIso(s).then((m) => { if (scope !== s) return; model = m; if (!m && !c.nodes.some((n) => n.name === s)) unknown = s; }); }); });
+  // the published contract the review's diff starts from: the newest published revision's pacto.yaml (cold test 2, C3)
+  let bases = $state<Record<string, string>>({});
+  $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void api.fleetRevisionDocument(m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });
   // the environment: the address's, else the first its Stages run in, else the first of the platform map
   const env = $derived(qp.get('env') || model?.stages?.[0] || envs[0]?.name || '');
   // every environment the service runs in: what it claims reaches each of them (its configurations are set once)
   // (the platform's environments its Stages deliver, else those its targets report)
-  const runsIn = $derived(model?.stages?.length ? [...model.stages] : [...new Set((model?.targets ?? []).map((t) => t.env).filter(Boolean))]);
+  // (in the platform map's promotion order: test before prod)
+  const rungAt = (e: string) => { const i = envs.findIndex((r) => r.name === e); return i < 0 ? envs.length : i; };
+  const runsIn = $derived((model?.stages?.length ? [...model.stages] : [...new Set((model?.targets ?? []).map((t) => t.env).filter(Boolean))]).sort((a, b) => rungAt(a) - rungAt(b)));
   // the picker lists the service's own environments; a new service, which runs nowhere yet, the platform's (cold test 2, C1)
   const pickEnvs = $derived([...new Set([...(runsIn.length ? runsIn : envs.map((r) => r.name)), ...(env ? [env] : [])])]);
   const envScope = $derived(runsIn.length ? `The drawing shows what runs in ${env}. A change you publish reaches every environment ${scope} runs in: ${andList(runsIn)}.` : 'The drawing shows what runs in this environment. A new service runs nowhere until it is delivered.');
@@ -156,7 +161,11 @@
   $effect(() => { if (!reading.length && flow.refused?.code === 'Reading') untrack(() => void flow.preview()); });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
-  const items = $derived<ChangeItem[]>([...(mapDirty && map && md ? edDiff(map, md) : []).map((text) => ({ text })), ...changeItemsOf(c, runsIn)]);
+  // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)
+  let gwFacts = $state<Record<string, { owner: string; envs: string[] }>>({});
+  $effect(() => { for (const e of c.edges) { const g = e.kind === 'route' && !e.pub ? node(c, e.to)?.name : ''; if (g && !gwFacts[g]) untrack(() => void loadIso(g).then((m) => { gwFacts[g] = { owner: m?.team ?? '', envs: m?.stages ?? [] }; })); } });
+  const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? ''; return t.startsWith('Route ') && gwFacts[g] ? `${t}. ${gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })}` : t; };
+  const items = $derived<ChangeItem[]>([...(mapDirty && map && md ? edDiff(map, md) : []).map((text) => ({ text })), ...changeItemsOf(c, runsIn).map((x) => ({ ...x, text: routeNote(x.text) }))]);
   const bump = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); const v = p ? versionOf(p.plan!.declarations!) : ''; return v ? (model?.version && model.version !== v ? ` (${model.version} → ${v})` : ` (version ${v})`) : ''; });
   const sentences = $derived(items.map((x, i) => ({ text: i === items.findIndex((y) => y.text.startsWith(scope + ' ') || y.text.startsWith(`Create service ${scope}`) || y.text.startsWith(`Route ${scope}'s`) || y.text.startsWith('Attach ')) ? x.text + bump : x.text })));
   const blocked = $derived(blockedOf(c, offs));
@@ -648,7 +657,7 @@
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
         <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv || !!blocked} title={blocked ? blocked.message : pv ? 'A preview runs already: discard it to start another' : 'Try the change in a temporary environment before you publish it'} onclick={preview}>{pvBusy ? 'Starting preview…' : 'Preview'}</button></p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>

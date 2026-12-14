@@ -8,7 +8,7 @@
   // commit: a change Pacto never publishes (an adoption's annotations): the review shows what a person commits in Git, open,
   // says so instead of Who publishes, and offers no publish.
   import type { Snippet } from 'svelte';
-  import { plural, withQ } from './kit.ts';
+  import { plural, withQ, lineDiff } from './kit.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
   import { actor } from '../../lib/session.svelte.ts';
@@ -16,14 +16,18 @@
   export type Sentence = { text: string; remove?: () => void };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '' }: Props = $props();
+  // bases: the published file each planned block starts from, by name: Show the change reads as a diff against it, with
+  // the whole file one click away (cold test 2, C3)
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; bases?: Record<string, string> };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', bases = {} }: Props = $props();
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
   const person = $derived({ agent: actor().agent, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   const verb = $derived(verbOf({ request, ...person }));
   const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
   const grade = $derived(plans.find((p) => p.grade)?.grade);
   const yaml = $derived(plans.map((p) => p.declarations ?? '').filter(Boolean).join('\n---\n'));
+  const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => (bases[p.name ?? ''] ? `${p.name}: what changes against the published file\n${lineDiff(bases[p.name ?? ''], p.declarations!) || '  (no change to the file)'}` : p.declarations)).join('\n---\n') : '');
+  let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
   const res = $derived(flow.published[0] ? resultOf(flow.published[0]) : null);
   const n = $derived(sentences.length);
@@ -41,7 +45,7 @@
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri="OK"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">OK: Pacto planned it with no refusal</span></li>{/if}</ul>
   {#if commit}{#if yaml}<details class="md" open><summary>What to commit (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
-  <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
+  <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   <h4 class="h4">Who publishes</h4>
   <p data-cf-who>{whoPublishes(person)}</p>{/if}{/if}
   <div class="actions">{#if n && !commit}<button type="button" class="btn primary" data-cf-publish="1" disabled={!flow.ready} onclick={() => flow.publish()}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>

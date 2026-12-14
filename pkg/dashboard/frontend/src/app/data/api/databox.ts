@@ -17,7 +17,7 @@ type Revs = { publishedRevision?: { key?: string; version?: string }; currentRev
 export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 // The configurations of a service's published revision (pageRevision), each with the offering it claims; null when Pacto could not read it
 // uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)
-type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null } };
+type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null } };
 // the published revision of a service (pageRevision) as the fleet details it; null when Pacto could not read it
 const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
   const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
@@ -29,12 +29,13 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
   const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
 }).catch(() => null);
-export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[] }[] | null> {
+// gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
+export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[]; gateway: string }[] | null> {
   const r = await revisionOf(service);
   if (!r) return null;
   const items = r.configurations?.items ?? [];
   const names = new Set(items.map((c) => c.name ?? ''));
-  return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))] }));
+  return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '' }));
 }
 // the interfaces of a service's published revision a gateway can route (HTTP and gRPC ones; an event interface is not
 // routed), each with its port, 0 when the contract names none; null unread
