@@ -237,8 +237,7 @@ func TestAdoptFingerprint(t *testing.T) {
 	f := (&fake{}).on("get applications.argoproj.io payments", ok(obj), ok(refreshed), ok(refreshed), ok(`{"spec":{}}`))
 	tr := adoptRunner(t, `      - adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}}
         save: FP
-      - adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}, for: 3s}
-        expect: {equals: '${FP}'}
+      - always: {for: 3s, check: {step: {adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}}}, expect: {equals: '${FP}'}}}
 `, f, nil, true)
 	if fl := tr.failure(t); fl != nil || tr.vars.saved["FP"] != fingerprint(obj) {
 		t.Fatalf("%v %q", fl, tr.vars.saved["FP"])
@@ -246,8 +245,7 @@ func TestAdoptFingerprint(t *testing.T) {
 	// The object changes: the hold breaks.
 	tr = adoptRunner(t, `      - adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}}
         save: FP
-      - adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}, for: 30s}
-        expect: {equals: '${FP}'}
+      - always: {for: 30s, check: {step: {adopt: {fingerprint: {kind: Application, namespace: argocd, name: payments}}}, expect: {equals: '${FP}'}}}
 `, f, nil, true)
 	f.rules[0].n = 0
 	f.rules[0].results = []Result{ok(obj), ok(obj), ok(`{"spec":{}}`)}
@@ -266,7 +264,7 @@ func TestAdoptFingerprint(t *testing.T) {
 }
 
 func TestAdoptSleepStops(t *testing.T) {
-	tr := adoptRunner(t, "      - adopt: {fingerprint: {kind: Application, namespace: a, name: n}, for: 1m}\n", &fake{}, nil, true)
+	tr := adoptRunner(t, "      - adopt: {fingerprint: {kind: Application, namespace: a, name: n}, timeout: 1m}\n", (&fake{}).on("get", bad("NotFound")), nil, true)
 	stop := errors.New("stopped")
 	tr.sleep = func(context.Context, time.Duration) error { return stop }
 	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "stopped") {
@@ -277,9 +275,8 @@ func TestAdoptSleepStops(t *testing.T) {
 func TestAdoptValidate(t *testing.T) {
 	root := harnessFixture(t)
 	for actions, want := range map[string]string{
-		"      - adopt: {statement: s, sign: [x]}\n":            "adopt takes one of signer, sign, publish, statement or fingerprint, this one has 2",
-		"      - adopt: {}\n":                                   "this one has 0",
-		"      - adopt: {statement: s, timeout: 1m, for: 1m}\n": "adopt waits (timeout) or holds (for), not both",
+		"      - adopt: {statement: s, sign: [x]}\n": "adopt takes one of signer, sign, publish, statement or fingerprint, this one has 2",
+		"      - adopt: {}\n":                        "this one has 0",
 	} {
 		p := writeScenario(t, root, "tests/acceptance/kind/scenarios/s.yaml", steps(actions))
 		if _, err := Load(p); err == nil || !strings.Contains(err.Error(), want) {

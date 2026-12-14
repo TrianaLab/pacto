@@ -28,8 +28,9 @@ import (
 //	adopt: {fingerprint: {kind, namespace, name}}  a digest of the object's labels, pacto annotations and spec
 //
 // The output (the publish answer or plan, the statement, the fingerprint)
-// meets the action's expect and save; timeout waits until it does, for
-// requires it does on every read for that long.
+// meets the action's expect and save; timeout waits until it does. A
+// statement or a fingerprint reads as a check's step source too (always:
+// it holds on every read).
 type adoptStep struct {
 	Signer      *adoptSigner `yaml:"signer,omitempty"`
 	Sign        []string     `yaml:"sign,omitempty"`
@@ -37,7 +38,6 @@ type adoptStep struct {
 	Statement   string       `yaml:"statement,omitempty"`
 	Fingerprint *adoptObject `yaml:"fingerprint,omitempty"`
 	Timeout     Duration     `yaml:"timeout,omitempty"`
-	For         Duration     `yaml:"for,omitempty"`
 }
 
 // adoptSigner names the release that takes alice's signer; each field
@@ -79,9 +79,6 @@ func (d *adoptStep) Validate() []error {
 	if n != 1 {
 		errs = append(errs, fmt.Errorf("adopt takes one of signer, sign, publish, statement or fingerprint, this one has %d", n))
 	}
-	if d.Timeout > 0 && d.For > 0 {
-		errs = append(errs, errors.New("adopt waits (timeout) or holds (for), not both"))
-	}
 	return errs
 }
 
@@ -112,7 +109,7 @@ func (d *adoptStep) Run(ctx context.Context, r *Runner, s *scope, a Action) erro
 	if err != nil {
 		return err
 	}
-	return r.adoptExpect(ctx, s, a, time.Duration(d.Timeout), time.Duration(d.For), read)
+	return r.adoptExpect(ctx, s, a, time.Duration(d.Timeout), read)
 }
 
 // Result reads a statement or a fingerprint as a check's step source.
@@ -381,7 +378,7 @@ func (r *Runner) statement(ctx context.Context, s *scope, ref string) (Result, e
 
 // adoptExpect reads until the action's expect holds (within timeout), or
 // requires it holds on every read for forDur, or reads once; then saves.
-func (r *Runner) adoptExpect(ctx context.Context, s *scope, a Action, timeout, forDur time.Duration, read func() (Result, error)) error {
+func (r *Runner) adoptExpect(ctx context.Context, s *scope, a Action, timeout time.Duration, read func() (Result, error)) error {
 	start := r.now()
 	for {
 		res, err := read()
@@ -393,9 +390,7 @@ func (r *Runner) adoptExpect(ctx context.Context, s *scope, a Action, timeout, f
 		switch {
 		case err != nil && !errors.As(err, &c):
 			return err
-		case forDur > 0 && c != nil:
-			return &claim{what: fmt.Sprintf("for %s, %s", forDur, c.what), got: fmt.Sprintf("broke after %s: %s", r.now().Sub(start).Round(time.Second), c.got)}
-		case forDur > 0 && r.now().Sub(start) < forDur, c != nil && r.now().Sub(start) < timeout:
+		case c != nil && r.now().Sub(start) < timeout:
 		case c != nil && timeout > 0:
 			return &claim{what: fmt.Sprintf("within %s, %s", timeout, c.what), got: c.got}
 		case c != nil:
