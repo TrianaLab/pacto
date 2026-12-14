@@ -157,9 +157,9 @@ func describe(s *scope, c Check) string {
 
 // wait polls a check until it holds within its timeout or budget.
 func (r *Runner) wait(ctx context.Context, s *scope, w *Wait) error {
-	timeout, interval := time.Duration(w.Timeout), time.Duration(w.Interval)
-	if interval <= 0 {
-		interval = 3 * time.Second
+	timeout, interval, err := spans(s, "timeout", w.Timeout, w.Interval)
+	if err != nil {
+		return err
 	}
 	var budget *TimingEntry
 	if w.Budget != nil {
@@ -207,15 +207,15 @@ func (r *Runner) wait(ctx context.Context, s *scope, w *Wait) error {
 
 // always fails on the first round a check does not hold.
 func (r *Runner) always(ctx context.Context, s *scope, w *Wait) error {
-	interval := time.Duration(w.Interval)
-	if interval <= 0 {
-		interval = 3 * time.Second
+	span, interval, err := spans(s, "for", w.For, w.Interval)
+	if err != nil {
+		return err
 	}
 	start := r.now()
-	for r.now().Sub(start) < time.Duration(w.For) {
+	for r.now().Sub(start) < span {
 		if err := r.holds(ctx, s, w.Check); err != nil {
 			if c := (*claim)(nil); errors.As(err, &c) {
-				return &claim{what: fmt.Sprintf("for %s, %s", time.Duration(w.For), c.what), got: fmt.Sprintf("broke after %s: %s", r.now().Sub(start).Round(time.Second), c.got)}
+				return &claim{what: fmt.Sprintf("for %s, %s", span, c.what), got: fmt.Sprintf("broke after %s: %s", r.now().Sub(start).Round(time.Second), c.got)}
 			}
 			return err
 		}
@@ -224,6 +224,24 @@ func (r *Runner) always(ctx context.Context, s *scope, w *Wait) error {
 		}
 	}
 	return nil
+}
+
+// spans expands and parses a wait's timeout (or an always's for) and its
+// interval (default 3s): a ${param} is only known when the wait runs.
+func spans(s *scope, field, span, interval string) (time.Duration, time.Duration, error) {
+	f, err := s.expandAll([]string{span, interval})
+	if err != nil {
+		return 0, 0, err
+	}
+	d, err := parseSpan(field, f[0])
+	if err != nil {
+		return 0, 0, err
+	}
+	i, err := parseSpan("interval", f[1])
+	if i == 0 {
+		i = 3 * time.Second
+	}
+	return d, i, err
 }
 
 // budget reads one row of the budgets file.
@@ -543,7 +561,11 @@ func (r *Runner) operations(ctx context.Context, s *scope, o *Operations) ([]str
 // httpCall sends one request; the body is the output, a status other than
 // the expected one a non-zero exit.
 func (r *Runner) httpCall(ctx context.Context, s *scope, h *HTTP) (Result, error) {
-	f, err := s.expandAll([]string{h.Method, h.URL, h.Body})
+	f, err := s.expandAll([]string{h.Method, h.URL, h.Body, h.Status})
+	if err != nil {
+		return Result{}, err
+	}
+	want, err := parseStatus(f[3])
 	if err != nil {
 		return Result{}, err
 	}
@@ -568,10 +590,6 @@ func (r *Runner) httpCall(ctx context.Context, s *scope, h *HTTP) (Result, error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
-	want := h.Status
-	if want == 0 {
-		want = http.StatusOK
-	}
 	res := Result{Stdout: string(body)}
 	if resp.StatusCode != want {
 		res.Exit, res.Stderr = 1, fmt.Sprintf("HTTP %d, want %d", resp.StatusCode, want)

@@ -139,7 +139,7 @@ func (m *memberStep) republish(ctx context.Context, r *Runner, s *scope, name st
 		if err != nil {
 			return err
 		}
-		if why = r.wait(ctx, s, &Wait{Timeout: Duration(time.Minute), Check: m.Republish.Until}); !isClaim(why) {
+		if why = r.wait(ctx, s, &Wait{Timeout: "1m", Check: m.Republish.Until}); !isClaim(why) {
 			return why
 		}
 		r.printf("  the hub does not read the member yet (round %d): %s\n", round, why)

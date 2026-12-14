@@ -275,3 +275,76 @@ func TestExpectExpansionErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestParameterizedNumbers(t *testing.T) {
+	macros := `macros:
+  ping:
+    - check: {http: {url: "http://${LREG}/api/ping", status: "${code}"}}
+  settle:
+    - wait: {timeout: "${t}", interval: "${i}", check: {run: [settled]}}
+    - always: {for: "${f}", interval: "${i}", check: {run: [steady]}}
+`
+	f := (&fake{}).on("settled", bad("no"), bad("no"), ok(""))
+	tr := runnerFor(t, harnessFixture(t), mustLoad(t, steps(`      - use: ping
+        with: {code: "401"}
+      - use: settle
+        with: {t: 1m, i: 5s, f: 20s}
+`)+macros+"vars: {LREG: set-by-the-runner}\n"), f, registry())
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	// Two failed polls 5s apart, then 20s of steady checks 5s apart.
+	if d := tr.clock.t.Sub(time.Unix(1_000_000, 0)); d != 30*time.Second {
+		t.Errorf("waited %s", d)
+	}
+	for name, tc := range map[string]struct{ with, want string }{
+		"status":   {"ping\n        with: {code: teapot}", `status "teapot" is not an HTTP status code`},
+		"timeout":  {"settle\n        with: {t: soon, i: 5s, f: 1s}", `timeout "soon" is not a positive duration`},
+		"interval": {"settle\n        with: {t: 1m, i: -1s, f: 1s}", `interval "-1s" is not a positive duration`},
+		"for":      {"settle\n        with: {t: 1m, i: 1s, f: 0s}", `for "0s" is not a positive duration`},
+		"expand":   {"settle\n        with: {t: '${NOPE}', i: 1s, f: 1s}", "undefined variable NOPE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := (&fake{}).on("settled", ok(""))
+			fl := runnerFor(t, harnessFixture(t), mustDecode(t, steps("      - use: "+tc.with+"\n")+macros), f, registry()).failure(t)
+			if fl == nil || !strings.Contains(fl.Error(), tc.want) {
+				t.Fatalf("failure %v, want %q", fl, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateLiteralNumbers(t *testing.T) {
+	dir := t.TempDir()
+	for name, tc := range map[string]struct{ action, want string }{
+		"status":   {"check: {http: {url: u, status: 99}}", `status "99" is not an HTTP status code`},
+		"timeout":  {"wait: {timeout: soon, check: {file: x}}", `timeout "soon" is not a positive duration`},
+		"interval": {"wait: {timeout: 1m, interval: 0s, check: {file: x}}", `interval "0s" is not a positive duration`},
+		"for":      {"always: {for: forever, check: {file: x}}", `for "forever" is not a positive duration`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(writeScenario(t, dir, "s.yaml", steps("      - "+tc.action+"\n")))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load: %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func mustLoad(t *testing.T, body string) *Scenario {
+	t.Helper()
+	sc, err := Load(writeScenario(t, t.TempDir(), "s.yaml", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sc
+}
+
+func mustDecode(t *testing.T, body string) *Scenario {
+	t.Helper()
+	sc, err := decode(writeScenario(t, t.TempDir(), "s.yaml", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sc
+}

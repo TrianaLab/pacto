@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -253,12 +255,14 @@ type DeleteKept struct {
 
 // Wait polls Check until it holds (wait) or for as long as it must keep
 // holding (always). Budget names a time-to-Ready budget instead of Timeout.
+// Timeout, For and Interval are Go durations ("90s") or a ${param} parsed
+// when the wait runs.
 type Wait struct {
-	Timeout  Duration `yaml:"timeout,omitempty"`
-	For      Duration `yaml:"for,omitempty"`
-	Interval Duration `yaml:"interval,omitempty"`
-	Budget   *Budget  `yaml:"budget,omitempty"`
-	Check    Check    `yaml:"check"`
+	Timeout  string  `yaml:"timeout,omitempty"`
+	For      string  `yaml:"for,omitempty"`
+	Interval string  `yaml:"interval,omitempty"`
+	Budget   *Budget `yaml:"budget,omitempty"`
+	Check    Check   `yaml:"check"`
 }
 
 // Budget is one row of the budgets file (BUDGETS): offering, environment
@@ -308,13 +312,14 @@ type Operations struct {
 }
 
 // HTTP is one request (the dashboard API, /mcp): it holds when the status
-// is Status (default 200); the body is its output.
+// is Status (default 200, or a ${param} parsed when it runs); the body is
+// its output.
 type HTTP struct {
 	Method  string            `yaml:"method,omitempty"`
 	URL     string            `yaml:"url"`
 	Headers map[string]string `yaml:"headers,omitempty"`
 	Body    string            `yaml:"body,omitempty"`
-	Status  int               `yaml:"status,omitempty"`
+	Status  string            `yaml:"status,omitempty"`
 }
 
 // Expect is what an output must show. Exit is success (the default),
@@ -614,12 +619,43 @@ func (sc *Scenario) validateKind(w string, a Action) []error {
 func (sc *Scenario) validateWait(w string, wt *Wait, always bool) []error {
 	var errs []error
 	switch {
-	case always && wt.For <= 0:
+	case always && wt.For == "":
 		errs = append(errs, fmt.Errorf("%s: always needs for, how long the check keeps holding", w))
-	case !always && wt.Timeout <= 0 && wt.Budget == nil:
+	case !always && wt.Timeout == "" && wt.Budget == nil:
 		errs = append(errs, fmt.Errorf("%s: wait needs a timeout or a budget", w))
 	}
+	for _, f := range []struct{ name, v string }{{"timeout", wt.Timeout}, {"for", wt.For}, {"interval", wt.Interval}} {
+		if _, err := parseSpan(f.name, f.v); err != nil && !strings.Contains(f.v, "${") {
+			errs = append(errs, fmt.Errorf("%s: %w", w, err))
+		}
+	}
 	return append(errs, sc.validateCheck(w, wt.Check)...)
+}
+
+// parseSpan reads a wait's timeout, for or interval: "" is 0, anything
+// else a positive Go duration.
+func parseSpan(field, v string) (time.Duration, error) {
+	if v == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%s %q is not a positive duration (90s, 5m)", field, v)
+	}
+	return d, nil
+}
+
+// parseStatus reads an http check's status: "" is 200, anything else an
+// HTTP status code.
+func parseStatus(v string) (int, error) {
+	if v == "" {
+		return http.StatusOK, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 100 || n > 599 {
+		return 0, fmt.Errorf("status %q is not an HTTP status code", v)
+	}
+	return n, nil
 }
 
 // validateCheck is a typed step's check validated on its own.
@@ -638,6 +674,11 @@ func (sc *Scenario) validateCheck(w string, c Check) []error {
 	}
 	if c.Step != nil {
 		errs = append(errs, validateTyped(w, c.Step.Typed)...)
+	}
+	if c.HTTP != nil && !strings.Contains(c.HTTP.Status, "${") {
+		if _, err := parseStatus(c.HTTP.Status); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", w, err))
+		}
 	}
 	errs = append(errs, sc.validateCluster(w, c.Cluster)...)
 	if c.As != "" && !validIdentity(c.As) {
