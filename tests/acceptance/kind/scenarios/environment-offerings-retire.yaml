@@ -1,0 +1,247 @@
+# Environments as offerings (#633), phase retire, the declarative port of
+# environment-offerings.sh (ENV_OFFERINGS_PHASES=retire): payments 0.9.0
+# declares pr-482 on the vcluster offering, expiring EXPIRES_IN ahead
+# (default 35m), with a route and its certificate; the hub's member plan
+# holds payments with READINESS_UNKNOWN while the environment is not ready;
+# after the join a person's signed member request applies payments there;
+# the organization provisions a recorder key and an Evidence Server trust in
+# pacto-environments (hub.memberRecorderKeySecret,
+# hub.memberEvidenceTrustSecret), so the member provisions payments'
+# http-route and certificate itself, and GET https://payments.<domain>/
+# through the member's gateway, trusting only the run's CA, matches the
+# route (the paused workload serves no HTTP, so any answer but 000 or 404);
+# once the expiry passes the delete Operation concludes with no person, the
+# composite is gone, the member reads removed and pacto-env-pr-482 stays.
+#
+# The hub: profile platform-starter on a cluster with a worker beside the
+# control plane (room for a whole member), the starter catalog copied into
+# the in-cluster registry and this build's operator chart pushed there and
+# pinned by digest as platform.member, the chart a produced cluster
+# installs inside itself.
+name: environment-offerings-retire
+summary: a member request is held until the preview environment is ready, applies payments, its route answers over HTTPS through the member's gateway and the environment retires with no person once it expires
+profile: platform-starter
+# The CI step allows 60 minutes and kind-scenario.sh 55: the expiry alone
+# is 35 minutes after the publish, so past 52 the step that is running
+# fails named.
+budget: 52m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-env-offerings-retire}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5641"
+  LOCAL_VC_PORT: "5642"
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  DETECTED: pacto-operator-detected
+  # read by the payments fixture's render.sh, which pacto ci --publish runs
+  PAUSE_IMG_REF: registry.k8s.io/pause:3.9
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  VC_VALUES: '{class: vcluster-small, kubernetesVersion: "1.36"}'
+  LOCAL_GW_PORT: "5643"
+  JOINSIGN: ${WORK}/joinsign
+  PAY_HOST: payments.${DOMAIN}
+  # payments' configurations: a public route to PAY_HOST with the
+  # certificate tls issued by the run's CA.
+  ROUTE_CONFIG: |
+    configurations:
+      - {name: route, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${PAY_HOST}, visibility: public, tls: {certificate: tls}}}
+      - {name: tls, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: ${PAY_HOST}, issuer: e2e-ca}}
+  # How long after the publish pr-482 expires (EXPIRES_IN).
+  EO_EXPIRES_IN: ${EXPIRES_IN:-35m}
+clusters:
+  member: ${VC_KUBECONFIG}
+
+macros:
+  # member-platform: what the platform team adds in the member, as on the
+  # hub: pr-482's namespace, the Configurations of the offerings payments
+  # consumes there (its route and certificate: each interface's package and
+  # its adapter's), the kinds the starter Compositions compose and the
+  # ClusterIssuer e2e-ca; then the member runs its adapter.
+  member-platform:
+    - use: member-namespace
+      with: {ns: "${ENV}"}
+    - envRequest: {catalog: [http-route, http-route-gateway-api, certificate, certificate-cert-manager]}
+    - run: [kubectl, -n, cert-manager, create, secret, tls, e2e-ca-issuer, "--cert=${KEYS}/e2e-ca.crt", "--key=${KEYS}/e2e-ca.key", --dry-run=client, -o, yaml]
+      save: ISSUER_SECRET
+    - write: {path: "${WORK}/member-issuer.yaml", content: "${ISSUER_SECRET}\n---\napiVersion: cert-manager.io/v1\nkind: ClusterIssuer\nmetadata: {name: e2e-ca}\nspec: {ca: {secretName: e2e-ca-issuer}}\n"}
+    - wait:
+        timeout: 180s
+        check:
+          run: [kubectl, apply, -f, "${WORK}/member-issuer.yaml"]
+          cluster: member
+          because: the member's cert-manager accepts the run's CA and the ClusterIssuer e2e-ca
+    - pass: the member's ClusterIssuer e2e-ca is in place
+  # member-people: alice may request and bob approve in the member.
+  member-people:
+    - write:
+        path: ${WORK}/member-people.yaml
+        content: |
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata: {name: alice-requests}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+          subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "oidc:alice@acme.test"}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata: {name: bob-approves}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+          subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "oidc:bob@acme.test"}]
+    - wait:
+        timeout: 60s
+        check:
+          run: [kubectl, apply, -f, "${WORK}/member-people.yaml"]
+          cluster: member
+          because: alice may request and bob approve in the member
+  # member-namespace ns: the platform team creates the environment's
+  # namespace in the member (Pacto places a service there by the
+  # environment's name) and lets the member's promoter keep the hub's
+  # trusted root there: the pointers it creates verify against that copy.
+  member-namespace:
+    - wait:
+        timeout: 540s
+        check:
+          run: [kubectl, get, --raw, /readyz]
+          cluster: member
+          because: the member answers again after the join
+    - write:
+        path: ${WORK}/member-namespace-${ns}.yaml
+        content: |
+          apiVersion: v1
+          kind: Namespace
+          metadata: {name: "${ns}"}
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata: {name: pacto-operator-delivery-trusted-root, namespace: "${ns}"}
+          rules: [{apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata: {name: pacto-operator-delivery-trusted-root-create, namespace: "${ns}"}
+          rules: [{apiGroups: [""], resources: [secrets], verbs: [create]}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: pacto-operator-delivery-trusted-root, namespace: "${ns}"}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-trusted-root}
+          subjects: [{kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: pacto-operator-delivery-trusted-root-create, namespace: "${ns}"}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-trusted-root-create}
+          subjects: [{kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}]
+    - wait:
+        timeout: 60s
+        check:
+          run: [kubectl, apply, -f, "${WORK}/member-namespace-${ns}.yaml"]
+          cluster: member
+          because: the namespace ${ns} and the promoter's trusted-root grants apply in the member
+
+setup:
+  - name: environments
+    title: the starter catalog copied, the vcluster offering served and this build's operator chart pinned as the member chart
+    context: {offering: vcluster, environment: hub, step: install}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${VCXRD}", --timeout=180s]
+        because: the XRD ${VCXRD} reads Established
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
+      - pass: the starter catalog is copied, ${VCXRD} is served, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}
+      - run: [go, build, -o, "${JOINSIGN}", ./tests/acceptance/kind/joinsign]
+        dir: ${ROOT}
+        because: joinsign, which plays each person, builds
+
+steps:
+  - name: declare
+    title: payments 0.9.0 declares pr-482 expiring in EXPIRES_IN, a route and its certificate
+    context: {offering: vcluster, environment: pr-482, step: declare}
+    do:
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: "${EO_EXPIRES_IN}", offering: "${ref:vcluster}", values: "${VC_VALUES}"}]
+            configurations: ${ROUTE_CONFIG}
+        save: DEPLOY_090
+      - envRequest: {sign: {offerings: [vcluster, http-route, certificate], versions: [0.9.0]}}
+      - envRequest: {provisioning: {}}
+      - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust]}}
+      - envRequest: {created: {environment: "${ENV}"}}
+        save: CREATE_OP
+
+  - name: hold
+    title: the member plan holds payments while pr-482 is not ready, then the member joins
+    context: {offering: vcluster, environment: pr-482, step: hold}
+    do:
+      - wait:
+          timeout: 1200s
+          check:
+            pacto: [delivery, plan, --service, payments, --environment, "${ENV}", --to, "${DEPLOY_090}", --registry, "${REG_HOST}/acme", --output-format, json]
+            dir: ${WORK}
+            expect: {exit: any, json: [{path: "{.members}", matches: READINESS_UNKNOWN}]}
+            because: the hub's member plan holds payments in ${ENV} with READINESS_UNKNOWN
+      - pass: the hub holds payments in ${ENV} with READINESS_UNKNOWN while it is not ready
+      - envRequest: {member: {environment: "${ENV}", operation: "${CREATE_OP}"}}
+        save: M_UID
+
+  - name: deploy
+    title: a person's member request applies payments in pr-482
+    context: {offering: vcluster, environment: pr-482, step: deploy}
+    do:
+      - use: member-platform
+      - use: member-people
+      - envRequest: {apply: {environment: "${ENV}", version: 0.9.0, digest: "${DEPLOY_090}", run: req-090}}
+
+  - name: route
+    title: the member provisions payments' route and certificate, served over HTTPS
+    context: {offering: http-route, environment: pr-482, step: route}
+    do:
+      - envRequest: {route: {environment: "${ENV}", digest: "${DEPLOY_090}"}}
+
+  - name: expire
+    title: once pr-482 expires its delete runs with no person
+    context: {offering: vcluster, environment: pr-482, step: expire}
+    do:
+      # The expiry is up to EXPIRES_IN after the publish.
+      - expiry: {environment: "${ENV}", member: "${M_UID}", timeout: 30m}
+
+diagnostics:
+  - run: [kubectl, -n, "${DNS}", get, operations, -l, delivery.pacto.trianalab.io/environment, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${VCXRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", get, "helmreleases.helm.toolkit.fluxcd.io,pods", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", logs, -l, app=vcluster, -c, syncer, --previous, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=200]
+    expect: {exit: any}
+  - pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+    dir: ${WORK}
+    expect: {exit: any}

@@ -42,7 +42,7 @@ kinds:
       admission: "n/a: the composite kind comes from the offering's producer"
       after_apply: "n/a: the adapter reports the cluster an environment produced; a missing status path is a mismatch"
     parity: block plan environment-offering/<name>
-    e2e: environment-offerings.sh
+    e2e: scenarios/environment-offerings-create.yaml
   ladder:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"

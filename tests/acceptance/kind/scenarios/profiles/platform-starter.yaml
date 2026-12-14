@@ -2,7 +2,8 @@
 # cluster, MetalLB, CloudNativePG, the registry, the run's certificate
 # authority and keys and one helm install with profile platform, its Flux,
 # Crossplane, Envoy Gateway, cert-manager and Dex. The scenario names
-# CLUSTER and LOCAL_REG_PORT.
+# CLUSTER and LOCAL_REG_PORT, and KIND_CONFIG for a kind config of its own
+# (a worker beside the control plane: the control plane runs pods too).
 #
 # In a CI group that shares its cluster the install is not shared: the
 # cluster is marked noReuse, so the reset after the scenario deletes it and
@@ -181,7 +182,7 @@ setup:
         save: CORE
       - chart: {dir: "${PACTO_CHART}"}
       # The cluster is created while the images build and pull.
-      - kindCluster: {name: "${CLUSTER}", start: true}
+      - kindCluster: {name: "${CLUSTER}", start: true, config: "${KIND_CONFIG:-}"}
       - images:
           build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
           pull: ["${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]
@@ -191,7 +192,12 @@ setup:
       - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
         dir: ${ROOT}
         because: keylesssign builds
-      - kindCluster: {name: "${CLUSTER}", noReuse: true}
+      - kindCluster: {name: "${CLUSTER}", noReuse: true, config: "${KIND_CONFIG:-}"}
+      # kind taints the control plane of a cluster with workers; it runs
+      # pods here as on a single node, so its CPU counts too. A single node
+      # carries no taint.
+      - run: [kubectl, taint, nodes, --all, node-role.kubernetes.io/control-plane-]
+        expect: {exit: any}
       # Envoy Gateway, cert-manager, Dex, MetalLB, CloudNativePG, SeaweedFS
       # and the Functions are pulled in the cluster, by the upstream charts
       # or by digest.

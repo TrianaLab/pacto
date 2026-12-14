@@ -1,0 +1,211 @@
+# Environments as offerings (#633), phase create, the declarative port of
+# environment-offerings.sh (ENV_OFFERINGS_PHASES=create): payments 0.9.0
+# declares pr-482 (temporary, two hours) on the starter vcluster offering;
+# pacto block plan environment-offering/pr-482 plans it with no person; the
+# promoter raises the provision Operation as the controller with requestedBy
+# naming the payments publisher and no approval; the VCluster composite reads
+# Ready in pacto-env-pr-482; the member joins with no manual step, its join
+# record naming provision:<op> and pr-482; the member's Pacto-created
+# OCIRepository verifies against the hub's trusted root
+# (spec.verify.trustedRootSecretRef); a payments version the organization's
+# CI never signed is never applied there; a name nobody declares is refused
+# EnvironmentNotDeclared.
+#
+# The hub: profile platform-starter on a cluster with a worker beside the
+# control plane (room for a whole member), the starter catalog copied into
+# the in-cluster registry and this build's operator chart pushed there and
+# pinned by digest as platform.member, the chart a produced cluster
+# installs inside itself.
+name: environment-offerings-create
+summary: a declared preview environment is planned and provisioned with no person, joins as a member and verifies what it applies against the hub's trusted root
+profile: platform-starter
+# The CI step allows 60 minutes and kind-scenario.sh 55: past 50 the step
+# that is running fails named.
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-env-offerings-create}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5641"
+  LOCAL_VC_PORT: "5642"
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  DETECTED: pacto-operator-detected
+  # read by the payments fixture's render.sh, which pacto ci --publish runs
+  PAUSE_IMG_REF: registry.k8s.io/pause:3.9
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  VC_VALUES: '{class: vcluster-small, kubernetesVersion: "1.36"}'
+clusters:
+  member: ${VC_KUBECONFIG}
+
+macros:
+  # member-namespace ns: the platform team creates the environment's
+  # namespace in the member (Pacto places a service there by the
+  # environment's name) and lets the member's promoter keep the hub's
+  # trusted root there: the pointers it creates verify against that copy.
+  member-namespace:
+    - wait:
+        timeout: 540s
+        check:
+          run: [kubectl, get, --raw, /readyz]
+          cluster: member
+          because: the member answers again after the join
+    - write:
+        path: ${WORK}/member-namespace-${ns}.yaml
+        content: |
+          apiVersion: v1
+          kind: Namespace
+          metadata: {name: "${ns}"}
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata: {name: pacto-operator-delivery-trusted-root, namespace: "${ns}"}
+          rules: [{apiGroups: [""], resources: [secrets], resourceNames: [pacto-trusted-root], verbs: [get, patch, delete]}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata: {name: pacto-operator-delivery-trusted-root-create, namespace: "${ns}"}
+          rules: [{apiGroups: [""], resources: [secrets], verbs: [create]}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: pacto-operator-delivery-trusted-root, namespace: "${ns}"}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-trusted-root}
+          subjects: [{kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: pacto-operator-delivery-trusted-root-create, namespace: "${ns}"}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-trusted-root-create}
+          subjects: [{kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}]
+    - wait:
+        timeout: 60s
+        check:
+          run: [kubectl, apply, -f, "${WORK}/member-namespace-${ns}.yaml"]
+          cluster: member
+          because: the namespace ${ns} and the promoter's trusted-root grants apply in the member
+
+setup:
+  - name: environments
+    title: the starter catalog copied, the vcluster offering served and this build's operator chart pinned as the member chart
+    context: {offering: vcluster, environment: hub, step: install}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${VCXRD}", --timeout=180s]
+        because: the XRD ${VCXRD} reads Established
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
+      - pass: the starter catalog is copied, ${VCXRD} is served, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}
+
+steps:
+  - name: declare
+    title: payments 0.9.0 declares pr-482 on the vcluster offering, planned with no person
+    context: {offering: vcluster, environment: pr-482, step: declare}
+    do:
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: 120m, offering: "${ref:vcluster}", values: "${VC_VALUES}"}]
+        save: DEPLOY_090
+      - envRequest: {sign: {offerings: [vcluster, http-route, certificate], versions: [0.9.0]}}
+      - envRequest: {trust: {}}
+      - pacto: [block, plan, "environment-offering/${ENV}", --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}",
+          --trusted-root, "${KEYS}/trusted_root.json", -o, json]
+        dir: ${WORK}
+        expect:
+          exit: any
+          json:
+            - {path: "{.intentDigest}", matches: "^sha256:"}
+            - {path: "{.needsPerson[*]}", empty: true}
+            - {path: "{.environment.plan.floor.human}", notContains: ["true"]}
+            - {path: '{.environment.plan.provision.changes[?(@.action=="create")].produces}', contains: [cluster]}
+        because: pacto block plan environment-offering/${ENV} plans one create of a cluster with no person
+      - pass: pacto block plan environment-offering/${ENV} plans the create of a cluster, no person
+      - pacto: [block, plan, environment-offering/pr-999, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}",
+          --trusted-root, "${KEYS}/trusted_root.json", -o, json]
+        dir: ${WORK}
+        expect: {exit: any, contains: [EnvironmentNotDeclared]}
+        because: an environment nobody declares is refused EnvironmentNotDeclared
+      - pass: pacto block plan environment-offering/pr-999 is refused EnvironmentNotDeclared
+
+  - name: provision
+    title: the promoter raises the create, the composite reads Ready and the member joins with no manual step
+    context: {offering: vcluster, environment: pr-482, step: provision}
+    do:
+      - envRequest: {created: {environment: "${ENV}"}}
+        save: OP
+      - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
+        save: M_UID
+
+  - name: trust
+    title: the member verifies what it applies against the hub's trusted root
+    context: {offering: vcluster, environment: pr-482, step: trust}
+    do:
+      - use: member-namespace
+        with: {ns: "${ENV}"}
+      - wait:
+          timeout: 360s
+          check:
+            get: {kind: ocirepositories.source.toolkit.fluxcd.io, allNamespaces: true}
+            cluster: member
+            expect:
+              json:
+                - path: '{range .items[?(@.spec.verify.trustedRootSecretRef.name)]}{.metadata.namespace}/{.metadata.name}={.spec.verify.secretRef.name};{end}'
+                  matches: '(^|;)[^=;]+=;'
+            because: the member creates an OCIRepository verifying against a trusted root, with no key Secret
+      - pass: the member's OCIRepository verifies against the trustedRootSecretRef the hub's trusted root provides
+      - envRequest:
+          publish:
+            version: 0.9.1
+            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: 120m, offering: "${ref:vcluster}", values: "${VC_VALUES}"}]
+        save: DEPLOY_091
+      - always:
+          for: 90s
+          check:
+            not:
+              get: {kind: operations.delivery.pacto.trianalab.io, allNamespaces: true}
+              cluster: member
+              expect:
+                json:
+                  - path: '{range .items[?(@.status.outcome=="Succeeded")]}{.spec.params.to}{"\n"}{end}'
+                    matches: '(?m)${DEPLOY_091}$'
+            because: the member never applies payments 0.9.1 (${DEPLOY_091}), which the organization's CI never signed
+      - pass: payments 0.9.1 (${DEPLOY_091}), which the organization's CI never signed, is never applied in the member
+
+diagnostics:
+  - run: [kubectl, -n, "${DNS}", get, operations, -l, delivery.pacto.trianalab.io/environment, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${VCXRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", get, "helmreleases.helm.toolkit.fluxcd.io,pods", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", logs, -l, app=vcluster, -c, syncer, --previous, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=200]
+    expect: {exit: any}
+  - pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+    dir: ${WORK}
+    expect: {exit: any}

@@ -378,22 +378,22 @@ test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-off
 	test-acceptance-kind-environment-offerings-fullstack
 
 test-acceptance-kind-environment-offerings-create:
-	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-create} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-create.yaml
 
 test-acceptance-kind-environment-offerings-retire:
-	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-retire} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-retire.yaml
 
 test-acceptance-kind-environment-offerings-refusals:
-	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-refusals} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-refusals.yaml
 
 test-acceptance-kind-environment-offerings-ci:
-	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-ci} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-ci.yaml
 
 test-acceptance-kind-environment-offerings-lifecycle:
-	ENV_OFFERINGS_PHASES=lifecycle KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-lifecycle} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-lifecycle.yaml
 
 test-acceptance-kind-environment-offerings-fullstack:
-	ENV_OFFERINGS_PHASES=fullstack KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-fullstack} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-fullstack.yaml
 
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it
