@@ -244,7 +244,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pick]').fill('no-such-service-e2e'); await view(page).locator('[data-cb-pick]').press('Enter');
     await view(page).locator('[data-cb-pick]').dispatchEvent('change');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('No published service is called no-such-service-e2e');
-    await view(page).locator('[data-cb-pick]').fill(SVC); await view(page).locator('[data-cb-pick]').dispatchEvent('change');
+    await view(page).locator('[data-cb-pick]').fill(SVC); // a name that names a service opens its builder as it is typed
     await expect(page).toHaveURL(new RegExp(`#/build/service/${SVC}`));    // a link to a preview that ended says so, in plain words
     await open(page, `#/build/service?env=${ENV}&preview=preview-gone-e2e`);
     await expect(view(page).locator('[data-cb-pverr]')).toContainText('has ended or was discarded');
@@ -373,7 +373,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-svc-gw]')).toHaveText('shared gateway', { timeout: 20_000 });
     await view(page).locator('[data-svc-through]').click();
     await expect(page).toHaveURL(/#\/build\/service\?through=edge-gateway/);
-    await view(page).locator('[data-cb-pick]').fill(SVC); await view(page).locator('[data-cb-pick]').dispatchEvent('change');
+    await view(page).locator('[data-cb-pick]').fill(SVC); // a name that names a service opens its builder as it is typed
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
     await expect(page.locator('[data-cf-drawer] [data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
