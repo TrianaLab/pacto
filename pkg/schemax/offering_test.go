@@ -87,13 +87,19 @@ func TestOpenPathsUnknownKeywordValues(t *testing.T) {
 "bad":{"type":"string","x-pacto-dependency":"Not A Label"},
 "renew":{"type":"integer","x-pacto-below":"duration"},
 "lower":{"type":"integer","x-pacto-below":"no such-name"},
+"gateway":{"type":"string","x-pacto-service":"gateway"},
+"edge":{"type":"string","x-pacto-service":"gateway"},
+"db":{"type":"string","x-pacto-service":"postgresql"},
+"interface":{"type":"string","x-pacto-interface":"port"},
+"api":{"type":"string","x-pacto-interface":"no such-name"},
 "x-pacto-allowed":{"type":"string","default":{"x-pacto-allowed":"nope"}},
 "tls":{"type":"object","additionalProperties":false,"properties":{"certificate":{"type":"string"}}}},
 "allOf":[{"if":{"required":["host"]},"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS","description":"d"}},
 {"if":{"required":["zone"]},"then":{"required":["tls"],"x-pacto-refusal":"MadeUpCode"}},
 {"then":{"x-pacto-refusal":"ALLOWED_LIST_UNCHECKED"}}]}`)
-	want := []string{"schema.allOf[1].then.x-pacto-refusal", "schema.allOf[2].then.x-pacto-refusal",
-		"schema.properties.bad.x-pacto-dependency", "schema.properties.lower.x-pacto-below", "schema.properties.zone.x-pacto-allowed"}
+	want := []string{"schema.allOf[1].then.x-pacto-refusal", "schema.allOf[2].then.x-pacto-refusal", "schema.properties.api.x-pacto-interface",
+		"schema.properties.bad.x-pacto-dependency", "schema.properties.db.x-pacto-service", "schema.properties.edge.x-pacto-service",
+		"schema.properties.lower.x-pacto-below", "schema.properties.zone.x-pacto-allowed"}
 	if got := OpenPaths(doc); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -114,6 +120,24 @@ func TestRefusalKeywordUsesCatalog(t *testing.T) {
 		if _, _, ok := Refusal(map[string]any{RefusalKeyword: v}); ok {
 			t.Errorf("%v read as a parameters code", v)
 		}
+	}
+}
+
+// TestServiceAndInterfaceKeywords: x-pacto-service reads only the
+// offerings a service may be referenced by, x-pacto-interface a sibling
+// property name.
+func TestServiceAndInterfaceKeywords(t *testing.T) {
+	if got, ok := Service(map[string]any{ServiceKeyword: "gateway"}); !ok || got != "gateway" {
+		t.Error(got)
+	}
+	if _, ok := Service(map[string]any{ServiceKeyword: "postgresql"}); ok {
+		t.Error("a postgresql service reference read")
+	}
+	if got, ok := Interface(map[string]any{InterfaceKeyword: "port"}); !ok || got != "port" {
+		t.Error(got)
+	}
+	if _, ok := Interface(map[string]any{}); ok {
+		t.Error("no keyword read as a sibling")
 	}
 }
 
@@ -211,5 +235,13 @@ func TestNodeAtFollowsListItems(t *testing.T) {
 		if got := NodeAt(doc, path); got != nil {
 			t.Errorf("NodeAt(%v) = %v", path, got)
 		}
+	}
+}
+
+// TestRouteFits: a gRPC route sends only to a grpc interface, an HTTP
+// route to any other.
+func TestRouteFits(t *testing.T) {
+	if !RouteFits(GRPCRouteOffering, "grpc") || RouteFits(GRPCRouteOffering, "openapi") || !RouteFits("http-route", "openapi") || RouteFits("http-route", "grpc") {
+		t.Fatal("RouteFits")
 	}
 }

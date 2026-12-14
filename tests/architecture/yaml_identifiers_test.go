@@ -38,6 +38,8 @@ var upstreamValues = []string{
 	"RuntimeDefault", "Unconfined", "Localhost", "OnRootMismatch",
 	"Merge", "Strict", "Default", "Unmasked",
 	"Prefix", "Exact", "ImplementationSpecific",
+	// NetworkPolicy port protocols (an interface's network.protocol).
+	"TCP", "UDP", "SCTP",
 	// DNS record types.
 	"A", "AAAA", "CNAME", "TXT",
 	// Composition names a class selects: Kubernetes object names (DNS-1123).

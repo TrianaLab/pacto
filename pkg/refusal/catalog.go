@@ -153,6 +153,14 @@ const (
 	// workload from the version, or the connection Secrets the version gives,
 	// so pacto.manifests is Unknown for a person and the patch stays.
 	ConnectionContainersUnread Code = "ConnectionContainersUnread"
+	// A connection a default-deny environment must allow needs a port the interface, route or adapter does not declare.
+	NoPortForPolicy Code = "NoPortForPolicy"
+	// An external dependency in a default-deny environment with no cidrs and no CNI that enforces FQDN policies.
+	NoEgressTarget Code = "NoEgressTarget"
+	// Egress Pacto cannot narrow to its target (a warning): an adapter endpoint with no pods or range, or an external dependency only an FQDN policy reaches.
+	EgressUnenforceable Code = "EgressUnenforceable"
+	// A call Pacto observed that the default-deny environment would deny, since no contract declares it.
+	WouldDenyObservedFlow Code = "WouldDenyObservedFlow"
 
 	// Provision family: the provision gate.
 	OfferingNotAccepted        Code = "OfferingNotAccepted"
@@ -224,6 +232,11 @@ const (
 	PublicRouteWithoutTLS      Code = "PublicRouteWithoutTLS"
 	// A web UI exposed outside the cluster with no login slot.
 	UIExposedWithoutLogin Code = "UIExposedWithoutLogin"
+	// A public gateway (class public) with no tls.certificate.
+	PublicGatewayWithoutTLS Code = "PublicGatewayWithoutTLS"
+	// A route whose interface (x-pacto-interface) is none of the service's
+	// interfaces[] with a port.
+	RoutePortNotAnInterface Code = "RoutePortNotAnInterface"
 	// A parameter that must stay below another (x-pacto-below) and does not.
 	ParameterNotBelow Code = "ParameterNotBelow"
 	// An offering parameter schema past the size bounds
@@ -601,6 +614,10 @@ var catalog = []Entry{
 	{Code: RenderDiffers, Family: FamilyApply, Meaning: "Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ", Next: "fix the render, or commit the new golden render when the change is meant", MCP: "pacto_block_test"},
 	{Code: ConnectionContainerAmbiguous, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and the workload has several containers, none named like the service", Next: "rename the container that takes the connection Secrets to the service name and publish again", MCP: explain},
 	{Code: ConnectionContainersUnread, Family: FamilyApply, Meaning: "Pacto checked which container of the workload takes the connection Secrets of a managed Stage and could not read the workload's containers, or the Secrets, from the version", Next: "make the version and its offerings readable, with the workload as a plain manifest, or accept the unknown as a person", MCP: explain},
+	{Code: NoPortForPolicy, Family: FamilyApply, Meaning: "Pacto checked the port a NetworkPolicy allows a connection on and the interface, route or adapter it reaches declares none", Next: "give the interface a port in interfaces[], name an interface with a port in the route, or give the adapter's outputs.endpoint a port", MCP: "pacto_block_plan"},
+	{Code: NoEgressTarget, Family: FamilyApply, Meaning: "Pacto checked where a service's egress to an external dependency goes and the dependency names no cidrs, and the cluster reports no CNI that enforces FQDN policies", Next: "list the address ranges of the dependency in dependencies[].cidrs", MCP: "pacto_block_plan"},
+	{Code: EgressUnenforceable, Family: FamilyApply, Meaning: "Pacto checked the egress it renders against its target and the policy cannot narrow it there: the adapter's endpoint names no pods or address range, or only the CNI's FQDN policy reaches the dependency", Next: "give the adapter's outputs.endpoint a selector or cidr, or write the CNI's FQDN policy for the dependency", MCP: "pacto_block_plan"},
+	{Code: WouldDenyObservedFlow, Family: FamilyApply, Meaning: "Pacto checked the calls it observed against the connections the contracts declare and one is undeclared, so the default-deny NetworkPolicy would deny it", Next: "declare the dependency in the caller's contract (Connect on the canvas), or stop the call before default deny is on", MCP: "pacto_block_plan"},
 
 	// provision
 	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
@@ -655,6 +672,8 @@ var catalog = []Entry{
 	{Code: OverlayWidens, Family: FamilyParameters, Meaning: "Pacto checked that an import overlay only narrows the publisher's parameter space", Next: "remove the widening part of the overlay and plan the import again", MCP: "pacto_block_plan"},
 	{Code: ApplierOverlap, Family: FamilyParameters, Meaning: "Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them", Next: "give each applier its own namespaces, or remove the other source first", MCP: "pacto_block_plan"},
 	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
+	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
+	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},

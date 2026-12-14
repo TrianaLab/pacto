@@ -467,6 +467,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -2366,6 +2367,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart

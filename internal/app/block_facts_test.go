@@ -33,4 +33,12 @@ func TestFactsTrustFromAdvertisement(t *testing.T) {
 			t.Errorf("%s: %+v", name, f)
 		}
 	}
+	// The CNI the detection found reaches the FQDN egress check with or
+	// without a trust list, and never from an unread detection.
+	if f := InstallationFacts(&fleet.InstallationDeclared{FQDNEgress: true}, ok); !f.FQDNEgress || f.Read {
+		t.Errorf("fqdn: %+v", f)
+	}
+	if f := InstallationFacts(&fleet.InstallationDeclared{FQDNEgress: true}, fleet.SourceState{Status: fleet.SourceUnavailable}); f.FQDNEgress {
+		t.Errorf("fqdn unread: %+v", f)
+	}
 }

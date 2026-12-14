@@ -1,5 +1,6 @@
 # The XRD of the http-route interface: an HTTP route to one service at a
-# host under the installation's allowed domains. The core every adapter
+# host under the installation's allowed domains, through a Gateway of its
+# own or the shared one of the gateway service it names. The core every adapter
 # honours sits at spec, each adapter's extensions at
 # spec.extensions.<adapterKey>, which Pacto validates against that adapter's
 # schema; the adapter picks the Composition. Status carries the outputs the
@@ -27,7 +28,7 @@ spec:
               type: object
               required: [host, visibility]
               x-kubernetes-validations:
-                - {rule: "self.visibility != 'public' || has(self.tls)", message: a public route needs tls.certificate}
+                - {rule: "self.visibility != 'public' || has(self.tls) || has(self.gateway)", message: a public route needs tls.certificate or a gateway}
               properties:
                 host:
                   type: string
@@ -77,6 +78,16 @@ spec:
                   minimum: 1
                   maximum: 300
                   default: 30
+                gateway:
+                  type: string
+                  description: The gateway service the route attaches to; unset, the route runs a Gateway of its own.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
+                interface:
+                  type: string
+                  description: The service's interface the route sends requests to; Pacto sets port from it.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
                 port:
                   type: integer
                   description: The port of the service's Kubernetes Service the route sends requests to.

@@ -101,7 +101,10 @@ func TestStarterGoldenPathVariableRefusals(t *testing.T) {
 	for _, e := range entries(s, catalogpack.KindTemplate) {
 		from := filepath.Join(tree, e.Path)
 		vars := jsonDoc(t, filepath.Join(from, block.VariablesFile))
-		skeleton := bundleDir(t, from).Service.Template.Skeletons[0].ID
+		skeleton := "" // a path with no skeletons (shared-gateway) starts without one
+		if sk := bundleDir(t, from).Service.Template.Skeletons; len(sk) > 0 {
+			skeleton = sk[0].ID
+		}
 		cases := map[string]struct {
 			vars map[string]any
 			code refusal.Code

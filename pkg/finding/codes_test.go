@@ -44,6 +44,12 @@ func TestCategoryOf(t *testing.T) {
 		CodeIdentityProviderNotAllowed:   CategoryConfigurationViolation,
 		CodePublicRouteWithoutTLS:        CategoryConfigurationViolation,
 		CodeUIExposedWithoutLogin:        CategoryConfigurationViolation,
+		CodePublicGatewayWithoutTLS:      CategoryConfigurationViolation,
+		CodeRoutePortNotAnInterface:      CategoryConfigurationViolation,
+		CodeNoPortForPolicy:              CategoryConfigurationViolation,
+		CodeNoEgressTarget:               CategoryConfigurationViolation,
+		CodeEgressUnenforceable:          CategoryConfigurationViolation,
+		CodeWouldDenyObservedFlow:        CategoryRuntimeDrift,
 		CodeReplicasNeedPersistence:      CategoryConfigurationViolation,
 		CodeAllowedListUnchecked:         CategoryInconclusive,
 		CodeDependencyOfferingUnchecked:  CategoryInconclusive,
@@ -114,6 +120,7 @@ func expectedSeverities() map[Code]Severity {
 		CodeAdapterPartialCoverage:      SeverityWarning,
 		CodeExtensionNotApplied:         SeverityWarning,
 		CodeOfferingNotPortable:         SeverityWarning,
+		CodeEgressUnenforceable:         SeverityWarning,
 		// A dependency's lifecycle and an expired environment: the contract
 		// is still well formed, and a verdict that flips with the calendar
 		// stays a warning.

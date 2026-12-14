@@ -25,15 +25,18 @@ service:
     team: checkout
   origin:
     digest: <the path's bundle digest>
-    ref: oci://ghcr.io/trianalab/pacto/catalog/http-postgres:1.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/http-postgres:1.2.0
     skeleton: dotnet
 capabilities:
-  - type: health
-  - type: metrics
+  - binding:
+      interface: api
+      path: /healthz
+      type: http
+    type: health
 configurations:
   - configuration: provisioning
     name: database
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.1.0
     required: true
     values:
       backupBucket: backups
@@ -45,10 +48,6 @@ configurations:
     required: true
     values:
       quotaGi: 10
-dependencies:
-  - compatibility: ^1.0.0
-    name: postgresql
-    required: true
 environments:
   - file: environments/staging.yaml
     name: staging
@@ -63,28 +62,28 @@ readiness:
   claims:
     - category: security
       description: The http-route certificate is Ready and not expiring
-      evidence: required by golden path http-postgres 1.1.0; add evidence
+      evidence: required by golden path http-postgres 1.2.0; add evidence
       id: tls-certificate
       status: not-done
       type: other
       weight: 30
     - category: backup-recovery
       description: A point-in-time recovery of the database was rehearsed
-      evidence: required by golden path http-postgres 1.1.0; add evidence
+      evidence: required by golden path http-postgres 1.2.0; add evidence
       id: backup-restore-test
       status: not-done
       type: report
       weight: 30
     - category: observability
       description: A dashboard of the API's request rate, errors and latency
-      evidence: required by golden path http-postgres 1.1.0; add evidence
+      evidence: required by golden path http-postgres 1.2.0; add evidence
       id: dashboard
       status: not-done
       type: url
       weight: 20
     - category: documentation
       description: An on-call runbook for the API
-      evidence: required by golden path http-postgres 1.1.0; add evidence
+      evidence: required by golden path http-postgres 1.2.0; add evidence
       id: runbook
       status: not-done
       type: document

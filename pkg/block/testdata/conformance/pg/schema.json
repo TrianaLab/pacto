@@ -16,6 +16,9 @@
     "visibility": {"type": "string", "enum": ["public", "internal"]},
     "replicas": {"type": "integer", "minimum": 1, "maximum": 5, "x-pacto-tier": "tunable"},
     "persistence": {"type": "boolean"},
+    "gatewayClass": {"type": "string", "enum": ["public", "internal"]},
+    "interface": {"type": "string", "maxLength": 63, "x-pacto-interface": "port"},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
     "target": {"type": "string", "enum": ["in-cluster", "prod-eu"], "x-pacto-tier": "tunable", "x-pacto-provider-config": {"apiVersion": "aws.upbound.io/v1beta1", "kind": "ProviderConfig"}},
     "tls": {"type": "object", "additionalProperties": false, "properties": {"certificate": {"type": "string", "maxLength": 63}}},
     "ui": {"type": "object", "additionalProperties": false,
@@ -27,5 +30,7 @@
   "then": {"required": ["tls"], "x-pacto-refusal": "PublicRouteWithoutTLS", "description": "name a certificate configuration in tls.certificate, or make the route internal"},
   "allOf": [{
     "if": {"properties": {"replicas": {"minimum": 2}}, "required": ["replicas"]},
-    "then": {"properties": {"persistence": {"const": true}}, "required": ["persistence"], "x-pacto-refusal": "ReplicasNeedPersistence", "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1"}}]
+    "then": {"properties": {"persistence": {"const": true}}, "required": ["persistence"], "x-pacto-refusal": "ReplicasNeedPersistence", "description": "set persistence: true, so each replica keeps a volume, or keep replicas at 1"}}, {
+    "if": {"properties": {"gatewayClass": {"const": "public"}}, "required": ["gatewayClass"]},
+    "then": {"required": ["tls"], "x-pacto-refusal": "PublicGatewayWithoutTLS", "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal"}}]
 }

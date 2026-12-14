@@ -11,7 +11,7 @@
 pactoVersion: "2.6"
 service:
   name: http-postgres
-  version: 1.1.0
+  version: 1.2.0
   summary: An HTTP API with a PostgreSQL database and point-in-time recovery into a bucket
   owner:
     team: platform
@@ -28,13 +28,9 @@ interfaces:
     type: openapi
     ref: interfaces/openapi.yaml
     visibility: internal
-dependencies:
-  - name: postgresql
-    required: true
-    compatibility: ^1.0.0
 configurations:
   - name: database
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.1.0
     configuration: provisioning
     required: true
     values:
@@ -59,9 +55,12 @@ state:
     scope: local
     durability: ephemeral
   dataCriticality: low
+# What the operator checks on the running service: every skeleton answers
+# GET /healthz on the api interface. The database is the configuration's,
+# so it is no dependency on a service.
 capabilities:
   - type: health
-  - type: metrics
+    binding: {type: http, interface: api, path: /healthz}
 readiness:
   minScore: 80
   expires: "2027-12-01"

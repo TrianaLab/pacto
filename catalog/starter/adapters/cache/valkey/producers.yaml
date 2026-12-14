@@ -15,3 +15,6 @@ outputs:
   # server's host and port beside the password; a consumer's workload
   # reads it (Pacto wires it as a connection).
   secret: "{name}-valkey-auth"
+  # The chart labels its pods app.kubernetes.io/name: valkey; a default-deny
+  # environment allows a consumer egress there on 6379.
+  endpoint: {port: 6379, protocol: TCP, selector: {app.kubernetes.io/name: valkey}}

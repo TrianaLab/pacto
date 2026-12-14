@@ -128,6 +128,8 @@ spec:
                 - buckets.catalog.pacto.trianalab.io
                 - caches.catalog.pacto.trianalab.io
                 - dnsrecords.catalog.pacto.trianalab.io
+                - gateways.catalog.pacto.trianalab.io
+                - grpcroutes.catalog.pacto.trianalab.io
                 - models.catalog.pacto.trianalab.io
                 - observabilities.catalog.pacto.trianalab.io
                 - oidcauths.catalog.pacto.trianalab.io

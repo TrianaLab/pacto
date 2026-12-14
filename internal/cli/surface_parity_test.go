@@ -680,6 +680,11 @@ func blockRows() []surfaceRow {
 	const whyKey = "covered by pacto_block_plan: a shared dashboard plans and publishes only from a subject the viewer's view shows, named as POST /api/fleet/declare names it; the CLI and MCP name the subject in the start"
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
+	const pubSet = "POST /api/block/publish/set"
+	const whySet = "covered by pacto_block_publish: an ordered publish of several reviewed changes: the route takes them with their intent digests, MCP names the plans it keeps by intent_digests and the CLI repeats --plan"
+	const pv = "POST /api/block/preview"
+	const whyPreview = "covered by pacto_block_publish: with preview, MCP runs the plans intent_digests names, its preview object carrying offering (a name or an oci:// ref), compatibility, values and ttl_minutes; the CLI spells them --offering, --compatibility, --values and --ttl, the dashboard body.offering and body.ttlMinutes"
+	const whyInterface = "the CLI spells start.scratch.interfaces and start.external.interfaces --interface <name>:<port>/<protocol>: pacto_block_plan and the dashboard set them in start"
 	const whyLocal = "a person's local signing: MCP callers are agents and never sign a published block"
 	const whyCLIPage = "the CLI pages with the index's own position; MCP and the dashboard carry it in an opaque cursor"
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
@@ -737,6 +742,24 @@ func blockRows() []surfaceRow {
 			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
 			{"", "", plan + " body.serviceKey", whyKey},
 			{"", "", pub + " body.serviceKey", whyKey},
+			{"block publish --change-set", "pacto_block_publish.change_set", pub + " body.changeSet", ""},
+			{"", "", pubSet + " body.changeSet", whySet},
+			{"block publish --resume-from", "pacto_block_publish.resume_from", pubSet + " body.resumeFrom", ""},
+			{"", "pacto_block_publish.intent_digests", pubSet + " body.changes", whySet},
+			{"block preview --plan", "pacto_block_publish.preview", pv + " body.changes", whyPreview},
+			{"block preview --offering", "", pv + " body.offering", whyPreview},
+			{"block preview --compatibility", "", "", whyPreview},
+			{"block preview --values", "", "", whyPreview},
+			{"block preview --ttl", "", pv + " body.ttlMinutes", whyPreview},
+			{"block preview --change-set", "", pv + " body.changeSet", whyPreview},
+			{"block preview --discard", "pacto_block_publish.discard_preview", pv + "/discard body.refs", ""},
+			{"", "", pv + "/discard body.changeSet", whySet},
+			{"block preview --registry", "", "", "the CLI names the registry it reads the offering's fleet from; MCP and the dashboard read the caller's view"},
+			{"block preview --output", "", "", whyOutput},
+			{"block preview --trust-file", "", "", whyTrustFile},
+			{"block plan --interface", "", "", whyInterface},
+			{"block publish --interface", "", "", whyInterface},
+			{"block test --interface", "", "", whyInterface},
 		},
 		alike("block list", "pacto_block_list", list, "", "registry", "kind"),
 		alike("block list", "", "", whyOutput, "output"),
@@ -796,6 +819,8 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", whyOrphan, "orphan"),
 		alike("block publish", "", "", whyOrphan, "orphan"),
 		alike("block test", "", "", whyOrphan, "orphan"),
+		[]surfaceRow{{"", "pacto_block_plan.origin", plan + " body.origin", "the canvas names itself as a change's origin, so an environment it adds denies by default; the CLI draws no canvas"},
+			{"", "", pub + " body.origin", whyPub}},
 		[]surfaceRow{{"block plan --accept-vulnerability", "pacto_block_plan.accept_vulnerability", plan + " body.acceptVulnerability", whyException},
 			{"block publish --accept-vulnerability", "", pub + " body.acceptVulnerability", whyPub}},
 		alike("block plan", "", "", whyException, "until", "reason"),
@@ -975,6 +1000,7 @@ var excludedRoutes = map[string]string{
 	"GET /api/fleet/federation":                   "covered by pacto_fleet_status: what a parent installation reads from this one with its fleet-read token, answered to agents as the parent's installations",
 	"GET /api/session":                            "browser only: the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "covered by pacto_fleet_status: the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
+	"GET /api/live/stream":                        "browser only: tells an open page when the published snapshot changed so it rereads; the CLI and MCP build a fresh snapshot, with its asOf, on every call",
 	"POST /api/refresh":                           "browser only: rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",
 }
 
@@ -1538,6 +1564,7 @@ var jsonRuns = map[string][]string{
 	"fleet cost":              {},
 	"block plan":              {"service", "--start", "external:stripe"},
 	"block publish":           {"service", "--start", "external:stripe"},
+	"block preview":           {"--discard", "oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"ci":                      {"."},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},

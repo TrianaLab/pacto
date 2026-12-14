@@ -215,3 +215,27 @@ func TestEnvPairsBounded(t *testing.T) {
 		t.Errorf("sorted %+v", got)
 	}
 }
+
+// TestCallEnvironments: an observed relationship names the environments its
+// calls ran in, from both ends' targets; one with no end mapped, or one that
+// kept as many pairs as it may, names none.
+func TestCallEnvironments(t *testing.T) {
+	q := envFleet(t, []RawTarget{
+		envTarget("shop", "orders", "prod"), envTarget("shop", "orders", "dev"),
+		envTarget("shop", "payments", "prod"), envTarget("shop", "payments", "dev"),
+	},
+		seen(wid("", "shop", "orders", "prod"), wid("", "shop", "payments", "prod"), time.Minute),
+		seen(wid("", "shop", "orders", "dev"), wid("", "shop", "payments", "dev"), time.Minute))
+	i := slices.IndexFunc(q.snap.Relationships, func(r Relationship) bool { return r.Provenance == ProvenanceObserved })
+	rel := q.snap.Relationships[i]
+	if got := q.snap.CallEnvironments(rel); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Fatalf("%v", got)
+	}
+	rel.envPairs = make([]envPair, maxEnvPairs)
+	if got := q.snap.CallEnvironments(rel); got != nil {
+		t.Fatalf("a full relationship narrowed: %v", got)
+	}
+	if got := q.snap.CallEnvironments(Relationship{}); got != nil {
+		t.Fatalf("%v", got)
+	}
+}

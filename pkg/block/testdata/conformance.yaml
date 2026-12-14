@@ -149,6 +149,68 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: PublicRouteWithoutTLS
+  - name: public gateway without TLS
+    kinds: [service, offering]
+    fixture: public-gateway
+    input: "a public gateway class with no tls, which the offering's coded rule refuses"
+    form: n/a
+    mcp: PublicGatewayWithoutTLS
+    check: PublicGatewayWithoutTLS
+    plan: PublicGatewayWithoutTLS
+    admission: n/a
+    after_apply: n/a
+    kind: PublicGatewayWithoutTLS
+  - name: route port not an interface
+    kinds: [service]
+    fixture: route-port
+    input: "interface: api names an interface that declares no port, so the route has nothing to send requests to; block check and plan read values alone, without the service's interfaces"
+    form: n/a
+    mcp: n/a
+    check: RoutePortNotAnInterface
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: no port for a network policy
+    kinds: [service]
+    input: "in an environment whose placement sets limits.defaultDeny, a dependency on a provider interface with no port, a route naming an interface with no port, or a data offering whose adapter endpoint names no port"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: NoPortForPolicy
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: no egress target
+    kinds: [service]
+    input: "in a default-deny environment, an external dependency with no cidrs while the cluster reports no CNI that enforces FQDN policies"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: NoEgressTarget
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: egress unenforceable
+    kinds: [service]
+    input: "in a default-deny environment, a data offering whose adapter endpoint names no pods or address range, or an external dependency only an FQDN policy reaches (a warning)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EgressUnenforceable
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: would deny an observed flow
+    kinds: [service, ladder]
+    input: "an observed call no contract declares, in an environment whose placement denies by default or a ladder change that turns defaultDeny on"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: WouldDenyObservedFlow
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: UI exposed without login
     kinds: [service, offering]
     fixture: ui-without-login

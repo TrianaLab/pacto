@@ -17,3 +17,6 @@ outputs:
   # composes; a consumer's workload reads it (Pacto wires it as a
   # connection).
   secret: "{name}-s3"
+  # The server pods are labelled app.kubernetes.io/name: seaweedfs; a
+  # default-deny environment allows a consumer egress there on 8333, the S3 API.
+  endpoint: {port: 8333, protocol: TCP, selector: {app.kubernetes.io/name: seaweedfs}}

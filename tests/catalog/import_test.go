@@ -240,8 +240,8 @@ func TestStarterCatalogPlan(t *testing.T) {
 		row := r.(map[string]any)
 		lines = append(lines, strings.Join([]string{row["action"].(string), row["kind"].(string), strings.TrimPrefix(row["target"].(string), si.registry+"/")}, " "))
 	}
-	if len(rows) != 90 {
-		t.Errorf("the plan lists %d entries, want 90", len(rows))
+	if len(rows) != 101 {
+		t.Errorf("the plan lists %d entries, want 101", len(rows))
 	}
 	pem, _ := os.ReadFile(si.trust)
 	pubs, _ := docs[0]["publishers"].([]any)
@@ -430,7 +430,7 @@ func TestStarterBindingGate(t *testing.T) {
 			t.Errorf("%s: rebinding the adapters it binds needs a person", e.Name)
 		}
 	}
-	rds := "oci://" + si.registry + "/adapters/postgresql/aws-rds:1.0.0@" + headDigest(t, si.reg, si.registry+"/adapters/postgresql/aws-rds:1.0.0")
+	rds := "oci://" + si.registry + "/adapters/postgresql/aws-rds:1.1.0@" + headDigest(t, si.reg, si.registry+"/adapters/postgresql/aws-rds:1.1.0")
 	change := block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: si.registry, Edit: &block.Edit{Set: map[string]any{"adapters.production.ref": rds}}}
 	if _, err := k.PlanChange(ctx, change); !refused(err, refusal.ParameterRequired) {
 		t.Fatalf("awsRds bound with no platform values: %v", err)
@@ -456,8 +456,8 @@ func TestStarterBindingGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref.Version != "1.1.1" {
-		t.Errorf("published %s, want the next patch 1.1.1", ref.Version)
+	if ref.Version != "1.2.1" {
+		t.Errorf("published %s, want the next patch 1.2.1", ref.Version)
 	}
 	got := si.binding(t, "postgresql@"+ref.Digest)
 	if got.Adapters["production"].Ref != rds || got.Adapter == "" {
@@ -465,7 +465,7 @@ func TestStarterBindingGate(t *testing.T) {
 	}
 
 	// A second offering of the interface: --implements copies its core.
-	iface := "oci://" + si.registry + "/interfaces/postgresql:1.0.0@" + headDigest(t, si.reg, si.registry+"/interfaces/postgresql:1.0.0")
+	iface := "oci://" + si.registry + "/interfaces/postgresql:1.1.0@" + headDigest(t, si.reg, si.registry+"/interfaces/postgresql:1.1.0")
 	p, err = k.PlanChange(ctx, block.Change{Kind: block.KindOffering, Name: "postgresql-dedicated", Registry: si.registry, Owner: "platform",
 		Edit: &block.Edit{Set: map[string]any{"implements": iface, "adapter": got.Adapter}}})
 	if err != nil {

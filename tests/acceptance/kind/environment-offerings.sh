@@ -467,7 +467,7 @@ route_up() {
   waits="$(vc -n "$IDP_NS" logs deploy/pacto-operator-crossplane-adapter 2>/dev/null | grep -E 'waiting for the change|did not read Ready' || true)"
   [ -z "$waits" ] || printf '  adapter: %s\n' "${waits//$'\n'/$'\n'  adapter: }"
   stuck="$(grep -F 'did not read Ready or Failed within the bound' <<<"$waits" || true)"
-  [ -z "$stuck" ] || fail "the member's crossplane adapter waited out its ReadyBound on a change: $stuck"
+  [ -z "$stuck" ] || fail "the member's crossplane adapter waited out its ReadyBound on a change: $stuck; the member's Gateways: $(vc get gateways.gateway.networking.k8s.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", class: .spec.gatewayClassName, addresses: .status.addresses, conditions: [.status.conditions[]? | {type, status, reason, message, lastTransitionTime}], listeners: [.status.listeners[]? | {name, conditions: [.conditions[]? | {type, status, reason, lastTransitionTime}]}]}]'); its Certificates: $(vc get certificates.cert-manager.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, secret: .spec.secretName, conditions: [.status.conditions[]? | {type, status, reason, lastTransitionTime}]}]')"
   pass "the member's crossplane adapter read every change of payments Ready within its bound"
   # Where the member's operations spent their time, for the run's timing.
   vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -r '.items[] | "  timeline: \(.metadata.name) \(.spec.type | split("/") | last) created \(.metadata.creationTimestamp) \([.status.conditions[]? | "\(.type)=\(.status) \(.lastTransitionTime) \(.reason)"] | join(", "))"' 2>/dev/null || true
