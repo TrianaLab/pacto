@@ -458,7 +458,7 @@ test-acceptance-kind-multi-cluster:
 # the member's targets in, an ungranted record is not counted, a new key reads
 # pending and a removal takes the targets out.
 test-acceptance-kind-cluster-join:
-	bash tests/acceptance/kind/cluster-join.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/cluster-join.yaml
 
 # Find candidate clusters and install a member through Argo CD and Flux on two
 # kind clusters and a zot: the hub's inventory lists the member unmatched
@@ -469,7 +469,7 @@ test-acceptance-kind-cluster-join:
 # and the pushed Flux bootstrap pins its digest so a re-pointed tag changes
 # nothing.
 test-acceptance-kind-cluster-install:
-	bash tests/acceptance/kind/cluster-install.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/cluster-install.yaml
 
 # Review people in a member cluster through its outbound channel on two kind
 # clusters, Keycloak (issuer A, token exchange) and Dex (issuer B): the member
@@ -479,7 +479,7 @@ test-acceptance-kind-cluster-install:
 # an idle link outlives the ingress timeout, a stopped member is hidden, no
 # token is logged and the member may not impersonate.
 test-acceptance-kind-member-review:
-	bash tests/acceptance/kind/member-review.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/member-review.yaml
 
 # Deliver to a remote cluster through its member on two kind clusters and an
 # authenticated zot: a person's signed request on the member's request stream
@@ -490,7 +490,7 @@ test-acceptance-kind-member-review:
 # allowlist, without a grant or from an unlisted issuer are refused or never
 # answered; the apply survives the member's Pacto stopping and the registry going.
 test-acceptance-kind-delivery-member:
-	bash tests/acceptance/kind/delivery-member.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-member.yaml
 
 # Operator-managed OFFLINE observation packaging: a declared Helm observation
 # source becomes a read-only mount whose stable Data Source identity and observed
@@ -628,7 +628,7 @@ test-acceptance-kind-delivery-environments:
 # A platform map with two ladders that share dev and production: each service
 # gets its Stages along the ladder the map assigns it, by its team or by default.
 test-acceptance-kind-delivery-ladders:
-	bash tests/acceptance/kind/delivery-ladders.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-ladders.yaml
 
 # The day-one budget: a first install asks a person for no configuration value,
 # sees the running workloads as inferred services within one fleet refresh with

@@ -157,27 +157,28 @@
       "cluster-install": {
         "go": [
           "cmd/pacto",
-          "tests/acceptance/kind/joinsign"
+          "tests/acceptance/kind/joinsign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/scripts/retry.sh",
-          "tests/acceptance/kind/argocd-lib.sh",
-          "tests/acceptance/kind/cluster-install.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/joinsign/**"
+          "tests/acceptance/kind/joinsign/**",
+          "tests/acceptance/kind/scenarios/cluster-install.yaml",
+          "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
         ]
       },
       "cluster-join": {
         "go": [
           "cmd/pacto",
-          "tests/acceptance/kind/joinsign"
+          "tests/acceptance/kind/joinsign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/cluster-join.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/joinsign/**"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/joinsign/**",
+          "tests/acceptance/kind/scenarios/cluster-join.yaml",
+          "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
         ]
       },
       "crossplane-provisioning": {
@@ -316,14 +317,14 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
-          "tests/acceptance/kind/laddersign"
+          "tests/acceptance/kind/laddersign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-ladders.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/laddersign/**"
+          "tests/acceptance/kind/laddersign/**",
+          "tests/acceptance/kind/scenarios/delivery-ladders.yaml"
         ]
       },
       "delivery-lifecycle": {
@@ -341,15 +342,15 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/delivery-member.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh"
+          "tests/acceptance/kind/scenarios/delivery-member.yaml",
+          "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
         ]
       },
       "environment-offerings-ci": {
@@ -743,14 +744,14 @@
       },
       "member-review": {
         "go": [
-          "tests/acceptance/kind/joinsign"
+          "tests/acceptance/kind/joinsign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "release/scripts/retry.sh",
           "tests/acceptance/kind/fixtures/member/**",
           "tests/acceptance/kind/joinsign/**",
-          "tests/acceptance/kind/member-review.sh"
+          "tests/acceptance/kind/scenarios/member-review.yaml"
         ]
       },
       "multi-cluster": {
