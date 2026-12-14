@@ -34,4 +34,16 @@ describe('zoom memory', () => {
     await frames();
     expect(document.activeElement).toBe(b);
   });
+  it('hands focus back to a dangling referrer, not to the ghost block drawn for the same digest before it (ChainOne marks a referrer data-chref)', async () => {
+    document.body.innerHTML = '<div id="app"><button class="ch-blk ch-ghost" data-chz="d" data-ev="d">ghost</button><button class="ch-ref" data-chref="1" data-chz="d" data-ev="d">ref</button></div>';
+    const ref = document.querySelector<HTMLElement>('[data-chref]')!;
+    ref.click();
+    hc('#/audit?view=chain', '#/audit?view=chain&focus=d');
+    document.querySelector('#app')!.insertAdjacentHTML('beforeend', '<section class="mt-card"><h2>d</h2></section>');
+    await frames();
+    document.querySelector('section.mt-card')!.remove();
+    hc('#/audit?view=chain&focus=d', '#/audit?view=chain');
+    await frames();
+    expect(document.activeElement).toBe(ref);
+  });
 });

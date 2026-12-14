@@ -116,8 +116,8 @@ describe('the catalog pages', () => {
   it('Request: the service field starts empty and focused with your services first, and a service that uses it already is told the request changes its settings (M16 phase 10)', async () => {
     entities.mockImplementation(async (q: { text?: string; viewScope?: string }) => {
       const all = [{ label: 'payments-service', owner: 'payments-team' }, { label: 'orders-service', owner: 'orders-team' }, { label: 'pay-agent', owner: 'payments-team' }];
-      const mine = q.viewScope === 'me' ? all.filter((r) => r.owner === 'payments-team') : all;
-      return { entities: mine.filter((r) => !q.text || r.label.includes(q.text)) };
+      const mine = q.viewScope === 'teams' ? all.filter((r) => r.owner === 'payments-team') : all;
+      return { entities: mine.filter((r) => !q.text || r.label.includes(q.text)), meta: { scope: { scope: q.viewScope } } };
     });
     detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { total: 1, items: [{ consumer: { label: 'payments-service', status: 'Compliant' } }] } } });
     show('#/offerings/postgresql/request', { off: pg });
@@ -127,7 +127,7 @@ describe('the catalog pages', () => {
     expect(document.activeElement).toBe(inp);
     inp.value = 'pay'; inp.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], declaration: 'declared', template: 'exclude', text: 'pay', viewScope: 'me' }));
+    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], declaration: 'declared', template: 'exclude', text: 'pay', viewScope: 'teams' }));
     expect([...document.querySelectorAll('#rq-svcs option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['pay-agent', 'payments-service']);
     expect(document.querySelector('[data-cf-review]')?.textContent, 'no service: nothing to request').toBe('Nothing to publish');
     inp.value = 'payments-service'; inp.dispatchEvent(new Event('change', { bubbles: true }));

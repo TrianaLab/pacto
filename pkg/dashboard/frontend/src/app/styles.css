@@ -2066,3 +2066,5 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 /* a fold's marker keeps one width open and closed (the two glyphs differ in width in some fonts, so the trigger jumped) */
 .map-leg > summary, .mq-done summary { list-style: none; } .map-leg > summary::-webkit-details-marker, .mq-done summary::-webkit-details-marker { display: none; }
 .map-leg > summary::before, .mq-done summary::before { content: '▸'; display: inline-block; inline-size: 1em; text-align: center; } .map-leg[open] > summary::before, .mq-done[open] summary::before { content: '▾'; }
+.kvg a.apv { display: inline-block; max-inline-size: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } /* a name in a facts list never breaks at its hyphen (eu-us) */
+.tag-t { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a chip's text in its own box, so the ellipsis paints (it never does on the flex chip itself) */
