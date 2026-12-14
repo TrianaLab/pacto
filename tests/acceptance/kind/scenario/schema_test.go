@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,5 +166,56 @@ func TestActionKind(t *testing.T) {
 	}
 	if k := (Action{Pass: "x"}).kind(); k != "pass" {
 		t.Errorf("kind %q", k)
+	}
+}
+
+func TestCheckRefsParameterSaveNames(t *testing.T) {
+	dir := t.TempDir()
+	macros := `macros:
+  publish:
+    - run: [true]
+      save: ${var}
+    - use: tag
+      with: {svc: "${svc}", out: "${var}"}
+  tag:
+    - run: [true]
+      save: {var: "C_${svc}_${out}"}
+    - use: tag
+      with: {svc: "${svc}", out: "${out}"}
+`
+	uses := `      - use: publish
+        with: {var: G, svc: shop}
+      - use: publish
+        with: {var: "${H_NAME}", svc: "${RUNTIME}"}
+`
+	vars := "vars: {H_NAME: H, RUNTIME: x}\n"
+	if _, err := Load(writeScenario(t, dir, "ok.yaml", header+vars+macros+steps(uses + "      - pass: ${G} ${C_shop_G} ${C_any_G}\n")[len(header):])); err != nil {
+		t.Fatal(err)
+	}
+	for name, ref := range map[string]string{
+		// save: ${var} is G or what a var gives: neither defines NOPE.
+		"all parameter": "NOPE",
+		// C_${svc}_${out} is C_shop_G, C_<anything>_G or C_<anything>_<anything>
+		// from the runtime value: the literal C_ prefix is required.
+		"pattern prefix": "D_shop_G",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(writeScenario(t, dir, "s.yaml", header+vars+macros+steps(uses + "      - pass: ${G} ${" + ref + "}\n")[len(header):]))
+			if err == nil || !strings.HasSuffix(err.Error(), "save names them): "+ref) {
+				t.Fatalf("Load: %v, want %s undefined", err, ref)
+			}
+		})
+	}
+}
+
+func TestSavedNamesBounded(t *testing.T) {
+	w := &refWalker{defined: map[string]bool{}, with: map[string][]string{}, memo: map[string][]string{}, seen: map[string]bool{}}
+	for i := 0; i < 100; i++ {
+		w.with["a"] = append(w.with["a"], fmt.Sprint(i))
+	}
+	w.savedNames("X${a}_${a}")
+	// 10000 names: the first 4095 are defined, the rest define nothing.
+	if !w.known("X0_0") || w.known("X99_99") || len(w.defined) != maxNames-1 || len(w.patterns) != 0 {
+		t.Errorf("defined %d, patterns %d", len(w.defined), len(w.patterns))
 	}
 }

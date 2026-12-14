@@ -743,17 +743,21 @@ var (
 )
 
 // checkRefs: every ${NAME} outside harness lines names a var, an export, a
-// macro parameter, a saved value or a builtin, or has a default. A name a
-// save builds from parameters (C_${svc}_${ver}) is matched as a pattern.
+// macro parameter, a saved value or a builtin, or has a default. A save
+// name built from parameters (C_${svc}_${ver}, ${var}) defines the names
+// the use sites' with values give it (savedNames).
 func (sc *Scenario) checkRefs() error {
 	var tree any
 	b, _ := json.Marshal(sc)
 	_ = json.Unmarshal(b, &tree)
-	w := &refWalker{defined: map[string]bool{}}
+	w := &refWalker{defined: map[string]bool{}, with: map[string][]string{}, memo: map[string][]string{}, seen: map[string]bool{}}
 	for _, n := range append(append(append([]string{}, sc.Vars.Keys...), sc.Harness.Exports...), builtinVar...) {
 		w.defined[n] = true
 	}
 	w.walk(tree, "")
+	for _, t := range w.saves {
+		w.savedNames(t)
+	}
 	var missing []string
 	for _, r := range w.refs {
 		if !w.known(r) && !contains(missing, r) {
@@ -767,9 +771,14 @@ func (sc *Scenario) checkRefs() error {
 }
 
 // refWalker collects, over a scenario as JSON, the names it defines (with
-// keys, save vars) and the names it refers to.
+// keys, save vars), the values each with key is given, the save names built
+// from ${...} and the names it refers to.
 type refWalker struct {
 	defined  map[string]bool
+	with     map[string][]string
+	saves    []string
+	memo     map[string][]string
+	seen     map[string]bool
 	patterns []*regexp.Regexp
 	refs     []string
 }
@@ -782,8 +791,9 @@ func (w *refWalker) walk(v any, key string) {
 				continue
 			}
 			if with, ok := sub.(map[string]any); ok && k == "With" {
-				for p := range with {
+				for p, val := range with {
 					w.defined[p] = true
+					w.with[p] = append(w.with[p], fmt.Sprint(val))
 				}
 			}
 			w.walk(sub, k)
@@ -800,11 +810,7 @@ func (w *refWalker) walk(v any, key string) {
 func (w *refWalker) str(t, key string) {
 	if key == "Var" {
 		if strings.Contains(t, "${") {
-			parts := paramRe.Split(t, -1)
-			for i := range parts {
-				parts[i] = regexp.QuoteMeta(parts[i])
-			}
-			w.patterns = append(w.patterns, regexp.MustCompile("^"+strings.Join(parts, ".+")+"$"))
+			w.saves = append(w.saves, t)
 		}
 		w.defined[t] = true
 	}
@@ -813,6 +819,90 @@ func (w *refWalker) str(t, key string) {
 			w.refs = append(w.refs, m[1])
 		}
 	}
+}
+
+// maxNames bounds the names one save template expands to.
+const maxNames = 4096
+
+// wildcard stands, in an alternative, for a part no with value gives.
+const wildcard = "\x00"
+
+// savedNames defines what a save name built from ${...} can be: each
+// parameter takes every value a with gives it (and those values are
+// expanded the same way); what no with gives (a saved value, a var) is a
+// wildcard. A name with no literal left matches everything, so it defines
+// nothing: a typo next to it is still caught.
+func (w *refWalker) savedNames(t string) {
+	for _, alt := range w.alternatives(t) {
+		switch {
+		case strings.ReplaceAll(alt, wildcard, "") == "":
+		case !strings.Contains(alt, wildcard):
+			w.defined[alt] = true
+		case !w.seen[alt]:
+			w.seen[alt] = true
+			parts := strings.Split(alt, wildcard)
+			for i := range parts {
+				parts[i] = regexp.QuoteMeta(parts[i])
+			}
+			w.patterns = append(w.patterns, regexp.MustCompile("^"+strings.Join(parts, ".+")+"$"))
+		}
+	}
+}
+
+// alternatives are what t can expand to: each ${p} every alternative of
+// every value p is given, anything else a wildcard.
+func (w *refWalker) alternatives(t string) []string {
+	out := []string{""}
+	last := 0
+	for _, loc := range append(paramRe.FindAllStringIndex(t, -1), []int{len(t), len(t)}) {
+		alts := []string{""}
+		if loc[1] > loc[0] {
+			alts = w.paramAlternatives(t[loc[0]+2 : loc[1]-1])
+		}
+		out = product(out, t[last:loc[0]], alts)
+		last = loc[1]
+	}
+	return out
+}
+
+// paramAlternatives, once per parameter: a parameter passed on to itself
+// (var: ${var}) adds nothing while its own alternatives are being read.
+func (w *refWalker) paramAlternatives(name string) []string {
+	if alts, ok := w.memo[name]; ok {
+		return alts
+	}
+	vals, ok := w.with[name]
+	if !ok {
+		return []string{wildcard}
+	}
+	w.memo[name] = nil
+	seen := map[string]bool{}
+	var alts []string
+	for _, v := range vals {
+		for _, a := range w.alternatives(v) {
+			if !seen[a] && len(alts) < maxNames {
+				seen[a] = true
+				alts = append(alts, a)
+			}
+		}
+	}
+	w.memo[name] = alts
+	return alts
+}
+
+// product appends lit and then each of alts to each prefix, at most
+// maxNames of them (past that, one wildcard stands for the rest).
+func product(prefixes []string, lit string, alts []string) []string {
+	var out []string
+	for _, p := range prefixes {
+		for _, a := range alts {
+			if len(out) == maxNames {
+				return append(out[:maxNames-1], wildcard)
+			}
+			out = append(out, p+lit+a)
+		}
+	}
+	return out
 }
 
 func (w *refWalker) known(name string) bool {
