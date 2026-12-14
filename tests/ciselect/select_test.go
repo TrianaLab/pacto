@@ -101,7 +101,7 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 	for _, g := range m.Kind.Groups {
 		allKind[g.Name] = g.Scenarios
 	}
-	pr := event{Name: "pull_request", HeadRef: "feat/x"}
+	pr := event{Name: "pull_request"}
 	cases := []struct {
 		name    string
 		changed []string
@@ -118,7 +118,9 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
 		{"a merge_group run selects from its diff like a pull request", []string{"tests/acceptance/kind/scenarios/gitops-kargo.yaml"}, event{Name: "merge_group"},
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
-		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", HeadRef: "changeset-release/main"},
+		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", VersionPR: true},
+			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
+		{"the Version PR's merge_group run runs everything", []string{".changeset/x.md"}, event{Name: "merge_group", VersionPR: true},
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 9}},
 		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/scenarios/gitops-kargo.yaml"}, pr,
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
@@ -151,7 +153,42 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := selectJobs(c.changed, c.ev, idx, m)
 			check(t, r, c.want)
+			if r.VersionPR != c.ev.VersionPR {
+				t.Errorf("version_pr = %v, want %v", r.VersionPR, c.ev.VersionPR)
+			}
 		})
+	}
+}
+
+// TestVersionPR: the one decision every Version PR guard in ci.yml reads. A
+// merge_group run has no head_ref, so it is the Version PR when it introduces
+// a ready release transaction over the queue's base, as detect.mjs decides.
+func TestVersionPR(t *testing.T) {
+	txn := func(ready bool, id string) []byte {
+		return []byte(fmt.Sprintf(`{"schema":"pacto-release-transaction/v1","ready":%v,"changedUnits":["core"],"transactionId":%q}`, ready, id))
+	}
+	released, unreleased := txn(true, "a"), txn(false, "a")
+	empty := []byte(`{"schema":"pacto-release-transaction/v1","ready":true,"changedUnits":[],"transactionId":"b"}`)
+	for _, c := range []struct {
+		name, event, headRef string
+		head, base           []byte
+		want                 bool
+	}{
+		{"the Version PR's pull_request run", "pull_request", "changeset-release/main", nil, nil, true},
+		{"a feature pull_request run", "pull_request", "feat/x", released, unreleased, false},
+		{"the Version PR's merge_group run", "merge_group", "", txn(true, "new"), released, true},
+		{"a merge_group run over an unready base", "merge_group", "", released, unreleased, true},
+		{"a merge_group run over a base with no transaction", "merge_group", "", released, nil, true},
+		{"a feature merge_group run carrying the last release's transaction", "merge_group", "", released, released, false},
+		{"a feature merge_group run with an unready transaction", "merge_group", "", unreleased, unreleased, false},
+		{"a ready transaction that releases nothing", "merge_group", "", empty, unreleased, false},
+		{"a merge_group run with no transaction", "merge_group", "", nil, released, false},
+		{"a push to main, even the Version PR's merge", "push", "", txn(true, "new"), released, false},
+		{"the schedule", "schedule", "", nil, nil, false},
+	} {
+		if got := versionPR(c.event, c.headRef, c.head, c.base); got != c.want {
+			t.Errorf("%s: versionPR = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -310,6 +347,22 @@ func TestCIWiresTheSelection(t *testing.T) {
 	for _, k := range outputs(result{}) {
 		if !strings.Contains(wf, k[0]+": ${{ steps.select.outputs."+k[0]+" }}") {
 			t.Errorf("the changes job does not expose the selector output %s", k[0])
+		}
+	}
+	// A merge_group run has no head_ref, so a guard that reads it calls the
+	// Version PR a feature PR in the merge queue. They all read version_pr.
+	if strings.Contains(wf, "github.head_ref") {
+		t.Error("ci.yml reads github.head_ref, which is empty in a merge_group run: use needs.changes.outputs.version_pr")
+	}
+	for _, guard := range []string{
+		"layout-full:\n    needs: changes\n    if: needs.changes.outputs.version_pr == 'true'\n",
+		"ci-oci:\n    needs: changes\n",
+		"if: ${{ needs.changes.outputs.version_pr != 'true' }}",
+		"&& needs.changes.outputs.version_pr != 'true'\n    runs-on",                                // release-dry-run
+		"if: needs.changes.outputs.release == 'true' && needs.changes.outputs.version_pr != 'true'", // release-version-test
+	} {
+		if !strings.Contains(wf, guard) {
+			t.Errorf("ci.yml lost the Version PR guard %q", guard)
 		}
 	}
 	_, req, _ := strings.Cut(wf, "\n  required:\n")
