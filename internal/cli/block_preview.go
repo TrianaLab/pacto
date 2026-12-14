@@ -18,6 +18,39 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
+// blockFlowGuide is the plain guidance pacto block plan --help and pacto
+// block preview --help share (cold test C11): the three ways to get a
+// temporary environment and which fits, the name and registry a plan takes,
+// and the chain from a plan to a running change.
+const blockFlowGuide = `Temporary environments: there are three ways to get one.
+  - pacto block preview --plan (pacto_block_publish with preview over MCP)
+    runs reviewed changes in an environment that ends at --ttl. Use it to
+    see a change work before you publish it.
+  - An environment the contract declares with lifetime temporary on an
+    environment offering (pacto_edit add_environments), planned with
+    pacto block plan environment-offering/<name>. Use it when the
+    environment belongs to the service, such as one per pull request.
+  - pacto block test --sandbox starts a test instance of one offering that
+    expires on its own. Use it to try an offering, not a service change.
+--values set the environment offering's parameters and its target, the
+place it runs, one of the targets the offering lists. pacto block get
+<offering> --detail schema lists them.
+
+Name and registry: for kind service the name is the service's bundle
+repository (service/oci://host/path) or its checkout (service/./dir); with
+a start it is the name of the new block. --registry is the registry the
+block is published to, as host/path.
+
+From a plan to a running change:
+  1. pacto block plan shows what would publish and its intent digest.
+  2. A person signs it with pacto block publish --plan. An agent writes a
+     draft, and a person accepts it.
+  3. pacto publish pushes the artifacts, when the contract has a publish
+     section.
+  4. A promote or a provision operation on a Stage: pacto delivery plan,
+     then pacto delivery propose.
+  5. A person approves it where a gate asks: pacto delivery approve.`
+
 // previewArgs are pacto block preview's own flags.
 type previewArgs struct {
 	plans, discard       []string
@@ -47,7 +80,9 @@ again without the environment, and a person approves the retire.
 
 --extend moves a preview's end to --ttl from now: each revision it published
 is published again with the later expires as <version>-preview.<id>.<n>,
-which supersedes it, and the environment stays. A later end needs no person.`,
+which supersedes it, and the environment stays. A later end needs no person.
+
+` + blockFlowGuide,
 		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
   pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
 

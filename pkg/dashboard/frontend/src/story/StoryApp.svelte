@@ -36,7 +36,10 @@
 
   let view = $state<State | null>(null);
   let announce = $state('');
+  // seconds the engine has been starting, null once it is ready; the demo starting, '' for none
   let waiting = $state<number | null>(null);
+  let up = $state(false);
+  let starting = $state('');
   // ticks the frame's control has been missing or hidden: past WAIT_TICKS the coach says the story waits for it
   let unseen = $state(0);
   const WAIT_TICKS = 15;
@@ -158,19 +161,19 @@
   }
 
   // Starts a demo from its first step; a demo other than the one open replaces it.
+  // The opening's demos stay disabled until the engine is ready (cold test C9), so a click always starts the demo it
+  // names; one a link started (?story) is the one marked while the engine starts.
   async function start(id = cur.id) {
-    if (waiting !== null) return;
+    if (starting) return;
     if (id !== cur.id) {
       cur = stories.find((x) => x.id === id) ?? cur;
       story = boot(null);
     }
-    waiting = 0;
-    const counter = setInterval(() => (waiting = (waiting ?? 0) + 1), 1000);
+    starting = id;
     try {
       await ready;
     } finally {
-      clearInterval(counter);
-      waiting = null;
+      starting = '';
     }
     story.start();
   }
@@ -422,6 +425,10 @@
   }
 
   onMount(() => {
+    waiting = 0;
+    const counter = setInterval(() => (waiting = (waiting ?? 0) + 1), 1000);
+    const done = () => { clearInterval(counter); waiting = null; up = true; };
+    ready.then(done, done);
     // ?story with no frame (a page's Show me how): that demo starts at its first step
     if (link.story && !link.frame) start();
     const timer = setInterval(() => { story.tick(); measure(); }, tickMs);
@@ -434,6 +441,7 @@
     window.addEventListener('hashchange', hashed);
     return () => {
       clearInterval(timer);
+      clearInterval(counter);
       for (const ev of INPUT) window.removeEventListener(ev, input, { capture: true });
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('popstate', popped);
@@ -492,7 +500,7 @@
   {#if view.phase === 'done'}
     <div class="sx-replay"><button type="button" onclick={replay}>Replay the story</button></div>
   {:else if frame.act === 'open'}
-    <Opening {stories} {downloadBytes} {waiting} onstart={start} onleave={() => story.leave()} />
+    <Opening {stories} {downloadBytes} {waiting} {up} {starting} onstart={start} onleave={() => story.leave()} />
   {:else}
     <DemoBar
       names={cur.acts} acts={prog.acts} act={frame.act} {at} total={prog.total} ended={frame.act === 'end'} {canNext}

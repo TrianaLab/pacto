@@ -107,6 +107,7 @@ describe('story chrome', () => {
   it('starts at the first frame of Fix once the engine is ready', async () => {
     const world = vi.fn(async () => {});
     open({ world });
+    await vi.advanceTimersByTimeAsync(0);
     q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal');
@@ -118,6 +119,7 @@ describe('story chrome', () => {
     open();
     expect(byText('Shorter story')).toBeFalsy();
     expect(q('[data-testid="story-short"]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
     q('[data-testid="story-start"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?frame=proposal');
@@ -301,11 +303,39 @@ describe('story chrome', () => {
 describe('the demos', () => {
   it('a demo picked from the menu starts at its first step, its name in the address', async () => {
     open();
+    await vi.advanceTimersByTimeAsync(0);
     q('[data-story-pick="delivery"]')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(location.search).toBe('?story=delivery&frame=see');
     expect(q('[data-act="see"]')?.textContent).toContain('Waiting');
     expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toEqual({ story: 'delivery', frame: 'see' });
+  });
+
+  it('keeps every demo disabled until the engine is ready, then starts the one clicked (C9)', async () => {
+    let up = () => {};
+    open({ ready: new Promise<void>((r) => { up = r; }) });
+    const picks = () => [...document.querySelectorAll<HTMLButtonElement>('[data-story-pick]')];
+    expect(picks().every((b) => b.disabled)).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(q('.sx-fine')?.textContent).toBe('Starting the engine, 2 s: the demos open when it is ready.');
+    up();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(picks().every((b) => !b.disabled)).toBe(true);
+    q('[data-story-pick="delivery"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(location.search).toBe('?story=delivery&frame=see');
+  });
+
+  it('marks the demo a link starts while the engine starts, never the first one (C9)', async () => {
+    history.replaceState(null, '', '/demo/?story=delivery');
+    let up = () => {};
+    open({ ready: new Promise<void>((r) => { up = r; }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(q('[data-story-pick="delivery"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(q('[data-story-pick="fix"]')?.getAttribute('aria-busy')).toBe('false');
+    up();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(location.search).toBe('?story=delivery&frame=see');
   });
 
   it('?story with no frame (a page\'s Show me how) starts that demo at once', async () => {

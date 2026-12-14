@@ -182,6 +182,17 @@ describe('Home', () => {
     expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
   });
 
+  it('opens the finding the Why? names (?dk=), not the worst one (cold test minor 2)', async () => {
+    const { findingKey } = await import('../../data/api/findings.ts');
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const items = [
+      { severity: 'error', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'orders uses worker', summary: 'Dependency version is outside the accepted range', reason: 'orders accepts worker ^2.0.0', provider: { label: 'worker' }, service: 'orders', entity: ent },
+      { severity: 'warning', category: 'out-of-range', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses certificate', summary: 'Declared dependency is unresolved', reason: 'the declared dependency certificate is not resolved', provider: { label: 'certificate' }, service: 'orders', entity: ent },
+    ] as never;
+    show(mapAnswer(), attention({ items }), `#/?drill=checks%3Aorders%3Adeps&dk=${encodeURIComponent(findingKey((items as unknown[])[1] as never))}`, full);
+    expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('The declared dependency certificate is not resolved.');
+  });
+
   // every finding family the server sends opens explained: built from the category list of the API
   it('opens every finding family of the catalog with its cause and next step expanded', async () => {
     const { default: spec } = await import('../../../lib/generated/openapi.json');

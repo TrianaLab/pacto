@@ -449,6 +449,35 @@ publisher for this run only.
 published block a golden-path:, catalog: or import: start pins, as pacto
 block get --detail schema --path does.
 
+Temporary environments: there are three ways to get one.
+  - pacto block preview --plan (pacto_block_publish with preview over MCP)
+    runs reviewed changes in an environment that ends at --ttl. Use it to
+    see a change work before you publish it.
+  - An environment the contract declares with lifetime temporary on an
+    environment offering (pacto_edit add_environments), planned with
+    pacto block plan environment-offering/&lt;name&gt;. Use it when the
+    environment belongs to the service, such as one per pull request.
+  - pacto block test --sandbox starts a test instance of one offering that
+    expires on its own. Use it to try an offering, not a service change.
+--values set the environment offering's parameters and its target, the
+place it runs, one of the targets the offering lists. pacto block get
+&lt;offering&gt; --detail schema lists them.
+
+Name and registry: for kind service the name is the service's bundle
+repository (service/oci://host/path) or its checkout (service/./dir); with
+a start it is the name of the new block. --registry is the registry the
+block is published to, as host/path.
+
+From a plan to a running change:
+  1. pacto block plan shows what would publish and its intent digest.
+  2. A person signs it with pacto block publish --plan. An agent writes a
+     draft, and a person accepts it.
+  3. pacto publish pushes the artifacts, when the contract has a publish
+     section.
+  4. A promote or a provision operation on a Stage: pacto delivery plan,
+     then pacto delivery propose.
+  5. A person approves it where a gate asks: pacto delivery approve.
+
 ```
 pacto block plan <kind>[/<name>] [flags]
 ```
@@ -599,6 +628,35 @@ again without the environment, and a person approves the retire.
 --extend moves a preview's end to --ttl from now: each revision it published
 is published again with the later expires as &lt;version&gt;-preview.&lt;id&gt;.&lt;n&gt;,
 which supersedes it, and the environment stays. A later end needs no person.
+
+Temporary environments: there are three ways to get one.
+  - pacto block preview --plan (pacto_block_publish with preview over MCP)
+    runs reviewed changes in an environment that ends at --ttl. Use it to
+    see a change work before you publish it.
+  - An environment the contract declares with lifetime temporary on an
+    environment offering (pacto_edit add_environments), planned with
+    pacto block plan environment-offering/&lt;name&gt;. Use it when the
+    environment belongs to the service, such as one per pull request.
+  - pacto block test --sandbox starts a test instance of one offering that
+    expires on its own. Use it to try an offering, not a service change.
+--values set the environment offering's parameters and its target, the
+place it runs, one of the targets the offering lists. pacto block get
+&lt;offering&gt; --detail schema lists them.
+
+Name and registry: for kind service the name is the service's bundle
+repository (service/oci://host/path) or its checkout (service/./dir); with
+a start it is the name of the new block. --registry is the registry the
+block is published to, as host/path.
+
+From a plan to a running change:
+  1. pacto block plan shows what would publish and its intent digest.
+  2. A person signs it with pacto block publish --plan. An agent writes a
+     draft, and a person accepts it.
+  3. pacto publish pushes the artifacts, when the contract has a publish
+     section.
+  4. A promote or a provision operation on a Stage: pacto delivery plan,
+     then pacto delivery propose.
+  5. A person approves it where a gate asks: pacto delivery approve.
 
 ```
 pacto block preview [flags]

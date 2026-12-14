@@ -49,11 +49,17 @@
   // one line of help, a placeholder with a real example, what it allows in plain words and its default.
   const UNITS: [RegExp, string][] = [[/Gi$/, 'GiB'], [/GiB$/, 'GiB'], [/Mi$/, 'MiB'], [/MiB$/, 'MiB'], [/KiB$/, 'KiB'], [/Millis$/, 'thousandths of a CPU'], [/Minutes$/, 'minutes'], [/Hours$/, 'hours'], [/Days$/, 'days'], [/Seconds$/, 'seconds'], [/Percent$/, '%'], [/Ratio$/, 'from 0 to 1'], [/GB$/, 'GB'], [/Size$/, '']];
   export function unitOf(k: string): string { const leaf = k.split('.').pop() ?? k; return UNITS.find(([re]) => re.test(leaf))?.[1] ?? ''; }
+  // the short names a person reads in capitals (cpuMillis reads "CPU", egressCIDRs "Egress CIDRs")
+  const ACRONYMS = new Set(['api', 'cpu', 'dns', 'gpu', 'http', 'https', 'id', 'ip', 'oidc', 'tls', 'ttl', 'ui', 'uri', 'url', 'wal']);
   export function labelOf(k: string): string {
     const leaf = (k.split('.').pop() ?? k).replace(/(Gi|GiB|Mi|MiB|KiB|Millis|Minutes|Hours|Days|Seconds|Percent|Ratio|GB)$/, '');
-    const w = leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').toLowerCase().trim();
+    const ws = leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').trim().split(/\s+/).filter(Boolean)
+      .map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : /[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase()));
+    const w = ws.join(' ');
     return w ? w[0].toUpperCase() + w.slice(1) : k;
   }
+  // a label inside a sentence: its first letter small, unless it is a short name in capitals
+  const inSentence = (l: string) => (/^[A-Z]{2}/.test(l) ? l : l[0].toLowerCase() + l.slice(1));
   const BY_FORMAT: Record<string, string> = { duration: '15m', hostname: 'api.example.com', 'idn-hostname': 'api.example.com', uri: 'https://api.example.com', email: 'team@example.com', 'date-time': '2026-12-31T10:00:00Z', ipv4: '10.0.0.1', cidr: '10.0.0.0/16', cron: '0 3 * * *', size: '10Gi' };
   const BY_NAME: [RegExp, string][] = [[/cidr/i, '10.0.0.0/16'], [/schedule|cron/i, '0 3 * * *'], [/host|domain/i, 'api.example.com'], [/url|endpoint/i, 'https://collector.example.com:4317'], [/duration|ttl|timeout|interval/i, '15m'], [/version/i, '16'], [/name$/i, 'orders'], [/email/i, 'team@example.com'], [/size|storage|memory/i, '10Gi'], [/issuer/i, 'letsencrypt-prod'], [/class/i, 'small']];
   // the placeholder: the schema's example, its default, else an example for its format or its name
@@ -64,12 +70,47 @@
     if (t === 'integer' || t === 'number') { const lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum; return String(lo != null && hi != null ? Math.round((lo + hi) / 2) : lo ?? hi ?? 1); }
     return BY_FORMAT[s.format ?? ''] ?? BY_NAME.find(([re]) => re.test(k.split('.').pop() ?? k))?.[1] ?? 'a value';
   }
+  // What a schema pattern allows, in plain words (cold test C4): the one place a pattern becomes a sentence, so no form, no
+  // help line and no inline check shows a raw regular expression. A pattern this table does not know says '' and the
+  // caller names an example instead.
+  const DNS = '[a-z0-9]([-a-z0-9]*[a-z0-9])?';
+  const RULES: Record<string, string> = {
+    '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$': 'lowercase letters, numbers and dashes, up to 63 characters',
+    [`^${DNS}$`]: 'lowercase letters, numbers and dashes',
+    [`^(${DNS})?$`]: 'lowercase letters, numbers and dashes, or nothing',
+    '^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$': 'lowercase letters, numbers, dashes and dots',
+    '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$': 'lowercase letters, numbers, dashes and dots',
+    '^([a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$': 'lowercase letters, numbers, dashes and dots, or nothing',
+    '^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$': 'lowercase letters, numbers, dashes and dots, up to 253 characters',
+    [`^${DNS}(\\.${DNS})+$`]: 'a domain name, such as api.example.com',
+    [`^(\\*\\.)?${DNS}(\\.${DNS})+$`]: 'a domain name, such as api.example.com, or a wildcard such as *.example.com',
+    '^[a-z0-9_]([-a-z0-9_]*[a-z0-9])?(\\.[a-z0-9_]([-a-z0-9_]*[a-z0-9])?)+$': 'a DNS name, such as _acme.example.com',
+    '^[A-Za-z0-9_./-]+$': 'letters, numbers, dots, dashes, underscores and slashes',
+    '^[A-Za-z0-9_.-]+$': 'letters, numbers, dots, dashes and underscores',
+    '^[-._a-zA-Z0-9]+$': 'letters, numbers, dots, dashes and underscores',
+    '^[a-zA-Z0-9_.:/-]+$': 'letters, numbers, dots, dashes, underscores, colons and slashes',
+    '^[a-zA-Z0-9][-a-zA-Z0-9_. ]*$': 'letters, numbers, spaces, dots, dashes and underscores, starting with a letter or number',
+    '^https://[^\\s]+$': 'an https:// address with no spaces',
+    '^[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([-._a-z0-9]*[a-z0-9])?)*$': 'a registry address, such as registry.example.com/team/app',
+    '^[0-9a-f.:]+/[0-9]{1,3}$': 'an address range, such as 10.0.0.0/16',
+    '^/[-a-zA-Z0-9._~/]*$': 'a path that starts with /',
+    '^(/[-a-zA-Z0-9._~/]*)?$': 'a path that starts with /, or nothing',
+    '^([0-9*/,-]+ ){4}[0-9*/,-]+$': 'a five-field cron schedule, such as 0 3 * * * for every day at 03:00',
+    '^([!-~]+( [!-~]+)*)?$': 'printable characters, with single spaces between words',
+    '^sg-[0-9a-f]{8,17}$': 'a security group ID, such as sg-0123abcd',
+    '^db\\.[a-z0-9]+\\.[a-z0-9]+$': 'an instance class, such as db.t3.micro',
+    '^[a-z]{2}(-[a-z]+)+-[0-9]$': 'a region, such as eu-west-1',
+    '^[0-9]+m?$': 'a whole number, or a number of thousandths ending in m, such as 500m',
+    '^[0-9]+(Mi|Gi)$': 'a size, such as 512Mi or 10Gi',
+  };
+  export function ruleOf(pattern: string): string { return RULES[pattern] ?? ''; }
   // what the field allows, in plain words: its range or length, its form and its default
   export function allowsOf(s: JsonSchema): string {
     const lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
+    const rule = s.pattern ? ruleOf(s.pattern) : '';
     const parts = [lo != null && hi != null ? `${lo} to ${hi}` : lo != null ? `at least ${lo}` : hi != null ? `at most ${hi}` : '',
-      s.minLength != null && s.maxLength != null ? `${s.minLength} to ${s.maxLength} characters` : s.maxLength != null ? `at most ${s.maxLength} characters` : '',
-      s.pattern ? `in the form ${s.pattern}` : '', s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
+      rule.includes('characters') ? '' : s.minLength != null && s.maxLength != null ? `${s.minLength} to ${s.maxLength} characters` : s.maxLength != null ? `at most ${s.maxLength} characters` : '',
+      rule, s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
     return parts.filter(Boolean).join('; ');
   }
   // the inline check as the person types, in plain words; '' when the value reads fine here (the plan judges the rest)
@@ -84,8 +125,34 @@
     }
     if (s.maxLength != null && v.length > s.maxLength) return `Use at most ${s.maxLength} characters.`;
     if (s.minLength != null && v.length < s.minLength) return `Use at least ${s.minLength} characters.`;
-    try { if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) return `Use the form ${s.pattern}, such as ${exampleOf('', s)}.`; } catch { /* a pattern this browser does not read is the plan's to judge */ }
+    try { if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) { const ex = exampleOf('', s); return `Use ${ruleOf(s.pattern) || 'the set format'}${ex === 'a value' ? '' : `, such as ${ex}`}.`; } } catch { /* a pattern this browser does not read is the plan's to judge */ }
     return '';
+  }
+  // A field's names in a sentence become its label: values.storageGi or environments[prod].values.storageGi reads
+  // "Storage" or "Storage in prod", and a bare walGi reads "wal".
+  function plainKeys(text: string, label: (k: string) => string, keys: Iterable<string> = []): string {
+    let out = text.replace(/(?:environments\[([^\]]+)\]\.)?values\.([A-Za-z0-9_.]+[A-Za-z0-9_])/g, (_, env: string | undefined, k: string) => label(k) + (env ? ` in ${env}` : ''));
+    for (const k of keys) { const leaf = k.split('.').pop()!; if (/[A-Z.]/.test(k) || /[A-Z]/.test(leaf)) out = out.replace(new RegExp(`(?<![\\w.-])${k.replace(/\./g, '\\.')}(?![\\w-])`, 'g'), inSentence(label(k))); }
+    return out;
+  }
+  // a refusal in plain words: its code stays on the element (data-code) for tools, never in the text a person reads
+  export function plainRefusal(r: Refusal, label: (k: string) => string): string {
+    const keys = [...new Set([...r.message.matchAll(/\b([a-z][a-z0-9]*[A-Z][A-Za-z0-9]*)\b/g)].map((m) => m[1]))];
+    return plainKeys(r.message, label, keys).replace(/a value of type integer/g, 'a whole number').replace(/a value of type number/g, 'a number').replace(/>= ?/g, 'at least ').replace(/<= ?/g, 'at most ').replace(/([^.!?])$/, '$1.');
+  }
+  // A field's one line of help (cold test C4): the schema's description with field names in words and without its own
+  // "set once" (the tier says that once), what it allows, then the tier; a field the schema leaves undescribed gets a
+  // plain line for its kind, never its label said again.
+  export function helpOf(l: Leaf, tier: string, keys: string[]): string {
+    const s = l.s, t = typeOf(s), unit = unitOf(l.k), allows = s.enum?.length || t === 'boolean' ? '' : allowsOf(s);
+    const desc = plainKeys((s.description ?? '').replace(/,? set once(?=[.;]|$)/i, ''), labelOf, keys).trim();
+    const own = desc ? (/[.!?]$/.test(desc) ? desc : desc + '.')
+      : t === 'boolean' ? 'Turn it on with true, or leave it off.'
+      : s.enum?.length ? 'Pick one of the choices in the list.'
+      : t === 'object' || t === 'array' ? `Advanced settings${unit ? `, in ${unit}` : ''}: leave it empty unless your platform team asks you to set it.`
+      : t === 'integer' || t === 'number' ? `A number${unit ? ` of ${unit}` : ''}.`
+      : `${l.required ? 'Required' : 'Optional'}: type the value your service needs.`;
+    return [own, allows ? `Allows ${allows}.` : '', tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''].filter(Boolean).join(' ');
   }
 </script>
 
@@ -110,6 +177,7 @@
   };
   let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after }: Props = $props();
   const fields = $derived(leaves(schema));
+  const keyNames = $derived(fields.map((l) => l.k));
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
   // or the form arrived with values (a shared link, Back from Review), never on a fresh form (catalog-02)
   let touched = $state(untrack(() => Object.values(vals).some((v) => v != null && v !== '')));
@@ -145,15 +213,17 @@
 
 <fieldset class="fld ci-envv" data-cienv={env || undefined} data-schemaform="1"><legend>{env ? `Values in ${env}` : 'Values'}</legend>
   {#if !check}<p class="more" role="status" data-sfstate="unchecked">{unchecked}</p>{:else if failed}<p class="more" role="status" data-sfstate="failed">Pacto could not check these values ({failed}), so they are not checked.</p>{/if}
-  {#each loose as r, i (i)}<p class="ferr" role="alert" data-err=""><b>{r.code}</b> {r.message}</p>{/each}
+  {#each loose as r, i (i)}<p class="ferr" role="alert" data-err="" data-code={r.code}>{plainRefusal(r, labelOf)}</p>{/each}
   {#each fields as l (l.k)}{@const s = l.s}{@const t = typeOf(s)}{@const er = at(l.k)}{@const once = !!env && !tunable(s)}{@const tier = once ? 'set once in the contract' : !env && !tunable(s) ? 'set once, the same in every environment' : ''}
+    <div class="sf-f">
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {l.k}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean'}{@const opts = s.enum?.length ? [...new Set(s.enum.map(String))] : ['true', 'false']}{@const v = vals[l.k] ?? ''}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if !l.required || !v}<option value=""></option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)} data-sf-help={l.k}>{s.description ? `${s.description} ` : ''}{tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''}</small></label>
-    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const allows = allowsOf(s)}{@const live = inlineError(s, vals[l.k] ?? '')}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleOf(l.k, s)} autocomplete="off" spellcheck="false" aria-invalid={er.length || live ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{s.description || `${labelOf(l.k)}${unit ? `, in ${unit}` : ''}.`}{allows ? ` Allows ${allows}.` : ''}{tier ? ` ${tier[0].toUpperCase()}${tier.slice(1)}.` : ''}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if s.default === undefined && (!l.required || !v)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
+    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const live = inlineError(s, vals[l.k] ?? '')}
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleOf(l.k, s)} autocomplete="off" spellcheck="false" aria-invalid={er.length || live ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
       {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{/if}
     {/if}
-    {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k}><b>{r.code}</b> {r.message}</p>{/each}{@render after?.(l.k, s)}
+    {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, labelOf)}</p>{/each}{@render after?.(l.k, s)}
+    </div>
   {/each}
 </fieldset>

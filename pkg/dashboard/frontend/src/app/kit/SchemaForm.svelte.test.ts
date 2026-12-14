@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, allowsOf, inlineError, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, allowsOf, inlineError, ruleOf, plainRefusal, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -54,7 +54,9 @@ describe('SchemaForm', () => {
         const el = env ? envs.find(([e]) => e === env[1])![1] : base;
         const k = env ? env[2] : own?.[1];
         const field = k && el.querySelector(`[name="p.${k}"]`) ? k : '';
-        expect(el.querySelector(`.ferr[data-err="${field}"]`)?.textContent, r.path).toContain(row.form);
+        const fe = el.querySelector(`.ferr[data-err="${field}"]`);
+        expect(fe?.getAttribute('data-code'), r.path).toBe(row.form);
+        expect(fe?.textContent, 'a refusal reads in words, never its code').not.toContain(row.form);
       }
     });
   }
@@ -88,7 +90,7 @@ describe('SchemaForm', () => {
   it('marks a required field on a fresh form and refuses it only once the person sets a value (catalog-02)', async () => {
     vi.useFakeTimers();
     const schema: JsonSchema = { type: 'object', required: ['storageGi'], properties: { storageGi: { type: 'integer', minimum: 10, maximum: 500 }, class: { type: 'string', enum: ['small', 'large'] } } };
-    const check = vi.fn(async () => [{ code: 'ParameterRequired', path: 'values.storageGi', message: 'set storageGi' }]);
+    const check = vi.fn(async () => [{ code: 'ParameterRequired', path: 'values.storageGi', message: 'values.storageGi is required: set storageGi' }]);
     const el = show({ schema, vals: held({}), check });
     await waitCheck();
     expect(check).toHaveBeenCalled();
@@ -97,7 +99,8 @@ describe('SchemaForm', () => {
     const c = el.querySelector<HTMLSelectElement>('[name="p.class"]')!;
     c.value = 'large'; c.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     await waitCheck();
-    expect(el.querySelector('.ferr[data-err="storageGi"]')?.textContent).toContain('ParameterRequired');
+    expect(el.querySelector('.ferr[data-err="storageGi"]')?.getAttribute('data-code')).toBe('ParameterRequired');
+    expect(el.querySelector('.ferr[data-err="storageGi"]')?.textContent).toBe('Storage is required: set storage.');
   });
   it('marks a required field only when it has no default: hostname, not the tunables', () => {
     const schema: JsonSchema = { type: 'object', required: ['size', 'storageGi'], properties: { size: { type: 'string', enum: ['small', 'large'], default: 'small' }, storageGi: { type: 'integer' } } };
@@ -123,9 +126,26 @@ describe('SchemaForm', () => {
     const ph = (k: string) => el.querySelector<HTMLInputElement>(`[name="p.${k}"]`)!.placeholder;
     const help = (k: string) => el.querySelector(`[data-sf-help="${k}"]`)!.textContent;
     expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['15m', '10.0.0.0/16', 'shop.example.com']);
-    expect(help('ttl')).toBe('How long the preview lives Set once, the same in every environment.');
-    expect(help('storageGi')).toBe('Storage, in GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
-    expect(el.querySelector('[data-sf-live="host"]')?.textContent).toBe('Use the form ^[a-z.]+$, such as shop.example.com.');
+    expect(help('ttl')).toBe('How long the preview lives. Set once, the same in every environment.');
+    expect(help('storageGi')).toBe('A number of GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
+    expect(el.querySelector('[data-sf-live="host"]')?.textContent).toBe('Use the set format, such as shop.example.com.');
+  });
+  it('says a pattern and a refusal in plain words, in one shared place (C4)', () => {
+    expect(ruleOf('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')).toBe('lowercase letters, numbers and dashes, up to 63 characters');
+    expect(ruleOf('^([0-9*/,-]+ ){4}[0-9*/,-]+$')).toContain('cron');
+    expect(ruleOf('^q+$')).toBe('');
+    expect(allowsOf({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$', maxLength: 63 })).toBe('lowercase letters, numbers and dashes, up to 63 characters');
+    expect(inlineError({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' }, 'Bad')).toBe('Use lowercase letters, numbers and dashes, up to 63 characters.');
+    const labels = (k: string) => labelOf(k);
+    expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'values.storageGi', message: "values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500" }, labels)).toBe("Storage is outside this offering's parameters: use a whole number, at least 10, at most 500.");
+    expect(plainRefusal({ code: 'ParameterNotBelow', path: 'values.walGi', message: 'values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi' }, labels)).toBe('WAL: WAL (20) is not below storage (20). Next: set WAL below storage, or raise storage.');
+    expect(plainRefusal({ code: 'TierNotTunable', path: 'environments[production].values.engine', message: 'environments[production].values.engine is contract-tier' }, labels)).toBe('Engine in production is contract-tier.');
+  });
+  it('offers no blank choice on a list that has a default, and names the blank one where it stays (C4)', () => {
+    const schema: JsonSchema = { type: 'object', required: ['region'], properties: { method: { type: 'string', enum: ['a', 'b'], default: 'b' }, region: { type: 'string', enum: ['eu', 'us'] }, tls: { type: 'boolean' } } };
+    const el = show({ schema, vals: held({}), check: null });
+    const opts = (k: string) => [...el.querySelector<HTMLSelectElement>(`[name="p.${k}"]`)!.options].map((o) => o.textContent);
+    expect([opts('method'), opts('region'), opts('tls')]).toEqual([['a', 'b'], ['Choose one', 'eu', 'us'], ['Not set', 'true', 'false']]);
   });
   it('finds a unit, a label and an example for any field name', () => {
     expect([unitOf('cpuMillis'), unitOf('retentionDays'), unitOf('plain')]).toEqual(['thousandths of a CPU', 'days', '']);
@@ -139,19 +159,29 @@ describe('SchemaForm', () => {
   });
 });
 
-// Every free field of every starter-catalog interface (catalog/starter/interfaces/*/configuration) renders with one line
-// of help and a placeholder with an example (#452 Lane M item 10): no field leaves a person guessing what to type.
+// Every field of every starter-catalog interface and offering renders with one line of help in plain words and a
+// placeholder with an example (#452 Lane M item 10, cold test C4): no raw pattern, no sentence said twice, no field that
+// only repeats its own label.
 describe('the starter catalog in the schema form', () => {
-  const files = import.meta.glob('../../../../../../catalog/starter/interfaces/*/configuration/provisioning.schema.json', { eager: true, import: 'default' }) as Record<string, JsonSchema>;
-  it('reads every starter interface', () => expect(Object.keys(files).length).toBeGreaterThan(10));
+  const files = {
+    ...import.meta.glob('../../../../../../catalog/starter/interfaces/*/configuration/provisioning.schema.json', { eager: true, import: 'default' }),
+    ...import.meta.glob('../../../../../../catalog/starter/offerings/*/configuration/provisioning.schema.json', { eager: true, import: 'default' }),
+  } as Record<string, JsonSchema>;
+  it('reads every starter interface and offering', () => expect(Object.keys(files).length).toBeGreaterThan(25));
   for (const [path, schema] of Object.entries(files)) {
-    it(`gives every free field of ${path.split('/').at(-3)} help and an example`, () => {
+    it(`gives every field of ${path.split('/').slice(-4, -2).join(' ')} help in plain words and an example`, () => {
       const el = show({ schema, vals: held({}), check: null });
       const free = [...el.querySelectorAll<HTMLInputElement>('input[type=text], input[type=number]')].filter((i) => !i.disabled);
-      for (const i of free) {
-        const k = i.name.replace(/^p\./, '');
-        expect(i.placeholder, `${k} has an example`).not.toBe('');
-        expect(el.querySelector(`[data-sf-help="${k}"]`)?.textContent?.trim(), `${k} has help`).toBeTruthy();
+      for (const i of free) expect(i.placeholder, `${i.name} has an example`).not.toBe('');
+      for (const l of leaves(schema)) {
+        if (l.s.writeOnly) continue;
+        const help = el.querySelector(`[data-sf-help="${l.k}"]`)?.textContent?.trim() ?? '';
+        expect(help, `${l.k} has help`).toBeTruthy();
+        expect(help, `${l.k} help says more than its label`).not.toMatch(new RegExp(`^${labelOf(l.k)}(, in [^.]+)?\\.( Set once[^.]*\\.)?$`));
+        expect(help, `${l.k} help shows no raw pattern`).not.toMatch(/\^|\$|\[[a-z0-9]|\{\d/i);
+        const said = help.split(/(?<=\.)\s+/).map((x) => x.toLowerCase().replace(/[.,]/g, '').trim()).filter(Boolean);
+        expect(new Set(said).size, `${l.k} help says each sentence once: ${help}`).toBe(said.length);
+        expect((help.match(/set once/gi) ?? []).length, `${l.k} says set once at most once: ${help}`).toBeLessThan(2);
       }
     });
   }

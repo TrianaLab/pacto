@@ -6,11 +6,14 @@
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import NotFound from '../../kit/NotFound.svelte';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, detailHref } from '../../kit/kit.ts';
   import type { CanonicalPage } from '../../data/api/canonical.ts';
 
   let { canon, name, kind }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter' } = $props();
   const offs = $derived(canon?.facts.offerings ?? []);
+  // an interface one offering implements opens that offering: a search for it lands where a person can act, never on a
+  // page with one link (cold test minor 3); an adapter keeps its chooser, since it is changed on Build
+  $effect(() => { if (kind === 'interface' && offs.length === 1) location.replace(detailHref('off', offs[0])); });
 </script>
 
 {#if !canon}

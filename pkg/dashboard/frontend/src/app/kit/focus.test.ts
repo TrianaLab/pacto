@@ -88,3 +88,17 @@ describe('Focus problem marks', () => {
     unmount(app); host.remove();
   });
 });
+
+// A long code or name wraps only where a word ends (a space, or a dash, underscore, slash, dot or colon inside a name);
+// one with no such place stays on one line with an ellipsis, its whole text in the node's title (cold test minor 2).
+describe('wrapping a label', () => {
+  beforeAll(() => { measure.width = (t: string) => t.length * 7; });
+  it('never breaks a word in the middle', async () => {
+    const { wrapAll, wrapAt } = await import('./focus.ts');
+    expect(wrapAll('DEPENDENCY_RANGE_UNSATISFIED', 140, 6.2)).toEqual(['DEPENDENCY_RANGE_', 'UNSATISFIED']);
+    expect(wrapAt('payments-webhooks', 112, 7.4)).toEqual(['payments-', 'webhooks']);
+    expect(wrapAll('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 6.2)).toEqual(['ABCDEFGHI…']);
+    expect(wrapAt('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
+    expect(wrapAll('a declared dependency is unresolved', 140, 6.2)).toEqual(['a declared', 'dependency is', 'unresolved']);
+  });
+});
