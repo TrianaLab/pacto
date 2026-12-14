@@ -306,8 +306,8 @@ func TestFullLayoutMatrixGatesTheRelease(t *testing.T) {
 	if caller == "" {
 		t.Fatal("no ci.yml job calls layout-full.yml, so the Version PR can merge (and release) without the full matrix")
 	}
-	if !strings.Contains(jobs[caller].If, "startsWith(github.head_ref, 'changeset-release/')") {
-		t.Errorf("ci.yml job %q must run only on the changesets Version PR (if: startsWith(github.head_ref, 'changeset-release/')), got %q", caller, jobs[caller].If)
+	if jobs[caller].If != "needs.changes.outputs.version_pr == 'true'" {
+		t.Errorf("ci.yml job %q must run only on the changesets Version PR (if: needs.changes.outputs.version_pr == 'true'), got %q", caller, jobs[caller].If)
 	}
 	if !slices.Contains(gateNeeds(wfs["ci.yml"].Jobs["required"]), caller) {
 		t.Errorf("ci.yml job %q is not in required.needs, so a red full matrix would not hold the release", caller)
