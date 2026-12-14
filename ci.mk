@@ -418,7 +418,7 @@ test-acceptance-kind-idp-share-blocks-federation:
 # asOf, an unlabelled one is unattributed (Unknown, never 0), and an unread
 # OpenCost leaves the contract answers as complete as before.
 test-acceptance-kind-opencost:
-	bash tests/acceptance/kind/opencost.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/opencost.yaml
 
 # An agent builds a service with infrastructure through offerings alone: on
 # the dashboard's /mcp with its own ServiceAccount token, it reads the
@@ -524,7 +524,7 @@ test-acceptance-kind-evidence:
 # them. Proves the promotion does not run while the contract is violated and does
 # run once it is satisfied — the claim the docs make, on the surface that makes it.
 test-acceptance-kind-gitops-flux:
-	bash tests/acceptance/kind/gitops-flux.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-flux.yaml
 
 # pacto export helm round trip: export, delete, install the export, export again.
 test-acceptance-kind-export-helm:
@@ -555,13 +555,13 @@ test-acceptance-kind-starter-catalog-recovery-yaml:
 # control-plane Application and an app-of-apps child are refused, and with the
 # promoter down the Application keeps its digest and reads paused.
 test-acceptance-kind-adoption-argocd:
-	bash tests/acceptance/kind/adoption-argocd.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/adoption-argocd.yaml
 
 # The same adoption on a Flux Kustomization from Git: Pacto creates the pointer
 # OCIRepository verifying against the trusted root Secret, repoints the
 # Kustomization, and removing the annotation returns it to its GitRepository.
 test-acceptance-kind-adoption-flux:
-	bash tests/acceptance/kind/adoption-flux.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/adoption-flux.yaml
 
 # The same verdict on Argo CD's surface: the health customization the same page
 # publishes, judged first offline against every contract status (the argocd CLI's
@@ -569,7 +569,7 @@ test-acceptance-kind-adoption-flux:
 # Application from an OCI source. Both halves run the documented file itself,
 # because a customization Argo does not recognise leaves the Application green.
 test-acceptance-kind-gitops-argocd:
-	bash tests/acceptance/kind/gitops-argocd.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-argocd.yaml
 
 # Runtime conformance with no Pacto CR: Argo CD deploys two workloads whose
 # contracts were published with `pacto publish --image`; the operator links one
@@ -577,14 +577,14 @@ test-acceptance-kind-gitops-argocd:
 # annotation and evaluates both with the finding codes a Pacto CR gets. A
 # hand-written Pacto CR still wins, and a digest two services record links none.
 test-acceptance-kind-linked-workloads:
-	bash tests/acceptance/kind/linked-workloads.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/linked-workloads.yaml
 
 # The Argo CD sync gate: the documented Pacto plugin sidecar on argocd-repo-server
 # judges each render with `pacto impact --running` against the operator's signed
 # target snapshot, with delivery absent. Clear syncs; blocked, mismatched and
 # unverified renders fail, and only the installation can let unverified through.
 test-acceptance-kind-gitops-argocd-sync:
-	bash tests/acceptance/kind/gitops-argocd-sync.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-argocd-sync.yaml
 
 # The Kargo promotion gate: the documented pacto-impact ClusterAnalysisTemplate
 # verifies Freight after each promotion with `pacto impact --running`, against
@@ -593,7 +593,7 @@ test-acceptance-kind-gitops-argocd-sync:
 # allow-unverified; the opt-in targets: k8s reads the cluster through the
 # documented reader role.
 test-acceptance-kind-gitops-kargo:
-	bash tests/acceptance/kind/gitops-kargo.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-kargo.yaml
 
 # A service's first Stage on a cluster with Argo CD and no Flux CRD: the
 # promoter's registry watch (candidates.registry) verifies the signatures of a

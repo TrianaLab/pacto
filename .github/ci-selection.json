@@ -59,32 +59,32 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/gitserver",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/adoption-argocd.sh",
-          "tests/acceptance/kind/adoption-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/gitserver/**",
           "tests/acceptance/kind/gitserver/**",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/adoption-argocd.yaml",
+          "tests/acceptance/kind/scenarios/profiles/argocd.yaml"
         ]
       },
       "adoption-flux": {
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/gitserver",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/adoption-flux.sh",
-          "tests/acceptance/kind/adoption-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/gitserver/**",
           "tests/acceptance/kind/gitserver/**",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/adoption-flux.yaml",
+          "tests/acceptance/kind/scenarios/profiles/flux.yaml"
         ]
       },
       "agent-infra": {
@@ -544,50 +544,57 @@
         ]
       },
       "gitops-argocd": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
         "paths": [
-          "release/scripts/retry.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/gitops-argocd.sh"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/gitops-argocd.yaml",
+          "tests/acceptance/kind/scenarios/profiles/argocd.yaml"
         ]
       },
       "gitops-argocd-sync": {
         "go": [
           "cmd/pacto",
-          "tests/acceptance/kind/gitserver",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/adoption-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/fixtures/gitserver/**",
-          "tests/acceptance/kind/gitops-argocd-sync.sh",
-          "tests/acceptance/kind/gitserver/**",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/gitops-argocd-sync.yaml",
+          "tests/acceptance/kind/scenarios/profiles/argocd.yaml"
         ]
       },
       "gitops-flux": {
         "go": [
           "cmd/pacto",
-          "tests/acceptance/kind/gitserver",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/adoption-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/fixtures/gitserver/**",
-          "tests/acceptance/kind/gitops-flux.sh",
-          "tests/acceptance/kind/gitserver/**",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/gitops-flux.yaml",
+          "tests/acceptance/kind/scenarios/profiles/flux.yaml"
         ]
       },
       "gitops-kargo": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "Dockerfile",
+          "cmd/pacto/**",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/gitops-kargo.sh"
+          "tests/acceptance/kind/scenarios/gitops-kargo.yaml",
+          "tests/acceptance/kind/scenarios/profiles/operator.yaml"
         ]
       },
       "idp": {
@@ -696,12 +703,15 @@
       },
       "linked-workloads": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "release/scripts/retry.sh",
-          "tests/acceptance/kind/argocd-lib.sh",
-          "tests/acceptance/kind/linked-workloads.sh"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/linked-workloads.yaml",
+          "tests/acceptance/kind/scenarios/profiles/argocd.yaml"
         ]
       },
       "managed-resources": {
@@ -751,10 +761,13 @@
       },
       "opencost": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "tests/acceptance/kind/opencost.sh"
+          "cmd/pacto/**",
+          "integrations/kubernetes/charts/pacto-operator/files/crds/pacto.trianalab.io_pactos.yaml",
+          "tests/acceptance/kind/scenarios/opencost.yaml"
         ]
       },
       "operational-graph": {
