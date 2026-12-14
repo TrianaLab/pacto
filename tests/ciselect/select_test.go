@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -353,5 +354,50 @@ func TestEveryViewIsOnARoute(t *testing.T) {
 	routeViews["ghost"] = []string{"GhostView"}
 	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "GhostView") {
 		t.Errorf("a route naming a missing view passed: %v", err)
+	}
+}
+
+// TestDeclarativeScenariosAreSelected: every ci.mk kind target that runs the
+// declarative runner (SCENARIO_RUN) is selected by a change to the runner,
+// by a change to its own scenario file and by a change to its profile, in a
+// ci-e2e-kind group or the delivery job; a YAML scenario CI never starts
+// cannot prove its port of the bash.
+func TestDeclarativeScenariosAreSelected(t *testing.T) {
+	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := regexp.MustCompile(`(?m)^test-acceptance-kind-([a-z0-9-]+):\n\t(?:[A-Z_]+=\S+ )*\$\(SCENARIO_RUN\) (tests/acceptance/kind/scenarios/[a-z0-9-]+\.yaml)`)
+	targets := recipe.FindAllStringSubmatch(string(mk), -1)
+	if len(targets) == 0 {
+		t.Fatal("no ci.mk target runs $(SCENARIO_RUN)")
+	}
+	m := realMap(t)
+	// A change to the runner selects every scenario whose build roots hold
+	// the runner package (its own closure is that package and its deps); a
+	// change to its own file or its profile is one of its inputs, which
+	// scenarioReads matches first. checkGroups puts each in a group or the
+	// delivery job, so it runs.
+	selected := func(changed, name string) bool {
+		in := m.Kind.Scenarios[name]
+		if changed == "tests/acceptance/kind/scenario/runner.go" {
+			return slices.Contains(in.Go, "tests/acceptance/kind/scenario")
+		}
+		return matchAny(in.Paths, changed)
+	}
+	profileRe := regexp.MustCompile(`(?m)^profile: *([a-z0-9-]+)`)
+	for _, tg := range targets {
+		name, file := tg[1], tg[2]
+		changes := []string{"tests/acceptance/kind/scenario/runner.go", file}
+		if b, err := os.ReadFile(filepath.Join(root, file)); err == nil {
+			if p := profileRe.FindStringSubmatch(string(b)); p != nil {
+				changes = append(changes, "tests/acceptance/kind/scenarios/profiles/"+p[1]+".yaml")
+			}
+		}
+		for _, c := range changes {
+			if !selected(c, name) {
+				t.Errorf("a change to %s does not select the declarative scenario %s", c, name)
+			}
+		}
 	}
 }
