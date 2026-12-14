@@ -311,14 +311,14 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
-          "tests/acceptance/kind/laddersign"
+          "tests/acceptance/kind/laddersign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-ladders.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
+          "cmd/pacto/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/laddersign/**"
+          "tests/acceptance/kind/laddersign/**",
+          "tests/acceptance/kind/scenarios/delivery-ladders.yaml"
         ]
       },
       "delivery-lifecycle": {

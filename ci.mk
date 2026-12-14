@@ -628,7 +628,7 @@ test-acceptance-kind-delivery-environments:
 # A platform map with two ladders that share dev and production: each service
 # gets its Stages along the ladder the map assigns it, by its team or by default.
 test-acceptance-kind-delivery-ladders:
-	bash tests/acceptance/kind/delivery-ladders.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-ladders.yaml
 
 # The day-one budget: a first install asks a person for no configuration value,
 # sees the running workloads as inferred services within one fleet refresh with

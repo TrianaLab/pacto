@@ -132,7 +132,7 @@ kinds:
       admission: "n/a: the promoter creates the objects only in a namespace it creates"
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
-    e2e: delivery-ladders.sh
+    e2e: scenarios/delivery-ladders.yaml
   stage:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
