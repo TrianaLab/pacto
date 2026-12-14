@@ -1,0 +1,370 @@
+# The OPERATOR-MANAGED observation packaging against a real cluster, the
+# declarative port of observation.sh: a declarative Helm value naming an
+# offline OTLP/JSON trace export becomes a read-only mount, reaches the
+# dashboard's configuration under the name the values declared, and shows
+# up as a Data Source whose observed edge reconciles against a declared one.
+# Deliberately narrow: the packaging vertical at the API level, no browser
+# leg (the broad live journey is operational-graph.yaml).
+#
+#   1. an externally managed PVC holding a trace export is mounted read-only,
+#   2. a ConfigMap-backed source is mounted read-only alongside it,
+#   3. the dashboard is configured with both, under their declared names,
+#   4. the healthy source's observed edge reaches the fleet attributed to
+#      that name, naming the same pair the operator reconciled as declared,
+#   5. a malformed source is explicit unavailable knowledge, not a silent gap,
+#   6. a source whose export storage holds a symlink pointing OUT of its
+#      mount reads nothing (in a real kubelet-managed container, where what
+#      a symlink can reach is the service-account token),
+#   7. a ConfigMap-backed source with valid content is available, so the
+#      symlink chain a projected volume is built from still resolves,
+#   8. changing sources rolls the dashboard and leaves no orphaned wiring,
+#      and a source that goes unreadable leaves the dashboard alive with its
+#      other sources still answering,
+#   9. an in-cluster sender's OTLP/HTTP JSON reaches the snapshot as an edge
+#      of the caution-only otlp-receiver source, behind the dashboard
+#      NetworkPolicy, and the chart Service keeps 4318 off every route.
+#
+# Everything semantic about JSON (the Deployment wiring, the Product facts)
+# is a typed decode in tests/acceptance/kind/obscheck, which has its own
+# mutation-check suite.
+name: observation
+summary: declared observation sources are mounted read-only, show up as Data Sources under their names and fail as explicit unavailable knowledge
+profile: operator
+budget: 45m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-obs}
+  NS: pacto-system
+  DEMO_NS: demo
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5615"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  MOUNT_ROOT: /var/lib/pacto/observation
+  BASE: http://127.0.0.1:8081
+  BASE2: http://127.0.0.1:8083
+  PAUSE: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  ORDERS_TRACE: '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"orders"}}]},"scopeSpans":[{"spans":[{"kind":3,"attributes":[{"key":"peer.service","value":{"stringValue":"checkout"}}]}]}]}]}'
+templates:
+  # The writer Job stands in for whatever really produces the exports: it is
+  # both PVCs' first consumer (kind's local-path provisioner binds on first
+  # use), writes what each holds and exits. Pacto only ever reads them.
+  trace_export: |
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata: {name: orders-trace-export, namespace: "${NS}"}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 64Mi}}
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata: {name: escaping-trace-export, namespace: "${NS}"}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 64Mi}}
+    ---
+    apiVersion: batch/v1
+    kind: Job
+    metadata: {name: trace-writer, namespace: "${NS}"}
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: {runAsUser: 0}
+          containers:
+          - name: writer
+            image: ${DASH_IMG}
+            imagePullPolicy: Never
+            command: ["sh", "-c"]
+            args:
+            - |
+              cat > /data/traces.json <<'JSON'
+              ${ORDERS_TRACE}
+              JSON
+              chmod 0644 /data/traces.json
+              # A symlink that leaves the mount it is read through (the same
+              # resolution step that reaches the service-account token), at a
+              # file that IS a valid export: an unrooted read would succeed and
+              # be visible in the snapshot. Its own claim: two volumes of one
+              # pod on the same ReadWriteOnce PVC is a kubelet coin flip.
+              ln -sf ../orders-traces/traces.json /escaping/escape.json
+            volumeMounts:
+            - {name: export, mountPath: /data}
+            - {name: escaping, mountPath: /escaping}
+          volumes:
+          - name: export
+            persistentVolumeClaim: {claimName: orders-trace-export}
+          - name: escaping
+            persistentVolumeClaim: {claimName: escaping-trace-export}
+  # A projected ConfigMap volume is a directory of symlinks into a versioned
+  # "..data" directory, itself a symlink: fixture-trace-export carries VALID
+  # content and has to come back available.
+  configmaps: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: {name: broken-trace-export, namespace: "${NS}"}
+    data: {traces.json: '{not json'}
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: {name: fixture-trace-export, namespace: "${NS}"}
+    data:
+      traces.json: '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},"scopeSpans":[{"spans":[{"kind":3,"attributes":[{"key":"peer.service","value":{"stringValue":"orders"}}]}]}]}]}'
+  # The dependency ref is matched against sibling Pacto CRs' resolvedRef,
+  # never fetched, so no registry is needed for the declared edge to exist.
+  pactos: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: checkout, namespace: "${DEMO_NS}"}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: checkout, version: 1.0.0, owner: {team: commerce, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: checkout, kind: Deployment}}
+    ---
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: orders, namespace: "${DEMO_NS}"}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: orders, version: 1.0.0, owner: {team: commerce, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+          dependencies: [{name: checkout, ref: 'oci://example.com/demo/checkout', required: false, compatibility: '^1.0.0'}]
+      target: {workloadRef: {name: orders, kind: Deployment}}
+  # The sender is a Job in a fresh namespace: the NetworkPolicy admits 4318
+  # from any pod in the cluster, and the receiver lives on the
+  # operator-applied Service only. The dashboard image is alpine, so busybox
+  # wget posts the payload.
+  otlp_sender: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: otlp-sender}
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: {name: otlp-payload, namespace: otlp-sender}
+    data:
+      t.json: '${ORDERS_TRACE}'
+    ---
+    apiVersion: batch/v1
+    kind: Job
+    metadata: {name: otlp-sender, namespace: otlp-sender}
+    spec:
+      backoffLimit: 4
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: sender
+            image: ${DASH_IMG}
+            imagePullPolicy: Never
+            command: ["wget", "-q", "-O-", "--header", "Content-Type: application/json",
+                      "--post-file=/payload/t.json", "http://pacto-dashboard.${NS}:4318/v1/traces"]
+            volumeMounts:
+            - {name: payload, mountPath: /payload}
+          volumes:
+          - name: payload
+            configMap: {name: otlp-payload}
+macros:
+  wiring:
+    - get: {kind: deployment, name: pacto-dashboard, namespace: "${NS}"}
+      save: DASHBOARD_JSON
+    - write: {path: "${WORK}/dashboard.json", content: "${DASHBOARD_JSON}\n"}
+
+steps:
+  - name: trace_export
+    title: an externally managed PVC holds the trace export (Pacto never writes it)
+    do:
+      - apply: {template: trace_export}
+      - run: [kubectl, -n, "${NS}", wait, --for=condition=complete, job/trace-writer, --timeout=180s]
+        because: the trace writer completes
+      - pass: trace export written to the externally managed PVC
+      - apply: {template: configmaps}
+
+  - name: install
+    title: install the operator with four declared observation sources
+    do:
+      # The documented anonymous path: this journey tests observation sources
+      # through the dashboard, not sign-in (dashboard-modes.yaml does).
+      - helm:
+          install: ${OP_CHART}
+          namespace: ${NS}
+          timeout: 240s
+          set:
+            - global.imageRegistry=
+            - image.repository=${OP_REPO}
+            - image.tag=${VER}
+            - image.pullPolicy=Never
+            - dashboard.enabled=true
+            - dashboard.auth.tokenSignIn.enabled=false
+            - dashboard.auth.allowAnonymous=true
+            - dashboard.observation.sources[0].name=orders-traces
+            - dashboard.observation.sources[0].file=traces.json
+            - dashboard.observation.sources[0].existingClaim=orders-trace-export
+            - dashboard.observation.sources[1].name=broken-traces
+            - dashboard.observation.sources[1].file=traces.json
+            - dashboard.observation.sources[1].configMap=broken-trace-export
+            - dashboard.observation.sources[2].name=fixture-traces
+            - dashboard.observation.sources[2].file=traces.json
+            - dashboard.observation.sources[2].configMap=fixture-trace-export
+            - dashboard.observation.sources[3].name=escaping-traces
+            - dashboard.observation.sources[3].file=escape.json
+            - dashboard.observation.sources[3].existingClaim=escaping-trace-export
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
+        because: the dashboard rolls out
+
+  - name: wiring
+    title: the REAL Deployment carries the read-only mounts and the configuration
+    do:
+      - use: wiring
+      - run: [go, run, ./tests/acceptance/kind/obscheck, wiring, -in, "${WORK}/dashboard.json", -mount-root, "${MOUNT_ROOT}",
+          -source, "orders-traces:pvc:orders-trace-export:traces.json",
+          -source, "broken-traces:configMap:broken-trace-export:traces.json",
+          -source, "fixture-traces:configMap:fixture-trace-export:traces.json",
+          -source, "escaping-traces:pvc:escaping-trace-export:escape.json"]
+        dir: ${ROOT}
+        because: every source is mounted read-only under its declared name, and configured
+      - pass: every source mounted read-only under its declared name, and configured
+
+  - name: declared
+    title: "declared services: orders declares a dependency on checkout"
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${DEMO_NS}\"}}"}
+      - run: [kubectl, -n, "${DEMO_NS}", create, deployment, checkout, "--image=${PAUSE}"]
+        expect: {exit: any}
+      - run: [kubectl, -n, "${DEMO_NS}", create, deployment, orders, "--image=${PAUSE}"]
+        expect: {exit: any}
+      - run: [kubectl, -n, "${DEMO_NS}", rollout, status, deployment/checkout, --timeout=90s]
+        because: checkout rolls out
+      - run: [kubectl, -n, "${DEMO_NS}", rollout, status, deployment/orders, --timeout=90s]
+        because: orders rolls out
+      - apply: {template: pactos}
+      - pactoStatus: {namespace: "${DEMO_NS}", name: checkout, status: Compliant}
+      - pass: checkout reconciled
+      - pactoStatus: {namespace: "${DEMO_NS}", name: orders, status: Compliant}
+      - pass: orders reconciled
+
+  - name: data_sources
+    title: the Product API sees the Data Sources under their declared names
+    do:
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "8081", remote: "3000"}
+      # -silent escaping-traces is the whole point of that source: it read
+      # nothing, so it witnessed nothing. A projected ConfigMap volume
+      # resolves its OWN internal symlinks, so a rooted read must not break
+      # fixture-traces.
+      - run: [go, run, ./tests/acceptance/kind/obscheck, snapshot, -base, "${BASE}",
+          -available, orders-traces, -available, fixture-traces,
+          -unavailable, broken-traces, -unavailable, escaping-traces,
+          -observed, "orders:checkout", -attributed, orders-traces, -silent, escaping-traces,
+          -service, checkout]
+        dir: ${ROOT}
+        because: the fleet reports the configured sources correctly
+      - pass: the mounted export's observed edge is attributed to orders-traces; the projected ConfigMap source is available; the malformed and the escaping sources are explicitly unavailable and contributed nothing
+      # The observed half above and the declared half the operator reconciled
+      # name the same pair. The snapshot's own reconciliation verdict needs a
+      # contract REVISION source, out of this scenario's scope; it is proven
+      # hermetically (TestFleet_ObservedEdgeNamesItsConfiguredSource).
+      - get: {kind: pacto, name: orders, namespace: "${DEMO_NS}"}
+        expect: {json: [{path: "{.status.dependencies[0].name}", equals: checkout}]}
+        because: the operator reconciled the same orders->checkout pair as declared
+      - pass: the operator reconciled the same orders->checkout pair as declared
+      - check:
+          http: {url: "${BASE}/api/fleet/entities/source?key=orders-traces"}
+          because: orders-traces is a first-class Product Data Source
+      - pass: orders-traces is a first-class Product Data Source
+      - check:
+          http: {url: "${BASE}/api/fleet/entities/source?key=broken-traces"}
+          because: broken-traces stays addressable while unavailable
+      - pass: broken-traces stays addressable while unavailable
+      - check:
+          http: {url: "${BASE}/api/fleet/entities/source?key=escaping-traces"}
+          because: escaping-traces stays addressable while unavailable
+      - pass: escaping-traces stays addressable while unavailable
+
+  - name: failing_source
+    title: "force a configured source to fail: drop one source, repoint the other"
+    do:
+      - get: {kind: deployment, name: pacto-dashboard, namespace: "${NS}"}
+        save: {var: BEFORE, path: "{.metadata.generation}"}
+      # Same anonymous path as the install: the upgrade sets every value again.
+      - helm:
+          upgrade: ${OP_CHART}
+          namespace: ${NS}
+          timeout: 240s
+          set:
+            - global.imageRegistry=
+            - image.repository=${OP_REPO}
+            - image.tag=${VER}
+            - image.pullPolicy=Never
+            - dashboard.enabled=true
+            - dashboard.auth.tokenSignIn.enabled=false
+            - dashboard.auth.allowAnonymous=true
+            - dashboard.observation.sources[0].name=orders-traces
+            - dashboard.observation.sources[0].file=absent.json
+            - dashboard.observation.sources[0].existingClaim=orders-trace-export
+      - wait:
+          timeout: 2m
+          check:
+            not:
+              get: {kind: deployment, name: pacto-dashboard, namespace: "${NS}"}
+              expect: {json: [{path: "{.metadata.generation}", equals: "${BEFORE}"}]}
+            because: changing the sources rolled the dashboard
+      - pass: changing the sources rolled the dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
+        because: the dashboard rolls out with the changed sources
+      - use: wiring
+      - run: [go, run, ./tests/acceptance/kind/obscheck, wiring, -in, "${WORK}/dashboard.json", -mount-root, "${MOUNT_ROOT}",
+          -source, "orders-traces:pvc:orders-trace-export:absent.json",
+          -absent, broken-traces, -absent, fixture-traces, -absent, escaping-traces]
+        dir: ${ROOT}
+        because: removing a source removed its mount and its configuration
+      - pass: removing a source removed its mount and its configuration
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "8083", remote: "3000"}
+      - check:
+          http: {url: "${BASE2}/health"}
+          because: the dashboard is alive with a failing source
+      - pass: the dashboard is alive with a failing source
+      # The other sources are unaffected: the live Kubernetes source still
+      # answers and the services it reconciled are still there.
+      - run: [go, run, ./tests/acceptance/kind/obscheck, snapshot, -base, "${BASE2}",
+          -unavailable, orders-traces, -kind-available, kubernetes, -service, checkout]
+        dir: ${ROOT}
+        because: a missing trace file surfaces as an unavailable Data Source with the rest of the fleet intact
+      - pass: the failed source is explicit unavailable knowledge; healthy sources still answer
+
+  - name: otlp_receiver
+    title: a Collector in the cluster exports OTLP/HTTP JSON to the dashboard
+    do:
+      - apply: {template: otlp_sender}
+      - run: [kubectl, -n, otlp-sender, wait, --for=condition=complete, job/otlp-sender, --timeout=180s]
+        because: the OTLP sender completes
+      - pass: an in-cluster sender posted OTLP/HTTP JSON to pacto-dashboard:4318
+      - wait:
+          timeout: 90s
+          check:
+            because: the received edge reaches the snapshot from a caution-only otlp-receiver source
+            all:
+              - run: [curl, -fsS, -o, "${WORK}/snapshot.json", "${BASE2}/api/fleet/snapshot"]
+              - run:
+                  - jq
+                  - -e
+                  - |
+                    any(.sources[]; .id == "otlp-receiver" and .kind == "otlp-receiver" and .cautionOnly == true)
+                    and any(.relationships[]; any(.observedSources[]?; .source == "otlp-receiver"))
+                  - ${WORK}/snapshot.json
+      - pass: the otlp-receiver source is caution-only and names the edge it received
+      - get: {kind: networkpolicy, name: pacto-operator-dashboard, namespace: "${NS}"}
+        because: the chart guards the dashboard pod with a NetworkPolicy
+      - pass: the chart guards the dashboard pod with a NetworkPolicy
+      - get: {kind: service, name: pacto-operator-dashboard, namespace: "${NS}"}
+        expect: {json: [{path: "{.spec.ports[*].port}", equals: "3000"}]}
+        because: the chart Service behind Ingress and HTTPRoute exposes 3000 only (4318 stays on the operator-applied Service)
+      - pass: the chart Service behind Ingress and HTTPRoute exposes 3000 only

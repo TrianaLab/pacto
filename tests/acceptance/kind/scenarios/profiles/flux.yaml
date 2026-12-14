@@ -1,0 +1,77 @@
+# Profile flux: the operator profile's kind cluster, images, pacto, the
+# keyless signer and the staged chart (OP_CHART), the in-cluster registry
+# forwarded to LREG, and the one Flux release the chart vendors (its source
+# and kustomize controllers, FLUX_VERSION), with no operator installed: each
+# scenario installs it with the values it tests. The scenario names CLUSTER,
+# NS, LOCAL_REG_PORT and LREG.
+vars:
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  # Flux's own artifact layer type: source-controller takes layers[0]
+  # whatever its media type, but an artifact labelled anything else is one
+  # a real Flux user would never publish.
+  FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  SIGN_BIN: ${WORK}/keylesssign
+  PACTO_CHART: ${WORK}/chart
+setup:
+  - name: cluster
+    title: create the cluster and build the images, pacto and the keyless signer
+    do:
+      - run: [node, release/scripts/build-release-plan.mjs]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, core]
+        dir: ${ROOT}
+        save: CORE
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: the keyless signer builds
+      - chart: {dir: "${PACTO_CHART}", package: true}
+        save: OP_CHART
+      - kindCluster: {name: "${CLUSTER}"}
+      # The dashboard is off in every Flux scenario: the operator, the
+      # promoter and the vendored Flux images are what the nodes run.
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${PAUSE_IMG}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+      - keys: {dir: "${KEYS}"}
+  - name: registry
+    title: the in-cluster registry, forwarded
+    do:
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+  - name: flux
+    title: the Flux release the chart vendors
+    do:
+      - fluxReady: {chart: "${PACTO_CHART}"}
+        save: FLUX_VERSION
+      - pass: Flux ${FLUX_VERSION} runs its source and kustomize controllers
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  # Flux lives outside the operator's namespace: the reason a Kustomization
+  # is not Ready is in its conditions and in the two controllers' logs.
+  - run: [kubectl, get, "gitrepositories,ocirepositories,kustomizations", -A, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, describe, kustomizations, -A]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/source-controller, --tail=200]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/kustomize-controller, --tail=200]
+    expect: {exit: any}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

@@ -116,6 +116,12 @@ func TestEveryKindScenarioRuns(t *testing.T) {
 		if sourced(t, path) {
 			continue // a part of a scenario, run when that scenario runs
 		}
+		// A shared bash lib is no scenario: while the declarative port (Lane N)
+		// moves its callers to YAML, a lib may outlive the last script that
+		// sources it until the cleanup deletes the libs.
+		if strings.HasSuffix(path, "-lib.sh") {
+			continue
+		}
 		// The blind agent evaluation (#625) runs once, by hand, on a developer
 		// machine with Claude Code subagents as the agents (maintainer,
 		// 2026-12-02): no pipeline runs it, so it has no target to find.

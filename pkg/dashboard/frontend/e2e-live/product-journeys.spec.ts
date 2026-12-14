@@ -7,7 +7,7 @@ import {
 // LIVE Kind PRODUCT ACCEPTANCE in a real browser.
 //
 // These journeys run against the operator-managed dashboard container in a kind
-// cluster (port-forwarded), seeded by tests/acceptance/kind/operational-graph.sh: real
+// cluster (port-forwarded), seeded by tests/acceptance/kind/scenarios/operational-graph.yaml: real
 // bundles published to an in-cluster registry, real Pacto CRs reconciled by the
 // operator, a real managed observation source and the real Evidence Server. The
 // keys they address were DISCOVERED by tests/acceptance/kind/productready through the

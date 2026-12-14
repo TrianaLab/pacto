@@ -1,0 +1,664 @@
+# The Kargo promotion gate: one shared ClusterAnalysisTemplate runs `pacto
+# impact --running` on the Freight's contract bundle after each promotion,
+# and the Freight verifies only when no consumer that runs breaks.
+#
+# The template and the reader role integrations/kubernetes/docs/gitops-kargo.md
+# publishes are the thing under test: they are applied verbatim from
+# fixtures/gitops/, the template with exactly two lines changed (the image,
+# the locally built Pacto image, and PACTO_INSECURE_REGISTRIES).
+#
+#   offline: the template's exit-policy script runs under sh against a stub
+#   pacto for every exit, then in the locally built image (busybox sh), and
+#   `pacto impact` gives the three verdicts over local folders: clear 0,
+#   blocked 1, unverified 2.
+#
+#   live: a real Kargo with Argo Rollouts. Delivery is absent: the operator
+#   publishes the signed target snapshot the template reads by default, and
+#   the Job's ServiceAccount has no RBAC, so consumers are known only through
+#   it. A clear (payments 1.1.0 over the running 1.0.0), B blocked (2.0.0:
+#   ledger runs and requires ^1), C unverified (inventory 2.0.0 fails in test
+#   and verifies with allow-unverified), D targets k8s (the reader role
+#   repeats B from a live read of the cluster).
+name: gitops-kargo
+summary: the documented Kargo analysis template verifies a clear Freight and fails a blocked or unverified one, from the snapshot and from a live read
+profile: operator
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-gitops-kargo}
+  NS: pacto-system
+  APP_NS: demo
+  KARGO_NS: kargo
+  ROLLOUTS_NS: argo-rollouts
+  LOCAL_REG_PORT: "5604"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  # Kargo v1.12.6 and Argo Rollouts v1.10.2, each download and image pinned
+  # to what was read when this scenario was written.
+  KARGO_VERSION: 1.12.6
+  KARGO_CHART_SHA256: bd674ebf77f57f413323ebc861a4d3672d6eefd8ddaa05fac4e2ab687086bba0
+  KARGO_IMAGE: ghcr.io/akuity/kargo:v1.12.6@sha256:2212826176eb1326d75fa8ff31071c441e767233ac7355ef961566affaee873d
+  ARGO_ROLLOUTS_VERSION: v1.10.2
+  ROLLOUTS_MANIFEST_SHA256: b8280994791eaee7eb91c8b84450efcc6e0292fca5aafc18c1b0ebc5d18dbefe
+  ROLLOUTS_IMAGE: quay.io/argoproj/argo-rollouts:v1.10.2@sha256:2a395642ea411ae7b09274a560c3934b16134dfe36f5ffaaa6054c8a21a2eecf
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  FIXTURES: ${ROOT}/tests/acceptance/kind/fixtures/gitops
+  TEMPLATE: ${FIXTURES}/kargo-cluster-analysis-template.yaml
+  STUB: ${WORK}/stub
+  NOBIN: ${WORK}/nobin
+  NEW_REF: oci://registry.invalid/demo/payments@sha256:0000000000000000000000000000000000000000000000000000000000000001
+  SNAP: "[impact][--running][oci://registry.invalid/demo/payments@sha256:0000000000000000000000000000000000000000000000000000000000000001][--local][]"
+  OFFLINE_REG: registry.invalid
+  IMPACT_SA: system:serviceaccount:shop:pacto-impact
+templates:
+  contract: |
+    pactoVersion: '2.0'
+    service:
+      name: ${name}
+      version: ${version}
+      owner: {team: team-${name}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: ${workload}
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    ${deps}
+macros:
+  contract:
+    - write: {path: "${WORK}/contracts/${name}-${version}/pacto.yaml", template: contract}
+  push:
+    - use: contract
+    - pacto: [push, "oci://${REG_HOST}/demo/${name}:${version}", -p, "${WORK}/contracts/${name}-${version}"]
+      expect: {matches: ['sha256:[0-9a-f]{64}']}
+      because: pacto pushes ${name} ${version} and names its digest
+  # template_host / template_image: the script with only bin on PATH, under
+  # the runner's /bin/sh or busybox sh in the locally built image; the
+  # wrapper prints the script's exit status.
+  template_host:
+    - run: [env, -i, "PATH=${bin}", "STUB_RC=${rc}", "NEW=${NEW_REF}", "TARGETS=${targets}", "ALLOW_UNVERIFIED=${allow}",
+        /bin/sh, -c, '/bin/sh -c "$$1"; echo "exit $$?"', sh, "${SCRIPT}"]
+      expect: {matches: ['(?m)^exit ${want}$'], contains: ["${text}"]}
+      because: "host: ${what}, targets=${targets}, allow-unverified=${allow} exits ${want} with ${text}"
+    - pass: "host: ${what}, targets=${targets}, allow-unverified=${allow} -> exit ${want}"
+  template_image:
+    - run: [docker, run, --rm, --entrypoint, /bin/sh, -v, "${bin}:/bin-under-test:ro", -e, PATH=/bin-under-test,
+        -e, "STUB_RC=${rc}", -e, "NEW=${NEW_REF}", -e, "TARGETS=${targets}", -e, "ALLOW_UNVERIFIED=${allow}", -e, "SCRIPT=${SCRIPT}",
+        "${DASH_IMG}", -c, '/bin/sh -c "$$SCRIPT"; echo "exit $$?"']
+      expect: {matches: ['(?m)^exit ${want}$'], contains: ["${text}"]}
+      because: "image: ${what}, targets=${targets}, allow-unverified=${allow} exits ${want} with ${text}"
+    - pass: "image: ${what}, targets=${targets}, allow-unverified=${allow} -> exit ${want}"
+  cases_host:
+    - use: template_host
+      with: {what: pacto exit 0, want: "0", text: "${SNAP}", bin: "${STUB}", rc: "0", targets: snapshot, allow: "false"}
+    - use: template_host
+      with: {what: pacto exit 0, want: "0", text: "${SNAP}[--k8s]", bin: "${STUB}", rc: "0", targets: k8s, allow: "false"}
+    - use: template_host
+      with: {what: pacto exit 1, want: "1", text: impact exit 1, bin: "${STUB}", rc: "1", targets: snapshot, allow: "false"}
+    - use: template_host
+      with: {what: pacto exit 2, want: "1", text: unverified fails unless allow-unverified is true, bin: "${STUB}", rc: "2", targets: snapshot, allow: "false"}
+    - use: template_host
+      with: {what: pacto exit 2, want: "0", text: impact exit 2 passes, bin: "${STUB}", rc: "2", targets: snapshot, allow: "true"}
+    - use: template_host
+      with: {what: pacto exit 2, want: "1", text: unverified fails unless allow-unverified is true, bin: "${STUB}", rc: "2", targets: snapshot, allow: "yes"}
+    - use: template_host
+      with: {what: no pacto on PATH, want: "1", text: impact exit 127, bin: "${NOBIN}", rc: "0", targets: snapshot, allow: "true"}
+  cases_image:
+    - use: template_image
+      with: {what: pacto exit 0, want: "0", text: "${SNAP}", bin: "${STUB}", rc: "0", targets: snapshot, allow: "false"}
+    - use: template_image
+      with: {what: pacto exit 0, want: "0", text: "${SNAP}[--k8s]", bin: "${STUB}", rc: "0", targets: k8s, allow: "false"}
+    - use: template_image
+      with: {what: pacto exit 1, want: "1", text: impact exit 1, bin: "${STUB}", rc: "1", targets: snapshot, allow: "false"}
+    - use: template_image
+      with: {what: pacto exit 2, want: "1", text: unverified fails unless allow-unverified is true, bin: "${STUB}", rc: "2", targets: snapshot, allow: "false"}
+    - use: template_image
+      with: {what: pacto exit 2, want: "0", text: impact exit 2 passes, bin: "${STUB}", rc: "2", targets: snapshot, allow: "true"}
+    - use: template_image
+      with: {what: pacto exit 2, want: "1", text: unverified fails unless allow-unverified is true, bin: "${STUB}", rc: "2", targets: snapshot, allow: "yes"}
+    - use: template_image
+      with: {what: no pacto on PATH, want: "1", text: impact exit 127, bin: "${NOBIN}", rc: "0", targets: snapshot, allow: "true"}
+  verdict:
+    - run: [sh, -c, '"$$@"; echo "exit $$?"', sh, "${PACTO}", impact, "${old}", "${new}", --local, "${fleet}", --target-state, "${targets}"]
+      expect: {matches: ['(?m)^exit ${want}$', 'Release gate:']}
+      save: {var: GATE_LINE, regex: '(Release gate:[^\n]*)'}
+      because: "${what}: pacto impact exits ${want}"
+    - pass: "${what}: exit ${want} (${GATE_LINE})"
+  pacto_compliant:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: pacto, name: "${name}", namespace: "${APP_NS}"}
+          expect: {json: [{path: "{.status.contractStatus}", equals: Compliant}]}
+          because: ${name} reaches Compliant
+  project:
+    - apply: {manifest: "{apiVersion: kargo.akuity.io/v1alpha1, kind: Project, metadata: {name: \"${name}\"}}"}
+    - wait:
+        timeout: 2m
+        check:
+          get: {kind: projects.kargo.akuity.io, name: "${name}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+          because: the Kargo Project ${name} becomes Ready
+    - run: [kubectl, -n, "${name}", create, serviceaccount, pacto-impact]
+    - run: [kubectl, -n, "${name}", create, secret, generic, pacto-delivery-trust, "--from-file=trust.yaml=${WORK}/trust.yaml"]
+  warehouse:
+    - apply:
+        manifest: |
+          apiVersion: kargo.akuity.io/v1alpha1
+          kind: Warehouse
+          metadata: {name: ${name}, namespace: ${ns}}
+          spec:
+            subscriptions:
+              - image: {repoURL: "${REG_HOST}/demo/${name}"}
+  # stage: the documented stanza, a no-op promotion and Freight straight
+  # from the Warehouse; extra is more verification args.
+  stage:
+    - apply:
+        manifest: |
+          apiVersion: kargo.akuity.io/v1alpha1
+          kind: Stage
+          metadata: {name: ${name}, namespace: ${ns}}
+          spec:
+            vars:
+              - name: pactoBundle
+                value: ${REG_HOST}/demo/${warehouse}
+            requestedFreight:
+              - origin: {kind: Warehouse, name: ${warehouse}}
+                sources: {direct: true}
+            promotionTemplate:
+              spec:
+                steps:
+                  - {uses: compose-output, as: noop, config: {noop: "true"}}
+            verification:
+              analysisTemplates:
+                - name: pacto-impact
+                  kind: ClusterAnalysisTemplate
+              args:
+                - name: new
+                  value: oci://$${{ vars.pactoBundle }}@$${{ imageFrom(vars.pactoBundle).Digest }}
+          ${extra}
+      as: hand
+  # freight: wait for the Warehouse to discover tag and save its Freight.
+  freight:
+    - wait:
+        timeout: 3m
+        check:
+          run: [kubectl, -n, "${ns}", get, freights.kargo.akuity.io, -o, 'jsonpath={range .items[*]}{.origin.name}/{.images[*].tag}/{.metadata.name}{"\n"}{end}']
+          expect: {matches: ['(?m)^${warehouse}/${tag}/\S+$']}
+          because: the ${warehouse} Warehouse discovers ${tag}
+    - run: [kubectl, -n, "${ns}", get, freights.kargo.akuity.io, -o, 'jsonpath={range .items[*]}{.origin.name}/{.images[*].tag}/{.metadata.name}{"\n"}{end}']
+      save: {var: FREIGHT, regex: '(?m)^${warehouse}/${tag}/(\S+)$'}
+  # verify: promote the Freight to the Stage, wait for its verification and
+  # save the newest AnalysisRun's uid (RUN_UID), whose Job log the caller reads.
+  verify:
+    - write:
+        path: ${WORK}/promotions/${ns}-${stage}-${freight}.yaml
+        content: |
+          apiVersion: kargo.akuity.io/v1alpha1
+          kind: Promotion
+          metadata: {generateName: ${stage}-, namespace: ${ns}}
+          spec: {stage: ${stage}, freight: ${freight}}
+    - run: [kubectl, create, -f, "${WORK}/promotions/${ns}-${stage}-${freight}.yaml"]
+    - wait:
+        timeout: 5m
+        check:
+          get: {kind: stages.kargo.akuity.io, name: "${stage}", namespace: "${ns}"}
+          expect:
+            json:
+              - {path: "{.status.freightHistory[0].items.*.name}", contains: ["${freight}"]}
+              - {path: "{.status.freightHistory[0].verificationHistory[0].phase}", matches: '^(Successful|Failed|Error)$'}
+          because: ${stage} finishes verifying ${freight}
+    - get: {kind: stages.kargo.akuity.io, name: "${stage}", namespace: "${ns}"}
+      save: {var: RUN, path: "{.status.freightHistory[0].verificationHistory[0].analysisRun.name}"}
+    - get: {kind: analysisruns.argoproj.io, name: "${RUN}", namespace: "${ns}"}
+      save: {var: RUN_UID, path: "{.metadata.uid}"}
+    - get: {kind: stages.kargo.akuity.io, name: "${stage}", namespace: "${ns}"}
+      expect: {json: [{path: "{.status.freightHistory[0].verificationHistory[0].phase}", equals: "${want}"}]}
+      because: "${ns}/${stage}: the verification of ${freight} is ${want}"
+  can_i:
+    - run: [kubectl, auth, can-i, "${verb}", "${resource}", "--as=${IMPACT_SA}"]
+      expect: {exit: any, equals: "${want}"}
+      because: "shop's pacto-impact: can-i ${verb} ${resource} is ${want}"
+
+steps:
+  - name: offline_script
+    title: the template's exit policy under sh, on the runner and in the locally built image
+    do:
+      # The script block of the template's only container, as Kargo's Job runs it.
+      - run:
+          - awk
+          - |
+            found && NF { match($0, /^ */); if (RLENGTH < indent) exit }
+            found { print substr($0, indent + 1); next }
+            /^ *- \|$/ { found = 1; getline; match($0, /^ */); indent = RLENGTH; print substr($0, indent + 1) }
+          - ${TEMPLATE}
+        expect: {matches: ['\S'], notContains: ["{{"]}
+        save: SCRIPT
+        because: the template has a script block that interpolates no arg into its own text
+      - write:
+          path: ${STUB}/pacto
+          content: |
+            #!/bin/sh
+            for a; do printf '[%s]' "$$a"; done; echo
+            exit "$${STUB_RC:-0}"
+      - run: [mkdir, -p, "${NOBIN}"]
+      - run: [chmod, "755", "${STUB}", "${NOBIN}", "${STUB}/pacto"]
+      - use: cases_host
+      - run: [env, -i, "PATH=${STUB}", STUB_RC=0, "NEW=${NEW_REF}", TARGETS=bogus, ALLOW_UNVERIFIED=true,
+          /bin/sh, -c, '/bin/sh -c "$$1"; echo "exit $$?"', sh, "${SCRIPT}"]
+        expect: {matches: ['(?m)^exit 1$'], contains: [targets must be snapshot or k8s], notContains: ["[impact]"]}
+        because: "host: a bad targets value exits 1 and never runs pacto"
+      - use: cases_image
+      - run: [docker, run, --rm, --entrypoint, /bin/sh, -v, "${STUB}:/bin-under-test:ro", -e, PATH=/bin-under-test,
+          -e, STUB_RC=0, -e, "NEW=${NEW_REF}", -e, TARGETS=bogus, -e, ALLOW_UNVERIFIED=true, -e, "SCRIPT=${SCRIPT}",
+          "${DASH_IMG}", -c, '/bin/sh -c "$$SCRIPT"; echo "exit $$?"']
+        expect: {matches: ['(?m)^exit 1$'], contains: [targets must be snapshot or k8s], notContains: ["[impact]"]}
+        because: "image: a bad targets value exits 1 and never runs pacto"
+
+  - name: offline_verdicts
+    title: the three verdicts from pacto impact over local folders
+    do:
+      - run: [date, -u, "+%Y-%m-%dT%H:%M:%SZ"]
+        save: NOW
+      - use: contract
+        with: {name: ledger, version: 1.0.0, workload: service,
+          deps: 'dependencies: [{name: payments, ref: "oci://${OFFLINE_REG}/demo/payments", required: true, compatibility: "^1.0.0"}]'}
+      - use: contract
+        with: {name: reports, version: 1.0.0, workload: service,
+          deps: 'dependencies: [{name: inventory, ref: "oci://${OFFLINE_REG}/demo/inventory", required: true, compatibility: "^1.0.0"}]'}
+      - run: [mkdir, -p, "${WORK}/shop", "${WORK}/stock"]
+      - run: [cp, -R, "${WORK}/contracts/ledger-1.0.0", "${WORK}/shop/ledger"]
+      - run: [cp, -R, "${WORK}/contracts/reports-1.0.0", "${WORK}/stock/reports"]
+      - write:
+          path: ${WORK}/shop-targets.yaml
+          content: |
+            schemaVersion: pacto.dev/fleet-targets/v1
+            targets:
+              - {service: payments, name: demo/payments, scope: kind, resolvedRef: "oci://${OFFLINE_REG}/demo/payments:1.0.0", evidenceAt: "${NOW}"}
+              - {service: ledger, name: demo/ledger, scope: kind, resolvedRef: "oci://${OFFLINE_REG}/demo/ledger:1.0.0", evidenceAt: "${NOW}"}
+      - write:
+          path: ${WORK}/stock-targets.yaml
+          content: |
+            schemaVersion: pacto.dev/fleet-targets/v1
+            targets:
+              - {service: inventory, name: demo/inventory, scope: kind, resolvedRef: "oci://${OFFLINE_REG}/demo/inventory:1.0.0", evidenceAt: "${NOW}"}
+      - use: contract
+        with: {name: payments, version: 1.0.0, workload: service, deps: ""}
+      - use: contract
+        with: {name: payments, version: 1.1.0, workload: service, deps: ""}
+      - use: contract
+        with: {name: payments, version: 2.0.0, workload: job, deps: ""}
+      - use: contract
+        with: {name: inventory, version: 1.0.0, workload: service, deps: ""}
+      - use: contract
+        with: {name: inventory, version: 2.0.0, workload: job, deps: ""}
+      - use: verdict
+        with: {what: "A clear: payments 1.0.0 -> 1.1.0", want: "0", old: "${WORK}/contracts/payments-1.0.0", new: "${WORK}/contracts/payments-1.1.0",
+          fleet: "${WORK}/shop", targets: "${WORK}/shop-targets.yaml"}
+      - use: verdict
+        with: {what: "B blocked: payments 1.0.0 -> 2.0.0, ledger runs", want: "1", old: "${WORK}/contracts/payments-1.0.0", new: "${WORK}/contracts/payments-2.0.0",
+          fleet: "${WORK}/shop", targets: "${WORK}/shop-targets.yaml"}
+      - use: verdict
+        with: {what: "C unverified: inventory 1.0.0 -> 2.0.0, reports runs nowhere known", want: "2", old: "${WORK}/contracts/inventory-1.0.0",
+          new: "${WORK}/contracts/inventory-2.0.0", fleet: "${WORK}/stock", targets: "${WORK}/stock-targets.yaml"}
+
+  - name: downloads
+    title: the pinned Kargo chart, Argo Rollouts manifest and images
+    do:
+      - images: {pull: ["${PAUSE_IMG}", "${KARGO_IMAGE}", "${ROLLOUTS_IMAGE}"], load: ["${PAUSE_IMG}", "${KARGO_IMAGE}", "${ROLLOUTS_IMAGE}"], cluster: "${CLUSTER}"}
+      - run: [helm, pull, oci://ghcr.io/akuity/kargo-charts/kargo, --version, "${KARGO_VERSION}", -d, "${WORK}/kargo-chart"]
+        because: the Kargo chart ${KARGO_VERSION} pulls
+      - run: [openssl, dgst, -sha256, "${WORK}/kargo-chart/kargo-${KARGO_VERSION}.tgz"]
+        expect: {matches: ["${KARGO_CHART_SHA256}"]}
+        because: the Kargo chart ${KARGO_VERSION} is the archive this scenario pins
+      - run: [curl, -fsSL, --max-time, "60", -o, "${WORK}/rollouts.yaml", "https://github.com/argoproj/argo-rollouts/releases/download/${ARGO_ROLLOUTS_VERSION}/install.yaml"]
+        because: Argo Rollouts ${ARGO_ROLLOUTS_VERSION} downloads
+      - run: [openssl, dgst, -sha256, "${WORK}/rollouts.yaml"]
+        expect: {matches: ["${ROLLOUTS_MANIFEST_SHA256}"]}
+        because: Argo Rollouts' install.yaml is the manifest this scenario pins
+      - run: [sed, -i.bak, "s/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/", "${WORK}/rollouts.yaml"]
+      - apply: {manifest: "{apiVersion: v1, kind: List, items: [{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}, {apiVersion: v1, kind: Namespace, metadata: {name: \"${KARGO_NS}\"}}, {apiVersion: v1, kind: Namespace, metadata: {name: \"${ROLLOUTS_NS}\"}}]}"}
+
+  - name: operator
+    title: the operator with only the registry value, delivery absent
+    do:
+      # Kargo reads image tags over plain HTTP only from an RFC 1918 or
+      # loopback host: the registry is reached by its ClusterIP.
+      - get: {kind: svc, name: pacto-registry, namespace: "${NS}"}
+        save: {var: REG_HOST, path: "{.spec.clusterIP}", format: "{}:5000"}
+      - run: [helm, install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "registry=${REG_HOST}", --set, "insecureRegistries[0]=${REG_HOST}", --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - check:
+          not:
+            run: [helm, get, values, pacto-operator, -n, "${NS}", -o, json]
+            expect: {json: [{path: "{.delivery.enabled}", equals: "true"}]}
+          because: the release does not set delivery.enabled=true
+      - run: [kubectl, get, crd, stages.delivery.pacto.trianalab.io]
+        expect: {exit: failure}
+        because: the delivery Stage CRD is not installed with delivery off
+      - check:
+          not:
+            get: {kind: deploy, allNamespaces: true}
+            expect: {json: [{path: "{.items[*].metadata.name}", matches: promoter|recorder|delivery}]}
+          because: no delivery Deployment runs with delivery off
+      - get: {kind: namespace, name: kube-system}
+        save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
+      - pass: no delivery value, no delivery Stage CRD, no promoter or recorder; cluster uid ${CLUSTER_UID}
+
+  - name: bundles
+    title: payments and ledger for A, B and D; inventory and reports for C
+    do:
+      - use: contract
+        with: {name: payments, version: 1.0.0, workload: service, deps: ""}
+      - pacto: [push, "oci://${REG_HOST}/demo/payments:1.0.0", -p, "${WORK}/contracts/payments-1.0.0"]
+        save: {var: P100, regex: 'sha256:[0-9a-f]{64}'}
+        because: pacto pushes payments 1.0.0 and names its digest
+      - use: push
+        with: {name: payments, version: 1.1.0, workload: service, deps: ""}
+      - use: contract
+        with: {name: ledger, version: 1.0.0, workload: service,
+          deps: 'dependencies: [{name: payments, ref: "oci://${REG_HOST}/demo/payments", required: true, compatibility: "^1.0.0"}]'}
+      - pacto: [push, "oci://${REG_HOST}/demo/ledger:1.0.0", -p, "${WORK}/contracts/ledger-1.0.0"]
+        save: {var: L100, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/ledger@{}"}
+        because: pacto pushes ledger 1.0.0 and names its digest
+      - use: contract
+        with: {name: inventory, version: 1.0.0, workload: service, deps: ""}
+      - pacto: [push, "oci://${REG_HOST}/demo/inventory:1.0.0", -p, "${WORK}/contracts/inventory-1.0.0"]
+        save: {var: I100, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/inventory@{}"}
+        because: pacto pushes inventory 1.0.0 and names its digest
+      - use: push
+        with: {name: inventory, version: 2.0.0, workload: job, deps: ""}
+      - use: push
+        with: {name: reports, version: 1.0.0, workload: service,
+          deps: 'dependencies: [{name: inventory, ref: "oci://${REG_HOST}/demo/inventory", required: true, compatibility: "^1.0.0"}]'}
+      # payments 2.0.0 is pushed after case A, so the first Freight is 1.1.0.
+      # Digest-pinned, so the snapshot links each target to its revision;
+      # reports runs nowhere.
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: payments}}
+              template:
+                metadata: {labels: {app: payments}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE_IMG}"}]
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "oci://${REG_HOST}/demo/payments@${P100}"}
+              target: {serviceName: payments, workloadRef: {name: payments, kind: Deployment}}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: ledger}}
+              template:
+                metadata: {labels: {app: ledger}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE_IMG}"}]
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${L100}"}
+              target: {serviceName: ledger, workloadRef: {name: ledger, kind: Deployment}}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: inventory, namespace: ${APP_NS}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: inventory}}
+              template:
+                metadata: {labels: {app: inventory}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE_IMG}"}]
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: inventory, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${I100}"}
+              target: {serviceName: inventory, workloadRef: {name: inventory, kind: Deployment}}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec: {selector: {app: payments}, ports: [{port: 80}]}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec: {selector: {app: ledger}, ports: [{port: 80}]}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: inventory, namespace: ${APP_NS}}
+            spec: {selector: {app: inventory}, ports: [{port: 80}]}
+      - use: pacto_compliant
+        with: {name: payments}
+      - use: pacto_compliant
+        with: {name: ledger}
+      - use: pacto_compliant
+        with: {name: inventory}
+      # The publisher pushes at start: restart it and wait for a new
+      # cluster-<uid> manifest holding every Compliant target above.
+      - run: [oras, resolve, --plain-http, "${LREG}/pacto-targets:cluster-${CLUSTER_UID}"]
+        expect: {exit: any}
+        save: SNAP_BEFORE
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      - wait:
+          timeout: 3m
+          check:
+            all:
+              - run: [oras, resolve, --plain-http, "${LREG}/pacto-targets:cluster-${CLUSTER_UID}"]
+                expect: {matches: ['sha256:']}
+              - not:
+                  run: [oras, resolve, --plain-http, "${LREG}/pacto-targets:cluster-${CLUSTER_UID}"]
+                  expect: {equals: "${SNAP_BEFORE}"}
+            because: the operator republishes pacto-targets:cluster-${CLUSTER_UID}
+      - pass: the operator published pacto-targets:cluster-${CLUSTER_UID} with payments 1.0.0, ledger and inventory 1.0.0 running
+
+  - name: trust
+    title: the trust entry, the installation key scoped to this cluster
+    do:
+      - wait:
+          timeout: 90s
+          check:
+            run: [kubectl, get, cm, -n, "${NS}", pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+            expect: {json: [{path: "{.installation.snapshotKey}", empty: false}]}
+            because: the detected ConfigMap advertises installation.snapshotKey
+      - run: [kubectl, get, cm, -n, "${NS}", pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+        save: {var: SNAPSHOT_KEY, path: "{.installation.snapshotKey}"}
+      - write:
+          path: ${WORK}/trust.yaml
+          content: |
+            keys:
+              - name: cluster-${CLUSTER_UID}
+                publicKey: "-----BEGIN PUBLIC KEY-----\n${SNAPSHOT_KEY}\n-----END PUBLIC KEY-----\n"
+                streams: ["${CLUSTER_UID}/*/*"]
+
+  - name: kargo
+    title: Argo Rollouts and Kargo
+    do:
+      - run: [kubectl, apply, -n, "${ROLLOUTS_NS}", --server-side, -f, "${WORK}/rollouts.yaml"]
+      - run: [kubectl, -n, "${ROLLOUTS_NS}", rollout, status, deploy/argo-rollouts, --timeout=300s]
+        because: Argo Rollouts rolls out
+      # Kargo's webhook server serves TLS only: a self-signed certificate and
+      # its caBundle stand in for cert-manager.
+      - run: [mkdir, -p, "${WORK}/tls"]
+      - run: [openssl, req, -x509, -newkey, rsa:2048, -nodes, -days, "2", -subj, "/CN=kargo-webhooks-server.${KARGO_NS}.svc",
+          -addext, "subjectAltName=DNS:kargo-webhooks-server.${KARGO_NS}.svc", -keyout, "${WORK}/tls/tls.key", -out, "${WORK}/tls/tls.crt"]
+      - run: [kubectl, -n, "${KARGO_NS}", create, secret, tls, kargo-webhooks-server-cert, "--cert=${WORK}/tls/tls.crt", "--key=${WORK}/tls/tls.key"]
+      # No API server, no external webhooks, no Argo CD: the controller, the
+      # management controller and the webhook server are what verification needs.
+      - run: [helm, install, kargo, "${WORK}/kargo-chart/kargo-${KARGO_VERSION}.tgz", -n, "${KARGO_NS}",
+          --set, api.enabled=false, --set, externalWebhooksServer.enabled=false, --set, garbageCollector.enabled=false,
+          --set, controller.argocd.integrationEnabled=false,
+          --set, webhooksServer.tls.selfSignedCert=false, --set-file, "webhooksServer.tls.caBundle=${WORK}/tls/tls.crt",
+          --wait, --timeout, 300s]
+        because: Kargo installs
+      - wait:
+          timeout: 2m
+          check:
+            all:
+              - get: {kind: stages.kargo.akuity.io, allNamespaces: true}
+              - get: {kind: clusteranalysistemplates.argoproj.io}
+            because: Kargo's and Rollouts' kinds reach discovery
+      # helm --wait reads the webhook pod Ready before its Service routes to
+      # it: a server-side dry run of a Project goes through the webhook.
+      - write: {path: "${WORK}/webhook-probe.yaml", content: "apiVersion: kargo.akuity.io/v1alpha1\nkind: Project\nmetadata: {name: webhook-probe}\n"}
+      - wait:
+          timeout: 2m
+          check:
+            run: [kubectl, apply, --dry-run=server, -f, "${WORK}/webhook-probe.yaml"]
+            because: Kargo's webhook server admits a Project
+
+  - name: template
+    title: apply the documented template, with two printed seds
+    do:
+      - pass: "sed: image -> ${DASH_IMG}; PACTO_INSECURE_REGISTRIES -> ${REG_HOST}"
+      - run: [sed, -e, "s|image: ghcr.io/trianalab/pacto/dashboard:[^ ]*|image: ${DASH_IMG}|",
+          -e, '/name: PACTO_INSECURE_REGISTRIES/{n;s|value: ""|value: "${REG_HOST}"|;}', "${TEMPLATE}"]
+        save: PATCHED
+      - write: {path: "${WORK}/pacto-impact.yaml", content: "${PATCHED}\n"}
+      - run: [diff, --unchanged-line-format=, --old-line-format=, "--new-line-format=>%L", "${TEMPLATE}", "${WORK}/pacto-impact.yaml"]
+        expect: {exit: any, lines: 2}
+        because: the seds change exactly two lines
+      - run: [kubectl, apply, -f, "${WORK}/pacto-impact.yaml"]
+      - get: {kind: clusteranalysistemplates.argoproj.io, name: pacto-impact}
+        because: pacto-impact is served
+      - pass: ClusterAnalysisTemplate pacto-impact applied
+
+  - name: projects
+    title: projects shop and stock, Warehouses on the bundle repositories, Stages with the stanza
+    do:
+      - use: project
+        with: {name: shop}
+      - use: project
+        with: {name: stock}
+      - use: can_i
+        with: {verb: list, resource: pactos.pacto.trianalab.io, want: "no"}
+      - use: warehouse
+        with: {ns: shop, name: payments}
+      - use: warehouse
+        with: {ns: stock, name: inventory}
+      - use: stage
+        with: {ns: shop, name: test, warehouse: payments, extra: ""}
+      - use: stage
+        with: {ns: stock, name: test, warehouse: inventory, extra: ""}
+      - use: stage
+        with: {ns: stock, name: test-lenient, warehouse: inventory, extra: '      - {name: allow-unverified, value: "true"}'}
+      - use: stage
+        with: {ns: shop, name: test-k8s, warehouse: payments, extra: '      - {name: targets, value: k8s}'}
+      - use: freight
+        with: {ns: shop, warehouse: payments, tag: 1.1.0}
+      - use: freight
+        with: {ns: stock, warehouse: inventory, tag: 2.0.0}
+      - pass: Freight payments 1.1.0 in shop and inventory 2.0.0 in stock
+
+  - name: clear
+    title: "A clear: payments 1.1.0 verifies against the running 1.0.0"
+    do:
+      - use: freight
+        with: {ns: shop, warehouse: payments, tag: 1.1.0}
+      - use: verify
+        with: {ns: shop, stage: test, freight: "${FREIGHT}", want: Successful}
+      - run: [kubectl, -n, shop, logs, -l, "analysisrun.argoproj.io/uid=${RUN_UID}", --tail=-1]
+        expect: {contains: ["Running: 1 revision", "${P100}", "Release gate: clear"]}
+        because: the Job log names the running payments 1.0.0 by digest and a clear gate
+      - pass: Successful; the Running line names payments 1.0.0 by digest
+
+  - name: blocked
+    title: "B blocked: payments 2.0.0 fails, ledger runs and requires ^1"
+    do:
+      - use: push
+        with: {name: payments, version: 2.0.0, workload: job, deps: ""}
+      - run: [date, +%s]
+        save: REFRESH
+      - run: [kubectl, -n, shop, annotate, warehouses.kargo.akuity.io, payments, "kargo.akuity.io/refresh=${REFRESH}", --overwrite]
+      - use: freight
+        with: {ns: shop, warehouse: payments, tag: 2.0.0}
+      - get: {kind: freights.kargo.akuity.io, name: "${FREIGHT}", namespace: shop}
+        save: {var: F200, path: "{.metadata.name}"}
+      - use: verify
+        with: {ns: shop, stage: test, freight: "${F200}", want: Failed}
+      - run: [kubectl, -n, shop, logs, -l, "analysisrun.argoproj.io/uid=${RUN_UID}", --tail=-1]
+        expect: {contains: ["Release gate: blocked", ledger, "${P100}", impact exit 1]}
+        because: the Job log names ledger and the 1.0.0 baseline
+      - pass: Failed; the Job log names ledger and the 1.0.0 baseline
+
+  - name: unverified
+    title: "C unverified: inventory 2.0.0 fails by default and verifies with allow-unverified"
+    do:
+      - use: freight
+        with: {ns: stock, warehouse: inventory, tag: 2.0.0}
+      - get: {kind: freights.kargo.akuity.io, name: "${FREIGHT}", namespace: stock}
+        save: {var: I200, path: "{.metadata.name}"}
+      - use: verify
+        with: {ns: stock, stage: test, freight: "${I200}", want: Failed}
+      - run: [kubectl, -n, stock, logs, -l, "analysisrun.argoproj.io/uid=${RUN_UID}", --tail=-1]
+        expect: {contains: ["impact exit 2: unverified fails unless allow-unverified is true"]}
+        because: the Job log says unverified fails without allow-unverified
+      - use: verify
+        with: {ns: stock, stage: test-lenient, freight: "${I200}", want: Successful}
+      - run: [kubectl, -n, stock, logs, -l, "analysisrun.argoproj.io/uid=${RUN_UID}", --tail=-1]
+        expect: {contains: ["impact exit 2 passes: allow-unverified is true"]}
+        because: the Job log says allow-unverified passes it
+      - pass: Failed in test, Successful in test-lenient
+
+  - name: targets_k8s
+    title: "D targets k8s: the documented reader role, bound to shop"
+    do:
+      - run: [kubectl, apply, -f, "${FIXTURES}/kargo-impact-rbac.yaml"]
+      - run: [kubectl, create, clusterrolebinding, pacto-impact-shop, --clusterrole=pacto-impact-reader, --serviceaccount=shop:pacto-impact]
+      - use: can_i
+        with: {verb: get, resource: namespaces/kube-system, want: "yes"}
+      - use: can_i
+        with: {verb: list, resource: pactos.pacto.trianalab.io, want: "yes"}
+      - use: can_i
+        with: {verb: get, resource: pactos.pacto.trianalab.io, want: "yes"}
+      - use: can_i
+        with: {verb: list, resource: deployments.apps, want: "yes"}
+      - use: can_i
+        with: {verb: get, resource: namespaces/default, want: "no"}
+      - use: can_i
+        with: {verb: get, resource: customresourcedefinitions, want: "no"}
+      - use: can_i
+        with: {verb: list, resource: nodes, want: "no"}
+      - use: can_i
+        with: {verb: get, resource: secrets, want: "no"}
+      - use: can_i
+        with: {verb: create, resource: pactos.pacto.trianalab.io, want: "no"}
+      - pass: the reader reads the cluster identity, Pacto CRs and workloads; no other namespace, CRD, node, Secret or write
+      - use: verify
+        with: {ns: shop, stage: test-k8s, freight: "${F200}", want: Failed}
+      # The live read names the running payments 1.0.0 by the digest its
+      # Pacto CR pins, though the registry now lists payments at 2.0.0.
+      - run: [kubectl, -n, shop, logs, -l, "analysisrun.argoproj.io/uid=${RUN_UID}", --tail=-1]
+        expect: {contains: ["Release gate: blocked", ledger, "${P100}", impact exit 1]}
+        because: the live read blocks on ledger against the running 1.0.0
+      - pass: Failed from a live read of cluster ${CLUSTER_UID}
+
+diagnostics:
+  - run: [kubectl, get, "stages.kargo.akuity.io,freights.kargo.akuity.io,promotions.kargo.akuity.io", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, analysisruns.argoproj.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "jobs,pods", -A, -l, analysisrun.argoproj.io/uid, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, logs, -A, -l, analysisrun.argoproj.io/uid, --tail=200, --prefix]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${KARGO_NS}", logs, -l, app.kubernetes.io/name=kargo, --all-containers, --tail=300, --prefix]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ROLLOUTS_NS}", logs, deploy/argo-rollouts, --tail=300]
+    expect: {exit: any}
