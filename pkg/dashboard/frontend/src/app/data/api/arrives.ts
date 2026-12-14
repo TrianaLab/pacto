@@ -191,7 +191,7 @@ export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
   if (d.pick && taken) out.push({ step: 1, f: 'name', code: 'NameTaken', msg: `${d.name} is already in the catalog: change it with Edit on its page, or pick another name.` });
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
-  if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'AdapterRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
+  if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'SlotRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
 }

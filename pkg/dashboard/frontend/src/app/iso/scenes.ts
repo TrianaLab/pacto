@@ -234,13 +234,14 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
   const offered = offerings.filter((o) => o.prov !== 'inferred');
   if (offered.length) {
     const offs = offered.map((o) => add({ kind: kindOfOffering(o.n), name: o.n, state: o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok', kl: 'offering', sub: `${o.v || 'no version'} · ${o.life || 'active'}`, href: detailHref('off', o.n), act: 'Select to open the offering' }));
-    const po = pack(offs, 3.6 + GX, 0, offs.length, 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings on this ladder'), label: 'Offerings on this ladder' });
+    // a near-square block, never one long row: a ladder carrying the whole starter catalog stays a block, not a thin line
+    const po = pack(offs, 3.6 + GX, 0, Math.ceil(Math.sqrt(offs.length * 2)), 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y! += po.y)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings on this ladder'), label: 'Offerings on this ladder' });
     // who provides each: the services its consumable names, else the producer the fleet read; one Pacto cannot name is left out
     const provOf = (o: OffIn) => (o.src.startsWith('provided by ') ? o.src.slice(12).split(', ')[0] : o.producer || '');
     const pn = [...new Set(offered.map(provOf).filter(Boolean))];
     if (pn.length) {
       const prods = pn.map((p) => add({ kind: 'producer', name: p, state: 'ok', kl: 'provider', sub: 'provides an offering on this ladder', href: '#/sources', act: 'Select to open producers in Data sources' }));
-      const yBus = po.y - 1.3; const pp = pack(prods, po.x, 0, prods.length, 3.4, PAD); pp.y = yBus - 1.3 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
+      const yBus = po.y - 1.3; const pp = pack(prods, po.x, 0, Math.ceil(Math.sqrt(prods.length * 2)), 3.4, PAD); pp.y = yBus - 1.3 - pp.d; prods.forEach((n) => (n.y! += pp.y)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
       offs.forEach((o, i) => { const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }

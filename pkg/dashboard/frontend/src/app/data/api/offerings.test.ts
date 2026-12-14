@@ -191,7 +191,9 @@ describe('the request service picker', () => {
   const fleet = [svc('analytics-pipeline', 'data-platform'), svc('billing-cycles', 'payments'), svc('payments-webhooks', 'payments')];
   it("puts the reader's team's services first", async () => {
     entities.mockImplementation((q: { viewScope: string }) => Promise.resolve(q.viewScope === 'fleet' ? list(fleet) : { ...list(fleet.slice(1)), meta: { ...meta(), scope: { scope: 'teams' } } }));
-    expect((await serviceChoices('')).map((c) => [c.n, c.mine])).toEqual([['billing-cycles', true], ['payments-webhooks', true], ['analytics-pipeline', false]]);
+    const l = await serviceChoices('');
+    expect(l.map((c) => [c.n, c.mine])).toEqual([['billing-cycles', true], ['payments-webhooks', true], ['analytics-pipeline', false]]);
+    expect([l.mineTotal, l.total], 'the field states how many are yours, and of how many').toEqual([2, 3]);
   });
   it('marks none as yours when the server could not narrow to your teams (it answered the whole fleet)', async () => {
     entities.mockImplementation(() => Promise.resolve({ ...list(fleet), meta: { ...meta(), scope: { scope: 'fleet' } } }));

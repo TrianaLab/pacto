@@ -676,7 +676,7 @@ describe('the arrives-with routes (M10)', () => {
     const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
     expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };
-    expect(cfErrs(d).map((e) => [e.step, e.code]), 'every environment needs an adapter').toEqual([[3, 'AdapterRequired']]);
+    expect(cfErrs(d).map((e) => [e.step, e.code]), 'every environment needs an adapter').toEqual([[3, 'SlotRequired']]);
     const done = { ...d, adapters: { '': 'oci://r/adapters/queue/nats@sha256:b', prod: 'oci://r/adapters/queue/nats@sha256:b', test: '' } };
     expect(cfErrs(done)).toEqual([]);
     expect(cfChange(done)).toEqual({ kind: 'offering', name: 'orders-queue', version: '0.1.0', owner: 'platform',

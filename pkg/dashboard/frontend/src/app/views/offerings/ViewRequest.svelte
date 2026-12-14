@@ -26,7 +26,7 @@
   let svcIn = $state<HTMLInputElement>();
   $effect(() => { if (svcIn && !svc) untrack(() => svcIn?.focus()); });
   // the field's suggestions, read again as the person types; a late answer for an older prefix is dropped
-  let svcs = $state<SvcChoice[] & { total?: number }>([]);
+  let svcs = $state<SvcChoice[] & { total?: number; mineTotal?: number }>([]);
   let sseq = 0;
   async function suggest(text: string) {
     const my = ++sseq;
@@ -76,7 +76,7 @@
 {#snippet diff(k: string, s: JsonSchema)}{#if tunable(s) && picked.length > 1}{#each picked.filter((e) => !ev[e.name]) as e (e.name)}<button type="button" class="linkb" data-differ="{e.name}:{k}" onclick={() => differ(e.name)}>Different value in {e.name}?</button>{' '}{/each}{/if}{/snippet}
 {#snippet form()}
   <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}>
-    <label class="fld"><span>Service</span><input name="svc" list="rq-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={(e) => pick((e.target as HTMLInputElement).value)}><small>Your services first{#if (svcs.total ?? 0) > svcs.length}. Showing {svcs.length} of {fmt(svcs.total!)}: type to narrow{/if}</small><datalist id="rq-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label>
+    <label class="fld"><span>Service</span><input name="svc" list="rq-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={(e) => pick((e.target as HTMLInputElement).value)}><small>{svcs.mineTotal != null ? `Your teams' ${fmt(svcs.mineTotal)} services first` : 'Your services first'}{#if (svcs.total ?? 0) > svcs.length}. Showing {svcs.length} of {fmt(svcs.total!)}: type to narrow{/if}</small><datalist id="rq-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label>
     {#if already}<p class="callout" role="status" data-already="1">{svc} already uses {off!.n}: this request changes its settings.</p>{/if}
     {#if svc && envs?.length}<div class="fld ci-envs"><span>Environments</span><Lbx id="rq-env" key="env" label="Environments" multi ph="Find an environment" all="Every environment ({envs.length})" allV="all" sel={envQ === 'all' ? ['all'] : picked.map((e) => e.name)} groups={[['', envs.map((e) => [e.name, e.name])]]}>{#snippet sum()}Environments: <b>{lbxSummary(picked.map((e) => e.name))}</b>{/snippet}</Lbx></div>
     {:else if svc}<p class="more" role="status">{envs === null ? `Pacto could not read ${svc}'s environments, so the values apply wherever it runs.` : envs === undefined ? `Pacto is reading ${svc}'s environments…` : 'The values apply wherever the service runs.'}</p>{/if}

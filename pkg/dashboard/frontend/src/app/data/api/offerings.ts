@@ -228,7 +228,7 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
 // service they may change, prefix matches before the rest. A failed read of their own is only a shorter list.
 export type SvcChoice = { n: string; team: string; mine: boolean };
 // total: how many services match in all, so a field that lists the first ones says how many it holds back.
-export async function serviceChoices(text: string): Promise<SvcChoice[] & { total?: number }> {
+export async function serviceChoices(text: string): Promise<SvcChoice[] & { total?: number; mineTotal?: number }> {
   const q = { kinds: ['service' as const], declaration: 'declared' as const, template: 'exclude' as const, text: text.trim() || undefined, limit: 20 };
   // yours: the services of your teams. A server that cannot narrow to them answers the whole fleet (meta.scope says so):
   // then none is marked yours, rather than every service
@@ -237,7 +237,7 @@ export async function serviceChoices(text: string): Promise<SvcChoice[] & { tota
   const t = text.trim().toLowerCase(), seen = new Set<string>(), out: SvcChoice[] = [];
   for (const [l, mine] of [[me, true], [all, false]] as const) for (const r of l?.entities ?? []) if (!seen.has(r.label)) { seen.add(r.label); out.push({ n: r.label, team: r.owner ?? '', mine }); }
   const rank = (c: SvcChoice) => (c.mine ? 0 : 2) + (c.n.toLowerCase().startsWith(t) ? 0 : 1);
-  return Object.assign(out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n)), { total: all.total });
+  return Object.assign(out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n)), { total: all.total, mineTotal: me?.total });
 }
 
 // The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
