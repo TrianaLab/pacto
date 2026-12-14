@@ -266,14 +266,15 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/budgetcheck",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "tests/acceptance/budgetcheck/**",
-          "tests/acceptance/kind/delivery-argocd.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/keylesssign/**"
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/delivery-argocd.yaml",
+          "tests/acceptance/kind/scenarios/profiles/argocd.yaml"
         ]
       },
       "delivery-environments": {
@@ -323,13 +324,13 @@
       },
       "delivery-lifecycle": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/delivery-lifecycle.sh",
-          "tests/acceptance/kind/fixtures/delivery-lifecycle/**"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/fixtures/delivery-lifecycle/**",
+          "tests/acceptance/kind/scenarios/delivery-lifecycle.yaml"
         ]
       },
       "delivery-member": {
