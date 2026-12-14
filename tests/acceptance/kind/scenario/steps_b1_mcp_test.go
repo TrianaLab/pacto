@@ -14,15 +14,15 @@ import (
 	"time"
 )
 
-// mcpServer answers like the dashboard's /mcp: SSE answers to POSTs, a
+// mcpRPCServer answers like the dashboard's /mcp: SSE answers to POSTs, a
 // session id on initialize, and a notification stream on GET.
-type mcpServer struct {
+type mcpRPCServer struct {
 	mu       sync.Mutex
 	requests []*http.Request
 	bodies   []string
 }
 
-func (m *mcpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (m *mcpRPCServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	m.mu.Lock()
 	m.requests, m.bodies = append(m.requests, r), append(m.bodies, string(body))
@@ -63,34 +63,34 @@ func (m *mcpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, "event: message\r\ndata: "+answer+"\r\n\r\n")
 }
 
-func mcpRunner(t *testing.T, actions string) (*testRunner, *mcpServer) {
+func mcpRunner(t *testing.T, actions string) (*testRunner, *mcpRPCServer) {
 	t.Helper()
-	m := &mcpServer{}
+	m := &mcpRPCServer{}
 	srv := httptest.NewServer(m)
 	t.Cleanup(srv.Close)
 	body := strings.Replace(steps(actions), "steps:", "vars: {MCP: '"+srv.URL+"/mcp'}\nsteps:", 1)
 	return newRawRunner(t, body, &fake{}, nil), m
 }
 
-func TestMCPCall(t *testing.T) {
-	tr, m := mcpRunner(t, `      - mcpCall: {url: '${MCP}', token: tok, method: tools/list, out: '${WORK}/tools.json'}
+func TestMCPRPC(t *testing.T) {
+	tr, m := mcpRunner(t, `      - mcpRPC: {url: '${MCP}', token: tok, method: tools/list, out: '${WORK}/tools.json'}
         expect: {json: [{path: '{.result.tools[*].name}', equals: pacto_fleet_status}]}
-      - mcpCall: {url: '${MCP}', method: plain/json}
+      - mcpRPC: {url: '${MCP}', method: plain/json}
         expect: {contains: [pacto_fleet_status]}
-      - mcpCall: {url: '${MCP}', token: tok, tool: pacto_fleet_status, params: '{"a":1}'}
+      - mcpRPC: {url: '${MCP}', token: tok, tool: pacto_fleet_status, params: '{"a":1}'}
         expect: {contains: ['"asOf"']}
-      - mcpCall: {url: '${MCP}', tool: refused}
+      - mcpRPC: {url: '${MCP}', tool: refused}
         expect: {equals: 'ERROR: no'}
-      - mcpCall: {url: '${MCP}', tool: broken}
+      - mcpRPC: {url: '${MCP}', tool: broken}
         expect: {equals: 'ERROR: bad tool'}
-      - mcpCall: {url: '${MCP}', tool: empty}
+      - mcpRPC: {url: '${MCP}', tool: empty}
         expect: {equals: ''}
-      - mcpCall: {url: '${MCP}', tool: plain}
+      - mcpRPC: {url: '${MCP}', tool: plain}
         expect: {equals: ''}
-      - mcpCall: {url: '${MCP}', token: tok, initialize: true}
+      - mcpRPC: {url: '${MCP}', token: tok, initialize: true}
         save: SID
-      - mcpCall: {url: '${MCP}', token: tok, session: '${SID}', method: notifications/initialized}
-      - mcpCall: {url: '${MCP}', token: tok, session: '${SID}', listen: '${WORK}/events.jsonl'}
+      - mcpRPC: {url: '${MCP}', token: tok, session: '${SID}', method: notifications/initialized}
+      - mcpRPC: {url: '${MCP}', token: tok, session: '${SID}', listen: '${WORK}/events.jsonl'}
 `)
 	if fl := tr.failure(t); fl != nil {
 		t.Fatal(fl)
@@ -98,8 +98,8 @@ func TestMCPCall(t *testing.T) {
 	checkMCPRequests(t, m, tr.vars.saved["WORK"])
 }
 
-// checkMCPRequests reads what TestMCPCall sent.
-func checkMCPRequests(t *testing.T, m *mcpServer, work string) {
+// checkMCPRequests reads what TestMCPRPC sent.
+func checkMCPRequests(t *testing.T, m *mcpRPCServer, work string) {
 	t.Helper()
 	if got := readOr(t, filepath.Join(work, "tools.json")); !strings.HasPrefix(got, `{"jsonrpc"`) {
 		t.Errorf("out file %q", got)
@@ -127,16 +127,16 @@ func checkMCPRequests(t *testing.T, m *mcpServer, work string) {
 	}
 }
 
-func TestMCPCallFailures(t *testing.T) {
+func TestMCPRPCFailures(t *testing.T) {
 	for name, tc := range map[string]struct{ actions, want string }{
-		"no session":  {"      - mcpCall: {url: '${MCP}', token: other, initialize: true}\n", "opens a session (Mcp-Session-Id)"},
-		"bad var":     {"      - mcpCall: {url: '${NOPE}', method: m}\n", "undefined variable NOPE"},
-		"bad out":     {"      - mcpCall: {url: '${MCP}', method: m, out: /nonexistent/dir/x}\n", "no such file"},
-		"bad listen":  {"      - mcpCall: {url: '${MCP}', session: s, listen: /nonexistent/dir/x}\n", "no such file"},
-		"unreachable": {"      - mcpCall: {url: 'http://127.0.0.1:1/mcp', method: m}\n", "the MCP endpoint http://127.0.0.1:1/mcp answers m"},
-		"bad url":     {"      - mcpCall: {url: '%zz', method: m}\n", "the MCP endpoint %zz answers m"},
-		"no stream":   {"      - mcpCall: {url: 'http://127.0.0.1:1/mcp', session: s, listen: '${WORK}/e'}\n", "the notification stream of http://127.0.0.1:1/mcp opens"},
-		"bad stream":  {"      - mcpCall: {url: '%zz', session: s, listen: '${WORK}/e'}\n", "the notification stream of %zz opens"},
+		"no session":  {"      - mcpRPC: {url: '${MCP}', token: other, initialize: true}\n", "opens a session (Mcp-Session-Id)"},
+		"bad var":     {"      - mcpRPC: {url: '${NOPE}', method: m}\n", "undefined variable NOPE"},
+		"bad out":     {"      - mcpRPC: {url: '${MCP}', method: m, out: /nonexistent/dir/x}\n", "no such file"},
+		"bad listen":  {"      - mcpRPC: {url: '${MCP}', session: s, listen: /nonexistent/dir/x}\n", "no such file"},
+		"unreachable": {"      - mcpRPC: {url: 'http://127.0.0.1:1/mcp', method: m}\n", "the MCP endpoint http://127.0.0.1:1/mcp answers m"},
+		"bad url":     {"      - mcpRPC: {url: '%zz', method: m}\n", "the MCP endpoint %zz answers m"},
+		"no stream":   {"      - mcpRPC: {url: 'http://127.0.0.1:1/mcp', session: s, listen: '${WORK}/e'}\n", "the notification stream of http://127.0.0.1:1/mcp opens"},
+		"bad stream":  {"      - mcpRPC: {url: '%zz', session: s, listen: '${WORK}/e'}\n", "the notification stream of %zz opens"},
 	} {
 		tr, _ := mcpRunner(t, tc.actions)
 		if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), tc.want) {
@@ -145,7 +145,7 @@ func TestMCPCallFailures(t *testing.T) {
 	}
 }
 
-func TestMCPCallValidate(t *testing.T) {
+func TestMCPRPCValidate(t *testing.T) {
 	errs := (&mcpStep{Listen: "f"}).Validate()
 	if len(errs) != 2 || !strings.Contains(errs[0].Error(), "url") || !strings.Contains(errs[1].Error(), "session") {
 		t.Errorf("%v", errs)

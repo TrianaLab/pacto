@@ -14,17 +14,18 @@ import (
 // mcpStep is one exchange with an MCP endpoint (lib.sh mcp_rpc, mcp_tool,
 // mcp_session, mcp_rpc_session, mcp_listen), exactly one of:
 //
-//	mcpCall: {url: U, token: T, method: tools/list, params: '{}'}   the JSON answer
-//	mcpCall: {url: U, token: T, tool: NAME, params: '{...}'}        the tool's text, "ERROR: ..." on a refusal
-//	mcpCall: {url: U, token: T, initialize: true}                   opens a session: its Mcp-Session-Id
-//	mcpCall: {url: U, token: T, session: S, listen: FILE}           S's notifications, one JSON a line, into FILE
+//	mcpRPC: {url: U, token: T, method: tools/list, params: '{}'}   the JSON answer
+//	mcpRPC: {url: U, token: T, tool: NAME, params: '{...}'}        the tool's text, "ERROR: ..." on a refusal
+//	mcpRPC: {url: U, token: T, initialize: true}                   opens a session: its Mcp-Session-Id
+//	mcpRPC: {url: U, token: T, session: S, listen: FILE}           S's notifications, one JSON a line, into FILE
 //
 // With session, a call runs in that session (protocol 2025-11-25; stateless
 // calls speak 2025-06-18), and a method under notifications/ is sent with no
 // id. The answer is the action's output (expect, save); out writes it to a
 // file too. A listener runs until the scenario ends.
 //
-// Batch 4 owns the kind mcp; this one covers what the dashboard-modes
+// Batch 4 owns the kind mcp and batch 8 mcpCall (one stateless tool call);
+// this one covers what the dashboard-modes
 // scenario asks of an MCP endpoint, for the cleanup to merge.
 type mcpStep struct {
 	URL        string `yaml:"url"`
@@ -38,7 +39,7 @@ type mcpStep struct {
 	Out        string `yaml:"out,omitempty"`
 }
 
-func init() { register("mcpCall", func() Typed { return &mcpStep{} }) }
+func init() { register("mcpRPC", func() Typed { return &mcpStep{} }) }
 
 func (m *mcpStep) Validate() []error {
 	n := 0
@@ -49,13 +50,13 @@ func (m *mcpStep) Validate() []error {
 	}
 	var errs []error
 	if n != 1 {
-		errs = append(errs, errors.New("mcpCall takes exactly one of method, tool, initialize or listen"))
+		errs = append(errs, errors.New("mcpRPC takes exactly one of method, tool, initialize or listen"))
 	}
 	if m.URL == "" {
-		errs = append(errs, errors.New("mcpCall needs the url"))
+		errs = append(errs, errors.New("mcpRPC needs the url"))
 	}
 	if m.Listen != "" && m.Session == "" {
-		errs = append(errs, errors.New("mcpCall listen needs the session"))
+		errs = append(errs, errors.New("mcpRPC listen needs the session"))
 	}
 	return errs
 }
