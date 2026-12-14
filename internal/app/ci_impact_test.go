@@ -622,3 +622,22 @@ func TestCILinkedWorkloadsAloneNeverClear(t *testing.T) {
 		t.Errorf("consumer sources %q, want %q", p.ConsumerSources, want)
 	}
 }
+
+// TestCIImpactThatFailsIsUnverified: an impact the analysis refuses leaves
+// the row unverified with the cause, never cleared. Here a hidden view
+// meets a baseline with no contract to place (the OnResolved hook drops
+// it), which the analysis refuses as a revision it cannot see.
+func TestCIImpactThatFailsIsUnverified(t *testing.T) {
+	t.Parallel()
+	e := newCIRepo(t)
+	e.additiveReports(t)
+	fo := FleetOptions{LocalRoots: []string{t.TempDir()}, extraSources: []fleet.Source{fleet.NewMemorySource("hidden", "argument",
+		&fleet.Collection{Limitations: []fleet.Limitation{{Code: fleet.LimitationHiddenByPermissions}}})}}
+	p, res, err := e.svc.CIPlan(context.Background(), CIOptions{Root: e.root, Registry: e.host + "/acme", Fleet: fo,
+		OnResolved: func(string) func(old, new *contract.Bundle) {
+			return func(old, _ *contract.Bundle) { old.Contract = nil }
+		}})
+	if r := row(t, p, "reports"); err != nil || len(res) != 0 || r.Impact.Gate != impact.GateUnverified || !strings.HasPrefix(r.Impact.Text, "unverified (impact: ") {
+		t.Fatalf("row = %+v, %v", r.Impact, err)
+	}
+}
