@@ -85,6 +85,7 @@ type OfferingParameter struct {
 	Description      string   `json:"description,omitempty" doc:"The field's description in its schema"`
 	Example          any      `json:"example,omitempty" doc:"The first of the field's schema examples"`
 	Format           string   `json:"format,omitempty" doc:"The field's schema format, such as duration or hostname"`
+	Deprecated       bool     `json:"deprecated,omitempty" doc:"The schema marks the field deprecated: forms leave it out, and the offering keeps it only for older values"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
 	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`
@@ -445,7 +446,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
 		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
-		Description: sp.Description, Example: sp.Example, Format: sp.Format,
+		Description: sp.Description, Example: sp.Example, Format: sp.Format, Deprecated: sp.Deprecated,
 	}
 }
 
