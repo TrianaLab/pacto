@@ -1,0 +1,8 @@
+---
+"@pacto/core": minor
+"@pacto/k8s-module": minor
+"@pacto/operator-chart": minor
+"@pacto/starter-catalog": minor
+---
+
+An environment whose placement sets `limits.defaultDeny` allows only the traffic contracts declare. Its namespace denies all ingress and egress and keeps kube-dns, and each service renders its own half of every connection with one renderer the service plan and the promoter share: egress to each provider interface it requires, ingress on each interface's port for pods labelled `to.pacto.trianalab.io/<provider>-<interface>`, ingress from the shared gateway's pods per route, egress to the adapter endpoint of each data offering and to the `cidrs` of an external dependency. The promoter creates the policies beside a service's Flux objects and labels its pods through a HelmRelease postRenderer that leaves the Stage mediated. An environment the canvas creates (`origin: canvas`) denies by default. The plan refuses an observed call no contract declares with `WouldDenyObservedFlow` ("would be denied: web to orders"), a connection with no port with `NoPortForPolicy` and an external dependency with no `cidrs` with `NoEgressTarget`, and warns with `EgressUnenforceable` when egress cannot be narrowed. Every rendered object carries `pacto.trianalab.io/from`, the canvas node or edge it comes from. pactoVersion 2.6 gains `interface.network` and `dependencies[].cidrs`; adapters name `outputs.endpoint`, and the postgresql, cache, queue and bucket adapters (1.1.0) and offerings name theirs. An HTTP route to a grpc interface, or a gRPC route to any other, is refused with `RoutePortNotAnInterface`.

@@ -28,7 +28,7 @@ const everyRecordBody = `{"schemaVersion":"pacto.dev/evidence-source/v5","genera
 	   "evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z"}],
 	 "provisioning":[{"subject":"s","service":"pay","contractRef":"oci://r/pay@sha256:cc","producer":"p","kind":"db","name":"main","outcome":"ok",
 	   "evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z","usageNotReported":true,"mismatches":["spec.size"],
-	   "expiresAt":"2026-12-01T00:00:00Z","reason":"renewal pending"}],
+	   "expiresAt":"2026-12-01T00:00:00Z","reason":"renewal pending","objects":[{"kind":"Claim","name":"pay/main","hash":"sha256:00","condition":"Ready","status":"True"}]}],
 	 "usage":[{"subject":"s","service":"pay","contractRef":"oci://r/pay@sha256:dd","producer":"p","kind":"db","name":"main","outcome":"ok",
 	   "metrics":[{"name":"m","value":1}],"evidenceAt":"2026-11-19T09:00:00Z","acceptedAt":"2026-11-19T09:01:00Z"},
 	  {"subject":"s","service":"pay","contractRef":"oci://r/pay","producer":"p","kind":"db","name":"main","outcome":"ok",
@@ -59,11 +59,20 @@ func TestTargetsCollectionMapsTargets(t *testing.T) {
 	}
 }
 
+// provisioningMapped says ps is everyRecord's one provisioning record, every
+// field read.
+func provisioningMapped(ps []fleet.RawProvisioning) bool {
+	if len(ps) != 1 {
+		return false
+	}
+	p := ps[0]
+	return p.Digest == "sha256:cc" && p.UsageNotReported && slices.Equal(p.Mismatches, []string{"spec.size"}) && p.ExpiresAt != nil &&
+		p.ExpiresAt.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) && p.Reason == "renewal pending" && len(p.Objects) == 1 && p.Objects[0].Kind == "Claim"
+}
+
 func TestTargetsCollectionMapsRecords(t *testing.T) {
 	col := everyRecord(t)
-	if len(col.Provisioning) != 1 || col.Provisioning[0].Digest != "sha256:cc" || !col.Provisioning[0].UsageNotReported ||
-		!slices.Equal(col.Provisioning[0].Mismatches, []string{"spec.size"}) || col.Provisioning[0].ExpiresAt == nil ||
-		!col.Provisioning[0].ExpiresAt.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || col.Provisioning[0].Reason != "renewal pending" {
+	if !provisioningMapped(col.Provisioning) {
 		t.Errorf("provisioning = %+v", col.Provisioning)
 	}
 	if len(col.Usage) != 1 || col.Usage[0].Digest != "sha256:dd" {

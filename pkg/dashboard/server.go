@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -128,6 +129,10 @@ type Options struct {
 	// service (Backstage's scaffolder root); empty without one. The Create
 	// service panel offers it first.
 	PortalCreateURL string
+	// Changed returns a channel the host closes when it publishes the next
+	// snapshot (fleet.Manager.Changed). With Fleet it serves
+	// /api/live/stream; nil serves none and clients poll.
+	Changed func() <-chan struct{}
 	// Refresh rebuilds the fleet snapshot for /api/refresh. When nil — as in the
 	// offline WASM demo, whose snapshot is baked in — refresh is a successful no-op.
 	Refresh func(ctx context.Context) error
@@ -211,6 +216,9 @@ type Server struct {
 	// people are the names of the people who signed in, by username.
 	peopleMu sync.Mutex
 	people   map[string]string
+
+	// liveStreams counts the open /api/live/stream answers.
+	liveStreams atomic.Int32
 }
 
 // APIConfig returns the Huma configuration for the dashboard API.
@@ -445,6 +453,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerBlockOperations(api)
 	s.registerAgentPromptOperation(api)
 	s.registerConnectOperation(api)
+	s.registerLiveOperation(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)

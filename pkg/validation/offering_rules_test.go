@@ -284,3 +284,53 @@ func TestBelowKeepsTheFieldsFirstRefusal(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestInterfaceKeywordRefusesARouteToNoInterface: a route field closed
+// with x-pacto-interface must name one of the consumer's interfaces with a
+// port: another name, or an interface with no port, is
+// RoutePortNotAnInterface naming the ones that fit; an unset field and an
+// inferred offering refuse nothing.
+func TestInterfaceKeywordRefusesARouteToNoInterface(t *testing.T) {
+	schema := `{"type":"object","additionalProperties":false,"properties":{
+"interface":{"type":"string","maxLength":63,"x-pacto-interface":"port"},"port":{"type":"integer","minimum":1,"maximum":65535}}}`
+	bundle := offeringBundle("http-route", "http-route", schema, nil)
+	run := func(values map[string]any, ifaces ...contract.Interface) []contract.ValidationError {
+		c, fsys := offeringConsumer(values, "{}\n", "{}\n")
+		c.Interfaces = ifaces
+		_, inline := runOffering(t, c, fsys, bundle)
+		return inline.Errors
+	}
+	api := contract.Interface{Name: "api", Type: "openapi", Port: 8080}
+	if errs := run(map[string]any{"interface": "api"}, api); len(errs) != 0 {
+		t.Fatalf("an interface with a port: %+v", errs)
+	}
+	errs := run(map[string]any{"interface": "rpc"}, api, contract.Interface{Name: "rpc", Type: "grpc"})
+	if len(errs) != 1 || errs[0].Code != string(refusal.RoutePortNotAnInterface) ||
+		errs[0].Message != "configuration database: interface: rpc is none of the service's interfaces with a port a http-route sends to. Next: name one of api" {
+		t.Fatalf("an interface with no port: %+v", errs)
+	}
+	// An HTTP route never sends to a grpc interface, nor a gRPC route to an
+	// openapi one.
+	rpc := contract.Interface{Name: "rpc", Type: "grpc", Port: 9090}
+	if errs := run(map[string]any{"interface": "rpc"}, api, rpc); len(errs) != 1 || !strings.HasSuffix(errs[0].Message, "Next: name one of api") {
+		t.Fatalf("an http route to a grpc interface: %+v", errs)
+	}
+	grpc := offeringBundle("grpc-route", "grpc-route", schema, nil)
+	c, fsys := offeringConsumer(map[string]any{"interface": "api"}, "{}\n", "{}\n")
+	c.Interfaces = []contract.Interface{api, rpc}
+	if _, inline := runOffering(t, c, fsys, grpc); len(inline.Errors) != 1 || !strings.HasSuffix(inline.Errors[0].Message, "Next: name one of rpc") {
+		t.Fatalf("a grpc route to an openapi interface: %+v", inline.Errors)
+	}
+	errs = run(map[string]any{"interface": "api"})
+	if len(errs) != 1 || !strings.HasSuffix(errs[0].Message, "Next: declare an interface with a port in interfaces[] and name it here") {
+		t.Fatalf("no interface: %+v", errs)
+	}
+	if errs := run(nil); len(errs) != 0 {
+		t.Fatalf("unset: %+v", errs)
+	}
+	var res ValidationResult
+	checkInterfaceRefs(&res, "at", &contract.Contract{}, contract.Configuration{Values: map[string]any{"interface": "x"}}, ResolvedConfigRef{})
+	if len(res.Errors) != 0 {
+		t.Fatalf("no offering: %+v", res.Errors)
+	}
+}

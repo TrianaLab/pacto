@@ -1,0 +1,54 @@
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+        pacto.trianalab.io/deletion-policy: Delete
+        pacto.trianalab.io/from: checkout/db
+    labels:
+        app.kubernetes.io/managed-by: pacto
+        pacto.trianalab.io/block: checkout
+        pacto.trianalab.io/block-version: 1.2.0
+        pacto.trianalab.io/environment: staging
+        pacto.trianalab.io/service: checkout
+    name: checkout-to-db
+  spec:
+    egress:
+        - ports:
+            - port: 5432
+              protocol: TCP
+          to:
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    cnpg.io/podRole: instance
+    podSelector:
+        matchLabels:
+            pacto.trianalab.io/service: checkout
+    policyTypes:
+        - Egress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+        pacto.trianalab.io/deletion-policy: Delete
+        pacto.trianalab.io/from: checkout/cache
+    labels:
+        app.kubernetes.io/managed-by: pacto
+        pacto.trianalab.io/block: checkout
+        pacto.trianalab.io/block-version: 1.2.0
+        pacto.trianalab.io/environment: staging
+        pacto.trianalab.io/service: checkout
+    name: checkout-to-cache
+  spec:
+    egress:
+        - ports:
+            - port: 6379
+              protocol: TCP
+          to:
+            - ipBlock:
+                cidr: 10.20.0.0/16
+    podSelector:
+        matchLabels:
+            pacto.trianalab.io/service: checkout
+    policyTypes:
+        - Egress

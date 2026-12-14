@@ -87,9 +87,10 @@ const (
 func Kinds() []KindSpec {
 	doc := validation.SchemaBytes()
 	// ponytail: the promoter's Flux applier kinds (pkg/delivery FluxApplierObjects) and the Pacto resource it writes from
-	// bindings.yaml for a service with no deploy artifact; an Argo CD applier adds its own when it writes objects.
+	// bindings.yaml for a service with no deploy artifact, and the NetworkPolicies of a default-deny environment (Network);
+	// an Argo CD applier adds its own when it writes objects.
 	promoter := []GVK{{"source.toolkit.fluxcd.io", "v1", "OCIRepository"}, {"kustomize.toolkit.fluxcd.io", "v1", "Kustomization"},
-		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}, {"pacto.trianalab.io", "v1", "Pacto"}}
+		{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"}, {"pacto.trianalab.io", "v1", "Pacto"}, {"networking.k8s.io", "v1", "NetworkPolicy"}}
 	return []KindSpec{
 		{Kind: KindService,
 			Purpose: "a service's contract: a new service (start scratch, workload or external) " +
