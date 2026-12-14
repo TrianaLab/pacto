@@ -258,7 +258,7 @@ func (r *Runner) kindsOf(group string) (string, error) {
 
 // sign: the organization's CI signs every copied offering, the canonical
 // interfaces and adapters that bind them and Refs in one run, and the
-// installation trusts it (idp_trust_ci).
+// installation trusts it (trustCI).
 func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 	org, err := s.Expand("${CATALOG_ORG}")
 	if err != nil {
@@ -291,7 +291,7 @@ func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 	if err != nil {
 		return err
 	}
-	return r.harness(ctx, s, Action{Harness: `idp_trust_ci "$@"`}, append(refs, extra...))
+	return (&trustCIStep{Refs: append(refs, extra...)}).Run(ctx, r, s, Action{})
 }
 
 // deliver runs one version of a service in an environment through its

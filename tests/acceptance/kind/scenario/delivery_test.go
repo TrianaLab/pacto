@@ -21,7 +21,7 @@ func (f *fake) first(match string, results ...Result) *fake {
 	return f
 }
 
-const deliveryVars = "vars: {PACTO: pacto, REG_HOST: reg:5000, CATALOG_ORG: acme, GROUP: g.io}\n"
+const deliveryVars = "vars: {PACTO: pacto, REG_HOST: reg:5000, CATALOG_ORG: acme, GROUP: g.io, SIGN_BIN: signer, KEYS: /keys, LOCAL_REG_PORT: '5000', CI_SUBJECT: ci, SOURCE: src, PACTO_CHART: /chart, NS: ns, DNS: dns}\n"
 
 const (
 	opsList = `{"items":[
@@ -243,7 +243,8 @@ func catalogRegistry(missing string) http.Handler {
 
 func TestSignAndResolvers(t *testing.T) {
 	f := (&fake{}).on("get compositeresourcedefinitions", ok(`{"items":[
-		{"spec":{"group":"g.io","names":{"plural":"queues"}}},{"spec":{"group":"other.io","names":{"plural":"x"}}},{"spec":{"group":"g.io","names":{"plural":"buckets"}}}]}`))
+		{"spec":{"group":"g.io","names":{"plural":"queues"}}},{"spec":{"group":"other.io","names":{"plural":"x"}}},{"spec":{"group":"g.io","names":{"plural":"buckets"}}}]}`)).
+		on("get deploy pacto-dashboard", bad("NotFound"))
 	tr := newRawRunner(t, strings.Replace(steps(`      - sign: {offerings: [queue], refs: ["acme/apps/shop@${D}"]}
       - pass: ${ref:queue} ${ref:worker} ${kinds:g.io}
 `), "steps:", deliveryVars+"steps:", 1), f, catalogRegistry(""))
@@ -251,11 +252,11 @@ func TestSignAndResolvers(t *testing.T) {
 	if fl := tr.failure(t); fl != nil {
 		t.Fatal(fl)
 	}
-	call := f.call(t, "idp_trust_ci")
-	if !strings.Contains(call.Argv[2], `idp_trust_ci "$@"`) || call.Argv[3] != "scenario" {
-		t.Errorf("sign script %q", call.Argv[2])
+	line := strings.Join(f.call(t, "-subject").Argv, " ")
+	if !strings.HasPrefix(line, "signer -root /keys/trusted_root.json -registry 127.0.0.1:5000 -subject ci -repository src acme/") ||
+		!f.ran("helm upgrade pacto-operator /chart -n ns --reuse-values --set-file delivery.publishers.trustedRoot=/keys/trusted_root.json") {
+		t.Errorf("sign line %s", line)
 	}
-	line := strings.Join(call.Argv[4:], " ")
 	for _, want := range []string{"acme/interfaces/queue@sha256:interfaces_queue_manifests_1.0.0", "acme/adapters/queue/nats@sha256:", "acme/queue@sha256:queue_manifests_1.2.0", "acme/apps/shop@sha256:d"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("sign line lacks %q: %s", want, line)
