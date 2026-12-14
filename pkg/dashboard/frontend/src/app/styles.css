@@ -2062,7 +2062,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .gr-f { display: flex; flex-direction: column; gap: var(--sp-2); }
 /* Delivery Now (#600 M16): Waiting and Moving now side by side under To decide, as drawn; one column when narrow or alone */
 .dl-c2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 var(--sp-4); align-items: start; }
-.fold-b { display: inline-grid; } .fold-b > span { grid-area: 1 / 1; } .fold-b > .fold-off { visibility: hidden; } /* kit/FoldBtn: one size for both labels */
+.fold-b { display: inline-grid; } .fold-b > span, .fold-b::after { grid-area: 1 / 1; } .fold-b::after { content: var(--fold-alt); visibility: hidden; } /* kit/FoldBtn: one size for both labels */
 /* a fold's marker keeps one width open and closed (the two glyphs differ in width in some fonts, so the trigger jumped) */
 .map-leg > summary, .mq-done summary { list-style: none; } .map-leg > summary::-webkit-details-marker, .mq-done summary::-webkit-details-marker { display: none; }
 .map-leg > summary::before, .mq-done summary::before { content: '▸'; display: inline-block; inline-size: 1em; text-align: center; } .map-leg[open] > summary::before, .mq-done[open] summary::before { content: '▾'; }

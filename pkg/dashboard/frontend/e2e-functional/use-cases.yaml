@@ -65,7 +65,7 @@ usecases:
     title: Create, retire or delete an offering and its producer from the Build area
     kind: write
     routes: [build-offer, build-offering, build-goal-offer]
-    actions: [Import a catalog, Import an interface, Import an adapter, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
+    actions: [Import a catalog, Import an interface, Import an adapter, Change owner, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block starter, pacto block test]
@@ -76,7 +76,7 @@ usecases:
     title: Create a service from a golden path, review the generated files and get refusals for a bad name
     kind: write
     routes: [golden-paths, golden-path, build-golden-path, golden-path-create]
-    actions: [Start from it, Download zip, Copy, Retire golden path, Delete golden path]
+    actions: [Start from it, Download zip, Copy]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]
@@ -115,7 +115,7 @@ usecases:
     title: Promote a change along its ladder, confirm a placement, see the plan before it moves
     kind: write
     routes: [delivery, delivery-stages, stage]
-    actions: [test, prod, prod-eu, prod-us, edge-cluster/staging, Temporary, Confirm placement]
+    actions: [test, prod, prod-eu, prod-us, edge-cluster/staging, Temporary]
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
     ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight, delivery-ladder-confirm]
     cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
@@ -154,7 +154,7 @@ usecases:
     title: Run a governed day-2 operation (restart, scale, rotate a secret, pause or resume delivery)
     kind: write
     routes: [service-inferred, service-declare]
-    actions: [Restart, Scale, Rotate secret, Pause delivery, Resume delivery]
+    actions: [Restart, Scale, Rotate secret]
     sections: ['Governed day-2 operations']
     ops: [delivery-propose, delivery-operation, delivery-day2-facts]
     stories: [472]
@@ -200,7 +200,7 @@ usecases:
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
     routes: [sources, sources-connect, cluster]
-    actions: [Add a cluster, What Pacto found at install, hub-eu-westcontrol plane]
+    actions: [hub-eu-westcontrol plane]
     ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
     mcp: [pacto_cluster_list, pacto_fleet_clusters]
@@ -240,7 +240,7 @@ usecases:
     title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
     kind: write
     routes: [settings]
-    actions: [Reset overrides to default, Form, Adopt live, Add to default approvers, Download the chart, Revoke agent access authoring, + New agent access]
+    actions: [Add to default approvers]
     sections: ['Settings:', 'Pacto observes itself']
     ops: [me, session, capabilities, delivery-breakglass]
     cli: [pacto dashboard, pacto login, pacto logout]

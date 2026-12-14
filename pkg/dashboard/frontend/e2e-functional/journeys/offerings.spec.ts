@@ -27,6 +27,15 @@ test.describe('UC-OFFER-REQUEST', () => {
     const opt = (ids.length ? page.locator(ids.map((i) => `#${i} [role=option]`).join(', ')) : page.locator('[role=listbox]:visible [role=option]')).filter({ hasText: name }).first();
     await c.click(opt);
   };
+  // the demo seeds every starter catalog offering (#600 M16 phase 13b-2): Offerings lists them with their categories,
+  // each named as from the Pacto starter catalog, and Build names them the same way
+  test('[UC-OFFER-REQUEST] edge: the starter catalog offerings are listed with their own categories, from the Pacto starter catalog', async ({ page }) => {
+    await open(page, '#/offerings');
+    await expect(view(page).locator('[data-starter="agent-sandbox"]'), 'agent-sandbox is from the starter catalog').toHaveText(/from the Pacto starter catalog/);
+    await expect(view(page).getByRole('link', { name: 'ai', exact: true }), 'its category ai is a filter').toBeVisible();
+    await open(page, '#/build/offer');
+    await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
+  });
   test('[UC-OFFER-REQUEST] happy: REQUEST A DATABASE from Home to its result page in 6 clicks or fewer, then J3 reads it on the service and How it is built', async ({ page }) => {
     await open(page, '#/');
     const c = counter();

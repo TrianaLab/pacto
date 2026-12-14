@@ -147,8 +147,18 @@ asymmetry:
   - { spec: UC-CONNECT-SOURCE, asserts: 'each producer names its pinned reference', match: '^x-sources-crossplane missing button:<published versions>$' }
   # an entity's Audit log draws its newest object's chain: the demo's mesh source has one, its referrers named by their signer
   - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^source extra button:<data rows>$' }
+  # eu-prod's newest Audit log objects are the demo's data: since the starter catalog seed (13b-2) its newest is no publish,
+  # so its section draws no Chain (no published versions, no ghost) and a digest row copies its digest (a toast)
+  - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^x-sources-cluster (missing button:(<published versions>|subject hidden by the filters)|effect button:<data rows> \(baseline nav\+text\+ctl\+scroll\+focus, real toast\))$' }
   # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
   - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) main.*)$' }
+  # Build builds, Offerings consumes (#600 M16 phase 13b-2): an offering's Build page (#/build/offer/<name>) is new, so the
+  # baseline has no route for its tabs; its History reads the revisions the catalog journey asserts and How it is built
+  # carries the interface and adapter editor the interfaces journey drives
+  - { spec: UC-OFFER-AUTHOR, asserts: 'the offering lists its revisions', match: '^x-build-offer-history extra .+$' }
+  # the starter catalog's categories (ai and the rest) are the demo's data: the baseline's catalog had none of them
+  - { spec: UC-OFFER-REQUEST, asserts: 'its category ai is a filter', match: '^(offerings|x-offerings-cat) extra link:ai$' }
+  - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^x-build-offer-built extra .+$' }
   # an interface and its adapters are edited in the offering's How it is built (#600 M16 phase 9)
   - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^offering extra button:Import an adapter( > .+)?$' }
   - { spec: UC-INTERFACES, asserts: 'plans its next version with the new summary', match: '^offering extra button:Change owner( > .+)?$' }
