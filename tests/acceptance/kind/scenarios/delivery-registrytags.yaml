@@ -244,7 +244,7 @@ steps:
         save: TOP
       - get: {kind: approvals, namespace: "${G}"}
         save: TAPPROVALS
-      - run: [jq, -r, --arg, o, "${TOP}", 'first(.items[] | select(.spec.operation == $o and .spec.by == "carol")) // {} | .status.record.ref // ""']
+      - run: [jq, -r, --arg, o, "${TOP}", 'first(.items[] | select(.spec.operation == $$o and .spec.by == "carol")) // {} | .status.record.ref // ""']
         stdin: ${TAPPROVALS}
         expect: {matches: ['^${TAGS_STREAMS}@sha256:']}
         save: AREF

@@ -49,7 +49,7 @@ macros:
           all:
             - get: {kind: stage, name: wallet, namespace: "${L}"}
               save: WALLET
-            - run: [jq, -e, --arg, d, "${digest}", '.status.shadow // [] | map(select(.candidate == $d and (.observedAt // "") != "")) | length == 1']
+            - run: [jq, -e, --arg, d, "${digest}", '.status.shadow // [] | map(select(.candidate == $$d and (.observedAt // "") != "")) | length == 1']
               stdin: ${WALLET}
           because: one shadow entry for ${digest} has observedAt
   verified:
@@ -232,7 +232,7 @@ steps:
         because: the operation shows the adopted pointer
       - records: {record: {namespace: "${L}", operation: wallet-advise, stage: wallet}, streams: "${LREG}/${STREAMS_REPO}", trust: "${RECORDER_PUB}"}
         save: ADVISE_RECORD
-      - run: [jq, -e, --arg, d, "${W2}", '.predicate.outcome.level == {from: "observe", to: "advise"} and .predicate.outcome.pointer.after == $d and (.predicate.approvals | map(select(.by == "carol")) | length) == 1']
+      - run: [jq, -e, --arg, d, "${W2}", '.predicate.outcome.level == {from: "observe", to: "advise"} and .predicate.outcome.pointer.after == $$d and (.predicate.approvals | map(select(.by == "carol")) | length) == 1']
         stdin: ${ADVISE_RECORD}
         because: the record of wallet-advise shows observe -> advise, the adopted W2 and carol
       - pass: "unlabelled: refused; labelled: alice proposed advise, carol confirmed, the Stage adopted W2 and cosign verifies the record"
@@ -331,7 +331,7 @@ steps:
         timeout: 120s
         save: BULK
         because: pacto init --cluster succeeds (a draft that does not validate fails it)
-      - run: [jq, -e, --arg, w, "${L}/Deployment/wallet", '.skipped | index($w)']
+      - run: [jq, -e, --arg, w, "${L}/Deployment/wallet", '.skipped | index($$w)']
         stdin: ${BULK}
         because: wallet has a Pacto, so it is skipped
       - check:
@@ -385,7 +385,7 @@ steps:
         timeout: 120s
         save: TILL_PLAN
         because: pacto block plan till succeeds
-      - run: [jq, -e, --arg, f, "k8s:${L}/Deployment/till", '.declare.version == "0.1.0" and .declare.deploy == "none" and .declare.inferredFrom == $f']
+      - run: [jq, -e, --arg, f, "k8s:${L}/Deployment/till", '.declare.version == "0.1.0" and .declare.deploy == "none" and .declare.inferredFrom == $$f']
         stdin: ${TILL_PLAN}
         because: the declare plan for till is a contract-only 0.1.0 inferred from its Deployment
       - pass: pacto block plan plans till as a contract-only 0.1.0 inferred from k8s:${L}/Deployment/till

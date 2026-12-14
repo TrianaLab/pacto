@@ -335,7 +335,7 @@ steps:
       - run: [jq, -e, --arg, o19, "${O19}", '.status.plan | .floor.consumers == ["orders"] and (.order.unknown // [] | length == 0) and (.order.moveFirst | length == 1) and
               (.order.moveFirst[0] | .service == "orders" and .version == "1.8.0" and .accepts == "^1.0.0"
                 and .stage == {name: "orders", namespace: "live"}
-                and .candidate.digest == $o19 and .candidate.version == "1.9.0" and .candidate.accepts == ">=1.0.0 <3.0.0"
+                and .candidate.digest == $$o19 and .candidate.version == "1.9.0" and .candidate.accepts == ">=1.0.0 <3.0.0"
                 and .candidate.verifiedOn == {name: "orders", namespace: "staging"}
                 and (.message | contains("Ship orders first")))']
         stdin: ${PRICING_FIRST}
@@ -845,7 +845,7 @@ steps:
         expect: {contains: ["pacto-stages:scanner-1 "]}
         because: laddersign publishes the Stage block scanner-1
       - run: [jq, -nc, --rawfile, r, "${VULNS_ROOT}", --rawfile, s, "${STAGE_ROOT}", --arg, si, "${STAGE_ISSUER}",
-              '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $r}, {issuer: $si, subjects: "[^@]+@e\\.com", trustedRoot: $s}]']
+              '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $$r}, {issuer: $$si, subjects: "[^@]+@e\\.com", trustedRoot: $$s}]']
         save: SIGNERS
       - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
               --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${VULNS_ROOT}",

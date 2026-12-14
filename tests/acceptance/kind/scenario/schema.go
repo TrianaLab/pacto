@@ -785,7 +785,9 @@ func (c Check) sources() int {
 }
 
 var (
-	refRe      = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(\}|:-|:)`)
+	// refRe finds ${NAME}, ${NAME:-d}, ${fn:arg} and a bare $NAME; $$ is
+	// skipped first, so a literal $ written $$ is never a reference.
+	refRe      = regexp.MustCompile(`\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(\}|:-|:)|\$([A-Za-z_][A-Za-z0-9_]*)`)
 	paramRe    = regexp.MustCompile(`\$\{[^}]*\}`)
 	builtinVar = []string{"WORK", "SCENARIO", "ROOT", "rc"}
 )
@@ -863,8 +865,11 @@ func (w *refWalker) str(t, key string) {
 		w.defined[t] = true
 	}
 	for _, m := range refRe.FindAllStringSubmatch(t, -1) {
-		if m[2] == "}" {
+		switch {
+		case m[2] == "}":
 			w.refs = append(w.refs, m[1])
+		case m[3] != "":
+			w.refs = append(w.refs, m[3])
 		}
 	}
 }

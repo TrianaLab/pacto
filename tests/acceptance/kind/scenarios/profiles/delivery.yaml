@@ -767,7 +767,7 @@ macros:
           because: race-h concludes
     - run: [kubectl, -n, test, get, operations, -o, json]
       save: RACE
-    - run: [jq, -e, -r, '[.items[] | select(.metadata.name == "race-g" or .metadata.name == "race-h") | "\(.status.outcome // "")/\(.status.verification // "")"] as $o | $o | (length == 2 and all(. == "Succeeded/Verified" or . == "Superseded/" or . == "Rejected/") and (map(select(. == "Succeeded/Verified")) | length) == 1) | if . then "one winner" else error("not exactly one winner: \($o)") end']
+    - run: [jq, -e, -r, '[.items[] | select(.metadata.name == "race-g" or .metadata.name == "race-h") | "\(.status.outcome // "")/\(.status.verification // "")"] as $$o | $$o | (length == 2 and all(. == "Succeeded/Verified" or . == "Superseded/" or . == "Rejected/") and (map(select(. == "Succeeded/Verified")) | length) == 1) | if . then "one winner" else error("not exactly one winner: \($$o)") end']
       stdin: ${RACE}
       # An absent verification reads "" as in delivery.sh's outcome (jq's
       # "\(null)" would read "null" and fail a Superseded loser).
@@ -881,10 +881,10 @@ macros:
           all:
             - get: {kind: approvals, namespace: test}
               save: APPROVALS
-            - run: [jq, -e, --arg, u, "${OPF_UID}", '[.items[] | select(.spec.operationUID == $u) | select(any(.metadata.ownerReferences[]?; .uid == $u) | not)] | length == 0']
+            - run: [jq, -e, --arg, u, "${OPF_UID}", '[.items[] | select(.spec.operationUID == $$u) | select(any(.metadata.ownerReferences[]?; .uid == $$u) | not)] | length == 0']
               stdin: ${APPROVALS}
           because: every Approval of F is owned by F
-    - run: [jq, -r, --arg, u, "${OPF_UID}", '[.items[] | select(.spec.operationUID == $u)][0].metadata.name']
+    - run: [jq, -r, --arg, u, "${OPF_UID}", '[.items[] | select(.spec.operationUID == $$u)][0].metadata.name']
       stdin: ${APPROVALS}
       save: APF
     - run: [kubectl, -n, test, patch, approval, "${APF}", --type, merge, -p, '{"spec":{"decision":"reject"}}']
@@ -1124,7 +1124,7 @@ macros:
     # Every signature of R1: its referrers and the tag a legacy cosign writes.
     - run: [oras, discover, --plain-http, --format, json, "${LREG}/apps/receipts@${R1}"]
       save: R1_REFS
-    - run: [jq, -r, --arg, s, "${R1}", '[.. | objects | select(.digest? and .digest != $s and ((.artifactType // "") | test("sigstore|cosign"))) | .digest] | unique | .[]']
+    - run: [jq, -r, --arg, s, "${R1}", '[.. | objects | select(.digest? and .digest != $$s and ((.artifactType // "") | test("sigstore|cosign"))) | .digest] | unique | .[]']
       stdin: ${R1_REFS}
       save: R1_SIGS
     - run: [printf, "%s", "${R1}"]
@@ -1142,7 +1142,7 @@ macros:
       expect: {exit: any}
     - run: [oras, discover, --plain-http, --format, json, "${LREG}/apps/receipts@${R1}"]
       save: R1_REFS_AFTER
-    - run: [jq, -e, --arg, s, "${R1}", '[.. | objects | select(.digest? and .digest != $s and ((.artifactType // "") | test("sigstore|cosign"))) | .digest] | length == 0']
+    - run: [jq, -e, --arg, s, "${R1}", '[.. | objects | select(.digest? and .digest != $$s and ((.artifactType // "") | test("sigstore|cosign"))) | .digest] | length == 0']
       stdin: ${R1_REFS_AFTER}
       because: R1 has no signature referrer left
     - run: [oras, manifest, fetch, --plain-http, "${LREG}/apps/receipts:${R1_SIG_TAG}"]
@@ -1309,7 +1309,7 @@ macros:
       because: the refusal anchor carries exactly one refusal
     - use: registry-state
       with: {var: REFUSED}
-    - run: [jq, -c, --arg, a, "${ANCHOR}", 'map(select(. != $a))']
+    - run: [jq, -c, --arg, a, "${ANCHOR}", 'map(select(. != $$a))']
       stdin: ${REFUSED_DEMO}
       save: REFUSED_DEMO_LESS
     - run: [printf, "%s|%s|%s", "${REFUSED_APPS}", "${REFUSED_DEMO_LESS}", "${REFUSED_REFS}"]

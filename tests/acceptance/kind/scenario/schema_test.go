@@ -114,6 +114,7 @@ func TestValidate(t *testing.T) {
 		"save regex":      {header + "steps: [{name: a, do: [{run: [true], save: {var: v, regex: '['}}]}]\n", "missing closing ]"},
 		"undefined":       {header + "steps: [{name: a, do: [{pass: '${NOPE} ${OTHER}'}]}]\n", "undefined variables (no var, export, parameter or save names them): NOPE, OTHER"},
 		"diagnostics":     {header + "steps: [{name: a, do: [{pass: x}]}]\ndiagnostics: [{}]\n", "diagnostics action 0"},
+		"bare undefined":  {header + "steps: [{name: a, do: [{run: [jq, --arg, a, x, 'select(.n == $a)']}]}]\n", "names them): a"},
 		"teardown":        {header + "steps: [{name: a, do: [{pass: x}]}]\nteardown: [{}]\n", "teardown action 0"},
 		"cleanup":         {header + "steps: [{name: a, do: [{pass: x}]}]\ncleanup: [{name: c, do: []}]\n", "cleanup[0] c: do is empty"},
 		"setup":           {header + "steps: [{name: a, do: [{pass: x}]}]\nsetup: [{name: s, do: [{}]}]\n", "setup[0] s action 0"},

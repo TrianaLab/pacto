@@ -155,7 +155,7 @@ macros:
   records-on:
     - run: [oras, discover, --plain-http, --format, json, "${LREG}/${repo}@${digest}"]
       save: ON_REFS
-    - run: [jq, -e, --arg, u, "${uid}", '[.. | objects | select((.annotations // {}) | .["dev.pacto.uid"] == $u and .["dev.sigstore.bundle.predicateType"] == "delivery.pacto.trianalab.io/operation/v1")] | length == 1']
+    - run: [jq, -e, --arg, u, "${uid}", '[.. | objects | select((.annotations // {}) | .["dev.pacto.uid"] == $$u and .["dev.sigstore.bundle.predicateType"] == "delivery.pacto.trianalab.io/operation/v1")] | length == 1']
       stdin: ${ON_REFS}
       because: ${what}
   # recorder-refused kind name edit: the recorder writing edit on test's
@@ -286,7 +286,7 @@ steps:
       - get: {kind: stage, name: billing, namespace: "${M}"}
         save: {var: SEQ, path: "{.status.stream.seq}"}
       # One record per seq and no gap: nothing was written twice or skipped.
-      - run: [jq, -e, --argjson, seq, "${SEQ}", '.ok and (.records | length) == $seq and ([.records[] | select(.kind == "gap")] | length) == 0']
+      - run: [jq, -e, --argjson, seq, "${SEQ}", '.ok and (.records | length) == $$seq and ([.records[] | select(.kind == "gap")] | length) == 0']
         stdin: ${VERIFY_OUT}
         because: after the restart the stream has no gap and no duplicate
       - pass: with the recorder down records-down-1 and records-down-2 waited; back up, each was recorded once, with no gap
@@ -457,7 +457,7 @@ steps:
         env: {KUBECONFIG: "${AGENT_A}"}
         save: HISTORY_ALL
         because: history --all succeeds
-      - run: [jq, -e, --argjson, total, "${TOTAL}", '.completeness == "complete" and (.unreadable // [] | length) == 0 and (.histories | length) == $total and all(.histories[]; .source == "records" and .completeness == "complete")']
+      - run: [jq, -e, --argjson, total, "${TOTAL}", '.completeness == "complete" and (.unreadable // [] | length) == 0 and (.histories | length) == $$total and all(.histories[]; .source == "records" and .completeness == "complete")']
         stdin: ${HISTORY_ALL}
         because: history --all reads every Stage from its records
       - pass: record verify --all verifies all ${TOTAL} Stages, one record per seq; history --all reads all ${TOTAL} from their records
@@ -490,7 +490,7 @@ steps:
     do:
       - records: {record: {namespace: test, operation: "${OPC}", stage: payments}, streams: "${STREAMS_LOCAL}", trust: "${RECORDER_PUB}"}
         save: C_RECORD
-      - run: [jq, -e, --arg, c, "${C}", '.predicate.outcome.result == "Failed" and .predicate.intent.params.to == $c and .predicate.actor.class == "controller"']
+      - run: [jq, -e, --arg, c, "${C}", '.predicate.outcome.result == "Failed" and .predicate.intent.params.to == $$c and .predicate.actor.class == "controller"']
         stdin: ${C_RECORD}
         because: C's record says the promoter's promote of C failed
       - pass: cosign verify-blob-attestation verifies C's record, which says the promote of C failed
@@ -509,13 +509,13 @@ steps:
       - pacto: [delivery, --trust, "${RECORDER_PUB}", history, -n, prod, --stage, payments, --output-format, json]
         env: {KUBECONFIG: "${AGENT_A}"}
         save: PROD_HISTORY
-      - run: [jq, -e, --arg, n, "${FIRST_PROD}", '.source == "records" and .completeness == "complete" and ([.entries[] | select(.operation == $n and .record != "")] | length) == 1']
+      - run: [jq, -e, --arg, n, "${FIRST_PROD}", '.source == "records" and .completeness == "complete" and ([.entries[] | select(.operation == $$n and .record != "")] | length) == 1']
         stdin: ${PROD_HISTORY}
         because: history reads ${FIRST_PROD} from its record once the cluster forgot it
       - pacto: [delivery, --trust, "${RECORDER_PUB}", blame, -n, test, --stage, payments, --output-format, json]
         env: {KUBECONFIG: "${AGENT_A}"}
         save: BLAME
-      - run: [jq, -e, --arg, f, "${F}", --arg, op, "${OPF}", '.source == "records" and .completeness == "complete" and .digest == $f and .change.operation == $op and (.approvals | map(select(.by == "alice" and .note == "checkout migrates next sprint")) | length) == 1']
+      - run: [jq, -e, --arg, f, "${F}", --arg, op, "${OPF}", '.source == "records" and .completeness == "complete" and .digest == $$f and .change.operation == $op and (.approvals | map(select(.by == "alice" and .note == "checkout migrates next sprint")) | length) == 1']
         stdin: ${BLAME}
         because: blame names alice's approval of F in test
       - pass: history reads the deleted ${FIRST_PROD} from its record; blame names ${OPF} and alice's approval

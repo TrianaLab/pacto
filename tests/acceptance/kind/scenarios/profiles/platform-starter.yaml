@@ -202,6 +202,10 @@ setup:
       # and the Functions are pulled in the cluster, by the upstream charts
       # or by digest.
       - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      # The release namespace exists before the registry goes in it, as
+      # idp_starter_install created it first; installPlatform creates the
+      # others and leaves this one as it is.
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
       - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
         save: REG_HOST
       - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}

@@ -134,7 +134,7 @@ macros:
           all:
             - get: {kind: operations, namespace: "${H}"}
               save: HEALTH_OPS
-            - run: [jq, -e, --arg, u, "${ROLLBACK_UID}", --argjson, want, "${want}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $u)] | length == $want']
+            - run: [jq, -e, --arg, u, "${ROLLBACK_UID}", --argjson, want, "${want}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $$u)] | length == $want']
               stdin: ${HEALTH_OPS}
           because: ${want} rollbacks undo ${op}
   # verdict op gate want: op's one verdict of gate reads want.
@@ -434,7 +434,7 @@ steps:
       - check:
           http: {method: POST, url: "http://127.0.0.1:${MIRA_PORT}/api/v1/query", headers: {Content-Type: application/x-www-form-urlencoded}, body: "${Q2_ERRORS}"}
           save: RERUN_ERRORS_BODY
-      - run: [jq, -e, -n, --argjson, a, "${RERUN_BODY}", --argjson, e, "${RERUN_ERRORS_BODY}", --argjson, spans, "${SPANS}", '($a.rows | length) >= $spans and (($e.rows | length) * 5) > ($a.rows | length)']
+      - run: [jq, -e, -n, --argjson, a, "${RERUN_BODY}", --argjson, e, "${RERUN_ERRORS_BODY}", --argjson, spans, "${SPANS}", '($$a.rows | length) >= $$spans and (($$e.rows | length) * 5) > ($$a.rows | length)']
         because: re-running the cited queries finds at least the cited spans, and over a fifth of them failed
       - use: concluded
         with: {ns: "${H}", op: promote-h2-rollback, want: Succeeded/Verified}
@@ -502,7 +502,7 @@ steps:
             all:
               - get: {kind: operations, namespace: "${H}"}
                 save: H5_OPS
-              - run: [jq, -e, --arg, u, "${H5_UID}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $u)] | length == 1']
+              - run: [jq, -e, --arg, u, "${H5_UID}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $$u)] | length == 1']
                 stdin: ${H5_OPS}
               - get: {kind: stage, name: payments, namespace: "${H}"}
                 expect: {json: [{path: "{.status.pointer}", equals: "${H1}"}]}
@@ -567,7 +567,7 @@ steps:
       - run: ["${PACTO}", delivery, lifecycle, --service, payments, -n, "${H}", --digest, "${R}", --output-format, json]
         env: {KUBECONFIG: "${AGENT_A}"}
         save: LIFECYCLE
-      - run: [jq, -e, --arg, d, "${R}", '.digest == $d and ([.stages[] | select(.stage == "payments") | .events[].role] | index("arrived") and index("left"))']
+      - run: [jq, -e, --arg, d, "${R}", '.digest == $$d and ([.stages[] | select(.stage == "payments") | .events[].role] | index("arrived") and index("left"))']
         stdin: ${LIFECYCLE}
         because: lifecycle shows R arrive on payments and leave it
       # The history above is partial, so a signed record is read only when
