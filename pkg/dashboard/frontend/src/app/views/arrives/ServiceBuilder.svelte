@@ -40,11 +40,11 @@
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
-  let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), read = $state(false);
+  let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), svcTotal = $state(0), read = $state(false);
   $effect(() => { untrack(() => void Promise.all([readMap(), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), soft(api.fleetEntities({ kinds: ['service'], limit: 500 }))]).then(([m, ct, at, svcs, ents]) => {
     map = m; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
     owners = Object.fromEntries((ents?.entities ?? []).filter((e) => e.owner).map((e) => [e.label, e.owner!]));
-    names = [...new Set((ents?.entities ?? []).map((e) => e.label))].sort(); read = true;
+    names = [...new Set((ents?.entities ?? []).map((e) => e.label))].sort(); svcTotal = ents?.total ?? names.length; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
     if (gk) void usersOf(gk).then((u) => { gws = [...new Set([...gws, ...(u ?? []).map((x) => x.n)])]; });
@@ -113,9 +113,11 @@
     say(`Placed ${name}. Drag from ${scope} onto it to call it${n.gateway ? ' or route through it' : ''}.`);
   }
   // Build > Build a service: an existing service opens its builder; a new one starts here and becomes the one it edits
-  function pickService(name: string) {
+  // a fleet past the first page of names: a name the list lacks is asked for by name
+  async function pickService(name: string) {
     const v = name.trim();
-    if (v && names.includes(v)) location.hash = qp.get('restore') ? withQ(`#/services/${encodeURIComponent(v)}`, { restore: '1' }) : withQ(`#/build/service/${encodeURIComponent(v)}`, { env, add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
+    const known = !!v && (names.includes(v) || !!(await soft(api.fleetEntities({ kinds: ['service'], name: v, limit: 5 })))?.entities?.some((e) => e.label === v));
+    if (known) location.hash = qp.get('restore') ? withQ(`#/services/${encodeURIComponent(v)}`, { restore: '1' }) : withQ(`#/build/service/${encodeURIComponent(v)}`, { env, add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
     else if (v) say(`No published service is called ${v}. Pick one from the list, or start a new one below.`);
   }
   // what a running service uses and what attaches to each, read from its current revision: drawn live in front of it
@@ -537,11 +539,16 @@
 
   // ── live: each published service's Stage in this environment, read again on every live change ──
   let stages = $state<Record<string, string>>({});
-  $effect(() => { void live.tick; void env; untrack(() => void readLive()); });
+  // the services the builder draws, at most 30: their targets are what it reads
+  const liveSvcs = $derived([...new Set(c.nodes.filter((n) => n.kind === 'service' && n.pub).map((n) => n.name).concat(scope ? [scope] : []))].filter(Boolean).slice(0, 30).join('\n'));
+  $effect(() => { void live.tick; void env; void liveSvcs; untrack(() => void readLive()); });
+  // the targets of each service the builder draws, asked for by service: a fleet of more targets than one page still
+  // says which of them run here
   async function readLive() {
-    const l = await api.fleetEntities({ kinds: ['target'], environment: env || undefined, limit: 200 }).catch(() => null);
+    const svcs = liveSvcs ? liveSvcs.split('\n') : [];
+    const ls = await Promise.all(svcs.map((s) => api.fleetEntities({ kinds: ['target'], service: s, environment: env || undefined, limit: 50 }).catch(() => null)));
     const out: Record<string, string> = {};
-    for (const t of l?.entities ?? []) if (t.parentService) out[decodeURIComponent(t.parentService).split('/').pop()!] = t.status || 'running'; // a key may carry its domain
+    for (const t of ls.flatMap((l) => l?.entities ?? [])) if (t.parentService) out[decodeURIComponent(t.parentService).split('/').pop()!] = t.status || 'running'; // a key may carry its domain
     stages = out;
     if (pv) void readPreview();
   }
@@ -613,13 +620,14 @@
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
-<div class="cb-app" class:np={!palOpen || !me} class:ns={!sideOpen}>
-  {#if palOpen && me}<section class="cb-pal card" aria-label="What you can add">
+<div class="cb-app" class:np={!palOpen || !(me || scope)} class:ns={!sideOpen}>
+  <!-- the palette holds its column while the service is read, so the drawing never moves when it lands -->
+  {#if palOpen && (me || scope)}<section class="cb-pal card" aria-label="What you can add">
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>
     <input type="search" class="cb-pq" placeholder="e.g. database" aria-label="Search what you can add" value={pq} data-cb-pq oninput={(e) => (pq = e.currentTarget.value)} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
     {#if me}    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (showMuted || !p.muted) && (!pq || p.label.includes(pq.trim().toLowerCase())))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) openG = g; }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
-      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><IsoMini kind={it.model} w={28} /><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if svcs.length}<details class="cb-grp" open={!!pq || openG === 'Services'} ontoggle={(e) => { if (e.currentTarget.open) openG = 'Services'; }}><summary class="h4">Other services <span class="more">{svcs.length}</span></summary><ul class="cb-items">{#each svcs.slice(0, 50) as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} data-cb-gw={x.gw ? '1' : undefined} disabled={!can} title={x.gw ? `${x.n} is a shared gateway: place it to route ${scope} through it` : `Place ${x.n} to call it from ${scope}`} onclick={() => placeService(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{x.n}</span><span class="more">{x.gw ? 'shared gateway' : owners[x.n] ?? ''}</span></button></li>{/each}</ul></details>{/if}</div>
+      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><IsoMini kind={it.model} w={28} /><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if svcs.length}<details class="cb-grp" open={!!pq || openG === 'Services'} ontoggle={(e) => { if (e.currentTarget.open) openG = 'Services'; }}><summary class="h4">Other services <span class="more">{svcs.length}{svcTotal > names.length ? ` of ${svcTotal.toLocaleString('en-US')}: type a name to find the rest` : ''}</span></summary><ul class="cb-items">{#each svcs.slice(0, 50) as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} data-cb-gw={x.gw ? '1' : undefined} disabled={!can} title={x.gw ? `${x.n} is a shared gateway: place it to route ${scope} through it` : `Place ${x.n} to call it from ${scope}`} onclick={() => placeService(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{x.n}</span><span class="more">{x.gw ? 'shared gateway' : owners[x.n] ?? ''}</span></button></li>{/each}</ul></details>{/if}</div>
 {/if}    {#if mutedN}<label class="chk more cb-muted"><input type="checkbox" bind:checked={showMuted} data-cb-showmuted /> Show not offered here ({mutedN})</label>{/if}
     <p class="more cb-hint">{scope ? `Click one to add it to ${scope}, or drag it onto the drawing or onto a block it goes on.` : 'Pick or start a service first.'}{#if can && me} Not in the list? <a href="#/build/new?goal=offer" data-cb-newoff="1">Offer something new</a>.{/if}</p>
   </section>{/if}
@@ -662,7 +670,7 @@
     {:else if !me}
       <h2 class="h4">Which service?</h2>
       <p class="more">Change one that already runs, or start a new one.</p>
-      <label class="cb-f">A service that exists <input list="cb-svcs" placeholder="Type its name" data-cb-pick onchange={(e) => pickService(e.currentTarget.value)} /></label>
+      <label class="cb-f">A service that exists <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (names.includes(e.currentTarget.value.trim())) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
       {#if can}<h3 class="h4">Or start a new service</h3>
       <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => startFrom(g)}><b>From the golden path {g.n}</b><span class="more">A ready template your platform team keeps</span></button></li>{/each}

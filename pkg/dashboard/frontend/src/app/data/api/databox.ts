@@ -18,9 +18,10 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
   const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
   const key = l.entities?.find((e) => e.label === service)?.key;
   if (!key) return null;
-  const d = await api.fleetEntityDetail('service', key);
+  // the detail reads entity.ts detail() keeps (det:<kind>:<key>): the service page that shows both reads each once
+  const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
   const rev = d.entity.kind === 'service' ? (d as { service: { currentRevision?: { key?: string } } }).service.currentRevision?.key : undefined;
-  const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
+  const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
 }).catch(() => null);
 export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[] }[] | null> {
