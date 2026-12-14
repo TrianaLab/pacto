@@ -11,6 +11,19 @@ const finding = (svc: string) => ({ code: 'X', category: 'invalid', severity: 'e
 const input = (svcs: string[], over: Partial<AttInput> = {}): AttInput => ({ agent: false, label: 'the payments team', findings: svcs.map(finding), waits: [], decisions: [], drafts: [], ciGap: null, ...over });
 
 describe('MeQueueHTML', () => {
+  it('is busy and counts nothing while the list is unread, then counts what it read', () => {
+    const props = $state({ probs: [], model: null as ReturnType<typeof attentionOf> });
+    const app = mount(MeQueueHTML, { target: document.body, props });
+    flushSync();
+    expect(document.querySelector('#me-queue')!.getAttribute('aria-busy')).toBe('true');
+    expect(document.querySelector('#mq-fix')!.textContent).toBe('Fix ');
+    props.model = attentionOf(input(['catalog']));
+    flushSync();
+    expect(document.querySelector('#me-queue')!.getAttribute('aria-busy')).toBe('false');
+    expect(document.querySelector('#mq-fix')!.textContent).toBe('Fix 1');
+    unmount(app);
+  });
+
   it('re-highlights the top item when the highlighted one leaves the list, and not on a refresh that keeps it', () => {
     const calls: (string | null)[] = [];
     const props = $state({ probs: [], model: attentionOf(input(['catalog', 'orders'])), onhi: (pk: string | null) => calls.push(pk) });

@@ -60,19 +60,20 @@
 </script>
 
 {#snippet title(x: AttItem)}{@const [b, rest] = head(x)}<span class="mq-t">{#if b}<b><bdi>{b}</bdi></b>: {/if}{rest}</span>{/snippet}
-<aside id="me-queue" class="mq" aria-labelledby="mq-h" onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
+<!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
+<aside id="me-queue" class="mq" aria-labelledby="mq-h" aria-busy={!M && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
   <h2 id="mq-h" class="visually-hidden">To do</h2>
   {#if picked}{@const n = dec.length + fix.length + rev.length}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
-  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide">Decide <span class="more">{dec.length}</span></h3>
+  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide">Decide {#if M}<span class="more">{dec.length}</span>{/if}</h3>
     {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}</a><div class="mq-acts"><a class="btn sm" href={d.href} data-why>Why?</a>{#if d.acts[0]}<button type="button" class="btn sm primary" data-act={d.acts[0][0]}>{d.acts[0][1]}</button>{/if}</div></li>{/each}</ol>
       {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {dec.length - SHOWN} more" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to decide.</p>{/if}</section>
-  <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix <span class="more">{fix.length}</span></h3>
+  <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more">{fix.length}</span>{/if}</h3>
     {#if fix.length}<ol class="mq-l">{#each fixV as x, i (x.key)}{@const p = probOf(x)}<li class="mq-i mq-{p?.sev ?? 'err'}" class:mq-on={decV.length + i === cur} data-mq={decV.length + i} data-att={x.key}><a class="mq-main" href={why(x)}><span class="g g-{p?.sev ?? 'err'} pmark-in" aria-hidden="true">{G[p?.sev ?? 'err']}</span>{@render title(x)}{#if changing.keys.includes(`service:${x.svc}`)}<span class="chip">Changing</span>{/if}<span class="mq-why mq-keeps" class:mq-waits={x.keeps !== WAITS}>{x.keeps}</span></a><div class="mq-acts"><a class="btn sm" href={why(x)} data-why>Why?</a>{#if x.raw}<FixFlow it={x.raw} />{/if}</div></li>{/each}</ol>
       {#if fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {fix.length}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd)))} label="Ask an agent" /></p>{/if}
     {:else if M && !M.known.fix}<p class="more">Pacto could not read the problems, so what to fix is unknown.</p>{:else if M}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to fix.</p>{/if}</section>
-  <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review <span class="more">{rev.length}</span></h3>
+  <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review {#if M}<span class="more">{rev.length}</span>{/if}</h3>
     {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><button type="button" class="btn sm primary" data-act={x.acts[0][0]}>{x.acts[0][1]}</button></div>{/if}</li>{/each}</ol>
     {:else if M}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to review.</p>{/if}</section>
   {#if M}<p class="more mq-sum" id="mq-sum">Decide {M.decide.length} + Fix {M.fix.length} + Review {M.review.length} = {M.total} for {M.label}</p>{/if}

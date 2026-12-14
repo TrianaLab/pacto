@@ -134,6 +134,7 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--btn-gap); box-sizing: border-box; vertical-align: middle; line-height: var(--btn-lh); list-style: none; text-align: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-sm); cursor: pointer; }
 .btn::-webkit-details-marker { display: none; } .btn::marker { content: ''; }
 .btn:hover { background: var(--c-surface-hover); }
+.btn[aria-busy="true"] { cursor: progress; }
 .btn.primary { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
 .btn[aria-pressed="true"] { color: var(--c-accent); border-color: var(--c-accent); background: var(--c-accent-bg); }
 .modebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-accent-border); background: var(--c-accent-bg); border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--c-text-2); }
