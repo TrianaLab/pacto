@@ -1,5 +1,5 @@
 import { PAL_ACTIONS, svcCommands } from '../../palette.ts';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
@@ -144,16 +144,45 @@ describe('home data: the palette index', () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404')); // orders' data stores, unread
     installPalette(200);
     palette.query('o'); palette.query('or'); palette.query('ord');
     await vi.advanceTimersByTimeAsync(250);
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
+    expect(spy.mock.calls.filter((c) => c[0]?.text), 'one search, once the typing pauses').toEqual([[expect.objectContaining({ text: 'ord' })]]);
     // the palette's commands stay, the hits follow them
     expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
     // and each service the search names brings its commands (cold test 1, B4/B5)
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders').map((x) => x.h)]);
     vi.useRealTimers();
+  });
+});
+
+describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
+  // subscriptions keeps a backed-up postgresql database; edge-gateway stores nothing
+  const fleet = () => {
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities:
+      p.family === 'backup' ? [{ key: 'offering:backup', kind: 'offering', label: 'backup' }]
+      : p.name ? [{ key: `service:${p.name}`, kind: 'service', label: p.name }]
+      : p.text === 'postgresql' ? [{ key: 'offering:postgresql', kind: 'offering', label: 'postgresql', family: 'relational' }]
+      : p.text === 'edge-gateway' ? [{ key: 'service:edge-gateway', kind: 'service', label: 'edge-gateway' }] : [] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (kind: string, key: string) => (kind === 'offering' ? { entity: { kind }, offering: { consumers: { total: 1, items: [{ consumer: { label: 'subscriptions' } }] } } }
+      : kind === 'service' ? { entity: { kind }, service: { currentRevision: { key: `rev:${key}` } } }
+      : { entity: { kind }, revision: { configurations: { items: key.includes('subscriptions') ? [{ name: 'database', ref: 'oci://r/postgresql:17@sha256:a' }] : [] } } }) as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: { configuration: 'nightly' }, restore: ['snapshot', 'pointInTime'], runs: [] } as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+  };
+  const search = async (q: string) => { installPalette(10); palette.query(q); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => /Restore|Backups|Add a backup/.test(x.t)).map((x) => [x.t, x.h]); };
+  afterEach(() => vi.useRealTimers());
+
+  it('lists the backed-up databases for a restore that names no service, each opening its restore', async () => {
+    fleet();
+    expect(await search('restore')).toEqual([['Restore the postgresql database of subscriptions', '#/services/subscriptions/data/database?op=restore'], ['Backups of the postgresql database of subscriptions', '#/services/subscriptions/data/database']]);
+  });
+  it('offers no restore for a service that stores nothing', async () => {
+    fleet();
+    expect(await search('edge-gateway')).toEqual([]);
   });
 });
 

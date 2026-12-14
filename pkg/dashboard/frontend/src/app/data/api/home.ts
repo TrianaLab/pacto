@@ -4,7 +4,8 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS, svcCommands } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS, svcCommands, boxCommands, asksRestore } from '../../palette.ts';
+import { storesOf, backedServices } from './databox.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
@@ -357,7 +358,11 @@ export function installPalette(wait = 200) {
       // (a named service only when the search names exactly one, so its commands never crowd out the other results)
       const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
       const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
-      const hits = [...named.flatMap(svcCommands), ...ents, ...stages, ...advs, ...places];
+      // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
+      // service named lists the boxes a backup covers (cold test 2, B4)
+      const boxed = named.length ? named : asksRestore(s) ? await backedServices() : [];
+      const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], !named.length)))).flat();
+      const hits = [...named.flatMap(svcCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
     }, wait);

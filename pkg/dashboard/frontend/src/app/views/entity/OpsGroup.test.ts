@@ -45,6 +45,45 @@ describe('the day-2 operations dialog', () => {
     location.hash = '';
   });
 
+  it('clears ?op= once it opened its dialog, so the address is a one-time target (cold test 2, B4)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    location.hash = '#/services/payments?op=restart&tab=x';
+    frame();
+    await settle();
+    expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
+    expect(location.hash).toBe('#/services/payments?tab=x');
+    location.hash = '';
+  });
+
+  it('on a data box restores that box from the backups its page lists, with no Operations section (cold test 2, B4)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs: [
+      { name: 'db-0300', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-05T03:00:00Z', status: 'failed' },
+      { name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }] } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
+    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
+    flushSync(); await settle();
+    expect(g.querySelector('.ops'), 'a data box page shows only its own two operations').toBeNull();
+    (app as unknown as { openOp: (id: string) => void }).openOp('restore');
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    const opts = [...dlg.querySelectorAll<HTMLOptionElement>('select[data-opf=snap] option')];
+    expect(opts.map((o) => o.value), 'the succeeded backups, newest first').toEqual(['db-0200']);
+    expect(dlg.querySelector('[data-opf=snap]')!.closest('label')!.textContent).toContain('Backup');
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan.mock.calls[0][0]).toMatchObject({ restore: { configuration: 'database', snapshot: 'db-0200' } });
+    ui.dialog = null; flushSync();
+    (app as unknown as { openOp: (id: string) => void }).openOp('backup');
+    await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    expect(plan.mock.calls[1][0], 'Back up now runs the policy attached to the box').toMatchObject({ restore: { configuration: 'nightly' } });
+  });
+
   it('picks the prod-tier Stage among several and offers the rest only when none fits', async () => {
     envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod', test: 'test' });
     frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();

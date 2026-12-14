@@ -4,6 +4,8 @@
 // return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
+import { familyOf, usersOf } from './offerings.ts';
+import { withQ } from '../../kit/kit.ts';
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string };
@@ -49,3 +51,37 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
 }
 // a box shows its Backups section only when a policy is attached and its offering says what it can restore
 export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;
+
+// The addresses of a data box's page (#452 Lane M item 9): the page; its Restore… (?op=restore opens the restore there
+// once); its quiet Add a backup, which opens the service's builder on the box
+export const boxHref = (service: string, name: string) => `#/services/${encodeURIComponent(service)}/data/${encodeURIComponent(name)}`;
+export const restoreHref = (service: string, name: string) => `${boxHref(service, name)}?op=restore`;
+export const addBackupHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name });
+
+// A service's data stores (cold test 2, B4): each configuration of its current revision that claims an offering holding
+// state, with its backup status; backed: a policy is attached and the offering says what it restores, so the box offers
+// Restore…. The service page's Data section and the palette's backup commands read this one list. null: unread.
+const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean };
+export async function storesOf(service: string): Promise<Store[] | null> {
+  const cfgs = await boxesOf(service);
+  if (!cfgs) return null;
+  // each offering looked up by its name, never off the catalog's first page
+  const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
+  return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
+    const b = await api.fleetBackups(service, c.name).catch(() => null);
+    const r = b?.runs?.[0];
+    const base = { name: c.name, offering: c.offering, backed: showsBackups(b) };
+    if (!b?.policy) return { ...base, status: 'no backup', tone: 'wait' };
+    if (!r) return { ...base, status: 'backup policy, no run yet', tone: 'wait' };
+    return r.status === 'succeeded' ? { ...base, status: `backed up ${new Date(r.at ?? '').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, tone: 'ok' } : { ...base, status: 'last backup failed', tone: 'err' };
+  }));
+}
+// The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's
+// Restore when no service is named. ponytail: one offering-detail read per backup offering, capped; a server query
+// for backed-up boxes if catalogs grow many backup offerings.
+export async function backedServices(max = 10): Promise<string[]> {
+  const l = await cached('databox:backup-offerings', () => api.fleetEntities({ kinds: ['offering'], family: 'backup', limit: 20 })).catch(() => null);
+  const users = await Promise.all((l?.entities ?? []).map((o) => usersOf(o.key).catch(() => undefined)));
+  return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].slice(0, max);
+}

@@ -2,12 +2,14 @@
   // #/services/<service>/data/<configuration>, a data box's page (#452 Lane M item 9): one configuration of a service
   // that holds state (PostgreSQL, a bucket, a volume). Its Backups section shows only when a backup policy is attached to
   // it and its offering says what it can restore: the runs (succeeded or failed), the range you can return to, Back up now
-  // and Restore…, which open those delivery operations on the box's Stage with only what the offering supports. A box with
-  // no policy shows one quiet Add a backup link to the canvas, and nothing else about backups.
+  // and Restore…, which open those delivery operations here, on the box's Stage, with only what the offering supports
+  // (?op=restore opens the restore once: the palette's Restore lands here). A box with no policy shows one quiet Add a
+  // backup link to the canvas, and nothing else about backups.
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { plural, withQ } from '../../kit/kit.ts';
-  import { showsBackups, type DataBox } from '../../data/api/databox.ts';
+  import OpsGroup from './OpsGroup.svelte';
+  import { plural } from '../../kit/kit.ts';
+  import { showsBackups, addBackupHref, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
@@ -17,7 +19,7 @@
   const fmtT = (t?: string) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const RESTORE: Record<string, string> = { snapshot: 'a snapshot', pointInTime: 'a point in time', namespace: 'the whole namespace' };
   // Restore brings this box back; Back up now runs the policy attached to it (the backup configuration it names)
-  const opHref = (op: string, cfg = name) => withQ(`#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`, { op, configuration: cfg });
+  let ops = $state<ReturnType<typeof OpsGroup>>();
   const failed = $derived((b?.runs ?? []).filter((r) => r.status === 'failed').length);
 </script>
 
@@ -34,9 +36,9 @@
       {#if b!.range}<p data-db-range>You can return to any moment from {fmtT(b!.range.from) || 'the oldest backup'} to {fmtT(b!.range.to) || 'now'}.</p>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
-      <p class="actions">{#if env}<a class="btn" href={opHref('backup', b!.policy!.configuration)} data-db-backup-now="1">Back up now</a><a class="btn" href={opHref('restore')} data-db-restore="1">Restore…</a>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy!.configuration} /><button type="button" class="btn" onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</button><button type="button" class="btn" aria-haspopup="dialog" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</button>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>
-  {:else}<p class="more" data-db-nopolicy><a href={withQ(`#/services/${encodeURIComponent(svc)}`, { edit: '1', env, focus: name })} data-db-addbackup="1">Add a backup</a></p>{/if}
+  {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}
 {/if}

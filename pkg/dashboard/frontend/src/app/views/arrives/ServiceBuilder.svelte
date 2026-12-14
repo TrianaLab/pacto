@@ -120,7 +120,7 @@
   async function pickService(name: string) {
     const v = name.trim();
     const known = !!v && (names.includes(v) || !!(await soft(api.fleetEntities({ kinds: ['service'], name: v, limit: 5 })))?.entities?.some((e) => e.label === v));
-    if (known) location.hash = qp.get('restore') ? withQ(`#/services/${encodeURIComponent(v)}`, { restore: '1' }) : withQ(`#/build/service/${encodeURIComponent(v)}`, { env, add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
+    if (known) location.hash = withQ(`#/build/service/${encodeURIComponent(v)}`, { env, add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
     else if (v) say(`No published service is called ${v}. Pick one from the list, or start a new one below.`);
   }
   // what a running service uses and what attaches to each, read from its current revision: drawn live in front of it
