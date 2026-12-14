@@ -249,7 +249,7 @@ func (s *scope) expandExpect(e *Expect) (*Expect, error) {
 	out.JSON = make([]JSONExpect, len(e.JSON))
 	for i, j := range e.JSON {
 		j.Path, j.Matches, j.Inner = *one(&j.Path), *one(&j.Matches), *one(&j.Inner)
-		j.Equals, j.Contains, j.NotContains = one(j.Equals), all(j.Contains), all(j.NotContains)
+		j.Equals, j.Contains, j.NotContains, j.Where = one(j.Equals), all(j.Contains), all(j.NotContains), all(j.Where)
 		out.JSON[i] = j
 	}
 	if err != nil {
@@ -266,7 +266,7 @@ func (s *scope) expandExpect(e *Expect) (*Expect, error) {
 func jsonRegexes(list []JSONExpect) []string {
 	var out []string
 	for _, j := range list {
-		out = append(out, j.Matches)
+		out = append(append(out, j.Matches), j.Where...)
 	}
 	return out
 }

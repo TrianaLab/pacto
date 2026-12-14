@@ -292,7 +292,10 @@ type Check struct {
 	Stdin   string            `yaml:"stdin,omitempty"`
 	Timeout Duration          `yaml:"timeout,omitempty"`
 	Expect  *Expect           `yaml:"expect,omitempty"`
-	Because string            `yaml:"because,omitempty"`
+	// Save keeps what the source read once Expect holds: inside an all,
+	// a later check of the same round reads it.
+	Save    *Save  `yaml:"save,omitempty"`
+	Because string `yaml:"because,omitempty"`
 }
 
 // Operations lists the Operations of Stage of one type moving to a digest
@@ -348,6 +351,9 @@ type JSONExpect struct {
 	// Inner is a JSONPath evaluated on the JSON value Path yields (a
 	// document stored in a ConfigMap field).
 	Inner string `yaml:"inner,omitempty"`
+	// Where keeps only the items every one of these regexes matches, before
+	// Contains, NotContains, Count and Distinct read them.
+	Where []string `yaml:"where,omitempty"`
 }
 
 // Save names the var an action's output is saved to: its trimmed stdout,
@@ -540,11 +546,19 @@ func (sc *Scenario) validateAction(w string, a Action) []error {
 		errs = append(errs, fmt.Errorf("%s: a use takes no expect or save (put them on the macro's actions)", w))
 	}
 	errs = append(errs, validateExpect(w, a.Expect)...)
-	if a.Save != nil && !strings.Contains(a.Save.Regex, "${") {
-		errs = append(errs, validateRegex(w, a.Save.Regex)...)
+	return append(errs, validateSave(w, a.Save)...)
+}
+
+func validateSave(w string, sv *Save) []error {
+	if sv == nil {
+		return nil
 	}
-	if a.Save != nil && a.Save.From != "" && a.Save.From != "stdout" && a.Save.From != "stderr" && a.Save.From != "combined" {
-		errs = append(errs, fmt.Errorf("%s: save from %q is stdout, stderr or combined", w, a.Save.From))
+	var errs []error
+	if !strings.Contains(sv.Regex, "${") {
+		errs = append(errs, validateRegex(w, sv.Regex)...)
+	}
+	if !contains([]string{"", "stdout", "stderr", "combined"}, sv.From) {
+		errs = append(errs, fmt.Errorf("%s: save from %q is stdout, stderr or combined", w, sv.From))
 	}
 	return errs
 }
@@ -630,6 +644,7 @@ func (sc *Scenario) validateCheck(w string, c Check) []error {
 	if c.As != "" && !validIdentity(c.As) {
 		errs = append(errs, fmt.Errorf("%s: as %q is hand, break-glass or person:USER[:GROUP]", w, c.As))
 	}
+	errs = append(errs, validateSave(w, c.Save)...)
 	return append(errs, validateExpect(w, c.Expect)...)
 }
 
@@ -645,7 +660,9 @@ func validateExpect(w string, e *Expect) []error {
 		errs = append(errs, validateRegex(w, m)...)
 	}
 	for _, j := range e.JSON {
-		errs = append(errs, validateRegex(w, j.Matches)...)
+		for _, re := range append([]string{j.Matches}, j.Where...) {
+			errs = append(errs, validateRegex(w, re)...)
+		}
 		if _, err := newJSONPath(j.Path); err != nil {
 			errs = append(errs, fmt.Errorf("%s: json path %q: %w", w, j.Path, err))
 		}

@@ -278,3 +278,51 @@ func TestValidateNewFields(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJSONWhereAndCheckSave(t *testing.T) {
+	f := (&fake{}).
+		on("limits", ok(`{"limitations":[{"code":"A","message":"Deployment/shared: billing and payments"},{"code":"A","message":"Deployment/other: x"},{"code":"B","message":"Deployment/shared billing payments"}]}`)).
+		on("left", ok("7")).on("right", ok("7"))
+	_, msg := outcome(t, `      - run: [limits]
+        expect:
+          json:
+            - path: '{range .limitations[?(@.code=="A")]}{.message}{"\n"}{end}'
+              lines: true
+              where: [Deployment/shared, billing, payments]
+              count: 1
+            - {path: '{.limitations[*].code}', where: ['^A$'], count: 2, distinct: false}
+      - wait:
+          timeout: 10s
+          check:
+            all:
+              - {run: [left], save: L}
+              - {run: [right], expect: {equals: "${L}"}}
+`, f)
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	for name, tc := range map[string]struct{ actions, want string }{
+		"where count": {"      - run: [limits]\n        expect: {json: [{path: '{.limitations[*].code}', where: ['${W}'], count: 1}]}\n", "holds 1 items"},
+		"where regex": {"      - run: [limits]\n        expect: {json: [{path: '{.a}', where: ['${BAD}']}]}\n", `the expanded regex "("`},
+		"check save":  {"      - check: {run: [left], save: {var: V, regex: nope}}\n", "holds a match of nope to save as V"},
+		"save after":  {"      - check: {run: [left], expect: {equals: '8'}, save: V}\n      - pass: ${V}\n", `the output is "8"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := strings.Replace(steps(tc.actions), "steps:", "vars: {W: '^A$', BAD: '('}\nsteps:", 1)
+			if fl := newRawRunner(t, body, f, nil).failure(t); fl == nil || !strings.Contains(fl.Error(), tc.want) {
+				t.Fatalf("%v, want %q", fl, tc.want)
+			}
+		})
+	}
+	dir := t.TempDir()
+	for name, tc := range map[string]struct{ actions, want string }{
+		"where":      {"      - run: [x]\n        expect: {json: [{path: '{.a}', where: ['(']}]}\n", "missing closing )"},
+		"check save": {"      - check: {run: [x], save: {var: V, from: both}}\n", `save from "both"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writeScenario(t, dir, "s.yaml", steps(tc.actions))); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load: %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

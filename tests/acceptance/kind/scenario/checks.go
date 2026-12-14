@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -117,7 +118,10 @@ func (r *Runner) holds(ctx context.Context, s *scope, c Check) error {
 	if c.Because != "" && errors.As(err, &cl) {
 		return &claim{what: s.because(c.Because) + " (" + cl.what + ")", got: cl.got}
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return r.save(s, c.Save, res)
 }
 
 // anyHolds holds when one alternative does; one whose process never
@@ -352,6 +356,9 @@ func expectJSON(j JSONExpect, stdout string) error {
 	items := strings.Fields(got)
 	if j.Lines {
 		items = fieldsBy(got, "\n")
+	}
+	for _, re := range j.Where {
+		items = slices.DeleteFunc(items, func(it string) bool { return !regexp.MustCompile(re).MatchString(it) })
 	}
 	if why := jsonMismatch(j, got, items); why != "" {
 		return fail("%s %s", got, j.Path, why)
