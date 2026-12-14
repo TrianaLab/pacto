@@ -45,7 +45,8 @@ async function decide(page: Page, choice: string): Promise<void> {
   const confirm = page.locator('[data-confirm]').first();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
-  await expect(view(page)).toContainText(/by .+, (starting|signed) in 10 s/, { timeout: T });
+  // the decision reads "Approved by alice, starting once the Undo window closes" while the counting Undo toast runs
+  await expect(view(page)).toContainText(/by .+, (starting|signing|signed) (in 10 s|once the Undo window closes)/, { timeout: T });
   // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
   // 10 s", and a test that ends then closes the page before anything is written)
   await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
