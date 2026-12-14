@@ -29,7 +29,7 @@ func demoHandler(opts dashboard.Options) http.Handler {
 	srv := dashboard.NewServer(opts)
 	srv.RegisterOperations(humago.New(mux, dashboard.APIConfig()))
 	srv.RegisterRawRoutes(mux)
-	return recovering(mux)
+	return recovering(previewAppURLs(mux))
 }
 
 // reportPanic tells the reader's console that the engine failed; the tab sets

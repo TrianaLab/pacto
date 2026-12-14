@@ -40,7 +40,9 @@ import (
 // goldenPaths, targets (of those services), findings (on those targets),
 // vex (statements on those services' images) and fanin (services that all
 // call one hub, scale-fan-in-hub, so the browser stress run draws a real
-// fan-in that grows with the level).
+// fan-in that grows with the level). room is how many of the organization's
+// deployed services the qa environment runs beside team bookings'
+// stack (source_canvas_stacks.go): ?scale=room:56 runs all of them.
 type demoScale map[string]int
 
 // scaleCaps bounds each collection: where the server pages, the cap is past
@@ -48,14 +50,14 @@ type demoScale map[string]int
 var scaleCaps = map[string]int{
 	"services": 10000, "clusters": 200, "versions": 400, "names": 120, "ladders": 40, "envs": 30,
 	"audit": 100000, "drafts": 500, "sources": 60, "members": 100, "people": 5000,
-	"offerings": 300, "goldenPaths": 200, "vex": 500, "targets": 2000, "findings": 5000, "fanin": 400,
+	"offerings": 300, "goldenPaths": 200, "vex": 500, "targets": 2000, "findings": 5000, "fanin": 400, "room": 56,
 }
 
 // scaleBase is each collection's count at x1; a level n asks n times it.
 var scaleBase = map[string]int{
 	"services": 80, "clusters": 3, "versions": 10, "ladders": 4, "envs": 6,
 	"audit": 100, "drafts": 3, "sources": 6, "members": 3, "people": 5,
-	"offerings": 3, "goldenPaths": 2, "vex": 5, "targets": 20, "findings": 50, "fanin": 4,
+	"offerings": 3, "goldenPaths": 2, "vex": 5, "targets": 20, "findings": 50, "fanin": 4, "room": 6,
 }
 
 // scale is the profile this tab was opened with; empty is the story as it is.

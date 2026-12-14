@@ -506,7 +506,8 @@ func (d *demoDelivery) replay(start time.Time) error {
 		return err
 	}
 	d.decideHeld(o, "1.4.1")
-	d.recheck() // the re-check after release is about the version test runs now
+	d.recheck()     // the re-check after release is about the version test runs now
+	d.stackStages() // last, so every Stage above keeps its place (source_canvas_stacks.go)
 	return nil
 }
 
@@ -1010,15 +1011,23 @@ func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec
 
 // promoterPlan is the promoter's own plan of a day-2 operation, a pause or a
 // resume, or a restore, over the Stage as it is now; a restore reads the
-// revision that runs.
+// revision that runs, and the simulated cluster's view of the namespace it
+// restores into: the Stage's own holds the service's Deployment and its
+// data's volume, which the restore replaces; any other does not exist yet.
 func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
 	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}
 	if spec.Facet == delivery.FacetRestore { // a restore or a backup
-		in.Running = st.Status.Pointer
+		in.Running, in.Namespace = st.Status.Pointer, st.Metadata.Namespace
 		if in.Spec.Params.To == "" {
 			in.Spec.Params.To = st.Status.Pointer
 		}
 		in.To = d.Describe(context.Background(), st, st.Status.Pointer)
+		if r := spec.Params.Restore; r != nil && spec.Type == delivery.TypeRestore {
+			in.RestoreTarget = &delivery.NamespaceView{}
+			if r.TargetNamespace == "" || r.TargetNamespace == in.Namespace {
+				in.RestoreTarget = &delivery.NamespaceView{Exists: true, Objects: []string{"Deployment/" + st.Spec.Service.Name, "PersistentVolumeClaim/" + st.Spec.Service.Name + "-data"}}
+			}
+		}
 	}
 	return delivery.PlanFor(context.Background(), in)
 }

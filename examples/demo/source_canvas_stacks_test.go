@@ -1,0 +1,156 @@
+package main
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// TestDemoStackRooms: dev runs the story's two services and team bookings'
+// ten, staging the story's two and eight of bookings', and, with
+// ?scale=room:56, qa bookings' ten beside 56 of the organization's
+// services (#452 Lane M).
+func TestDemoStackRooms(t *testing.T) {
+	scale = demoScale{"room": 56}
+	t.Cleanup(func() { scale = nil })
+	_, h := demoServer(t)
+	var out struct {
+		Environments []struct{ Environment, Service string } `json:"environments"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/environments?limit=200", "", &out); code != 200 {
+		t.Fatalf("environments: %d", code)
+	}
+	rooms := map[string][]string{}
+	for _, r := range out.Environments {
+		rooms[r.Environment] = append(rooms[r.Environment], r.Service)
+	}
+	for env, n := range map[string]int{"dev": 12, "staging": 10, stackBigEnv: 66} {
+		if len(rooms[env]) != n || !slices.Contains(rooms[env], stackGateway) || !slices.Contains(rooms[env], "bookings-api") {
+			t.Errorf("%s runs %d services %v, want %d with %s and bookings-api", env, len(rooms[env]), rooms[env], n, stackGateway)
+		}
+	}
+	if slices.Contains(rooms["staging"], "availability-sync") || !slices.Contains(rooms[stackBigEnv], "payments-reconciler") {
+		t.Errorf("staging %v, qa %v", rooms["staging"], rooms[stackBigEnv])
+	}
+}
+
+// TestDemoStackClaims: the gateway claims the gateway offering and runs no
+// workload; each routed service names it as the gateway of its route; a
+// database claims PostgreSQL 17.2.0 with its backup policy attached, but for
+// bookings-reports'.
+func TestDemoStackClaims(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	newest := map[string]*fleet.ContractRevision{}
+	for _, r := range q.Snapshot().Revisions {
+		if r.Contract != nil && r.Contract.Service.Owner.Team == stackTeam {
+			newest[r.Contract.Service.Name] = r
+		}
+	}
+	if len(newest) != len(bookingsStack) {
+		t.Fatalf("revisions of %d stack services, want %d", len(newest), len(bookingsStack))
+	}
+	gw := newest[stackGateway].Contract
+	if gw.Workload != "" || len(gw.Configurations) != 1 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") {
+		t.Errorf("gateway = workload %v, configurations %+v", gw.Workload, gw.Configurations)
+	}
+	routes := 0
+	for _, s := range bookingsStack {
+		for _, c := range newest[s.name].Contract.Configurations {
+			if strings.Contains(c.Ref, "-route@") {
+				routes++
+				if c.Values["gateway"] != stackGateway {
+					t.Errorf("%s %s routes through %v", s.name, c.Name, c.Values["gateway"])
+				}
+			}
+		}
+	}
+	if routes != 6 {
+		t.Errorf("%d routes through %s, want 6", routes, stackGateway)
+	}
+	for svc, policy := range map[string]bool{"bookings-api": true, "bookings-inventory": true, "bookings-reports": false} {
+		v, err := q.Backups(t.Context(), fleet.BackupsQuery{Service: svc, Configuration: "database"}, nil, demoNow())
+		if err != nil || (v.Policy != nil) != policy || len(v.Restore) == 0 {
+			t.Errorf("%s backups = %+v (%v), want a policy %v", svc, v, err, policy)
+		}
+	}
+}
+
+// TestDemoGatewayOffering: the starter gateway and grpc-route are offerings
+// of the demo, and the attach pairs (GET /api/block/attachments) put a
+// certificate and a DNS record on the gateway.
+func TestDemoGatewayOffering(t *testing.T) {
+	h := createDemo(t)
+	var ents struct {
+		Entities []struct{ Label string } `json:"entities"`
+	}
+	if code := call(t, h, "GET", "/api/fleet/entities?kinds=offering&limit=500", "", &ents); code != 200 {
+		t.Fatalf("entities: %d", code)
+	}
+	var names []string
+	for _, e := range ents.Entities {
+		names = append(names, e.Label)
+	}
+	for _, n := range []string{"gateway", "grpc-route", "http-route"} {
+		if !slices.Contains(names, n) {
+			t.Errorf("offerings %v, want %s", names, n)
+		}
+	}
+	pairs := fleet.NewQuery(demoFleet(t)).Attachments()
+	for _, a := range []string{"certificate", "dns-record"} {
+		if !slices.ContainsFunc(pairs, func(p fleet.AttachPair) bool { return p.Attachable == a && p.Target == "gateway" }) {
+			t.Errorf("no %s on gateway in %+v", a, pairs)
+		}
+	}
+}
+
+// TestDemoDataStagesPlanBackupAndRestore: subscriptions runs 1.0.0 on its
+// production Stage, so a restore of its database to a point in time holds
+// for a person (it replaces what runs in namespace subscriptions) and a
+// back up now plans; bookings-api's dev Stage plans a restore the same way.
+func TestDemoDataStagesPlanBackupAndRestore(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	_, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.dataStages(src, byRef)
+	d.persona = story.Dana.Name
+	at := time.Now().Add(-6 * time.Hour).UTC().Format(time.RFC3339)
+	for _, st := range [][2]string{{backupsNamespace, backupsService}, {"dev", "bookings-api"}} {
+		p, err := d.Plan(t.Context(), delivery.Request{Namespace: st[0], Stage: st[1], Type: delivery.TypeRestore,
+			Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: at}})
+		if err != nil || p.Predicted != delivery.PredictHeld || !verdictCode(p.Plan, refusal.DestructiveNeedsPerson) {
+			t.Errorf("%s restore: %s %+v %v", st[1], p.Predicted, p.Verdicts, err)
+		}
+		p, err = d.Plan(t.Context(), delivery.Request{Namespace: st[0], Stage: st[1], Type: delivery.TypeBackup,
+			Restore: &delivery.RestoreParams{Configuration: "database"}})
+		if err != nil || p.Predicted == delivery.PredictRejected || p.Provision == nil {
+			t.Errorf("%s backup: %s %+v %v", st[1], p.Predicted, p.Verdicts, err)
+		}
+	}
+}
+
+// verdictCode reports whether a verdict of p names code.
+func verdictCode(p delivery.Plan, code refusal.Code) bool {
+	for _, v := range p.Verdicts {
+		if strings.Contains(v.Citation["code"], string(code)) {
+			return true
+		}
+	}
+	return false
+}

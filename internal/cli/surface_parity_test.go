@@ -91,6 +91,7 @@ const (
 	whyCreateOnly       = "the dashboard writes and checks no contract files, and an MCP server over HTTP serves only pacto_schema of the contract tools"
 	whyImpactRefs       = "over HTTP and on a shared dashboard, both resolve only refs of revisions in the caller's view, pinned to their digest"
 	whyKeyedImpact      = "covered by pacto_impact: the dashboard's impact page compares two revisions of its published snapshot by key; the CLI and MCP name refs (GET /api/fleet/impact)"
+	whyBackupsRead      = "covered by pacto_fleet_get: an agent names the service and the data box's configuration with backups; the CLI plans back up now and restore with pacto delivery plan --type backup or --type restore"
 	whyAtServerStart    = "the MCP server and the dashboard take it once at startup (pacto mcp and pacto dashboard flags)"
 	whyRecordRef        = "a registry reference reads with the local machine's registry credentials, so only the CLI and the local MCP server take one; " +
 		"the remote MCP server and the dashboard read records through a Stage the caller can see"
@@ -226,6 +227,9 @@ func fleetDetailRows() []surfaceRow {
 				"the CLI and MCP also take external:<identity>; the dashboard opens an external on its entity page (GET /api/fleet/entities/{kind}?key)"},
 			{"fleet get --target", "pacto_fleet_get.target", "GET /api/fleet/target?key", ""},
 			{"fleet get --error-budget", "pacto_fleet_get.errorBudget", "GET /api/fleet/service?errorBudget", ""},
+			{"", "pacto_fleet_get.backups", "GET /api/fleet/backups?configuration", whyBackupsRead},
+			{"", "", "GET /api/fleet/backups?service", whyBackupsRead},
+			{"", "", "GET /api/fleet/backups?environment", "browser only: the data box page reads the runs of the environment it shows; pacto_fleet_get reads those of the environment the service runs in"},
 			{"fleet graph <service>", "pacto_fleet_graph.service", "GET /api/fleet/services/{name}/graph?name",
 				"the CLI and MCP also root at external:<identity>; the dashboard focuses an external in its neighborhood graph"},
 			{"fleet graph --max-depth", "pacto_fleet_graph.max_depth", "GET /api/fleet/services/{name}/graph?maxDepth", ""},

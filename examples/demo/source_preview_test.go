@@ -1,0 +1,137 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
+
+// previewService is the service the demo preview changes.
+const previewService = "loyalty-service"
+
+// previewDemo is the tab's dashboard over a story world's fleet with the
+// writer and the adapter main_wasm.go wires, signed in as alice; adapter
+// runs the adapter's turn at once.
+func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
+	t.Helper()
+	w := testStoryWorld(t)
+	f = w.fold
+	var pending []fleet.RawRevision
+	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onPreview: func(r fleet.RawRevision) { pending = append(pending, r) }}
+	k := demoTabKernel(f.byRef, f.cur.Load, tab)
+	state := func(*http.Request) dashboard.AuthState {
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: story.Alice.User}
+	}
+	h = demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
+		Blocks: k, BlockWrites: demoBlockWriter{k: k, who: func(*http.Request) string { return story.Alice.User }, tab: tab}})
+	return h, func() {
+		for _, r := range pending {
+			f.ready = append(f.ready, previewReady(r, demoNow())...)
+		}
+		if err := f.fold(); err != nil {
+			t.Fatal(err)
+		}
+	}, f
+}
+
+// previewState is GET /api/block/preview/state of env through h: its
+// status and answer.
+func previewState(t *testing.T, h http.Handler, env string) (int, fleet.PreviewState) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/block/preview/state?environment="+env, nil))
+	var st fleet.PreviewState
+	_ = json.Unmarshal(rec.Body.Bytes(), &st)
+	return rec.Code, st
+}
+
+// TestDemoPreview is the "Try a change before it ships" demo: a person
+// previews loyalty-service with a route and a database; the preview
+// revision folds at once and its boxes read unknown, then the adapter's
+// turn makes the service and its database ready with the connection
+// working, and the route opens the demo app page naming the service and
+// the version that answers; a discard leaves nothing declaring the
+// environment.
+func TestDemoPreview(t *testing.T) {
+	h, adapter, f := previewDemo(t)
+	add := map[string]any{"add_configuration_refs": []any{
+		map[string]any{"name": "web", "ref": routeRef(t, f.cur.Load()), "configuration": "provisioning", "required": true,
+			"values": map[string]any{"host": "loyalty.apps.example.io", "visibility": "public"}},
+		map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:17.2.0@" + demoDigest(f.src, "postgresql", "17.2.0"), "required": true, "configuration": "provisioning", "values": map[string]any{"class": "small", "version": "17"}},
+	}}
+	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+	}
+	post(t, h, "/api/block/plan", change, &plan)
+	var pv block.Preview
+	post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv)
+	if len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || !strings.Contains(pv.Steps[0].Ref, "-preview."+pv.ID) {
+		t.Fatalf("preview %+v", pv)
+	}
+	if dbgHook != nil {
+		dbgHook(t, f.cur.Load())
+	}
+	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.From == "" || len(st.Boxes) != 3 {
+		t.Fatalf("before the adapter: %d %+v", code, st)
+	}
+	adapter()
+	_, st := previewState(t, h, pv.Environment)
+	byName := map[string]fleet.PreviewBox{}
+	for _, b := range st.Boxes {
+		byName[b.Service+"/"+b.Configuration] = b
+	}
+	svc, db, web := byName[previewService+"/"], byName[previewService+"/points"], byName[previewService+"/web"]
+	if svc.State != fleet.BoxReady || db.State != fleet.BoxReady || !strings.HasPrefix(web.URL, demoAppPage+"?") ||
+		!strings.Contains(web.URL, "service="+previewService) || !strings.Contains(web.URL, "-preview."+pv.ID) {
+		t.Fatalf("after the adapter: %+v", st)
+	}
+	for _, c := range st.Connections {
+		if c.To == previewService+"/points" && (c.OK == nil || !*c.OK) {
+			t.Errorf("connection %+v", c)
+		}
+	}
+	var out dashboard.BlockPublishedSet
+	post(t, h, "/api/block/preview/discard", dashboard.BlockPreviewDiscardInput{Refs: []string{pv.Steps[0].Ref}}, &out)
+	if code, _ := previewState(t, h, pv.Environment); len(out.Steps) != 1 || code != http.StatusNotFound {
+		t.Fatalf("discard %+v, then %d", out, code)
+	}
+}
+
+// TestDemoPreviewRefusals: a discard of a revision the tab does not hold
+// is refused, and the state of an environment nothing declares is 404.
+func TestDemoPreviewRefusals(t *testing.T) {
+	p := demoServicePlanner{byRef: map[string]*contract.Bundle{}}
+	pinned := block.Ref{Repo: "demo.pacto.local/x", Digest: "sha256:00"}
+	if _, err := p.planPreview(context.Background(), block.Change{Kind: block.KindService, Name: "x", Preview: "ab", Start: &block.Start{Revision: &pinned}}); err == nil {
+		t.Fatal("a discard of nothing")
+	}
+	h, _, _ := previewDemo(t)
+	if code, _ := previewState(t, h, "preview-none"); code != http.StatusNotFound {
+		t.Fatalf("%d", code)
+	}
+}
+
+// routeRef is the pinned reference of the starter catalog's http-route
+// offering, as the canvas's palette offers it.
+func routeRef(t *testing.T, q *fleet.Query) string {
+	t.Helper()
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		if r.Contract != nil && r.Contract.Service.Name == "http-route" && r.Contract.Service.Offering == "http-route" {
+			return r.ResolvedRef
+		}
+	}
+	t.Fatal("no http-route offering")
+	return ""
+}
+
+var dbgHook func(*testing.T, *fleet.Query)

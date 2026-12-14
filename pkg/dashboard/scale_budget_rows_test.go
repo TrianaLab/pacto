@@ -122,6 +122,7 @@ var notPageReads = map[string]string{
 	"block-get":                  "one building block by reference, no fleet volume",
 	"block-attachments":          "the attachments the catalog in view allows, sized by its offerings, never by services",
 	"block-connection":           "what one offering's claim gives the workload: its producers file's keys, never sized by services",
+	"block-preview-state":        "one preview's boxes and connections: the services it runs and the offerings they consume, never the whole fleet",
 	"fleet-related":              "its time and byte budget is TestFleetRelatedBudget, over the same fleet sizes",
 	"agent-prompt":               "one copy-ready prompt for one problem or scope, no fleet volume",
 	"agent-tools":                "the fixed list of MCP tool names this version registers, no fleet volume",

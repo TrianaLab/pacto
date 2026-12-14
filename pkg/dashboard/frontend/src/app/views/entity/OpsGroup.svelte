@@ -190,7 +190,7 @@
   const req = (o: Op) => ({
     namespace: stage!.namespace, stage: stage!.stage, type: o[3], reason: f.reason.trim() || undefined,
     ...(o[0] === 'promote' ? { to: cand?.to, ...(f.behalf.trim() ? { onBehalfOf: f.behalf.trim() } : {}) } : {}),
-    ...(o[0] === 'backup' ? { params: { configuration: cfgQ() } } : {}),
+    ...(o[0] === 'backup' ? { restore: { ...(cfgQ() ? { configuration: cfgQ() } : {}) } } : {}),
     ...(o[0] === 'restore' ? { restore: { ...(cfgQ() ? { configuration: cfgQ() } : {}), ...(f.from === 'pitr' ? { pointInTime: new Date(f.pitr).toISOString() } : f.snap ? { snapshot: f.snap } : {}), ...(f.tns.trim() ? { targetNamespace: f.tns.trim() } : {}) } } : {}),
     ...(params(o) ? { params: params(o) } : {}),
   });

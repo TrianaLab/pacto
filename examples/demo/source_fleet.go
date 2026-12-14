@@ -175,6 +175,11 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	backups, backupsTarget := demoBackupsRevision(src, byRef)
 	col.Revisions = append(col.Revisions, backups)
 	byRef[backups.ResolvedRef] = backups.Bundle
+	// team bookings' stack, which the canvas's rooms draw (source_canvas_stacks.go).
+	for _, r := range stackRevisions(src, byRef) {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
@@ -321,6 +326,8 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
 	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, domainSources[0], domainSources[1], orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
 		append(append(traceSources, storySources(src)...), append(append(append(demoMemberSources(), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
+	// the clusters the previews a person started in the tab produced (source_preview.go)
+	sources = append(sources, demoPreviewMembers(ready, claims)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
 		sources...)

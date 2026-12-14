@@ -34,6 +34,10 @@ type tabPublished struct {
 	// from Offerings: it reports the resources the request added; nil
 	// reports none.
 	onRequest func(rev fleet.RawRevision, c block.Change)
+	// onPreview is the adapter's turn after a person published a preview
+	// revision: it provisions the preview's environment; nil provisions
+	// nothing.
+	onPreview func(rev fleet.RawRevision)
 	// taken are the versions of a service already on their way, published
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.

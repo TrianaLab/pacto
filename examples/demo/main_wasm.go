@@ -140,6 +140,7 @@ func main() {
 		}))
 	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
+	d.dataStages(src, byRef)  // the Stages a backup and a restore plan on (source_canvas_stacks.go)
 	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
 	// ?cluster=observe (engine.js hands it over as __pactoCluster) opens the
 	// second demo cluster, which runs profile observe: no delivery, and the
@@ -172,6 +173,8 @@ func main() {
 	})}
 	// A person's request from Offerings: the adapter creates what it asked for a few seconds later (source_request_ready.go).
 	tab.onRequest = folder.readyLater
+	// A person's preview from the canvas: its vcluster and every box read ready a few seconds later (source_preview.go).
+	tab.onPreview = folder.previewLater
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
@@ -236,6 +239,19 @@ func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
 		f.ready = append(f.ready, requestReady(rev, c)...)
 		if err := f.fold(); err != nil {
 			js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
+		}
+	}()
+}
+
+// previewLater is the adapter's turn after a person published preview
+// revision rev: demoReadyAfter later it reports the preview's environment
+// and each configuration Ready and the tab refolds, its cluster joined.
+func (f *demoFolder) previewLater(rev fleet.RawRevision) {
+	go func() {
+		time.Sleep(demoReadyAfter)
+		f.ready = append(f.ready, previewReady(rev, time.Now())...)
+		if err := f.fold(); err != nil {
+			js.Global().Get("console").Call("error", "the preview did not fold: "+err.Error())
 		}
 	}()
 }

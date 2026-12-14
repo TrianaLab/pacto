@@ -34,9 +34,12 @@ type demoServicePlanner struct {
 	tab *tabPublished
 }
 
-func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Start == nil && c.Edit != nil && c.Edit.Vulnerability != nil {
 		return p.planException(c)
+	}
+	if c.Preview != "" {
+		return p.planPreview(ctx, c)
 	}
 	if isRequest(c) {
 		b := p.bundle(c)

@@ -189,10 +189,17 @@ usecases:
     kind: write
     routes: [build-canvas]
     actions: [+ New service, + New offering, Palette, Details]
-    ops: [block-attachments, block-publish-set, block-preview, block-preview-discard, live-stream]
+    ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-state, live-stream]
     cli: [pacto block preview]
     stories: [461, 465]
     docs: [Create infrastructure]
+  - id: UC-BACKUP
+    title: Back up and restore a data box - its page shows the backup runs and the range to return to, Back up now and Restore, only where a backup policy is attached; a service page lists its data stores
+    kind: write
+    routes: [service-data-box]
+    ops: [fleet-backups]
+    stories: [466]
+    docs: [Investigate a problem]
   - id: UC-VERSION-HISTORY
     title: Read a contract's version history - filter by signer, range, jump and breaking, page its keys and environments, compare two revisions with ?compare=
     kind: read

@@ -364,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/preview/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a preview as it runs
+         * @description Reads a preview's environment from the fleet: who asked for it, when it ends and the seconds left, whether it is ready, the state of each box (each service the preview runs and each offering one consumes: ready, provisioning, failed or unknown, a route with the address its host serves) and each connection (ok true or false as the fleet saw it, null when it cannot tell). A state the fleet cannot read is unknown. Follow GET /api/live/stream.
+         */
+        get: operations["block-preview-state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/publish": {
         parameters: {
             query?: never;
@@ -9609,6 +9629,53 @@ export interface components {
             revision: string;
             version: string;
         };
+        "Fleet.PreviewBox": {
+            /** @description For an offering: the service's configuration that consumes it */
+            configuration?: string;
+            /** @enum {string} */
+            kind: "service" | "offering";
+            /** @description The service the preview runs */
+            service: string;
+            /**
+             * @description Observed: ready, provisioning or failed as the fleet reads it; unknown when it cannot tell
+             * @enum {string}
+             */
+            state: "ready" | "provisioning" | "failed" | "unknown";
+            /** @description For a route: the address its declared host serves */
+            url?: string;
+            /** @description Why the box is not ready, in words */
+            why?: string;
+        };
+        "Fleet.PreviewConnection": {
+            /** @description The box the connection starts at: a service */
+            from: string;
+            /** @description true when the fleet saw the connection work, false when it saw it fail, null when it cannot tell */
+            ok: boolean | null;
+            /** @description The box it reaches: a service, or <service>/<configuration> for an offering */
+            to: string;
+            why?: string;
+        };
+        "Fleet.PreviewState": {
+            boxes: components["schemas"]["Fleet.PreviewBox"][];
+            connections: components["schemas"]["Fleet.PreviewConnection"][];
+            /** @description The preview's environment, preview-<id> */
+            environment: string;
+            /** @description When the promoter retires the environment, RFC 3339 */
+            expires?: string;
+            /** @description The environment the previewed services otherwise run in; empty when none is known */
+            from?: string;
+            /** @description Who asked for the preview: who signed the revisions that declare it */
+            owner: string;
+            /** @description The environment is ready for deliveries and every box is ready */
+            ready: boolean;
+            /**
+             * Format: int64
+             * @description Seconds until expires, 0 once it passed or when it is unknown
+             */
+            ttlLeft: number;
+            /** @description Why part of the answer is unknown: some sources are partial, stale or unavailable */
+            unread?: string;
+        };
         "Fleet.ProductEvidenceRef": {
             collector?: string;
             detectedAt?: string;
@@ -10789,7 +10856,11 @@ export interface components {
             expired?: boolean;
             /** @description Declared RFC 3339 time it is meant to end */
             expires?: string;
+            /** @description For a preview (preview-<id>): the environment its service otherwise runs in, empty when none is known */
+            from?: string;
             name: string;
+            /** @description Its declared owner team, else who signed the revision that declares it */
+            owner?: string;
             service: string;
         };
         "Fleet.ToolSummary": {
@@ -16002,6 +16073,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockPublishedSet"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-preview-state": {
+        parameters: {
+            query: {
+                /** @description The preview's environment, preview-<id>, as POST /api/block/preview answered it */
+                environment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.PreviewState"];
                 };
             };
             /** @description Error */

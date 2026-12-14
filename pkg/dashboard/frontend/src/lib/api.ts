@@ -706,6 +706,9 @@ export const api = {
   /** Ends a preview: each preview revision publishes again without the preview's environment. */
   blockPreviewDiscard: (refs: string[], changeSet?: string): Promise<BlockPublishedSet> =>
     unwrap(client.POST('/api/block/preview/discard', { body: { refs, ...(changeSet ? { changeSet } : {}) } })),
+  /** A preview as it runs: its owner, expiry and seconds left, each box's state (a route's url) and each connection's ok. */
+  blockPreviewState: (environment: string): Promise<JSON200<'block-preview-state'>> =>
+    unwrap(client.GET('/api/block/preview/state', { params: { query: { environment } } })),
   /** The address of the live stream (GET /api/live/stream, Server-Sent Events), which EventSource reads itself. */
   liveStreamURL: (): string => location.origin + '/api/live/stream',
   /** What may attach to what, as the kernel's one rule answers it for every offering in your view: each pair names the

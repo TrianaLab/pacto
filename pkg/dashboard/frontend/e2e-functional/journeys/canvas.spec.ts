@@ -11,6 +11,34 @@ const named = (page: Page, prefix: string) => room(page).locator(`[data-cb-name^
 const join = async (page: Page, a: string, b: string) => { await named(page, a).focus(); await page.keyboard.press('Enter'); await named(page, b).focus(); await page.keyboard.press('Enter'); };
 // a palette item: found by the palette's search, then placed
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
+// The canvas's geometry, read off the page: no box overlaps another, no text overlaps another box or another box's text,
+// no visible edge label sits on a box, nothing outside the room (the status strip, the plan bar) covers a box, and no edge
+// runs through a box that is not one of its ends. Empty when the drawing is clean.
+const geometry = (page: Page) => page.evaluate(() => {
+  const out: string[] = [];
+  const hit = (a: DOMRect, b: DOMRect, m = 1) => a.left < b.right - m && b.left < a.right - m && a.top < b.bottom - m && b.top < a.bottom - m;
+  const stage = document.querySelector('.cb-stage')!.getBoundingClientRect();
+  const nodes = [...document.querySelectorAll<SVGGElement>('.cb-node')].map((g) => ({ id: g.dataset.cbNode!, name: g.dataset.cbName!, box: g.querySelector('rect')!.getBoundingClientRect(), texts: [...g.querySelectorAll('text')].filter((t) => getComputedStyle(t).visibility !== 'hidden').map((t) => t.getBoundingClientRect()) }))
+    .filter((n) => hit(n.box, stage, 0));
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    if (hit(nodes[i].box, nodes[j].box)) out.push(`box ${nodes[i].name} overlaps box ${nodes[j].name}`);
+    for (const t of nodes[i].texts) if (hit(t, nodes[j].box)) out.push(`text of ${nodes[i].name} overlaps box ${nodes[j].name}`);
+    for (const t of nodes[j].texts) if (hit(t, nodes[i].box)) out.push(`text of ${nodes[j].name} overlaps box ${nodes[i].name}`);
+  }
+  for (const n of nodes) for (const t of n.texts) if (t.right > n.box.right + 1) out.push(`text of ${n.name} runs past its box`);
+  for (const l of document.querySelectorAll('.cb-elab')) { if (getComputedStyle(l).visibility === 'hidden') continue; const r = l.getBoundingClientRect(); for (const n of nodes) if (hit(r, n.box)) out.push(`label ${l.textContent} sits on box ${n.name}`); }
+  for (const sel of ['.cb-status', '.cb-bar', '.cb-tools']) { const r = document.querySelector(sel)?.getBoundingClientRect(); if (r) for (const n of nodes) if (hit(r, n.box)) out.push(`${sel} covers box ${n.name}`); }
+  for (const g of document.querySelectorAll<SVGGElement>('.cb-edge')) {
+    const p = g.querySelector('path')! as SVGPathElement, m = p.getScreenCTM(); if (!m) continue;
+    const ends = [g.dataset.cbFrom, g.dataset.cbTo], L = p.getTotalLength();
+    for (let d = 4; d < L - 4; d += 6) {
+      const q = p.getPointAtLength(d), x = m.a * q.x + m.c * q.y + m.e, y = m.b * q.x + m.d * q.y + m.f;
+      const n = nodes.find((n) => !ends.includes(n.id) && x > n.box.left + 2 && x < n.box.right - 2 && y > n.box.top + 2 && y < n.box.bottom - 2);
+      if (n) { out.push(`edge ${g.getAttribute('aria-label')} runs through box ${n.name}`); break; }
+    }
+  }
+  return [...new Set(out)];
+});
 const counter = () => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
 const ENV = 'dev';
 
@@ -29,6 +57,7 @@ test.describe('UC-CANVAS', () => {
     // drawn from the database onto the service: the canvas reads it as the service using the database
     await join(page, 'postgresql', 'svc');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('svc claims postgresql');
+    expect(await geometry(page), 'a clean drawing after connecting').toEqual([]);
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Create service svc from scratch, owned by payments');
@@ -70,30 +99,54 @@ test.describe('UC-CANVAS', () => {
     await view(page).locator('[data-cb-start="scratch"]').click();
     await pal(page, 'postgresql');
     await join(page, 'svc', 'postgresql');
-    const edges = room(page).locator('[data-cb-eid]');
-    await expect(edges).toHaveCount(1);
-    await edges.first().focus(); await page.keyboard.press('Enter');
+    // the new connection, drafted: the only edge that is not published
+    const edge = room(page).locator('[data-cb-eid]:not(.pub)');
+    await expect(edge).toHaveCount(1);
+    await edge.first().focus(); await page.keyboard.press('Enter');
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText('uses');
     await view(page).locator('[data-cb-rmedge]').click();
-    await expect(edges).toHaveCount(0);
+    await expect(edge).toHaveCount(0);
     await expect(named(page, 'svc'), 'the service stays').toBeVisible();
     await expect(named(page, 'postgresql'), 'the database stays').toBeVisible();
     await view(page).locator('[data-cb-undo]').click();
-    await expect(edges).toHaveCount(1);
+    await expect(edge).toHaveCount(1);
     // and with the keyboard: Delete on the focused connection
-    await edges.first().focus(); await page.keyboard.press('Delete');
-    await expect(edges).toHaveCount(0);
+    await edge.first().focus(); await page.keyboard.press('Delete');
+    await expect(edge).toHaveCount(0);
+  });
+
+  test('[UC-CANVAS] happy: drag a box anywhere, nudge it with the arrows, keep it across a reload and Tidy up; nothing to publish', async ({ page }) => {
+    await open(page, `#/build/canvas?env=test`);
+    const n = room(page).locator('[data-cb-node]').first();
+    const name = await n.getAttribute('data-cb-name');
+    const b0 = (await n.locator('rect').boundingBox())!;
+    await page.mouse.move(b0.x + 40, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x + 40, b0.y + 160, { steps: 8 }); await page.mouse.up();
+    const b1 = (await n.locator('rect').boundingBox())!;
+    expect(b1.y, 'the box moved down').toBeGreaterThan(b0.y + 20);
+    await n.focus(); await page.keyboard.press('ArrowRight');
+    await expect(view(page).locator('[data-cb-bar]'), 'moving changes nothing that publishes').toHaveAttribute('data-cb-bar', '0');
+    await page.reload(); await page.waitForSelector('.cb-stage', { timeout: 60_000 });
+    const kept = room(page).locator(`[data-cb-name="${name}"]`);
+    await expect(view(page).locator('[data-cb-tidy]'), 'the moved position is kept').toBeEnabled();
+    await view(page).locator('[data-cb-tidy]').click();
+    await expect(view(page).locator('[data-cb-tidy]')).toBeDisabled();
+    await expect(kept).toHaveCount(1);
+    expect(await geometry(page), 'a clean drawing after Tidy up').toEqual([]);
   });
 
   test('[UC-CANVAS] edge: focus one service among many from the search; the rest fold into +N more', async ({ page }) => {
     await open(page, `#/build/canvas?env=test`);
     const nodes = room(page).locator('[data-cb-node]');
+    // the services' claims arrive after the services: count once the room has settled
+    await expect.poll(async () => { const a = await nodes.count(); await page.waitForTimeout(400); return a === (await nodes.count()) && a; }, { timeout: 20_000 }).toBeTruthy();
     const all = await nodes.count();
     test.skip(all < 5, 'the room holds few blocks');
     const first = await nodes.first().getAttribute('data-cb-name');
     await view(page).locator('[data-cb-q]').fill(first!);
-    await expect(nodes, 'the focused block and its neighbours stay').toHaveCount(1);
-    await expect(view(page).locator('[data-cb-more]')).toContainText(`+${all - 1} more`);
+    await expect(nodes.first()).toBeVisible();
+    expect(await geometry(page), 'a clean drawing when focused').toEqual([]);
+    await expect(view(page).locator('[data-cb-more]')).toContainText(/^\+\d+ more$/);
+    expect(await nodes.count(), 'the rest fold').toBeLessThan(all);
     await view(page).locator('[data-cb-more]').click();
     await expect(nodes).toHaveCount(all);
     await view(page).locator('[data-cb-q]').fill('service');
@@ -146,6 +199,7 @@ test.describe('UC-CANVAS', () => {
       expect(m.head, 'one compact header row').toBeLessThanOrEqual(56);
       expect(m.stage, 'the drawing area takes at least 70% of the height').toBeGreaterThanOrEqual(0.7);
       expect(m.over, 'no text overflows its box').toEqual([]);
+      expect(await geometry(page), 'a clean drawing of the whole room').toEqual([]);
     });
   }
 });

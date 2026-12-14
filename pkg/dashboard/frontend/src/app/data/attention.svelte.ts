@@ -51,6 +51,8 @@ export type AttInput = {
   decisions: WaitingDecision[];
   drafts: { key: string; title: string; why: string; href: string; acts: [string, string][] }[];
   extra?: AttItem[];
+  // the previews the signed-in person asked for, as their state reads
+  previews?: PreviewTodo[];
   ciGap: { n: number; names: string[] } | null;
   // which reads answered: the delivery read (Decide) and the attention list (Fix); both when absent
   known?: { decide: boolean; fix: boolean };
@@ -114,12 +116,33 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const d of decs) if (!(d.type === PROMOTE || !d.type)) add({ key: d.key, group: 'review', svc: d.svc, title: d.title, why: d.why, href: d.href, acts: d.acts });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
+  for (const p of i.previews ?? []) { const x = previewItem(p); if (x) add(x); }
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: '#/?rf=gap', acts: [] });
   const items = [...out.values()];
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
   const decide = items.filter((x) => x.group === 'decide'), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.length, known: i.known ?? { decide: true, fix: true } };
+}
+
+// A preview the signed-in person asked for: its environment (preview-<id>), the one it previews from, whether it is ready
+// and the seconds it has left
+export type PreviewTodo = { name: string; from: string; ready: boolean; ttlLeft: number };
+// canvasHref opens a preview on the canvas of the environment it previews from
+export const canvasHref = (name: string, from = '') => `#/build/canvas?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
+// previewItem: a ready preview asks its requester to try it, then publish or discard it; under an hour left, it reminds
+// them it ends. A preview neither ready nor ending soon asks nothing yet.
+export function previewItem(p: PreviewTodo): AttItem | null {
+  const soon = p.ttlLeft > 0 && p.ttlLeft < 3600;
+  if (!p.ready && !soon) return null;
+  const why = soon ? `It ends in ${plural(Math.max(1, Math.round(p.ttlLeft / 60)), 'minute')}: publish or discard it before the promoter retires it` : `${p.name} runs the changes you reviewed`;
+  return { key: `preview:${p.name}`, group: 'review', svc: '', title: p.ready ? 'Your preview is ready: try it, then publish or discard' : `Your preview ${p.name} ends soon`, why, href: canvasHref(p.name, p.from), acts: [] };
+}
+// previewsOf reads the state of each preview who asked for (a temporary environment preview-<id> they own), at most five
+export async function previewsOf(temp: { name: string; owner?: string; from?: string }[], who: string): Promise<PreviewTodo[]> {
+  const mine = [...new Map(temp.filter((t) => who && t.owner === who && t.name.startsWith('preview-')).map((t) => [t.name, t])).values()].slice(0, 5);
+  const st = await Promise.all(mine.map((t) => soft(api.blockPreviewState(t.name))));
+  return mine.flatMap((t, i) => { const x = st[i]; return x ? [{ name: t.name, from: x.from || t.from || '', ready: x.ready, ttlLeft: x.ttlLeft }] : []; });
 }
 
 // The parts of the one answer other pages list, never a new total: Delivery lists the rows of its own the answer holds
@@ -194,6 +217,7 @@ export async function readInput(sq: Sq, label: string): Promise<AttInput> {
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
     soft(cached(`attention:ci:${sk}`, () => api.fleetEntities({ kinds: ['repository'], viewScope: sq.scope, teams: sq.teams, noCi: true, limit: 8 }))),
   ]);
+  const previews = await previewsOf(raw?.env?.temporary ?? [], caller?.user ?? '');
   return {
     agent: caller?.class === 'agent', label,
     findings: att?.items ?? [],
@@ -202,6 +226,7 @@ export async function readInput(sq: Sq, label: string): Promise<AttInput> {
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],
+    previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     known: { decide: !!raw, fix: !!att },
   };

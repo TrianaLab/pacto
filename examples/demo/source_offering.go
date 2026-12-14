@@ -538,6 +538,8 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	switch {
 	case w.tab.stores(now):
 		return w.tab.publish(now, who), false, nil
+	case folds && now.Change.Preview != "":
+		return w.previewRevision(now, who)
 	case folds && newService(now.Change):
 		rev, err := requestRevision(now, who)
 		if err == nil {

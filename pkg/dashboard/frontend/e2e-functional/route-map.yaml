@@ -691,6 +691,13 @@ routes:
       - + New offering
       - Palette
       - Details
+  - id: service-data-box
+    dashboard: '#/services/subscriptions/data/database'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+    actions: []
   - id: build-offer
     dashboard: '#/build/offer'
     landmarks:

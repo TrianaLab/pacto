@@ -44,6 +44,7 @@ func pvFleet(t *testing.T, extra ...Source) *Query {
 		c.Configurations = []contract.Configuration{
 			{Name: "web", Ref: "oci://" + acme + "/http-route@" + testDigest(acme, "http-route", "1.0.0"), Values: map[string]any{"host": "shop.example.com", "tls": map[string]any{"certificate": "c"}, "path": "/app"}},
 			{Name: "db", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
+			{Name: "cache", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
 			{Name: "cfg", Schema: "s.json"},
 		}
 		c.Dependencies = []contract.Dependency{{Name: "orders", Ref: "oci://" + acme + "/orders", Compatibility: "^1.0.0-0", Required: true}}
@@ -81,12 +82,13 @@ func TestPreviewState(t *testing.T) {
 		t.Errorf("from %q, want prod (orders, sorted first, runs there)", st.From)
 	}
 	want := map[string]PreviewBox{
-		"orders":   {Service: "orders", Kind: BoxService, State: BoxUnknown},
-		"shop":     {Service: "shop", Kind: BoxService, State: BoxReady},
-		"shop/web": {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://shop.example.com/app"},
-		"shop/db":  {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
+		"orders":     {Service: "orders", Kind: BoxService, State: BoxUnknown},
+		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady},
+		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://shop.example.com/app"},
+		"shop/db":    {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
+		"shop/cache": {Service: "shop", Configuration: "cache", Kind: BoxOffering, State: BoxUnknown},
 	}
-	if len(st.Boxes) != len(want) {
+	if len(st.Boxes) != len(want) || st.Boxes[0].Version != "1.0.0-preview.ab12" {
 		t.Fatalf("boxes %+v", st.Boxes)
 	}
 	for _, b := range st.Boxes {
@@ -99,10 +101,10 @@ func TestPreviewState(t *testing.T) {
 			t.Errorf("%s: %+v", k, b)
 		}
 	}
-	if len(st.Connections) != 3 || st.Connections[0].OK != nil || st.Connections[0].Why == "" {
+	if len(st.Connections) != 4 || st.Connections[0].OK != nil || st.Connections[0].Why == "" {
 		t.Fatalf("connections %+v", st.Connections)
 	}
-	call := st.Connections[2]
+	call := st.Connections[3]
 	if call.From != "shop" || call.To != "orders" || call.OK != nil {
 		t.Fatalf("call %+v", call)
 	}
@@ -115,8 +117,8 @@ func TestPreviewState(t *testing.T) {
 	}
 	from, to := serviceKeyOf(t, q, "shop"), serviceKeyOf(t, q, "orders")
 	q.snap.Relationships = append(q.snap.Relationships, Relationship{FromService: from, ToService: to, Provenance: ProvenanceObserved, envPairs: []envPair{{from: shopT, to: shopT}}})
-	if st, _ = q.PreviewState(pvEnv, fixedNow().Add(2*time.Hour)); st.Connections[2].OK == nil || !*st.Connections[2].OK || st.TTLLeft != 0 {
-		t.Errorf("observed call: %+v ttl %d", st.Connections[2], st.TTLLeft)
+	if st, _ = q.PreviewState(pvEnv, fixedNow().Add(2*time.Hour)); st.Connections[3].OK == nil || !*st.Connections[3].OK || st.TTLLeft != 0 {
+		t.Errorf("observed call: %+v ttl %d", st.Connections[3], st.TTLLeft)
 	}
 }
 

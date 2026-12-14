@@ -3,7 +3,7 @@
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { actorWord } from '../../../lib/format.ts';
-import { markActed, unmarkActed } from '../attention.svelte.ts';
+import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, checklistOf, gateWords, questionWords, type Check } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
@@ -53,7 +53,8 @@ export type Tok = {
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';
 };
-export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
+// owner: who it is for (its declared owner team, else who signed it); canvas: a preview's way back to the canvas, '' for any other
+export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired'; owner: string; canvas: string };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string };
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
@@ -334,7 +335,8 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
 // One per temporary environment: several services can run in the same one (a shared preview), so a name is listed once,
 // with its earliest declared end.
 export function tempOf(env: Env): Temp[] {
-  const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'] })).sort((a, b) => a.expires.localeCompare(b.expires));
+  const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'],
+    owner: t.owner ?? '', canvas: t.name.startsWith('preview-') ? canvasHref(t.name, t.from) : '' })).sort((a, b) => a.expires.localeCompare(b.expires));
   return all.filter((t, i) => all.findIndex((x) => x.name === t.name) === i);
 }
 

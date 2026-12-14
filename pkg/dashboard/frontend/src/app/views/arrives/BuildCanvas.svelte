@@ -18,11 +18,12 @@
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
+  type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
   import { plural, withQ } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { boxesOf } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { LANES, LANE_WORDS, laneOf, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, sentencesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, isNew as isNewN, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { LANES, LANE_WORDS, laneOf, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, sentencesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, routeEdge, pathOf, midOf, isNew as isNewN, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, cat = null, pairs = null, refs = {}, owners = {} }: { route: Route; map?: PlatformMap; cat?: Catalog | null; pairs?: AttachPair[] | null; refs?: Record<string, string>; owners?: Record<string, string> } = $props();
@@ -125,7 +126,8 @@
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
   let palOpen = $state(true), sideOpen = $state(true);
   // the palette's search and its one open category
-  let pq = $state(''), openG = $state('');
+  let pq = $state(''), openG = $state(''), showMuted = $state(false);
+  const mutedN = $derived(paletteOf(offs, cat?.golden ?? []).filter((p) => p.muted).length);
   let appEl: HTMLElement | undefined = $state();
   let top = $state(240);
   $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); window.addEventListener('resize', m); return () => window.removeEventListener('resize', m); });
@@ -136,7 +138,7 @@
   const clampK = (v: number) => Math.min(2.5, Math.max(0.2, v));
   function zoomAt(f: number, cx: number, cy: number) { moved = true; const nk = clampK(k * f); tx = cx - ((cx - tx) * nk) / k; ty = cy - ((cy - ty) * nk) / k; k = nk; }
   const zoomBy = (f: number) => zoomAt(f, roomW / 2, roomH / 2);
-  function fit() { const pad = 16, nk = clampK(Math.min((roomW - pad * 2) / ROOM_W, (roomH - pad * 2) / Math.max(1, laid.h), 1.25)); k = nk; tx = (roomW - ROOM_W * nk) / 2; ty = pad; }
+  function fit() { const pad = 16, bw = laid.box.x1 - laid.box.x0, bh = laid.box.y1 - laid.box.y0, nk = clampK(Math.min((roomW - pad * 2) / bw, (roomH - pad * 2) / Math.max(1, bh), 1.25)); k = nk; tx = (roomW - bw * nk) / 2 - laid.box.x0 * nk; ty = pad - laid.box.y0 * nk; }
   function wheel(e: WheelEvent) { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY / 400), e.clientX - r.left, e.clientY - r.top); }
   let pan: { x: number; y: number; tx: number; ty: number } | null = null;
   function panStart(e: PointerEvent) { if ((e.target as Element).closest('[data-cb-node], [data-cb-eid], .cb-toasts, a, button')) return; pan = { x: e.clientX, y: e.clientY, tx, ty }; }
@@ -158,25 +160,32 @@
     return Math.max(3, Math.min(n, Math.ceil(Math.sqrt((n * aspect * (H + GY)) / (W + GX) * 1.6))));
   });
   const ROOM_W = $derived(PADX * 2 + perRow * (W + GX) - GX);
+  // where a person moved boxes, per person and environment (view state only: what publishes never reads it)
+  const who = $derived(actor().name || 'me');
+  let pos = $state<Record<string, Pt>>({});
+  $effect.pre(() => { const w = who, e = env; untrack(() => { pos = loadPos(w, e); }); });
   const laid = $derived.by(() => {
-    const pos = new Map<string, { x: number; y: number }>();
+    const at = new Map<string, { x: number; y: number }>();
     let y0 = 0; const lanes: { lane: (typeof LANES)[number]; y: number; h: number }[] = [];
     for (const lane of LANES) {
       const ns = c.nodes.filter((n) => shown.has(n.id) && laneOf(n, offs) === lane);
       const rows = Math.max(1, Math.ceil(ns.length / perRow));
       const h = Math.max(LANE_H, 44 + rows * (H + GY));
-      ns.forEach((n, i) => pos.set(n.id, { x: PADX + (i % perRow) * (W + GX), y: y0 + 36 + Math.floor(i / perRow) * (H + GY) }));
+      ns.forEach((n, i) => at.set(n.id, pos[n.id] ?? { x: PADX + (i % perRow) * (W + GX), y: y0 + 36 + Math.floor(i / perRow) * (H + GY) }));
       lanes.push({ lane, y: y0, h }); y0 += h;
     }
-    return { pos, lanes, h: y0 };
+    // the world's bounds take in every box, wherever it was moved
+    const xs = [...at.values()];
+    const box = { x0: Math.min(0, ...xs.map((p) => p.x - PADX)), y0: Math.min(0, ...xs.map((p) => p.y - 36)), x1: Math.max(ROOM_W, ...xs.map((p) => p.x + W + PADX)), y1: Math.max(y0, ...xs.map((p) => p.y + H + GY)) };
+    return { pos: at, lanes, h: y0, box };
   });
-  const path = (e: CEdge) => {
-    const a = laid.pos.get(e.from), b = e.to === 'env' ? { x: ROOM_W - PADX - W, y: -H } : laid.pos.get(e.to);
-    if (!a || !b) return '';
-    const [x1, y1, x2, y2] = [a.x + W / 2, a.y + H / 2, b.x + W / 2, b.y + H / 2];
-    const my = (y1 + y2) / 2;
-    return y1 === y2 ? `M${a.x + W} ${y1} C ${a.x + W + 40} ${y1 - 50}, ${b.x - 40} ${y2 - 50}, ${b.x} ${y2}` : `M${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+  const rectOf = (id: string): Rect | null => { const p = laid.pos.get(id); return p ? { x: p.x, y: p.y, w: W, h: H } : null; };
+  const rects = $derived([...laid.pos.keys()].map((id) => rectOf(id)!));
+  const routeOf = (e: CEdge): Pt[] | null => {
+    const a = rectOf(e.from), b = e.to === 'env' ? { x: laid.box.x1 - W, y: laid.box.y0 - H, w: W, h: 1 } : rectOf(e.to);
+    return a && b ? routeEdge(a, b, rects) : null;
   };
+  const path = (e: CEdge) => { const r = routeOf(e); return r ? pathOf(r) : ''; };
   const EDGE_WORDS: Record<CEdge['kind'], string> = { route: 'route', dep: 'calls', claim: 'claims', attach: 'attached' };
   const edgeLabel = (e: CEdge) => (e.kind === 'route' ? `${(node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol ?? 'http').toUpperCase()} ${e.port}` : EDGE_WORDS[e.kind]);
 
@@ -219,6 +228,14 @@
   let ghost = $state<{ x: number; y: number } | null>(null);
   let svg: SVGSVGElement | undefined = $state();
   const toRoom = (e: PointerEvent) => { const r = svg!.getBoundingClientRect(); return { x: (e.clientX - r.left - tx) / k, y: (e.clientY - r.top - ty) / k }; };
+  // moving a box: a drag on its body (its dot connects); a press that never moves is a click
+  let mv: { id: string; x: number; y: number; at: Pt; moved: boolean } | null = null;
+  let justMoved = false;
+  function moveStart(e: PointerEvent, nid: string) { if (e.button || (e.target as Element).closest('.cb-port, a')) return; const p = laid.pos.get(nid); if (!p) return; e.stopPropagation(); mv = { id: nid, x: e.clientX, y: e.clientY, at: { ...p }, moved: false }; }
+  function moveOn(e: PointerEvent) { if (!mv) return; const dx = (e.clientX - mv.x) / k, dy = (e.clientY - mv.y) / k; if (!mv.moved && Math.hypot(dx, dy) < 4) return; mv.moved = true; pos = { ...pos, [mv.id]: { x: Math.round(mv.at.x + dx), y: Math.round(mv.at.y + dy) } }; }
+  function moveEnd() { if (mv?.moved) { savePos(who, env, $state.snapshot(pos)); justMoved = true; setTimeout(() => (justMoved = false), 0); moved = true; } mv = null; }
+  function nudge(nid: string, dx: number, dy: number) { const p = laid.pos.get(nid); if (!p) return; pos = { ...pos, [nid]: { x: p.x + dx, y: p.y + dy } }; savePos(who, env, $state.snapshot(pos)); moved = true; }
+  function tidy() { pos = {}; savePos(who, env, {}); moved = false; fit(); say('Tidied up: every box is back in its lane.'); }
   function grab(e: PointerEvent, nid: string) { if (actor().agent) return; e.preventDefault(); e.stopPropagation(); from = nid; sel = nid; ghost = toRoom(e); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); }
   function drag(e: PointerEvent) { if (from && ghost) ghost = toRoom(e); }
   function drop(e: PointerEvent) { if (!from || !ghost) return; ghost = null; const t = nodeAt(e.clientX, e.clientY); if (t && t !== from) join(t); else from = ''; }
@@ -271,6 +288,8 @@
 
   // ── keyboard: Enter on a block starts a connection, Tab walks the lit targets, Enter joins, Esc cancels, Delete removes ──
   function key(e: KeyboardEvent, nid: string) {
+    const step = e.shiftKey ? 64 : 16, arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (arrows[e.key]) { e.preventDefault(); nudge(nid, ...arrows[e.key]); return; }
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (from && from !== nid) join(nid); else if (!from) { from = nid; sel = nid; say(`Connecting from ${node(c, nid)?.name}: Tab to a lit block and press Enter, Esc cancels.`); } }
     else if (e.key === 'Escape') { from = ''; say('Cancelled.'); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && !actor().agent) { const n = node(c, nid); if (n && !n.pub) { edit(() => removeNode(c, nid)); sel = ''; say(`Removed ${n.name}.`); } }
@@ -290,26 +309,53 @@
   let pvErr = $state<Refusal | null>(null);
   let pvBusy = $state(false);
   let pvState = $state('');
+  // Draft shows what you are building; Preview shows the same boxes live in the preview's temporary environment
+  let mode = $state<'draft' | 'preview'>('draft');
+  let pst = $state<PreviewState | null>(null);
+  let pvChanges: BlockChangeBody[] = [];
+  let now = $state(Date.now());
+  $effect(() => { if (!pv) return; const t = setInterval(() => { now = Date.now(); }, 1000), r = setInterval(() => void readPreview(), 3000); return () => { clearInterval(t); clearInterval(r); }; });
   async function preview() {
     pvBusy = true; pvErr = null;
     try {
       if (!probe.plans.length) await probe.preview();
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to preview: a preview runs new services and service changes. Place a service first.' };
-      pv = await api.blockPreview({ changes: svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! })) as never });
+      pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
+      pv = await api.blockPreview({ changes: pvChanges as never });
+      mode = 'preview';
       void readPreview();
     } catch (e) { pvErr = refusalOf(e); } finally { pvBusy = false; }
   }
   async function readPreview() {
     if (!pv) return;
+    pst = await api.blockPreviewState(pv.environment).catch(() => null);
+    if (pst) { pvState = pst.unread ? 'unknown' : pst.ready ? 'ready' : 'starting'; return; }
     const l = await api.fleetEntities({ kinds: ['environment'], text: pv.environment, limit: 5 }).catch(() => null);
     const e = l?.entities?.find((x) => x.label === pv!.environment || x.key.endsWith(pv!.environment));
     pvState = e ? e.status || 'provisioning' : 'requested';
   }
   async function discard() {
     if (!pv) return;
-    try { await api.blockPreviewDiscard((pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), pv.changeSet); pv = null; pvState = ''; say('Preview discarded: its environment is retired.'); } catch (e) { pvErr = refusalOf(e); }
+    try { await api.blockPreviewDiscard((pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), pv.changeSet); pv = null; pst = null; pvState = ''; mode = 'draft'; say('Preview discarded: its environment is retired.'); } catch (e) { pvErr = refusalOf(e); }
   }
+  // Publish from the preview: the plans the preview ran, with the same intent digests, never planned again
+  async function publishPreviewed() {
+    if (!pv) return;
+    try {
+      const r = await api.blockPublishSet({ changes: pvChanges as never, changeSet: pv.changeSet });
+      const bad = r.steps?.find((x) => x.status === 'failed');
+      if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
+      markPublished(c, []); saveCanvas($state.snapshot(c) as Canvas); say(`Published what the preview ran, as change set ${r.changeSet}.`);
+      window.dispatchEvent(new Event('pacto:refresh'));
+      await discard();
+    } catch (e) { pvErr = refusalOf(e); }
+  }
+  const left$ = $derived(pv?.expires ? Math.max(0, Math.round((+new Date(pv.expires) - now) / 1000)) : 0);
+  const leftWords = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left` : s >= 60 ? `${Math.floor(s / 60)} min left` : `${s} s left`);
+  const appUrl = $derived(pst?.boxes?.find((b) => b.url)?.url ?? '');
+  const boxOf = (n: CNode) => pst?.boxes?.find((b) => (n.kind === 'service' ? b.kind === 'service' && b.service === n.name : b.configuration === n.name && b.service === node(c, ownerOf(c, n.id) ?? '')?.name));
+  const connOf = (e: CEdge) => pst?.connections?.find((x) => x.from === node(c, e.from)?.name && x.to === (node(c, e.to)?.name ?? ''));
 
   // ── live: each published service's Stage in this environment, read again on every live change ──
   let stages = $state<Record<string, string>>({});
@@ -374,8 +420,9 @@
   {#if palOpen}<section class="cb-pal card" aria-label="Palette">
     <input type="search" class="cb-pq" placeholder="Add…" aria-label="Find a block to add" value={pq} data-cb-pq oninput={(e) => (pq = e.currentTarget.value)} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
-    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (!pq || p.label.includes(pq.trim().toLowerCase())))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) openG = g; }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
+    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (showMuted || !p.muted) && (!pq || p.label.includes(pq.trim().toLowerCase())))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) openG = g; }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
       ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}</div>
+    {#if mutedN}<label class="chk more cb-muted"><input type="checkbox" bind:checked={showMuted} data-cb-showmuted /> Show not offered here ({mutedN})</label>{/if}
     <p class="more cb-hint">{plural(envs.find((r) => r.name === env)?.svcs?.length ?? 0, 'Stage')} in {env}. Drag a block onto the room or onto a block, or press Enter on it.</p>
   </section>{/if}
 
@@ -387,40 +434,35 @@
       {#if sel && selN && focus !== sel}<button type="button" class="btn sm" data-cb-focus="1" onclick={() => { focus = sel; say(`Focused on ${selN?.name} and its neighbours.`); }}>Focus</button>{/if}
       {#if folded}<button type="button" class="btn sm" data-cb-more="1" onclick={showAll}>+{folded} more</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
+      {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Preview</button></span>{/if}
       <span class="more cb-count">{plural(c.nodes.length, 'block')} · {plural(c.edges.length, 'connection')}</span>
-      <span class="cb-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm" aria-label="Zoom out" data-cb-zout="1" onclick={() => zoomBy(1 / 1.25)}>−</button><button type="button" class="btn sm" data-cb-fit="1" onclick={() => { moved = false; fit(); }}>Fit</button><button type="button" class="btn sm" aria-label="Zoom in" data-cb-zin="1" onclick={() => zoomBy(1.25)}>+</button></span>
+      <span class="cb-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm" aria-label="Zoom out" data-cb-zout="1" onclick={() => zoomBy(1 / 1.25)}>−</button><button type="button" class="btn sm" data-cb-fit="1" onclick={() => { moved = false; fit(); }}>Fit</button><button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} onclick={tidy}>Tidy up</button><button type="button" class="btn sm" aria-label="Zoom in" data-cb-zin="1" onclick={() => zoomBy(1.25)}>+</button></span>
       <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" onclick={() => (sideOpen = !sideOpen)}>Details</button>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="cb-stage" class:on-env={lit?.has('env')} bind:clientWidth={roomW} bind:clientHeight={roomH} tabindex="0" role="application" aria-label="Room {env}: drag the background to pan, the wheel or + and - to zoom" data-cb-stage
-      ondragover={(e) => e.preventDefault()} ondrop={onDrop} onkeydown={roomKey} onpointerdown={panStart} onpointermove={(e) => { drag(e); panMove(e); }} onpointerup={(e) => { drop(e); panEnd(); }} onwheel={wheel}>
+      ondragover={(e) => e.preventDefault()} ondrop={onDrop} onkeydown={roomKey} onpointerdown={panStart} onpointermove={(e) => { drag(e); moveOn(e); if (!mv) panMove(e); }} onpointerup={(e) => { drop(e); moveEnd(); panEnd(); }} onwheel={wheel}>
       {#if !c.nodes.length}<p class="cb-empty more">Drag a building block here, or start with New service.</p>{/if}
       <svg bind:this={svg} class="cb-svg" role="group" aria-label="Blocks in {env}">
         <g transform="translate({tx} {ty}) scale({k})">
         {#each laid.lanes as l (l.lane)}<g class="cb-lane"><rect x="0" y={l.y} width={ROOM_W} height={l.h} /><text x="12" y={l.y + 22}>{LANE_WORDS[l.lane]}</text></g>{/each}
         {#each c.edges as e (e.id)}{@const d = path(e)}{#if d}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <g class="cb-edge k-{e.kind}" class:pub={e.pub} class:sel={sel === e.id} data-cb-edge={e.kind} data-cb-eid={e.id} tabindex="0" role="button" aria-label="Connection: {node(c, e.from)?.name} {EDGE_WORDS[e.kind]} {e.to === 'env' ? env : node(c, e.to)?.name}" onclick={() => (sel = e.id)} onkeydown={(ev) => edgeKey(ev, e.id)}><path d={d} /><path class="cb-ehit" d={d} /><title>{edgeLabel(e)}</title></g>{/if}{/each}
-        {#each c.edges.filter((e) => e.kind !== 'claim') as e (e.id)}{@const a = laid.pos.get(e.from)}{@const b = laid.pos.get(e.to)}{#if a && b}<text class="cb-elab" x={(a.x + b.x) / 2 + W / 2} y={(a.y + b.y) / 2 + H / 2 - 6}>{edgeLabel(e)}</text>{/if}{/each}
+          <g class="cb-edge k-{e.kind}" class:pub={e.pub} class:sel={sel === e.id} class:pv-ok={mode === 'preview' && connOf(e)?.ok === true} class:pv-bad={mode === 'preview' && connOf(e)?.ok === false} data-cb-edge={e.kind} data-cb-eid={e.id} data-cb-from={e.from} data-cb-to={e.to} tabindex="0" role="button" aria-label="Connection: {node(c, e.from)?.name} {EDGE_WORDS[e.kind]} {e.to === 'env' ? env : node(c, e.to)?.name}" onclick={() => (sel = e.id)} onkeydown={(ev) => edgeKey(ev, e.id)}><path d={d} /><path class="cb-ehit" d={d} /><title>{edgeLabel(e)}</title><text class="cb-elab" x={midOf(routeOf(e) ?? [{ x: 0, y: 0 }]).x} y={midOf(routeOf(e) ?? [{ x: 0, y: 0 }]).y - 6}>{edgeLabel(e)}</text></g>{/if}{/each}
         {#if from && ghost}{@const a = laid.pos.get(from)}{#if a}<path class="cb-ghost" d="M{a.x + W} {a.y + H / 2} L{ghost.x} {ghost.y}" />{/if}{/if}
         {#each c.nodes as n (n.id)}{@const p = laid.pos.get(n.id)}{#if p}{@const st = stOf(n)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <g class="cb-node st-{st}" class:sel={sel === n.id} class:from={from === n.id} class:lit={lit?.has(n.id)} class:dim={lit && !lit.has(n.id) && from !== n.id} data-cb-node={n.id} data-cb-name={n.name} data-cb-kind={n.kind} transform="translate({p.x} {p.y})" tabindex="0" role="button"
-            aria-label="{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''} {n.name}{st === 'err' ? ', refused' : ''}{lit?.has(n.id) ? ', a target' : ''}" onclick={() => { if (from && from !== n.id) join(n.id); else { sel = n.id; } }} onkeydown={(e) => key(e, n.id)}>
+          <g class="cb-node st-{st}" class:pv-ready={mode === 'preview' && boxOf(n)?.state === 'ready'} class:pv-prov={mode === 'preview' && !!boxOf(n) && boxOf(n)?.state !== 'ready' && boxOf(n)?.state !== 'failed'} class:pv-bad={mode === 'preview' && boxOf(n)?.state === 'failed'} class:sel={sel === n.id} class:from={from === n.id} class:lit={lit?.has(n.id)} class:dim={lit && !lit.has(n.id) && from !== n.id} data-cb-node={n.id} data-cb-name={n.name} data-cb-kind={n.kind} transform="translate({p.x} {p.y})" tabindex="0" role="button"
+            aria-label="{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''} {n.name}{st === 'err' ? ', refused' : ''}{lit?.has(n.id) ? ', a target' : ''}" onpointerdown={(e) => moveStart(e, n.id)} onclick={() => { if (justMoved) return; if (from && from !== n.id) join(n.id); else { sel = n.id; } }} onkeydown={(e) => key(e, n.id)}>
             <rect width={W} height={H} rx="8" /><text class="cb-nk" x="12" y="20">{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''}</text><text class="cb-nn" x="12" y="40">{n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name}</text>
             {#if n.kind === 'offering' && !ownerOf(c, n.id)}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">unclaimed</text>{/if}
-            {#if marks[n.id]}<a href={dataHref(n)} class="cb-mark" class:bad={!marks[n.id].ok} data-cb-mark={marks[n.id].ok ? 'ok' : 'failed'}><text x={W - 12} y={H - 8} text-anchor="end">{marks[n.id].text}</text></a>{/if}
+            {#if mode === 'preview' && boxOf(n)?.url}<a href={boxOf(n)?.url} target="_blank" rel="noopener" class="cb-mark" data-cb-boxapp={n.name}><text x={W - 12} y={H - 8} text-anchor="end">Open app ↗</text></a>
+            {:else if marks[n.id]}<a href={dataHref(n)} class="cb-mark" class:bad={!marks[n.id].ok} data-cb-mark={marks[n.id].ok ? 'ok' : 'failed'}><text x={W - 12} y={H - 8} text-anchor="end">{marks[n.id].text}</text></a>{/if}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             {#if can}<circle class="cb-port" cx={W} cy={H / 2} r="7" onpointerdown={(e) => grab(e, n.id)}><title>Drag to connect {n.name}</title></circle>{/if}
           </g>{/if}{/each}
         </g>
       </svg>
-      <div class="cb-toasts">
-        {#if msg || choices}<p class="cb-msg card" role="status" aria-live="polite" data-cb-msg>{msg}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{:else}<p class="visually-hidden" role="status" aria-live="polite" data-cb-msg></p>{/if}
-        {#if flow.published.length && flow.refused}<p class="callout warn" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: fix them on the canvas and <button type="button" class="btn sm" onclick={nextRound}>publish them</button>.</p>{/if}
-        {#if pv}<p class="callout info" data-cb-pv={pvState}>Preview {pv.environment}: {pvState || 'requested'}{pv.expires ? `, until ${pv.expires}` : ''}. {plural(pv.steps?.length ?? 0, 'revision')} run there. <button type="button" class="btn sm" data-cb-discard="1" onclick={discard}>Discard preview</button></p>{/if}
-        {#if pvErr}<p class="callout err" role="alert" data-cb-pverr><b class="mono">{pvErr.code}</b> {pvErr.message}</p>{/if}
-      </div>
     </div>
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
@@ -428,6 +470,14 @@
         <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv} onclick={preview}>{pvBusy ? 'Starting preview…' : 'Preview'}</button></p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={env} home={withQ('#/build/canvas', { env })} {sentences} drawer edit={bar} />
       {:else}{@render bar()}{/if}
+      <div class="cb-status" data-cb-status>
+        {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
+        {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr><b class="mono">{pvErr.code}</b> {pvErr.message}</p>
+        {:else if pv && (mode === 'preview' || !msg)}<p class="cb-pvbar" data-cb-pv={pvState}><b>Preview {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pst?.owner ? ` · ${pst.owner}` : ''}
+        {#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}
+        <button type="button" class="btn sm" data-cb-discard="1" onclick={discard}>Discard</button>{#if can}<button type="button" class="btn primary sm" data-cb-pvpublish="1" disabled={pvState !== 'ready'} onclick={publishPreviewed}>Publish</button>{/if}</p>
+        {:else}<p class="more" role="status" aria-live="polite" data-cb-msg>{msg}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
+      </div>
     </div>
   </section>
 

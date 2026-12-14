@@ -24,8 +24,8 @@ func TestDemoConsumableOfferings(t *testing.T) {
 		rows[e.Key] = e.Consumable
 	}
 	starters := consumableStarters(t, res)
-	if len(rows) != 2+starters || starters != 14 || rows["postgresql"] == nil || rows["objectstore"] == nil {
-		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 14 starter offerings (%d)", rows, starters)
+	if len(rows) != 2+starters || starters != 16 || rows["postgresql"] == nil || rows["objectstore"] == nil {
+		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 16 starter offerings (%d)", rows, starters)
 	}
 	if p := rows["objectstore"].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
 		t.Fatalf("objectstore providers = %+v", p)

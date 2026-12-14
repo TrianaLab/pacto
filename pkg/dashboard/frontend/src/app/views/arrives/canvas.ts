@@ -280,3 +280,63 @@ export function codeOf(env: string, cs: readonly BlockChangeBody[]): { title: st
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
   return { title: `Canvas: ${env}`, ref: `canvas/${env}`, cmd, mcp, files: files.length ? files : [{ name: 'canvas.yaml', kind: 'draft', text: '# Nothing placed yet: every block the canvas changes appears here as its change.' }] };
 }
+
+// ── geometry: free positions and edges routed around boxes ──
+export type Pt = { x: number; y: number };
+export type Rect = { x: number; y: number; w: number; h: number };
+// where a person put each box, per person and environment: view state, never part of what publishes
+const posKey = (who: string, env: string) => `pacto-canvas-pos:${who}:${env}`;
+export function loadPos(who: string, env: string): Record<string, Pt> {
+  try { const v = JSON.parse(localStorage.getItem(posKey(who, env)) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+export function savePos(who: string, env: string, p: Record<string, Pt>) {
+  try { if (Object.keys(p).length) localStorage.setItem(posKey(who, env), JSON.stringify(p)); else localStorage.removeItem(posKey(who, env)); } catch { /* storage off: the positions live in the page */ }
+}
+
+// does the axis-aligned segment a-b cross rect r (inflated by m)
+export function segHits(a: Pt, b: Pt, r: Rect, m = 6): boolean {
+  const x0 = r.x - m, x1 = r.x + r.w + m, y0 = r.y - m, y1 = r.y + r.h + m;
+  if (a.y === b.y) return a.y > y0 && a.y < y1 && Math.max(a.x, b.x) > x0 && Math.min(a.x, b.x) < x1;
+  return a.x > x0 && a.x < x1 && Math.max(a.y, b.y) > y0 && Math.min(a.y, b.y) < y1;
+}
+const hitsAny = (ps: Pt[], obs: readonly Rect[]) => ps.some((p, i) => i > 0 && obs.some((r) => segHits(ps[i - 1], p, r)));
+const len = (ps: Pt[]) => ps.reduce((n, p, i) => (i ? n + Math.abs(p.x - ps[i - 1].x) + Math.abs(p.y - ps[i - 1].y) : 0), 0);
+
+// An orthogonal route from box a to box b that crosses no other box: it leaves a and enters b by their facing sides,
+// trying a bend in the middle, then bends through the gaps beside every obstacle, and keeps the shortest that is clear
+// (the straightest one when none is).
+// ponytail: a few candidate bends, not a full visibility graph; a room so packed none is clear draws the shortest
+export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
+  const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
+  const obs = obstacles.filter((r) => !same(r, a) && !same(r, b));
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const horiz = Math.abs(bc.x - ac.x) >= Math.abs(bc.y - ac.y) && (b.x > a.x + a.w || a.x > b.x + b.w);
+  const cands: Pt[][] = [];
+  if (horiz) {
+    const s = { x: bc.x > ac.x ? a.x + a.w : a.x, y: ac.y }, e = { x: bc.x > ac.x ? b.x : b.x + b.w, y: bc.y };
+    const xs = [(s.x + e.x) / 2, ...obs.flatMap((r) => [r.x - 14, r.x + r.w + 14])].filter((x) => Math.min(s.x, e.x) <= x && x <= Math.max(s.x, e.x));
+    for (const x of xs) cands.push([s, { x, y: s.y }, { x, y: e.y }, e]);
+    for (const y of [Math.min(a.y, b.y) - 18, Math.max(a.y + a.h, b.y + b.h) + 18, ...obs.flatMap((r) => [r.y - 14, r.y + r.h + 14])]) cands.push([s, { x: s.x + Math.sign(e.x - s.x) * 14, y: s.y }, { x: s.x + Math.sign(e.x - s.x) * 14, y }, { x: e.x - Math.sign(e.x - s.x) * 14, y }, { x: e.x - Math.sign(e.x - s.x) * 14, y: e.y }, e]);
+  } else {
+    const s = { x: ac.x, y: bc.y > ac.y ? a.y + a.h : a.y }, e = { x: bc.x, y: bc.y > ac.y ? b.y : b.y + b.h };
+    const ys = [(s.y + e.y) / 2, ...obs.flatMap((r) => [r.y - 14, r.y + r.h + 14])].filter((y) => Math.min(s.y, e.y) <= y && y <= Math.max(s.y, e.y));
+    for (const y of ys) cands.push([s, { x: s.x, y }, { x: e.x, y }, e]);
+    for (const x of [Math.min(a.x, b.x) - 18, Math.max(a.x + a.w, b.x + b.w) + 18, ...obs.flatMap((r) => [r.x - 14, r.x + r.w + 14])]) cands.push([s, { x: s.x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, { x: e.x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, e]);
+  }
+  const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => len(p) - len(q));
+  return clear[0] ?? cands[0];
+}
+// the SVG path of a route, with rounded bends
+export function pathOf(ps: Pt[]): string {
+  return ps.map((p, i) => `${i ? 'L' : 'M'}${Math.round(p.x)} ${Math.round(p.y)}`).join(' ');
+}
+// the point halfway along a route, for its label
+export function midOf(ps: Pt[]): Pt {
+  const half = len(ps) / 2; let run = 0;
+  for (let i = 1; i < ps.length; i++) {
+    const d = Math.abs(ps[i].x - ps[i - 1].x) + Math.abs(ps[i].y - ps[i - 1].y);
+    if (run + d >= half) { const t = d ? (half - run) / d : 0; return { x: ps[i - 1].x + (ps[i].x - ps[i - 1].x) * t, y: ps[i - 1].y + (ps[i].y - ps[i - 1].y) * t }; }
+    run += d;
+  }
+  return ps[0];
+}

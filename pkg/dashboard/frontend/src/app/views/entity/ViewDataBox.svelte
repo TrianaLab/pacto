@@ -12,11 +12,12 @@
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
   const [, svc = '', , name = ''] = $derived(route.seg);
-  const env = $derived(route.query.get('env') || box?.envs[0] || '');
+  const env = $derived(route.query.get('env') || box?.envs[0] || box?.backups?.environment || '');
   const b = $derived(box?.backups ?? null);
   const fmtT = (t?: string) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const RESTORE: Record<string, string> = { snapshot: 'a snapshot', pointInTime: 'a point in time', namespace: 'the whole namespace' };
-  const opHref = (op: string) => withQ(`#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`, { op, configuration: name });
+  // Restore brings this box back; Back up now runs the policy attached to it (the backup configuration it names)
+  const opHref = (op: string, cfg = name) => withQ(`#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`, { op, configuration: cfg });
   const failed = $derived((b?.runs ?? []).filter((r) => r.status === 'failed').length);
 </script>
 
@@ -33,7 +34,7 @@
       {#if b!.range}<p data-db-range>You can return to any moment from {fmtT(b!.range.from) || 'the oldest backup'} to {fmtT(b!.range.to) || 'now'}.</p>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
-      <p class="actions">{#if env}<a class="btn" href={opHref('backup')} data-db-backup-now="1">Back up now</a><a class="btn" href={opHref('restore')} data-db-restore="1">Restore…</a>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      <p class="actions">{#if env}<a class="btn" href={opHref('backup', b!.policy!.configuration)} data-db-backup-now="1">Back up now</a><a class="btn" href={opHref('restore')} data-db-restore="1">Restore…</a>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>

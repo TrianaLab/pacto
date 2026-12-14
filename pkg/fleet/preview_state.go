@@ -32,6 +32,7 @@ type PreviewBox struct {
 	Service       string `json:"service" doc:"The service the preview runs"`
 	Configuration string `json:"configuration,omitempty" doc:"For an offering: the service's configuration that consumes it"`
 	Kind          string `json:"kind" enum:"service,offering"`
+	Version       string `json:"version,omitempty" doc:"For a service: the version the preview runs"`
 	State         string `json:"state" enum:"ready,provisioning,failed,unknown" doc:"Observed: ready, provisioning or failed as the fleet reads it; unknown when it cannot tell"`
 	Why           string `json:"why,omitempty" doc:"Why the box is not ready, in words"`
 	URL           string `json:"url,omitempty" doc:"For a route: the address its declared host serves"`
@@ -74,6 +75,9 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 		return nil, err
 	}
 	meta := q.environmentMeta(d)
+	// the environment is judged on its own evidence: a partial source
+	// elsewhere in the fleet says so in unread, never holds a preview back
+	judgeEnvironment(d, CompletenessComplete)
 	x := q.environmentIndex()
 	decls := x.decls[env]
 	slices.SortFunc(decls, func(a, b envDeclaration) int { return cmp.Compare(a.rev.ServiceKey, b.rev.ServiceKey) })
@@ -138,7 +142,7 @@ func (q *Query) previewFrom(dc envDeclaration) string {
 // serviceBox is the box of the service rev, from the targets that run it in
 // the environment, or from the environment's provisioning while none does.
 func serviceBox(rev *ContractRevision, targets []*TargetRecord, env *ProvisioningStatus) PreviewBox {
-	b := PreviewBox{Service: rev.Service, Kind: BoxService, State: BoxUnknown, Why: "no target reports the service in the environment yet"}
+	b := PreviewBox{Service: rev.Service, Kind: BoxService, Version: rev.Version, State: BoxUnknown, Why: "no target reports the service in the environment yet"}
 	var mine []*TargetRecord
 	for _, t := range targets {
 		if t.ServiceKey == rev.ServiceKey {
