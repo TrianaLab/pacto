@@ -298,7 +298,7 @@ fields:
 crud:
   service:
     block: service
-    editor: views/offerings/ViewRequest.svelte
+    editor: views/arrives/ServiceBuilder.svelte
     create:
       api: fleet-create-service
       mcp: pacto_block_plan
@@ -315,8 +315,8 @@ crud:
       api: block-check
       mcp: pacto_block_check
       cli: block check
-      dashboard: {route: "#/offerings/<offering>/request?for=<name>", file: views/offerings/ViewRequest.svelte, marker: requestEdit(off}
-      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every screen of a request leads to the next"
+      dashboard: {route: "#/services/<name>?edit=1", file: views/arrives/ServiceBuilder.svelte, marker: "const flow = createBlockFlow(changes"}
+      journey: "e2e-functional/journeys/service-builder.spec.ts: [UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review"
     delete:
       api: block-plan
       mcp: pacto_block_plan

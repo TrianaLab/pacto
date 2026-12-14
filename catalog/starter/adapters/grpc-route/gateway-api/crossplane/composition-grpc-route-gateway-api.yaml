@@ -202,7 +202,7 @@ spec:
             kind: GRPCRoute
             metadata:
               annotations:
-                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (and $spec.dns (not $record)) | quote }}
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (and (not (empty $spec.dns)) (not $record)) | quote }}
             status:
               url: {{ printf "%s://%s" $scheme $host }}
             {{- end }}

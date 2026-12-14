@@ -230,7 +230,7 @@ spec:
             kind: Route
             metadata:
               annotations:
-                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not (empty $held)) (and $spec.dns (not $record))) | quote }}
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not (empty $held)) (and (not (empty $spec.dns)) (not $record))) | quote }}
             status:
               url: {{ printf "%s://%s%s" $scheme $host (default "/" $spec.path) }}
             {{- end }}
