@@ -14,6 +14,7 @@ import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { pageRevision } from './databox.ts';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
@@ -200,7 +201,9 @@ export type Dep = Row & { key?: string; name: string; ext: boolean; required: bo
 export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string;
   // a golden path's template: its page offers Use this template, which starts a service from it in the builder
-  template?: boolean; domain: string; version: string; revKey?: string; summary: string;
+  // version and revKey: the newest published revision every section is built from (pageRevision); undelivered: that
+  // version when it is newer than every version a target runs ('' when something runs it)
+  template?: boolean; domain: string; version: string; revKey?: string; undelivered?: string; summary: string;
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
@@ -308,7 +311,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   return {
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
     kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
-    domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
+    domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key,
+    undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.key !== s.currentRevision.key ? s.publishedRevision.version ?? '' : '',
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
     consumers: (s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return { name: refName(c), state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }; }), hiddenConsumers: s.hiddenDependents ?? 0, deps,
@@ -412,7 +416,7 @@ export async function loadService(name: string) {
     const tools = new Map((prov?.providers ?? []).filter((p) => p.usedFor?.includes('observed-edges')).map((p) => [p.source, p.name]));
     return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name), tools) };
   }
-  const cur = d.service.currentRevision?.key;
+  const cur = pageRevision(d.service)?.key;
   const pre = serviceModel(d, r.ref, { list: [], total: 0 }, arrivesCode(name, ''));
   const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner), serviceCode(name, r.key), cur ? detail('revision', cur).catch(() => null) : null,
     claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
@@ -425,7 +429,7 @@ export async function loadService(name: string) {
   const owner = d.service.ownership?.owner;
   const cost = await readCost('service', '30d', owner ? [owner] : []).catch(() => null);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
-  const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
+  const stages = stagesOf(dlv, name);
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
@@ -441,8 +445,11 @@ export async function loadService(name: string) {
 export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null): ServiceModel {
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
-  return { ...pre, claims, dlv: isoDlv(dlv, pre.name, pre.targets) };
+  return { ...pre, claims, stages: stagesOf(dlv, pre.name), dlv: isoDlv(dlv, pre.name, pre.targets) };
 }
+// the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every
+// page and the builder's review name (cold test 2, C1); null when the delivery read did not answer
+export const stagesOf = (dlv: DeliveryEnvironments | null, name: string): string[] | null => (dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null);
 // loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
 export async function loadIso(name: string): Promise<ServiceModel | null> {
   const r = await resolve('service', name).catch(() => null);
@@ -486,7 +493,7 @@ export async function serviceCode(name: string, key: string): Promise<CodeSpec |
   const d = await detail('service', key).catch(() => null);
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
   const cmd = `pacto fleet get service:${name}`;
-  const cur = d.service.currentRevision?.key;
+  const cur = pageRevision(d.service)?.key;
   const [code, dlv, rev] = await Promise.all([codeFor(name, cur, cmd).catch(() => arrivesCode(name, cmd)), readEnvironments({ service: name }).catch(() => null), cur ? detail('revision', cur).catch(() => null) : null]);
   const deployments = d.service.deployments?.items ?? [];
   const id = rev && isRevisionDetail(rev) ? (rev.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
@@ -657,7 +664,7 @@ export async function loadContract(name: string, version?: string) {
   const svc = s && isServiceDetail(s) ? s.service : undefined;
   // a service nobody declared exists but has no contract: its page says so and offers to declare it
   if (s?.entity.declaration === 'inferred') return { model: { kind: 'nocontract' as const, name } };
-  if (!version) revKey = svc?.currentRevision?.key;
+  if (!version) revKey = svc ? pageRevision(svc)?.key : undefined;
   if (!revKey) return { name, version, candidates: [] };
   const d = await detail('revision', revKey);
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };

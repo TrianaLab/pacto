@@ -41,7 +41,7 @@
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import ContactLinks from '../../kit/ContactLinks.svelte';
-  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink } from '../../kit/kit.ts';
+  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
@@ -69,7 +69,10 @@
   const fix1 = $derived(todo.find((x) => x.group === 'fix' && x.raw && fixLineOf(x.raw)));
   // then a change it rolls out now (an approved promotion on its way), with what the status says beside it
   const rolling = $derived(m.dlv?.rolling?.length ? `Rolling out to ${m.dlv.rolling.join(' and ')}.` : '');
-  const verdict = $derived(dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline);
+  // a published version newer than every version that runs says so first, with what runs where beside it (cold test 2, B1)
+  const runs = $derived(andList([...new Map(m.targets.filter((t) => t.env && t.version).map((t) => [t.env, `${t.env} runs ${t.version}`])).values()]));
+  const undelivered = $derived(m.undelivered ? `${m.undelivered} is published, not delivered yet${runs ? `: ${runs}` : ''}.` : '');
+  const verdict = $derived([undelivered, dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
   const probOf = (pk?: string) => m.problems.find((x) => x.pk === pk);
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
@@ -142,7 +145,7 @@
 <PendingDrafts kind="service" name={m.name} />
 <section class="sec svc-todo" aria-labelledby="s-todo-h"><h2 class="h4" id="s-todo-h">To do {#if A}<span class="more" id="s-todo">{todo.length} of {A.label}'s {A.total}</span>{/if}</h2>
   {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
-<SvcLadder {m} title="Where it runs" />
+<SvcLadder {m} title="Where it runs" note={undelivered} />
 {#if pvs.length}<p class="more svc-pvs" data-svc-previews>{#each pvs as v (v.environment)}<span>Preview {v.environment}: {v.ready === null ? 'state unknown' : v.ready ? 'ready' : 'starting'}{v.expires ? `, until ${new Date(v.expires).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''} · <a href={withQ(`#/services/${enc}`, { edit: '1', preview: v.environment })} data-svc-preview={v.environment}>Open it in the builder</a></span>{/each}</p>{/if}
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" onclick={toEdit} title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>

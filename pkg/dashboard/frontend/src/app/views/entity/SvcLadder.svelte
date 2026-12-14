@@ -9,7 +9,8 @@
   import { openDialog } from '../../ui.svelte.ts';
   // here: the environment the page is about (the Stage page), drawn current
   // title: the section's name; a service page calls it Where it runs (#600 M16 phase 7), each box opening its Stage
-  let { m, here = '', title = 'Ladder' }: { m: DlvSvc; here?: string; title?: string } = $props();
+  // note: a line under the title, such as a published version no environment runs yet (the service page)
+  let { m, here = '', title = 'Ladder', note = '' }: { m: DlvSvc; here?: string; title?: string; note?: string } = $props();
   const L = $derived(ladderRows(m));
   // the checks on the step into an environment, in words beside their mark (cold test minor 6)
   const GATE_WORD: Record<string, string> = { ok: 'pass', warn: 'hold the change', unknown: 'not read yet' };
@@ -20,6 +21,6 @@
 
 {#snippet panel()}{#if env}<EnvPanel id={env} ro />{/if}{/snippet}
 
-{#if L}<section class="sec svc-lad" aria-labelledby="s-lad"><h2 id="s-lad" class="h4">{title} <span class="more">{plural(L.rows.length, 'environment')}{L.ladder ? `, in promotion order (ladder ${L.ladder})` : '; Pacto reads no promotion order for them'}</span></h2>{#if L.from === 'targets'}<p class="more">{L.why}</p>{/if}
+{#if L}<section class="sec svc-lad" aria-labelledby="s-lad"><h2 id="s-lad" class="h4">{title} <span class="more">{plural(L.rows.length, 'environment')}{L.ladder ? `, in promotion order (ladder ${L.ladder})` : '; Pacto reads no promotion order for them'}</span></h2>{#if note}<p class="callout info" data-svc-undelivered>{note}</p>{/if}{#if L.from === 'targets'}<p class="more">{L.why}</p>{/if}
   <div class="flow" class:svc-lad-flat={!L.ladder} role="list" aria-label="Environments of {m.name}{L.ladder ? ' in promotion order' : ''}">{#each L.rows as r, i (r.env)}{#if i && L.ladder}<span class="arrow" aria-hidden="true"></span>{#if r.gate}<span class="chipl lad-gate" data-checks={r.gate.count.text} title="Checks before {r.env}: {r.gate.label}"><span class="g g-{r.gate.tone}" aria-hidden="true">{G[r.gate.tone]}</span> {r.gate.count.said} {GATE_WORD[r.gate.tone] ?? ''}</span><span class="arrow" aria-hidden="true"></span>{/if}{/if}<span class="stn st-{complianceTone(r.comp)}" class:stn-here={r.env === here} role="listitem" data-rung={r.env} aria-current={r.env === here ? 'location' : undefined}><span class="g g-{complianceTone(r.comp)}" aria-hidden="true">{G[complianceTone(r.comp)]}</span><b>{#if r.href}<a href={r.href} title={r.stage ? `Open the Stage ${m.name} → ${r.env}` : `Open the target of ${m.name} in ${r.env}`}>{r.env}</a>{:else}{r.env}{/if}</b><span class="sub">{r.vers.length ? r.vers.map((v) => 'v' + v).join(', ') : 'version unknown'} · {complianceWord(r.comp)}{r.held ? ' · a change waits' : r.unknown ? ' · whether a change waits is unknown' : ''}</span><button type="button" class="linkb sub" data-rung-env={r.env} aria-haspopup="dialog" onclick={() => onenv(r.env)}>Environment {r.env}</button><span class="sub">on {#each r.clusters as c, k (c.name)}{k ? ', ' : ''}{#if c.href}<a href={c.href}>{c.name}</a>{:else}{c.name}{/if}{/each}</span></span>{/each}</div>
-</section>{/if}
+</section>{:else if note}<section class="sec svc-lad" aria-labelledby="s-lad"><h2 id="s-lad" class="h4">{title}</h2><p class="callout info" data-svc-undelivered>{note}</p></section>{/if}

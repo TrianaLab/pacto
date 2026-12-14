@@ -508,3 +508,29 @@ export function extendMinutes(expires: string | undefined, now: number, add: num
   const left = expires ? Math.max(0, Math.ceil((+new Date(expires) - now) / 60000)) : 0;
   return left + add;
 }
+
+// What a published service uses, drawn live in front of it from its newest published revision: each configuration that
+// claims a known offering, each offering it depends on with no configuration of it, and what its configurations attach to
+// each other. Keyed by configuration name (cold test 2, C6): a block drawn here that published a configuration becomes its
+// box (box:<svc>:<cfg>), its edges with it, so a reopened draft never holds the published copy and the draft copy both.
+type Seed = { name: string; offering: string; uses: readonly string[] };
+export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps: readonly { name: string; offering?: string }[], known: (offering: string) => boolean) {
+  const owned = (f: (n: CNode) => boolean) => c.nodes.find((n) => n.kind === 'offering' && ownerOf(c, n.id) === svc.id && f(n));
+  for (const cfg of cfgs) {
+    const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
+    if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
+    if (n || !known(cfg.offering)) continue;
+    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true });
+    c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
+  }
+  for (const d of deps) {
+    const id = `use:${svc.name}:${d.name}`;
+    if (c.nodes.some((x) => x.id === id) || cfgs.some((x) => x.offering === d.offering) || owned((x) => x.offering === d.offering)) continue;
+    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true });
+    c.edges.push({ id, kind: 'claim', from: svc.id, to: id, pub: true });
+  }
+  for (const cfg of cfgs) for (const u of cfg.uses) {
+    const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
+    if (!c.edges.some((x) => x.kind === 'attach' && x.from === a && x.to === t) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
+  }
+}
