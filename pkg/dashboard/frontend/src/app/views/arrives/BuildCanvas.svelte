@@ -13,7 +13,6 @@
   import Cli from '../../kit/Cli.svelte';
   import ConnectionEnv from './ConnectionEnv.svelte';
   import CodeBtn from '../../kit/CodeBtn.svelte';
-  import MenuButton from '../../kit/MenuButton.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
@@ -242,6 +241,7 @@
 
   // ── placing from the palette (drag onto the room or onto a block, or Enter on the item) ──
   let startMenu = $state(false);
+  let helpOn = $state(false);
   function place(item: PaletteItem, onto = '') {
     if (item.muted) { say(`${item.label} is ${item.muted}: accept it in Build first.`); return; }
     if (item.gp) { addService({ k: 'golden-path', ref: gpRef(item.gp), gp: item.gp.n }, uniqName(c, item.gp.n === 'shared-gateway' ? 'edge-gw' : 'svc'), item.gp.n.includes('gateway')); return; }
@@ -328,12 +328,15 @@
     } catch (e) { pvErr = refusalOf(e); } finally { pvBusy = false; }
   }
   async function readPreview() {
-    if (!pv) return;
-    pst = await api.blockPreviewState(pv.environment).catch(() => null);
-    if (pst) { pvState = pst.unread ? 'unknown' : pst.ready ? 'ready' : 'starting'; return; }
-    const l = await api.fleetEntities({ kinds: ['environment'], text: pv.environment, limit: 5 }).catch(() => null);
-    const e = l?.entities?.find((x) => x.label === pv!.environment || x.key.endsWith(pv!.environment));
-    pvState = e ? e.status || 'provisioning' : 'requested';
+    const env0 = pv?.environment;
+    if (!env0) return;
+    const st = await api.blockPreviewState(env0).catch(() => null);
+    if (pv?.environment !== env0) return; // discarded or replaced meanwhile
+    pst = st;
+    if (st) { pvState = st.unread ? 'unknown' : st.ready ? 'ready' : 'starting'; return; }
+    const l = await api.fleetEntities({ kinds: ['environment'], text: env0, limit: 5 }).catch(() => null);
+    const e = l?.entities?.find((x) => x.label === env0 || x.key.endsWith(env0));
+    if (pv?.environment === env0) pvState = e ? e.status || 'provisioning' : 'requested';
   }
   async function discard() {
     if (!pv) return;
@@ -402,9 +405,8 @@
 
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
-  <h1 class="cb-h1">Canvas</h1><details class="cb-help"><summary aria-label="What the canvas is">?</summary><p class="card cb-menu">Place building blocks in an environment and connect them. Every change is a draft until you publish; Preview runs it in a temporary environment first. <a href="#/build/path">Path to production</a> holds the environments and ladders.</p></details>
-  {#if envs.length}<label class="cb-envp"><span class="visually-hidden">Environment</span><select data-cb-envsel aria-label="Environment" value={env} onchange={(e) => { location.hash = withQ('#/build/canvas', { env: e.currentTarget.value }); }}>{#each envs as r (r.id)}<option value={r.name}>{r.name}</option>{/each}</select></label>
-    {#if can}<MenuButton label="⋯" aria="Environments and ladders" btn="sm" data={{ 'data-cb-envmenu': '1' }}><a role="menuitem" href="#/build/path?focus=new:env" data-cb-newenv="1">New environment</a><a role="menuitem" href="#/build/path?new=ladder" data-cb-newlad="1">New ladder</a><a role="menuitem" href="#/build/path?focus=env:{encodeURIComponent(envs.find((r) => r.name === env)?.id ?? '')}" data-cb-place="1">Where {env} runs</a></MenuButton>{/if}{/if}
+  <h1 class="cb-h1">Canvas</h1><span class="cb-helpw"><button type="button" class="cb-help" aria-label="About the canvas" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => { helpOn = !helpOn; if (helpOn) say('Place building blocks in an environment and connect them. Every change is a draft until you publish.'); }} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">Place building blocks in an environment and connect them. Every change is a draft until you publish; Preview runs it in a temporary environment first.</span></span>
+  {#if envs.length}<label class="cb-envp"><span class="visually-hidden">Environment</span><select data-cb-envsel aria-label="Environment, or a new environment or ladder" value={env} onchange={(e) => { const v = e.currentTarget.value; location.hash = v === '+env' ? '#/build/path?focus=new:env' : v === '+ladder' ? '#/build/path?new=ladder' : withQ('#/build/canvas', { env: v }); }}>{#each envs as r (r.id)}<option value={r.name}>{r.name}</option>{/each}{#if can}<option value="+env">New environment…</option><option value="+ladder">New ladder…</option>{/if}</select></label>{/if}
   <span class="cb-hsp"></span>
   {#if can}<div class="cb-new"><button type="button" class="btn primary sm" data-cb-newsvc="1" aria-expanded={startMenu} onclick={() => (startMenu = !startMenu)}><span aria-hidden="true">+</span>{' '}New service</button>
     {#if startMenu}<ul class="cb-starts card" role="menu" aria-label="Start a new service">{#each STARTS as [k, t, m] (k)}<li role="none"><button type="button" role="menuitem" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}
@@ -436,7 +438,7 @@
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
       {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Preview</button></span>{/if}
       <span class="more cb-count">{plural(c.nodes.length, 'block')} · {plural(c.edges.length, 'connection')}</span>
-      <span class="cb-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm" aria-label="Zoom out" data-cb-zout="1" onclick={() => zoomBy(1 / 1.25)}>−</button><button type="button" class="btn sm" data-cb-fit="1" onclick={() => { moved = false; fit(); }}>Fit</button><button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} onclick={tidy}>Tidy up</button><button type="button" class="btn sm" aria-label="Zoom in" data-cb-zin="1" onclick={() => zoomBy(1.25)}>+</button></span>
+      <span class="cb-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm" aria-label="Zoom out" data-cb-zout="1" onclick={() => zoomBy(1 / 1.25)}>−</button><button type="button" class="btn sm" data-cb-fit="1" onclick={() => { moved = false; fit(); say(`Every block shows, at ${Math.round(k * 100)}%.`); }}>Fit</button><span class="more cb-pct" aria-live="polite" data-cb-zoom>{Math.round(k * 100)}%</span><button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} onclick={tidy}>Tidy up</button><button type="button" class="btn sm" aria-label="Zoom in" data-cb-zin="1" onclick={() => zoomBy(1.25)}>+</button></span>
       <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" onclick={() => (sideOpen = !sideOpen)}>Details</button>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -455,7 +457,8 @@
           <g class="cb-node st-{st}" class:pv-ready={mode === 'preview' && boxOf(n)?.state === 'ready'} class:pv-prov={mode === 'preview' && !!boxOf(n) && boxOf(n)?.state !== 'ready' && boxOf(n)?.state !== 'failed'} class:pv-bad={mode === 'preview' && boxOf(n)?.state === 'failed'} class:sel={sel === n.id} class:from={from === n.id} class:lit={lit?.has(n.id)} class:dim={lit && !lit.has(n.id) && from !== n.id} data-cb-node={n.id} data-cb-name={n.name} data-cb-kind={n.kind} transform="translate({p.x} {p.y})" tabindex="0" role="button"
             aria-label="{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''} {n.name}{st === 'err' ? ', refused' : ''}{lit?.has(n.id) ? ', a target' : ''}" onpointerdown={(e) => moveStart(e, n.id)} onclick={() => { if (justMoved) return; if (from && from !== n.id) join(n.id); else { sel = n.id; } }} onkeydown={(e) => key(e, n.id)}>
             <rect width={W} height={H} rx="8" /><text class="cb-nk" x="12" y="20">{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''}</text><text class="cb-nn" x="12" y="40">{n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name}</text>
-            {#if n.kind === 'offering' && !ownerOf(c, n.id)}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">unclaimed</text>{/if}
+            {#if n.kind === 'offering' && !ownerOf(c, n.id)}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">unclaimed</text>
+            {:else if n.kind === 'offering' && offs.find((o) => o.n === n.offering)?.fam === 'route' && !n.values?.gateway && !n.pub}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">own gateway</text>{/if}
             {#if mode === 'preview' && boxOf(n)?.url}<a href={boxOf(n)?.url} target="_blank" rel="noopener" class="cb-mark" data-cb-boxapp={n.name}><text x={W - 12} y={H - 8} text-anchor="end">Open app ↗</text></a>
             {:else if marks[n.id]}<a href={dataHref(n)} class="cb-mark" class:bad={!marks[n.id].ok} data-cb-mark={marks[n.id].ok ? 'ok' : 'failed'}><text x={W - 12} y={H - 8} text-anchor="end">{marks[n.id].text}</text></a>{/if}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -504,6 +507,7 @@
             {#if c.edges.some((e) => e.kind === 'dep' && e.from === selN.id && !e.pub)}<p class="callout info">{selN.name} restarts on publish: each service it calls lets it in by a new pod label.</p>{/if}
           {:else if selOff}
             {#if attachable(selN.offering, P)}<p class="more" data-cb-attaches>Attaches to {[...new Set(P.filter((p) => p.attachable === selN.offering).map((p) => p.target))].join(', ')}{hintOf(selN.offering ?? '', P) ? `; usually ${hintOf(selN.offering ?? '', P)}` : ''}.</p>{/if}
+            {#if selOff.fam === 'route' && !selN.values?.gateway}{@const gws = c.nodes.filter((x) => x.gateway)}<p class="more" data-cb-owngw>This route uses its own gateway.{#if gws.length} To send it through a shared one, connect its service to {gws.map((x) => x.name).join(' or ')}.{:else} To share one, place a gateway service: New service, From golden path shared-gateway.{/if}</p>{/if}
             {#if !ownerOf(c, selN.id)}<p class="callout warn">No service claims {selN.name} yet: drag from a service onto it{attachable(selN.offering, P) ? ', or drag it onto what it attaches to' : ''}.</p>{/if}
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}{#if selN.pub && ownerOf(c, selN.id)}: <a href={dataHref(selN)} data-cb-boxpage="1">its backups</a>{:else}, once published{/if}.</p>
             {:else if backupKind(selN) && can}<button type="button" class="linkb more" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Add a backup</button>{/if}

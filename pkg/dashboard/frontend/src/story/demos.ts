@@ -5,6 +5,7 @@
 //   offer        offer something to teams: Build > Offer something > + New offering > an interface and its name > the adapter > Publish > Offerings
 //   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Uses and Requested by
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
+//   preview      try a change before it ships: Canvas > + New service > Preview > ready > Discard
 import { api } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { actAs, approve, approved, approveHeld, bookend, goto, path, q, stay, until, verdict } from './frames.ts';
@@ -378,5 +379,71 @@ export const ENVIRONMENT: Story = {
     }),
     bookend({ id: 'explore', act: 'end', world: 1, route: '#/build/path', action: 'Explore freely.',
       narration: 'You put staging between test and prod and published it; every page reads the new ladder. Path to production is yours now, with the same data.' }),
+  ],
+};
+
+// ---- Try a change before it ships ----
+// Build > Canvas (#452 Lane M item 12): place a new service in the dev room, run it in a preview (a temporary vcluster
+// environment the demo's adapter makes ready a few seconds later), watch it turn ready, then discard it.
+const PROOM = 'dev';
+const CANVAS = `#/build/canvas?env=${PROOM}`;
+const onCanvas = () => path() === '/build/canvas';
+const changes = () => Number(q<HTMLElement>('#app [data-cb-bar]')?.dataset.cbBar ?? 0);
+const pvBar = () => q<HTMLElement>('#app [data-cb-pv]');
+const pvReady = () => pvBar()?.dataset.cbPv === 'ready';
+
+export const PREVIEW: Story = {
+  id: 'preview', title: 'Try a change before it ships', line: 'Run a change in a temporary environment, see it work, then publish or discard it.',
+  acts: { place: 'Place', preview: 'Preview', ready: 'Ready', discard: 'Discard' },
+  recap: [
+    ['Place', `a new service in the ${PROOM} room, a draft nobody published`],
+    ['Preview', 'the change runs in a temporary environment of its own, as a prerelease'],
+    ['Ready', 'its environment and every box read ready, with the time left'],
+    ['Discard', 'the preview ends and the promoter retires its environment'],
+  ],
+  world: async () => { await actAs('alice'); },
+  frames: [
+    bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Try a change before it ships.' }),
+    step({
+      id: 'place', act: 'place', pace: 'hold', action: 'Place a new service from scratch.', detected: 'service placed',
+      narration: `The canvas draws the ${PROOM} room. Press + New service and start one from scratch: it is a draft until you publish.`,
+      route: () => stay(onCanvas(), CANVAS),
+      target: () => q<HTMLElement>('#app [data-cb-start="scratch"]') ?? q<HTMLElement>('#app [data-cb-newsvc]'),
+      done: () => changes() > 0,
+      result: () => q<HTMLElement>('#app [data-cb-bar]'),
+      async skip() {
+        if (!q('#app [data-cb-start="scratch"]')) click(q('#app [data-cb-newsvc]'));
+        await until(() => q('#app [data-cb-start="scratch"]'));
+        click(q('#app [data-cb-start="scratch"]'));
+        await until(() => changes() > 0);
+      },
+    }),
+    step({
+      id: 'preview', act: 'preview', pace: 'hold', action: 'Preview it.', detected: 'preview started',
+      narration: 'Press Preview: the change runs in a temporary environment built from the vcluster offering, as a prerelease nobody else gets.',
+      route: () => stay(onCanvas(), CANVAS),
+      target: () => q<HTMLElement>('#app [data-cb-preview]'),
+      done: () => !!pvBar(),
+      result: pvBar,
+    }),
+    step({
+      id: 'ready', act: 'ready', pace: 'hold', action: 'Watch it turn ready.', detected: 'ready',
+      narration: 'The platform provisions the environment and runs the service there. In a few seconds every box reads ready, and the bar counts down the time left.',
+      route: () => stay(onCanvas(), CANVAS),
+      target: pvBar,
+      done: pvReady,
+      result: pvBar,
+      async skip() { await until(pvReady, 300); },
+    }),
+    step({
+      id: 'discard', act: 'discard', pace: 'hold', action: 'Discard the preview.', detected: 'preview discarded',
+      narration: 'You saw it work. Publish ships the reviewed plan unchanged; Discard ends the preview and the promoter retires its environment. Discard it.',
+      route: () => stay(onCanvas(), CANVAS),
+      target: () => q<HTMLElement>('#app [data-cb-discard]'),
+      done: () => onCanvas() && !pvBar(),
+      result: () => q<HTMLElement>('#app [data-cb-bar]'),
+    }),
+    bookend({ id: 'explore', act: 'end', world: 1, route: CANVAS, action: 'Explore freely.',
+      narration: 'You ran a change in a temporary environment, saw it ready and discarded it. The canvas is yours now, with the same data.' }),
   ],
 };

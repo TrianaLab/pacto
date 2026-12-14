@@ -179,7 +179,7 @@ type TemporaryEnvironment struct {
 	Service string `json:"service"`
 	Expires string `json:"expires,omitempty" doc:"Declared RFC 3339 time it is meant to end"`
 	Expired bool   `json:"expired,omitempty" doc:"Inferred: expires is at or before the answer's asOf. Nothing is deleted"`
-	Owner   string `json:"owner,omitempty" doc:"Its declared owner team, else who signed the revision that declares it"`
+	Owner   string `json:"owner,omitempty" doc:"Its declared owner team, else who signed the revision that declares it (its first verified signer, else its publisher label)"`
 	From    string `json:"from,omitempty" doc:"For a preview (preview-<id>): the environment its service otherwise runs in, empty when none is known"`
 }
 
@@ -200,7 +200,7 @@ func (q *Query) TemporaryEnvironments(asOf time.Time) []TemporaryEnvironment {
 				continue
 			}
 			seen[k] = true
-			t := TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf), Owner: PublisherLabel(revisionSignature(r))}
+			t := TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf), Owner: requester(r)}
 			if e.Owner != nil && e.Owner.Team != "" {
 				t.Owner = e.Owner.Team
 			}

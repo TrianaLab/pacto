@@ -262,3 +262,16 @@ func (w demoBlockWriter) previewRevision(now block.Plan, who string) (block.Ref,
 	}
 	return refOf(rev), false, err
 }
+
+// previewTurn is ready after the adapter's turn on preview revision rev at
+// now: the reports of each preview environment rev runs in added, or, for
+// a discard (rev runs in none), the reports of the environment it ends
+// removed, so its cluster leaves as the promoter retires it.
+func previewTurn(ready []fleet.RawProvisioning, rev fleet.RawRevision, now time.Time) []fleet.RawProvisioning {
+	if len(previewEnvs(rev)) > 0 {
+		return append(ready, previewReady(rev, now)...)
+	}
+	id, _ := block.PreviewOf(rev.Bundle.Contract.Service.Version)
+	gone := block.PreviewEnvironment(id)
+	return slices.DeleteFunc(slices.Clone(ready), func(r fleet.RawProvisioning) bool { return r.Environment == gone })
+}

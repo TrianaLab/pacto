@@ -190,6 +190,9 @@ func TestPreviewBoxStates(t *testing.T) {
 	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredNo, Secret: "s"}); c.OK == nil || *c.OK || c.Why == "" {
 		t.Errorf("not wired %+v", c)
 	}
+	if got := requester(&ContractRevision{Provenance: &BundleProvenance{Signers: []VerifiedSigner{{Subject: "alice@acme.io"}}}}); got != "alice@acme.io" {
+		t.Errorf("requester %q", got)
+	}
 	if previewTTL("soon", fixedNow()) != 0 {
 		t.Error("an unparsed expiry has time left")
 	}

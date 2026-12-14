@@ -443,6 +443,13 @@ test.describe('the short demos', () => {
     await expect(app(page).locator('#lm-host [data-mseg^="test>staging>prod|staging>prod"]').first()).toBeAttached({ timeout: T });
   });
 
+  test('try a change before it ships: a new service runs in a preview, turns ready and is discarded', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'preview', problems)).toEqual(['place', 'preview', 'ready', 'discard']);
+    expect(problems).toEqual([]);
+  });
+
   // A curious reader (demo QA, #600 M16 phase 13b-1): a reader who leaves the step's page is offered the way back, browser
   // Back re-routes the page with the address, a Skip whose action cannot happen never says Detected, and the demo bar
   // stays in reach when the story scrolls.

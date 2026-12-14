@@ -177,6 +177,7 @@ func (d *demoDelivery) registryStage(svc, env, ns string) *delivery.StageObject 
 	s.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 	s.Status.Applier = adoptedApplier(s, d.clock())
 	d.streams[stageKey(ns, svc)] = &stream{}
+	d.judge(s, stamp(d.clock())) // the watch judges what it publishes (source_delivery_trust.go)
 	return s
 }
 
@@ -209,7 +210,8 @@ func (d *demoDelivery) dataStages(src *EmbedSource, byRef map[string]*contract.B
 	run := func(st *delivery.StageObject, r fleet.RawRevision) {
 		refs, _ := validation.ResolveConfigRefs(context.Background(), r.Bundle.Contract, r.Bundle.FS, validation.ConfigRefOptions{Resolver: refResolver{src, byRef}})
 		d.locked[r.Digest] = delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle, ConfigRefs: refs}
-		st.Status.Pointer, st.Status.Verified, st.Status.Offered = r.Digest, []string{r.Digest}, []string{r.Digest}
+		st.Status.Pointer, st.Status.Verified, st.Status.Offered, st.Status.Published = r.Digest, []string{r.Digest}, []string{r.Digest}, []string{r.Digest}
+		d.judge(st, stamp(d.clock()))
 	}
 	subs, _ := demoBackupsRevision(src, byRef)
 	st := d.registryStage(backupsService, "production", backupsNamespace)

@@ -54,7 +54,7 @@ type PreviewConnection struct {
 // unknown.
 type PreviewState struct {
 	Environment string              `json:"environment" doc:"The preview's environment, preview-<id>"`
-	Owner       string              `json:"owner" doc:"Who asked for the preview: who signed the revisions that declare it"`
+	Owner       string              `json:"owner" doc:"Who asked for the preview: the first signer of the revision that declares it, else its publisher label"`
 	From        string              `json:"from,omitempty" doc:"The environment the previewed services otherwise run in; empty when none is known"`
 	Expires     string              `json:"expires,omitempty" doc:"When the promoter retires the environment, RFC 3339"`
 	TTLLeft     int                 `json:"ttlLeft" doc:"Seconds until expires, 0 once it passed or when it is unknown"`
@@ -98,9 +98,7 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 // with each offering it consumes and the connection to it.
 func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets []*TargetRecord, env *ProvisioningStatus) {
 	name := dc.rev.Service
-	if st.Owner == "" {
-		st.Owner = PublisherLabel(revisionSignature(dc.rev))
-	}
+	st.Owner = cmp.Or(st.Owner, requester(dc.rev))
 	if dc.env.Expires != "" && (st.Expires == "" || dc.env.Expires < st.Expires) {
 		st.Expires = dc.env.Expires
 	}
@@ -114,6 +112,15 @@ func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets 
 		st.Boxes = append(st.Boxes, offeringBox(name, cfg, p))
 		st.Connections = append(st.Connections, wiredConnection(name, cfg.Name, p))
 	}
+}
+
+// requester is who asked for revision rev: the first signer its signature
+// verified, else its publisher label.
+func requester(rev *ContractRevision) string {
+	if p := rev.Provenance; p != nil && len(p.Signers) > 0 && p.Signers[0].Subject != "" {
+		return p.Signers[0].Subject
+	}
+	return PublisherLabel(revisionSignature(rev))
 }
 
 // previewFrom is the environment the service of dc otherwise runs in: the
@@ -150,7 +157,7 @@ func serviceBox(rev *ContractRevision, targets []*TargetRecord, env *Provisionin
 		}
 	}
 	if len(mine) == 0 {
-		if s, why := phaseBox(envPhase(env), "the environment is "+strings.ToLower(envPhase(env))); s != BoxReady {
+		if s, why := phaseBox(envPhase(env), "the environment is "+strings.ToLower(envPhase(env))); s == BoxFailed || s == BoxProvisioning {
 			b.State, b.Why = s, why
 		}
 		return b

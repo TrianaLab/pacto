@@ -49,6 +49,7 @@ entries:
     view: services/*/data
     url: '#/services/payments-service/data/postgresql'
     nav: home
+    aka: [data box page, box page]
     question: Is this data store backed up, and how do I restore it?
     cli: delivery plan
     mcp: pacto_delivery_operation_plan

@@ -35,8 +35,9 @@ func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
 		Blocks: k, BlockWrites: demoBlockWriter{k: k, who: func(*http.Request) string { return story.Alice.User }, tab: tab}})
 	return h, func() {
 		for _, r := range pending {
-			f.ready = append(f.ready, previewReady(r, demoNow())...)
+			f.ready = previewTurn(f.ready, r, demoNow())
 		}
+		pending = nil
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +67,7 @@ func TestDemoPreview(t *testing.T) {
 	add := map[string]any{"add_configuration_refs": []any{
 		map[string]any{"name": "web", "ref": routeRef(t, f.cur.Load()), "configuration": "provisioning", "required": true,
 			"values": map[string]any{"host": "loyalty.apps.example.io", "visibility": "public"}},
-		map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:17.2.0@" + demoDigest(f.src, "postgresql", "17.2.0"), "required": true, "configuration": "provisioning", "values": map[string]any{"class": "small", "version": "17"}},
+		map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"), "required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}},
 	}}
 	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
 	var plan struct {
@@ -78,13 +79,24 @@ func TestDemoPreview(t *testing.T) {
 	if len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || !strings.Contains(pv.Steps[0].Ref, "-preview."+pv.ID) {
 		t.Fatalf("preview %+v", pv)
 	}
-	if dbgHook != nil {
-		dbgHook(t, f.cur.Load())
-	}
-	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.From == "" || len(st.Boxes) != 3 {
+	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.Owner != story.Alice.User || len(st.Boxes) != 3 {
 		t.Fatalf("before the adapter: %d %+v", code, st)
 	}
 	adapter()
+	checkReadyPreview(t, h, pv)
+	var out dashboard.BlockPublishedSet
+	post(t, h, "/api/block/preview/discard", dashboard.BlockPreviewDiscardInput{Refs: []string{pv.Steps[0].Ref}}, &out)
+	adapter()
+	if code, _ := previewState(t, h, pv.Environment); len(out.Steps) != 1 || code != http.StatusNotFound {
+		t.Fatalf("discard %+v, then %d", out, code)
+	}
+}
+
+// checkReadyPreview: once the adapter's turn ran, the service and its
+// database read ready with the connection working, and the route opens the
+// demo app page naming the service and the version that answers.
+func checkReadyPreview(t *testing.T, h http.Handler, pv block.Preview) {
+	t.Helper()
 	_, st := previewState(t, h, pv.Environment)
 	byName := map[string]fleet.PreviewBox{}
 	for _, b := range st.Boxes {
@@ -99,11 +111,6 @@ func TestDemoPreview(t *testing.T) {
 		if c.To == previewService+"/points" && (c.OK == nil || !*c.OK) {
 			t.Errorf("connection %+v", c)
 		}
-	}
-	var out dashboard.BlockPublishedSet
-	post(t, h, "/api/block/preview/discard", dashboard.BlockPreviewDiscardInput{Refs: []string{pv.Steps[0].Ref}}, &out)
-	if code, _ := previewState(t, h, pv.Environment); len(out.Steps) != 1 || code != http.StatusNotFound {
-		t.Fatalf("discard %+v, then %d", out, code)
 	}
 }
 
@@ -133,5 +140,3 @@ func routeRef(t *testing.T, q *fleet.Query) string {
 	t.Fatal("no http-route offering")
 	return ""
 }
-
-var dbgHook func(*testing.T, *fleet.Query)

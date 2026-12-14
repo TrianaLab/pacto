@@ -209,7 +209,7 @@ test('with reduced motion the spotlight is a still highlight', async ({ page }, 
 // what the story points at shows, unclipped and on top, the spotlight outlines it to within 2px and the coach line never
 // covers it (spotProblems). A target below the fold of a dialog's own scroll box (the Fix's Publish, the story's
 // chapter 2 before 2026-12-12) fails here.
-const DEMOS = ['fix', 'delivery', 'offer', 'request', 'environment'] as const;
+const DEMOS = ['fix', 'delivery', 'offer', 'request', 'environment', 'preview'] as const;
 for (const [w, h] of [[1280, 800], [1440, 900]] as const) for (const id of DEMOS) {
   test(`every step of the ${id} demo shows what it points at, at ${w}x${h}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'the desktop and laptop windows');

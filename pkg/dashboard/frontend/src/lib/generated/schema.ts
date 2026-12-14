@@ -9643,6 +9643,8 @@ export interface components {
             state: "ready" | "provisioning" | "failed" | "unknown";
             /** @description For a route: the address its declared host serves */
             url?: string;
+            /** @description For a service: the version the preview runs */
+            version?: string;
             /** @description Why the box is not ready, in words */
             why?: string;
         };
@@ -9664,7 +9666,7 @@ export interface components {
             expires?: string;
             /** @description The environment the previewed services otherwise run in; empty when none is known */
             from?: string;
-            /** @description Who asked for the preview: who signed the revisions that declare it */
+            /** @description Who asked for the preview: the first signer of the revision that declares it, else its publisher label */
             owner: string;
             /** @description The environment is ready for deliveries and every box is ready */
             ready: boolean;
@@ -10859,7 +10861,7 @@ export interface components {
             /** @description For a preview (preview-<id>): the environment its service otherwise runs in, empty when none is known */
             from?: string;
             name: string;
-            /** @description Its declared owner team, else who signed the revision that declares it */
+            /** @description Its declared owner team, else who signed the revision that declares it (its first verified signer, else its publisher label) */
             owner?: string;
             service: string;
         };

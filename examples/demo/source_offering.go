@@ -541,24 +541,25 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	case folds && now.Change.Preview != "":
 		return w.previewRevision(now, who)
 	case folds && newService(now.Change):
-		rev, err := requestRevision(now, who)
-		if err == nil {
-			err = w.tab.onRevision(rev)
-		}
-		return refOf(rev), false, err
+		return w.foldNew(requestRevision(now, who))
 	case folds && (fix || isRequest(now.Change)):
 		return w.nextRevision(now, who, fix)
 	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
-		rev, err := starterRevision(now, who)
-		if err == nil {
-			err = w.tab.onRevision(rev)
-		}
-		if err != nil {
-			return block.Ref{}, false, err
-		}
-		return refOf(rev), false, nil
+		return w.foldNew(starterRevision(now, who))
 	}
 	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
+}
+
+// foldNew folds rev, a block's first revision, into the fleet the tab reads
+// and answers its reference; err, from drafting it, folds nothing.
+func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) (block.Ref, bool, error) {
+	if err == nil {
+		err = w.tab.onRevision(rev)
+	}
+	if err != nil {
+		return block.Ref{}, false, err
+	}
+	return refOf(rev), false, nil
 }
 
 // nextRevision folds the service's next revision, a Fix (fix) or a request

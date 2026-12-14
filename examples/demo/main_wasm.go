@@ -244,12 +244,17 @@ func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
 }
 
 // previewLater is the adapter's turn after a person published preview
-// revision rev: demoReadyAfter later it reports the preview's environment
-// and each configuration Ready and the tab refolds, its cluster joined.
+// revision rev (previewTurn): demoReadyAfter later it reports the preview's
+// environment and each configuration Ready and the tab refolds, its cluster
+// joined; a discard retires the environment at once.
 func (f *demoFolder) previewLater(rev fleet.RawRevision) {
+	wait := demoReadyAfter
+	if len(previewEnvs(rev)) == 0 {
+		wait = 0
+	}
 	go func() {
-		time.Sleep(demoReadyAfter)
-		f.ready = append(f.ready, previewReady(rev, time.Now())...)
+		time.Sleep(wait)
+		f.ready = previewTurn(f.ready, rev, demoNow())
 		if err := f.fold(); err != nil {
 			js.Global().Get("console").Call("error", "the preview did not fold: "+err.Error())
 		}
