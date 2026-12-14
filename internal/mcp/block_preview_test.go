@@ -41,7 +41,7 @@ const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1
 // TestAppURL: the first route of a plan's contract gives the address; a
 // contract with none, or none that parses, gives none.
 func TestAppURL(t *testing.T) {
-	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": ""} {
+	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
 		if got := appURL(block.Plan{Declarations: []byte(decl)}); got != want {
 			t.Errorf("%q: %q", decl, got)
 		}

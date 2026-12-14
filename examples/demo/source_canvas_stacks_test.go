@@ -60,17 +60,7 @@ func TestDemoStackClaims(t *testing.T) {
 	if gw.Workload != "" || len(gw.Configurations) != 1 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") {
 		t.Errorf("gateway = workload %v, configurations %+v", gw.Workload, gw.Configurations)
 	}
-	routes := 0
-	for _, s := range bookingsStack {
-		for _, c := range newest[s.name].Contract.Configurations {
-			if strings.Contains(c.Ref, "-route@") {
-				routes++
-				if c.Values["gateway"] != stackGateway {
-					t.Errorf("%s %s routes through %v", s.name, c.Name, c.Values["gateway"])
-				}
-			}
-		}
-	}
+	routes := stackRoutes(t, newest)
 	if routes != 6 {
 		t.Errorf("%d routes through %s, want 6", routes, stackGateway)
 	}
@@ -80,6 +70,24 @@ func TestDemoStackClaims(t *testing.T) {
 			t.Errorf("%s backups = %+v (%v), want a policy %v", svc, v, err, policy)
 		}
 	}
+}
+
+// stackRoutes counts the route configurations of the stack's services,
+// each of which must route through the shared gateway.
+func stackRoutes(t *testing.T, newest map[string]*fleet.ContractRevision) int {
+	routes := 0
+	for _, s := range bookingsStack {
+		for _, c := range newest[s.name].Contract.Configurations {
+			if !strings.Contains(c.Ref, "-route@") {
+				continue
+			}
+			routes++
+			if c.Values["gateway"] != stackGateway {
+				t.Errorf("%s %s routes through %v", s.name, c.Name, c.Values["gateway"])
+			}
+		}
+	}
+	return routes
 }
 
 // TestDemoGatewayOffering: the starter gateway and grpc-route are offerings

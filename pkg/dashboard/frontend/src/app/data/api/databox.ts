@@ -11,7 +11,8 @@ export type DataBox = { service: string; name: string; offering: string; ref: st
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 
 // The configurations of a service's current revision, each with the offering it claims; null when Pacto could not read it
-export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string }[] | null> {
+// uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)
+export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[] }[] | null> {
   return cached(`databox:cfgs:${service}`, async () => {
     const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
     const key = l.entities?.find((e) => e.label === service)?.key;
@@ -20,8 +21,9 @@ export async function boxesOf(service: string): Promise<{ name: string; ref: str
     const rev = d.entity.kind === 'service' ? (d as { service: { currentRevision?: { key?: string } } }).service.currentRevision?.key : undefined;
     const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
     if (r?.entity.kind !== 'revision') return null;
-    const items = ((r as unknown as { revision: { configurations?: { items?: { name?: string; ref?: string }[] | null } } }).revision.configurations?.items ?? []);
-    return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? '') }));
+    const items = ((r as unknown as { revision: { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { value?: string }[] | null } }[] | null } } }).revision.configurations?.items ?? []);
+    const names = new Set(items.map((c) => c.name ?? ''));
+    return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))] }));
   }).catch(() => null);
 }
 
@@ -30,7 +32,7 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
   const [cfgs, dlv] = await Promise.all([boxesOf(service), Promise.resolve().then(() => api.deliveryEnvironments({ service })).catch(() => null)]);
   const c = cfgs?.find((x) => x.name === name);
   if (!c) return null;
-  const envs = [...new Set((dlv?.members ?? []).filter((m) => m.service?.name === service).map((m) => m.environment).filter(Boolean))] as string[];
+  const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];
   const backups = await api.fleetBackups(service, name, env || envs[0]).catch((e: unknown) => { void e; return null; });
   return { service, ...c, envs, backups };
 }

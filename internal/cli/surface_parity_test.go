@@ -768,7 +768,7 @@ func blockRows() []surfaceRow {
 			{"block plan --reset", "", "", whyEdit},
 			{"block plan --implements", "", "", "the CLI spells edit.implements --implements <ref>: pacto_block_plan and the dashboard set it in edit"},
 			{"block plan --attach", "", "", "the CLI spells edit.attach --attach <attachable>=<target>: pacto_block_plan and the dashboard set it in edit"},
-			{"", "", "GET /api/block/attachments", "the canvas highlights the targets an attachable may drop on; the CLI and pacto_block_plan apply the same rule to edit.attach and name the targets that take it in the refusal"},
+			{"", "", "GET /api/block/attachments", "covered by pacto_block_plan: edit.attach applies the same rule and its refusal names the targets that take the attachable; the canvas reads every pair at once to highlight the targets while dragging"},
 			{"", "", "GET /api/block/connection", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},
 			{"", "", "GET /api/block/connection?offering", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},
 			{"", "", "GET /api/block/connection?environment", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},

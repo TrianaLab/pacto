@@ -153,13 +153,33 @@ test.describe('UC-CANVAS', () => {
     await expect(nodes.first()).toBeVisible();
   });
 
-  test('[UC-CANVAS] happy: Preview runs the reviewed services in a temporary environment, or says why it cannot', async ({ page }) => {
+  test('[UC-CANVAS] happy: Preview runs the reviewed services in a temporary environment you can watch, then discard', async ({ page }) => {
     await open(page, `#/build/canvas?env=${ENV}`);
     await view(page).locator('[data-cb-newsvc]').click();
     await view(page).locator('[data-cb-start="scratch"]').click();
     await view(page).locator('[data-cb-preview]').click();
-    await expect(view(page).locator('[data-cb-pv]').or(view(page).locator('[data-cb-pverr]')).first(), 'the preview starts, or its refusal names its code').toBeVisible({ timeout: 20_000 });
-    if (await view(page).locator('[data-cb-pv]').count()) { await view(page).locator('[data-cb-discard]').click(); await expect(view(page).locator('[data-cb-msg]').filter({ hasText: 'Preview discarded' }).or(view(page).locator('[data-cb-pverr]')).first(), 'the discard ends the preview, or names why not').toBeVisible(); }
+    const bar = view(page).locator('[data-cb-pv]');
+    await expect(bar.or(view(page).locator('[data-cb-pverr]')).first(), 'the preview starts, or its refusal names its code').toBeVisible({ timeout: 20_000 });
+    test.skip(!(await bar.count()), 'the host refused the preview');
+    await expect(view(page).locator('[data-cb-mode="preview"]'), 'the room shows the preview').toHaveAttribute('aria-pressed', 'true');
+    await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
+    await expect(bar).toContainText(/left/);
+    expect(await geometry(page), 'a clean drawing in preview').toEqual([]);
+    await view(page).locator('[data-cb-discard]').click();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('Preview discarded', { timeout: 20_000 });
+  });
+
+  test('[UC-CANVAS] happy: Publish from a ready preview publishes the previewed plans as they are', async ({ page }) => {
+    await open(page, `#/build/canvas?env=${ENV}`);
+    await view(page).locator('[data-cb-newsvc]').click();
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await view(page).locator('[data-cb-preview]').click();
+    const bar = view(page).locator('[data-cb-pv]');
+    await expect(bar.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 20_000 });
+    test.skip(!(await bar.count()), 'the host refused the preview');
+    await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
+    await view(page).locator('[data-cb-pvpublish]').click();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('Published what the preview ran', { timeout: 30_000 });
   });
 
   test('[UC-CANVAS] happy: a database with a backup opens Restore on its Stage; one without offers Add a backup', async ({ page }) => {
@@ -174,6 +194,21 @@ test.describe('UC-CANVAS', () => {
     await add.click();
     await named(page, 'postgresql').click();
     await expect(view(page).locator('[data-cb-backed]')).toContainText('Backed up by');
+  });
+
+  test('[UC-CANVAS] edge: a room of 60 services draws clean, and a search focuses one of them in two keystrokes and a pick', async ({ page }) => {
+    for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`?live=0&scale=room:56&n=${w}#/build/canvas?env=qa`);
+      await page.waitForSelector('.cb-stage', { timeout: 60_000 });
+      const nodes = room(page).locator('[data-cb-node]');
+      await expect.poll(async () => nodes.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(50);
+      await expect.poll(async () => { const a = await nodes.count(); await page.waitForTimeout(500); return a === (await nodes.count()); }, { timeout: 30_000 }).toBe(true);
+      expect(await geometry(page), `a clean room of ${await nodes.count()} blocks at ${w}x${h}`).toEqual([]);
+    }
+    await view(page).locator('[data-cb-q]').fill('bookings-api');
+    await expect(view(page).locator('[data-cb-more]')).toBeVisible();
+    expect(await geometry(page), 'a clean drawing focused on one of 60').toEqual([]);
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {

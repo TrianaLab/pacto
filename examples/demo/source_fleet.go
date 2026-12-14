@@ -99,6 +99,14 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 
 // buildDemoFleetWith is buildDemoFleet with what providers reported in the
 // tab since it loaded (ready): the resources a person's request created.
+// addRevisions adds revisions rs to col, each findable by its resolved ref.
+func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs ...fleet.RawRevision) {
+	for _, r := range rs {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+}
+
 func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
@@ -143,21 +151,12 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// queue-worker, a second golden path, starts its services with readiness checks.
 	// Its 1.1.0 leaves receipt-mailer, created from 1.0.0, behind its golden path.
 	workerPath := demoWorkerPath()
-	for _, r := range []fleet.RawRevision{workerPath, demoWorkerPathNext(), demoBehindService(workerPath)} {
-		col.Revisions = append(col.Revisions, r)
-		byRef[r.ResolvedRef] = r.Bundle
-	}
+	addRevisions(col, byRef, workerPath, demoWorkerPathNext(), demoBehindService(workerPath))
 	// Two environment offerings and checkout-web's preview pr-482 (source_environments.go).
 	envRevs := demoEnvironmentRevisions()
-	for _, r := range envRevs {
-		col.Revisions = append(col.Revisions, r)
-		byRef[r.ResolvedRef] = r.Bundle
-	}
+	addRevisions(col, byRef, envRevs...)
 	vcluster, preview := envRevs[0], envRevs[2]
-	for _, c := range claims {
-		col.Revisions = append(col.Revisions, c)
-		byRef[c.ResolvedRef] = c.Bundle
-	}
+	addRevisions(col, byRef, claims...)
 	// The organization's registry: the teams around the narrative (source_org.go).
 	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
 	if err != nil {

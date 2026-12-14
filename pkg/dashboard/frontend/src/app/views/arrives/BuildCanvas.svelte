@@ -48,6 +48,15 @@
     for (const s of r?.svcs ?? []) if (!x.nodes.some((n) => n.name === s)) x.nodes.push({ id: `stage:${s}`, kind: 'service', name: s, start: { k: 'existing' }, pub: true });
     return x;
   }
+  // the platform map pages its environments' services, so the room reads every Stage of its environment itself
+  // ponytail: 200 Stages a room (the read's most); page through when an environment holds more
+  $effect(() => { const e = env; untrack(() => void Promise.resolve().then(() => api.deliveryEnvironments({ environment: e, limit: 200 })).then((d) => {
+    if (c.env !== e) return;
+    const names = [...new Set((d?.environments ?? []).filter((m) => m.environment === e).map((m) => m.service).filter((n): n is string => !!n))];
+    let added = 0;
+    for (const s of names) if (!c.nodes.some((n) => n.name === s && n.kind === 'service')) { c.nodes.push({ id: `stage:${s}`, kind: 'service', name: s, start: { k: 'existing' }, pub: true }); added++; }
+    if (added) for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub).slice(0, 80)) void seedClaims(n, e);
+  }, () => undefined)); });
   // and each running service's data stores and other claims, read from its current revision: drawn live under it
   // ponytail: the first 80 services of a room; a bigger room shows its services and reads their claims on focus
   $effect(() => { const e = env; untrack(() => { for (const n of c.nodes.filter((x) => x.kind === 'service' && x.pub).slice(0, 80)) void seedClaims(n, e); }); });
@@ -59,6 +68,11 @@
       if (c.nodes.some((x) => x.id === nid) || !(cat?.offerings ?? []).some((o) => o.n === cfg.offering)) continue;
       c.nodes.push({ id: nid, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true });
       c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: nid, pub: true });
+    }
+    // what its configurations attach to each other (a backup policy on its database), drawn live too
+    for (const cfg of cfgs) for (const u of cfg.uses) {
+      const eid = `attach:${svc.name}:${u}:${cfg.name}`, a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
+      if (!c.edges.some((x) => x.id === eid) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: eid, kind: 'attach', from: a, to: t, pub: true });
     }
   }
   let undo: string[] = [];
@@ -318,7 +332,7 @@
   async function preview() {
     pvBusy = true; pvErr = null;
     try {
-      if (!probe.plans.length) await probe.preview();
+      clearTimeout(timer); await probe.preview(); // the plans of the canvas as it is now
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to preview: a preview runs new services and service changes. Place a service first.' };
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
@@ -333,7 +347,7 @@
     const st = await api.blockPreviewState(env0).catch(() => null);
     if (pv?.environment !== env0) return; // discarded or replaced meanwhile
     pst = st;
-    if (st) { pvState = st.unread ? 'unknown' : st.ready ? 'ready' : 'starting'; return; }
+    if (st) { pvState = st.ready ? 'ready' : 'starting'; return; }
     const l = await api.fleetEntities({ kinds: ['environment'], text: env0, limit: 5 }).catch(() => null);
     const e = l?.entities?.find((x) => x.label === env0 || x.key.endsWith(env0));
     if (pv?.environment === env0) pvState = e ? e.status || 'provisioning' : 'requested';
@@ -349,9 +363,10 @@
       const r = await api.blockPublishSet({ changes: pvChanges as never, changeSet: pv.changeSet });
       const bad = r.steps?.find((x) => x.status === 'failed');
       if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
-      markPublished(c, []); saveCanvas($state.snapshot(c) as Canvas); say(`Published what the preview ran, as change set ${r.changeSet}.`);
+      markPublished(c, []); saveCanvas($state.snapshot(c) as Canvas);
       window.dispatchEvent(new Event('pacto:refresh'));
       await discard();
+      say(`Published what the preview ran, as change set ${r.changeSet}; the preview's environment is retired.`);
     } catch (e) { pvErr = refusalOf(e); }
   }
   const left$ = $derived(pv?.expires ? Math.max(0, Math.round((+new Date(pv.expires) - now) / 1000)) : 0);
@@ -456,7 +471,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <g class="cb-node st-{st}" class:pv-ready={mode === 'preview' && boxOf(n)?.state === 'ready'} class:pv-prov={mode === 'preview' && !!boxOf(n) && boxOf(n)?.state !== 'ready' && boxOf(n)?.state !== 'failed'} class:pv-bad={mode === 'preview' && boxOf(n)?.state === 'failed'} class:sel={sel === n.id} class:from={from === n.id} class:lit={lit?.has(n.id)} class:dim={lit && !lit.has(n.id) && from !== n.id} data-cb-node={n.id} data-cb-name={n.name} data-cb-kind={n.kind} transform="translate({p.x} {p.y})" tabindex="0" role="button"
             aria-label="{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''} {n.name}{st === 'err' ? ', refused' : ''}{lit?.has(n.id) ? ', a target' : ''}" onpointerdown={(e) => moveStart(e, n.id)} onclick={() => { if (justMoved) return; if (from && from !== n.id) join(n.id); else { sel = n.id; } }} onkeydown={(e) => key(e, n.id)}>
-            <rect width={W} height={H} rx="8" /><text class="cb-nk" x="12" y="20">{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''}</text><text class="cb-nn" x="12" y="40">{n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name}</text>
+            <rect width={W} height={H} rx="8" /><text class="cb-nk" x="12" y="20">{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''}</text><text class="cb-nn" x="12" y="40">{n.name.length > 19 ? n.name.slice(0, 18) + '…' : n.name}<title>{n.name}</title></text>
             {#if n.kind === 'offering' && !ownerOf(c, n.id)}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">unclaimed</text>
             {:else if n.kind === 'offering' && offs.find((o) => o.n === n.offering)?.fam === 'route' && !n.values?.gateway && !n.pub}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">own gateway</text>{/if}
             {#if mode === 'preview' && boxOf(n)?.url}<a href={boxOf(n)?.url} target="_blank" rel="noopener" class="cb-mark" data-cb-boxapp={n.name}><text x={W - 12} y={H - 8} text-anchor="end">Open app ↗</text></a>

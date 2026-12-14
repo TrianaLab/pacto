@@ -81,6 +81,37 @@ func TestPreviewState(t *testing.T) {
 	if st.From != "prod" {
 		t.Errorf("from %q, want prod (orders, sorted first, runs there)", st.From)
 	}
+	checkPreviewBoxes(t, st)
+	if len(st.Connections) != 4 || st.Connections[0].OK != nil || st.Connections[0].Why == "" {
+		t.Fatalf("connections %+v", st.Connections)
+	}
+	call := st.Connections[3]
+	if call.From != "shop" || call.To != "orders" || call.OK != nil {
+		t.Fatalf("call %+v", call)
+	}
+}
+
+// TestPreviewStateObservedCall: once a call between two previewed services
+// is observed in the environment, it works; past its expiry no time is left.
+func TestPreviewStateObservedCall(t *testing.T) {
+	q := pvFleet(t)
+	// once a call between them is observed in the environment, it works
+	var shopT TargetKey
+	for k, tr := range q.snap.Targets {
+		if tr.Service == "shop" {
+			shopT = k
+		}
+	}
+	from, to := serviceKeyOf(t, q, "shop"), serviceKeyOf(t, q, "orders")
+	q.snap.Relationships = append(q.snap.Relationships, Relationship{FromService: from, ToService: to, Provenance: ProvenanceObserved, envPairs: []envPair{{from: shopT, to: shopT}}})
+	if st, _ := q.PreviewState(pvEnv, fixedNow().Add(2*time.Hour)); st.Connections[3].OK == nil || !*st.Connections[3].OK || st.TTLLeft != 0 {
+		t.Errorf("observed call: %+v ttl %d", st.Connections[3], st.TTLLeft)
+	}
+}
+
+// checkPreviewBoxes holds st's boxes to what the preview fleet runs.
+func checkPreviewBoxes(t *testing.T, st *PreviewState) {
+	t.Helper()
 	want := map[string]PreviewBox{
 		"orders":     {Service: "orders", Kind: BoxService, State: BoxUnknown},
 		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady},
@@ -100,25 +131,6 @@ func TestPreviewState(t *testing.T) {
 		if b.Kind != w.Kind || b.State != w.State || b.URL != w.URL || (b.State == BoxReady) != (b.Why == "") {
 			t.Errorf("%s: %+v", k, b)
 		}
-	}
-	if len(st.Connections) != 4 || st.Connections[0].OK != nil || st.Connections[0].Why == "" {
-		t.Fatalf("connections %+v", st.Connections)
-	}
-	call := st.Connections[3]
-	if call.From != "shop" || call.To != "orders" || call.OK != nil {
-		t.Fatalf("call %+v", call)
-	}
-	// once a call between them is observed in the environment, it works
-	var shopT TargetKey
-	for k, tr := range q.snap.Targets {
-		if tr.Service == "shop" {
-			shopT = k
-		}
-	}
-	from, to := serviceKeyOf(t, q, "shop"), serviceKeyOf(t, q, "orders")
-	q.snap.Relationships = append(q.snap.Relationships, Relationship{FromService: from, ToService: to, Provenance: ProvenanceObserved, envPairs: []envPair{{from: shopT, to: shopT}}})
-	if st, _ = q.PreviewState(pvEnv, fixedNow().Add(2*time.Hour)); st.Connections[3].OK == nil || !*st.Connections[3].OK || st.TTLLeft != 0 {
-		t.Errorf("observed call: %+v ttl %d", st.Connections[3], st.TTLLeft)
 	}
 }
 
@@ -173,29 +185,6 @@ func TestPreviewBoxStates(t *testing.T) {
 			t.Errorf("%+v %+v: %+v, want %s", tc.targets, tc.env, got, tc.want)
 		}
 	}
-	for phase, want := range map[string]string{"Ready": BoxReady, "Requested": BoxProvisioning, "Deleting": BoxUnknown, StatusUnknown: BoxUnknown} {
-		if got, _ := phaseBox(phase, "why"); got != want {
-			t.Errorf("%s: %s", phase, got)
-		}
-	}
-	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
-		t.Errorf("stale route %+v", b)
-	}
-	if RouteURL(nil) != "" {
-		t.Error("no host has an address")
-	}
-	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredYes}); c.OK == nil || !*c.OK || c.To != "shop/db" {
-		t.Errorf("wired %+v", c)
-	}
-	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredNo, Secret: "s"}); c.OK == nil || *c.OK || c.Why == "" {
-		t.Errorf("not wired %+v", c)
-	}
-	if got := requester(&ContractRevision{Provenance: &BundleProvenance{Signers: []VerifiedSigner{{Subject: "alice@acme.io"}}}}); got != "alice@acme.io" {
-		t.Errorf("requester %q", got)
-	}
-	if previewTTL("soon", fixedNow()) != 0 {
-		t.Error("an unparsed expiry has time left")
-	}
 }
 
 func TestPreviewFromAndTemporaryOwner(t *testing.T) {
@@ -220,5 +209,33 @@ func TestPreviewFromAndTemporaryOwner(t *testing.T) {
 		if e.Owner != "team-payments" || e.From != "" {
 			t.Errorf("%+v", e)
 		}
+	}
+}
+
+// TestPreviewHelpers: a provisioning phase as a box state, a route's
+// address, a wired connection, who asked for the preview and its time left.
+func TestPreviewHelpers(t *testing.T) {
+	for phase, want := range map[string]string{"Ready": BoxReady, "Requested": BoxProvisioning, "Deleting": BoxUnknown, StatusUnknown: BoxUnknown} {
+		if got, _ := phaseBox(phase, "why"); got != want {
+			t.Errorf("%s: %s", phase, got)
+		}
+	}
+	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
+		t.Errorf("stale route %+v", b)
+	}
+	if RouteURL(nil) != "" {
+		t.Error("no host has an address")
+	}
+	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredYes}); c.OK == nil || !*c.OK || c.To != "shop/db" {
+		t.Errorf("wired %+v", c)
+	}
+	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredNo, Secret: "s"}); c.OK == nil || *c.OK || c.Why == "" {
+		t.Errorf("not wired %+v", c)
+	}
+	if got := requester(&ContractRevision{Provenance: &BundleProvenance{Signers: []VerifiedSigner{{Subject: "alice@acme.io"}}}}); got != "alice@acme.io" {
+		t.Errorf("requester %q", got)
+	}
+	if previewTTL("soon", fixedNow()) != 0 {
+		t.Error("an unparsed expiry has time left")
 	}
 }

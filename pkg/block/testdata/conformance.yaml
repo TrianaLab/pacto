@@ -183,6 +183,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: a connection env name the offering does not give
+    kinds: [service]
+    input: "configurations[].env maps a key the offering's connection Secret does not carry, or a name another key is already read as"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ConnectionEnvInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: no port for a network policy
     kinds: [service]
     input: "in an environment whose placement sets limits.defaultDeny, a dependency on a provider interface with no port, a route naming an interface with no port, or a data offering whose adapter endpoint names no port"

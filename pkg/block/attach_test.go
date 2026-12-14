@@ -97,3 +97,13 @@ func TestAttachHint(t *testing.T) {
 		t.Fatal("the hint names the gateway interface alone")
 	}
 }
+
+// TestAttachDescribesItsTarget: a refusal names the service itself, an
+// environment or the offering it does not attach to.
+func TestAttachDescribesItsTarget(t *testing.T) {
+	for side, want := range map[string]string{contract.AttachService: "the service itself", contract.AttachEnvironment: "an environment", "cache": "the offering cache"} {
+		if got := describe(AttachSide{Offering: side}); got != want {
+			t.Errorf("%s: %q", side, got)
+		}
+	}
+}
