@@ -26,8 +26,8 @@ steps:
   - name: upstream
     title: an upstream publishes the starter catalog 9.9.0, signed with its key
     do:
-      - harness: ed25519_key "$KEYS" upstream
-      - harness: idp_catalog_push "$REG_HOST/upstream" 9.9.0 "$KEYS/upstream.key"
+      - keys: {dir: "${KEYS}", ed25519: [upstream]}
+      - catalogPush: {base: "${REG_HOST}/upstream", version: 9.9.0, key: "${KEYS}/upstream.key"}
         save: PACK
       - pass: the catalog is at ${PACK}
 
@@ -137,7 +137,7 @@ steps:
   - name: upgrade
     title: a newer catalog waits for a person
     do:
-      - harness: idp_catalog_push "$REG_HOST/upstream" 9.10.0 "$KEYS/upstream.key"
+      - catalogPush: {base: "${REG_HOST}/upstream", version: 9.10.0, key: "${KEYS}/upstream.key"}
         save: NEXT
       - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values, --set, "starterCatalog.ref=${NEXT}", --wait, --timeout, 300s]
         because: the upgrade rolls out

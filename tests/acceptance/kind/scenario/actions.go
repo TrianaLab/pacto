@@ -416,6 +416,11 @@ func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward, clus
 	if r.dial(addr) {
 		return nil
 	}
+	// A forward of the runner's own that stopped answering (the registry's
+	// drops under a large push) is replaced, not left holding the port.
+	if stop := r.forwards[addr]; stop != nil {
+		stop()
+	}
 	c, err := r.command(ctx, s, nil, false, "", cluster, "", nil)
 	if err != nil {
 		return err
@@ -426,6 +431,7 @@ func (r *Runner) portForward(ctx context.Context, s *scope, p *PortForward, clus
 		return err
 	}
 	r.stops = append(r.stops, stop)
+	r.forwards[addr] = stop
 	for i := 0; i < 30; i++ {
 		if r.dial(addr) {
 			return nil

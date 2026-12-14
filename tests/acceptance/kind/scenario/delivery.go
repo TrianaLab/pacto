@@ -206,13 +206,16 @@ func (r *Runner) entryVersion(kind, name string) (string, error) {
 
 // resolveFn: ${ref:NAME} is the copied offering or golden path NAME at its
 // catalog version, pinned by digest; ${kinds:GROUP} every composite kind of
-// GROUP the cluster serves, comma separated.
+// GROUP the cluster serves, comma separated; ${pin:NAME} the image lib.sh
+// pins as NAME.
 func (r *Runner) resolveFn(fn, arg string) (string, error) {
 	switch fn {
 	case "ref":
 		return r.refOf(arg)
 	case "kinds":
 		return r.kindsOf(arg)
+	case "pin":
+		return r.libPin(arg)
 	}
 	return "", fmt.Errorf("no resolver %s", fn)
 }
@@ -255,7 +258,7 @@ func (r *Runner) kindsOf(group string) (string, error) {
 
 // sign: the organization's CI signs every copied offering, the canonical
 // interfaces and adapters that bind them and Refs in one run, and the
-// installation trusts it (idp_trust_ci).
+// installation trusts it (trustCI).
 func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 	org, err := s.Expand("${CATALOG_ORG}")
 	if err != nil {
@@ -288,7 +291,7 @@ func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 	if err != nil {
 		return err
 	}
-	return r.harness(ctx, s, Action{Harness: `idp_trust_ci "$@"`}, append(refs, extra...))
+	return (&trustCIStep{Refs: append(refs, extra...)}).Run(ctx, r, s, Action{})
 }
 
 // deliver runs one version of a service in an environment through its
