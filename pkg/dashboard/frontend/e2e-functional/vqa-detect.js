@@ -140,8 +140,9 @@ window.__vqa = function () {
   // 3) misalignment
   // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
-  // hand-rolled summary.btn kept its own display and sat off-centre; this is the check that catches the next one.
-  const labelBox = (el) => { let t = Infinity, b = -Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const rg = document.createRange(); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.nodeValue.trim() || !vis(n.parentElement) || srOnly(n.parentElement)) continue; rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) { t = Math.min(t, q.top); b = Math.max(b, q.bottom); } } return t < b ? { t, b } : null; };
+  // hand-rolled summary.btn kept its own display and sat off-centre; this is the check that catches the next one. A decorative
+  // glyph (aria-hidden, the Create menu's ▾) is no label: its font's metrics differ by platform, the words' do not.
+  const labelBox = (el) => { let t = Infinity, b = -Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const rg = document.createRange(); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.nodeValue.trim() || !vis(n.parentElement) || srOnly(n.parentElement) || n.parentElement.closest('[aria-hidden=true]')) continue; rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) { t = Math.min(t, q.top); b = Math.max(b, q.bottom); } } return t < b ? { t, b } : null; };
   // a font's glyph box sits off its line box by the font's own ascent and descent (DejaVu on Linux reads ~1.3px high where
   // the macOS fonts read 0): the offset a line of the same font shows centred in a flex box is the font's, never the
   // control's, so it is taken off before the 1px tolerance
