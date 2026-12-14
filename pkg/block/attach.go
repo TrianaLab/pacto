@@ -131,10 +131,10 @@ func targetWords(t AttachSide) []string {
 
 // describe names t in a message.
 func describe(t AttachSide) string {
-	switch {
-	case t.Offering == contract.AttachService:
+	switch t.Offering {
+	case contract.AttachService:
 		return "the service itself"
-	case t.Offering == contract.AttachEnvironment:
+	case contract.AttachEnvironment:
 		return "an environment"
 	}
 	return "the offering " + t.Offering

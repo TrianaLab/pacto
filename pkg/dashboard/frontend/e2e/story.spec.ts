@@ -184,7 +184,7 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-short')).toHaveCount(0);
     await expect(page.getByText('Shorter story')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Show me how' })).toBeVisible();
-    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/]);
+    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/, /^Try a change before it ships/]);
     await expect(page.getByTestId('story-start')).toHaveAttribute('data-story-pick', 'fix');
   });
 
