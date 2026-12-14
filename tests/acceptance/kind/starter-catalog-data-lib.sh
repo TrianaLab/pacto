@@ -453,7 +453,7 @@ scd_check_backup_restore() {
   ready_again() { scd_k get "backups.$GROUP" "$xr" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
   eventually 60 ready_again || sc_fail "the Backup $xr of $ns never read Ready again after its restore $r: $(scd_k get "backups.$GROUP" "$xr" -o jsonpath='{.status.conditions}' 2>&1)"
   eventually 60 scd_k -n "$ns" wait --for=condition=Ready pod/e2e-volume --timeout=10s >/dev/null || sc_fail "the restored pod e2e-volume in $ns never read Ready"
-  out="$(scd_k -n "$ns" exec e2e-volume -- cat /data/token 2>&1)"
+  out="$(scd_k -n "$ns" exec e2e-volume -c app -- cat /data/token 2>&1)"
   [ "$out" = "$t" ] || sc_fail "the restored volume e2e-volume holds '$out', want $t"
   scd_k -n "$ns" delete pod e2e-volume --wait=false >/dev/null 2>&1; scd_k -n "$ns" delete pvc e2e-volume --wait=false >/dev/null 2>&1
   pass "restore $ns/$op (dave proposed, carol approved): $r brought back e2e-volume holding $t"

@@ -3,7 +3,10 @@ package delivery
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -531,5 +534,25 @@ func TestFreezePointsAtAWindowPolicy(t *testing.T) {
 	f, _ := TypeByID(TypeFreeze)
 	if !strings.Contains(f.Description, "recurring hold by day and hour in a timezone, plan a window policy, a block of kind policy") {
 		t.Fatal(f.Description)
+	}
+}
+
+// TestOperationTypeEnumListsEveryType: the CRD's spec.type enum admits
+// every registered type; one missing there is refused by the API server
+// whatever the promoter supports (delete-data was).
+func TestOperationTypeEnumListsEveryType(t *testing.T) {
+	src, err := os.ReadFile("model.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*// \+kubebuilder:validation:Enum=(\S+)\n\s*Type string`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("OperationSpec.Type names no enum")
+	}
+	enum := strings.Split(string(m[1]), ";")
+	for _, ty := range Types() {
+		if !slices.Contains(enum, ty.ID) {
+			t.Errorf("the OperationSpec.Type enum does not admit %s", ty.ID)
+		}
 	}
 }

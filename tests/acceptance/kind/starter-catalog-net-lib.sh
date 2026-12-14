@@ -618,7 +618,7 @@ net_retired() {
       kinds="tlscertificates.$GROUP,routes.$GROUP,oidcauths.$GROUP,dnsrecords.$GROUP,certificates.cert-manager.io,gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,dnsendpoints.externaldns.k8s.io"
       ;;
     runtime)
-      kinds="observabilities.$GROUP,agentsandboxes.$GROUP,models.$GROUP,pactoinstallations.$GROUP,opentelemetrycollectors.opentelemetry.io,instrumentations.opentelemetry.io,sandboxtemplates.extensions.agents.x-k8s.io,sandboxwarmpools.extensions.agents.x-k8s.io,inferenceservices.serving.kserve.io,aigatewayroutes.aigateway.envoyproxy.io,aiservicebackends.aigateway.envoyproxy.io,gateways.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,backendtrafficpolicies.gateway.envoyproxy.io,helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io,configmaps,services"
+      kinds="observabilities.$GROUP,agentsandboxes.$GROUP,models.$GROUP,pactoinstallations.$GROUP,opentelemetrycollectors.opentelemetry.io,instrumentations.opentelemetry.io,sandboxtemplates.extensions.agents.x-k8s.io,sandboxwarmpools.extensions.agents.x-k8s.io,inferenceservices.serving.kserve.io,aigatewayroutes.aigateway.envoyproxy.io,aiservicebackends.aigateway.envoyproxy.io,backends.gateway.envoyproxy.io,gateways.gateway.networking.k8s.io,securitypolicies.gateway.envoyproxy.io,backendtrafficpolicies.gateway.envoyproxy.io,helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io,configmaps,services"
       ;;
   esac
   gone() {

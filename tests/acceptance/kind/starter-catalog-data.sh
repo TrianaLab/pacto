@@ -409,11 +409,13 @@ phase_env() {
     eventually 200 ns_gone || sc_fail "the namespace $VCNS of the temporary $ENV is still there after $del"
     pass "$del: carol retired the temporary $ENV; its composite, member, $VCNS and every volume claim in it are gone"
   else
-    releases_gone() { [ -z "$(kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io -o name 2>/dev/null)" ]; }
-    eventually 200 releases_gone || sc_fail "the vcluster and member releases of $ENV are still in $VCNS after $del"
-    sts_gone() { [ -z "$(kubectl -n "$VCNS" get statefulsets,deployments -o name 2>/dev/null)" ]; }
-    eventually 100 sts_gone || sc_fail "the virtual cluster of $ENV still runs in $VCNS after $del: $(kubectl -n "$VCNS" get statefulsets,deployments -o name 2>&1)"
-    pass "$del: carol retired the persistent $ENV; its composite, member and releases are gone (its volume stays, deletionPolicy Orphan)"
+    # A persistent environment on a stateful offering keeps what it composed
+    # (deletionPolicy Orphan, pkg/delivery environmentChange): its releases
+    # outlive the retire, unowned, until a person's delete-data removes them.
+    local kept
+    kept="$(kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io -o json 2>/dev/null | jq -r '[.items[] | select((.metadata.ownerReferences // []) | length == 0) | .metadata.name] | join(" ")')"
+    [ -n "$kept" ] || sc_fail "the retire of the persistent $ENV kept none of its releases in $VCNS: $(kubectl -n "$VCNS" get helmreleases.helm.toolkit.fluxcd.io -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, o: .metadata.ownerReferences}]')"
+    pass "$del: carol retired the persistent $ENV; its composite and member are gone and its releases are kept unowned ($kept), deletionPolicy Orphan"
   fi
 }
 
