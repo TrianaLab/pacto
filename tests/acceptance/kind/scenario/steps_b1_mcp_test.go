@@ -73,7 +73,7 @@ func mcpRunner(t *testing.T, actions string) (*testRunner, *mcpRPCServer) {
 }
 
 func TestMCPSession(t *testing.T) {
-	tr, m := mcpRunner(t, `      - mcpCall: {url: '${MCP}', token: tok, method: tools/list, out: '${WORK}/tools.json'}
+	tr, m := mcpRunner(t, `      - mcpCall: {url: '${MCP}', token: tok, method: tools/list}
         expect: {json: [{path: '{.result.tools[*].name}', equals: pacto_fleet_status}]}
       - mcpCall: {url: '${MCP}', method: plain/json}
         expect: {contains: [pacto_fleet_status]}
@@ -106,9 +106,6 @@ func TestMCPSession(t *testing.T) {
 // checkMCPRequests reads what TestMCPSession sent.
 func checkMCPRequests(t *testing.T, m *mcpRPCServer, work string) {
 	t.Helper()
-	if got := readOr(t, filepath.Join(work, "tools.json")); !strings.HasPrefix(got, `{"jsonrpc"`) {
-		t.Errorf("out file %q", got)
-	}
 	r0 := m.requests[0]
 	if r0.Header.Get("Authorization") != "Bearer tok" || r0.Header.Get("Mcp-Protocol-Version") != "2025-06-18" || r0.Header.Get("Mcp-Session-Id") != "" ||
 		m.bodies[0] != `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}` || m.requests[1].Header.Get("Authorization") != "" {
@@ -136,7 +133,6 @@ func TestMCPSessionFailures(t *testing.T) {
 	for name, tc := range map[string]struct{ actions, want string }{
 		"no session":  {"      - mcpCall: {url: '${MCP}', token: other, initialize: true}\n", "opens no session (Mcp-Session-Id)"},
 		"bad var":     {"      - mcpCall: {url: '${NOPE}', method: m}\n", "undefined variable NOPE"},
-		"bad out":     {"      - mcpCall: {url: '${MCP}', method: m, out: /nonexistent/dir/x}\n", "no such file"},
 		"bad listen":  {"      - mcpCall: {url: '${MCP}', session: s, listen: /nonexistent/dir/x}\n", "no such file"},
 		"unreachable": {"      - mcpCall: {url: 'http://127.0.0.1:1/mcp', method: m}\n", "the MCP endpoint http://127.0.0.1:1/mcp answers m"},
 		"bad url":     {"      - mcpCall: {url: '%zz', method: m}\n", "the MCP endpoint %zz answers m"},

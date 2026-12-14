@@ -27,7 +27,7 @@ import (
 // that session (protocol 2025-11-25; stateless calls speak 2025-06-18), and
 // a method under notifications/ is sent with no id. The answer is the
 // action's output (expect, save) and, as a check's step source, the
-// check's; out writes it to a file too. Timeout calls again every 3s until
+// check's. Timeout calls again every 3s until
 // the action's expect holds. A listener runs until the scenario ends.
 type mcpStep struct {
 	URL        string   `yaml:"url"`
@@ -38,7 +38,6 @@ type mcpStep struct {
 	Args       string   `yaml:"args,omitempty"`
 	Initialize bool     `yaml:"initialize,omitempty"`
 	Listen     string   `yaml:"listen,omitempty"`
-	Out        string   `yaml:"out,omitempty"`
 	Timeout    Duration `yaml:"timeout,omitempty"`
 }
 
@@ -87,11 +86,11 @@ func (m *mcpStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error 
 
 // Result is one exchange's answer.
 func (m *mcpStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Result, error) {
-	f, err := s.expandAll([]string{m.URL, m.Token, m.Session, m.Method, m.Tool, orDefault(m.Args, "{}"), m.Listen, m.Out})
+	f, err := s.expandAll([]string{m.URL, m.Token, m.Session, m.Method, m.Tool, orDefault(m.Args, "{}"), m.Listen})
 	if err != nil {
 		return Result{}, err
 	}
-	url, session, method, tool, args, listen, out := f[0], f[2], f[3], f[4], f[5], f[6], f[7]
+	url, session, method, tool, args, listen := f[0], f[2], f[3], f[4], f[5], f[6]
 	header := m.header(f[1], session)
 	if listen != "" {
 		header["Accept"] = "text/event-stream"
@@ -119,11 +118,6 @@ func (m *mcpStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Re
 		}
 	case tool != "":
 		res = toolResult(res.Stdout, resp.StatusCode)
-	}
-	if out != "" {
-		if err := os.WriteFile(out, []byte(res.Stdout+"\n"), 0o644); err != nil {
-			return Result{}, err
-		}
 	}
 	return res, nil
 }

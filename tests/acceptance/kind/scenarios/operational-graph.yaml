@@ -195,9 +195,13 @@ steps:
           timeout: 2m
           check:
             because: the Deployment ${DEMO_NS}/untracked shows as an inferred service
-            all:
-              - run: [curl, -fsS, -o, "${WORK}/untracked.json", "${DASH}/api/fleet/entities?declaration=inferred&kinds=service&text=untracked"]
-              - run: [jq, -e, --arg, ns, "${DEMO_NS}", '[.entities[] | select(.declaration == "inferred" and .scope == $$ns and .secondary == "Deployment" and (.label | endswith("/Deployment/untracked")))] | length == 1', "${WORK}/untracked.json"]
+            run: [curl, -fsS, "${DASH}/api/fleet/entities?declaration=inferred&kinds=service&text=untracked"]
+            expect:
+              json:
+                - path: '{range .entities[*]}{.declaration}|{.scope}|{.secondary}|{.label}{"\n"}{end}'
+                  lines: true
+                  where: ['^inferred\|${DEMO_NS}\|Deployment\|.*/Deployment/untracked$']
+                  count: 1
       - pass: a Deployment no Pacto targets shows as an inferred service
       - use: inferred
         with: {deploy: "${FIRST_DEPLOYMENT}", count: "0"}

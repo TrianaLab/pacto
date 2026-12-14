@@ -156,19 +156,22 @@ macros:
     - run: [curl, -s, -D, -, -X, POST, -H, "Origin: http://127.0.0.1:${port}", -H, "Content-Type: application/json", -d, '{"token":"${LINK_TOKEN}","link":true}', "http://127.0.0.1:${port}/auth/token"]
       save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
       because: the NOTES link signs in
-  # catalog_is: the catalog source is in state, advisory, and the
-  # completeness is what the cluster alone gave; /api/sources lists it
-  # enabled unless it is unavailable.
+  # catalog_is state enabled: the catalog source is in state, advisory, and
+  # the completeness is what the cluster alone gave; /api/sources lists it
+  # enabled (true unless it is unavailable).
   catalog_is:
     - wait:
         timeout: 3m
         check:
           because: the catalog is an ${state} advisory source with completeness ${BEFORE}
           all:
-            - run: [curl, -sS, -o, "${WORK}/status.json", -H, "Cookie: __Host-pacto-session=${SESSION}", "http://127.0.0.1:3002/api/fleet/status"]
-            - run: [jq, -e, --arg, s, "${state}", --arg, c, "${BEFORE}", '(.meta.sources | any(.kind == "backstage-catalog" and .status == $$s and .advisory == true)) and .meta.completeness == $$c', "${WORK}/status.json"]
-            - run: [curl, -sS, -o, "${WORK}/sources.json", -H, "Cookie: __Host-pacto-session=${SESSION}", "http://127.0.0.1:3002/api/sources"]
-            - run: [jq, -e, --arg, s, "${state}", '.sources | any(.type == "backstage-catalog" and .enabled == ($$s != "unavailable"))', "${WORK}/sources.json"]
+            - http: {url: "http://127.0.0.1:3002/api/fleet/status", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+              expect:
+                json:
+                  - {path: '{range .meta.sources[*]}{.kind}/{.status}/{.advisory}{"\n"}{end}', lines: true, contains: ["backstage-catalog/${state}/true"]}
+                  - {path: "{.meta.completeness}", equals: "${BEFORE}"}
+            - http: {url: "http://127.0.0.1:3002/api/sources", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+              expect: {json: [{path: '{range .sources[*]}{.type}/{.enabled}{"\n"}{end}', lines: true, contains: ["backstage-catalog/${enabled}"]}]}
 
 setup:
   - name: catalog_image
@@ -274,14 +277,21 @@ steps:
           http: {url: "${DASH}/.well-known/oauth-protected-resource/mcp"}
           expect: {json: [{path: "{.resource}", equals: "${MCP}"}]}
           because: the protected-resource metadata names ${MCP}
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", method: tools/list, out: "${WORK}/tools.json"}
-      - run: [jq, -e, '[.result.tools[].name] | index("pacto_fleet_status") != null and (map(select(test("approve") or startswith("pacto_delivery_"))) == [])', "${WORK}/tools.json"]
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", method: tools/list}
+        expect:
+          json:
+            - {path: "{.result.tools[*].name}", contains: [pacto_fleet_status]}
+            - {path: "{.result.tools[*].name}", where: ['approve|^pacto_delivery_'], count: 0}
         because: the NOTES token's tools are the fleet reads without delivery or approve
       - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_fleet_status}
         expect: {contains: ['"asOf"', '"completeness"']}
         because: pacto_fleet_status has asOf and completeness
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_capabilities, out: "${WORK}/caps.json"}
-      - run: [jq, -e, '.caller.fleetOnly == true and (.caller.hint | contains("--audience pacto-dashboard")) and .installation.mcp.served == true', "${WORK}/caps.json"]
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_capabilities}
+        expect:
+          json:
+            - {path: "{.caller.fleetOnly}", equals: "true"}
+            - {path: "{.caller.hint}", matches: '--audience pacto-dashboard'}
+            - {path: "{.installation.mcp.served}", equals: "true"}
         because: pacto_capabilities says the NOTES token reads the fleet only on a served MCP endpoint
       - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", -X, POST, -H, "Authorization: Bearer ${OTHER}", -H, "Content-Type: application/json",
           -H, "Accept: application/json, text/event-stream", -d, '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}', "${MCP}"]
@@ -296,14 +306,14 @@ steps:
         save: SID
         because: an initialize with the NOTES token opens an MCP session
       - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: notifications/initialized}
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/list, out: "${WORK}/topics.json"}
-      - run: [jq, -e, '[.result.resources[].uri] as $$u | ["fleet","attention","delivery","clusters"] | all("pacto://changes/\(.)" as $$t | $$u | index($$t) != null)', "${WORK}/topics.json"]
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/list}
+        expect: {json: [{path: "{.result.resources[*].uri}", contains: ["pacto://changes/fleet", "pacto://changes/attention", "pacto://changes/delivery", "pacto://changes/clusters"]}]}
         because: the session lists the change topics
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: prompts/list, out: "${WORK}/prompts.json"}
-      - run: [jq, -e, '[.result.prompts[].name] as $$p | ["pacto_create_infrastructure","pacto_promote","pacto_investigate"] | all(. as $$n | $$p | index($$n) != null)', "${WORK}/prompts.json"]
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: prompts/list}
+        expect: {json: [{path: "{.result.prompts[*].name}", contains: [pacto_create_infrastructure, pacto_promote, pacto_investigate]}]}
         because: the session lists the flow prompts
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/subscribe, args: '{"uri":"pacto://changes/fleet"}', out: "${WORK}/sub.json"}
-      - run: [jq, -e, '.result and (.error | not)', "${WORK}/sub.json"]
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/subscribe, args: '{"uri":"pacto://changes/fleet"}'}
+        expect: {json: [{path: "{.result}", empty: false, notContains: ["null", "false"]}, {path: "{.error}", matches: "^(null|false)?$"}]}
         because: the session subscribes to pacto://changes/fleet
       - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", listen: "${WORK}/events.jsonl"}
       - apply: {template: ledger}
@@ -358,10 +368,10 @@ steps:
       - use: sign_in
         with: {port: "3002"}
       - use: catalog_is
-        with: {state: available}
+        with: {state: available, enabled: "true"}
       - run: [kubectl, -n, backstage, scale, deploy/backstage, --replicas=0]
       - use: catalog_is
-        with: {state: unavailable}
+        with: {state: unavailable, enabled: "false"}
       - run: [kubectl, delete, namespace, backstage, --wait=false]
       - pass: the chart value reaches the dashboard; an available catalog and an unreachable one are advisory source states that leave completeness at ${BEFORE}
 
