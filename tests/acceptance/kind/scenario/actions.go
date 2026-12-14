@@ -58,6 +58,8 @@ func (r *Runner) dispatch(ctx context.Context, cur *cursor, s *scope, a Action) 
 // dispatchTyped runs the domain steps.
 func (r *Runner) dispatchTyped(ctx context.Context, s *scope, a Action) error {
 	switch {
+	case a.Typed != nil:
+		return a.Typed.Run(ctx, r, s, a)
 	case a.Artifact != nil:
 		return r.artifact(ctx, s, a)
 	case a.Sign != nil:

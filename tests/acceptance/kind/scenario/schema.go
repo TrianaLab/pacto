@@ -126,6 +126,10 @@ type Action struct {
 	Expect      *Expect           `yaml:"expect,omitempty"`
 	Save        *Save             `yaml:"save,omitempty"`
 	Because     string            `yaml:"because,omitempty"`
+
+	// Typed is a registered step (registry.go); TypedKind its key.
+	Typed     Typed  `yaml:"-"`
+	TypedKind string `yaml:"-"`
 }
 
 // Get reads Kubernetes objects as JSON (kubectl get -o json).
@@ -544,6 +548,8 @@ func (sc *Scenario) validateKind(w string, a Action) []error {
 		errs = append(errs, validateWait(w, a.Always, true)...)
 	case a.Check != nil:
 		errs = append(errs, validateCheck(w, *a.Check)...)
+	case a.Typed != nil:
+		errs = append(errs, validateTyped(w, a.Typed)...)
 	}
 	if tmpl != "" {
 		if _, ok := sc.Templates[tmpl]; !ok {
@@ -644,6 +650,7 @@ func (a Action) kindList() []string {
 	add(a.Check != nil, "check")
 	add(a.Use != "", "use")
 	add(a.Pass != "", "pass")
+	add(a.Typed != nil, a.TypedKind)
 	return k
 }
 
@@ -753,4 +760,17 @@ func (w *refWalker) known(name string) bool {
 		known = known || p.MatchString(name)
 	}
 	return known
+}
+
+// validateTyped runs a registered step's own checks, if it has any.
+func validateTyped(w string, t Typed) []error {
+	v, ok := t.(stepValidator)
+	if !ok {
+		return nil
+	}
+	var errs []error
+	for _, err := range v.Validate() {
+		errs = append(errs, fmt.Errorf("%s: %w", w, err))
+	}
+	return errs
 }
