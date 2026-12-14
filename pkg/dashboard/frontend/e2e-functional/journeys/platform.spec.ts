@@ -347,6 +347,7 @@ test.describe('M16 phase 11', () => {
     await expect(v).toHaveText(/^(Faster, down \d+%|Slower, up \d+%|About the same|Can't tell yet.*)$/);
     const box = await v.boundingBox();
     expect(box && box.y + box.height <= 900, 'the verdict is above the fold').toBe(true);
+    await expect(view(page).locator('#m-more, details.fold'), 'every chart shows, none folded').toHaveCount(0);
   });
   test('[UC-METRICS] edge: the Audit log histogram counts the promotions Metrics counts, and every legend total equals its subtitle', async ({ page }) => {
     await open(page, '#/metrics');

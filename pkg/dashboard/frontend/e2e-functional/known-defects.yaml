@@ -13,9 +13,12 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  - { defect: D-301, finding: delivery-301, match: '^delivery-stages@(1440|390) link-target:#/delivery/decisions/.+$', got: 'not-found' }
   # Offerings' How it is built is read-only since Build builds (13b-2): its adapter fields live on the Build page
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built@(1440|390) button:.+$', got: 'missing' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering@(1440|390) button:Change owner > .+$', got: 'missing' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path@(1440|390) button:Change owner > .+$', got: 'missing' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path@(1440|390) button:Fit$' }
   # ---- #600 M15l (the product DRY audit): an environment's zoom borrows no moving change's service for Operations; each
   # Stage holds its own (delivery.spec.ts walks it) ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env@(1440|390) button:(\*|Restore|Rotate secret|Scale) > (select|text|toggle):.+$', got: 'missing' }
@@ -166,12 +169,17 @@ asymmetry:
   # Offerings' How it is built is read-only (its editor moved to Build)
   - { spec: UC-OFFER-AUTHOR, asserts: 'the CLI path is the same plan', match: '^build-offering extra .+$' }
   - { spec: UC-GP-ACCEPT, asserts: 'the impact names the services created from it', match: '^build-golden-path extra .+$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^x-offer-step3 extra tab:Interface #$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^(x-offer-step3|build-goal-offer) extra tab:Interface #$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'the offering its placement pins', match: '^x-build-env extra button:<catalog tiles>$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built missing .+$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering missing button:(Change owner|Ask for this change|Ask to (delete|retire) \* \*)( > .+)?$' }
   # an inferred offering under review (?accept=1) opens its Declare dialog over the page: the menu behind it is not drawn
   - { spec: UC-OFFER-ACCEPT, asserts: 'the plan says what publishing writes', match: '^offering-accept missing button:Ask to (delete|retire) offering \*$' }
+  # Metrics shows every chart, none folded (maintainer, 2026-12-14): the More details fold is gone
+  - { spec: UC-METRICS, asserts: 'every chart shows, none folded', match: '^metrics missing button:More details.*$' }
+  # Offerings' golden path page is the consumer side since Build builds (13b-2): no owner change, menu or offering to add;
+  # its drawing opens fitted, so Fit changes nothing
+  - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path (missing (button:(Change owner|Ask for this change|Ask to (delete|retire) golden path \*|More actions|Plan adding it)( > .+)?|select:Add an offering)|effect button:Fit \(.+\))$' }
   # the starter catalog's categories (ai and the rest) are the demo's data: the baseline's catalog had none of them
   - { spec: UC-OFFER-REQUEST, asserts: 'its category ai is a filter', match: '^(offerings|x-offerings-cat) extra link:ai$' }
   - { spec: UC-INTERFACES, asserts: 'Import an adapter where an offering implements the interface plans the copy', match: '^x-build-offer-built extra .+$' }
