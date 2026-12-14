@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -111,8 +112,27 @@ type BlockList struct {
 type blockListOutput struct{ Body BlockList }
 
 type blockConnectionInput struct {
-	Offering    string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
-	Environment string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
+	Offering      string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
+	Environment   string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
+	Service       string `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
+	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets"`
+}
+
+// connectionFor is what a claim of the offering in gives the workload,
+// with the Secret named as the promoter names the claim of in.Configuration
+// by in.Service (delivery.ResourceName), known before anything is created.
+// A service the fleet does not hold yet is named with no domain.
+func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConnection {
+	c := q.OfferingConnection(in.Offering, in.Environment)
+	if in.Service == "" || in.Configuration == "" {
+		return c
+	}
+	domain := ""
+	if s, err := q.LookupService(in.Service); err == nil {
+		domain = s.Domain
+	}
+	c.Secret = strings.ReplaceAll(c.Secret, producer.SecretNamePlaceholder, delivery.ResourceName(domain, in.Service, in.Configuration, in.Environment))
+	return c
 }
 
 type blockGetInput struct {
@@ -412,10 +432,11 @@ func (s *Server) registerBlockOperations(api huma.API) {
 			Summary: "What a connection gives the app",
 			Description: "Answers what a claim of an offering in your view gives the consuming workload in an environment, as the promoter's connection patch " +
 				"injects it into the workload's containers: the Secret the offering's outputs declare and each key, the Secret key it is read from and the " +
-				"environment variable the app reads it as when the service's configuration maps no other name (configurations[].env). A canvas shows it in a " +
+				"environment variable the app reads it as when the service's configuration maps no other name (configurations[].env). With service and configuration, " +
+				"the Secret is the name that claim gets, known before anything is created. A canvas shows it in a " +
 				"connection's inspector and lays the person's names over it.",
 		}, fleetGet(s, func(_ context.Context, q *fleet.Query, in *blockConnectionInput) (fleet.OfferingConnection, error) {
-			return q.OfferingConnection(in.Offering, in.Environment), nil
+			return connectionFor(q, in), nil
 		}))
 		s.registerBlockPreviewState(api)
 	}

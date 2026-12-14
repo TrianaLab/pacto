@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -854,4 +856,29 @@ func TestBlockConnectionRoute(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	getJSON(t, base+"/api/block/connection", http.StatusUnprocessableEntity, nil)
+}
+
+// TestBlockConnectionRouteNamesTheSecret (B2/C2): with the service and its
+// configuration, the Secret answers the name the promoter gives the claim,
+// known before anything is created, never the {name} placeholder; a service
+// the fleet does not hold yet (a new one) is named with no domain.
+func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
+	col := testutil.CanonicalCollection(t)
+	aws := col.Revisions[testutil.CanonicalAwsRdsRev].Bundle
+	aws.FS = testutil.Overlay(aws.FS, map[string]string{"producers.yaml": "target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}\n" +
+		"outputs: {keys: [host], secret: '{name}-conn'}\n"})
+	q := fleet.NewQuery(testutil.BuildCanonical(t, col))
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{})})
+	svc := q.Snapshot().Services[slices.Sorted(maps.Keys(q.Snapshot().Services))[0]]
+	want := q.OfferingConnection("postgresql", "")
+	if !strings.Contains(want.Secret, "{name}") {
+		t.Fatalf("the fixture's Secret names no claim: %q", want.Secret)
+	}
+	for name, domain := range map[string]string{svc.Name: svc.Domain, "brand-new": ""} {
+		var got fleet.OfferingConnection
+		getJSON(t, base+"/api/block/connection?offering=postgresql&service="+url.QueryEscape(name)+"&configuration=database", http.StatusOK, &got)
+		if w := strings.ReplaceAll(want.Secret, "{name}", delivery.ResourceName(domain, name, "database", "")); got.Secret != w || !reflect.DeepEqual(got.Keys, want.Keys) {
+			t.Errorf("%s: secret %q, want %q", name, got.Secret, w)
+		}
+	}
 }

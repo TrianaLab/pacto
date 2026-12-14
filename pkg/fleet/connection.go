@@ -12,7 +12,7 @@ import (
 // declare and each key the workload reads from it, under the name it reads
 // it as when the configuration maps none (configurations[].env).
 type OfferingConnection struct {
-	Secret string                  `json:"secret" doc:"The Secret the keys land in, in the service's namespace; {name} stands for the claim's resource name. Empty when the offering gives the workload no Secret"`
+	Secret string                  `json:"secret" doc:"The Secret the keys land in, in the service's namespace: the name the claim gets when the request names the service and its configuration, else with {name} for the claim's resource name. Empty when the offering gives the workload no Secret"`
 	Keys   []OfferingConnectionKey `json:"keys" nullable:"false" doc:"Each key the workload reads, in the order the offering's outputs list them"`
 	None   string                  `json:"none,omitempty" doc:"Why the offering gives the workload no Secret, when it gives none"`
 	Unread string                  `json:"unread,omitempty" doc:"Why Pacto cannot tell what the offering gives the workload; keys is empty then"`
