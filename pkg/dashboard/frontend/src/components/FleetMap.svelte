@@ -394,7 +394,9 @@
   let dragging = $state(false);
 
   function onPointerDown(e: PointerEvent) {
-    canvas?.setPointerCapture?.(e.pointerId);
+    // A pointer the browser no longer tracks (lifted already, or synthetic)
+    // throws NotFoundError: capture is a nicety, never worth losing the gesture.
+    try { canvas?.setPointerCapture?.(e.pointerId); } catch { /* not an active pointer */ }
     ptrs.set(e.pointerId, point(e));
     if (ptrs.size === 1) { const [x, y] = point(e); drag = { x, y, tx: camera.view.tx, ty: camera.view.ty, moved: false }; }
     if (ptrs.size === 2) {
