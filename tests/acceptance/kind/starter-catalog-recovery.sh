@@ -70,8 +70,10 @@ values() { # QUOTA_GI RETENTION_HOURS — shop's configurations: a queue and a b
   printf '  - {name: jobs, ref: "%s", configuration: provisioning, required: true, values: {retentionHours: %s}}\n' "$(ref queue)" "$2"
   printf '  - {name: files, ref: "%s", configuration: provisioning, required: true, values: {quotaGi: %s}}\n' "$(ref bucket)" "$1"
 }
-values 1 168 > "$WORK/shop.yaml"
-printf 'configurations: []\nenvironments: []\n' > "$WORK/retire.yaml"
+# Both versions reach production, whose readiness gate wants the golden
+# path's minScore: the team records the evidence it has (sc_readiness).
+{ values 1 168; sc_readiness; } > "$WORK/shop.yaml"
+{ printf 'configurations: []\nenvironments: []\n'; sc_readiness; } > "$WORK/retire.yaml"
 
 section "STEP 1 (refused_first): invalid parameters are refused before anything exists"
 sc_ctx bucket hub refused_first

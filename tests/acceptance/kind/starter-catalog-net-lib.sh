@@ -244,22 +244,7 @@ net_values() {
     *) sc_fail "no family $2: edge or runtime" ;;
   esac
   net_environments
-  net_readiness
-}
-
-# net_readiness — shop's readiness, met: production's readiness gate admits
-# a version whose score reaches the golden path's minScore (80), and the
-# golden path's own claims start not done. The team records the evidence
-# it has, as a team does before production.
-net_readiness() {
-  cat <<'YAML'
-readiness:
-  minScore: 80
-  expires: "2027-12-01"
-  claims:
-    - {id: dashboard, type: url, category: observability, status: done, evidence: "https://grafana.apps.e2e.test/d/shop", weight: 100,
-       description: A dashboard of the API's request rate, errors and latency}
-YAML
+  sc_readiness
 }
 
 # net_kata_offering — the organization publishes agent-sandbox-kata: the

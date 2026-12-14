@@ -113,6 +113,21 @@ sc_c() { echo "${SC_C[$1:$2]:-}"; }
 sc_d() { echo "${SC_D[$1:$2:$3]:-}"; }
 sc_repo() { echo "acme/apps/$1-$2"; }
 
+# sc_readiness — a service's readiness, met: production's readiness gate admits
+# a version whose score reaches the golden path's minScore (80), and the
+# golden path's own claims start not done. The team records the evidence
+# it has, as a team does before production.
+sc_readiness() {
+  cat <<'YAML'
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - {id: dashboard, type: url, category: observability, status: done, evidence: "https://grafana.apps.e2e.test/d/shop", weight: 100,
+       description: A dashboard of the API's request rate, errors and latency}
+YAML
+}
+
 # sc_create SVC VER VALUES [PATH_NAME] [--set ...] — pacto init SVC from the
 # golden path PATH_NAME (default worker-queue) copied in <registry>/acme with
 # VALUES, its signature checked as the starter catalog's; pushes the bundle
