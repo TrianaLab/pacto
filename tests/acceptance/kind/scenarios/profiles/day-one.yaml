@@ -1,0 +1,725 @@
+# Profile day-one: the day-one journey (#543) both day-one scenarios walk,
+# held to the pactification budget of #452 decision 1 (as amended on
+# 2026-11-17) by tests/acceptance/budgetcheck, the one place the rule lives.
+# day-one.yaml types what a person types; day-one-agent.yaml makes every
+# step a person would type through the dashboard's /mcp as a ServiceAccount
+# agent. The platform setup and the CI job are these macros, identical in
+# both; the scenario names CLUSTER.
+#
+# The setup builds the images, the pacto binary, the budget checker and the
+# keyless signer, and starts the cluster with an apiserver audit log of
+# every write (fixtures/day-one/audit-policy.yaml) and containerd reading
+# per-registry hosts.toml, so the nodes pull the workload images from the
+# in-cluster registry.
+vars:
+  NS: pacto-system
+  DNS: pacto-delivery
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5671"
+  LOCAL_DASH_PORT: "5673"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  SOURCE: https://github.com/acme/shop
+  CI_SUBJECT: ${SOURCE}/.github/workflows/pacto.yml@refs/heads/main
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PAUSE: registry.k8s.io/pause:3.9
+  DETECTED: pacto-operator-detected
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+  BUDGET: ${WORK}/budgetcheck
+  SIGN_BIN: ${WORK}/keylesssign
+  KEYDIR: ${WORK}/keys
+  REPO: ${WORK}/shop
+  PAY_IMAGE: ${REG_HOST}/acme/payments-image@${D_payments}
+  COOKIE: __Host-pacto-session=${SESSION}
+  WANT_PUSHES: '["${REG_HOST}/acme/pacto-index","${REG_HOST}/acme/pacto-inferred","${REG_HOST}/acme/pacto-targets"]'
+  MINT: kubectl -n ${NS} create token pacto-viewer --audience pacto-dashboard --duration 10m
+
+templates:
+  kind-config: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+    containerdConfigPatches:
+    - |-
+      [plugins."io.containerd.grpc.v1.cri".registry]
+        config_path = "/etc/containerd/certs.d"
+    nodes:
+    - role: control-plane
+      extraMounts:
+      - {hostPath: "${ROOT}/tests/acceptance/kind/fixtures/day-one", containerPath: /etc/kubernetes/pacto-audit, readOnly: true}
+      kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            audit-policy-file: /etc/kubernetes/pacto-audit/audit-policy.yaml
+            audit-log-path: /var/log/kubernetes/audit/audit.log
+          extraVolumes:
+          - {name: pacto-audit, hostPath: /etc/kubernetes/pacto-audit, mountPath: /etc/kubernetes/pacto-audit, readOnly: true, pathType: Directory}
+          - {name: audit-log, hostPath: /var/log/kubernetes/audit, mountPath: /var/log/kubernetes/audit, pathType: DirectoryOrCreate}
+  # A Deployment with no manager and no namespace: the repository's copy is
+  # promoted from staging to production, and the manifest inspector refuses
+  # an object pinned to another namespace.
+  deployment: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ${name}}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: ${name}}}
+      template:
+        metadata: {labels: {app: ${name}}}
+        spec:
+          containers: [{name: app, image: "${image}"}]
+
+macros:
+  # push_image name: a single-platform image distinct per workload, built
+  # FROM the pinned pause image and copied to acme/<name>-image through the
+  # forward; saves its digest as D_<name>. The image goes through an OCI
+  # layout and oras, since a Docker Desktop daemon cannot reach the host's
+  # loopback forward.
+  push_image:
+    - write: {path: "${WORK}/img-${name}/Dockerfile", content: "FROM ${PAUSE}\nLABEL io.trianalab.pacto.e2e.workload=${name}\n"}
+    - run: [docker, buildx, build, -q, --provenance=false, -o, "type=oci,dest=${WORK}/img-${name}/oci.tar", "${WORK}/img-${name}"]
+      because: the ${name} image builds
+    - run: [mkdir, -p, "${WORK}/img-${name}/layout"]
+    - run: [tar, -xf, "${WORK}/img-${name}/oci.tar", -C, "${WORK}/img-${name}/layout"]
+    - run: [jq, -r, '.manifests[0].digest', "${WORK}/img-${name}/layout/index.json"]
+      expect: {matches: ['^sha256:[0-9a-f]{64}']}
+      save: D_${name}
+    - run: [oras, cp, --from-oci-layout, --to-plain-http, "${WORK}/img-${name}/layout@${D_${name}}", "${LREG}/acme/${name}-image:e2e"]
+      because: the ${name} image is pushed
+  # workload ns name: a Deployment of name with its image by digest, created
+  # by kubectl in ns, ready.
+  workload:
+    - write: {path: "${WORK}/workloads/${name}.yaml", template: deployment}
+      with: {name: "${name}", image: "${REG_HOST}/acme/${name}-image@${D_${name}}"}
+    - run: [kubectl, -n, "${ns}", apply, -f, "${WORK}/workloads/${name}.yaml"]
+      because: kubectl creates the Deployment ${ns}/${name}
+  # values_budget: the chart values a person set, through budgetcheck values.
+  values_budget:
+    - run: [helm, get, values, pacto, -n, "${NS}", -o, json]
+      save: VALUES_JSON
+    - run: ["${BUDGET}", values]
+      stdin: ${VALUES_JSON}
+      save: BUDGET_OUT
+      because: the chart values a person set are within the budget
+    - pass: ${BUDGET_OUT}
+  # budget check file: one budgetcheck subcommand on a file, passing with its
+  # verdict line.
+  budget:
+    - run: ["${BUDGET}", "${check}", "${file}"]
+      save: BUDGET_OUT
+      because: ${file} is within the ${check} budget
+    - pass: ${BUDGET_OUT}
+  no_pacto_cr:
+    - get: {kind: pactos, allNamespaces: true}
+      expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+      because: no Pacto CR exists
+  # sign_in: the dashboard forwarded, signed in with the token the NOTES
+  # command mints for pacto-viewer, as the NOTES link does.
+  sign_in:
+    - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
+      because: the dashboard rolls out
+    - portForward: {name: dash, namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+    - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 10m]
+      save: VIEWER_TOKEN
+      because: the NOTES command mints a token
+    - dashSession: {url: "${DASH}", token: "${VIEWER_TOKEN}", link: true}
+      save: SESSION
+  # sign_in_again: a helm upgrade replaces the dashboard Pod and ends its
+  # forward, so each upgrade signs in again.
+  sign_in_again:
+    - stop: dash
+    - use: sign_in
+  # inferred ns name: within one fleet refresh (fleetRefreshInterval, 30s,
+  # internal/cli/dashboard.go, plus 15s for the first build) the workload
+  # no contract describes, named k8s:<ns>/Deployment/<name>
+  # (internal/fleetsrc/workloads.go), reads inferred in /api/fleet/services,
+  # whose answer carries asOf and completeness.
+  inferred:
+    - wait:
+        timeout: 45s
+        check:
+          http: {url: "${DASH}/api/fleet/services?limit=100", headers: {Cookie: "${COOKIE}"}}
+          expect:
+            json:
+              - {path: '{.meta.asOf}', empty: false}
+              - {path: '{.meta.completeness}', empty: false}
+              - {path: '{.services[?(@.name=="k8s:${ns}/Deployment/${name}")].declaration}', equals: inferred}
+          because: ${ns}/${name} reads inferred in /api/fleet/services, with asOf and completeness
+  # edit ns user: user may edit ns.
+  edit:
+    - apply:
+        manifest: |
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: "${user}-edit", namespace: "${ns}"}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+          subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "${user}"}]
+  # promote_op ns stage to wait as: the promote of stage to `to` appears;
+  # saves its name as `as`.
+  promote_op:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, operations, -o, json]
+        filter: 'first(.items[] | select(.spec.stage == $$s and .spec.params.to == $$d and .spec.type == "delivery.pacto.trianalab.io/promote")) | .metadata.name'
+        args: {s: "${stage}", d: "${to}"}
+        raw: true
+        wait: ${wait}
+      save: ${as}
+      because: a promote of ${stage} to ${to} appears in ${ns}
+  held:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, operation, "${op}", -o, json]
+        filter: .status.phase == "Held"
+        wait: 180s
+      because: ${ns}/${op} is held for a person
+  # approve ns op user group: the Approval a person with a fresh login
+  # records for the decision the Operation's plan asks.
+  approve:
+    - get: {kind: operation, name: "${op}", namespace: "${ns}"}
+      save: {var: DECISION, path: '{.status.plan.floor.decision}'}
+    - pacto: [delivery, approve, "${op}", -n, "${ns}", --delivery-namespace, "${DNS}", --keyless=false, --decision, "${DECISION}", --note, the kind run approves]
+      as: person:${user}:${group}
+      because: ${user} approves ${ns}/${op}
+  published_in:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, stage, "${stage}", -o, json]
+        filter: (.status.published // []) | index($$d) != null
+        args: {d: "${digest}"}
+        wait: 270s
+      because: ${digest} reaches status.published of ${ns}/${stage}
+  stage:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, stage, "${name}", -o, json]
+        filter: .metadata.name != null
+        wait: 360s
+      because: a Stage ${ns}/${name} appears
+
+  # --- the steps both modes share ------------------------------------------
+  platform:
+    - apply:
+        manifest: |
+          apiVersion: v1
+          kind: List
+          items:
+            - {apiVersion: v1, kind: Namespace, metadata: {name: "${NS}"}}
+            - {apiVersion: v1, kind: Namespace, metadata: {name: staging}}
+            - {apiVersion: v1, kind: Namespace, metadata: {name: production}}
+            - {apiVersion: v1, kind: Namespace, metadata: {name: orders}}
+            - {apiVersion: v1, kind: Namespace, metadata: {name: finance}}
+    - pass: "platform setup: namespaces ${NS}, staging, production, orders and finance"
+    - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+    # The nodes do not resolve cluster names: containerd maps the registry's
+    # name to its ClusterIP (config_path is certs.d).
+    - get: {kind: svc, name: pacto-registry, namespace: "${NS}"}
+      save: {var: REG_IP, path: "{.spec.clusterIP}"}
+    - write:
+        path: ${WORK}/hosts.toml
+        content: |
+          server = "http://${REG_IP}:5000"
+          [host."http://${REG_IP}:5000"]
+            capabilities = ["pull", "resolve"]
+    - run: [docker, exec, "${CLUSTER}-control-plane", mkdir, -p, "/etc/containerd/certs.d/${REG_HOST}"]
+    - run: [docker, cp, "${WORK}/hosts.toml", "${CLUSTER}-control-plane:/etc/containerd/certs.d/${REG_HOST}/hosts.toml"]
+    - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+    - use: push_image
+      with: {name: payments}
+    - use: push_image
+      with: {name: orders}
+    - use: push_image
+      with: {name: ledger}
+    - use: workload
+      with: {ns: staging, name: payments}
+    - run: [mkdir, -p, "${REPO}/payments/deploy"]
+    - run: [cp, "${WORK}/workloads/payments.yaml", "${REPO}/payments/deploy/deployment.yaml"]
+    - use: workload
+      with: {ns: orders, name: orders}
+    - use: workload
+      with: {ns: finance, name: ledger}
+    - run: [kubectl, -n, staging, rollout, status, deployment/payments, --timeout=180s]
+      because: the workload staging/payments becomes ready
+    - run: [kubectl, -n, orders, rollout, status, deployment/orders, --timeout=180s]
+      because: the workload orders/orders becomes ready
+    - run: [kubectl, -n, finance, rollout, status, deployment/ledger, --timeout=180s]
+      because: the workload finance/ledger becomes ready
+    - pass: payments runs in staging, orders in orders and ledger in finance, created by kubectl, each image pinned by digest
+  # install: helm install with no configuration value. Harness keys only
+  # (budgetcheck harnessKeys): the images this run built, the fixed object
+  # names and the plain-HTTP registry.
+  install:
+    - run: [helm, install, pacto, "${PACTO_CHART}", -n, "${NS}", --create-namespace,
+        --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+        --set, fullnameOverride=pacto-operator, --set, "insecureRegistries[0]=${REG_HOST}",
+        --wait, --timeout, 300s]
+      because: helm install pacto rolls out
+    - use: values_budget
+    - use: no_pacto_cr
+    - pass: pacto runs with no configuration value and no Pacto CR exists
+  # viewer: pacto-viewer reads Pactos only (templates/dashboard-signin.yaml);
+  # seeing an inferred workload takes list on the workload kind in its
+  # namespace (internal/authn/viewer.go), which view grants.
+  viewer:
+    - apply:
+        manifest: |
+          apiVersion: v1
+          kind: List
+          items:
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata: {name: pacto-viewer-view, namespace: staging}
+              roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+              subjects: [{kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}]
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata: {name: pacto-viewer-view, namespace: production}
+              roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+              subjects: [{kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}]
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata: {name: pacto-viewer-view, namespace: orders}
+              roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+              subjects: [{kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}]
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata: {name: pacto-viewer-view, namespace: finance}
+              roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+              subjects: [{kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}]
+    - pass: "platform setup: pacto-viewer bound to view in staging, production, orders and finance; one RoleBinding per namespace is the RBAC step a person takes"
+  # fleet: payments, then orders and ledger, read inferred within one fleet
+  # refresh of the sign-in; still no Pacto CR.
+  fleet:
+    - use: inferred
+      with: {ns: staging, name: payments}
+    - use: inferred
+      with: {ns: orders, name: orders}
+    - use: inferred
+      with: {ns: finance, name: ledger}
+    - use: no_pacto_cr
+    - pass: payments read inferred within one fleet refresh (45s), orders and ledger too, every answer carrying asOf and completeness
+  # registry_value: registry is the one delivery value. The operator, not
+  # helm, rolls the dashboard out with the registry
+  # (integrations/kubernetes/internal/dashboard/apply.go), after helm's wait.
+  registry_value:
+    - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "registry=${REG_HOST}/acme", --wait, --timeout, 300s]
+      because: helm upgrade pacto with registry rolls out
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, deploy, pacto-dashboard, -o, json]
+        filter: 'any(.spec.template.spec.containers[0].env[]?; .name == "PACTO_DASHBOARD_REGISTRY" and .value == $$r)'
+        args: {r: "${REG_HOST}/acme"}
+        wait: 120s
+      because: the operator gives the dashboard the registry
+  # no_promoter: delivery is opt-in (#452 amended decision 2): the promoter
+  # carries the delivery-promoter component label
+  # (templates/delivery/deployment.yaml); the installation advertises its
+  # three push prefixes and pushes its target snapshot.
+  no_promoter:
+    - use: values_budget
+    - get: {kind: deploy, allNamespaces: true, selector: app.kubernetes.io/component=delivery-promoter}
+      expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+      because: no promoter runs with registry alone
+    - run: [kubectl, -n, pacto-delivery, get, pods, -o, name]
+      expect: {exit: any, equals: ""}
+      because: pacto-delivery holds no Pod with registry alone
+    - pass: no promoter runs with registry alone
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        filter: '([.installation.pushes[]?] | sort) == ($$w | fromjson)'
+        args: {w: "${WANT_PUSHES}"}
+        wait: 180s
+      because: the installation advertises the pushes ${WANT_PUSHES}
+    - get: {kind: namespace, name: kube-system}
+      save: {var: CLUSTER_ID, path: "{.metadata.uid}"}
+    - wait:
+        timeout: 180s
+        check:
+          tags: acme/pacto-targets
+          expect: {json: [{path: '{[*]}', contains: ["cluster-${CLUSTER_ID}"]}]}
+          because: the operator pushes acme/pacto-targets:cluster-${CLUSTER_ID}
+    - pass: the installation advertises the pushes ${WANT_PUSHES} and pushed its target snapshot
+  # repository: DetectPlatform needs .github or .gitlab-ci.yml
+  # (internal/ci/caller.go).
+  repository:
+    - run: [git, init, -q, "${REPO}"]
+    - run: [mkdir, -p, "${REPO}/.github"]
+  # caller: the caller pacto ci init writes is examples/ci/github/pacto.yml
+  # (the example shows a release build's pin as a placeholder; this pacto
+  # pins the major), and both files are within budget.
+  caller:
+    - run: ["${PACTO}", ci, init, "${REPO}"]
+      because: pacto ci init works
+    - run: [cp, "${REPO}/.github/workflows/pacto.yml", "${WORK}/caller-got.yml"]
+    - run: [cp, "${ROOT}/examples/ci/github/pacto.yml", "${WORK}/caller-want.yml"]
+    - run: [sed, -E, -i.bak, 's#(uses: trianalab/pacto@).*#\1REF#', "${WORK}/caller-got.yml", "${WORK}/caller-want.yml"]
+    - run: [cmp, "${WORK}/caller-got.yml", "${WORK}/caller-want.yml"]
+      because: the caller pacto ci init wrote is examples/ci/github/pacto.yml
+    - use: budget
+      with: {check: contract, file: "${REPO}/payments/pacto.yaml"}
+    - use: budget
+      with: {check: caller, file: "${REPO}/.github/workflows/pacto.yml"}
+  commit:
+    - run: [git, -C, "${REPO}", add, -A]
+    - run: [git, -C, "${REPO}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, payments]
+  # publish: pacto ci --publish as the CI job runs it, through the forward
+  # AS ${REG_HOST} and outside any CI context. Outside GitHub Actions there
+  # is no OIDC token, and deriving the first version needs the publisher
+  # identity; the action then signs with the action's sign-key input
+  # (action.yml), as this rerun does.
+  publish:
+    - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
+      dir: ${REPO}
+      env: {GITHUB_ACTIONS: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "", GITHUB_REPOSITORY_OWNER: "", ACTIONS_ID_TOKEN_REQUEST_URL: "",
+        GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", GITLAB_CI: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "",
+        COSIGN_PASSWORD: ""}
+      expect: {exit: failure, contains: [no OIDC token]}
+      because: keyless publishing finds no OIDC token outside CI
+    - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+      because: openssl makes the sign key
+    - pacto: [ci, --publish, --registry, "${REG_HOST}/acme", --sign-key, "${WORK}/sign.pem", --no-transparency-log]
+      dir: ${REPO}
+      env: {GITHUB_ACTIONS: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "", GITHUB_REPOSITORY_OWNER: "", ACTIONS_ID_TOKEN_REQUEST_URL: "",
+        GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", GITLAB_CI: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "",
+        COSIGN_PASSWORD: ""}
+      because: pacto ci --publish --sign-key publishes payments
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/payments:1.0.0"]
+      save: BUNDLE
+      because: pacto ci --publish left the bundle acme/payments:1.0.0
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/deploy/payments:1.0.0"]
+      save: DEPLOY
+      because: pacto ci --publish left the deploy artifact acme/deploy/payments:1.0.0
+    - check:
+        tags: acme/pacto-index
+        expect: {json: [{path: '{[*]}', count: 1}, {path: '{[*]}', matches: '-1\.0\.0'}]}
+        because: the organization index ${REG_HOST}/acme/pacto-index holds one entry for payments 1.0.0
+    - keys: {dir: "${KEYDIR}"}
+    - run: ["${SIGN_BIN}", -root, "${KEYDIR}/trusted_root.json", -registry, "${LREG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
+        "acme/payments@${BUNDLE}", "acme/deploy/payments@${DEPLOY}"]
+      because: payments 1.0.0 is signed
+    - pass: pacto ci --publish published and indexed payments 1.0.0 with a derived publish section, signed with a throwaway --sign-key with --no-transparency-log, since no OIDC token exists outside CI; bundle and deploy artifact carry the keyless signature of ${CI_SUBJECT}
+  # declared: payments reads declared at 1.0.0, linked by its running image
+  # digest, with no inferred row left and still no Pacto CR.
+  declared:
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.linked\.json}']
+        filter: |
+          [.targets[]? | select(.metadata.namespace == "staging" and .metadata.name == "Deployment/payments"
+            and .metadata.labels["pacto.trianalab.io/linked-by"] == "image-digest")] | length == 1
+        wait: 270s
+      because: linked.json holds staging Deployment/payments linked by image-digest
+    - wait:
+        timeout: 270s
+        check:
+          all:
+            - http: {url: "${DASH}/api/fleet/services?limit=100", headers: {Cookie: "${COOKIE}"}}
+              expect:
+                json:
+                  - {path: '{.meta.asOf}', empty: false}
+                  - {path: '{.meta.completeness}', empty: false}
+                  - {path: '{.services[?(@.name=="payments")].declaration}', equals: declared}
+                  - {path: '{.services[?(@.name=="k8s:staging/Deployment/payments")].name}', empty: true}
+              because: payments reads declared and no inferred row is left for its workload
+            - http: {url: "${DASH}/api/fleet/service?key=payments", headers: {Cookie: "${COOKIE}"}}
+              expect:
+                json:
+                  - {path: '{.meta.asOf}', empty: false}
+                  - {path: '{.meta.completeness}', empty: false}
+                  - {path: '{.revisions[*].version}', contains: [1.0.0]}
+                  - {path: '{.targets[?(@.name=="Deployment/payments")].link.signal}', contains: [image-digest]}
+              because: payments holds revision 1.0.0 and its Deployment is linked by image digest
+    - use: no_pacto_cr
+    - pass: payments declared at 1.0.0, linked by image digest, no inferred row left and no Pacto CR
+  # delivery_on: no recorder key: with delivery.recorder.enabled unset,
+  # profile platform and no signing method, the recorder stays off
+  # (values.yaml), and the publisher rule derived from
+  # delivery.publishers.registry needs none. The rest are harness keys
+  # (budgetcheck harnessKeys): the images, the plain-HTTP registry, the
+  # private Sigstore root, the namespaces it is copied to and time.
+  delivery_on:
+    - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, profile=platform, --set, platform.flux.install=true,
+        --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
+        --set, "delivery.publishers.trustedRootNamespaces={staging,production}",
+        --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+        --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+        --wait, --timeout, 300s]
+      because: helm upgrade pacto with profile platform and its Flux rolls out
+    - run: [helm, get, values, pacto, -n, "${NS}", -o, json]
+      save: VALUES_JSON
+    - run: ["${BUDGET}", values]
+      stdin: ${VALUES_JSON}
+      expect: {equals: "budget: observation values 0, delivery values 1 (registry), opt-in profile=platform platform.flux.install=true"}
+      because: the opt-in reads delivery values 1 (registry) and the opt-in, with no recorder key
+    - pass: "budget: observation values 0, delivery values 1 (registry), opt-in profile=platform platform.flux.install=true"
+    - get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}
+      expect: {json: [{path: '{.spec.template.spec.containers[*].args[*]}', contains: [--publishers-registry=ghcr.io/acme]}]}
+      because: the promoter judges publishers against the rule derived from ghcr.io/acme
+    - get: {kind: deploy, namespace: "${DNS}", selector: app.kubernetes.io/component=delivery-recorder}
+      expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+      because: no recorder runs with no signing method
+    # The operator, after helm's wait, rolls the dashboard out again with
+    # the delivery namespace; signing in before that loses the forward.
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, deploy, pacto-dashboard, -o, json]
+        filter: 'any(.spec.template.spec.containers[0].env[]?; .name == "PACTO_DASHBOARD_DELIVERY_NAMESPACE" and .value == $$n)'
+        args: {n: "${DNS}"}
+        wait: 120s
+      because: the operator gives the dashboard the delivery namespace ${DNS}
+  # people: carol, of team-payments, approves in staging and production;
+  # the ClusterRole is written out, not `kubectl create clusterrole`.
+  people:
+    - apply:
+        manifest: |
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRole
+          metadata: {name: delivery-planner}
+          rules:
+          - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+          - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+          - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [list]}
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata: {name: delivery-planner}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+          subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    - use: edit
+      with: {ns: staging, user: carol}
+    - use: edit
+      with: {ns: production, user: carol}
+    - wait:
+        timeout: 180s
+        check:
+          run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, staging, --as=carol]
+          expect: {equals: "yes"}
+          because: edit lets carol create an Approval (the chart's -edit role is aggregated)
+    - pass: "platform setup: carol has edit in staging and production, which lets her approve"
+  # staging_held: the installation ladder gives payments a Stage in staging
+  # on suspended Flux objects, and its first promote is held for a person.
+  staging_held:
+    - use: stage
+      with: {ns: staging, name: payments-staging}
+    - get: {kind: stage, name: payments-staging, namespace: staging}
+      expect:
+        json:
+          - {path: '{.metadata.labels.delivery\.pacto\.trianalab\.io/managed-by}', equals: pacto}
+          - {path: '{.metadata.labels.delivery\.pacto\.trianalab\.io/service}', equals: payments}
+      because: payments-staging carries the promoter's labels
+    - get: {kind: ocirepository, name: payments-staging, namespace: staging}
+      expect: {json: [{path: '{.spec.suspend}', equals: "true"}]}
+      because: the ocirepository staging/payments-staging is suspended before an approval
+    - get: {kind: kustomization, name: payments-staging, namespace: staging}
+      expect: {json: [{path: '{.spec.suspend}', equals: "true"}]}
+      because: the kustomization staging/payments-staging is suspended before an approval
+    - use: published_in
+      with: {ns: staging, stage: payments-staging, digest: "${DEPLOY}"}
+    - use: promote_op
+      with: {ns: staging, stage: payments-staging, to: "${DEPLOY}", wait: 180s, as: OP}
+    - use: held
+      with: {ns: staging, op: "${OP}"}
+  # staging_approved: carol's one approval confirms the placement and
+  # payments 1.0.0 ships Succeeded/Verified at the image it runs.
+  staging_approved:
+    - use: approve
+      with: {ns: staging, op: "${OP}", user: carol, group: team-payments}
+    - wait:
+        timeout: 180s
+        check:
+          get: {kind: stage, name: payments-staging, namespace: staging}
+          expect: {json: [{path: '{.metadata.annotations.delivery\.pacto\.trianalab\.io/placement-confirmed-by}', equals: carol}]}
+          because: payments-staging's placement is confirmed by carol
+    - wait:
+        timeout: 90s
+        check:
+          all:
+            - get: {kind: ocirepository, name: payments-staging, namespace: staging}
+              expect: {json: [{path: '{.spec.suspend}', equals: "false"}, {path: '{.spec.ref.digest}', equals: "${DEPLOY}"}]}
+              because: the OCIRepository of payments-staging is unsuspended at ${DEPLOY}
+            - get: {kind: kustomization, name: payments-staging, namespace: staging}
+              expect: {json: [{path: '{.spec.suspend}', equals: "false"}]}
+              because: the Kustomization of payments-staging is unsuspended
+    # The pointer pins the CI identity, but Flux cannot check it here: with
+    # a custom trusted root source-controller wants a Rekor log in it, and
+    # the private Sigstore keylesssign runs has only a timestamp authority.
+    # The run drops spec.verify after reading it, so Flux applies what the
+    # promote pinned; the promoter checked the same signature against this
+    # root before it placed payments. The drop is break-glass: the admin
+    # keeps its own groups for RBAC and adds pacto:break-glass, the group
+    # the pointer policy reads. It is the one harness write to a Flux object
+    # in this run.
+    - platformJQ:
+        run: [kubectl, -n, staging, get, ocirepository, payments-staging, -o, json]
+        filter: '.spec.verify.provider == "cosign" and (.spec.verify.matchOIDCIdentity[0].subject | gsub("\\\\"; "")) == "^\($$s)$$"'
+        args: {s: "${CI_SUBJECT}"}
+      because: the pointer of payments-staging pins ${CI_SUBJECT} with cosign
+    - run: [kubectl, -n, staging, patch, ocirepository, payments-staging, --type=json, -p, '[{"op":"remove","path":"/spec/verify"}]']
+      as: break-glass
+      because: the break-glass drop of spec.verify from payments-staging works
+    - platformJQ:
+        run: [kubectl, -n, staging, get, operation, "${OP}", -o, json]
+        filter: .status.phase == "Concluded"
+        wait: 300s
+      because: staging/${OP} concludes
+    - get: {kind: operation, name: "${OP}", namespace: staging}
+      expect:
+        json:
+          - {path: '{.status.outcome}/{.status.verification}', equals: Succeeded/Verified}
+          - {path: '{.status.approvals[*].by}', contains: [carol]}
+      because: staging/${OP} concludes Succeeded/Verified with carol's approval
+    - get: {kind: stage, name: payments-staging, namespace: staging}
+      expect: {json: [{path: '{.status.pointer}', equals: "${DEPLOY}"}]}
+      because: the pointer of payments-staging is ${DEPLOY}
+    - wait:
+        timeout: 90s
+        check:
+          all:
+            - run: [kubectl, -n, staging, rollout, status, deploy/payments, --timeout=5s]
+              because: payments rolls out in staging
+            - get: {kind: deploy, name: payments, namespace: staging}
+              expect: {json: [{path: '{.spec.template.spec.containers[0].image}', equals: "${PAY_IMAGE}"}]}
+              because: payments runs ${PAY_IMAGE} in staging
+  # staging_status: the delivery status (STATUS) reads payments-staging at
+  # 1.0.0 verified; inferred never clears a gate (Decision 16): orders stays
+  # inferred and nothing delivers it.
+  staging_status:
+    - platformJQ:
+        input: ${STATUS}
+        filter: '.completeness and any(.stages[]; .stage == "payments-staging" and .version == "1.0.0" and .verified and .pointer == $$d)'
+        args: {d: "${DEPLOY}"}
+      because: the delivery status reads payments-staging at 1.0.0 verified
+    - check:
+        http: {url: "${DASH}/api/fleet/services?limit=100", headers: {Cookie: "${COOKIE}"}}
+        expect:
+          json:
+            - {path: '{.meta.asOf}', empty: false}
+            - {path: '{.meta.completeness}', empty: false}
+            - {path: '{.services[?(@.name=="k8s:orders/Deployment/orders")].declaration}', equals: inferred}
+        because: orders still reads inferred
+    - platformJQ:
+        run: [kubectl, get, "stages.delivery.pacto.trianalab.io,operations.delivery.pacto.trianalab.io,ocirepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io", -A, -o, json]
+        filter: '[.items[] | select((.metadata.name | test("orders")) or ((.spec // {}) | tostring | test("orders")) or ((.status // {}) | tostring | test("orders-image")))] == []'
+      because: no Stage, Operation or Flux object names orders, which nobody published
+    - pass: carol's one approval confirmed the placement; payments 1.0.0 runs in staging Succeeded/Verified at ${DEPLOY}; orders stays inferred with no Stage, Operation or Flux object
+  # production_held: the promote into production is held with the
+  # readiness verdict Unknown: every pacto.readiness verdict on it is
+  # Unknown with READINESS_UNKNOWN and GATE_UNVERIFIED, none reads Pass, and
+  # no Stage reads DeliveryPaused.
+  production_held:
+    - use: stage
+      with: {ns: production, name: payments-production}
+    - use: promote_op
+      with: {ns: production, stage: payments-production, to: "${DEPLOY}", wait: 360s, as: OP_PROD}
+    - use: held
+      with: {ns: production, op: "${OP_PROD}"}
+    - platformJQ:
+        run: [kubectl, -n, production, get, operation, "${OP_PROD}", -o, json]
+        filter: |
+          [.. | objects | select(.gate? == "pacto.readiness")]
+          | length > 0 and all(.[]; .result == "Unknown" and .citation.code == "READINESS_UNKNOWN" and .citation.status == "GATE_UNVERIFIED")
+            and (any(.[]; .result == "Pass") | not)
+      because: the held production promote carries the readiness verdict Unknown (READINESS_UNKNOWN, GATE_UNVERIFIED)
+    - get: {kind: stage, name: payments-production, namespace: production}
+      expect: {json: [{path: '{.status.pointer}', empty: true}]}
+      because: payments-production runs nothing before a person approved
+    - platformJQ:
+        run: [kubectl, get, stages.delivery.pacto.trianalab.io, -A, -o, json]
+        filter: '(.items | length) > 0 and ([.items[].status.conditions[]? | select(.type == "DeliveryPaused" and .status == "True")] | length == 0)'
+      because: no Stage reads DeliveryPaused=True
+  production_pass:
+    - pass: production/${OP_PROD} is held with readiness Unknown (READINESS_UNKNOWN, GATE_UNVERIFIED), payments-production runs nothing and no Stage reads DeliveryPaused=True
+  # pushes: every cluster-side registry write sits under the push prefixes
+  # the installation advertises, which equal the chart's (the operator's
+  # --registry-push-prefix arguments in the release manifest,
+  # _helpers.tpl); with the recorder off no streams repository joins them.
+  # The runner's own writes through the forward are the workload images,
+  # what pacto ci --publish published and indexed and the signatures on
+  # them.
+  pushes:
+    - run: [kubectl, -n, "${NS}", logs, deploy/pacto-registry]
+      save: REGISTRY_LOG
+      because: the registry's request log can be read
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        filter: '[.installation.pushes[]?] | sort'
+      save: PUSHES
+    - run: [helm, get, manifest, pacto, -n, "${NS}"]
+      save: MANIFEST
+    - platformJQ:
+        input: ${MANIFEST}
+        rawInput: true
+        filter: '([scan("--registry-push-prefix=[^\"\\s]+") | ltrimstr("--registry-push-prefix=")] | unique) == ($$p | fromjson)'
+        args: {p: "${PUSHES}"}
+      because: the installation advertises ${PUSHES}, the pushes the chart renders
+    - check:
+        run: [echo, "${PUSHES}"]
+        expect: {equals: "${WANT_PUSHES}"}
+        because: the final pushes are ${WANT_PUSHES}
+    - dayOneB:
+        pushes:
+          budget: ${BUDGET}
+          host: ${REG_HOST}
+          prefixes: ${PUSHES}
+          log: ${REGISTRY_LOG}
+          loopback: [acme/deploy/payments, acme/ledger-image, acme/orders-image, acme/pacto-index, acme/payments, acme/payments-image]
+  # managed: still no Pacto CR, every Stage and Flux object is the
+  # promoter's, and pacto block list --touched --relation managed pages over
+  # exactly those Flux objects by cursor, read with the caller's own
+  # credentials.
+  managed:
+    - use: no_pacto_cr
+    - platformJQ:
+        run: [kubectl, get, "stages.delivery.pacto.trianalab.io,ocirepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io", -A, -o, json]
+        filter: '[.items[] | select(.metadata.labels["delivery.pacto.trianalab.io/managed-by"] != "pacto")] == []'
+      because: every Stage, OCIRepository and Kustomization carries delivery.pacto.trianalab.io/managed-by=pacto
+    - pass: no Pacto CR; every Stage, OCIRepository and Kustomization carries delivery.pacto.trianalab.io/managed-by=pacto; the one harness write to a Flux object was the break-glass drop of spec.verify
+    - dayOneB: {touched: {pacto: "${PACTO}"}}
+
+setup:
+  - name: cluster
+    title: "STEP 1: create the cluster and build the images, pacto, the budget checker and the keyless signer"
+    do:
+      - run: [node, release/scripts/build-release-plan.mjs]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - write: {path: "${WORK}/kind.yaml", template: kind-config}
+      - kindCluster: {name: "${CLUSTER}", config: "${WORK}/kind.yaml", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${BUDGET}", ./tests/acceptance/budgetcheck]
+        dir: ${ROOT}
+        because: the budget checker builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: the keyless signer builds
+      - kindCluster: {name: "${CLUSTER}", config: "${WORK}/kind.yaml"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}"]}
+      - pass: the cluster runs with an audit log of every write, and the images are on its node
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [kubectl, -n, "${NS}", logs, deploy/pacto-registry, --tail=200]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, yaml]
+    expect: {exit: any}
+  - run: [helm, get, values, pacto, -n, "${NS}", -o, json]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, 'jsonpath={.data.rows\.json}']
+    expect: {exit: any}
+  - run: [kubectl, get, "stages,operations,ocirepositories,kustomizations", -A, -o, yaml]
+    expect: {exit: any}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}
