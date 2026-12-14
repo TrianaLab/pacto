@@ -232,7 +232,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pick]').dispatchEvent('change');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('No published service is called no-such-service-e2e');
     await view(page).locator('[data-cb-pick]').fill(SVC); await view(page).locator('[data-cb-pick]').dispatchEvent('change');
-    await expect(page).toHaveURL(new RegExp(`#/build/service/${SVC}`));
+    await expect(page).toHaveURL(new RegExp(`#/build/service/${SVC}`));    // a link to a preview that ended says so, in plain words
+    await open(page, `#/build/service?env=${ENV}&preview=preview-gone-e2e`);
+    await expect(view(page).locator('[data-cb-pverr]')).toContainText('has ended or was discarded');
   });
 
   test('[UC-SERVICE-BUILD] happy: an offering built in Build shows in the Add list with its category and model, and goes on the service', async ({ page }) => {

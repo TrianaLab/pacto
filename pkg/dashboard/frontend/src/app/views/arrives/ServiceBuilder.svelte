@@ -382,13 +382,16 @@
   }
   // ?preview=<environment> (a to-do, the Delivery list): the preview running there, read back; its plans stay with the tab
   // that started it, so this one offers Open app, Extend and Discard, and Publish from that tab or with Review and publish
-  $effect(() => { const name = qp.get('preview'); if (!name || pv?.environment === name) return; untrack(() => void api.blockPreviewState(name).then((st) => {
+  // a preview still starting is read again every few seconds, so its boxes turn ready without a live stream
+  $effect(() => { if (!pv || pvState === 'ready') return; const t = setInterval(() => void readPreview(), 3000); return () => clearInterval(t); });
+  let pvLink = '';
+  $effect(() => { const name = qp.get('preview'); if (!name || name === pvLink || pv?.environment === name) return; pvLink = name; untrack(() => void api.blockPreviewState(name).then((st) => {
     if (!st) return;
     pv = { environment: name, expires: st.expires, changeSet: '', steps: st.refs.map((ref) => ({ ref, kind: 'service', name: '', status: 'published' })) } as unknown as BlockPreview;
     pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = [];
     const first = st.boxes.find((b) => b.kind === 'service')?.service;
     if (!scope && first) scope = first;
-  }, (e: unknown) => { pvErr = refusalOf(e); })); });
+  }, (e: unknown) => { const r = refusalOf(e); pvErr = r.code === 'NoRegistry' || r.code === 'NotFound' ? { code: 'NotFound', message: `The preview ${name} has ended or was discarded: nothing runs there now.` } : r; })); });
   async function readPreview() {
     const env0 = pv?.environment;
     if (!env0) return;

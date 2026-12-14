@@ -104,7 +104,7 @@ func TestDemoPreview(t *testing.T) {
 	}
 	// a link to the preview (a to-do) reads the revision it extends or discards, pinned to the same digest
 	_, st := previewState(t, h, pv.Environment)
-	if len(st.Refs) != 1 || !strings.HasSuffix(pv.Steps[0].Ref, strings.TrimPrefix(st.Refs[0], "oci://")) {
+	if len(st.Refs) != 1 || st.Refs[0] != pv.Steps[0].Ref {
 		t.Fatalf("refs %v, want the preview's %s", st.Refs, pv.Steps[0].Ref)
 	}
 	var out dashboard.BlockPublishedSet

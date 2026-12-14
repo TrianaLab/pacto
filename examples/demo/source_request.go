@@ -322,8 +322,9 @@ func requestRevision(p block.Plan, who string) (fleet.RawRevision, error) {
 	}, nil
 }
 
-// refOf is the block reference a published revision answers.
+// refOf is the block reference a published revision answers: its
+// repository without the oci:// scheme, which a step's reference adds once.
 func refOf(r fleet.RawRevision) block.Ref {
 	repo, _, _ := strings.Cut(r.ResolvedRef, "@")
-	return block.Ref{Repo: repo, Version: r.Bundle.Contract.Service.Version, Digest: r.Digest}
+	return block.Ref{Repo: strings.TrimPrefix(repo, "oci://"), Version: r.Bundle.Contract.Service.Version, Digest: r.Digest}
 }
