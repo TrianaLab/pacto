@@ -248,7 +248,8 @@ export const REQUEST: Story = {
       route: () => stay(path().startsWith('/build/service'), `#/build/service?add=${ROFF}`),
       target: () => pickIn() ?? q<HTMLElement>('#app .cb-room'),
       done: added,
-      result: () => q<HTMLElement>('#app .cb-side'),
+      // the sentence that says how the app receives it, not the whole tall side panel
+      result: () => q<HTMLElement>('#app [data-cb-conn-how]') ?? q<HTMLElement>('#app .cb-side'),
       async skip() {
         const i = pickIn();
         if (i) { i.focus(); i.value = RSVC; i.dispatchEvent(new Event('change', { bubbles: true })); }
