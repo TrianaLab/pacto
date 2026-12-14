@@ -298,7 +298,8 @@ func renderGolden(t *testing.T, path string, got []byte) {
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("no golden %s: run UPDATE_GOLDEN=1 go test ./tests/catalog -run TestStarterRenderBoundaries", path)
+		t.Errorf("no golden %s (UPDATE_GOLDEN=1 writes it; the render is at %s)", path, writeActual(t, path, got))
+		return
 	}
 	if !bytes.Equal(want, got) {
 		t.Errorf("%s differs (UPDATE_GOLDEN=1 rewrites it; the render is at %s):\n%s", path, writeActual(t, path, got), got)

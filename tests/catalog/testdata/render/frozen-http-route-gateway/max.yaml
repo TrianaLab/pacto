@@ -6,10 +6,7 @@ metadata:
     namespace: fixture
 spec:
     crossplane:
-        resourceRefs:
-            - apiVersion: gateway.networking.k8s.io/v1
-              kind: Gateway
-              name: fixture
+        resourceRefs: []
 status:
     conditions:
         - lastTransitionTime: "2024-01-01T00:00:00Z"
@@ -29,36 +26,4 @@ status:
           reason: Creating
           status: "False"
           type: Ready
-    url: https://app.conformance.test/
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: Gateway
-metadata:
-    annotations:
-        crossplane.io/composition-resource-name: gateway
-    labels:
-        crossplane.io/composite: fixture
-        pacto.trianalab.io/service: fixture
-    name: fixture
-    namespace: fixture
-    ownerReferences:
-        - apiVersion: catalog.pacto.trianalab.io/v1
-          blockOwnerDeletion: true
-          controller: true
-          kind: Route
-          name: fixture
-          uid: 05590957-d1b2-50aa-b2ee-f8dffe937306
-spec:
-    gatewayClassName: pacto-internal
-    listeners:
-        - allowedRoutes:
-            namespaces:
-                from: Same
-          hostname: app.conformance.test
-          name: https
-          port: 443
-          protocol: HTTPS
-          tls:
-            certificateRefs:
-                - name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-tls
-            mode: Terminate
+    url: http://app.conformance.test/
