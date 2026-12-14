@@ -179,6 +179,13 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.map((n) => n.name)).toEqual(['default', 'eu', 'redis', 'cache-svc']);
     expect(sc.plats.find((p) => p.label === 'dev')!.state).toBe('attention');
   });
+  it('folds a ladder carrying more than seven offerings into six and a "+N more" model that lists the rest', () => {
+    const offs = Array.from({ length: 16 }, (_, i) => ({ n: `off-${i}`, v: '1', life: 'active', prov: 'declared', src: `provided by off-${i}` }));
+    const sc = ladderScene({ id: 'l', name: 'default', path: ['dev', 'prod'], gates: {}, services: 3 }, [{ id: 'dev', name: 'dev', envs: [{ name: 'eu', st: 'ok' }] }], offs as never);
+    const agg = sc.nodes.find((n) => n.more)!;
+    expect([agg.name, sc.nodes.filter((n) => n.kl === 'offering').length]).toEqual(['+10 more', 6]);
+    expect(sc.more![agg.more!].items.map((x) => x.name)).toEqual(offs.slice(6).map((o) => o.n));
+  });
   it('draws a focus spec with the entity in the middle and its kinds from its links', () => {
     const sc = focusScene({ center: { label: 'shop', tone: 'ok' }, lt: 'Teams', left: [{ label: 'team-a', ent: 'team:team-a' }], rt: 'Services', right: [{ label: 'checkout', ent: 'svc:checkout', tone: 'err' }, { label: 'x', more: true }] }, 'domain');
     expect(sc.nodes.map((n) => [n.name, n.kind, n.state])).toEqual([['shop', 'domain', 'ok'], ['team-a', 'owner', 'ok'], ['checkout', 'service', 'breaking']]);

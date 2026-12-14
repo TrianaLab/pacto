@@ -231,21 +231,28 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
       gate: gs.length ? { kind: 'policy', name: gs.length > 1 ? `${gs[0].label} +${gs.length - 1}` : gs[0].label, state: gateSt(gs), kl: 'policy', sub: `gate before ${env}`, href: '#/build/path', act: 'Select to open the gates of this ladder' } : null,
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
   ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${lad.services.toLocaleString('en-US')} services follow it`, sub: `${lad.path.length} steps`, href: '#/build/path', act: 'Select to edit this ladder' } });
-  const offered = offerings.filter((o) => o.prov !== 'inferred');
+  const offeredAll = offerings.filter((o) => o.prov !== 'inferred');
+  // past seven, six and an aggregate "+N more" that lists the rest in the side panel: a ladder carrying the whole starter
+  // catalog stays a short row, never a thin line
+  const offered = offeredAll.length > 7 ? offeredAll.slice(0, 6) : offeredAll, restOffs = offeredAll.slice(offered.length);
+  const more: NonNullable<Scene['more']> = {};
   if (offered.length) {
     const offs = offered.map((o) => add({ kind: kindOfOffering(o.n), name: o.n, state: o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok', kl: 'offering', sub: `${o.v || 'no version'} · ${o.life || 'active'}`, href: detailHref('off', o.n), act: 'Select to open the offering' }));
-    // a near-square block, never one long row: a ladder carrying the whole starter catalog stays a block, not a thin line
-    const po = pack(offs, 3.6 + GX, 0, Math.ceil(Math.sqrt(offs.length * 2)), 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y! += po.y)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings on this ladder'), label: 'Offerings on this ladder' });
+    if (restOffs.length) {
+      more['more:offerings'] = { title: `${restOffs.length.toLocaleString('en-US')} more · offerings on this ladder`, items: restOffs.map((o) => ({ name: o.n, href: detailHref('off', o.n), sub: `${o.v || 'no version'} · ${o.life || 'active'}`, state: (o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok') as St })) };
+      offs.push(add({ kind: 'service', name: `+${restOffs.length.toLocaleString('en-US')} more`, state: 'ok', kl: 'offerings', sub: `${restOffs.length.toLocaleString('en-US')} not drawn`, href: null, more: 'more:offerings', act: 'Select to list them' }));
+    }
+    const po = pack(offs, 3.6 + GX, 0, offs.length, 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings on this ladder'), label: 'Offerings on this ladder' });
     // who provides each: the services its consumable names, else the producer the fleet read; one Pacto cannot name is left out
     const provOf = (o: OffIn) => (o.src.startsWith('provided by ') ? o.src.slice(12).split(', ')[0] : o.producer || '');
     const pn = [...new Set(offered.map(provOf).filter(Boolean))];
     if (pn.length) {
       const prods = pn.map((p) => add({ kind: 'producer', name: p, state: 'ok', kl: 'provider', sub: 'provides an offering on this ladder', href: '#/sources', act: 'Select to open producers in Data sources' }));
-      const yBus = po.y - 1.3; const pp = pack(prods, po.x, 0, Math.ceil(Math.sqrt(prods.length * 2)), 3.4, PAD); pp.y = yBus - 1.3 - pp.d; prods.forEach((n) => (n.y! += pp.y)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
-      offs.forEach((o, i) => { const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
+      const yBus = po.y - 1.3; const pp = pack(prods, po.x, 0, prods.length, 3.4, PAD); pp.y = yBus - 1.3 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
+      offs.forEach((o, i) => { if (!offered[i]) return; const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
-  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric: ${nodes.length} models`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.` };
+  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric: ${nodes.length} models`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
 }
 
 /* ── A focused detail page's own focus() spec, drawn in isometric: what points at the entity on the left, the entity on
