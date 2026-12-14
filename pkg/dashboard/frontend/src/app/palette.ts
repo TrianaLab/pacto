@@ -34,6 +34,12 @@ export const PAL_ACTIONS: PaletteItem[] = [
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+// What a typed word matches (cold test minor 7): never inside an address (a URL, a registry path or a digest), so 'try'
+// finds no registry; in a name, anywhere; in what a result says about itself or its keywords, only where a word starts.
+const noAddr = (s: string) => norm(s).replace(/\S*(?::\/\/|\/|@sha256:)\S*/g, ' ');
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const atWord = (s: string, w: string) => new RegExp(`(^|[^a-z0-9])${esc(w)}`).test(noAddr(s));
+const inName = (s: string, w: string) => noAddr(s).includes(w);
 
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
 // When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
@@ -88,11 +94,13 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
     const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
     return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
   }
-  let res = all.filter((r) => words.every((w) => norm(r.t).includes(w) || (r.k !== 'Term' && norm(r.s || '').includes(w)) || norm(r.kw || '').includes(w)));
+  let res = all.filter((r) => words.every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w)));
   if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
   for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
-  // an exact name first, then yours, then a name that starts with what was typed
-  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its
+  // keywords find; then a word found inside a name; then a match in what a result says about itself (cold test minor 7)
+  const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3);
+  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
   const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => !seen.has(r.h) && !!seen.add(r.h));
   const top: PaletteItem[] = [], more: PaletteItem[] = [];

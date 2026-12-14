@@ -65,6 +65,22 @@ describe('the sankey', () => {
 describe('a service\'s Changes', () => {
   const props = { svc, revs, pair: [revs[1], revs[0]], mode: '' as const, imp: impact(), landed: [], code: null, page: 1 };
 
+  it('says incomplete evidence in words with hashes behind Details, and lands only this service with readable times (cold test minor 5)', () => {
+    const h = 'sha256:' + 'a'.repeat(64);
+    const limitations = { total: 1, count: 1, truncated: false, items: [{ code: 'EXTERNAL_CATALOG_MISMATCH', message: `the record ${h} does not match the catalog` }] };
+    const landed = [{ key: 'a', label: 'billing 2.0.0', svc: 'billing', href: '', at: '2026-11-30T10:00:00Z' }, { key: 'b', label: 'orders 1.1.0', svc: 'orders', href: '', at: '2026-11-30T10:05:00Z' }];
+    const body = draw(ViewChanges, { ...props, imp: impact({ limitations } as never), landed });
+    const lim = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
+    const shown = [...lim.querySelectorAll('.rows > li')].map((li) => [...li.childNodes].filter((n) => !(n instanceof HTMLElement && n.tagName === 'DETAILS')).map((n) => n.textContent).join(''));
+    expect(shown[0]).toBe('External catalog does not match: the record sha256:aaaaaaaaaaaa… does not match the catalog');
+    expect(lim.querySelector('.rows > li details')!.textContent).toContain(h);
+    expect(lim.querySelector('.rows > li details')!.textContent).toContain('EXTERNAL_CATALOG_MISMATCH');
+    const strip = body.querySelector('[data-live="landed"]')!;
+    expect(strip.textContent).toContain('billing 2.0.0');
+    expect(strip.textContent).not.toContain('orders');
+    expect(strip.textContent).not.toContain('2026-11-30T');
+  });
+
   it('lists the consumers a breaking change affects, with their confidence', () => {
     const body = draw(ViewChanges, props);
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
@@ -139,7 +155,7 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 4, count: 4, truncated: false, items } }) });
     const box = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     expect([...box.querySelectorAll(':scope > ul .mono')].map((x) => x.textContent)).toEqual(['A', 'B']);
-    expect(box.querySelector('details summary')!.textContent).toBe('More details (2)');
+    expect(box.querySelector(':scope > details > summary')!.textContent).toBe('More details (2)');
   });
 
   it('asks an offering\'s question of every provider and offers no compare', () => {

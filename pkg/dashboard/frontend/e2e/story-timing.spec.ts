@@ -50,7 +50,7 @@ function wasmDownload(page: Page): () => { start: number; end: number } | null {
 
 async function walkToFrame1(page: Page) {
   const wasm = wasmDownload(page);
-  await page.goto('/');
+  await page.goto('/?story');
   const start = page.getByTestId('story-start');
   await start.click({ timeout: 60_000 });
   const clicked = Date.now();
@@ -170,7 +170,7 @@ for (const [w, h] of [[1440, 900], [1280, 800]] as const) for (const theme of ['
       };
       requestAnimationFrame(tick);
     });
-    await page.goto('/');
+    await page.goto('/?story');
     await page.getByTestId('story-start').click({ timeout: 60_000 });
     const coach = page.getByTestId('story-coach');
     const spot = page.getByTestId('story-spotlight');

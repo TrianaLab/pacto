@@ -77,6 +77,13 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
   expect(nf.querySelectorAll('button')).toHaveLength(0);
 });
 
+it('opens the one offering that implements an interface, never a page with one link on it (cold test minor 3)', () => {
+  location.hash = '#/interfaces/backup';
+  const canon = { kind: 'interface', n: 'backup', key: 'k', v: '1.0.0', cat: 'storage', fam: 'backup', summary: '', owner: '', asOf: '', partial: false, unread: [], facts: { offerings: ['backup'] }, bindings: [] };
+  at(ViewChooser as never, { canon, name: 'backup', kind: 'interface' });
+  expect(location.hash).toBe('#/offerings/backup');
+});
+
 it('lists the rebinds over live resources and the consumer lines of a change', () => {
   const t = at(PortLines as never, { p: { offering: 'postgresql', rebinds: [{ at: 'adapters.prod.ref', from: 'aws-rds', to: 'cloudnativepg', live: [{}] }], lines: [{ code: 'EXTENSION_NOT_APPLIED', consumer: 'billing', configuration: 'db', message: 'instances is not applied', breaking: false }] } });
   expect(t.querySelector('details')!.open).toBe(true);

@@ -44,6 +44,16 @@ export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/
 // short is a digest cut to its algorithm and first 12 hex characters with an ellipsis, as pkg/digest.Short cuts it (D4);
 // a digest already that short, or text with no algorithm, stays as it is.
 export const short = (s: string) => { const i = s.indexOf(':'); return i > 0 && s.length - i - 1 > 12 ? s.slice(0, i + 13) + '…' : s; };
+// every digest in a sentence cut short, so a note reads as words (cold test minor 5); the full text stays behind Details
+export const shortHashes = (s: string) => s.replace(/sha256:[0-9a-f]{13,}/g, short);
+// a limitation code in words: CLUSTERS_UNREAD reads "Clusters not read", EXTERNAL_CATALOG_MISMATCH "External catalog does
+// not match" (cold test minor 5); the code itself stays behind Details for whoever looks it up
+const LIMIT_TAIL: [RegExp, string][] = [[/_UNREADABLE$/, ' cannot be read'], [/_UNREAD$/, ' not read'], [/_TRUNCATED$/, ' cut short'], [/_PARTIAL(_COVERAGE)?$/, ' partly read'], [/_MISMATCH$/, ' does not match'], [/_STALE$/, ' out of date'], [/_MISSING$/, ' missing'], [/_UNKNOWN$/, ' unknown']];
+export function limitWords(code: string): string {
+  const hit = LIMIT_TAIL.find(([re]) => re.test(code));
+  const w = (hit ? code.replace(hit[0], '') : code).toLowerCase().replace(/_/g, ' ') + (hit?.[1] ?? '');
+  return w ? w[0].toUpperCase() + w.slice(1) : code;
+}
 
 export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.

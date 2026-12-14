@@ -27,7 +27,21 @@ describe('paletteGroups', () => {
     const m = paletteGroups('svc', many, [], () => []);
     expect([m.groups[0].list.length, m.more.length]).toEqual([TOP, 20 - TOP]);
   });
-  it('answers name@major from the versions callback', () => {
+  it('ranks names and commands above words found inside a name, and never matches inside an address (cold test minor 7)', () => {
+    const its = [
+      { k: 'Service', t: 'payments-webhooks', s: 'oci://registry.example.com/payments', h: '#/services/payments-webhooks' },
+      { k: 'Offering', t: 'environment-vcluster', s: 'a temporary environment for a change', h: '#/offerings/environment-vcluster' },
+      { k: 'Action', t: 'Try a change in a temporary environment', s: 'preview temporary', h: '#/try' },
+      { k: 'Service', t: 'entry-gate', h: '#/services/entry-gate' },
+      { k: 'Service', t: 'country', h: '#/services/country' },
+    ];
+    const try_ = paletteGroups('try', its, [], () => []);
+    // a name or command that starts with the word leads; a word inside a name comes after; an address never matches
+    expect(try_.groups[0].list.map((r) => r.h)).toEqual(['#/try', '#/services/country', '#/services/entry-gate']);
+    expect(paletteGroups('regis', its, [], () => []).groups).toEqual([]);
+    expect(paletteGroups('temporary', its, [], () => []).groups[0].list[0].h).toBe('#/try');
+  });
+    it('answers name@major from the versions callback', () => {
     const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
     expect(v.groups[0].list.map((r) => r.t)).toEqual(['billing@1.2.0']);
   });

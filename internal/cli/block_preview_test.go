@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/viper"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -74,6 +75,24 @@ func previewRefuses(t *testing.T, w *blockWorld, edit string, oci []string) {
 	for _, args := range [][]string{{"--plan", edit}, {"--discard", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d"}} {
 		if _, _, err := w.run(t, append([]string{"preview", "--trust-file", "/nonexistent.yaml"}, args...)...); err == nil {
 			t.Errorf("%v: a caller that cannot be built", args)
+		}
+	}
+}
+
+// TestBlockFlowGuide: pacto block plan --help and pacto block preview --help
+// carry the same plain guidance (cold test C11): the three ways to get a
+// temporary environment, the name and registry a plan takes and the chain
+// from a plan to a running change.
+func TestBlockFlowGuide(t *testing.T) {
+	for _, c := range []string{"plan", "preview"} {
+		cmd, _, err := newBlockCommand(nil, viper.New(), defaultDeps()).Find([]string{c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"three ways to get one", "pacto block test --sandbox", "Name and registry", "A person signs it", "pacto delivery approve"} {
+			if !strings.Contains(cmd.Long, want) {
+				t.Errorf("block %s --help lacks %q", c, want)
+			}
 		}
 	}
 }

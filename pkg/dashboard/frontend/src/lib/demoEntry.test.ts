@@ -1,7 +1,8 @@
 /**
  * Public "Live demo" entry points. The docs landing button, the README and the demo page open the
- * demo story at a bare /demo/ (its opening screen); the demo page also offers the dashboard without
- * the story at /demo/#/ (Home). Paths resolve from this file's location, so the check is cwd-independent.
+ * demo story at /demo/?story (its opening screen); a bare /demo/ opens the dashboard itself, signed in
+ * (cold test C9), and the demo page also offers it at /demo/#/ (Home). Paths resolve from this file's
+ * location, so the check is cwd-independent.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -13,16 +14,16 @@ const read = (rel: string) => readFileSync(resolve(repoRoot, rel), 'utf8');
 
 describe('public Live demo links open the story', () => {
   it('the docs landing button opens the story', () => {
-    expect(read('overrides/home.html')).toMatch(/href="\{\{ 'demo\/' \| url \}\}" class="md-button md-button--primary">Try the live demo</);
+    expect(read('overrides/home.html')).toMatch(/href="\{\{ 'demo\/' \| url \}\}\?story" class="md-button md-button--primary">Try the live demo</);
   });
 
   it('the README links the demo to its opening screen', () => {
-    expect(read('README.md')).toMatch(/\[Live demo\]\(https:\/\/pacto\.run\/latest\/demo\/\)/);
+    expect(read('README.md')).toMatch(/\[Live demo\]\(https:\/\/pacto\.run\/latest\/demo\/\?story\)/);
   });
 
   it('the demo page starts the story first and offers the dashboard without it', () => {
     const links = [...read('docs/examples/dashboard-demo.md').matchAll(/href="([^"]*demo\/[^"]*)"/g)].map((m) => m[1]);
-    expect(links).toEqual(['../../demo/', '../../demo/#/']);
+    expect(links).toEqual(['../../demo/?story', '../../demo/#/']);
     // the superseded #/fleet entry is gone
     expect(read('docs/examples/dashboard-demo.md')).not.toMatch(/demo\/#\/fleet/);
   });
@@ -45,6 +46,16 @@ describe('demo boot.js keeps the address', () => {
     (0, eval)(boot);
     return window.location.search + window.location.hash;
   }
+
+  // a signed-in visitor at a bare address lands on the dashboard; ?story, ?frame or a story this tab runs opens the story
+  it('opens the story only when the address or this tab asks for it (cold test C9)', () => {
+    const mode = (address: string) => { run(address); return (window as unknown as { __pactoStoryMode?: boolean }).__pactoStoryMode; };
+    sessionStorage.removeItem('pacto-demo-story');
+    expect([mode('/demo/index.html'), mode('/demo/index.html?story'), mode('/demo/index.html?story=preview'), mode('/demo/index.html?frame=fix'), mode('/demo/index.html#/')]).toEqual([false, true, true, true, false]);
+    sessionStorage.setItem('pacto-demo-story', '{"frame":"fix"}');
+    expect(mode('/demo/index.html')).toBe(true);
+    sessionStorage.removeItem('pacto-demo-story');
+  });
 
   for (const [address, want] of [
     ['/demo/index.html#/', '#/'],

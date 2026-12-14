@@ -194,7 +194,7 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
   const coach = page.getByTestId('story-coach');
   const next = coach.getByRole('button', { name: 'Next' });
   const spot = page.getByTestId('story-spotlight');
-  await page.goto(id === 'fix' ? '/' : `/?story=${id}`);
+  await page.goto(id === 'fix' ? '/?story' : `/?story=${id}`);
   if (id === 'fix') await page.getByTestId('story-start').click({ timeout: 60_000 });
   const seen: string[] = [];
   for (let n = 0; n < 10; n++) {
