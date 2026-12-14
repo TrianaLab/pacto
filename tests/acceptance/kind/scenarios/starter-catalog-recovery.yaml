@@ -446,8 +446,11 @@ steps:
           script: |
             echo stolen > /tmp/obj
             curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user "$$AWS_ACCESS_KEY_ID:$$AWS_SECRET_ACCESS_KEY" -T /tmp/obj 'http://shop-files-staging.${APP_NS}.svc:8333/shop-files-staging/stolen-1'
-        expect: {exit: failure}
-        because: shop2's credentials are refused by shop's bucket
+        # The data-path pod fails, and its log shows why: curl -f names the
+        # 401 or 403 the bucket answered. Any other end (a timeout, a pod
+        # that never ran) is not the refusal.
+        expect: {exit: failure, matches: ["returned error: 40[13]"]}
+        because: shop2's write into shop's bucket is refused with a 401 or 403 and its data-path pod fails
       - pass: shop2's queue and bucket work; its stream holds only its own message and its credentials are refused by shop's bucket
 
   - name: production
