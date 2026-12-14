@@ -12,7 +12,7 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: unknown }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
