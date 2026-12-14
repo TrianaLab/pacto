@@ -1157,13 +1157,6 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
    Von Restorff: only the top "Needs you" card carries the filled action. */
 .dl-ans { margin: 0; font-size: var(--text-md); color: var(--c-text-2); max-inline-size: 90ch; }
 .dl-ans strong { color: var(--c-text); }
-.nu { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(30ch, 100%), 1fr)); align-items: start; }
-.nu > .dcard { gap: 6px; }
-.nu > .dcard.nu-top { border-left-width: 5px; box-shadow: var(--ring-0-0-0-1px-var-c-accent-borde); }
-.nu-k { font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--c-accent); }
-.nu .dcard .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.nu .dcard .payoff { display: block; color: var(--c-ok); font-size: var(--text-sm); }
-.nu-ev { } .nu-ev:not(#\#):not(#\#):not(#\#) { font-size: var(--text-xs); color: var(--c-text-3); }
 .nu-calm { margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--c-ok-border); background: var(--c-ok-bg); border-radius: var(--radius-sm); font-size: var(--text-sm); }
 .lad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .9fr); gap: var(--sp-5); align-items: start; }
 .rg { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1.5px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); min-width: 0; }
@@ -1646,6 +1639,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .todo-wrap { display: grid; gap: var(--sp-3); margin-block: var(--sp-3); }
 /* one place for the to do rail on every page (#600 M16 phase 13d): beside the main drawing, above it when narrow */
 .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; } .todo-draw { min-inline-size: 0; } .todo-draw > :first-child { margin-block-start: 0; } @media (max-width: 1180px) { .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(0, 1fr); } body.fs .mapwrap.has-q > .fv-main { order: -1; } } /* the one fleet view: the problems beside the drawing; on a narrow full screen the drawing first */
+@media (max-width: 1559px) { .todo-wrap.todo-wide { grid-template-columns: minmax(0, 1fr); } } /* the ladders need 820px to draw their map, so Delivery's To decide sits beside them only on a screen that leaves them that */
 .fig-fleet .bar { margin-block: var(--sp-2) var(--sp-3); }
 .lbx { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lbx-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-sticky); inline-size: min(22rem, 90vw); padding: 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); box-shadow: var(--shadow-md); } .lbx-q { inline-size: 100%; } .lbx-all { margin-top: 6px; }
 .lbx-lb { list-style: none; margin: 6px 0 0; padding: 0; max-block-size: 18rem; overflow-y: auto; overflow-x: hidden; } .lbx-lb [role=option] { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: var(--radius-xs); cursor: pointer; overflow-wrap: anywhere; } .lbx-lb [role=option] .lbx-l { flex: 1 1 auto; min-width: 0; } .lbx-lb [role=option].act, .lbx-lb [role=option]:hover { background: var(--c-accent-bg); } .lbx-lb [aria-selected=true] { font-weight: var(--weight-semibold); }

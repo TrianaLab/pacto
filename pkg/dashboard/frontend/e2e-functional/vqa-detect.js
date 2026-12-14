@@ -216,9 +216,9 @@ window.__vqa = function () {
   if (document.body.scrollWidth > vw + 1) add('hscroll', document.body, `body scrollWidth ${document.body.scrollWidth} > ${vw}`);
   // 5) equal options look equal: one filled button among same-class siblings (cards that each carry an action button; a bare
   // toggle such as a revision's A/B pick or the isometric zoom is no action). The top of a queue (Home's .mq-top, Delivery's
-  // To decide .nu-top) carries the one primary: the next thing to do
+  // To decide .mq-top) carries the one primary: the next thing to do
   for (const root of scope) for (const par of root.querySelectorAll('*')) { const kids = [...par.children].filter((k) => vis(k) && typeof k.className === 'string' && k.className && (k.matches('article, li') || /card|tile|blk|start|opt/.test(k.className))); if (kids.length < 2) continue; const groups = new Map(); for (const k of kids) { const c = k.className.trim().split(/\s+/).filter((x) => !/^(err|warn|ok|muted|on|cur|done|unk|info|hrel|rel)$/.test(x)).sort().join('.'); (groups.get(c) || groups.set(c, []).get(c)).push(k); }
-    for (const [c, g] of groups) { if (g.length < 2 || !g.every((k) => k.querySelector('.btn'))) continue; const f = g.filter((k) => [...k.querySelectorAll('.btn, button')].some((b) => vis(b) && filled(b))); if (f.length === 1 && !f[0].matches('.mq-top, .nu-top')) add('primary-among-equals', f[0], `the only filled action among ${g.length} .${c}`); } }
+    for (const [c, g] of groups) { if (g.length < 2 || !g.every((k) => k.querySelector('.btn'))) continue; const f = g.filter((k) => [...k.querySelectorAll('.btn, button')].some((b) => vis(b) && filled(b))); if (f.length === 1 && !f[0].matches('.mq-top')) add('primary-among-equals', f[0], `the only filled action among ${g.length} .${c}`); } }
   // 9) code blocks (maintainer rule): never narrower than 20ch, and a YAML key is never broken mid-token
   for (const el of document.querySelectorAll('pre.code, pre.codeview, .cv-hl, .fc-src, #cv-src')) {
     if (!(el.checkVisibility ? el.checkVisibility() : el.getClientRects().length) || el.closest('[hidden]')) continue; const s2 = getComputedStyle(el);

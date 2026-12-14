@@ -10,8 +10,8 @@
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { api } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
-  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { AGENTS_PROPOSE } from '../../kit/agentGuard.ts';
+  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import OwnerLine from '../../kit/OwnerLine.svelte';
   import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { ClusterLabels } from '../../data/api/delivery.ts';
 
@@ -61,16 +61,10 @@
       }
     } catch (e) { unErr = refusalOf(e); }
   }
-  // Ask for this change: every change the draft plans waits in the platform team's Review; the draft starts again
+  // Ask for this change (the owner line's): every change the draft plans waits in the platform team's Review; the draft
+  // starts again, so what the ask said shows outside the bar
   let said = $state('');
-  let asking = $state(false);
-  async function ask() {
-    asking = true;
-    try {
-      for (const c of change()) await api.blockDraftAsk(c);
-      said = "Asked. It waits in the platform team's Review."; discard(); window.dispatchEvent(new Event('pacto:refresh'));
-    } catch (e) { said = `Not asked: ${refusalOf(e).message}`; } finally { asking = false; }
-  }
+  const asked = (s: string, ok: boolean) => { said = s; if (ok) discard(); };
   const discard = () => { if (!map) return; edSave(null); code = null; const x = edFrom(map); if (draft && onedit) onedit(x); else own = x; flow.reset(); };
   const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
@@ -80,7 +74,7 @@
   <div class="bk-bar" role="region" aria-label="Unsaved changes" data-bk-bar={sentences.length}>
     {#snippet edit()}<p class="bk-n"><b>{plural(sentences.length, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
-    {:else}{@render edit()}<p class="bk-n">{#if actor().agent}<span class="more">{AGENTS_PROPOSE}</span>{:else}<span class="more">Owned by team platform.</span> <button type="button" class="btn primary sm" data-ask="1" disabled={asking} title="The platform team reviews it" onclick={ask}>Ask for this change</button>{/if}</p>{/if}
+    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: plural(sentences.length, 'unsaved change'), change }]} primary onasked={asked} /></p>{/if}
     {#if said && sentences.length}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<p class="callout err" role="alert"><b class="mono">{unErr.code}</b> {unErr.message}</p>{/if}
   </div>
