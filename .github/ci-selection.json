@@ -171,13 +171,14 @@
       "cluster-join": {
         "go": [
           "cmd/pacto",
-          "tests/acceptance/kind/joinsign"
+          "tests/acceptance/kind/joinsign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
-          "integrations/kubernetes/Dockerfile",
-          "tests/acceptance/kind/cluster-join.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/joinsign/**"
+          "cmd/pacto/**",
+          "tests/acceptance/kind/joinsign/**",
+          "tests/acceptance/kind/scenarios/cluster-join.yaml",
+          "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
         ]
       },
       "crossplane-provisioning": {

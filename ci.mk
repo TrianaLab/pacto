@@ -458,7 +458,7 @@ test-acceptance-kind-multi-cluster:
 # the member's targets in, an ungranted record is not counted, a new key reads
 # pending and a removal takes the targets out.
 test-acceptance-kind-cluster-join:
-	bash tests/acceptance/kind/cluster-join.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/cluster-join.yaml
 
 # Find candidate clusters and install a member through Argo CD and Flux on two
 # kind clusters and a zot: the hub's inventory lists the member unmatched
