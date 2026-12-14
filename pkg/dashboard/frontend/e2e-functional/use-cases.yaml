@@ -175,7 +175,7 @@ usecases:
     actions: [Create, test, prod, + New environment, + New ladder]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
-    cli: [pacto delivery environments, pacto delivery lifecycle]
+    cli: [pacto delivery environments, pacto delivery lifecycle, pacto block preview]
     mcp: [pacto_delivery_environments, pacto_delivery_lifecycle]
     stories: [467, 511-S5]
     docs: [Deliver a change]
