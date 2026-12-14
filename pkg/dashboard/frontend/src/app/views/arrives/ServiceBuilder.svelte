@@ -24,7 +24,7 @@
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
   import { plural, withQ, q, andList } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
-  import { soft } from '../../data/core.ts';
+  import { soft, cached } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf } from '../../data/api/databox.ts';
@@ -549,7 +549,8 @@
   // says which of them run here
   async function readLive() {
     const svcs = liveSvcs ? liveSvcs.split('\n') : [];
-    const ls = await Promise.all(svcs.map((s) => api.fleetEntities({ kinds: ['target'], service: s, environment: env || undefined, limit: 50 }).catch(() => null)));
+    // read once per snapshot: a live change brings the next one
+    const ls = await Promise.all(svcs.map((s) => cached(`sb:targets:${env}:${s}`, () => api.fleetEntities({ kinds: ['target'], service: s, environment: env || undefined, limit: 50 })).catch(() => null)));
     const out: Record<string, string> = {};
     for (const t of ls.flatMap((l) => l?.entities ?? [])) if (t.parentService) out[decodeURIComponent(t.parentService).split('/').pop()!] = t.status || 'running'; // a key may carry its domain
     stages = out;
@@ -673,7 +674,7 @@
     {:else if !me}
       <h2 class="h4">Which service?</h2>
       <p class="more">Change one that already runs, or start a new one.</p>
-      <label class="cb-f">A service that exists <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
+      <label class="cb-f">A service that exists{#if svcTotal > names.length}<span class="more"> (type to find one of {svcTotal.toLocaleString('en-US')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
       {#if can}<h3 class="h4">Or start a new service</h3>
       <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => startFrom(g)}><b>From the golden path {g.n}</b><span class="more">A ready template your platform team keeps</span></button></li>{/each}
