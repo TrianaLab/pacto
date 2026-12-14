@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -36,5 +37,15 @@ func TestOfferingDependencyResolvesAcrossDomains(t *testing.T) {
 	}
 	if l := got["ledger"]; l.Resolved {
 		t.Errorf("a plain service of another domain resolved by name: %+v", l)
+	}
+}
+
+// A pinned reference whose digest no revision of the snapshot carries, in
+// its own domain or at the repository it names, has no destination.
+func TestPinnedReferenceToNothingIsUnknown(t *testing.T) {
+	ref := contract.ReferenceRef{Kind: "configuration", Name: "db", Ref: "oci://ghcr.io/platform/postgresql:1.0.0@" + testDigest("ghcr.io/platform", "postgresql", "1.0.0")}
+	got, why := resolveRefRevision(&FleetSnapshot{}, &ContractRevision{}, ref, nil, "")
+	if got != nil || !strings.Contains(why, "not present in this snapshot") {
+		t.Errorf("%v %q", got, why)
 	}
 }
