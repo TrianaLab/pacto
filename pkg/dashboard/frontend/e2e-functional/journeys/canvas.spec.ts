@@ -9,6 +9,8 @@ const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`[data-cb-name^="${prefix}"]`).last();
 // connect two blocks with the keyboard: Enter on one, Enter on the other
 const join = async (page: Page, a: string, b: string) => { await named(page, a).focus(); await page.keyboard.press('Enter'); await named(page, b).focus(); await page.keyboard.press('Enter'); };
+// a palette item: found by the palette's search, then placed
+const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 const counter = () => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
 const ENV = 'dev';
 
@@ -23,7 +25,7 @@ test.describe('UC-CANVAS', () => {
     await c.click(view(page).locator('[data-cb-start="scratch"]'));
     await view(page).locator('[data-cb-owner]').fill('payments');
     await view(page).locator('[data-cb-owner]').press('Tab');
-    await c.click(view(page).locator('[data-cb-pal="off:postgresql"]'));
+    await pal(page, 'postgresql');
     // drawn from the database onto the service: the canvas reads it as the service using the database
     await join(page, 'postgresql', 'svc');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('svc claims postgresql');
@@ -46,7 +48,7 @@ test.describe('UC-CANVAS', () => {
     const att = pairs[0].attachable, targets = pairs.filter((p) => p.attachable === att).map((p) => p.target);
     await view(page).locator('[data-cb-newsvc]').click();
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await view(page).locator(`[data-cb-pal="off:${att}"]`).click();
+    await pal(page, att);
     await named(page, att).focus(); await page.keyboard.press('Enter');
     // while it connects, a service lights only when the kernel pairs the attachable with a service
     const svcLit = await named(page, 'svc').evaluate((g) => g.classList.contains('lit'));
@@ -56,7 +58,7 @@ test.describe('UC-CANVAS', () => {
     const other = (await page.evaluate(async () => (await (await fetch('/api/fleet/entities?kinds=offering&limit=50')).json()).entities.map((e: { label: string }) => e.label))) as string[];
     const no = other.find((o) => !targets.includes(o) && o !== att && !pairs.some((p) => p.attachable === o));
     test.skip(!no, 'every offering of the catalog accepts it');
-    await view(page).locator(`[data-cb-pal="off:${no}"]`).click();
+    await pal(page, no!);
     await join(page, 'svc', no!);
     await join(page, att, no!);
     await expect(view(page).locator('[data-cb-msg]')).toContainText('AttachmentNotAccepted');
@@ -66,7 +68,7 @@ test.describe('UC-CANVAS', () => {
     await open(page, `#/build/canvas?env=${ENV}`);
     await view(page).locator('[data-cb-newsvc]').click();
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await view(page).locator('[data-cb-pal="off:postgresql"]').click();
+    await pal(page, 'postgresql');
     await join(page, 'svc', 'postgresql');
     const edges = room(page).locator('[data-cb-eid]');
     await expect(edges).toHaveCount(1);
@@ -111,7 +113,7 @@ test.describe('UC-CANVAS', () => {
     await open(page, `#/build/canvas?env=${ENV}`);
     await view(page).locator('[data-cb-newsvc]').click();
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await view(page).locator('[data-cb-pal="off:postgresql"]').click();
+    await pal(page, 'postgresql');
     await join(page, 'svc', 'postgresql');
     await named(page, 'postgresql').click();
     const add = view(page).locator('[data-cb-addbackup]');
@@ -121,18 +123,24 @@ test.describe('UC-CANVAS', () => {
     await expect(view(page).locator('[data-cb-backed]')).toContainText('Backed up by');
   });
 
-  for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 800], [1440, 900]] as const) {
-    test(`[UC-CANVAS] edge: the canvas fills the page with no overflow, ${theme} theme at ${w}x${h}`, async ({ page }) => {
+  for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
+    test(`[UC-CANVAS] edge: the canvas is the whole page with no page scroll and a drawing area of most of the height, ${theme} theme at ${w}x${h}`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await page.addInitScript((t) => localStorage.setItem('pacto-theme', t), theme);
       await open(page, `#/build/canvas?env=test`);
+      await page.waitForTimeout(300);
       const m = await page.evaluate(() => {
-        const app = document.querySelector('.cb-app')!.getBoundingClientRect();
-        const over = [...document.querySelectorAll('.cb-pi .cb-pl, .cb-tools > *, .cb-side .h4')].filter((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => e.textContent);
-        return { pageX: document.scrollingElement!.scrollWidth - innerWidth, bottom: app.bottom - innerHeight, over };
+        const se = document.scrollingElement!;
+        // every element that scrolls, other than the palette's own list
+        const scrollers = [...document.querySelectorAll('main *')].filter((e) => { const st = getComputedStyle(e); return /(auto|scroll)/.test(st.overflowY + st.overflowX) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && !e.closest('.cb-plist'); }).map((e) => e.className || e.tagName);
+        const over = [...document.querySelectorAll('.cb-pi .cb-pl, .cb-tools > *, .cb-head > *')].filter((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => e.textContent);
+        return { docH: se.scrollHeight - innerHeight, docW: se.scrollWidth - innerWidth, stage: document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight, head: document.querySelector('.cb-head')!.getBoundingClientRect().height, scrollers, over };
       });
-      expect(m.pageX, 'no horizontal page scroll').toBeLessThanOrEqual(0);
-      expect(m.bottom, 'the canvas ends inside the window').toBeLessThanOrEqual(1);
+      expect(m.docH, 'the page does not scroll').toBeLessThanOrEqual(0);
+      expect(m.docW, 'no horizontal page scroll').toBeLessThanOrEqual(0);
+      expect(m.scrollers, 'nothing but the palette list scrolls').toEqual([]);
+      expect(m.head, 'one compact header row').toBeLessThanOrEqual(56);
+      expect(m.stage, 'the drawing area takes at least 70% of the height').toBeGreaterThanOrEqual(0.7);
       expect(m.over, 'no text overflows its box').toEqual([]);
     });
   }

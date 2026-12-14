@@ -943,7 +943,7 @@ func (d *demoDelivery) plan(req delivery.Request, actor story.Persona) (delivery
 	// A day-2 operation, a pause or a resume, or a restore moves no version, so no story beat plans it: the promoter's own
 	// plan does, over the Stage as it is now (its floor: an agent only prepares it, a person approves); a restore reads the
 	// revision that runs (the backup it restores is that revision's claim's)
-	if t, _ := delivery.TypeByID(spec.Type); delivery.IsDay2(spec.Type) || t.Facet == delivery.FacetFreeze || spec.Type == delivery.TypeRestore {
+	if t, _ := delivery.TypeByID(spec.Type); delivery.IsDay2(spec.Type) || t.Facet == delivery.FacetFreeze || t.Facet == delivery.FacetRestore {
 		return d.promoterPlan(spec, st, actor), spec, nil
 	}
 	// A promote or a level change of a generated service of the organization: its contracts are generated, not the
@@ -1013,7 +1013,7 @@ func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec
 // revision that runs.
 func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
 	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}
-	if spec.Type == delivery.TypeRestore {
+	if spec.Facet == delivery.FacetRestore { // a restore or a backup
 		in.Running = st.Status.Pointer
 		if in.Spec.Params.To == "" {
 			in.Spec.Params.To = st.Status.Pointer
@@ -1843,11 +1843,15 @@ func (d *demoDelivery) Quota(_ context.Context, ns string, w delivery.WorkloadRe
 
 // Backups are the backups of a Stage's namespace a restore can name: this
 // morning's volume snapshot, yesterday's Velero
-// backup and a database base backup three days old, at the demo's clock.
+// backup and a database base backup three days old, at the demo's clock;
+// subscriptions keeps its own runs (source_backups.go).
 func (d *demoDelivery) Backups(_ context.Context, ns string) ([]delivery.Backup, error) {
 	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
 	if day.After(d.now()) {
 		day = day.Add(-24 * time.Hour)
+	}
+	if ns == backupsNamespace {
+		return demoBackupRuns(day.Add(-4 * time.Hour)), nil
 	}
 	return []delivery.Backup{
 		{Name: ns + "-data-0600", Kind: "VolumeSnapshot", Taken: day.Format(time.RFC3339)},
@@ -1910,9 +1914,9 @@ func recordID(s string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Day2Facts is the Stage's workload, its namespace's pod quota (Quota) and
-// the backups a restore can name (Backups), as the simulated cluster keeps
-// them.
+// Day2Facts is the Stage's workload, its namespace's pod quota (Quota),
+// the backups a restore can name (Snapshots) and every backup run (Runs), as
+// the simulated cluster keeps them.
 // Every simulated namespace runs a CloudNativePG cluster that keeps its WAL
 // archive for a week (its base backup is one of the backups), so a
 // point-in-time restore reaches seven days back. With no Stage it reads the
@@ -1920,7 +1924,7 @@ func recordID(s string) string {
 func (d *demoDelivery) Day2Facts(ctx context.Context, ns, name string) (delivery.Day2Facts, error) {
 	b, _ := d.Backups(ctx, ns)
 	days := int32(7)
-	out := delivery.Day2Facts{Namespace: ns, Snapshots: b, PointInTimeDays: &days, PointInTimeVia: "Cluster.postgresql.cnpg.io " + ns + "-db retentionPolicy 7d"}
+	out := delivery.Day2Facts{Namespace: ns, Snapshots: delivery.Completed(b), Runs: b, PointInTimeDays: &days, PointInTimeVia: "Cluster.postgresql.cnpg.io " + ns + "-db retentionPolicy 7d"}
 	if name == "" {
 		return out, nil
 	}

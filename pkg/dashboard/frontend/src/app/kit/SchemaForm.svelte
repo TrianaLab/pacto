@@ -9,7 +9,7 @@
   export type JsonSchema = {
     type?: string | string[]; properties?: Record<string, JsonSchema>; required?: string[]; enum?: unknown[]; default?: unknown;
     minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number; writeOnly?: boolean; additionalProperties?: unknown;
-    'x-pacto-tier'?: string;
+    'x-pacto-tier'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number;
   };
   export type Refusal = { code: string; path: string; message: string };
   export type Leaf = { k: string; s: JsonSchema; required: boolean };
@@ -44,6 +44,49 @@
     return Object.fromEntries(Object.entries(v ?? {}).flatMap(([k, x]) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(flat(x as Record<string, unknown>, at + k + '.')) : [[at + k, String(x)]]));
   }
   export const CHECK_MS = 250;
+
+  // What a person needs to fill a free field (#452 Lane M item 10): its label in plain words, the unit its name carries,
+  // one line of help, a placeholder with a real example, what it allows in plain words and its default.
+  const UNITS: [RegExp, string][] = [[/Gi$/, 'GiB'], [/GiB$/, 'GiB'], [/Mi$/, 'MiB'], [/MiB$/, 'MiB'], [/KiB$/, 'KiB'], [/Millis$/, 'thousandths of a CPU'], [/Minutes$/, 'minutes'], [/Hours$/, 'hours'], [/Days$/, 'days'], [/Seconds$/, 'seconds'], [/Percent$/, '%'], [/Ratio$/, 'from 0 to 1'], [/GB$/, 'GB'], [/Size$/, '']];
+  export function unitOf(k: string): string { const leaf = k.split('.').pop() ?? k; return UNITS.find(([re]) => re.test(leaf))?.[1] ?? ''; }
+  export function labelOf(k: string): string {
+    const leaf = (k.split('.').pop() ?? k).replace(/(Gi|GiB|Mi|MiB|KiB|Millis|Minutes|Hours|Days|Seconds|Percent|Ratio|GB)$/, '');
+    const w = leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').toLowerCase().trim();
+    return w ? w[0].toUpperCase() + w.slice(1) : k;
+  }
+  const BY_FORMAT: Record<string, string> = { duration: '15m', hostname: 'api.example.com', 'idn-hostname': 'api.example.com', uri: 'https://api.example.com', email: 'team@example.com', 'date-time': '2026-12-31T10:00:00Z', ipv4: '10.0.0.1', cidr: '10.0.0.0/16', cron: '0 3 * * *', size: '10Gi' };
+  const BY_NAME: [RegExp, string][] = [[/cidr/i, '10.0.0.0/16'], [/schedule|cron/i, '0 3 * * *'], [/host|domain/i, 'api.example.com'], [/url|endpoint/i, 'https://collector.example.com:4317'], [/duration|ttl|timeout|interval/i, '15m'], [/version/i, '16'], [/name$/i, 'orders'], [/email/i, 'team@example.com'], [/size|storage|memory/i, '10Gi'], [/issuer/i, 'letsencrypt-prod'], [/class/i, 'small']];
+  // the placeholder: the schema's example, its default, else an example for its format or its name
+  export function exampleOf(k: string, s: JsonSchema): string {
+    const x = s.examples?.[0] ?? s.default;
+    if (x != null && x !== '') return typeof x === 'string' ? x : JSON.stringify(x);
+    const t = Array.isArray(s.type) ? s.type.find((y) => y !== 'null') : s.type;
+    if (t === 'integer' || t === 'number') { const lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum; return String(lo != null && hi != null ? Math.round((lo + hi) / 2) : lo ?? hi ?? 1); }
+    return BY_FORMAT[s.format ?? ''] ?? BY_NAME.find(([re]) => re.test(k.split('.').pop() ?? k))?.[1] ?? 'a value';
+  }
+  // what the field allows, in plain words: its range or length, its form and its default
+  export function allowsOf(s: JsonSchema): string {
+    const lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
+    const parts = [lo != null && hi != null ? `${lo} to ${hi}` : lo != null ? `at least ${lo}` : hi != null ? `at most ${hi}` : '',
+      s.minLength != null && s.maxLength != null ? `${s.minLength} to ${s.maxLength} characters` : s.maxLength != null ? `at most ${s.maxLength} characters` : '',
+      s.pattern ? `in the form ${s.pattern}` : '', s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
+    return parts.filter(Boolean).join('; ');
+  }
+  // the inline check as the person types, in plain words; '' when the value reads fine here (the plan judges the rest)
+  export function inlineError(s: JsonSchema, v: string): string {
+    if (v === '') return '';
+    const t = Array.isArray(s.type) ? s.type.find((y) => y !== 'null') : s.type;
+    if (t === 'integer' || t === 'number') {
+      const n = Number(v), lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
+      if (!Number.isFinite(n) || (t === 'integer' && !Number.isInteger(n))) return `Use ${t === 'integer' ? 'a whole number' : 'a number'}.`;
+      if ((lo != null && n < lo) || (hi != null && n > hi)) return `Use a number ${lo != null && hi != null ? `from ${lo} to ${hi}` : lo != null ? `of at least ${lo}` : `of at most ${hi}`}.`;
+      return '';
+    }
+    if (s.maxLength != null && v.length > s.maxLength) return `Use at most ${s.maxLength} characters.`;
+    if (s.minLength != null && v.length < s.minLength) return `Use at least ${s.minLength} characters.`;
+    try { if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) return `Use the form ${s.pattern}, such as ${exampleOf('', s)}.`; } catch { /* a pattern this browser does not read is the plan's to judge */ }
+    return '';
+  }
 </script>
 
 <script lang="ts">
@@ -106,9 +149,10 @@
   {#each fields as l (l.k)}{@const s = l.s}{@const t = typeOf(s)}{@const er = at(l.k)}{@const once = !!env && !tunable(s)}{@const tier = once ? 'set once in the contract' : !env && !tunable(s) ? 'set once, the same in every environment' : ''}
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {l.k}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean'}{@const opts = s.enum?.length ? [...new Set(s.enum.map(String))] : ['true', 'false']}{@const v = vals[l.k] ?? ''}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if !l.required || !v}<option value=""></option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)}>{tier}</small></label>
-    {:else}{@const num = t === 'integer' || t === 'number'}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{l.k}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={!num && !t ? 'any value' : undefined} autocomplete="off" spellcheck="false" aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)}>{#if num && lo(s) != null && hi(s) != null}{lo(s)} to {hi(s)}{tier ? '; ' : ''}{/if}{tier}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if !l.required || !v}<option value=""></option>{/if}{#if v && !opts.includes(v)}<option value={v}>{v}</option>{/if}{#each opts as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(l.k)} data-sf-help={l.k}>{s.description ? `${s.description} ` : ''}{tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''}</small></label>
+    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const allows = allowsOf(s)}{@const live = inlineError(s, vals[l.k] ?? '')}
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''} <span class="more mono sf-key">{l.k}</span></span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleOf(l.k, s)} autocomplete="off" spellcheck="false" aria-invalid={er.length || live ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{s.description || `${labelOf(l.k)}${unit ? `, in ${unit}` : ''}.`}{allows ? ` Allows ${allows}.` : ''}{tier ? ` ${tier[0].toUpperCase()}${tier.slice(1)}.` : ''}</small></label>
+      {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{/if}
     {/if}
     {#each er as r, i (i)}<p class="ferr" role="alert" data-err={l.k}><b>{r.code}</b> {r.message}</p>{/each}{@render after?.(l.k, s)}
   {/each}

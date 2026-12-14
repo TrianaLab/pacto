@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // BackupFamily is the interface family of a backup offering.
@@ -141,7 +142,7 @@ func (q *Query) backupPolicy(rev *ContractRevision, box string) *BackupPolicy {
 		if i < 0 {
 			continue
 		}
-		to, _ := refSchemaFile(q.snap, rev, name)
+		to, _ := q.claimed(rev, name)
 		if to == nil || q.family(to) != BackupFamily {
 			continue
 		}
@@ -193,13 +194,30 @@ func (q *Query) family(rev *ContractRevision) string {
 // configurationSchema is the offering schema configuration name of rev
 // selects, parsed; false when it cannot be read.
 func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[string]any, bool) {
-	to, path := refSchemaFile(q.snap, rev, name)
+	to, path := q.claimed(rev, name)
 	if to == nil {
 		return nil, false
 	}
 	data, why := readBundleFile(to, path, maxSchemaBytes)
 	doc, err := schemax.Parse(data, path)
 	return doc, why == "" && err == nil
+}
+
+// claimed is the offering revision configuration name of rev claims and
+// the path of the schema it selects there (refSchemaFile), else the
+// revision its ref pins by digest, which an import that rewrote the
+// repository keeps; nil when neither is in the view.
+func (q *Query) claimed(rev *ContractRevision, name string) (*ContractRevision, string) {
+	if to, path := refSchemaFile(q.snap, rev, name); to != nil {
+		return to, path
+	}
+	cfg := rev.Contract.Configurations[slices.IndexFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == name })]
+	to := q.revisionAt(cfg.Ref)
+	if to == nil {
+		return nil, ""
+	}
+	sel, _, _ := validation.SelectConfiguration(cfg, to.Contract)
+	return to, sel.Schema
 }
 
 // backupTarget is the environment and namespace s runs in: its first

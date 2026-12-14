@@ -255,3 +255,26 @@ export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem
 }
 const GROUP: Record<string, string> = { networking: 'Traffic', security: 'Security', data: 'Data', messaging: 'Data', storage: 'Data', observability: 'Operations', platform: 'Platform', ai: 'AI' };
 const groupOf = (o: Off) => GROUP[o.cat ?? ''] ?? (o.cat ? o.cat[0].toUpperCase() + o.cat.slice(1) : 'Other');
+
+// A block change as block-style YAML for the Code view: mappings and lists indented two spaces, a string quoted only
+// when YAML would read it as something else.
+// ponytail: plain JSON values only (what a change body holds); anchors, multi-line strings and tags never appear
+export function toYaml(v: unknown, ind = ''): string {
+  const scalar = (x: unknown) => (typeof x === 'string' ? (/^[\w./@:-][\w ./@:-]*$/.test(x) && !/^(true|false|null|yes|no|on|off|~|[-+]?\d[\d._eE+-]*)$/i.test(x) && !/: |:$/.test(x) ? x : JSON.stringify(x)) : JSON.stringify(x));
+  if (Array.isArray(v)) return v.length ? v.map((x) => (x && typeof x === 'object' ? `${ind}- ${toYaml(x, ind + '  ').trimStart()}` : `${ind}- ${scalar(x)}`)).join('\n') : `${ind}[]`;
+  if (v && typeof v === 'object') {
+    const es = Object.entries(v).filter(([, x]) => x !== undefined);
+    return es.length ? es.map(([k, x]) => (x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length) ? `${ind}${k}:\n${toYaml(x, ind + '  ')}` : `${ind}${k}: ${x && typeof x === 'object' ? (Array.isArray(x) ? '[]' : '{}') : scalar(x)}`)).join('\n') : `${ind}{}`;
+  }
+  return ind + scalar(v);
+}
+
+// The canvas draft as the Code view shows it: each change as YAML, and the CLI and MCP calls that plan and publish the
+// same set
+export function codeOf(env: string, cs: readonly BlockChangeBody[]): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
+  const files = cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) }));
+  const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
+  const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
+  const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
+  return { title: `Canvas: ${env}`, ref: `canvas/${env}`, cmd, mcp, files: files.length ? files : [{ name: 'canvas.yaml', kind: 'draft', text: '# Nothing placed yet: every block the canvas changes appears here as its change.' }] };
+}

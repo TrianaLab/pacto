@@ -78,6 +78,41 @@ spec:
                 # its objects so a restore can recreate them.
                 excludedResources: [persistentvolumeclaims, persistentvolumes]
                 {{- end }}
+            {{- /* Back up now (spec.backupNow, written by the Pacto provider adapter from a
+                 signed backup intent, the time its operation concluded): one Velero Backup
+                 of what the schedule backs up, named after the value, so a new value takes
+                 a new backup and a later apply that keeps the value keeps it. */}}
+            {{- with $spec.backupNow }}
+            {{- $bphase := "" }}
+            {{- with index $observed "backup-now" }}{{ $bphase = default "" .resource.status.phase }}{{ end }}
+            ---
+            apiVersion: velero.io/v1
+            kind: Backup
+            metadata:
+              name: {{ printf "%s-%s-now-%s" $ns $name (sha256sum . | trunc 8) }}
+              namespace: velero
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: backup-now
+                gotemplating.fn.crossplane.io/ready: {{ if eq $bphase "Completed" }}"True"{{ else }}"False"{{ end }}
+            spec:
+              includedNamespaces: [{{ $ns }}]
+              labelSelector:
+                matchLabels: {pacto.trianalab.io/backup: {{ $name }}}
+              storageLocation: {{ $spec.storageLocation }}
+              ttl: {{ printf "%dh0m0s" (mul (int $spec.retentionDays) 24) }}
+              {{- if eq $spec.method "csiSnapshot" }}
+              snapshotVolumes: true
+              snapshotMoveData: false
+              csiSnapshotTimeout: 10m0s
+              {{- else if eq $spec.method "fileCopy" }}
+              snapshotVolumes: false
+              defaultVolumesToFsBackup: true
+              {{- else }}
+              snapshotVolumes: false
+              excludedResources: [persistentvolumeclaims, persistentvolumes]
+              {{- end }}
+            {{- end }}
             {{- /* A governed restore (spec.restore, written by the Pacto provider adapter
                  from a signed restore intent): a Velero Restore of the named backup, or of
                  the newest backup of this schedule, mapped into targetNamespace. Existing

@@ -713,13 +713,11 @@ export const api = {
   blockAttachments: (): Promise<JSON200<'block-attachments'>> => unwrap(client.GET('/api/block/attachments')),
   /** What a workload receives from an offering's connection Secret: each output key, the Secret key it comes from and
    *  the environment variable it lands in by default, in one environment (the default one when none is named). */
-  // ponytail: untyped until the generated SDK carries /api/block/connection
-  blockConnection: (offering: string, environment?: string): Promise<{ secret?: string; keys?: { key: string; secretKey: string; env: string }[] | null; mount?: string; unread?: string }> =>
-    unwrap((client as unknown as { GET: (p: string, o: unknown) => Promise<never> }).GET('/api/block/connection', { params: { query: { offering, ...(environment ? { environment } : {}) } } })),
+  blockConnection: (offering: string, environment?: string): Promise<JSON200<'block-connection'>> =>
+    unwrap(client.GET('/api/block/connection', { params: { query: { offering, ...(environment ? { environment } : {}) } } })),
   /** A data box's backups: the policy attached to it, what its offering can restore, its runs and the range to return to. */
-  // ponytail: untyped until the generated SDK carries /api/fleet/backups
-  fleetBackups: (service: string, configuration: string, environment?: string): Promise<{ policy?: { offering: string; configuration: string; schedule?: string; retention?: string; kind?: string } | null; restore?: string[] | null; runs?: { name: string; kind?: string; at: string; status: 'succeeded' | 'failed'; reason?: string }[] | null; range?: { from?: string; to?: string } | null; unread?: string }> =>
-    unwrap((client as unknown as { GET: (p: string, o: unknown) => Promise<never> }).GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),
+  fleetBackups: (service: string, configuration: string, environment?: string): Promise<JSON200<'fleet-backups'>> =>
+    unwrap(client.GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),
   /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
   blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>
     unwrap(client.GET('/api/block/drafts', { params: { query } })),

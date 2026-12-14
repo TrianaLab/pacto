@@ -158,7 +158,6 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 		col.Revisions = append(col.Revisions, c)
 		byRef[c.ResolvedRef] = c.Bundle
 	}
-	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 	// The organization's registry: the teams around the narrative (source_org.go).
 	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
 	if err != nil {
@@ -172,6 +171,11 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	if err != nil {
 		return nil, nil, err
 	}
+	// subscriptions, whose database has a backup policy (source_backups.go).
+	backups, backupsTarget := demoBackupsRevision(src, byRef)
+	col.Revisions = append(col.Revisions, backups)
+	byRef[backups.ResolvedRef] = backups.Bundle
+	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
 	// — the same NAME as the default domain's, and not the same service — plus the
@@ -203,7 +207,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// The hub cluster, named from its kubeconfig context; with its members every
 	// key is cluster-qualified, and a published 3-part href still names one target.
 	takeover, takenOver := demoTakeover(demoNow())
-	targets, inferred := append(append(demoTargets(src), takeover), orgTargets()...), append(demoInferredServices(), handedOver)
+	targets, inferred := append(append(demoTargets(src), takeover, backupsTarget), orgTargets()...), append(demoInferredServices(), handedOver)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -531,10 +535,11 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			Findings: []finding.Finding{
 				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "wal-archive"}, Message: "observed calling wal-archive, which the contract does not declare"},
 			}},
-		// 17.1.0, which implements the catalog's postgresql interface, rolls
+		// 17.2.0, which implements the catalog's postgresql interface 1.1.0
+		// (a backup and, on cloudnativepg, a certificate attach to it), rolls
 		// out in test first, on the adapter its producers.yaml binds there.
 		{Scope: "test", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "postgresql:17.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+			ResolvedRef: demoRegistry + "postgresql:17.2.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels: map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "test"}},
 		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha", Compliance: fleet.StatusCompliant,
 			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),

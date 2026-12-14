@@ -102,6 +102,11 @@ func TestBackupsWhenPactoCannotTell(t *testing.T) {
 	if _, err := q.Backups(ctx, fleet.BackupsQuery{Service: "nope", Configuration: "db"}, nil, backupsNow); err == nil {
 		t.Fatal("unknown service")
 	}
+	// a backup offering an import moved to another repository is still read by its digest
+	mirror := strings.Replace(testutil.CanonicalBackupsConfigs, "ref: \"$BK\"", "ref: \"oci://mirror.example/backup@sha256:"+strings.Repeat("8", 64)+"\"", 1)
+	if v, _ := backupsFleet(t, mirror).Backups(ctx, db, nil, backupsNow); v.Policy == nil || v.Policy.Configuration != "nightly" {
+		t.Fatalf("mirrored policy: %+v", v)
+	}
 	// a value that names a configuration of another family, or of none, is no policy
 	for _, other := range []string{"plain", "queue"} {
 		v, _ := backupsFleet(t, strings.Replace(testutil.CanonicalBackupsConfigs, "backup: nightly", "backup: "+other, 1)).Backups(ctx, db, nil, backupsNow)

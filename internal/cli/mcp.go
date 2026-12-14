@@ -455,6 +455,21 @@ func stdioErrorBudgets(d deps, transport string) pactomcp.ErrorBudgetReader {
 	return stageErrorBudgets(d)
 }
 
+// stdioBackups reads the backups of a namespace as this process's own user,
+// over stdio only, as stdioReached reads delivery.
+func stdioBackups(d deps, transport string) fleet.BackupReader {
+	if transport != "stdio" {
+		return nil
+	}
+	return func(ctx context.Context, ns string) ([]fleet.BackupRun, int32, error) {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return nil, 0, errors.New("no cluster to read the backups from: " + err.Error())
+		}
+		return delivery.BackupReader((&app.Delivery{Dynamic: dyn}).Day2Facts)(ctx, ns)
+	}
+}
+
 // buildFleetMode serves the fleet tools over a snapshot that rebuilds after
 // the dashboard's refresh interval. The first build fails startup; later ones
 // run on the command's lifetime context, never a request's, so a cancelled call
@@ -487,6 +502,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Impact: mcpImpactProvider(cmd, svc, d, view == nil, transport == "stdio"), View: view, DashboardURL: url,
 		Reached:            stdioReached(cmd, d, transport),
 		ErrorBudgets:       stdioErrorBudgets(d, transport),
+		Backups:            stdioBackups(d, transport),
 		Stats:              mcpStatsProvider(cmd, svc, transport == "stdio", home),
 		Runs:               mcpRepositoryRuns(cmd, svc, transport == "stdio"),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),

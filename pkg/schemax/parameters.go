@@ -27,6 +27,10 @@ type Parameter struct {
 	Default          any
 	Sensitive        bool
 	Allowed          string
+	// Description, Example and Format are what a person needs to fill the
+	// field: the schema's description, its first example and its format.
+	Description, Format string
+	Example             any
 }
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
@@ -85,6 +89,11 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 		p.Type, _ = list[0].(string)
 	}
 	p.Pattern, _ = node["pattern"].(string)
+	p.Description, _ = node["description"].(string)
+	p.Format, _ = node["format"].(string)
+	if ex, _ := node["examples"].([]any); len(ex) > 0 && !sensitive {
+		p.Example = ex[0]
+	}
 	if list, ok := Allowed(node); ok {
 		p.Allowed = list
 	}

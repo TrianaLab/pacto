@@ -8,12 +8,12 @@
   // reviewed services in a temporary environment first, and the room reads again on every live change.
   import { untrack } from 'svelte';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
-  import PageHeader from '../../PageHeader.svelte';
-  import Crumb from '../../kit/Crumb.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import SchemaForm from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import ConnectionEnv from './ConnectionEnv.svelte';
+  import CodeBtn from '../../kit/CodeBtn.svelte';
+  import MenuButton from '../../kit/MenuButton.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
@@ -21,7 +21,7 @@
   import { plural, withQ } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { LANES, LANE_WORDS, laneOf, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, sentencesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, isNew as isNewN, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { LANES, LANE_WORDS, laneOf, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, sentencesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, isNew as isNewN, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, cat = null, pairs = null, refs = {}, owners = {} }: { route: Route; map?: PlatformMap; cat?: Catalog | null; pairs?: AttachPair[] | null; refs?: Record<string, string>; owners?: Record<string, string> } = $props();
@@ -65,6 +65,9 @@
   const flow = createBlockFlow(changes, { named: true, set: true, then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }).later });
   const sentences = $derived([...(mapDirty && map && md ? edDiff(map, md) : []), ...sentencesOf(c)].map((text) => ({ text })));
   const left = $derived(changesOf(c, offs, refs).now.length);
+  // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
+  const code = $state(codeOf('', []));
+  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(env, cs)); });
   // after a publish: what it published is drawn live; the services it created get their edges in the next round
   let doneSet = '';
   $effect(() => {
@@ -107,16 +110,40 @@
 
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
   let palOpen = $state(true), sideOpen = $state(true);
+  // the palette's search and its one open category
+  let pq = $state(''), openG = $state('');
   let appEl: HTMLElement | undefined = $state();
   let top = $state(240);
   $effect(() => { if (!appEl) return; const m = () => { top = Math.max(0, appEl!.getBoundingClientRect().top + window.scrollY); }; m(); window.addEventListener('resize', m); return () => window.removeEventListener('resize', m); });
+
+  // ── pan and zoom: the room is a world the stage shows through; the wheel (or + and -) zooms around the pointer, a drag
+  // on the background pans, Fit shows every block ──
+  let tx = $state(0), ty = $state(0), k = $state(1), roomH = $state(400);
+  const clampK = (v: number) => Math.min(2.5, Math.max(0.2, v));
+  function zoomAt(f: number, cx: number, cy: number) { moved = true; const nk = clampK(k * f); tx = cx - ((cx - tx) * nk) / k; ty = cy - ((cy - ty) * nk) / k; k = nk; }
+  const zoomBy = (f: number) => zoomAt(f, roomW / 2, roomH / 2);
+  function fit() { const pad = 16, nk = clampK(Math.min((roomW - pad * 2) / ROOM_W, (roomH - pad * 2) / Math.max(1, laid.h), 1.25)); k = nk; tx = (roomW - ROOM_W * nk) / 2; ty = pad; }
+  function wheel(e: WheelEvent) { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY / 400), e.clientX - r.left, e.clientY - r.top); }
+  let pan: { x: number; y: number; tx: number; ty: number } | null = null;
+  function panStart(e: PointerEvent) { if ((e.target as Element).closest('[data-cb-node], [data-cb-eid], .cb-toasts, a, button')) return; pan = { x: e.clientX, y: e.clientY, tx, ty }; }
+  function panMove(e: PointerEvent) { if (!pan || from) return; moved = true; tx = pan.tx + e.clientX - pan.x; ty = pan.ty + e.clientY - pan.y; }
+  const panEnd = () => { pan = null; };
+  // the room fits whenever its size or its blocks change, until the person pans or zooms it themselves
+  let moved = false;
+  $effect(() => { void env; moved = false; });
+  $effect(() => { if (roomW > 0 && roomH > 0 && laid.h && ROOM_W) untrack(() => { if (!moved) fit(); }); });
 
   // ── layout: three lanes, nodes in placing order, wrapped to the room's width ──
   // the room draws at its own width in CSS pixels, so a block's text reads at the size of the page's
   const W = 176, H = 58, GX = 28, GY = 22, PADX = 24, LANE_H = 150;
   let roomW = $state(1040);
-  const ROOM_W = $derived(Math.max(W + PADX * 2, roomW));
-  const perRow = $derived(Math.max(1, Math.floor((ROOM_W - PADX * 2 + GX) / (W + GX))));
+  // the world's width: as many blocks a row as make its shape close to the stage's, so Fit fills the stage
+  const perRow = $derived.by(() => {
+    const n = Math.max(1, ...LANES.map((l) => c.nodes.filter((x) => shown.has(x.id) && laneOf(x, offs) === l).length));
+    const aspect = Math.max(0.5, roomW / Math.max(1, roomH));
+    return Math.max(3, Math.min(n, Math.ceil(Math.sqrt((n * aspect * (H + GY)) / (W + GX) * 1.6))));
+  });
+  const ROOM_W = $derived(PADX * 2 + perRow * (W + GX) - GX);
   const laid = $derived.by(() => {
     const pos = new Map<string, { x: number; y: number }>();
     let y0 = 0; const lanes: { lane: (typeof LANES)[number]; y: number; h: number }[] = [];
@@ -177,7 +204,7 @@
   const nodeAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-cb-node]') as HTMLElement | null)?.dataset.cbNode ?? '';
   let ghost = $state<{ x: number; y: number } | null>(null);
   let svg: SVGSVGElement | undefined = $state();
-  const toRoom = (e: PointerEvent) => { const r = svg!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const toRoom = (e: PointerEvent) => { const r = svg!.getBoundingClientRect(); return { x: (e.clientX - r.left - tx) / k, y: (e.clientY - r.top - ty) / k }; };
   function grab(e: PointerEvent, nid: string) { if (actor().agent) return; e.preventDefault(); e.stopPropagation(); from = nid; sel = nid; ghost = toRoom(e); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); }
   function drag(e: PointerEvent) { if (from && ghost) ghost = toRoom(e); }
   function drop(e: PointerEvent) { if (!from || !ghost) return; ghost = null; const t = nodeAt(e.clientX, e.clientY); if (t && t !== from) join(t); else from = ''; }
@@ -238,7 +265,11 @@
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = eid; }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && can) { e.preventDefault(); dropEdge(eid); }
   }
-  function roomKey(e: KeyboardEvent) { if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); back(); } }
+  function roomKey(e: KeyboardEvent) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); back(); }
+    else if ((e.key === '+' || e.key === '=') && e.target === e.currentTarget) zoomBy(1.25);
+    else if (e.key === '-' && e.target === e.currentTarget) zoomBy(1 / 1.25);
+  }
 
   // ── preview: the reviewed services in a temporary environment (vcluster by default), read live ──
   let pv = $state<BlockPreview | null>(null);
@@ -303,33 +334,35 @@
     const owner = node(c, ownerOf(c, n.id) ?? '')?.name; if (!owner) return;
     const b = await api.fleetBackups(owner, n.name, env).catch(() => null);
     const r = b?.runs?.[0];
-    if (r) marks[n.id] = { ok: r.status === 'succeeded', text: r.status === 'succeeded' ? `backup ${ago(r.at)} ✓` : 'last backup failed ✕' };
+    if (r) marks[n.id] = { ok: r.status === 'succeeded', text: r.status === 'succeeded' ? `backup ${ago(r.at ?? '')} ✓` : 'last backup failed ✕' };
   }
   const ago = (t: string) => { const m = Math.max(0, Math.round((Date.now() - +new Date(t)) / 6e4)); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   function addBackup(n: CNode) { const it = palette.find((p) => p.offering === backupKind(n)); if (it) place(it, n.id); }
 </script>
 
-<Crumb parts={[['Build', '#/build?home=1'], ['Path to production', '#/build/path'], [`Canvas: ${env || 'no environment'}`]]} />
-<PageHeader title="Canvas" purpose="Place building blocks in an environment and connect them. Every change is a draft until you publish; Preview runs it in a temporary environment first.">
-  {#snippet actions()}{#if can}<div class="cb-new"><button type="button" class="btn primary" data-cb-newsvc="1" aria-expanded={startMenu} onclick={() => (startMenu = !startMenu)}><span aria-hidden="true">+</span>{' '}New service</button>
+<div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
+<header class="cb-head">
+  <h1 class="cb-h1">Canvas</h1><details class="cb-help"><summary aria-label="What the canvas is">?</summary><p class="card cb-menu">Place building blocks in an environment and connect them. Every change is a draft until you publish; Preview runs it in a temporary environment first. <a href="#/build/path">Path to production</a> holds the environments and ladders.</p></details>
+  {#if envs.length}<label class="cb-envp"><span class="visually-hidden">Environment</span><select data-cb-envsel aria-label="Environment" value={env} onchange={(e) => { location.hash = withQ('#/build/canvas', { env: e.currentTarget.value }); }}>{#each envs as r (r.id)}<option value={r.name}>{r.name}</option>{/each}</select></label>
+    {#if can}<MenuButton label="⋯" aria="Environments and ladders" btn="sm" data={{ 'data-cb-envmenu': '1' }}><a role="menuitem" href="#/build/path?focus=new:env" data-cb-newenv="1">New environment</a><a role="menuitem" href="#/build/path?new=ladder" data-cb-newlad="1">New ladder</a><a role="menuitem" href="#/build/path?focus=env:{encodeURIComponent(envs.find((r) => r.name === env)?.id ?? '')}" data-cb-place="1">Where {env} runs</a></MenuButton>{/if}{/if}
+  <span class="cb-hsp"></span>
+  {#if can}<div class="cb-new"><button type="button" class="btn primary sm" data-cb-newsvc="1" aria-expanded={startMenu} onclick={() => (startMenu = !startMenu)}><span aria-hidden="true">+</span>{' '}New service</button>
     {#if startMenu}<ul class="cb-starts card" role="menu" aria-label="Start a new service">{#each STARTS as [k, t, m] (k)}<li role="none"><button type="button" role="menuitem" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}
       {#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li role="none"><button type="button" role="menuitem" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => addService({ k: 'golden-path', ref: gpRef(g), gp: g.n }, uniqName(c, g.n.includes('gateway') ? 'edge-gw' : 'svc'), g.n.includes('gateway'))}><b>From golden path {g.n}</b><span class="more">A new service from the template</span></button></li>{/each}</ul>{/if}</div>
-    <a class="btn" href="#/build/new?goal=offer&return=canvas" data-cb-newoff="1"><span aria-hidden="true">+</span>{' '}New offering</a>{/if}{/snippet}
-</PageHeader>
+    <a class="btn sm" href="#/build/new?goal=offer&return=canvas" data-cb-newoff="1"><span aria-hidden="true">+</span>{' '}New offering</a>{/if}
+  <CodeBtn {code} />
+</header>
 
 {#if !map}<div class="empty"><b>Pacto could not read the environments</b>The canvas opens in an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
-<nav class="cb-metro" aria-label="Environments">{#each envs as r, i (r.id)}{#if i}<span class="cb-line" aria-hidden="true"></span>{/if}<a class="cb-st" href={withQ('#/build/canvas', { env: r.name })} aria-current={r.name === env ? 'page' : undefined} data-cb-env={r.name}><i aria-hidden="true"></i>{r.name}</a>{/each}
-  {#if can}<a class="btn sm" href="#/build/path?focus=new:env" data-cb-newenv="1"><span aria-hidden="true">+</span>{' '}New environment</a><a class="btn sm" href="#/build/path?new=ladder" data-cb-newlad="1"><span aria-hidden="true">+</span>{' '}New ladder</a>{/if}</nav>
-
-<div class="cb-app" class:np={!palOpen} class:ns={!sideOpen} bind:this={appEl} style="--cb-top: {top}px">
+<div class="cb-app" class:np={!palOpen} class:ns={!sideOpen}>
   {#if palOpen}<section class="cb-pal card" aria-label="Palette">
-    {#if pairs === null}<p class="callout warn" data-cb-nopairs="1">Pacto could not read what attaches to what: attachments are planned and refused by the kernel, nothing lights while you drag.</p>{/if}
-    {#each groups as g (g)}<h3 class="h4">{g}</h3><ul class="cb-items">{#each palette.filter((p) => p.group === g) as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
-      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul>{/each}
-    <h3 class="h4">Platform</h3><ul class="cb-items"><li class="more">{plural(envs.length, 'environment')} · {plural(map.ladders.length, 'ladder')}</li><li><a href="#/build/path?focus=env:{encodeURIComponent(envs.find((r) => r.name === env)?.id ?? '')}" data-cb-place="1">Where {env} runs</a></li><li class="more">{plural(envs.find((r) => r.name === env)?.svcs?.length ?? 0, 'Stage')} in {env}</li></ul>
-    <p class="more cb-hint">Drag onto the room or onto a block, or press Enter on an item. On a block: Enter connects, Tab walks the lit blocks, Enter joins, Esc cancels, Delete removes, Ctrl+Z undoes. A connection: Enter selects it, Delete removes it.</p>
+    <input type="search" class="cb-pq" placeholder="Find a block" aria-label="Find a block in the palette" value={pq} data-cb-pq oninput={(e) => (pq = e.currentTarget.value)} />
+    {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
+    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (!pq || p.label.includes(pq.trim().toLowerCase())))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) openG = g; }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachable(it.offering, P) ? `Attaches to: ${[...new Set(P.filter((p) => p.attachable === it.offering).map((p) => p.target))].join(', ')}` : ''}
+      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><span class="cb-pl">{it.label}</span>{#if it.muted}<span class="more">{it.muted}</span>{:else if attachable(it.offering, P)}<span class="more">attaches</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}</div>
+    <p class="more cb-hint">{plural(envs.find((r) => r.name === env)?.svcs?.length ?? 0, 'Stage')} in {env}. Drag a block onto the room or onto a block, or press Enter on it.</p>
   </section>{/if}
 
   <section class="cb-room card" aria-label="Room {env}" data-live>
@@ -337,17 +370,19 @@
       <button type="button" class="btn sm" aria-pressed={palOpen} data-cb-paltoggle="1" onclick={() => (palOpen = !palOpen)}>Palette</button>
       <input type="search" class="cb-q" list="cb-names" placeholder="Find by name, team or kind" aria-label="Find a block by name, team or kind" value={q} data-cb-q oninput={(e) => search(e.currentTarget.value)} />
       <datalist id="cb-names">{#each c.nodes as n (n.id)}<option value={n.name}>{kindOf(n)}{teamOf(n) ? ` · ${teamOf(n)}` : ''}</option>{/each}</datalist>
-      {#if sel && selN && focus !== sel}<button type="button" class="btn sm" data-cb-focus="1" onclick={() => { focus = sel; say(`Focused on ${selN?.name} and its neighbours.`); }}>Focus on {selN.name}</button>{/if}
+      {#if sel && selN && focus !== sel}<button type="button" class="btn sm" data-cb-focus="1" onclick={() => { focus = sel; say(`Focused on ${selN?.name} and its neighbours.`); }}>Focus</button>{/if}
       {#if folded}<button type="button" class="btn sm" data-cb-more="1" onclick={showAll}>+{folded} more</button>{/if}
+      {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
       <span class="more cb-count">{plural(c.nodes.length, 'block')} · {plural(c.edges.length, 'connection')}</span>
+      <span class="cb-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm" aria-label="Zoom out" data-cb-zout="1" onclick={() => zoomBy(1 / 1.25)}>−</button><button type="button" class="btn sm" data-cb-fit="1" onclick={() => { moved = false; fit(); }}>Fit</button><button type="button" class="btn sm" aria-label="Zoom in" data-cb-zin="1" onclick={() => zoomBy(1.25)}>+</button></span>
       <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" onclick={() => (sideOpen = !sideOpen)}>Details</button>
     </div>
-    <p class="cb-envbar" data-cb-target={lit?.has('env') ? 'on' : lit ? 'dim' : undefined}><b>{env}</b>
-      {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}</p>
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="cb-stage" bind:clientWidth={roomW} ondragover={(e) => e.preventDefault()} ondrop={onDrop} onkeydown={roomKey} onpointermove={drag} onpointerup={drop}>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div class="cb-stage" class:on-env={lit?.has('env')} bind:clientWidth={roomW} bind:clientHeight={roomH} tabindex="0" role="application" aria-label="Room {env}: drag the background to pan, the wheel or + and - to zoom" data-cb-stage
+      ondragover={(e) => e.preventDefault()} ondrop={onDrop} onkeydown={roomKey} onpointerdown={panStart} onpointermove={(e) => { drag(e); panMove(e); }} onpointerup={(e) => { drop(e); panEnd(); }} onwheel={wheel}>
       {#if !c.nodes.length}<p class="cb-empty more">Drag a building block here, or start with New service.</p>{/if}
-      <svg bind:this={svg} width={ROOM_W} height={laid.h} viewBox="0 0 {ROOM_W} {laid.h}" class="cb-svg" role="group" aria-label="Blocks in {env}">
+      <svg bind:this={svg} class="cb-svg" role="group" aria-label="Blocks in {env}">
+        <g transform="translate({tx} {ty}) scale({k})">
         {#each laid.lanes as l (l.lane)}<g class="cb-lane"><rect x="0" y={l.y} width={ROOM_W} height={l.h} /><text x="12" y={l.y + 22}>{LANE_WORDS[l.lane]}</text></g>{/each}
         {#each c.edges as e (e.id)}{@const d = path(e)}{#if d}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -361,18 +396,22 @@
             <rect width={W} height={H} rx="8" /><text class="cb-nk" x="12" y="20">{kindOf(n)}{n.kind === 'service' && isNewN(n) ? ' · new' : ''}</text><text class="cb-nn" x="12" y="40">{n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name}</text>
             {#if n.kind === 'offering' && !ownerOf(c, n.id)}<text class="cb-nk" x={W - 12} y="20" text-anchor="end">unclaimed</text>{/if}
             {#if marks[n.id]}<a href={dataHref(n)} class="cb-mark" class:bad={!marks[n.id].ok} data-cb-mark={marks[n.id].ok ? 'ok' : 'failed'}><text x={W - 12} y={H - 8} text-anchor="end">{marks[n.id].text}</text></a>{/if}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
             {#if can}<circle class="cb-port" cx={W} cy={H / 2} r="7" onpointerdown={(e) => grab(e, n.id)}><title>Drag to connect {n.name}</title></circle>{/if}
           </g>{/if}{/each}
+        </g>
       </svg>
+      <div class="cb-toasts">
+        {#if msg || choices}<p class="cb-msg card" role="status" aria-live="polite" data-cb-msg>{msg}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{:else}<p class="visually-hidden" role="status" aria-live="polite" data-cb-msg></p>{/if}
+        {#if flow.published.length && flow.refused}<p class="callout warn" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: fix them on the canvas and <button type="button" class="btn sm" onclick={nextRound}>publish them</button>.</p>{/if}
+        {#if pv}<p class="callout info" data-cb-pv={pvState}>Preview {pv.environment}: {pvState || 'requested'}{pv.expires ? `, until ${pv.expires}` : ''}. {plural(pv.steps?.length ?? 0, 'revision')} run there. <button type="button" class="btn sm" data-cb-discard="1" onclick={discard}>Discard preview</button></p>{/if}
+        {#if pvErr}<p class="callout err" role="alert" data-cb-pverr><b class="mono">{pvErr.code}</b> {pvErr.message}</p>{/if}
+      </div>
     </div>
-    <p class="more cb-msg" role="status" aria-live="polite" data-cb-msg>{msg}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>
-    {#if flow.published.length && flow.refused}<p class="callout warn" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: fix them on the canvas and <button type="button" class="btn sm" onclick={nextRound}>publish them</button>.</p>{/if}
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
-        <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv} onclick={preview}>{pvBusy ? 'Starting preview…' : 'Preview'}</button></p>
-        {#if pv}<p class="callout info" data-cb-pv={pvState}>Preview {pv.environment}: {pvState || 'requested'}{pv.expires ? `, until ${pv.expires}` : ''}. {plural(pv.steps?.length ?? 0, 'revision')} run there. <button type="button" class="btn sm" data-cb-discard="1" onclick={discard}>Discard preview</button></p>{/if}
-        {#if pvErr}<p class="callout err" role="alert" data-cb-pverr><b class="mono">{pvErr.code}</b> {pvErr.message}</p>{/if}{/snippet}
+        <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv} onclick={preview}>{pvBusy ? 'Starting preview…' : 'Preview'}</button></p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={env} home={withQ('#/build/canvas', { env })} {sentences} drawer edit={bar} />
       {:else}{@render bar()}{/if}
     </div>
@@ -423,3 +462,4 @@
   </aside>{/if}
 </div>
 {/if}
+</div>

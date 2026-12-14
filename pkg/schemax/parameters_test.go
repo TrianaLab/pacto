@@ -158,3 +158,19 @@ func TestParametersAllowedList(t *testing.T) {
 		t.Errorf("parameters = %+v", ps)
 	}
 }
+
+// TestParametersCarryHelp: a field carries its description, format and first
+// example for a person filling it; a sensitive field shows no example.
+func TestParametersCarryHelp(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{
+		"ttl":    map[string]any{"type": "string", "description": "How long it lives", "format": "duration", "examples": []any{"15m", "1h"}},
+		"secret": map[string]any{"type": "string", "writeOnly": true, "examples": []any{"x"}},
+	}}
+	ps := byPath(Parameters(doc))
+	if p := ps["ttl"]; p.Description != "How long it lives" || p.Format != "duration" || p.Example != "15m" {
+		t.Fatalf("%+v", p)
+	}
+	if ps["secret"].Example != nil {
+		t.Fatal("a sensitive field shows no example")
+	}
+}

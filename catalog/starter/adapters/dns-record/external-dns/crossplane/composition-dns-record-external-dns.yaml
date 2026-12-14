@@ -2,8 +2,9 @@
 # DNSEndpoint holding the one record. external-dns publishes it in the zone
 # it manages and removes it when the DNSEndpoint goes, so a record composed
 # for a preview environment goes with that environment's resource. A record
-# with an empty target composes no DNSEndpoint: the gateway whose dns.record names
-# it points the name at its address once this resource reads Composed True.
+# with an empty target composes no DNSEndpoint: the gateway or route whose
+# dns.record names it points the name at its address once this resource
+# reads Composed True.
 #
 # It never trusts its input: it reads the installation's lists from the
 # operator chart's ConfigMap pacto-operator-idp-allowed in

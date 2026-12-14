@@ -26,9 +26,9 @@
 {#if why}<p class="more" data-cb-conn-unread>Pacto could not read what {offering} gives the app here: {why}</p>
 {:else if !conn}<p class="more">Reading what {offering} gives the app…</p>
 {:else if conn.unread}<p class="more" data-cb-conn-unread>{conn.unread}</p>
-{:else if !conn.keys?.length}<p class="more" data-cb-conn-none>{offering} gives the app no connection Secret.</p>
+{:else if !conn.keys?.length}<p class="more" data-cb-conn-none>{offering} gives the app no connection Secret{conn.none ? `: ${conn.none}` : ''}.</p>
 {:else}
-  <p class="more">From the Secret <span class="mono">{conn.secret || `${offering}'s connection Secret`}</span>, in each container of the workload{conn.mount ? `, and as files under ${conn.mount}` : ''}:</p>
+  <p class="more">From the Secret <span class="mono">{conn.secret || `${offering}'s connection Secret`}</span>, in each container of the workload:</p>
   <ul class="rows cb-conn" aria-label="Environment variables the app reads">{#each conn.keys as k (k.key)}<li><label class="cb-f"><span><span class="mono">{k.key}</span> as</span>
     <input class="mono" value={edge.env?.[k.key] ?? ''} placeholder={k.env} aria-label="Environment variable for {k.key}" data-cb-envmap={k.key} {disabled} onchange={(e) => set(k.key, e.currentTarget.value)} /></label></li>{/each}</ul>
   <p class="more">Leave a name empty to keep the default.</p>

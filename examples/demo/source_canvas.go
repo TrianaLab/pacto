@@ -23,29 +23,13 @@ func demoNewService(c block.Change) (p block.Plan, ok bool, err error) {
 	if !contract.ValidServiceName(c.Name) {
 		return block.Plan{}, true, refusal.New(refusal.ArgumentInvalid, "name", "a new service is named in lower-case letters, digits and dashes")
 	}
-	var ifaces []block.InlineInterface
-	fields := "name: " + c.Name + ", version: 0.1.0"
-	if c.Owner != "" {
-		if !contract.ValidSlug(c.Owner) {
-			return block.Plan{}, true, refusal.New(refusal.ArgumentInvalid, "owner", "the owner is a team name: lower-case letters, digits and dashes, such as team-payments")
-		}
-		fields += ", owner: {team: " + c.Owner + "}"
+	fields, err := ownerField("name: "+c.Name+", version: 0.1.0", c.Owner)
+	if err != nil {
+		return block.Plan{}, true, err
 	}
-	switch {
-	case s.Workload != nil:
-		return block.Plan{}, true, refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo reads no cluster to adopt "+cmp.Or(*s.Workload, "a workload")+" from; a live dashboard reads the workload's ports and callers")
-	case s.Scratch != nil && s.Scratch.Dir != "":
-		return block.Plan{}, true, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "the demo reads no repository folder; a live dashboard describes what "+s.Scratch.Dir+" holds")
-	case s.Scratch != nil:
-		ifaces = s.Scratch.Interfaces
-	case s.External != nil:
-		if s.External.Identity == "" {
-			return block.Plan{}, true, refusal.New(refusal.ArgumentInvalid, "start.external.identity", "name the external system, such as stripe")
-		}
-		ifaces, fields = s.External.Interfaces, fields+", external: "+s.External.Identity
-	default:
-		fields += ", origin: {ref: \"" + s.GoldenPath.String() + "\"}"
-		ifaces = []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}
+	ifaces, fields, err := startFields(s, fields)
+	if err != nil {
+		return block.Plan{}, true, err
 	}
 	if err := block.CheckInterfaces("start.interfaces", ifaces); err != nil {
 		return block.Plan{}, true, err
@@ -66,6 +50,35 @@ func demoNewService(c block.Change) (p block.Plan, ok bool, err error) {
 	}
 	files[contractFile] = []byte(text)
 	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, true, nil
+}
+
+// ownerField adds the owner team to fields, or refuses one that is no team name.
+func ownerField(fields, owner string) (string, error) {
+	switch {
+	case owner == "":
+		return fields, nil
+	case !contract.ValidSlug(owner):
+		return "", refusal.New(refusal.ArgumentInvalid, "owner", "the owner is a team name: lower-case letters, digits and dashes, such as team-payments")
+	}
+	return fields + ", owner: {team: " + owner + "}", nil
+}
+
+// startFields is what start s adds to a new service: its interfaces and the
+// service fields it names, or why the tab cannot read it.
+func startFields(s *block.Start, fields string) ([]block.InlineInterface, string, error) {
+	switch {
+	case s.Workload != nil:
+		return nil, "", refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo reads no cluster to adopt "+cmp.Or(*s.Workload, "a workload")+" from; a live dashboard reads the workload's ports and callers")
+	case s.Scratch != nil && s.Scratch.Dir != "":
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "the demo reads no repository folder; a live dashboard describes what "+s.Scratch.Dir+" holds")
+	case s.Scratch != nil:
+		return s.Scratch.Interfaces, fields, nil
+	case s.External != nil && s.External.Identity == "":
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "start.external.identity", "name the external system, such as stripe")
+	case s.External != nil:
+		return s.External.Interfaces, fields + ", external: " + s.External.Identity, nil
+	}
+	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + ", origin: {ref: \"" + s.GoldenPath.String() + "\"}", nil
 }
 
 // newService says c creates a service the tab folds as its first revision.

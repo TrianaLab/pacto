@@ -18,7 +18,7 @@ Declares the named configuration **inputs** the service reads at runtime. Platfo
 | `ref` | string | Conditional | Non-empty. OCI or local reference to another Pacto contract. Required if `schema` is not set |
 | `configuration` | string | No | Non-empty, only with `ref`. Names the configuration of the referenced contract this entry takes values for. pactoVersion 2.4. See [Selecting a configuration](#selecting-a-configuration) |
 | `values` | object | No | Must conform to the schema: the local `schema`, or the selected configuration schema of the `ref`. Beside a `ref`, pactoVersion 2.4 |
-| `env` | map of string | No | Only with `ref`. The environment variable the workload reads each connection key of the offering as, keyed by the key. pactoVersion 2.6. See [Naming what the app reads](#naming-what-the-app-reads) |
+| `env` | map of string | No | Only with `ref`. The environment variable the workload reads each connection key as, keyed by the key. pactoVersion 2.6. See [Name what the app reads](../connection-secrets.md#name-what-the-app-reads) |
 
 With `schema`, the configuration schema is a local file, and validation checks that it exists in the bundle and parses. With `ref`, the entry points at another Pacto contract that owns the schema. Pacto fetches that contract, checks the values against the schema of the configuration it selects, records the reference as an edge in the graph and pins it by digest in [`pacto.lock`](../lockfile.md); see [External configuration schema reference](#external-configuration-schema-reference). **`schema` and `ref` are mutually exclusive**, and `configuration` needs a `ref`.
 
@@ -96,37 +96,6 @@ caller.
 
 !!! warning
     `pacto push` rejects local configuration references (`file://` and bare paths). Use them for development and switch every ref to `oci://` before you publish.
-
-#### Naming what the app reads
-
-A claim of an offering gives the workload the connection keys its outputs
-declare, in the Secret they land in (see [Connection
-Secrets](../connection-secrets.md)). The workload reads each key as an
-environment variable of the same name. `env` gives a key another name, the
-one the app expects:
-
-```yaml
-configurations:
-  - name: database
-    ref: oci://ghcr.io/acme/catalog/interfaces/postgresql:1.1.0
-    required: true
-    env:
-      uri: DB_URL    # the app reads the key uri as DB_URL
-```
-
-Each key must be one the offering gives the workload: the `outputs.keys` of
-the interface the ref names or the offering implements, else the keys and
-`keyMap` of the offering's `producers.yaml`. Each name must be a valid
-environment variable name that no other key is read as. A key the offering
-does not give, or a name another key already has, is
-`ConnectionEnvInvalid`. A key left out keeps its own name. The promoter's
-connection patch then gives the workload's container one `env` entry per
-key, each a `secretKeyRef` to the Secret's key. `env` needs pactoVersion 2.6
-(`NEEDS_PACTO_2_6` otherwise).
-
-The dashboard reads what a connection gives the app from
-`GET /api/block/connection`, and the canvas sets `env` through the service
-edit `add_configuration_refs`.
 
 ### Secret references
 

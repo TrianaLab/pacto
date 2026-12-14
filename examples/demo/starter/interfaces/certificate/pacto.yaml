@@ -25,7 +25,7 @@ interface:
   creates:
     - {group: cert-manager.io}
   attaches:
-    to: [gateway, http-route, grpc-route, postgresql, cache, queue, service]
+    to: [gateway, http-route, grpc-route, postgresql, cache, service]
     hint: gateway
 state:
   type: stateless

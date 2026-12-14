@@ -10,7 +10,9 @@
 # server CA. With backup (a core field), the Cluster and every object CloudNativePG
 # makes for it (pods, volume claims, Secrets) carry the label
 # pacto.trianalab.io/backup: <backup>, which the backup configuration of
-# that name selects. A governed restore (spec.restore, written by the Pacto
+# that name selects, and with backupBucket the base backups follow that
+# configuration's schedule and retentionDays in place of the daily 03:00
+# backup and backupRetentionDays. A governed restore (spec.restore, written by the Pacto
 # provider adapter) creates a new Cluster beside this one, bootstrapped by
 # recovery from the archive (recoveryTarget.targetTime) or a named Backup;
 # status.restored names it. Images are pinned by digest; the map below
@@ -45,6 +47,20 @@ spec:
             {{- /* the backup configuration this database names: Velero selects what carries its label */}}
             {{- $backup := default "" $spec.backup }}
             {{- with $backup }}{{ $_ := set $pactoLabels "pacto.trianalab.io/backup" . }}{{ end }}
+            {{- with $backup }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              backup: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup, matchName: {{ . }}, namespace: {{ $xr.metadata.namespace }}}
+            {{- end }}
+            {{- /* that backup configuration's schedule (five fields; CloudNativePG reads six) and retention drive the base backups */}}
+            {{- $schedule := "0 0 3 * * *" }}
+            {{- $retention := $spec.backupRetentionDays }}
+            {{- with $backup }}{{ with getExtraResources $ "backup" }}{{ with (index . 0).resource.spec }}
+            {{- $schedule = printf "0 %s" (default "0 2 * * *" .schedule) }}
+            {{- $retention = default 30 .retentionDays }}
+            {{- end }}{{ end }}{{ end }}
             {{- $instances := default 1 (get $ext "instances") }}
             {{- $cpu := default "250m" (get $ext "cpu") }}
             {{- $memory := default "512Mi" (get $ext "memory") }}
@@ -77,7 +93,7 @@ spec:
               {{- end }}
               {{- with $spec.backupBucket }}
               backup:
-                retentionPolicy: {{ $spec.backupRetentionDays }}d
+                retentionPolicy: {{ $retention }}d
                 barmanObjectStore:
                   destinationPath: s3://{{ . }}/{{ $name }}
                   endpointURL: http://{{ . }}.{{ $xr.metadata.namespace }}.svc:8333
@@ -96,7 +112,7 @@ spec:
                 gotemplating.fn.crossplane.io/composition-resource-name: daily-backup
                 gotemplating.fn.crossplane.io/ready: "True"
             spec:
-              schedule: "0 0 3 * * *"
+              schedule: {{ $schedule | quote }}
               backupOwnerReference: self
               cluster: {name: {{ $name }}}
             {{- end }}

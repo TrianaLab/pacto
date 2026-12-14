@@ -1,6 +1,7 @@
 # The valkey adapter of the cache interface: valkey caches from the official
 # chart, served from the service's namespace. It honours every core field
-# and guarantee of the interface. It declares no extension.
+# and guarantee of the interface. Its extensions: tls.certificate
+# (consumer-owned), the certificate configuration the cache serves TLS with.
 pactoVersion: "2.6"
 service:
   name: cache-valkey

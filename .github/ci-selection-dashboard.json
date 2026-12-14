@@ -257,6 +257,12 @@
         "e2e/iso3d.spec.ts"
       ]
     },
+    "services/*/data": {
+      "views": [
+        "entity"
+      ],
+      "specs": []
+    },
     "settings": {
       "views": [
         "arrives"
@@ -325,6 +331,7 @@
     "arrives": [
       "UC-AGENT",
       "UC-BUILD-WRITE",
+      "UC-CANVAS",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
       "UC-GP-CREATE",

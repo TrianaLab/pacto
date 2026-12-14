@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, allowsOf, inlineError, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -66,7 +66,9 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals: held({ size: '9' }), check: async () => { throw new Error('no registry'); } });
     await waitCheck();
     expect(el.querySelector('[data-sfstate="failed"]')?.textContent).toBe('Pacto could not check these values (no registry), so they are not checked.');
-    expect(el.querySelector('.ferr')).toBeNull();
+    expect(el.querySelector('.ferr[data-err]')).toBeNull();
+    // the inline check still reads the bounds as the person types, in plain words
+    expect(el.querySelector('[data-sf-live="size"]')?.textContent).toBe('Use a number from 1 to 5.');
   });
 
   it('checks again 250 ms after the last change, with the typed values', async () => {
@@ -91,7 +93,7 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(check).toHaveBeenCalled();
     expect(el.querySelector('.ferr')).toBeNull();
-    expect(el.querySelector('[name="p.storageGi"]')!.closest('label')!.querySelector('span')!.textContent).toBe('storageGi *');
+    expect(el.querySelector('[name="p.storageGi"]')!.closest('label')!.querySelector('span')!.textContent).toBe('Storage (GiB) * storageGi');
     const c = el.querySelector<HTMLSelectElement>('[name="p.class"]')!;
     c.value = 'large'; c.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     await waitCheck();
@@ -101,7 +103,7 @@ describe('SchemaForm', () => {
     const schema: JsonSchema = { type: 'object', required: ['size', 'storageGi'], properties: { size: { type: 'string', enum: ['small', 'large'], default: 'small' }, storageGi: { type: 'integer' } } };
     const el = show({ schema, vals: held({}), check: null });
     const lab = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('label')!.querySelector('span')!.textContent;
-    expect([lab('size'), lab('storageGi')]).toEqual(['size', 'storageGi *']);
+    expect([lab('size'), lab('storageGi')]).toEqual(['Size size', 'Storage (GiB) * storageGi']);
   });
   it('secretsNeverInCode: a writeOnly field takes no literal and shows none, even one an address carried', () => {
     const el = show({ schema: { type: 'object', properties: { password: { type: 'string', writeOnly: true } } }, vals: held({ password: 'hunter2' }), check: null });
@@ -109,4 +111,51 @@ describe('SchemaForm', () => {
     expect([c.disabled, c.value]).toEqual([true, '']);
     expect(el.textContent).not.toContain('hunter2');
   });
+
+  it('gives every free field a label in words, its unit, one line of help, a real example, what it allows and its default', () => {
+    const schema: JsonSchema = { type: 'object', properties: {
+      ttl: { type: 'string', format: 'duration', description: 'How long the preview lives' },
+      egressCIDRs: { type: 'string' },
+      storageGi: { type: 'integer', minimum: 10, maximum: 500, default: 20 },
+      host: { type: 'string', pattern: '^[a-z.]+$', examples: ['shop.example.com'], maxLength: 253 },
+    } };
+    const el = show({ schema, vals: held({ host: 'Bad Host' }), check: null });
+    const ph = (k: string) => el.querySelector<HTMLInputElement>(`[name="p.${k}"]`)!.placeholder;
+    const help = (k: string) => el.querySelector(`[data-sf-help="${k}"]`)!.textContent;
+    expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['15m', '10.0.0.0/16', 'shop.example.com']);
+    expect(help('ttl')).toBe('How long the preview lives Set once, the same in every environment.');
+    expect(help('storageGi')).toBe('Storage, in GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
+    expect(el.querySelector('[data-sf-live="host"]')?.textContent).toBe('Use the form ^[a-z.]+$, such as shop.example.com.');
+  });
+  it('finds a unit, a label and an example for any field name', () => {
+    expect([unitOf('cpuMillis'), unitOf('retentionDays'), unitOf('plain')]).toEqual(['thousandths of a CPU', 'days', '']);
+    expect([labelOf('backup.retentionDays'), labelOf('max_context_tokens')]).toEqual(['Retention', 'Max context tokens']);
+    expect([exampleOf('schedule', {}), exampleOf('n', { type: 'integer', minimum: 2 }), exampleOf('n', { type: 'number' }), exampleOf('x', {}), exampleOf('x', { default: 3 })]).toEqual(['0 3 * * *', '2', '1', 'a value', '3']);
+    expect(allowsOf({ minimum: 1 })).toBe('at least 1');
+    expect(allowsOf({ maximum: 9, maxLength: 4 })).toBe('at most 9; at most 4 characters');
+    expect(allowsOf({ minLength: 1, maxLength: 4, default: { a: 1 } })).toBe('1 to 4 characters; default {"a":1}');
+    expect([inlineError({ type: 'integer' }, '1.5'), inlineError({ type: 'number', minimum: 2 }, '1'), inlineError({ type: 'number', maximum: 2 }, '3'), inlineError({ type: 'number' }, '3')]).toEqual(['Use a whole number.', 'Use a number of at least 2.', 'Use a number of at most 2.', '']);
+    expect([inlineError({ maxLength: 2 }, 'abc'), inlineError({ minLength: 4 }, 'abc'), inlineError({ pattern: '(' }, 'x'), inlineError({}, '')]).toEqual(['Use at most 2 characters.', 'Use at least 4 characters.', '', '']);
+  });
 });
+
+// Every free field of every starter-catalog interface (catalog/starter/interfaces/*/configuration) renders with one line
+// of help and a placeholder with an example (#452 Lane M item 10): no field leaves a person guessing what to type.
+describe('the starter catalog in the schema form', () => {
+  const files = import.meta.glob('../../../../../../catalog/starter/interfaces/*/configuration/provisioning.schema.json', { eager: true, import: 'default' }) as Record<string, JsonSchema>;
+  it('reads every starter interface', () => expect(Object.keys(files).length).toBeGreaterThan(10));
+  for (const [path, schema] of Object.entries(files)) {
+    it(`gives every free field of ${path.split('/').at(-3)} help and an example`, () => {
+      const el = show({ schema, vals: held({}), check: null });
+      const free = [...el.querySelectorAll<HTMLInputElement>('input[type=text], input[type=number]')].filter((i) => !i.disabled);
+      for (const i of free) {
+        const k = i.name.replace(/^p\./, '');
+        expect(i.placeholder, `${k} has an example`).not.toBe('');
+        expect(el.querySelector(`[data-sf-help="${k}"]`)?.textContent?.trim(), `${k} has help`).toBeTruthy();
+      }
+    });
+  }
+});
+
+// vite's import.meta.glob, typed for this file only
+declare global { interface ImportMeta { glob: (pattern: string, o: { eager: true; import: 'default' }) => Record<string, unknown> } }

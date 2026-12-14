@@ -23,7 +23,7 @@ interface:
   creates:
     - {group: gateway.envoyproxy.io}
   attaches:
-    to: [http-route, grpc-route, gateway, service]
+    to: [http-route, service]
     hint: http-route
 state:
   type: stateless

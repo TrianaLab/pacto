@@ -18,7 +18,7 @@
     rows = await Promise.all(data.map(async (c): Promise<Row> => {
       const b = await api.fleetBackups(s, c.name).catch(() => null);
       const r = b?.runs?.[0];
-      return { name: c.name, offering: c.offering, ...(!b?.policy ? { status: 'no backup', tone: 'wait' as const } : !r ? { status: 'backup policy, no run yet', tone: 'wait' as const } : r.status === 'succeeded' ? { status: `backed up ${new Date(r.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, tone: 'ok' as const } : { status: 'last backup failed', tone: 'err' as const }) };
+      return { name: c.name, offering: c.offering, ...(!b?.policy ? { status: 'no backup', tone: 'wait' as const } : !r ? { status: 'backup policy, no run yet', tone: 'wait' as const } : r.status === 'succeeded' ? { status: `backed up ${new Date(r.at ?? '').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, tone: 'ok' as const } : { status: 'last backup failed', tone: 'err' as const }) };
     }));
   }
 </script>

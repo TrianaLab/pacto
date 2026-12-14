@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, laneOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, laneOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -204,5 +204,19 @@ describe('the canvas model (#452 Lane M)', () => {
       'Cache-things/redis (not offered yet)', 'Data/postgresql', 'Golden paths/found (not accepted yet)', 'Golden paths/http-service',
       'Other/backup', 'Other/grpc-route', 'Security/certificate', 'Traffic/gateway', 'Traffic/http-route',
     ]);
+  });
+
+  it('shows the draft in the Code view as YAML with the CLI and MCP calls that plan and publish it', () => {
+    expect(toYaml({ kind: 'service', name: 'svc', start: { scratch: { interfaces: [{ name: 'api', port: 8080, protocol: 'http' }] } }, edit: { attach: [] }, owner: '', on: 'yes', ratio: '1.5', host: 'a: b', x: null, o: {} })).toBe(
+      'kind: service\nname: svc\nstart:\n  scratch:\n    interfaces:\n      - name: api\n        port: 8080\n        protocol: http\nedit:\n  attach: []\nowner: ""\non: "yes"\nratio: "1.5"\nhost: "a: b"\nx: null\no: {}');
+    expect(toYaml([])).toBe('[]');
+    expect(toYaml({})).toBe('{}');
+    expect(toYaml(['a', 1])).toBe('- a\n- 1');
+    const k = codeOf('dev', [{ kind: 'service', name: 'svc', start: { scratch: {} } }, { kind: 'service', name: 'svc', edit: { attach: [] } }] as never);
+    expect(k.files.map((f) => f.name)).toEqual(['01-service-svc.yaml', '02-service-svc.yaml']);
+    expect(k.cmd).toContain("pacto block plan service/svc --start '{\"scratch\":{}}' -o json > plan-1.json");
+    expect(k.cmd).toContain('pacto block publish --plan plan-1.json --plan plan-2.json --change-set <id>');
+    expect(k.mcp).toContain('pacto_block_publish');
+    expect(codeOf('dev', []).files[0].name).toBe('canvas.yaml');
   });
 });

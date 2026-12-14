@@ -91,9 +91,9 @@ entries:
   - {name: vcluster-vcluster, kind: package, path: adapters/vcluster/vcluster/crossplane, version: 1.0.0}
   - {name: model-kserve, kind: package, path: adapters/model/kserve/crossplane, version: 1.0.0}
   - {name: model-envoy-ai-gateway, kind: package, path: adapters/model/envoy-ai-gateway/crossplane, version: 1.0.0}
-  - {name: bucket-seaweedfs, kind: package, path: adapters/bucket/seaweedfs/crossplane, version: 1.0.0}
+  - {name: bucket-seaweedfs, kind: package, path: adapters/bucket/seaweedfs/crossplane, version: 1.1.0}
   - {name: queue-nats-jetstream, kind: package, path: adapters/queue/nats-jetstream/crossplane, version: 1.0.0}
-  - {name: cache-valkey, kind: package, path: adapters/cache/valkey/crossplane, version: 1.0.0}
+  - {name: cache-valkey, kind: package, path: adapters/cache/valkey/crossplane, version: 1.1.0}
   - {name: certificate-cert-manager, kind: package, path: adapters/certificate/cert-manager/crossplane, version: 1.0.0}
   - {name: dns-record-external-dns, kind: package, path: adapters/dns-record/external-dns/crossplane, version: 1.1.0}
   - {name: http-route-gateway-api, kind: package, path: adapters/http-route/gateway-api/crossplane, version: 1.1.0}

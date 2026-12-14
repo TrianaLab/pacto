@@ -45,7 +45,8 @@ restore that replaces objects.
   namespace, with the write-ahead log archived and a daily base backup into
   `backupBucket`. With `backup`, the Cluster and every object
   CloudNativePG makes for it carry the label `pacto.trianalab.io/backup`
-  that the backup selects. Extensions: `instances`, `cpu`, `memory` and
+  that the backup selects, and with `backupBucket` the base backups follow
+  that backup's `schedule` and `retentionDays`. Extensions: `instances`, `cpu`, `memory` and
   `tls` (the certificate configuration the database serves TLS with).
 - **awsRds**: an Amazon RDS instance through the Crossplane AWS RDS
   provider, with automated snapshots and a final snapshot on delete. The

@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a connection gives the app
+         * @description Answers what a claim of an offering in your view gives the consuming workload in an environment, as the promoter's connection patch injects it into the workload's containers: the Secret the offering's outputs declare and each key, the Secret key it is read from and the environment variable the app reads it as when the service's configuration maps no other name (configurations[].env). A canvas shows it in a connection's inspector and lays the person's names over it.
+         */
+        get: operations["block-connection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/drafts": {
         parameters: {
             query?: never;
@@ -980,6 +1000,26 @@ export interface paths {
          * @description Returns navigable, offset-paged attention items across every category; each links to the exact affected entity and recommends a next step.
          */
         get: operations["fleet-attention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backups of a data box
+         * @description The Backups of one data box, a configuration of a service that claims PostgreSQL, a bucket or a volume, from the service's newest revision: the backup policy attached to it (null for none), what its offering restores (x-pacto-restore), the backup runs that completed or failed in the namespace it runs in, read as the caller, and the range a restore can return to. Runs Pacto cannot read are never listed: unread says why.
+         */
+        get: operations["fleet-backups"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3902,6 +3942,8 @@ export interface components {
              * @description The replicas it runs now; absent when unread
              */
             replicas?: number;
+            /** @description Every backup in the namespace that completed or failed, newest first, at most 20; absent when unread */
+            runs?: components["schemas"]["Delivery.Backup"][] | null;
             /** @description The backups a restore in the namespace can name, newest first, at most 20 */
             snapshots: components["schemas"]["Delivery.Backup"][] | null;
             /** @description What could not be read */
@@ -4257,11 +4299,13 @@ export interface components {
             proposeAfter?: number;
         };
         "Delivery.Backup": {
+            /** @description Why it failed; absent on a backup that completed */
+            failed?: string;
             /** @enum {string} */
             kind: "VolumeSnapshot" | "Backup.velero.io" | "Backup.postgresql.cnpg.io";
             /** @description What a restore names as its snapshot */
             name: string;
-            /** @description When it completed (RFC 3339); absent when the object does not say */
+            /** @description When it completed or failed (RFC 3339); absent when the object does not say */
             taken?: string;
         };
         "Delivery.Candidate": {
@@ -4967,10 +5011,10 @@ export interface components {
         };
         "Delivery.ProvisionChange": {
             /**
-             * @description What happens to the resource: create, update, replace (a class or contract-tier change), delete or restore (a restore operation's)
+             * @description What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's) or backup (a backup operation's)
              * @enum {string}
              */
-            action: "create" | "update" | "replace" | "delete" | "restore";
+            action: "create" | "update" | "replace" | "delete" | "restore" | "backup";
             /** @description The repository of the adapter the offering binds for this environment and class; empty for an offering that implements no interface */
             adapter?: string;
             /** @description The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move */
@@ -6176,6 +6220,52 @@ export interface components {
              * @description Environments before the bound
              */
             total: number;
+        };
+        "Fleet.BackupPolicy": {
+            /** @description The configuration of the service that claims it */
+            configuration: string;
+            /** @description How it backs up: databaseNative, fileCopy or csiSnapshot */
+            kind?: string;
+            /** @description The backup offering */
+            offering: string;
+            /** @description How long a backup is kept, such as 30d */
+            retention?: string;
+            /** @description When a backup runs, as a cron expression */
+            schedule?: string;
+        };
+        "Fleet.BackupRange": {
+            from?: string;
+            to?: string;
+        };
+        "Fleet.BackupRun": {
+            /** @description When it completed or failed (RFC 3339) */
+            at?: string;
+            /** @description The object that holds it, as Kind.group */
+            kind: string;
+            /** @description What a restore names as its snapshot */
+            name: string;
+            /** @description Why it failed */
+            reason?: string;
+            /** @enum {string} */
+            status: "succeeded" | "failed";
+        };
+        "Fleet.BackupsView": {
+            configuration: string;
+            /** @description The environment the runs were read in */
+            environment?: string;
+            /** @description The namespace the runs were read in */
+            namespace?: string;
+            /** @description The backup policy attached to the data box; null for none */
+            policy: components["schemas"]["Fleet.BackupPolicy"];
+            /** @description The range a restore can return to; null when no backup is kept */
+            range: components["schemas"]["Fleet.BackupRange"];
+            /** @description What the data box's offering restores (x-pacto-restore): snapshot, pointInTime or namespace; empty when it declares none */
+            restore: string[] | null;
+            /** @description The backup runs of the data box, newest first, at most 20 */
+            runs: components["schemas"]["Fleet.BackupRun"][] | null;
+            service: string;
+            /** @description Why Pacto cannot tell the runs or the restores */
+            unread?: string;
         };
         "Fleet.BlockImport": {
             /**
@@ -9002,6 +9092,24 @@ export interface components {
              */
             unattributed: number;
         };
+        "Fleet.OfferingConnection": {
+            /** @description Each key the workload reads, in the order the offering's outputs list them */
+            keys: components["schemas"]["Fleet.OfferingConnectionKey"][];
+            /** @description Why the offering gives the workload no Secret, when it gives none */
+            none?: string;
+            /** @description The Secret the keys land in, in the service's namespace; {name} stands for the claim's resource name. Empty when the offering gives the workload no Secret */
+            secret: string;
+            /** @description Why Pacto cannot tell what the offering gives the workload; keys is empty then */
+            unread?: string;
+        };
+        "Fleet.OfferingConnectionKey": {
+            /** @description The environment variable the workload reads it as when configurations[].env maps no other name */
+            env: string;
+            /** @description The connection key, as the offering's outputs.keys names it: the key configurations[].env maps */
+            key: string;
+            /** @description The key of the Secret it is read from */
+            secretKey: string;
+        };
         "Fleet.OfferingDrift": {
             /** @description The digest of the inferred record that was accepted */
             acceptedDigest: string;
@@ -9045,6 +9153,8 @@ export interface components {
             /** @description The provider's configuration the field belongs to */
             configuration: string;
             default?: unknown;
+            /** @description The field's description in its schema */
+            description?: string;
             /** @description The allowed values, at most 50 */
             enum?: unknown[] | null;
             /**
@@ -9052,10 +9162,14 @@ export interface components {
              * @description How many values the schema allows
              */
             enumTotal?: number;
+            /** @description The first of the field's schema examples */
+            example?: unknown;
             /** Format: double */
             exclusiveMaximum?: number;
             /** Format: double */
             exclusiveMinimum?: number;
+            /** @description The field's schema format, such as duration or hostname */
+            format?: string;
             /** Format: int64 */
             maxLength?: number;
             /** Format: double */
@@ -15508,6 +15622,40 @@ export interface operations {
             };
         };
     };
+    "block-connection": {
+        parameters: {
+            query: {
+                /** @description The offering's name in your view of the fleet */
+                offering: string;
+                /** @description The environment whose adapter gives the connection; the default environment when absent */
+                environment?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.OfferingConnection"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "block-drafts": {
         parameters: {
             query?: {
@@ -18101,6 +18249,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductAttentionList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-backups": {
+        parameters: {
+            query: {
+                /** @description The service, by name or domain/name */
+                service: string;
+                /** @description The configuration that claims the data offering */
+                configuration: string;
+                /** @description The environment to read the runs in; empty is the one the service runs in */
+                environment?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.BackupsView"];
                 };
             };
             /** @description Error */

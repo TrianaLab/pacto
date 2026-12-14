@@ -22,7 +22,7 @@
     },
     "target": {
       "type": "string",
-      "description": "The address, host or text the record points to. Empty, the gateway whose dns.record names this configuration points it at its address.",
+      "description": "The address, host or text the record points to. Empty, the gateway or route whose dns.record names this configuration points it at its address.",
       "pattern": "^([!-~]+( [!-~]+)*)?$",
       "maxLength": 255,
       "default": "",

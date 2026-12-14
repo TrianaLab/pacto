@@ -57,7 +57,7 @@ In platform mode Pacto adds one patch to the Kustomization it created for a
 managed Stage, and mediation accepts no other patch there. The patch gives
 an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys, or
 the consuming configuration's `env` names the variable the app reads a key as
-(see [Naming what the app reads](contract-reference/configuration-and-policy.md#naming-what-the-app-reads)),
+(see [Name what the app reads](#name-what-the-app-reads)),
 it gives an `env` entry per key and a pod volume named like the Secret that
 projects each key at the name the app reads it as.
 
@@ -74,3 +74,33 @@ connection Secret.
 Anywhere else `pacto delivery plan` prints the snippet to add, and Resources
 reads `wired: yes`, `no` or `unknown` from whether the workload references
 the Secret.
+
+## Name what the app reads
+
+A claim of an offering gives the workload the connection keys its outputs
+declare, in the Secret they land in. The workload reads each key as an
+environment variable of the same name. `env` gives a key another name, the
+one the app expects:
+
+```yaml
+configurations:
+  - name: database
+    ref: oci://ghcr.io/acme/catalog/interfaces/postgresql:1.1.0
+    required: true
+    env:
+      uri: DB_URL    # the app reads the key uri as DB_URL
+```
+
+Each key must be one the offering gives the workload: the `outputs.keys` of
+the interface the ref names or the offering implements, else the keys and
+`keyMap` of the offering's `producers.yaml`. Each name must be a valid
+environment variable name that no other key is read as. A key the offering
+does not give, or a name another key already has, is
+`ConnectionEnvInvalid`. A key left out keeps its own name. The promoter's
+connection patch then gives the workload's container one `env` entry per
+key, each a `secretKeyRef` to the Secret's key. `env` needs pactoVersion 2.6
+(`NEEDS_PACTO_2_6` otherwise).
+
+The dashboard reads what a connection gives the app from
+`GET /api/block/connection`, and the canvas sets `env` through the service
+edit `add_configuration_refs`.

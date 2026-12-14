@@ -44,7 +44,8 @@ ephemeral, `dataCriticality: low`).
 ## Adapters
 
 - **valkey** (the starter offering's binding): valkey caches from the
-  official chart, served from the service's namespace. No extensions.
+  official chart, served from the service's namespace. Extensions: `tls`
+  (the certificate configuration the cache serves TLS with).
 
 The starter `cache` offering binds valkey in every environment; an
 environment binds another adapter under `adapters.<environment>` in the

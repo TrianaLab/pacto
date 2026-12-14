@@ -20,9 +20,9 @@ copy package crossplane/postgresql-aws-rds:1.1.0
 copy package crossplane/vcluster-vcluster:1.0.0
 copy package crossplane/model-kserve:1.0.0
 copy package crossplane/model-envoy-ai-gateway:1.0.0
-copy package crossplane/bucket-seaweedfs:1.0.0
+copy package crossplane/bucket-seaweedfs:1.1.0
 copy package crossplane/queue-nats-jetstream:1.0.0
-copy package crossplane/cache-valkey:1.0.0
+copy package crossplane/cache-valkey:1.1.0
 copy package crossplane/certificate-cert-manager:1.0.0
 copy package crossplane/dns-record-external-dns:1.1.0
 copy package crossplane/http-route-gateway-api:1.1.0

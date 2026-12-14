@@ -59,6 +59,10 @@ spec:
                   description: "The Velero backup storage location, the bucket the platform team names for it."
                   pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                   maxLength: 63
+                backupNow:
+                  type: string
+                  format: date-time
+                  description: "When a governed backup operation concluded, written by the Pacto provider adapter: each new value takes one backup of what the schedule backs up."
                 restore:
                   type: object
                   description: "What a governed restore operation brings back, written by the Pacto provider adapter: the Velero backup to restore (snapshot), or the newest one of the schedule, into targetNamespace."
