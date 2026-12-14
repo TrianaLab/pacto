@@ -32,7 +32,11 @@ var demoPathConfigurations = map[string]string{"postgresql": "database"}
 // consumable offering's closed schema, nobody signs and Save draft keeps a
 // draft-<n> per service in memory. Nothing reaches a registry.
 type demoCreator struct {
-	who    func(*http.Request) string
+	who func(*http.Request) string
+	// tab folds what a person signs into the fleet the tab reads, as every
+	// other publish does (tabPublished.fold); nil folds nothing (a test's
+	// creator).
+	tab    *tabPublished
 	mu     sync.Mutex
 	drafts map[string][]demoDraft // per created service name, oldest first
 }
@@ -103,6 +107,9 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 		case ans.Plan.IntentDigest != in.IntentDigest:
 			return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, ans.Plan.IntentDigest))}, nil
 		}
+		if err := c.fold(in.Name, ans.Plan.Contract.Text, who); err != nil {
+			return nil, err
+		}
 		return &dashboard.CreateServiceAcceptAnswer{Published: ans.Plan.BundleRepo + "@" + digestOf(ans.Plan.Contract.Text), Tag: ans.Plan.Version, Signed: true,
 			InitCLI: ans.Plan.InitCLI, Files: []dashboard.CreateServiceFile{{Path: "pacto.yaml", DeclareText: ans.Plan.Contract}}, FilesTotal: 1}, nil
 	}
@@ -126,6 +133,19 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 	dr.digest = digestOf(dr.tag + "\n" + ans.Plan.Contract.Text)
 	c.drafts[in.Name] = append(list, dr)
 	return createdDraftAnswer(ans.Plan.BundleRepo, dr), nil
+}
+
+// fold folds the first revision of name, its contract text signed by who,
+// into the fleet the tab reads, so search, Home and its page find it at once.
+func (c *demoCreator) fold(name, text, who string) error {
+	if c.tab == nil {
+		return nil
+	}
+	rev, err := requestRevision(block.Plan{Name: name, Files: map[string][]byte{contractFile: []byte(text)}}, who)
+	if err != nil {
+		return err
+	}
+	return c.tab.fold(rev, who)
 }
 
 func createdDraftAnswer(repo string, dr demoDraft) *dashboard.CreateServiceAcceptAnswer {

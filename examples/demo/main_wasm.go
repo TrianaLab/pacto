@@ -182,7 +182,9 @@ func main() {
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
-	opts.CreateService = newDemoCreator(func(r *http.Request) string { return d.State(r).User })
+	creator := newDemoCreator(func(r *http.Request) string { return d.State(r).User })
+	creator.tab = tab // what a person signs folds into the fleet, as every publish does
+	opts.CreateService = creator
 	// The production cluster is a hub with two members and one pending cluster.
 	opts.ClusterJoins = func(context.Context) (delivery.ClusterJoinList, error) { return demoClusterJoins(), nil }
 	// Its Argo CD and Cluster API know three candidate clusters; the Argo CD

@@ -434,7 +434,11 @@ type ServiceDetailData struct {
 	// policy REFERENCE to this service. A reference is not a dependency, so these
 	// services are absent from Dependents and from graph traversal; a shared
 	// configuration or policy service would otherwise never list its consumers.
-	ReferencedBy  RefPreview                   `json:"referencedBy"`
+	ReferencedBy RefPreview `json:"referencedBy"`
+	// RoutesBehind are the routes a gateway service serves: each route
+	// configuration of a service's newest contract whose values.gateway names
+	// this service, sorted by service and route; none for any other service.
+	RoutesBehind  []RouteBehind                `json:"routesBehind,omitempty" doc:"On a gateway service: each route configuration of a service's newest contract that names it as its gateway"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
 	Evidence      EvidencePreview              `json:"evidence"`
@@ -1567,6 +1571,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependencies: s.HiddenDependencies,
 		HiddenProviders:    q.hiddenResourceProviders(s.Key),
 		HiddenDependents:   s.HiddenDependents,
+		RoutesBehind:       routesBehind(q.snap, s),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),

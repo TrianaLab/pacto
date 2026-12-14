@@ -10321,6 +10321,10 @@ export interface components {
             services: number;
             version: string;
         };
+        "Fleet.RouteBehind": {
+            route: string;
+            service: string;
+        };
         "Fleet.RuntimeFact": {
             key: string;
             value: string;
@@ -13738,6 +13742,8 @@ export interface components {
              */
             replacesTotal?: number;
             revisions: components["schemas"]["ProductRefPreview"];
+            /** @description On a gateway service: each route configuration of a service's newest contract that names it as its gateway */
+            routesBehind?: components["schemas"]["Fleet.RouteBehind"][] | null;
             /** @description Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service */
             security?: components["schemas"]["Fleet.ServiceSecurity"];
             signatures: components["schemas"]["ProductRevisionSignaturesPreview"];

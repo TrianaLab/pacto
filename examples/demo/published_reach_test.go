@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -32,8 +33,11 @@ func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	state := func(*http.Request) dashboard.AuthState {
 		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: story.Alice.User}
 	}
+	alice := func(*http.Request) string { return story.Alice.User }
+	creator := newDemoCreator(alice)
+	creator.tab = tab
 	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
-		Audit: w.audit.reader, Blocks: k, BlockWrites: demoBlockWriter{k: k, who: func(*http.Request) string { return story.Alice.User }, tab: tab}})
+		Audit: w.audit.reader, Blocks: k, BlockWrites: demoBlockWriter{k: k, who: alice, tab: tab}, CreateService: creator})
 	return h, w
 }
 
@@ -131,27 +135,29 @@ func TestDemoPublishReachesTheServicePage(t *testing.T) {
 	if !found {
 		t.Errorf("the published revision holds no postgresql: %+v", rev.Revision.Configurations.Items)
 	}
-	var page auditlog.Page
-	getJSON(t, h, "/api/audit?object="+svc+"&action=published", &page)
-	audited := false
-	for _, e := range page.Events {
-		for _, tag := range e.Tags {
-			audited = audited || tag == v
-		}
-	}
-	if !audited {
-		t.Errorf("the Audit log holds no publish of %s %s: %+v", svc, v, page.Events)
+	if n := audited(t, h, svc, v); n != 1 {
+		t.Errorf("the Audit log holds %d publishes of %s %s, want 1", n, svc, v)
 	}
 	// Changes' Just landed reads the feed
 	var feed dashboard.FeedAnswer
 	getJSON(t, h, "/api/fleet/feed?type=publish", &feed)
-	landed := false
-	for _, e := range feed.Events {
-		landed = landed || e.Entity.Label == svc+" "+v
-	}
-	if !landed {
+	if !slices.ContainsFunc(feed.Events, func(e dashboard.FeedEvent) bool { return e.Entity.Label == svc+" "+v }) {
 		t.Errorf("the feed holds no publish of %s %s: %+v", svc, v, feed.Events)
 	}
+}
+
+// audited counts the Audit log's publishes of svc at version v, read through h.
+func audited(t *testing.T, h http.Handler, svc, v string) int {
+	t.Helper()
+	var page auditlog.Page
+	getJSON(t, h, "/api/audit?object="+svc+"&action=published", &page)
+	n := 0
+	for _, e := range page.Events {
+		if slices.Contains(e.Tags, v) {
+			n++
+		}
+	}
+	return n
 }
 
 // TestDemoPublishFromThePreview (cold test 2, B2): publishing what a preview
@@ -183,17 +189,70 @@ func TestDemoPublishFromThePreview(t *testing.T) {
 	if d := serviceDetail(t, h, svc); d.PublishedRevision == nil || d.PublishedRevision.Version != v {
 		t.Fatalf("the service page reads %+v, want the published %s", d.PublishedRevision, v)
 	}
-	var page auditlog.Page
-	getJSON(t, h, "/api/audit?object="+svc+"&action=published", &page)
-	audited := 0
-	for _, e := range page.Events {
-		for _, tag := range e.Tags {
-			if tag == v {
-				audited++
-			}
-		}
+	if n := audited(t, h, svc, v); n != 1 {
+		t.Errorf("the Audit log holds %d publishes of %s %s, want 1", n, svc, v)
 	}
-	if audited != 1 {
-		t.Errorf("the Audit log holds %d publishes of %s %s, want 1: %+v", audited, svc, v, page.Events)
+}
+
+// TestDemoGoldenPathServiceIsFound (cold test 2, B3): a service a person
+// creates from a golden path is in the fleet as soon as it is published, so
+// search finds it and its page reads 0.1.0, and the Audit log records it.
+func TestDemoGoldenPathServiceIsFound(t *testing.T) {
+	h, _ := reachDemo(t)
+	in := dashboard.CreateServiceInput{Path: httpServicePath, Name: "payments-notifier", Owner: "payments", Namespace: "team-payments"}
+	var plan dashboard.CreateServiceAnswer
+	post(t, h, "/api/fleet/services", in, &plan)
+	if plan.Plan == nil {
+		t.Fatalf("plan %+v", plan)
+	}
+	in.IntentDigest = plan.Plan.IntentDigest
+	var signed dashboard.CreateServiceAcceptAnswer
+	post(t, h, "/api/fleet/services/accept", dashboard.CreateServiceAcceptInput{CreateServiceInput: in, Mode: "sign"}, &signed)
+	if !signed.Signed || signed.Tag != "0.1.0" {
+		t.Fatalf("signed %+v", signed)
+	}
+	var found struct {
+		Entities []struct {
+			Label          string `json:"label"`
+			Owner          string `json:"owner"`
+			BusinessDomain string `json:"businessDomain"`
+			Targets        int    `json:"targets"`
+		} `json:"entities"`
+	}
+	getJSON(t, h, "/api/fleet/entities?kinds=service&text=payments-notifier", &found)
+	if len(found.Entities) == 0 || found.Entities[0].Label != "payments-notifier" {
+		t.Fatalf("search finds %+v", found.Entities)
+	}
+	if d := serviceDetail(t, h, "payments-notifier"); d.PublishedRevision == nil || d.PublishedRevision.Version != "0.1.0" {
+		t.Errorf("its page reads %+v", d.PublishedRevision)
+	}
+	if n := audited(t, h, "payments-notifier", "0.1.0"); n != 1 {
+		t.Errorf("the Audit log holds %d publishes of payments-notifier 0.1.0, want 1", n)
+	}
+}
+
+// TestDemoRouteReachesBothServices (cold test 2, B1 and C8): a route a
+// person publishes through edge-gateway reaches the gateway, whose owner
+// accepts nothing, and the gateway's page lists the route behind it.
+func TestDemoRouteReachesBothServices(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := reachDemo(t)
+	change := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: map[string]any{"add_configuration_refs": []any{
+		map[string]any{"name": "http-route-edge-gateway-api", "ref": routeRef(t, w.fold.cur.Load()), "required": true,
+			"values": map[string]any{"host": svc + ".edge-gateway", "visibility": "public", "gateway": "edge-gateway", "interface": "api"}}}}}
+	var plan dashboard.BlockPlan
+	post(t, h, "/api/block/plan", change, &plan)
+	// the plan pins the gateway and asks no second person: its owner does not accept a route (pkg/block/gateway.go)
+	if len(plan.Impact) != 1 || plan.Impact[0].Service != "edge-gateway" || len(plan.NeedsPerson) > 0 {
+		t.Fatalf("the plan reaches %+v and needs %v", plan.Impact, plan.NeedsPerson)
+	}
+	publishChange(t, h, change)
+	gw := serviceDetail(t, h, "edge-gateway")
+	found := false
+	for _, r := range gw.RoutesBehind {
+		found = found || (r.Service == svc && r.Route == "http-route-edge-gateway-api")
+	}
+	if !found {
+		t.Errorf("edge-gateway lists no route of %s: %+v", svc, gw.RoutesBehind)
 	}
 }
