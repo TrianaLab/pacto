@@ -84,7 +84,7 @@ describe('home data: sections', () => {
   });
 
   it('labels a decision by its operation type, never by how a change ended', () => {
-    expect(decisionAction('delivery.pacto.trianalab.io/promote')).toBe('Confirm placement');
+    expect(decisionAction('delivery.pacto.trianalab.io/promote'), 'plain words, never confirm placement (cold test 2, M14)').toBe('Promote');
     expect(decisionAction('delivery.pacto.trianalab.io/trust')).toBe('Approve');
     expect(decisionAction('delivery.pacto.trianalab.io/autonomy-ramp')).toBe('Approve');
   });
@@ -192,7 +192,8 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
   it('names each Stage once by its service and environment and opens its page', async () => {
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [env('payments-service', 'prod', { version: '1.2.0', cluster: 'eu' }), env('payments-service', 'prod', { cluster: 'us' }), env('pay/ments', 'staging'), { environment: 'lab', namespace: 'ns' }] } as never);
     const all = await stageItems('stage');
-    expect(all.map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Stage', 'Stage payments-service prod', '1.2.0 · eu', '#/stages/payments-service/prod'], ['Stage', 'Stage pay/ments staging', '', '#/stages/pay%2Fments/staging']]);
+    // its line says what a Stage is in words (cold test 2, M14)
+    expect(all.map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Stage', 'Stage payments-service prod', 'payments-service as it runs in prod: 1.2.0 on eu', '#/stages/payments-service/prod'], ['Stage', 'Stage pay/ments staging', 'pay/ments as it runs in staging', '#/stages/pay%2Fments/staging']]);
   });
   it('keeps the Stages whose words match every typed word, at most 20, and none when the read fails', async () => {
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: Array.from({ length: 30 }, (_, i) => env(`svc-${i}`, i % 2 ? 'prod' : 'staging')) } as never);
