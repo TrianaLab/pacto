@@ -48,6 +48,8 @@ var allowedCodes = map[string]refusal.Code{
 var codedTriggers = map[string]map[refusal.Code]map[string]any{
 	"cache":      {refusal.ReplicasNeedPersistence: {"replicas": 3, "persistence": false}},
 	"http-route": {refusal.PublicRouteWithoutTLS: {"visibility": "public"}},
+	"grpc-route": {refusal.PublicRouteWithoutTLS: {"visibility": "public"}},
+	"gateway":    {refusal.PublicGatewayWithoutTLS: {"class": "public"}},
 	"pacto":      {refusal.UIExposedWithoutLogin: {"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}},
 }
 

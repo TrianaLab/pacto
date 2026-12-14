@@ -42,7 +42,7 @@ spec:
             {{- $observed := default (dict) .observed.resources }}
             {{- $host := lower (trimSuffix "." $spec.host) }}
             {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
-            {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" }}
+            {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources

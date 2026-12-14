@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/override"
 )
 
@@ -23,7 +24,13 @@ import (
 func TestFullStackServiceFromHTTPPostgres(t *testing.T) {
 	s := source(t)
 	dir := filepath.Join(t.TempDir(), "orders")
-	iface := func(name string) string { return catalogsrc.SourceBase + "/catalog/interfaces/" + name + ":1.0.0" }
+	versions := map[string]string{}
+	for _, e := range entries(s, catalogpack.KindInterface) {
+		versions[e.Name] = e.Version
+	}
+	iface := func(name string) string {
+		return catalogsrc.SourceBase + "/catalog/interfaces/" + name + ":" + versions[name]
+	}
 	conf := func(name, ref string, values map[string]any) map[string]any {
 		return map[string]any{"name": name, "ref": "oci://" + iface(ref), "configuration": "provisioning", "required": true, "values": values}
 	}
