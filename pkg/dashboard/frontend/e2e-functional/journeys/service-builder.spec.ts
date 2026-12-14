@@ -63,13 +63,16 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').fill('postgresql');
     await c.click(view(page).locator('[data-cb-pal="off:postgresql"]'));
     await expect(view(page).locator('[data-cb-msg]'), 'added to the service at once').toContainText(`${SVC} uses postgresql`);
-    // the new connection is selected: its settings say what the app receives
+    // M2: Your changes stays on the right; the connection opens on request and says what the app receives
+    await expect(view(page).locator('[data-cb-changes]')).toBeVisible();
+    await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText(`${SVC} uses postgresql`);
     await expect(view(page).locator('.cb-side'), 'what the app receives').toContainText(/receives/i);
     expect(await geometry(page), 'a clean drawing').toEqual([]);
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
-    await expect(d).toContainText(`${SVC} gets postgresql as postgresql`);
+    await expect(d).toContainText(`${SVC} gets a postgresql database`);
+    await expect(d, 'C2: the name is said once').not.toContainText('as postgresql');
     await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
     await c.click(d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
@@ -124,7 +127,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // its api listens on a port, so the kernel plans the route
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await expect(d).toContainText(`Route ${SVC}'s interface api through edge-gateway`);
+    await expect(d).toContainText(`${SVC} is reached through edge-gateway on its api interface`);
     await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   });
 
@@ -196,7 +199,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(await mins(), 'a double click extends once').toBeLessThan(before + 240);
     await expect(bar, 'still running after the extend').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     // the same preview, opened from a link (a to-do, the Delivery list), offers Extend and Discard
-    const name = await page.evaluate(() => document.querySelector('[data-cb-pv] b')?.textContent?.replace(/^Preview /, '') ?? '');
+    const name = await page.evaluate(() => document.querySelector('[data-cb-pv] b')?.textContent?.replace(/^Temporary environment /, '') ?? '');
     // B10: the service page lists the running preview under Where it runs
     await page.evaluate((h) => { location.hash = h; }, `#/services/${SVC}`); await settled(page);
     await expect(view(page).locator(`[data-svc-preview="${name}"]`)).toBeVisible({ timeout: 20_000 });
@@ -204,7 +207,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-pv]')).toContainText(name, { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-extend]')).toBeVisible();
     await view(page).locator('[data-cb-discard]').click();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Preview discarded', { timeout: 20_000 });
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
   });
 
   test('[UC-SERVICE-BUILD] happy: Publish from a ready preview publishes the previewed plans as they are', async ({ page }) => {
@@ -215,8 +218,16 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
-    await view(page).locator('[data-cb-pvpublish]').click();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Published what the preview ran', { timeout: 30_000 });
+    // C7: one ship action: the review offers what the temporary environment runs, never a second button
+    await expect(view(page).locator('[data-cb-pvpublish]')).toHaveCount(0);
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
+    await d.locator('[data-cf-publish]').click();
+    const msg = view(page).locator('[data-cb-msg]');
+    await expect(msg).toContainText('Published what the temporary environment ran', { timeout: 30_000 });
+    await expect(msg, 'it says what became of the temporary environment').toContainText(/is removed|keeps running/);
+    expect(await msg.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis'), 'the result is never cut off').toBe(true);
   });
 
   test('[UC-SERVICE-BUILD] happy: Build a service starts a new service from a golden path and publishes it', async ({ page }) => {
@@ -285,11 +296,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(page).toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));
     await expect(view(page).locator('.cb-root.embedded h2.cb-h1')).toHaveText(`Editing ${SVC}`);
     await expect(named(page, 'postgresql'), 'the offering is added').toBeVisible({ timeout: 30_000 });
+    await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText(`${SVC} uses postgresql`);
     // C2: the real Secret name, the keys as environment variables with an example, optional names that read as names
     await expect(view(page).locator('[data-cb-secret]')).not.toContainText('{name}');
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
-    await expect(view(page).locator('[data-cb-envmap]').first()).toHaveAttribute('placeholder', 'Other name (optional)');
+    // M2: a bare lower-case key gets a prefixed suggestion, and the panel says the names are the same in every environment
+    await expect(view(page).locator('[data-cb-envmap]').first()).toHaveAttribute('placeholder', /^(e\.g\. POSTGRESQL_[A-Z_]+|Other name \(optional\))$/);
+    await expect(view(page).locator('[data-cb-conn-how]')).toContainText('the variable names stay the same');
     await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
     // C1: one item in Your changes for the claim
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
@@ -298,7 +312,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
-    await expect(d.locator('.cf-sents')).toContainText(/\d+\.\d+\.\d+ → \d+\.\d+\.\d+/, { timeout: 20_000 });
+    await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/goes from \d+\.\d+\.\d+ to \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
     await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
     // More > Request a resource opens the same builder
     await open(page, `#/services/${SVC}`);
@@ -315,10 +329,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-svc-change]').click();
     await expect(view(page).locator('.cb-root.embedded')).toBeVisible();
     await expect.poll(async () => (await view(page).locator('#svc-map').boundingBox())?.y ?? 9999, { message: 'Change brings the builder into view' }).toBeLessThan(400);
-    await expect(view(page).locator('[data-cb-preview]'), 'where Preview lives').toBeVisible();
+    await expect(view(page).locator('[data-cb-preview]'), 'where Try in a temporary environment lives').toHaveText('Try in a temporary environment');
     // Add on the Data section searches the Add list for a database
     await open(page, `#/services/${SVC}?edit=1&find=database`);
     await expect(view(page).locator('[data-cb-pq]')).toHaveValue('database');
+    await expect(view(page).locator('[data-cb-pal="off:postgresql"]'), 'B5: database finds postgresql').toBeVisible({ timeout: 20_000 });
     // the palette: Change, Add a database and Preview a change
     await open(page, `#/services/${SVC}`);
     await page.locator('#top-search').click();
@@ -351,7 +366,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
     const grouped = view(page).locator('[data-cb-changes] details.cb-parts');
     await expect(grouped).toHaveCount(1);
-    await expect(grouped.locator('summary')).toContainText('Attach certificate to postgresql');
+    await expect(grouped.locator('summary')).toContainText('postgresql gets a certificate');
   });
 
   test('[UC-SERVICE-BUILD] edge: C1 the Add list shows no duplicate of an offering and no raw key; B6 shared gateways come first, marked', async ({ page }) => {
@@ -373,7 +388,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-svc-gw]')).toHaveText('shared gateway', { timeout: 20_000 });
     await view(page).locator('[data-svc-through]').click();
     await expect(page).toHaveURL(/#\/build\/service\?through=edge-gateway/);
-    await view(page).locator('[data-cb-pick]').fill(SVC); // a name that names a service opens its builder as it is typed
+    // C8: the picker carries the gateway, and a typed name waits for an explicit pick
+    await expect(view(page).locator('[data-cb-throughh]')).toHaveText('Route a service through edge-gateway');
+    await view(page).locator('[data-cb-pick]').fill(SVC);
+    await page.waitForTimeout(800);
+    await expect(page, 'typing never picks').toHaveURL(/#\/build\/service\?through=edge-gateway/);
+    await page.keyboard.press('Escape');
+    await view(page).locator('[data-cb-pickgo]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
     await expect(page.locator('[data-cf-drawer] [data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
@@ -444,6 +465,102 @@ test.describe('UC-SERVICE-BUILD', () => {
     test.skip(!(await use.count()), 'the demo shows no template page for http-service');
     await use.click();
     await expect(view(page).locator('[data-cb-name-input]')).toHaveValue(/http-service/, { timeout: 20_000 });
+  });
+
+  test('[UC-SERVICE-BUILD] edge: B5 Add a database finds the databases, scrolls the editor into view with the search in focus, and an empty search says so with Clear', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page, `#/services/${SVC}?edit=1&find=database`); await ready(page);
+    const pq = view(page).locator('[data-cb-pq]');
+    await expect(pq).toBeFocused({ timeout: 10_000 });
+    await expect.poll(async () => (await view(page).locator('.cb-root').boundingBox())?.y ?? 9999, { message: 'the editor is in view' }).toBeLessThan(200);
+    await expect(view(page).locator('[data-cb-pal="off:postgresql"]')).toBeVisible();
+    await expect(view(page).locator('[data-cb-nomatch]')).toHaveCount(0);
+    await pq.fill('nothing-like-it');
+    await expect(view(page).locator('[data-cb-nomatch]')).toContainText('Nothing matches');
+    await view(page).locator('[data-cb-clearq]').click();
+    await expect(pq).toHaveValue('');
+    await expect(view(page).locator('[data-cb-pal="off:postgresql"]').or(view(page).locator('summary', { hasText: 'Data' })).first()).toBeVisible();
+  });
+
+  test('[UC-SERVICE-BUILD] edge: M12 a refresh of ?edit=1 keeps you editing; C2 the review drawer shows its title and close control above the page, in plain sentences', async ({ page }) => {
+    await open(page, `#/services/${SVC}?edit=1`);
+    await expect(view(page).locator('.cb-root.embedded'), 'the editor opens from the address').toBeVisible({ timeout: 20_000 });
+    await ready(page);
+    // M11: nothing to publish looks disabled
+    await expect(view(page).locator('[data-cf-review]')).toHaveText('Nothing to publish');
+    await expect(view(page).locator('[data-cf-review]')).not.toHaveClass(/primary/);
+    await pal(page, 'postgresql');
+    await expect(view(page).locator('[data-cb-msg]'), 'M3: what it gives by default').toContainText('By default you get');
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    const h = d.locator('header h2');
+    await expect(h).toHaveText('Review and publish');
+    const top = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest('[data-cf-drawer]'); });
+    expect(top, 'the title is not covered by the top bar').toBe(true);
+    await expect(d.locator('[data-tri="OK"]')).toContainText('Ready to publish', { timeout: 20_000 });
+    await expect(d.locator('[data-cf-impact]')).toContainText(/affect/);
+    await expect(d, 'no jargon').not.toContainText(/refusal|is reached:/);
+    await d.locator('header [aria-label="Close"]').click();
+    await expect(d).toHaveCount(0);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: C5 a certificate on the database hangs under it and never reads as a dependency; C4 it suggests the host; M5 its panel opens at the top with its tab marked', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    await pal(page, 'certificate');
+    await named(page, 'certificate').click();
+    await expect(view(page).locator('[data-cb-attaches]')).toContainText('It goes on postgresql');
+    await expect(view(page).locator('[data-cb-attaches]'), 'never usually gateway').not.toContainText('usually');
+    const lines = await room(page).locator('.iso-e[data-key]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')));
+    expect(lines, 'no line from the service to the certificate').not.toContain(`Connection: ${SVC} uses certificate`);
+    expect(lines).toContain('Connection: certificate is attached to postgresql');
+    await expect(view(page).locator('.cb-side select[name="p.issuer"], .cb-side input[name="p.issuer"]').first()).toBeVisible();
+    await expect(view(page).locator('[data-cb-tab="settings"]')).toHaveAttribute('aria-selected', 'true');
+    expect(await view(page).locator('[data-cb-tab="settings"]').evaluate((e) => getComputedStyle(e).fontWeight), 'the tab that shows is marked').not.toBe(await view(page).locator('[data-cb-tab="produces"]').evaluate((e) => getComputedStyle(e).fontWeight));
+    await view(page).locator('.cb-side').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    await named(page, 'postgresql').click();
+    await expect.poll(() => view(page).locator('.cb-side').evaluate((e) => e.scrollTop), { message: 'the next block opens at its top' }).toBe(0);
+    await view(page).locator('[data-cb-tab="produces"]').click();
+    await expect(view(page).locator('.cb-side'), 'plain wording').not.toContainText('names no object');
+  });
+
+  test('[UC-SERVICE-BUILD] happy: C6 every connection is listed and opens what the app receives, a line is easy to hit, and a publish keeps the zoom', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    const conns = view(page).locator('[data-cb-conns] [data-cb-conn]');
+    await expect(conns.first()).toBeVisible();
+    await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
+    await expect(view(page).locator('.cb-side')).toContainText('What the app receives');
+    await view(page).locator('[data-cb-back]').click();
+    await expect(view(page).locator('[data-cb-changes]')).toBeVisible();
+    expect(await room(page).locator('.iso-e[data-key] path.hit').count(), 'every connection has a wide hit area').toBe(await room(page).locator('.iso-e[data-key]').count());
+    const vb = () => room(page).locator('svg.iso-svg').getAttribute('viewBox');
+    const before = await vb();
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await d.locator('[data-cf-publish]').click({ timeout: 20_000 });
+    await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+    await page.waitForTimeout(800);
+    expect(await vb(), 'the camera stays where it was').toBe(before);
+    expect(await geometry(page), 'a clean drawing after the publish').toEqual([]);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: C7 the service page offers Try a change in a temporary environment, which opens this builder with its Try button; M6 a backup schedule reads in words', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await page.locator('main .view.on .ph-more > button').click();
+    const t = page.locator('[data-svc-try]').first();
+    await expect(t).toHaveAttribute('href', `#/services/${SVC}?edit=1&try=1`);
+    await t.click();
+    await ready(page);
+    await expect(view(page).locator('[data-cb-pq]'), 'where a change starts').toBeFocused({ timeout: 10_000 });
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('Try in a temporary environment');
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    const add = view(page).locator('[data-cb-addbackup]');
+    test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
+    await add.click();
+    await expect(view(page).locator('[data-sf-cron]')).toContainText(/UTC|Every/);
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {

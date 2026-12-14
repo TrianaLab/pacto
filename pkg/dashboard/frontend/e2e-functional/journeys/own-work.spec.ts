@@ -80,14 +80,17 @@ test.describe('UC-OWN-WORK', () => {
     const pv = view(page).locator('[data-cb-pv]');
     await expect(pv.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 20_000 });
     test.skip(!(await pv.count()), 'the host refused the preview');
-    const envName = (await pv.locator('b').textContent())!.replace(/^Preview /, '');
+    const envName = (await pv.locator('b').textContent())!.replace(/^Temporary environment /, '');
     await go(page, `#/services/${SVC}`);
     await go(page, BUILD);
-    await expect(view(page).locator('[data-cb-pv] b'), 'the same preview').toHaveText(`Preview ${envName}`, { timeout: 20_000 });
+    await expect(view(page).locator('[data-cb-pv] b'), 'the same preview').toHaveText(`Temporary environment ${envName}`, { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-extend]')).toBeVisible();
-    await expect(view(page).locator('[data-cb-pvpublish]'), 'Publish works again: its plans were kept').toBeVisible();
+    // publish works again: its plans were kept, offered inside the one review
+    await view(page).locator('[data-cf-review]').click();
+    await expect(page.locator('[data-cf-drawer] [data-cf-from]'), 'Publish works again: its plans were kept').toContainText(`What the temporary environment ${envName} runs`);
+    await page.locator('[data-cf-drawer] [data-cf-keep]').click();
     await view(page).locator('[data-cb-discard]').click();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Preview discarded', { timeout: 20_000 });
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     await go(page, BUILD);
     await expect(view(page).locator('[data-cb-pv]'), 'a discarded preview does not come back').toHaveCount(0);
