@@ -3695,8 +3695,33 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 		}
 		return key, true
 	}
-	key := lookupServiceInDomain(snap, fromDomain, dep.Name)
+	key := cmp.Or(lookupServiceInDomain(snap, fromDomain, dep.Name), offeringProviderAt(snap, dep))
 	return key, key != ""
+}
+
+// offeringProviderAt is the provider of a platform offering that dep names,
+// published at the repository dep's ref names, in any domain; "" when none
+// or more than one is. An offering lives in the platform's repository, which is
+// rarely its consumer's domain, so a dependency on its provider resolves by
+// that repository, never by a name in another domain.
+//
+// ponytail: a scan of the services per unresolved oci:// dependency; index
+// the offering providers by repository if a large fleet shows it.
+func offeringProviderAt(snap *FleetSnapshot, dep contract.Dependency) ServiceKey {
+	repo := ociRepository(dep.Ref)
+	if repo == "" {
+		return ""
+	}
+	var found []ServiceKey
+	for k, s := range snap.Services {
+		if s.Offering != "" && s.Name == dep.Name && publishedAt(snap, k, repo) {
+			found = append(found, k)
+		}
+	}
+	if len(found) != 1 {
+		return "" // none, or two services claim one repository: neither is more right
+	}
+	return found[0]
 }
 
 // derivedNameReason says why a dependency whose name was derived from ref did
@@ -3817,10 +3842,10 @@ func lockBelongsElsewhere(l *lock.Lock) string {
 // when the own domain holds no match does a revision of another domain answer,
 // and only one read from the exact repository the oci:// ref names: an
 // organization's offerings under acme/offerings consumed by acme/invoices. A
-// revision with no domain (a working tree) never crosses: its registry twin
-// already answers for the service. The
-// repository and the digest together are the identity, so this invents no link.
-// Dependency resolution is untouched.
+// revision with no domain (a working tree) crosses only to a platform
+// offering's provider (offeringRevision): for any other service its registry
+// twin already answers. The repository and the digest together are the
+// identity, so this invents no link.
 // lockNote, when non-empty, explains why the revision's lock could not answer for
 // this reference occurrence; it is preferred over the generic reason when no
 // authoritative identity is available at all.
@@ -3836,7 +3861,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 	for _, inScope := range []func(*ContractRevision) bool{
 		func(rev *ContractRevision) bool { return rev.Domain == from.Domain },
 		func(rev *ContractRevision) bool {
-			return repo != "" && from.Domain != "" && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
+			return repo != "" && (from.Domain != "" || offeringRevision(rev)) && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
 		},
 	} {
 		var match *ContractRevision
@@ -3858,6 +3883,14 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 		}
 	}
 	return nil, "the bundle this reference resolves to is not present in this snapshot, so its destination contract is unknown"
+}
+
+// offeringRevision reports whether rev is a revision of a platform
+// offering's provider: a reference from a revision with no domain crosses
+// to it, since an offering lives in the platform's repository and no
+// registry twin of the consumer answers for it there.
+func offeringRevision(rev *ContractRevision) bool {
+	return rev.Contract != nil && rev.Contract.Service.Offering != ""
 }
 
 // revisionReadFrom reports whether rev was read from repo.
