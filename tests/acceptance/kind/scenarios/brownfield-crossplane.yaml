@@ -385,13 +385,27 @@ setup:
         because: orders and invoices run on their connection Secrets
       # Argo CD core reading Applications in team-billing, as the platform
       # team runs it: the service Pacto later provisions for ships through it.
-      - platformArgoCD: {cluster: "${CLUSTER}"}
+      - argoSynced: {version: "${ARGOCD_VERSION:-v3.5.2}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}"}
+      # The core install has no API server, which creates the default
+      # AppProject: without it every Application sits at InvalidSpecError.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: { name: default, namespace: ${ARGO_NS} }
+            spec:
+              sourceRepos: ['*']
+              destinations: [{ server: '*', namespace: '*' }]
+              clusterResourceWhitelist: [{ group: '*', kind: '*' }]
+      - argoSynced: {rollout: "${ARGO_NS}"}
       - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cmd-params-cm, --type, merge, -p, '{"data":{"application.namespaces":"${APP_NS}"}}']
       - run: [kubectl, -n, "${ARGO_NS}", rollout, restart, statefulset/argocd-application-controller, deploy/argocd-repo-server]
       - apply: {template: argo}
-      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=900s]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+        infra: Argo CD argocd-repo-server rolls out (three tries of 300s, as the bash)
         because: Argo CD's repo server rolls out
-      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=900s]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=300s]
+        infra: Argo CD argocd-application-controller rolls out (three tries of 300s, as the bash)
         because: Argo CD's controller rolls out
       - registry: {namespace: "${REG_NS}", cluster: "${CLUSTER}"}
         save: REG_IP
@@ -492,21 +506,26 @@ steps:
         because: the pacto-viewer token signs in to the dashboard
       # A row's key: MCP's budget may empty the row's inferredOffering facts
       # to fit one row, never its scalars.
-      - platformJQ:
-          run: [curl, -fsS, -H, "Cookie: __Host-pacto-session=${SESSION}", "${DASH}/api/fleet/entities?kinds=offering&declaration=inferred"]
-          filter: '[.. | objects | select(.inferredOffering? != null) | .key] | unique | select(any(.[]; test("xpostgres")))'
-          wait: 180s
-        save: DASH_KEYS
-        because: GET /api/fleet/entities lists the inferred offering xpostgres
-      - platformMCP:
-          url: ${DASH}/mcp
-          token: ${TOKEN}
-          tool: pacto_fleet_entities
-          args: '{"kind":"offering","declaration":"inferred"}'
-          jq: '[.. | objects | select(.inferredOffering? != null) | .key] | unique'
-          wait: 180s
-        expect: {equals: "${DASH_KEYS}"}
-        because: pacto_fleet_entities lists the same inferred offerings as the dashboard
+      # Same round, as the bash compared them: the dashboard's keys and MCP's
+      # keys are read together, so neither can pass on a stale reading.
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - step:
+                  platformJQ:
+                    run: [curl, -fsS, -H, "Cookie: __Host-pacto-session=${SESSION}", "${DASH}/api/fleet/entities?kinds=offering&declaration=inferred"]
+                    filter: '[.. | objects | select(.inferredOffering? != null) | .key] | unique | select(any(.[]; test("xpostgres")))'
+                save: DASH_KEYS
+              - step:
+                  mcpCall:
+                    url: ${DASH}/mcp
+                    token: ${TOKEN}
+                    tool: pacto_fleet_entities
+                    args: '{"kind":"offering","declaration":"inferred"}'
+                    jq: '[.. | objects | select(.inferredOffering? != null) | .key] | unique'
+                expect: {equals: "${DASH_KEYS}"}
+            because: GET /api/fleet/entities lists the inferred offering xpostgres and pacto_fleet_entities lists the same inferred offerings in the same round
       - pass: "GET /api/fleet/entities and pacto_fleet_entities list the same inferred offerings: ${DASH_KEYS}"
       - use: xr-ready
         with: {ns: "${SHOP_NS}", name: orders-db, timeout: 0s}
@@ -524,9 +543,9 @@ steps:
       - run: [openssl, rand, -hex, "12"]
         save: PERSON_PW
       - run: [mkdir, -p, "${KEYS}"]
-      - platformDaemon:
+      - background:
           name: sigstore
-          run: ["${SIGN_BIN}", -serve, "${WORK}/sigstore.env", -root, "${KEYS}/trusted_root.json", -person, "${PERSON}:${PERSON_PW}"]
+          argv: ["${SIGN_BIN}", -serve, "${WORK}/sigstore.env", -root, "${KEYS}/trusted_root.json", -person, "${PERSON}:${PERSON_PW}"]
           envFile: ${WORK}/sigstore.env
           exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]
         because: the private Sigstore starts

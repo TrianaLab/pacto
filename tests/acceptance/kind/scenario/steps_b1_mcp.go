@@ -39,6 +39,7 @@ type mcpStep struct {
 	Initialize bool     `yaml:"initialize,omitempty"`
 	Listen     string   `yaml:"listen,omitempty"`
 	Timeout    Duration `yaml:"timeout,omitempty"`
+	JQ         string   `yaml:"jq,omitempty"` // a jq filter the answer goes through before expect reads it
 }
 
 func init() { register("mcpCall", func() Typed { return &mcpStep{} }) }
@@ -118,6 +119,9 @@ func (m *mcpStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Re
 		}
 	case tool != "":
 		res = toolResult(res.Stdout, resp.StatusCode)
+	}
+	if m.JQ != "" && res.ok() {
+		return r.jq(ctx, s, res.Stdout, m.JQ, nil, false, false)
 	}
 	return res, nil
 }

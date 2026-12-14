@@ -428,9 +428,9 @@ steps:
       # scenario, beside the identity provider carol logs in to.
       - run: [openssl, rand, -hex, "12"]
         save: PERSON_PW
-      - platformDaemon:
+      - background:
           name: sigstore
-          run: ["${SIGN_BIN}", -serve, "${WORK}/sigstore.env", -root, "${KEYS}/trusted_root.json", -person, "${PERSON}:${PERSON_PW}"]
+          argv: ["${SIGN_BIN}", -serve, "${WORK}/sigstore.env", -root, "${KEYS}/trusted_root.json", -person, "${PERSON}:${PERSON_PW}"]
           envFile: ${WORK}/sigstore.env
           exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]
         because: the private Sigstore starts

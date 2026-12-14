@@ -264,9 +264,9 @@ steps:
       - run: [go, build, -o, "${WORK}/personlogin", ./tests/acceptance/kind/personlogin]
         dir: ${ROOT}
         because: personlogin builds
-      - platformDaemon:
+      - background:
           name: personlogin
-          run: ["${WORK}/personlogin", -root, "${KEYS}/root-person.json", -env, "${WORK}/login.env", -email, carol@b.example]
+          argv: ["${WORK}/personlogin", -root, "${KEYS}/root-person.json", -env, "${WORK}/login.env", -email, carol@b.example]
           envFile: ${WORK}/login.env
           exports: [ISSUER, FULCIO, TSA]
         because: personlogin writes its addresses
@@ -395,13 +395,13 @@ steps:
       # registry publishes, in the agent's view of the fleet: A's block is in
       # no such view, so the import is refused NotFound and no draft is
       # planned.
-      - platformMCP:
+      - mcpCall:
           url: http://127.0.0.1:${LOCAL_DASH_PORT}/mcp
           token: ${AGENT_TOKEN}
           tool: pacto_block_plan
           args: '{"kind":"offering","name":"team-cache","registry":"${REG_HOST}/acme/offerings","start":{"import":"a/team-cache"},"overlay":{"properties":{"sizeGi":{"maximum":20}}}}'
-          wait: 120s
-        expect: {contains: [NotFound, in your view of the fleet], notContains: [intentDigest]}
+          timeout: 120s
+        expect: {exit: any, contains: [NotFound, in your view of the fleet], notContains: [intentDigest]}
         because: pacto_block_plan answers the agent NotFound outside its view
       - pass: the agent agents/share-agent is refused NotFound for the import on B's /mcp; A's block is outside its view
 
@@ -654,7 +654,7 @@ steps:
           -d, "{}", "http://127.0.0.1:${LOCAL_DASH_PORT_AFTER}/api/block/plan"]
         expect: {exit: any, equals: "401"}
         because: a POST to /api/block/plan with the fleet-read token asks for a sign-in (401)
-      - platformMCP:
+      - mcpCall:
           url: http://127.0.0.1:${LOCAL_DASH_PORT_AFTER}/mcp
           token: ${FED_TOKEN}
           method: tools/list
