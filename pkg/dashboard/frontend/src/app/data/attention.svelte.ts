@@ -13,6 +13,7 @@ import { cached, soft } from './core.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
 import { plural } from '../kit/kit.ts';
+import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
@@ -225,6 +226,13 @@ export function markActed(key: string) { if (!att.acted.includes(key)) att.acted
 export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k !== key); }
 // the current scope's attention; null while unread, and for agents
 export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted) }); }
+// newTodoNote: what a preview to-do that joins the count says, wherever the person is (cold test 2, M13: the Home badge
+// went up by one with no word); the first read of a scope announces nothing, and each to-do is announced once
+export function newTodoNote(was: readonly AttItem[] | null, now: readonly AttItem[]): string {
+  if (!was) return '';
+  const fresh = now.filter((x) => !was.some((y) => y.key === x.key));
+  return fresh.length ? `New to-do on Home: ${fresh.map((x) => x.title).join('; ')}` : '';
+}
 // loadAttention reads the scope the address shows into the store (the frame calls it on every poll)
 let seq = 0;
 export async function loadAttention(sq: Sq, label: string) {
@@ -234,6 +242,8 @@ export async function loadAttention(sq: Sq, label: string) {
   // a key read back as gone is no longer pending; one still listed stays hidden until it leaves the answers
   const live = new Set([...input.decisions.map((d) => d.key), ...input.drafts.map((d) => d.key)]);
   att.acted = att.acted.filter((k) => live.has(k));
+  const note = newTodoNote(att.input && att.sk === sk ? att.input.previews ?? [] : null, input.previews ?? []);
+  if (note) toast(note, 6000);
   att.input = input; att.sk = sk;
 }
 // refreshAttention reads the attention of the scope attScope names, once the session's teams are known

@@ -1,13 +1,19 @@
 // Home's preview to-do (#452 Lane M item 12): a ready preview asks its requester to try it, then publish or discard it;
 // under an hour left it reminds them it ends; it opens the canvas in Preview.
 import { describe, it, expect, vi } from 'vitest';
-import { attentionOf, canvasHref } from './attention.svelte.ts';
+import { attentionOf, canvasHref, newTodoNote } from './attention.svelte.ts';
 import { previewItem, previewsOf, previewTodos } from './previewTodo.ts';
 import { api } from '../../lib/api.ts';
 
 const base = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
 
 describe('preview to-do', () => {
+  it('says what a new preview to-do is when it joins the count, once, and never on the first read (cold test 2, M13)', () => {
+    const it0 = previewItem({ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 })!;
+    expect(newTodoNote(null, [it0]), 'the first read announces nothing').toBe('');
+    expect(newTodoNote([], [it0])).toBe('New to-do on Home: Your preview is ready: try it, then publish or discard');
+    expect(newTodoNote([it0], [it0]), 'once').toBe('');
+  });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 });
     expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/build/service?env=staging&preview=preview-ab12' });
