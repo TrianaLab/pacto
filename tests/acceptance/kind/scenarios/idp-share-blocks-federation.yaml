@@ -237,6 +237,7 @@ steps:
       # The child gets its own kubeconfig, so kubectl keeps reaching the
       # parent; the child's steps name cluster child.
       - run: [kind, create, cluster, --name, "${CHILD}", --wait, 90s, --kubeconfig, "${CHILD_KC}"]
+        infra: create the child kind cluster ${CHILD}
         because: kind creates the cluster ${CHILD}
       # The chart pulls its operator image by the name it defaults to, at
       # its appVersion: this build's image, loaded under that name, is what
@@ -417,9 +418,9 @@ steps:
       - run: [go, build, -o, "${WORK}/tlsfront", ./tests/acceptance/kind/tlsfront]
         dir: ${ROOT}
         because: tlsfront builds
-      - platformDaemon:
+      - background:
           name: front
-          run: ["${WORK}/tlsfront", -listen, "127.0.0.1:${LOCAL_FRONT_PORT}", -to, "${CHILD_DASH}", -cert, "${KEYS}/fed-front.crt", -key, "${KEYS}/fed-front.key"]
+          argv: ["${WORK}/tlsfront", -listen, "127.0.0.1:${LOCAL_FRONT_PORT}", -to, "${CHILD_DASH}", -cert, "${KEYS}/fed-front.crt", -key, "${KEYS}/fed-front.key"]
       - wait:
           timeout: 60s
           check:
@@ -441,9 +442,9 @@ steps:
           '{schemaVersion: "1", asOf: (now | todate), installation: {registry: "", blocks: {publishers: [{key: $$k, kinds: ["source"]}], sources: {allowedHosts: ["localhost"]}}}}']
         save: PARENT_DETECTED
       - write: {path: "${WORK}/parent-detected.json", content: "${PARENT_DETECTED}"}
-      - platformDaemon:
+      - background:
           name: parent
-          run: ["${PACTO}", dashboard, --no-cache, --port, "${LOCAL_PARENT_PORT}", --registry, "${REG_HOST}/acme", --detected, "${WORK}/parent-detected.json"]
+          argv: ["${PACTO}", dashboard, --no-cache, --port, "${LOCAL_PARENT_PORT}", --registry, "${REG_HOST}/acme", --detected, "${WORK}/parent-detected.json"]
         dir: ${WORK}
         env:
           HTTP_PROXY: http://${LREG}
@@ -453,25 +454,27 @@ steps:
           PACTO_FEDERATION_TOKEN_FED_CHILD: ${FED_TOKEN}
           PACTO_FEDERATION_HOST_FED_CHILD: localhost:${LOCAL_FRONT_PORT}
           SSL_CERT_FILE: ${KEYS}/fed-ca.crt
-      - platformJQ:
-          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
-          filter: >-
-            .items[0] | .name == "fed-child" and .status == "available" and (.error == null)
-            and (.asOf | length > 0) and ([.domains[]?.services[]?.name] | index("orders") != null)
-          wait: 300s
-        because: the parent reads the child's fleet, its services available
-      # The parent relays the child's own completeness, as the child answers it.
-      - platformJQ:
-          run: [curl, -fsS, --max-time, "30", -H, "Authorization: Bearer ${FED_TOKEN}", "${CHILD_DASH}/api/fleet/federation"]
-          filter: .completeness
-          raw: true
-        save: CHILD_COMPLETENESS
-      - platformJQ:
-          run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
-          filter: .items[0].completeness == $$c
-          args: {c: "${CHILD_COMPLETENESS}"}
-          wait: 120s
-        because: the parent relays the child's own completeness (${CHILD_COMPLETENESS})
+      # One round, as the bash read it: the child's own completeness and the
+      # parent's report of the child are read together, so the parent must
+      # relay the completeness the child answers at that moment.
+      - wait:
+          timeout: 300s
+          check:
+            all:
+              - step:
+                  platformJQ:
+                    run: [curl, -fsS, --max-time, "30", -H, "Authorization: Bearer ${FED_TOKEN}", "${CHILD_DASH}/api/fleet/federation"]
+                    filter: .completeness
+                    raw: true
+                save: CHILD_COMPLETENESS
+              - step:
+                  platformJQ:
+                    run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
+                    filter: >-
+                      .items[0] | .name == "fed-child" and .status == "available" and (.error == null)
+                      and (.asOf | length > 0) and .completeness == $$c and ([.domains[]?.services[]?.name] | index("orders") != null)
+                    args: {c: "${CHILD_COMPLETENESS}"}
+            because: the parent reads the child's fleet, its services available, and relays the child's own completeness in the same round
       - platformJQ:
           run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations?installation=fed-child"]
           filter: '"asOf \(.items[0].asOf), completeness \(.items[0].completeness)"'
@@ -482,7 +485,7 @@ steps:
   - name: unreachable
     title: an unreachable child is partial and named, never empty
     do:
-      - platformDaemon: {name: front, stop: true}
+      - stop: front
       - platformJQ:
           run: [curl, -fsS, --max-time, "30", "${PARENT}/api/fleet/installations"]
           filter: >-
@@ -508,7 +511,7 @@ steps:
           -d, "{}", "${CHILD_DASH}/api/block/plan"]
         expect: {exit: any, equals: "401"}
         because: a POST to /api/block/plan with the fleet-read token asks for a sign-in (401)
-      - platformMCP:
+      - mcpCall:
           url: ${CHILD_DASH}/mcp
           token: ${FED_TOKEN}
           method: tools/list
@@ -531,5 +534,6 @@ diagnostics:
     cluster: child
     expect: {exit: any}
 teardown:
-  - run: [kind, delete, cluster, --name, "${CHILD}"]
+  # As the bash's keep_or_teardown: KEEP_E2E_CLUSTER keeps the child for inspection.
+  - run: [sh, -c, 'if [ -n "$1" ]; then echo "== KEEP_E2E_CLUSTER set: keeping kind cluster $2 =="; else kind delete cluster --name "$2"; fi', keep, "${KEEP_E2E_CLUSTER:-}", "${CHILD}"]
     expect: {exit: any}

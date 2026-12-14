@@ -161,20 +161,24 @@ func (j *jqStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
 	if err != nil {
 		return err
 	}
-	res, err := r.repeat(ctx, d[0], d[1], func() (Result, error) {
-		in, err := j.source(ctx, r, s, a)
-		if err != nil {
-			return Result{}, err
-		}
-		if j.RawInput {
-			return r.jq(ctx, s, in, j.Filter, j.Args, j.Raw, true, "-Rs")
-		}
-		return r.jq(ctx, s, in, j.Filter, j.Args, j.Raw, true)
-	})
+	res, err := r.repeat(ctx, d[0], d[1], func() (Result, error) { return j.Result(ctx, r, s, a) })
 	if err != nil {
 		return err
 	}
 	return r.save(s, a.Save, res)
+}
+
+// Result runs the filter once over its source, so a check or a wait can
+// read it as a step source beside another one in the same round.
+func (j *jqStep) Result(ctx context.Context, r *Runner, s *scope, a Action) (Result, error) {
+	in, err := j.source(ctx, r, s, a)
+	if err != nil {
+		return Result{}, err
+	}
+	if j.RawInput {
+		return r.jq(ctx, s, in, j.Filter, j.Args, j.Raw, true, "-Rs")
+	}
+	return r.jq(ctx, s, in, j.Filter, j.Args, j.Raw, true)
 }
 
 // source is the text the filter reads.
@@ -195,72 +199,6 @@ func (j *jqStep) source(ctx context.Context, r *Runner, s *scope, a Action) (str
 		return "", fail("%s exits 0", res.combined(), strings.Join(c.Argv, " "))
 	}
 	return res.Stdout, nil
-}
-
-// daemonStep keeps a process running beside the scenario until the run
-// ends (a private Sigstore, a person's identity provider, a TLS front, a
-// dashboard), or stops the one of that name. With envFile it waits (60s)
-// for the file the process writes and saves each KEY=VALUE line of it;
-// exports names those keys, so the scenario's references to them
-// validate.
-//
-//	platformDaemon: {name: sigstore, run: [keylesssign, -serve, F, ...], envFile: F, exports: [FULCIO_URL, TSA_URL]}
-//	platformDaemon: {name: front, stop: true}
-type daemonStep struct {
-	Name    string   `yaml:"name"`
-	Argv    []string `yaml:"run,omitempty"`
-	EnvFile string   `yaml:"envFile,omitempty"`
-	Var     []string `yaml:"exports,omitempty"` // Var: the names validation reads as saved
-	Stop    bool     `yaml:"stop,omitempty"`
-}
-
-func init() { register("platformDaemon", func() Typed { return &daemonStep{} }) }
-
-func (d *daemonStep) Validate() []error {
-	if d.Name == "" || d.Stop == (len(d.Argv) > 0) {
-		return []error{errors.New("platformDaemon names a process and either runs or stops it")}
-	}
-	return nil
-}
-
-func (d *daemonStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
-	key := "daemon:" + d.Name
-	if d.Stop {
-		if stop := r.forwards[key]; stop != nil {
-			stop()
-			delete(r.forwards, key)
-		}
-		return nil
-	}
-	c, err := r.command(ctx, s, d.Argv, false, "", a.Cluster, a.Dir, a.Env)
-	if err != nil {
-		return err
-	}
-	envFile, err := s.Expand(d.EnvFile)
-	if err != nil {
-		return err
-	}
-	stop, err := r.cmd.Start(c)
-	if err != nil {
-		return err
-	}
-	r.stops = append(r.stops, stop)
-	r.forwards[key] = stop
-	if envFile == "" {
-		return nil
-	}
-	return r.poll(ctx, time.Minute, 3*time.Second, d.Name+" writes "+envFile, func() (bool, string, error) {
-		b, err := os.ReadFile(envFile)
-		if err != nil || len(bytes.TrimSpace(b)) == 0 {
-			return false, "nothing yet", nil
-		}
-		for _, l := range lines(string(b)) {
-			if k, v, ok := strings.Cut(l, "="); ok {
-				s.saved[k] = v
-			}
-		}
-		return true, "", nil
-	})
 }
 
 // asPersonStep runs a pacto command that signs as a person (pacto block
@@ -352,128 +290,6 @@ func (r *Runner) openLogin(ctx context.Context, url, user, password string) erro
 		return fail("the person logs in at %s", resp.Status, url)
 	}
 	return nil
-}
-
-// platformMCPStep sends one JSON-RPC call to an MCP endpoint (http://host:port/mcp)
-// with Token as the bearer: Method with Params, or tools/call of Tool with
-// Args. The output is the JSON answer, or for a tool its text ("ERROR:
-// <text>" for a refusal), then the jq filter's output when JQ is set; with
-// wait it is sent again until expect holds. Save takes the output.
-//
-//	platformMCP: {url: URL, token: T, tool: pacto_block_plan, args: '{...}', wait: 2m}
-type platformMCPStep struct {
-	URL    string `yaml:"url"`
-	Token  string `yaml:"token,omitempty"`
-	Method string `yaml:"method,omitempty"`
-	Params string `yaml:"params,omitempty"`
-	Tool   string `yaml:"tool,omitempty"`
-	Args   string `yaml:"args,omitempty"`
-	JQ     string `yaml:"jq,omitempty"`
-	Wait   string `yaml:"wait,omitempty"`
-}
-
-func init() { register("platformMCP", func() Typed { return &platformMCPStep{} }) }
-
-func (m *platformMCPStep) Validate() []error {
-	errs := validateDurations(m.Wait)
-	if (m.Method == "") == (m.Tool == "") {
-		errs = append(errs, errors.New("platformMCP sends a method or calls a tool"))
-	}
-	return errs
-}
-
-func (m *platformMCPStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
-	f, err := s.expandAll([]string{m.URL, m.Token, m.Method, orDefault(m.Params, "{}"), m.Tool, orDefault(m.Args, "{}")})
-	if err != nil {
-		return err
-	}
-	d, err := durations(s, m.Wait)
-	if err != nil {
-		return err
-	}
-	method, params := f[2], f[3]
-	if m.Tool != "" {
-		method, params = "tools/call", `{"name":`+jsonString(f[4])+`,"arguments":`+f[5]+`}`
-	}
-	body := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":` + params + `}`
-	res, err := r.repeat(ctx, d[0], 0, func() (Result, error) {
-		res := r.mcpCall(ctx, f[0], f[1], body, m.Tool != "")
-		if m.JQ != "" && res.ok() {
-			var err error
-			if res, err = r.jq(ctx, s, res.Stdout, m.JQ, nil, false, false); err != nil {
-				return res, err
-			}
-		}
-		return res, expectIn(s, a.Expect, res)
-	})
-	if err != nil {
-		return err
-	}
-	return r.save(s, a.Save, res)
-}
-
-// mcpCall posts one JSON-RPC message; the answer is the first JSON line of
-// the body (an SSE data line, or the body itself).
-func (r *Runner) mcpCall(ctx context.Context, url, token, body string, tool bool) Result {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(body))
-	if err != nil {
-		return Result{Exit: 1, Stderr: err.Error()}
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Mcp-Protocol-Version", "2025-06-18")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := r.http.Do(req)
-	if err != nil {
-		return Result{Exit: 1, Stderr: err.Error()}
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var raw bytes.Buffer
-	_, _ = raw.ReadFrom(resp.Body)
-	answer := ""
-	for _, l := range strings.Split(raw.String(), "\n") {
-		l = strings.TrimPrefix(strings.TrimSpace(l), "data: ")
-		if strings.HasPrefix(l, "{") {
-			answer = l
-			break
-		}
-	}
-	if answer == "" {
-		return Result{Exit: 1, Stderr: fmt.Sprintf("HTTP %d answered no JSON: %s", resp.StatusCode, raw.String())}
-	}
-	if !tool {
-		return Result{Stdout: answer}
-	}
-	return Result{Stdout: toolText(answer)}
-}
-
-// toolText is a tools/call answer's text, "ERROR: <text>" for a refusal.
-func toolText(answer string) string {
-	var rpc struct {
-		Error *struct {
-			Message string `json:"message"`
-		} `json:"error"`
-		Result struct {
-			IsError bool `json:"isError"`
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-		} `json:"result"`
-	}
-	_ = json.Unmarshal([]byte(answer), &rpc)
-	text := ""
-	if len(rpc.Result.Content) > 0 {
-		text = rpc.Result.Content[0].Text
-	}
-	switch {
-	case rpc.Error != nil:
-		return "ERROR: " + rpc.Error.Message
-	case rpc.Result.IsError:
-		return "ERROR: " + text
-	}
-	return text
 }
 
 // sessionStep signs a token in to the dashboard at URL the way its sign-in

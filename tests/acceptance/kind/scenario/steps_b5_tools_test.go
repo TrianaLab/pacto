@@ -158,35 +158,6 @@ func TestPlatformJQFailures(t *testing.T) {
 	}
 }
 
-func TestPlatformDaemon(t *testing.T) {
-	f := &fake{}
-	tr := b5Runner(t, `      - platformDaemon: {name: front, run: [tlsfront, -listen, x]}
-      - platformDaemon: {name: front, stop: true}
-      - platformDaemon: {name: gone, stop: true}
-      - platformDaemon: {name: sigstore, run: [signer, -serve], envFile: '${WORK}/s.env', exports: [FULCIO_URL]}
-        dir: ${WORK}
-      - pass: ${FULCIO_URL}
-`, f, nil)
-	writeFiles(t, tr.vars.saved["WORK"], map[string]string{"s.env": "FULCIO_URL=http://f\nnoise\n"})
-	b5Passes(t, tr)
-	if len(f.started) != 2 || f.stopped < 1 || !strings.Contains(tr.out.String(), "PASS: http://f") {
-		t.Errorf("started %v stopped %d out %s", f.started, f.stopped, tr.out.String())
-	}
-	b5Fails(t, b5Runner(t, "      - platformDaemon: {name: s, run: [signer], envFile: '${WORK}/none.env'}\n", &fake{}, nil),
-		"within 1m0s, s writes")
-	b5Fails(t, b5Runner(t, "      - platformDaemon: {name: s, run: ['${NOPE}']}\n", &fake{}, nil), "undefined variable NOPE")
-	b5Fails(t, b5Runner(t, "      - platformDaemon: {name: s, run: [x], envFile: '${NOPE}'}\n", &fake{}, nil), "undefined variable NOPE")
-	b5Fails(t, b5Runner(t, "      - platformDaemon: {name: s, run: [x]}\n", &fake{startErr: errors.New("no exec")}, nil), "no exec")
-	for _, d := range []*daemonStep{{Argv: []string{"x"}}, {Name: "n"}, {Name: "n", Argv: []string{"x"}, Stop: true}} {
-		if len(d.Validate()) == 0 {
-			t.Errorf("%+v validates", d)
-		}
-	}
-	if len((&daemonStep{Name: "n", Stop: true}).Validate()) != 0 {
-		t.Error("a stop does not validate")
-	}
-}
-
 // b5LoginServer is an identity provider whose /auth answers status, and
 // records the basic auth it was sent.
 func b5LoginServer(t *testing.T, status int, user *string) *httptest.Server {
@@ -284,58 +255,14 @@ func b5McpServer(t *testing.T, body string, auth *string) *httptest.Server {
 	return srv
 }
 
-func TestPlatformMCP(t *testing.T) {
+func TestMCPCallJQAndJQSource(t *testing.T) {
 	auth := ""
-	sse := b5McpServer(t, "event: message\ndata: {\"result\":{\"content\":[{\"text\":\"NotFound in your view\"}]}}\n\n", &auth)
-	tr := b5Runner(t, "      - platformMCP: {url: '"+sse.URL+"', token: tk, tool: pacto_block_plan, args: '{\"kind\":\"offering\"}', wait: 1m}\n"+
-		"        expect: {contains: [NotFound]}\n        save: A\n      - pass: ${A}\n", &fake{}, nil)
-	b5Passes(t, tr)
-	if auth != "Bearer tk" || !strings.Contains(tr.out.String(), "PASS: NotFound in your view") {
-		t.Errorf("auth %q out %s", auth, tr.out.String())
-	}
 	plain := b5McpServer(t, `{"result":{"tools":[{"name":"pacto_fleet_status"}]}}`, &auth)
 	f := (&fake{}).on("jq -c [.result.tools[].name]", ok(`["pacto_fleet_status"]`))
-	b5Passes(t, b5Runner(t, "      - platformMCP: {url: '"+plain.URL+"', method: tools/list, jq: '[.result.tools[].name]'}\n"+
+	b5Passes(t, b5Runner(t, "      - mcpCall: {url: '"+plain.URL+"', method: tools/list, jq: '[.result.tools[].name]'}\n"+
 		"        expect: {equals: '[\"pacto_fleet_status\"]'}\n", f, nil))
-	if auth != "" {
-		t.Errorf("no token sent %q", auth)
-	}
-	for answer, want := range map[string]string{
-		`{"error":{"message":"denied"}}`: "ERROR: denied", `{"result":{"isError":true,"content":[{"text":"no"}]}}`: "ERROR: no",
-		`{"result":{"content":[]}}`: "",
-	} {
-		if got := toolText(answer); got != want {
-			t.Errorf("toolText(%s) = %q, want %q", answer, got, want)
-		}
-	}
-}
-
-func TestPlatformMCPFailures(t *testing.T) {
-	auth := ""
-	html := b5McpServer(t, "<html>", &auth)
-	answer := b5McpServer(t, `{"result":{}}`, &auth)
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
-	for name, tc := range map[string]struct {
-		action, want string
-		f            *fake
-	}{
-		"no json":     {"{url: '" + html.URL + "', method: m, wait: 6s}", "answered no JSON", &fake{}},
-		"jq":          {"{url: '" + answer.URL + "', method: m, jq: .x}", "jq .x reads the output", (&fake{}).on("jq", bad("parse error"))},
-		"unreachable": {"{url: '" + closed.URL + "', method: m}", "connection refused", &fake{}},
-		"bad url":     {"{url: 'http://[::1', method: m}", "missing ']' in host", &fake{}},
-		"url":         {"{url: '${NOPE}', method: m}", "undefined variable NOPE", &fake{}},
-		"wait":        {"{url: u, method: m, wait: '${NOPE}'}", "undefined variable NOPE", &fake{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			b5Fails(t, b5Runner(t, "      - platformMCP: "+tc.action+"\n", tc.f, nil), tc.want)
-		})
-	}
-	for _, m := range []*platformMCPStep{{URL: "u"}, {URL: "u", Method: "m", Tool: "t"}, {URL: "u", Method: "m", Wait: "x"}} {
-		if len(m.Validate()) == 0 {
-			t.Errorf("%+v validates", m)
-		}
-	}
+	g := (&fake{}).on("jq -c -e .a", ok(`1`)).on("cat in", ok(`{"a":1}`))
+	b5Passes(t, b5Runner(t, "      - wait:\n          timeout: 1m\n          check:\n            step: {platformJQ: {run: [cat, in], filter: .a}}\n            expect: {equals: '1'}\n", g, nil))
 }
 
 // b5Dashboard signs a token in at /auth/token (the session cookie when the

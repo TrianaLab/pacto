@@ -307,13 +307,27 @@ setup:
       - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\", labels: {delivery.pacto.trianalab.io/managed-by: pacto}}}"}
       - get: {kind: ns, name: kube-system}
         save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
-      - platformArgoCD: {cluster: "${CLUSTER}"}
+      - argoSynced: {version: "${ARGOCD_VERSION:-v3.5.2}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}"}
+      # The core install has no API server, which creates the default
+      # AppProject: without it every Application sits at InvalidSpecError.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: { name: default, namespace: ${ARGO_NS} }
+            spec:
+              sourceRepos: ['*']
+              destinations: [{ server: '*', namespace: '*' }]
+              clusterResourceWhitelist: [{ group: '*', kind: '*' }]
+      - argoSynced: {rollout: "${ARGO_NS}"}
       - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cmd-params-cm, --type, merge, -p, '{"data":{"application.namespaces":"${APP_NS}"}}']
       - run: [kubectl, -n, "${ARGO_NS}", rollout, restart, statefulset/argocd-application-controller, deploy/argocd-repo-server]
       - apply: {template: argo}
-      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=900s]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+        infra: Argo CD argocd-repo-server rolls out (three tries of 300s, as the bash)
         because: Argo CD's repo server rolls out
-      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=900s]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=300s]
+        infra: Argo CD argocd-application-controller rolls out (three tries of 300s, as the bash)
         because: Argo CD's controller rolls out
 
   - name: publish

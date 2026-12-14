@@ -1,0 +1,1212 @@
+# Kind acceptance for the installation ladder (#548), the declarative port of
+# delivery-environments.sh: a developer publishes with pacto ci --publish and
+# writes no environments[], no Stage and no Flux object, and the promoter of
+# a profile platform install, with the Flux the chart ships
+# (platform.flux.install), creates and retires the Stages itself.
+#
+# Every publisher signature is keyless against a private Sigstore
+# (tests/acceptance/kind/keylesssign) whose trusted root the chart is given;
+# the Sigstore lives only while it signs, so every version the run ships is
+# published and signed before Pacto is installed, and the temporary
+# environment's expiry is set from that moment. The person who confirms the
+# installation ladder signs as `pacto delivery ladder confirm` does, through
+# tests/acceptance/kind/laddersign and its own private Sigstore, whose issuer
+# and root the chart then lists among the approver signers; the command
+# itself needs a browser login.
+#
+# It proves against the cluster:
+#   1. payments 1.5.0, published with no environments[], gets the managed
+#      Stages payments-staging (from the registry, autonomous with every
+#      promote held for a person) and payments-production (from
+#      payments-staging) in the namespaces named after the rungs, each with
+#      suspended Flux objects whose pointer has no spec.ref, and no
+#      payments-deployer ServiceAccount;
+#   2. ledger, whose workload Helm installed, gets no Stage and no Flux
+#      object, and its row says Helm owns it;
+#   3. fraud 1.0.1, a bundle crafted to say it was inferred from orders'
+#      Deployment, stays unplaced: the namespace belongs to orders
+#      (team-orders);
+#   4. a hand-written Stage is never touched;
+#   5. carol approves the first promote of payments-staging: the placement is
+#      confirmed as hers, the deployer account exists, the Flux objects are
+#      unsuspended at 1.5.0, the pointer pins the CI identity and reaches the
+#      plain-HTTP registry as the promoter does, and the workload runs;
+#   6. alice confirms the proposed preview rung: payments' preview environment
+#      waits for a person to let Pacto create the namespace preview
+#      (delivery.environments.createNamespaces);
+#   7. alice lets Pacto create preview: the promoter creates the namespace,
+#      records its UID in its private state, and payments-preview takes its
+#      versions from the registry;
+#   8. once each Stage of payments shipped one verified promote with a person
+#      (spec.autonomy.proposeAfter=1) and production runs a passing readiness,
+#      the promoter raises exactly one autonomy-ramp operation; carol approves
+#      it once, staging and preview (a confirmed leaf beside the platform
+#      map's ladder, which ends none) stop asking a person and production,
+#      the end of the map's ladder, keeps approval.always;
+#  8b. day-2 on the hand-written orders Stage: a kubectl edit of its
+#      Deployment is reported as a change without a plan (status and Stage
+#      row, with its witnessed unplanned-change operation); alice's restart
+#      sets restartedAt and a retry with its idempotency key does nothing;
+#      her scale-override runs 3 replicas and reverts to the hand-edited 2
+#      at expiry; neither of Pacto's writes reads as a change without a plan;
+#      her pause sets the Stage's pausedReason and her resume clears it;
+#   9. checkout's temporary environment pr-412, declared in a 2.6 contract
+#      with no file, retires retireAfter (1m) after it expires: its Stage and
+#      Flux objects are gone, its workload stays and one EnvironmentDeleted is
+#      emitted;
+#  10. a managed Stage deleted while the promoter is scaled to 0 gives exactly
+#      one EnvironmentDeleted once it is back;
+#  11. helm uninstall releases every record finalizer, keeps the namespace
+#      Pacto created and the payments workload, and leaves no hook RBAC;
+#  12. reinstalled with delivery.uninstall.deleteNamespaces, helm uninstall
+#      deletes preview, the namespace the private state records with its UID,
+#      and keeps a hand-made namespace labelled managed-by=pacto and the
+#      namespaces a person created.
+name: delivery-environments
+summary: the installation ladder places, promotes, raises, retires and uninstalls the Stages of services published with no environments[]
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-environments}
+  NS: pacto-system
+  DNS: pacto-delivery
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5607"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  GITOPS_USERS: '["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PAUSE: registry.k8s.io/pause:3.9
+  SOURCE: https://github.com/acme/shop
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  # The temporary environment pr-412 expires this long (12m) after the run
+  # publishes it: long enough for the promoter to create its Stage first.
+  EXPIRES_IN: "720"
+  LADDER_ISSUER: https://idp-ladder.acme.test
+  LADDER_ISSUER_2: https://idp-ladder-namespaces.acme.test
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+  SIGN_BIN: ${WORK}/keylesssign
+  LADDER_BIN: ${WORK}/laddersign
+  KEYDIR: ${WORK}/keys
+  REPO: ${WORK}/shop
+  ON: orders-staging
+  HOOK: pacto-operator-delivery-uninstall
+  P150: ${A_payments}
+  PLACEMENTS: jsonpath={.data.rows\.json}
+  VIEW: jsonpath={.data.view\.json}
+
+templates:
+  # A 2.6 contract in <svc>/ that publishes a manifests artifact of the
+  # Deployment <svc> and its Pacto as its deploy artifact: the Pacto says
+  # whose workload it is.
+  contract: |
+    pactoVersion: "2.6"
+    service:
+      name: ${svc}
+      version: ${ver}
+      owner: {team: team-${svc}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: service
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    ${extra}
+    publish:
+      bundle: oci://${REG_HOST}/acme/${svc}
+      deploy: manifests
+      artifacts:
+        - name: manifests
+          type: manifests
+          ref: oci://${REG_HOST}/acme/apps/${svc}
+          build: {command: [./render.sh]}
+      sign: {key: sign.pem, transparencyLog: false}
+  render: |
+    #!/bin/sh
+    set -e
+    cat > "$$PACTO_OUT/deployment.yaml" <<YAML
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ${svc}}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: ${svc}}}
+      template:
+        metadata: {labels: {app: ${svc}}, annotations: {version: "$$PACTO_VERSION"}}
+        spec:
+          containers: [{name: app, image: "${PAUSE}"}]
+    YAML
+    cat > "$$PACTO_OUT/pacto.yaml" <<YAML
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${svc}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef: {oci: "oci://${REG_HOST}/acme/${svc}:$$PACTO_VERSION"}
+      target: {workloadRef: {name: ${svc}, kind: Deployment}}
+    YAML
+  # A Pacto of <name> in <ns> targeting the Deployment <name>.
+  pacto-cr: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef: {oci: "${ref}"}
+      target: {workloadRef: {name: ${name}, kind: Deployment}}
+
+macros:
+  # service svc ver extra: the contract folder, its publish key and its
+  # render script.
+  service:
+    - write: {path: "${REPO}/${svc}/pacto.yaml", template: contract}
+    - write: {path: "${REPO}/${svc}/render.sh", template: render}
+    - write: {path: "${REPO}/${svc}/.pactoignore", content: "sign.pem\nrender.sh\n"}
+    - run: [chmod, +x, "${REPO}/${svc}/render.sh"]
+    - run: [cp, "${WORK}/sign.pem", "${REPO}/${svc}/sign.pem"]
+  # published svc ver: its bundle and its deploy artifact resolve; saves
+  # B_<svc> and A_<svc>.
+  published:
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/${svc}:${ver}"]
+      save: B_${svc}
+      because: pacto ci --publish left a bundle for ${svc} ${ver}
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/apps/${svc}:${ver}"]
+      save: A_${svc}
+      because: pacto ci --publish left a deploy artifact for ${svc} ${ver}
+  # deployment ns name: a Deployment kubectl creates, which no applier
+  # manages.
+  deployment:
+    - run: [kubectl, -n, "${ns}", create, deployment, "${name}", "--image=${PAUSE}", --dry-run=client, -o, yaml]
+      save: DEPLOYMENT_YAML
+    - run: [kubectl, -n, "${ns}", create, -f, -]
+      stdin: ${DEPLOYMENT_YAML}
+      because: kubectl creates the Deployment ${ns}/${name}
+  # edit ns user name: user may edit ns (the RoleBinding name).
+  edit:
+    - apply:
+        manifest: |
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: "${name}", namespace: "${ns}"}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+          subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "${user}"}]
+  # stage ns name timeout: the Stage ns/name appears.
+  stage:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, stage, "${name}", -o, json]
+        filter: .metadata.name != null
+        wait: ${timeout}
+      because: a Stage ${ns}/${name} appears
+  # published_in ns stage digest: the Stage remembers digest as published:
+  # Flux verified its signature on the candidate OCIRepository.
+  published_in:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, stage, "${stage}", -o, json]
+        filter: (.status.published // []) | index($$d) != null
+        args: {d: "${digest}"}
+        wait: 270s
+      because: ${digest} reaches status.published of ${ns}/${stage}
+  # held ns op: the Operation is held for a person.
+  held:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, operation, "${op}", -o, json]
+        filter: .status.phase == "Held"
+        wait: 180s
+      because: ${ns}/${op} is held for a person
+  # approve ns op user group: the Approval a person with a fresh login
+  # records for the decision the Operation's plan asks.
+  approve:
+    - get: {kind: operation, name: "${op}", namespace: "${ns}"}
+      save: {var: DECISION, path: '{.status.plan.floor.decision}'}
+    - pacto: [delivery, approve, "${op}", -n, "${ns}", --delivery-namespace, "${DNS}", --keyless=false, --decision, "${DECISION}", --note, the kind run approves]
+      as: person:${user}:${group}
+      because: ${user} approves ${ns}/${op}
+  # concluded ns op want timeout: the Operation concludes with outcome/verification want.
+  concluded:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, operation, "${op}", -o, json]
+        filter: .status.phase == "Concluded"
+        wait: ${timeout}
+      because: ${ns}/${op} concludes
+    - get: {kind: operation, name: "${op}", namespace: "${ns}"}
+      expect: {json: [{path: '{.status.outcome}/{.status.verification}', equals: "${want}"}]}
+      because: ${ns}/${op} concludes ${want}
+  # promote_op ns stage to as: the promote of stage to `to` appears; saves its name as `as`.
+  promote_op:
+    - wait:
+        timeout: 360s
+        check:
+          operations: {namespace: "${ns}", stage: "${stage}", type: promote, to: "${to}"}
+          expect: {matches: ['\S']}
+          because: a promote of ${stage} to ${to} appears in ${ns}
+    - check:
+        operations: {namespace: "${ns}", stage: "${stage}", type: promote, to: "${to}"}
+        save: {var: "${as}", regex: '^(\S+)'}
+  # first_promote ns st: carol approves the first promote of 1.5.0 on st,
+  # which confirms its placement; the run drops spec.verify from the
+  # pointer, as STEP 5 explains, and the promote ships verified.
+  first_promote:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, operations, -o, json]
+        filter: |
+          [.items[] | select(.spec.stage == $$s and .spec.params.to == $$d
+            and .spec.type == "delivery.pacto.trianalab.io/promote" and .status.phase != "Concluded")]
+          | sort_by(.metadata.creationTimestamp) | last | .metadata.name
+        args: {s: "${st}", d: "${P150}"}
+        raw: true
+        wait: 450s
+      save: FIRST_OP
+      because: an open promote of ${st} to 1.5.0 appears in ${ns}
+    - use: held
+      with: {ns: "${ns}", op: "${FIRST_OP}"}
+    - use: approve
+      with: {ns: "${ns}", op: "${FIRST_OP}", user: carol, group: team-payments}
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, ocirepository, "${st}", -o, json]
+        filter: .spec.suspend == false and .spec.ref.digest == $$d
+        args: {d: "${P150}"}
+        wait: 180s
+      because: the pointer of ${ns}/${st} is unsuspended at ${P150}
+    # Dropped when it is there: a pointer whose spec.verify is gone already
+    # refuses the remove, which the check below then reads.
+    - run: [kubectl, -n, "${ns}", patch, ocirepository, "${st}", --type=json, -p, '[{"op": "remove", "path": "/spec/verify"}]']
+      as: hand
+      expect: {exit: any}
+    - get: {kind: ocirepository, name: "${st}", namespace: "${ns}"}
+      expect: {json: [{path: '{.spec.verify}', matches: '^(null)?$'}]}
+      because: the run drops spec.verify from the pointer of ${ns}/${st}
+    - use: concluded
+      with: {ns: "${ns}", op: "${FIRST_OP}", want: Succeeded/Verified, timeout: 300s}
+  # deleted ref min max wait: within wait (none: once), the
+  # EnvironmentDeleted Events naming the Stage ref (NS/STAGE), summed over
+  # their counts, number min to max.
+  deleted:
+    - platformJQ:
+        run: [kubectl, get, events, -A, --field-selector, reason=EnvironmentDeleted, -o, json]
+        filter: '([.items[] | select(.message | startswith($$m)) | (.count // 1)] | add // 0) as $$n | $$n >= ($$lo | tonumber) and $$n <= ($$hi | tonumber)'
+        args: {m: "Stage ${ref} for ", lo: "${min}", hi: "${max}"}
+        wait: ${wait}
+      because: the EnvironmentDeleted Events naming ${ref} number ${min} to ${max}
+  # deleted_once ref for: for so long, exactly one EnvironmentDeleted Event
+  # names the Stage ref.
+  deleted_once:
+    - platformJQ:
+        run: [kubectl, get, events, -A, --field-selector, reason=EnvironmentDeleted, -o, json]
+        filter: '[.items[] | select(.message | startswith($$m)) | (.count // 1)] | add // 0 | . == 1'
+        args: {m: "Stage ${ref} for "}
+        always: ${for}
+      because: exactly one EnvironmentDeleted Event names ${ref}
+  # hook_rbac: the uninstall hook left no object but its Job, which keeps
+  # its log readable.
+  hook_rbac:
+    - run: [kubectl, -n, "${NS}", get, serviceaccount, "${HOOK}", -o, name]
+      expect: {exit: any, equals: ""}
+      because: the uninstall hook left no ServiceAccount
+    - run: [kubectl, get, clusterrole, "${HOOK}", -o, name]
+      expect: {exit: any, equals: ""}
+      because: the uninstall hook left no ClusterRole
+    - run: [kubectl, get, clusterrolebinding, "${HOOK}", -o, name]
+      expect: {exit: any, equals: ""}
+      because: the uninstall hook left no ClusterRoleBinding
+    - run: [kubectl, -n, "${DNS}", get, "role,rolebinding", "${HOOK}", -o, name]
+      expect: {exit: any, equals: ""}
+      because: the uninstall hook left no Role or RoleBinding
+
+setup:
+  - name: cluster
+    title: create the cluster and build the images, pacto and the two signers
+    do:
+      - run: [node, release/scripts/build-release-plan.mjs]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: the keyless signer builds
+      - run: [go, build, -o, "${LADDER_BIN}", ./tests/acceptance/kind/laddersign]
+        dir: ${ROOT}
+        because: the ladder signer builds
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}"]}
+      # The rung namespaces exist but preview, which Pacto creates once a
+      # person lets it, and orders-preview and ledger-preview make Pacto
+      # propose a preview rung.
+      - apply:
+          manifest: |
+            apiVersion: v1
+            kind: List
+            items:
+              - {apiVersion: v1, kind: Namespace, metadata: {name: "${NS}"}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: "${DNS}"}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: staging}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: production}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: pr-412}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: orders-staging}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: ledger-staging}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: orders-preview}}
+              - {apiVersion: v1, kind: Namespace, metadata: {name: ledger-preview}}
+      - get: {kind: namespace, name: kube-system}
+        save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
+
+steps:
+  - name: publish
+    title: publish payments, ledger, fraud and checkout with pacto ci --publish; push orders
+    do:
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - run: [git, init, -q, "${REPO}"]
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes the publish key
+      - run: [jq, -nr, --arg, s, "${EXPIRES_IN}", 'now + ($$s | tonumber) | floor | todate']
+        save: EXPIRES
+      # A passing readiness: a promote into production and the service-wide
+      # raise read it (pacto.readiness).
+      - use: service
+        with:
+          svc: payments
+          ver: 1.5.0
+          extra: "readiness:\n  minScore: 90\n  expires: \"2099-12-31\"\n  claims: [{id: runbook, type: url, category: documentation, status: done, evidence: \"https://runbooks.example.com/payments\", weight: 1}]"
+      - use: service
+        with: {svc: ledger, ver: 1.0.0, extra: "environments: [{name: staging}]"}
+      - use: service
+        with: {svc: fraud, ver: 1.0.0, extra: "environments: [{name: staging}]"}
+      - use: service
+        with: {svc: checkout, ver: 1.0.0, extra: "environments: [{name: pr-412, lifetime: temporary, expires: \"${EXPIRES}\"}]"}
+      - run: [git, -C, "${REPO}", add, -A]
+      - run: [git, -C, "${REPO}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, four services]
+      # The forwarded port is a plain-HTTP proxy, so pacto reaches the
+      # registry AS ${REG_HOST}, outside any CI context (a pull-request
+      # pipeline refuses to publish). The artifacts then name no source
+      # repository: the runner's would contradict the one ${SOURCE}'s
+      # signing certificate attests, and the promoter refuses that version.
+      - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
+        dir: ${REPO}
+        env: {GITHUB_ACTIONS: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "", GITHUB_REPOSITORY_OWNER: "", ACTIONS_ID_TOKEN_REQUEST_URL: "",
+          GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", GITLAB_CI: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "",
+          COSIGN_PASSWORD: ""}
+        because: pacto ci --publish publishes the four services
+      - use: published
+        with: {svc: payments, ver: 1.5.0}
+      - use: published
+        with: {svc: ledger, ver: 1.0.0}
+      - use: published
+        with: {svc: fraud, ver: 1.0.0}
+      - use: published
+        with: {svc: checkout, ver: 1.0.0}
+      # Entries are tagged <service key hash>-<version>: three at 1.0.0, one
+      # at 1.5.0.
+      - check:
+          tags: acme/pacto-index
+          expect:
+            json:
+              - {path: '{[*]}', count: 4}
+              - {path: '{[*]}', where: ['-1\.5\.0$'], count: 1}
+          because: the organization index ${REG_HOST}/acme/pacto-index holds the four services
+      # fraud 1.0.1 is a bundle someone crafted by hand, its record naming
+      # orders' Deployment in orders-staging as what the contract was
+      # inferred from: the newest signed version, so the one the promoter
+      # places. Its layer is fraud's folder: pacto.yaml at 1.0.1 and the
+      # record, labelled with the name, version and pactoVersion.
+      - write: {path: "${WORK}/fraud-1.0.1/pacto.yaml", template: contract}
+        with: {svc: fraud, ver: 1.0.1, extra: "environments: [{name: staging}]"}
+      - write:
+          path: ${WORK}/fraud-1.0.1/pacto.inferred.yaml
+          content: |
+            format: pacto.inferred/v1
+            inputs: {pacto: "", discovery: "5", sources: []}
+            fields: []
+            declaration:
+              state: declared
+              asker: {subject: alice@acme.test, issuer: https://idp.acme.test, class: human}
+              inferredFrom: k8s:orders-staging/Deployment/orders
+      - run: [mkdir, -p, "${WORK}/fraud-layer"]
+      - run: [tar, -cf, "${WORK}/fraud-layer/layer.tar", pacto.inferred.yaml, pacto.yaml]
+        dir: ${WORK}/fraud-1.0.1
+        env: {COPYFILE_DISABLE: "1"}
+      - run: [openssl, dgst, -sha256, "${WORK}/fraud-layer/layer.tar"]
+        save: {var: FRAUD_DIFF, regex: '([0-9a-f]{64})\s*$'}
+      - run: [gzip, -n, "${WORK}/fraud-layer/layer.tar"]
+      - run: [jq, -nc, --arg, d, "sha256:${FRAUD_DIFF}", '{architecture: "", os: "", rootfs: {type: "layers", diff_ids: [$$d]},
+          config: {Labels: {"io.pacto.name": "fraud", "io.pacto.pactoVersion": "2.6", "io.pacto.version": "1.0.1"}}}']
+        save: FRAUD_CONFIG
+      - write: {path: "${WORK}/fraud-layer/config.json", content: "${FRAUD_CONFIG}"}
+      - run: [oras, push, --plain-http, --format, "go-template={{.digest}}", --config, "config.json:application/vnd.docker.container.image.v1+json",
+          "${LREG}/acme/fraud:1.0.1", "layer.tar.gz:application/vnd.pacto.bundle.layer.v1.tar+gzip"]
+        dir: ${WORK}/fraud-layer
+        save: {var: FRAUD, regex: '(sha256:[0-9a-f]{64})'}
+        because: pushing the crafted fraud 1.0.1 resolves a digest
+      - keys: {dir: "${KEYDIR}"}
+      - run: ["${SIGN_BIN}", -root, "${KEYDIR}/trusted_root.json", -registry, "${LREG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
+          "acme/fraud@${FRAUD}", "acme/payments@${B_payments}", "acme/apps/payments@${A_payments}", "acme/ledger@${B_ledger}", "acme/apps/ledger@${A_ledger}",
+          "acme/checkout@${B_checkout}", "acme/apps/checkout@${A_checkout}"]
+        because: the run's versions are signed as ${CI_SUBJECT}
+      - pass: pacto ci --publish published and indexed payments 1.5.0, ledger, fraud and checkout (pr-412 expires ${EXPIRES}); they and a crafted fraud 1.0.1 are signed by ${CI_SUBJECT}
+      # orders is a workload of team-orders that Pacto does not deliver.
+      - write:
+          path: ${WORK}/orders/pacto.yaml
+          content: |
+            pactoVersion: "2.6"
+            service:
+              name: orders
+              version: 1.0.0
+              owner: {team: team-orders, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+            workload: service
+            state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      - run: ["${PACTO}", push, "oci://${LREG}/demo/orders:1.0.0", -p, "${WORK}/orders"]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        save: {var: ORDERS, regex: '(sha256:[0-9a-f]{64})'}
+        because: pushing orders resolves a digest
+
+  - name: install
+    title: helm install pacto with profile platform and its Flux, the installation ladder off
+    do:
+      # The ladder starts once the workloads below and their Pactos exist,
+      # as it would on a cluster that already runs them: its first pass would
+      # otherwise place ledger and fraud by name before any Pacto says where
+      # they run.
+      - keys: {dir: "${KEYDIR}", ed25519: [recorder]}
+      - run: [kubectl, -n, "${DNS}", create, secret, generic, recorder-key, "--from-file=key.pem=${KEYDIR}/recorder.key", --dry-run=client, -o, yaml]
+        save: RECORDER_SECRET
+      - apply: {manifest: "${RECORDER_SECRET}"}
+      - run: [helm, install, pacto, "${PACTO_CHART}", -n, "${NS}", --set, profile=platform, --set, platform.flux.install=true,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+          --set, delivery.environments.enabled=false, --set, delivery.environments.retireAfter=1m, --set, delivery.environments.createNamespaces=true,
+          --set, delivery.uninstall.wait=30s,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
+          --set, "delivery.publishers.trustedRootNamespaces={staging,production,pr-412}",
+          --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
+          --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
+          --wait, --timeout, 300s]
+        because: helm install pacto with profile platform rolls out
+      - pass: pacto runs with profile platform and its Flux, the installation ladder off
+
+  - name: workloads
+    title: "workloads: orders and its Pacto, ledger by Helm, checkout's in pr-412, a hand-written Stage"
+    do:
+      - use: deployment
+        with: {ns: orders-staging, name: orders}
+      - apply: {template: pacto-cr}
+        with: {ns: orders-staging, name: orders, ref: "oci://${REG_HOST}/demo/orders@${ORDERS}"}
+        as: hand
+      - use: deployment
+        with: {ns: pr-412, name: checkout}
+      - apply: {template: pacto-cr}
+        with: {ns: pr-412, name: checkout, ref: "oci://${REG_HOST}/acme/checkout@${B_checkout}"}
+        as: hand
+      - write: {path: "${WORK}/ledger-chart/Chart.yaml", content: "apiVersion: v2\nname: ledger\nversion: 1.0.0\n"}
+      - run: [kubectl, create, deployment, ledger, "--image=${PAUSE}", --dry-run=client, -o, yaml]
+        save: LEDGER_YAML
+      - write: {path: "${WORK}/ledger-chart/templates/deployment.yaml", content: "${LEDGER_YAML}\n"}
+      - run: [helm, install, ledger, "${WORK}/ledger-chart", -n, ledger-staging, --wait, --timeout, 120s]
+        because: helm install ledger succeeds
+      - apply: {template: pacto-cr}
+        with: {ns: ledger-staging, name: ledger, ref: "oci://${REG_HOST}/acme/ledger@${B_ledger}"}
+        as: hand
+      - wait:
+          timeout: 300s
+          check:
+            all:
+              - get: {kind: pacto, name: orders, namespace: orders-staging}
+                expect: {json: [{path: '{.status.contract.owner.team}', empty: false}]}
+                because: the Pacto orders-staging/orders read its contract
+              - get: {kind: pacto, name: checkout, namespace: pr-412}
+                expect: {json: [{path: '{.status.contract.owner.team}', empty: false}]}
+                because: the Pacto pr-412/checkout read its contract
+              - get: {kind: pacto, name: ledger, namespace: ledger-staging}
+                expect: {json: [{path: '{.status.contract.owner.team}', empty: false}]}
+                because: the Pacto ledger-staging/ledger read its contract
+      - apply:
+          manifest: |
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: orders, namespace: orders-staging}
+            spec:
+              service: {name: orders}
+              environment: staging
+              applyRef: {kind: OCIRepository, name: orders}
+              workload: {kind: Deployment, name: orders}
+              candidates: {registry: {repository: "${REG_HOST}/demo/orders"}}
+              startLevel: advise
+        as: hand
+      # What a person wrote on the orders Stage, which Pacto never changes.
+      - platformJQ:
+          run: [kubectl, -n, orders-staging, get, stage, orders, -o, json]
+          filter: '{g: .metadata.generation, l: .metadata.labels, a: .metadata.annotations, s: .spec} | tojson'
+          raw: true
+        save: HANDWRITTEN
+      - pass: orders runs in orders-staging, ledger by Helm in ledger-staging and checkout in pr-412, each with its Pacto
+
+  - name: ladder_on
+    title: turn the installation ladder on
+    do:
+      - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, delivery.environments.enabled=true, --wait, --timeout, 300s]
+        because: helm upgrade pacto with the installation ladder on rolls out
+      - run: [kubectl, -n, "${DNS}", get, deploy, pacto-operator-delivery, -o, 'jsonpath={.spec.template.spec.containers[0].args}']
+        expect: {contains: [--environments=true, "--environment-ladder=staging,production", --environment-create-appliers, --environment-create-namespaces, --environment-retire-after=1m]}
+        because: the promoter runs the installation ladder staging -> production, creating appliers and namespaces and retiring after 1m
+      - pass: the promoter runs the installation ladder staging -> production and creates Flux objects under profile platform
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, "${VIEW}"]
+          filter: '.seed.ladders == [{name: "default", path: ["staging", "production"]}]'
+          wait: 120s
+        because: with no platform map published the view offers the chart ladder as the seed draft
+      - pass: with no platform map published, the view offers the chart ladder as the seed draft a person signs
+
+  - name: payments_stages
+    title: "STEP 1: payments gets two managed Stages, each on suspended Flux objects, and no deployer yet"
+    do:
+      - use: stage
+        with: {ns: staging, name: payments-staging, timeout: 240s}
+      - use: stage
+        with: {ns: production, name: payments-production, timeout: 120s}
+      - platformJQ:
+          run: [kubectl, -n, staging, get, stage, payments-staging, -o, json]
+          filter: |
+            .metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto"
+              and (.spec.candidates.registry != null) and (.spec.candidates.upstreamStage == null)
+              and .spec.approval.always == true and .spec.startLevel == "autonomous"
+              and .metadata.annotations["delivery.pacto.trianalab.io/placement-provenance"] == "default"
+        because: payments-staging is a managed Stage from the registry holding every promote
+      - platformJQ:
+          run: [kubectl, -n, production, get, stage, payments-production, -o, json]
+          filter: .spec.candidates.upstreamStage.name == "payments-staging" and .spec.candidates.registry == null
+        because: payments-production takes its versions from payments-staging
+      - platformJQ:
+          run: [kubectl, -n, staging, get, ocirepository, payments-staging, -o, json]
+          filter: .spec.suspend == true and (.spec | has("ref") | not) and .spec.insecure == true
+        because: the OCIRepository staging/payments-staging is suspended with no ref over plain HTTP
+      - platformJQ:
+          run: [kubectl, -n, production, get, ocirepository, payments-production, -o, json]
+          filter: .spec.suspend == true and (.spec | has("ref") | not) and .spec.insecure == true
+        because: the OCIRepository production/payments-production is suspended with no ref over plain HTTP
+      - get: {kind: kustomization, name: payments-staging, namespace: staging}
+        expect: {json: [{path: '{.spec.suspend}', equals: "true"}, {path: '{.spec.serviceAccountName}', equals: payments-deployer}]}
+        because: the Kustomization staging/payments-staging is suspended as payments-deployer
+      - get: {kind: kustomization, name: payments-production, namespace: production}
+        expect: {json: [{path: '{.spec.suspend}', equals: "true"}, {path: '{.spec.serviceAccountName}', equals: payments-deployer}]}
+        because: the Kustomization production/payments-production is suspended as payments-deployer
+      - get: {kind: serviceaccount, name: payments-deployer, namespace: staging}
+        expect: {exit: failure}
+        because: payments-deployer does not exist in staging before any approval
+      - get: {kind: serviceaccount, name: payments-deployer, namespace: production}
+        expect: {exit: failure}
+        because: payments-deployer does not exist in production before any approval
+      - pass: payments-staging (registry, every promote held) and payments-production (from payments-staging) sit on suspended Flux objects with no ref, and no deployer exists
+      # checkout's temporary environment gets its Stage before it expires;
+      # STEP 9 watches it retire.
+      - use: stage
+        with: {ns: pr-412, name: checkout-pr-412, timeout: 120s}
+      - run: [kubectl, -n, pr-412, get, "ocirepository,kustomization,helmrelease", -o, name]
+        expect: {exit: any, matches: ['(?m)/checkout-pr-412$']}
+        because: checkout-pr-412 has Flux objects
+      - pass: checkout-pr-412 sits on its Flux objects until ${EXPIRES}
+
+  - name: ledger
+    title: "STEP 2: ledger, which Helm installed, gets no Stage and no Flux object"
+    do:
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, "${PLACEMENTS}"]
+          filter: 'first(.[] | select(.service == "ledger" and .environment == "staging")) | .placement.provenance == "unknown" and (.placement.evidence | contains("Helm")) and (.stage // "") == ""'
+          wait: 120s
+        because: ledger's staging row says Helm owns it
+      - run: [kubectl, get, stages, -A, -l, delivery.pacto.trianalab.io/service=ledger, -o, name]
+        expect: {equals: ""}
+        because: Pacto created no Stage for ledger
+      - run: [kubectl, get, "ocirepository,kustomization,helmrelease", -A, -o, name]
+        expect: {notContains: [ledger]}
+        because: Pacto created no Flux object for ledger
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, "${PLACEMENTS}"]
+          filter: 'first(.[] | select(.service == "ledger" and .environment == "staging")) | .placement.evidence'
+          raw: true
+        save: LEDGER_EVIDENCE
+      - pass: ledger reads ${LEDGER_EVIDENCE}, with no Stage and no Flux object
+
+  - name: fraud
+    title: "STEP 3: fraud, which says it was inferred from orders' Deployment, stays unplaced"
+    do:
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, "${PLACEMENTS}"]
+          filter: 'first(.[] | select(.service == "fraud" and .environment == "staging")) | .placement.refused == "namespace orders-staging belongs to orders (team-orders)"'
+          wait: 120s
+        because: fraud's staging row is refused for orders' namespace
+      - run: [kubectl, get, stages, -A, -l, delivery.pacto.trianalab.io/service=fraud, -o, name]
+        expect: {equals: ""}
+        because: Pacto created no Stage for fraud
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, "${VIEW}"]
+          filter: .unplacedCount >= 2
+          wait: 60s
+        because: the installation ladder view counts at least two unplaced environments
+      - pass: "fraud stays unplaced: namespace orders-staging belongs to orders (team-orders)"
+
+  - name: handwritten
+    title: "STEP 4: the hand-written orders Stage is untouched"
+    do:
+      - platformJQ:
+          run: [kubectl, -n, orders-staging, get, stage, orders, -o, json]
+          filter: '({g: .metadata.generation, l: .metadata.labels, a: .metadata.annotations, s: .spec} | tojson) == $$h'
+          args: {h: "${HANDWRITTEN}"}
+          always: 30s
+        because: the hand-written Stage keeps ${HANDWRITTEN}
+      - pass: the hand-written orders Stage kept its generation, labels, annotations and spec
+
+  - name: first_approval
+    title: "STEP 5: carol approves the first promote of payments-staging; the placement is confirmed"
+    do:
+      - use: edit
+        with: {ns: staging, user: alice, name: alice-edit}
+      - use: edit
+        with: {ns: staging, user: carol, name: carol-edit}
+      - use: published_in
+        with: {ns: staging, stage: payments-staging, digest: "${P150}"}
+      - use: promote_op
+        with: {ns: staging, stage: payments-staging, to: "${P150}", as: OP}
+      - use: held
+        with: {ns: staging, op: "${OP}"}
+      - run: [kubectl, -n, staging, get, operation, "${OP}", -o, 'jsonpath={.spec.reason}']
+        expect: {contains: [deploy payments to namespace staging]}
+        because: the held promote asks where payments runs
+      - use: approve
+        with: {ns: staging, op: "${OP}", user: carol, group: team-payments}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: stage, name: payments-staging, namespace: staging}
+            expect: {json: [{path: '{.metadata.annotations.delivery\.pacto\.trianalab\.io/placement-confirmed-by}', equals: carol}]}
+            because: payments-staging's placement is confirmed by carol
+      - wait:
+          timeout: 90s
+          check:
+            all:
+              - get: {kind: ocirepository, name: payments-staging, namespace: staging}
+                expect: {json: [{path: '{.spec.suspend}', equals: "false"}, {path: '{.spec.ref.digest}', equals: "${P150}"}]}
+                because: the OCIRepository of payments-staging is unsuspended at ${P150}
+              - get: {kind: kustomization, name: payments-staging, namespace: staging}
+                expect: {json: [{path: '{.spec.suspend}', equals: "false"}]}
+                because: the Kustomization of payments-staging is unsuspended
+      # delivery.publishers.trustedRoot reaches the pointer Pacto created: a
+      # copy, pacto-trusted-root, in its namespace, which only the promoter
+      # or break-glass writes, and spec.verify, which only break-glass
+      # changes.
+      - platformJQ:
+          run: [kubectl, -n, staging, get, secret, pacto-trusted-root, -o, json]
+          filter: '.metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto" and (.data["trusted_root.json"] // "" | length > 0)'
+        because: staging holds a pacto-trusted-root Secret labelled managed-by=pacto with trusted_root.json
+      - get: {kind: ocirepository, name: payments-staging, namespace: staging}
+        expect: {json: [{path: '{.spec.verify.trustedRootSecretRef.name}', equals: pacto-trusted-root}]}
+        because: the pointer of payments-staging verifies against pacto-trusted-root
+      - run: [kubectl, -n, staging, get, secret, pacto-trusted-root, -o, 'jsonpath={.data.trusted_root\.json}']
+        save: TRUSTED_ROOT_B64
+      - write: {path: "${WORK}/staging-root.b64", content: "${TRUSTED_ROOT_B64}"}
+      - run: [openssl, base64, -d, -A, -in, "${WORK}/staging-root.b64", -out, "${WORK}/staging-root.json"]
+      - run: [cmp, "${WORK}/staging-root.json", "${KEYDIR}/trusted_root.json"]
+        because: pacto-trusted-root in staging holds delivery.publishers.trustedRoot
+      # The policy binds by name and label, not by RBAC: kubernetes-admin
+      # (system:masters) is refused too.
+      - run: [kubectl, -n, staging, patch, secret, pacto-trusted-root, --type=merge, -p, '{"data":{"trusted_root.json":"e30="}}']
+        expect: {exit: failure, contains: [only the promoter or break-glass changes it]}
+        because: kubernetes-admin's pacto-trusted-root patch is refused by the pointer policy
+      - run: [kubectl, "--as=system:serviceaccount:${DNS}:pacto-operator-delivery", -n, staging, patch, ocirepository, payments-staging,
+          --type, merge, -p, '{"spec":{"verify":{"provider":"notation"}}}']
+        expect: {exit: failure, contains: [whose signature it accepts]}
+        because: the promoter cannot change spec.verify.provider of payments-staging
+      - use: edit
+        with: {ns: staging, user: kind-editor, name: kind-editor}
+      - run: [kubectl, --as, kind-editor, -n, staging, patch, secret, pacto-trusted-root, --type, merge, -p, '{"stringData":{"trusted_root.json":"{}"}}']
+        expect: {exit: failure, contains: [only the promoter or break-glass changes it]}
+        because: a namespace editor cannot replace pacto-trusted-root in staging
+      - pass: the pointer of payments-staging verifies against pacto-trusted-root; the promoter cannot change spec.verify, nor an editor the root
+      # The pointer pins the CI identity, but Flux cannot check it here:
+      # with a custom trusted root source-controller wants a Rekor log in it,
+      # and the private Sigstore keylesssign runs has only a timestamp
+      # authority. The run drops spec.verify as break-glass, the only one the
+      # pointer policy lets change it, after reading it, so Flux applies what
+      # the promote pinned; the promoter checked the same signature against
+      # this root before it placed payments. Dropping a pointer's signature
+      # check is a break-glass act and final for that pointer: the promoter
+      # may only set or remove the fixed trusted root reference on a pointer
+      # that keeps spec.verify, so it never puts spec.verify back.
+      - platformJQ:
+          run: [kubectl, -n, staging, get, ocirepository, payments-staging, -o, json]
+          filter: '.spec.verify.provider == "cosign" and (.spec.verify.matchOIDCIdentity[0].subject | gsub("\\\\"; "")) == "^\($$s)$$"'
+          args: {s: "${CI_SUBJECT}"}
+        because: the pointer of payments-staging pins ${CI_SUBJECT}
+      - run: [kubectl, -n, staging, patch, ocirepository, payments-staging, --type=json, -p, '[{"op": "remove", "path": "/spec/verify"}]']
+        as: hand
+        because: break-glass drops spec.verify from the pointer of payments-staging
+      # The promoter's every-pass trusted root sync leaves a dropped
+      # spec.verify dropped: a merge patch would recreate it with the CRD
+      # default provider.
+      - always:
+          for: 90s
+          check:
+            get: {kind: ocirepository, name: payments-staging, namespace: staging}
+            expect: {json: [{path: '{.spec.verify}', matches: '^(null)?$'}]}
+            because: spec.verify stays off the pointer of payments-staging
+      - get: {kind: serviceaccount, name: payments-deployer, namespace: staging}
+        because: the approval created the payments-deployer ServiceAccount
+      - get: {kind: rolebinding, name: payments-deployer, namespace: staging}
+        expect: {json: [{path: '{.roleRef.name}', equals: pacto-operator-delivery-deployer}]}
+        because: payments-deployer is bound to pacto-operator-delivery-deployer
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - run: [kubectl, -n, staging, rollout, status, deploy/payments, --timeout=5s]
+                because: payments rolls out in staging
+              - get: {kind: deploy, name: payments, namespace: staging}
+                expect: {json: [{path: '{.spec.template.metadata.annotations.version}', equals: 1.5.0}]}
+                because: payments runs 1.5.0 in staging
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: ocirepository, name: payments-staging, namespace: staging}
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the pointer of payments-staging is Ready
+      - pass: carol's approval confirmed the placement, created payments-deployer, unsuspended the Flux objects at 1.5.0 and payments runs in staging
+
+  - name: preview_rung
+    title: "STEP 6: alice confirms the proposed preview rung; payments waits for namespace preview"
+    do:
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, "${VIEW}"]
+          filter: '[.proposal[]? | select(.name == "preview")] | length == 1'
+          wait: 120s
+        because: Pacto proposes preview
+      # No API serves environmentladders, so `kubectl create clusterrole`
+      # refuses it: the ClusterRole is written as YAML.
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: pacto-ladder-approver}
+            rules: [{apiGroups: [delivery.pacto.trianalab.io], resources: [environmentladders], verbs: [approve]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: pacto-ladder-approver}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-ladder-approver}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "oidc:alice@acme.test"}]
+      - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, "${VIEW}"]
+        save: VIEW_JSON
+      - write: {path: "${WORK}/view.json", content: "${VIEW_JSON}"}
+      - run: ["${LADDER_BIN}", -root, "${WORK}/ladder-root.json", -view, "${WORK}/view.json", -cluster, "${CLUSTER_UID}", -email, alice@acme.test, -issuer, "${LADDER_ISSUER}"]
+        env: {HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}",
+          GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+        save: LADDER_OUT
+        because: laddersign confirms the installation ladder
+      - run: [jq, -nc, --arg, i, "${LADDER_ISSUER}", --rawfile, r, "${WORK}/ladder-root.json",
+          '[{issuer: $$i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $$r}]']
+        save: SIGNERS
+      - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set-json, "delivery.identities.signers=${SIGNERS}", --wait, --timeout, 300s]
+        because: the promoter takes alice's approver signer
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, "${VIEW}"]
+          filter: '([.confirmed[]? | select(.name == "preview")] | length == 1) and .confirmedBy == "oidc:alice@acme.test"'
+          wait: 180s
+        because: the installation ladder holds preview confirmed by oidc:alice@acme.test
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, "${PLACEMENTS}"]
+          filter: 'first(.[] | select(.service == "payments" and .environment == "preview")) | (.reason // "") | startswith("waiting: confirm namespace preview")'
+          wait: 180s
+        because: payments' preview row waits for namespace preview
+      - get: {kind: namespace, name: preview}
+        expect: {exit: failure}
+        because: Pacto did not create namespace preview before a person let it
+      - pass: alice confirmed preview (${LADDER_OUT}); payments' preview waits for a person to let Pacto create namespace preview
+
+  - name: preview_namespace
+    title: "STEP 7: alice lets Pacto create preview; payments-preview takes the registry"
+    do:
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, 'jsonpath={.data.namespaces\.json}']
+          filter: index("preview") != null
+          wait: 90s
+        because: the namespace candidates list preview
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, 'jsonpath={.data.namespaces\.json}']
+          filter: join(",")
+          raw: true
+        save: CANDIDATES
+      - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, "${VIEW}"]
+        save: VIEW_JSON
+      - write: {path: "${WORK}/view.json", content: "${VIEW_JSON}"}
+      - run: ["${LADDER_BIN}", -root, "${WORK}/ladder-root-2.json", -view, "${WORK}/view.json", -cluster, "${CLUSTER_UID}", -email, alice@acme.test,
+          -issuer, "${LADDER_ISSUER_2}", -namespaces, "${CANDIDATES}"]
+        env: {HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}",
+          GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+        save: LADDER_OUT
+        because: laddersign lets Pacto create the namespace candidates
+      # The second signature comes from its own private Sigstore: the
+      # promoter lists both, so the first record keeps verifying.
+      - run: [jq, -c, --arg, i, "${LADDER_ISSUER_2}", --rawfile, r, "${WORK}/ladder-root-2.json",
+          '. + [{issuer: $$i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $$r}]']
+        stdin: ${SIGNERS}
+        save: SIGNERS
+      - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set-json, "delivery.identities.signers=${SIGNERS}", --wait, --timeout, 300s]
+        because: the promoter takes alice's second approver signer
+      - platformJQ:
+          run: [kubectl, get, namespace, preview, -o, json]
+          filter: '.metadata.labels["delivery.pacto.trianalab.io/managed-by"] == "pacto" and .metadata.annotations["delivery.pacto.trianalab.io/keep"] == "true"'
+          wait: 180s
+        because: Pacto creates the namespace preview
+      - get: {kind: namespace, name: preview}
+        save: {var: PREVIEW_UID, path: '{.metadata.uid}'}
+      # The promoter's own record of what it created, which a label never
+      # stands in for.
+      - platformJQ:
+          run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, 'jsonpath={.data.stages\.json}']
+          filter: 'any(.objects[]; .kind == "Namespace" and .name == "preview" and .uid == $$u)'
+          args: {u: "${PREVIEW_UID}"}
+          wait: 60s
+        because: the private state records namespace preview as ${PREVIEW_UID}
+      # The chart's Role per trusted-root namespace needs the namespace to
+      # exist, so preview is listed only once Pacto created it; until then
+      # the promoter creates no pointer there and says which namespace to add.
+      - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
+          --set, "delivery.publishers.trustedRootNamespaces={staging,production,preview,pr-412}", --wait, --timeout, 300s]
+        because: helm upgrade pacto listing preview among the trusted-root namespaces rolls out
+      - use: stage
+        with: {ns: preview, name: payments-preview, timeout: 180s}
+      - platformJQ:
+          run: [kubectl, -n, preview, get, stage, payments-preview, -o, json]
+          filter: .spec.candidates.registry != null and .spec.candidates.upstreamStage == null
+        because: payments-preview takes its versions from the registry
+      - pass: alice let Pacto create preview (${LADDER_OUT}); the namespace is recorded as ${PREVIEW_UID} and payments-preview is a leaf on the registry
+
+  - name: raise
+    title: "STEP 8: payments earned one service-wide raise; carol approves it once"
+    do:
+      - use: edit
+        with: {ns: production, user: carol, name: carol-edit}
+      - use: edit
+        with: {ns: preview, user: carol, name: carol-edit}
+      # One verified promote earns it on each Stage. The promoter's update
+      # path leaves spec.autonomy and spec.gates alone; a 20s verify window
+      # keeps the run short.
+      - run: [kubectl, -n, staging, patch, stage, payments-staging, --type, merge, -p, '{"spec":{"autonomy":{"proposeAfter":1},"gates":{"verify":{"window":"20s"}}}}']
+        as: hand
+        because: the run sets proposeAfter=1 on staging/payments-staging
+      - run: [kubectl, -n, production, patch, stage, payments-production, --type, merge, -p, '{"spec":{"autonomy":{"proposeAfter":1},"gates":{"verify":{"window":"20s"}}}}']
+        as: hand
+        because: the run sets proposeAfter=1 on production/payments-production
+      - run: [kubectl, -n, preview, patch, stage, payments-preview, --type, merge, -p, '{"spec":{"autonomy":{"proposeAfter":1},"gates":{"verify":{"window":"20s"}}}}']
+        as: hand
+        because: the run sets proposeAfter=1 on preview/payments-preview
+      - use: first_promote
+        with: {ns: production, st: payments-production}
+      - use: published_in
+        with: {ns: preview, stage: payments-preview, digest: "${P150}"}
+      - use: first_promote
+        with: {ns: preview, st: payments-preview}
+      - platformJQ:
+          run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, json]
+          filter: '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/autonomy-ramp")] | length == 1'
+          wait: 180s
+        because: the promoter raises exactly one autonomy-ramp
+      # The anchor is payments' first Stage in ladder order: preview and
+      # staging both take the registry, and preview/payments-preview sorts
+      # first. preview is a confirmed leaf beside the platform map's ladder:
+      # it ends none, so the ramp lifts it.
+      - platformJQ:
+          run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, json]
+          filter: '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/autonomy-ramp") | "\(.metadata.namespace)/\(.metadata.name)"] | join(" ")'
+          raw: true
+        save: {var: RAMP, regex: '(?m)^preview/(payments-preview-ramp-\S+)$'}
+        because: the ramp is raised on preview/payments-preview
+      - platformJQ:
+          run: [kubectl, -n, preview, get, operation, "${RAMP}", -o, json]
+          filter: '.spec.params.stages == ["preview/payments-preview", "staging/payments-staging"] and .spec.actor.user == $$c'
+          args: {c: "system:serviceaccount:${DNS}:pacto-operator-delivery"}
+        because: the ramp lifts exactly preview and staging, raised by the promoter
+      - use: held
+        with: {ns: preview, op: "${RAMP}"}
+      - use: approve
+        with: {ns: preview, op: "${RAMP}", user: carol, group: team-payments}
+      - use: concluded
+        with: {ns: preview, op: "${RAMP}", want: Succeeded/Unverified, timeout: 240s}
+      # The conclusion splits its sentence into the reason code and the
+      # message.
+      - get: {kind: operation, name: "${RAMP}", namespace: preview}
+        expect:
+          json:
+            - {path: '{.status.reason}', equals: AutonomyRaised}
+            - {path: '{.status.message}', equals: "payments automatic on preview/payments-preview, staging/payments-staging; production keeps approval"}
+        because: the ramp concludes AutonomyRaised, naming what it lifted and what keeps approval
+      - get: {kind: stage, name: payments-staging, namespace: staging}
+        expect: {json: [{path: '{.spec.approval.always}', matches: '^(false|null)?$'}]}
+        because: payments-staging no longer asks a person for every promote
+      - get: {kind: stage, name: payments-preview, namespace: preview}
+        expect: {json: [{path: '{.spec.approval.always}', matches: '^(false|null)?$'}]}
+        because: payments-preview no longer asks a person for every promote
+      - get: {kind: stage, name: payments-production, namespace: production}
+        expect: {json: [{path: '{.spec.approval.always}', equals: "true"}]}
+        because: payments-production still asks a person for every promote
+      - platformJQ:
+          run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, json]
+          filter: '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/autonomy-ramp")] | length == 1'
+          always: 30s
+        because: no second autonomy-ramp appears
+      - platformJQ:
+          run: [kubectl, -n, preview, get, approvals, -o, json]
+          filter: '[.items[] | select(.spec.operation == $$o)] | length == 1'
+          args: {o: "${RAMP}"}
+        because: preview/${RAMP} took exactly one approval
+      - pass: one autonomy-ramp (preview/${RAMP}), one approval; staging and preview ship without a person, production keeps approval.always
+
+  - name: day2
+    title: "STEP 8b: day-2 on the hand-written orders Stage and a change without a plan"
+    do:
+      # It runs while pr-412 waits to expire. Under profile platform the
+      # promoter patches the workload; under govern each write is refused
+      # with the command (TestDay2WorkloadErrors).
+      - use: edit
+        with: {ns: "${ON}", user: alice, name: alice-edit}
+      - get: {kind: stage, name: orders, namespace: "${ON}"}
+        expect: {json: [{path: '{.status.unplannedChange}', matches: '^(null)?$'}]}
+        because: the orders Stage reports no change without a plan before anyone edited its workload
+      - write:
+          path: ${WORK}/edit-replicas.sh
+          content: |
+            #!/bin/sh
+            sed -i.bak 's/^  replicas: 1$$/  replicas: 2/' "$$1"
+      - run: [chmod, +x, "${WORK}/edit-replicas.sh"]
+      - run: [kubectl, -n, "${ON}", edit, deploy, orders]
+        env: {KUBE_EDITOR: "${WORK}/edit-replicas.sh"}
+        because: kubectl edit of the orders Deployment works
+      - platformJQ:
+          run: [kubectl, -n, "${ON}", get, stage, orders, -o, json]
+          filter: '.status.unplannedChange | .manager == "kubectl-edit" and .workload == "Deployment orders" and (.operation // "") != ""'
+          wait: 120s
+        because: the kubectl edit of orders is reported as a change without a plan
+      - get: {kind: stage, name: orders, namespace: "${ON}"}
+        save: {var: UNPLANNED, path: '{.status.unplannedChange.operation}'}
+      - get: {kind: operation, name: "${UNPLANNED}", namespace: "${ON}"}
+        expect: {json: [{path: '{.spec.type}', equals: delivery.pacto.trianalab.io/unplanned-change}]}
+        because: ${ON}/${UNPLANNED} is an unplanned-change operation
+      - use: concluded
+        with: {ns: "${ON}", op: "${UNPLANNED}", want: Witnessed/Unverified, timeout: 240s}
+      - platformJQ:
+          run: ["${PACTO}", delivery, status, --service, orders, -n, "${ON}", --delivery-namespace, "${DNS}", --output-format, json]
+          filter: .stages[0].unplannedChange.operation == $$o
+          args: {o: "${UNPLANNED}"}
+          wait: 60s
+        because: pacto delivery status carries the change without a plan on the orders row
+      - pass: kubectl-edit's edit of Deployment orders reads as a change without a plan, recorded by the witnessed ${UNPLANNED}
+      - run: ["${PACTO}", delivery, propose, -n, "${ON}", --delivery-namespace, "${DNS}", --stage, orders, --type, restart, --name, orders-restart,
+          --reason, the kind run restarts, --idempotency-key, orders-restart-1]
+        as: person:alice:team-orders
+        because: alice proposes the restart orders-restart
+      - use: concluded
+        with: {ns: "${ON}", op: orders-restart, want: Succeeded/Unverified, timeout: 240s}
+      - get: {kind: operation, name: orders-restart, namespace: "${ON}"}
+        save: {var: AT, path: '{.metadata.creationTimestamp}'}
+      - get: {kind: deploy, name: orders, namespace: "${ON}"}
+        expect: {json: [{path: '{.spec.template.metadata.annotations.kubectl\.kubernetes\.io/restartedAt}', equals: "${AT}"}]}
+        because: the restart set restartedAt to the operation's creation time ${AT}
+      - run: ["${PACTO}", delivery, propose, -n, "${ON}", --delivery-namespace, "${DNS}", --stage, orders, --type, restart, --name, orders-restart-again,
+          --reason, a retry, --idempotency-key, orders-restart-1]
+        as: person:alice:team-orders
+        because: alice proposes the retry orders-restart-again
+      - use: concluded
+        with: {ns: "${ON}", op: orders-restart-again, want: Succeeded/Unverified, timeout: 240s}
+      - get: {kind: operation, name: orders-restart-again, namespace: "${ON}"}
+        expect: {json: [{path: '{.status.reason}', equals: Idempotent}]}
+        because: the retry with the same idempotency key concludes Idempotent
+      - get: {kind: deploy, name: orders, namespace: "${ON}"}
+        expect: {json: [{path: '{.spec.template.metadata.annotations.kubectl\.kubernetes\.io/restartedAt}', equals: "${AT}"}]}
+        because: the idempotent retry did not restart orders again
+      - pass: alice's restart set restartedAt ${AT} and the retry with its idempotency key did nothing
+      - run: [jq, -nr, 'now + 90 | floor | todate']
+        save: UNTIL
+      - run: ["${PACTO}", delivery, propose, -n, "${ON}", --delivery-namespace, "${DNS}", --stage, orders, --type, scale-override, --name, orders-scale,
+          --replicas, "3", --expires-at, "${UNTIL}", --reason, the kind run scales]
+        as: person:alice:team-orders
+        because: alice proposes the scale-override orders-scale
+      - use: concluded
+        with: {ns: "${ON}", op: orders-scale, want: Succeeded/Unverified, timeout: 240s}
+      - get: {kind: deploy, name: orders, namespace: "${ON}"}
+        expect: {json: [{path: '{.spec.replicas}', equals: "3"}]}
+        because: the scale-override runs orders at 3 replicas
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - get: {kind: deploy, name: orders, namespace: "${ON}"}
+                expect: {json: [{path: '{.spec.replicas}', equals: "2"}]}
+                because: the scale-override reverts orders to the hand-edited 2 replicas after ${UNTIL}
+              - get: {kind: stage, name: orders, namespace: "${ON}"}
+                expect: {json: [{path: '{.status.scaleOverride}', matches: '^(null)?$'}]}
+                because: the orders Stage holds no scale override after ${UNTIL}
+      - always:
+          for: 15s
+          check:
+            get: {kind: stage, name: orders, namespace: "${ON}"}
+            expect: {json: [{path: '{.status.unplannedChange.operation}', equals: "${UNPLANNED}"}]}
+            because: Pacto's own restart and scale do not read as a change without a plan
+      - pass: alice's scale-override ran 3 replicas until ${UNTIL} and reverted to 2; Pacto's writes stay off the change-without-a-plan finding
+      - run: ["${PACTO}", delivery, propose, -n, "${ON}", --delivery-namespace, "${DNS}", --stage, orders, --type, pause, --name, orders-pause,
+          --reason, the kind run pauses]
+        as: person:alice:team-orders
+        because: alice proposes the pause orders-pause
+      - use: concluded
+        with: {ns: "${ON}", op: orders-pause, want: Succeeded/Unverified, timeout: 240s}
+      - get: {kind: stage, name: orders, namespace: "${ON}"}
+        expect: {json: [{path: '{.status.pausedReason}', equals: "orders-pause: the kind run pauses"}]}
+        because: the pause sets the Stage's pausedReason
+      - run: ["${PACTO}", delivery, propose, -n, "${ON}", --delivery-namespace, "${DNS}", --stage, orders, --type, resume, --name, orders-resume,
+          --reason, the kind run resumes]
+        as: person:alice:team-orders
+        because: alice proposes the resume orders-resume
+      - use: concluded
+        with: {ns: "${ON}", op: orders-resume, want: Succeeded/Unverified, timeout: 240s}
+      - get: {kind: stage, name: orders, namespace: "${ON}"}
+        expect: {json: [{path: '{.status.pausedReason}', empty: true}]}
+        because: the resume clears the Stage's pausedReason
+      - pass: alice's pause stopped delivery on orders and her resume moved it again
+
+  - name: retire
+    title: "STEP 9: checkout's temporary environment pr-412 retires after it expires; the workload stays"
+    do:
+      - platformJQ:
+          input: "null"
+          filter: now >= ($$e | fromdate)
+          args: {e: "${EXPIRES}"}
+          wait: 15m
+        because: pr-412 expires at ${EXPIRES}
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - get: {kind: stage, name: checkout-pr-412, namespace: pr-412}
+                expect: {exit: failure}
+                because: the Stage checkout-pr-412 is gone
+              - not:
+                  run: [kubectl, -n, pr-412, get, "ocirepository,kustomization,helmrelease", -o, name]
+                  expect: {exit: any, matches: ['(?m)/checkout-pr-412$']}
+                because: the Flux objects of checkout-pr-412 are gone
+      - get: {kind: deploy, name: checkout, namespace: pr-412}
+        because: retiring pr-412 kept the checkout Deployment
+      - get: {kind: namespace, name: pr-412}
+        because: retiring pr-412 kept the namespace
+      - use: deleted
+        with: {ref: pr-412/checkout-pr-412, min: "1", max: "1000000", wait: 60s}
+      - use: deleted
+        with: {ref: pr-412/checkout-pr-412, min: "1", max: "1", wait: ""}
+      - pass: checkout-pr-412 and its Flux objects retired after ${EXPIRES} plus 1m; the checkout Deployment and pr-412 stay; one EnvironmentDeleted
+
+  - name: missed_delete
+    title: "STEP 10: a managed Stage deleted while the promoter is down gives one EnvironmentDeleted"
+    do:
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery, --replicas=0]
+      - run: [kubectl, -n, "${DNS}", wait, --for=delete, pod, -l, app.kubernetes.io/component=delivery-promoter, --timeout=120s]
+        expect: {exit: any}
+      - run: [kubectl, -n, production, delete, stage, payments-production, --wait, --timeout=60s]
+        as: hand
+        because: kubectl deletes payments-production
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery, --replicas=1]
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter comes back
+      - use: deleted
+        with: {ref: production/payments-production, min: "1", max: "1000000", wait: 120s}
+      - use: deleted_once
+        with: {ref: production/payments-production, for: 30s}
+      - use: stage
+        with: {ns: production, name: payments-production, timeout: 120s}
+      - pass: the delete made while the promoter was down emitted exactly one EnvironmentDeleted, and payments-production is back
+
+  - name: uninstall
+    title: "STEP 11: helm uninstall releases every finalizer and keeps the namespaces"
+    do:
+      - run: [helm, get, values, pacto, -n, "${NS}", -o, yaml]
+        save: VALUES
+        because: helm get values pacto works
+      - write: {path: "${WORK}/values.yaml", content: "${VALUES}\n"}
+      - run: [helm, uninstall, pacto, -n, "${NS}", --wait, --timeout, 300s]
+        because: helm uninstall pacto finishes
+      - run: [kubectl, -n, "${NS}", logs, "job/${HOOK}"]
+        save: HOOK_LOG
+        because: the uninstall hook's log can be read
+      - platformJQ:
+          run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, json]
+          filter: '[.items[] | select((.metadata.finalizers // []) | index("delivery.pacto.trianalab.io/record"))] == []'
+        because: no operation holds the record finalizer after uninstall
+      - get: {kind: namespace, name: preview}
+        expect: {json: [{path: '{.metadata.uid}', equals: "${PREVIEW_UID}"}]}
+        because: uninstall kept the namespace preview Pacto created
+      - get: {kind: deploy, name: payments, namespace: staging}
+        because: uninstall kept the payments Deployment in staging
+      - use: hook_rbac
+      - pass: helm uninstall released every record finalizer, kept preview and the payments workload and left no hook RBAC
+
+  - name: delete_namespaces
+    title: "STEP 12: with delivery.uninstall.deleteNamespaces helm uninstall deletes only preview"
+    do:
+      - run: [helm, install, pacto, "${PACTO_CHART}", -n, "${NS}", -f, "${WORK}/values.yaml", --set, delivery.uninstall.deleteNamespaces=true, --wait, --timeout, 300s]
+        because: helm install pacto again with delivery.uninstall.deleteNamespaces rolls out
+      # A namespace a person made and labelled as Pacto's: a label never
+      # decides.
+      - apply:
+          manifest: |
+            apiVersion: v1
+            kind: Namespace
+            metadata:
+              name: handmade
+              labels: {delivery.pacto.trianalab.io/managed-by: pacto}
+              annotations: {delivery.pacto.trianalab.io/keep: "true"}
+      - run: [helm, uninstall, pacto, -n, "${NS}", --wait, --timeout, 300s]
+        because: helm uninstall pacto with delivery.uninstall.deleteNamespaces finishes
+      - run: [kubectl, -n, "${NS}", logs, "job/${HOOK}"]
+        expect: {contains: ["uninstall: deleted namespace preview with every workload in it"]}
+        because: the hook log says it deleted preview
+      - wait:
+          timeout: 60s
+          check:
+            any:
+              - get: {kind: namespace, name: preview}
+                expect: {exit: failure}
+              - get: {kind: namespace, name: preview}
+                expect: {json: [{path: '{.metadata.deletionTimestamp}', empty: false}]}
+            because: the namespace preview is deleted
+      - get: {kind: namespace, name: handmade}
+        expect: {json: [{path: '{.metadata.deletionTimestamp}', matches: '^(null)?$'}]}
+        because: uninstall kept handmade, which Pacto did not create
+      - get: {kind: namespace, name: staging}
+        expect: {json: [{path: '{.metadata.deletionTimestamp}', matches: '^(null)?$'}]}
+        because: uninstall kept staging, which Pacto did not create
+      - get: {kind: namespace, name: production}
+        expect: {json: [{path: '{.metadata.deletionTimestamp}', matches: '^(null)?$'}]}
+        because: uninstall kept production, which Pacto did not create
+      - use: hook_rbac
+      - pass: helm uninstall deleted preview, recorded with its UID, and kept handmade (labelled managed-by=pacto), staging and production; no hook RBAC is left
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, pacto-delivery-placements, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "stages,operations,ocirepositories,kustomizations,helmreleases", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, events, -A, --field-selector, reason=EnvironmentDeleted, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=300]
+    expect: {exit: any}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

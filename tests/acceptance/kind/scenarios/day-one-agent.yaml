@@ -1,0 +1,327 @@
+# Kind acceptance for the day-one journey (#543) as an agent walks it, the
+# declarative port of DAY_ONE_MODE=agent day-one.sh: the same journey as
+# day-one.yaml on its own cluster (profile day-one), with every step a
+# person would type made through the dashboard's /mcp by a ServiceAccount
+# agent; the platform setup and the CI job stay identical.
+#
+# The tool names live here only. The fleet tools (pacto_fleet_search,
+# pacto_fleet_get, pacto_block_plan, pacto_block_check) must be listed
+# before delivery is on, the delivery tools (pacto_delivery_caller,
+# pacto_delivery_status) after it, and the listed tools whose readOnlyHint
+# is not true are exactly the feedback report and the two delivery write
+# tools an agent gets. The dashboard's /mcp is remote, so of the block tools
+# it serves the reads and pacto_block_plan, which drafts a new contract and
+# writes nothing; pacto_block_publish runs over stdio only. No tool may be
+# named override or unfreeze.
+#
+# Beside what day-one.yaml proves, it proves that the agent sees payments
+# inferred and finds no ledger, which only the viewer may see; writes
+# payments/pacto.yaml from pacto_block_plan with no refusal; reads payments
+# declared; is read as class agent by ServiceAccount; sees each held
+# promote while both write tools it is offered are refused as forbidden and
+# nothing of finance reaches it; and (STEP 16) the apiserver's audit log
+# holds carol's approval, no write by the agent's ServiceAccount (direct or
+# impersonated) and no write by the dashboard's ServiceAccount while the
+# agent called /mcp, review resources aside.
+name: day-one-agent
+summary: an agent walks the day-one journey through the dashboard's /mcp, is refused every write and writes nothing to the cluster
+profile: day-one
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-day-one-agent}
+  MCP: ${DASH}/mcp
+  AGENT_SA: day-one-agent
+  AGENT_USER: system:serviceaccount:agents:${AGENT_SA}
+  DASH_SA: system:serviceaccount:${NS}:pacto-dashboard
+  # A 2xx write, read from the audit log one JSON a line; the review
+  # resources persist nothing, and the dashboard creates them as the caller.
+  WRITES: '[split("\n")[] | select(length > 0) | fromjson | select((.verb | IN("create", "update", "patch", "delete", "deletecollection")) and (.responseStatus.code // 0) >= 200 and (.responseStatus.code // 0) < 300)]'
+  NOT_REVIEW: select((.objectRef.resource // "") | IN("selfsubjectaccessreviews", "subjectaccessreviews", "selfsubjectreviews", "tokenreviews") | not)
+
+macros:
+  # agent_token: the agent's own token, for the dashboard and the cluster's
+  # own audience, as the MCP docs tell an agent that proposes: a
+  # pacto-dashboard token alone reads the fleet only and is offered no
+  # delivery tool.
+  agent_token:
+    - run: [kubectl, -n, agents, create, token, "${AGENT_SA}", --audience, pacto-dashboard, --audience, "${API_AUD}", --duration, 1h]
+      save: AGENT_TOKEN
+      because: the agent's ServiceAccount gets a token
+  # status ns: pacto_delivery_status as the agent shows payments-<ns> held,
+  # with asOf and completeness.
+  agent_sees_held:
+    - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_delivery_status, args: '{"service":"payments","namespace":"${ns}"}', timeout: 90s}
+      expect:
+        json:
+          - {path: '{.asOf}', empty: false}
+          - {path: '{.completeness}', empty: false}
+          - {path: '{.stages[?(@.stage=="payments-${ns}")].held}', matches: '^[1-9]'}
+      because: pacto_delivery_status shows the agent the held promote of payments-${ns}
+
+steps:
+  - name: platform
+    title: "STEP 2: namespaces, the registry and the workloads that already run"
+    do:
+      - use: platform
+
+  - name: install
+    title: "STEP 3: helm install with no configuration value"
+    do:
+      - use: install
+
+  - name: sign_in
+    title: "STEP 4: sign in the way NOTES say; the agent's tools/list"
+    do:
+      - run: [helm, get, notes, pacto, -n, "${NS}"]
+        expect: {contains: ["${MINT}", '"url": "http://127.0.0.1:3000/mcp"']}
+        because: NOTES print the create-token command for pacto-viewer and an MCP client snippet for the dashboard's /mcp
+      - use: viewer
+      # Platform setup: the agent's ServiceAccount reads staging and
+      # production (view, and the chart's Pacto viewer role), never finance
+      # or orders, and holds no write role.
+      - apply:
+          manifest: |
+            apiVersion: v1
+            kind: List
+            items:
+              - {apiVersion: v1, kind: Namespace, metadata: {name: agents}}
+              - {apiVersion: v1, kind: ServiceAccount, metadata: {name: "${AGENT_SA}", namespace: agents}}
+              - apiVersion: rbac.authorization.k8s.io/v1
+                kind: RoleBinding
+                metadata: {name: "${AGENT_SA}-view", namespace: staging}
+                roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+                subjects: [{kind: ServiceAccount, name: "${AGENT_SA}", namespace: agents}]
+              - apiVersion: rbac.authorization.k8s.io/v1
+                kind: RoleBinding
+                metadata: {name: "${AGENT_SA}-pacto-operator-viewer", namespace: staging}
+                roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-viewer}
+                subjects: [{kind: ServiceAccount, name: "${AGENT_SA}", namespace: agents}]
+              - apiVersion: rbac.authorization.k8s.io/v1
+                kind: RoleBinding
+                metadata: {name: "${AGENT_SA}-view", namespace: production}
+                roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+                subjects: [{kind: ServiceAccount, name: "${AGENT_SA}", namespace: agents}]
+              - apiVersion: rbac.authorization.k8s.io/v1
+                kind: RoleBinding
+                metadata: {name: "${AGENT_SA}-pacto-operator-viewer", namespace: production}
+                roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-viewer}
+                subjects: [{kind: ServiceAccount, name: "${AGENT_SA}", namespace: agents}]
+      - run: [kubectl, -n, agents, create, token, "${AGENT_SA}", --duration, 10m]
+        save: SA_TOKEN
+      - run: [jq, -rR, 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]']
+        stdin: ${SA_TOKEN}
+        expect: {matches: ['\S']}
+        save: API_AUD
+        because: a ServiceAccount token names the cluster's API audience
+      - pass: "platform setup: agents/${AGENT_SA} reads staging and production through view and pacto-operator-viewer"
+      - use: sign_in
+      - use: agent_token
+      - pass: signed in with the token NOTES mint for pacto-viewer
+      # Fixed six-digit fractions, as the audit log writes
+      # requestReceivedTimestamp.
+      - run: [date, -u, +%Y-%m-%dT%H:%M:%S.000000Z]
+        save: AGENT_T0
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", method: tools/list}
+        expect:
+          json:
+            - {path: '{.result.tools[*].name}', empty: false, contains: [pacto_fleet_search, pacto_fleet_get, pacto_block_plan, pacto_block_check]}
+            - {path: '{.result.tools[*].name}', where: ['(?i)override|unfreeze'], count: 0}
+        because: tools/list offers the agent the fleet tools and no override or unfreeze tool
+      - pass: the agent's tools/list at ${MCP} offers pacto_fleet_search pacto_fleet_get pacto_block_plan pacto_block_check and no override or unfreeze tool
+
+  - name: inferred
+    title: "STEP 5: payments is inferred within one fleet refresh"
+    do:
+      - use: fleet
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_fleet_search, args: '{"text":"payments"}', timeout: 60s}
+        expect:
+          json:
+            - {path: '{.meta.asOf}', empty: false}
+            - {path: '{.meta.completeness}', empty: false}
+            - {path: '{.services[?(@.name=="k8s:staging/Deployment/payments")].declaration}', equals: inferred}
+        because: pacto_fleet_search names payments inferred to the agent, with asOf and completeness
+      # The negative control: the viewer above sees finance/ledger, the
+      # agent, with no grant in finance, never does.
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_fleet_search, args: '{"text":"ledger"}'}
+        expect:
+          json:
+            - {path: '{.meta.asOf}', empty: false}
+            - {path: '{.meta.completeness}', empty: false}
+            - {path: '{.services}', equals: "[]"}
+            - {path: '{.externals}', matches: '^(\[\]|null)?$'}
+        because: the agent finds no ledger, in finance
+      - pass: the agent's pacto_fleet_search names payments inferred and finds no ledger, which the viewer sees in finance
+
+  - name: registry
+    title: "STEP 6: registry is the one delivery value, and no promoter runs"
+    do:
+      - use: registry_value
+      - use: sign_in_again
+      - use: agent_token
+      - use: no_promoter
+
+  - name: repository
+    title: "STEP 7: the repository: a 2-line pacto.yaml and the caller pacto ci init writes"
+    do:
+      - use: repository
+      # The agent writes payments/pacto.yaml from the plan pacto_block_plan
+      # answers for a new service with only a name and an owner (kind
+      # service, start scratch): its declarations field is the pacto.yaml
+      # text, and a plan with no refusals is a contract that checks.
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_block_plan, args: '{"kind":"service","name":"payments","owner":"team-payments","start":{"scratch":{}}}'}
+        expect:
+          json:
+            - {path: '{.declarations}', empty: false}
+            - {path: '{.refusals}', matches: '^(\[\]|null)?$'}
+        save: {var: CONTRACT, path: '{.declarations}'}
+        because: pacto_block_plan answers the pacto.yaml text for {name payments, owner team-payments} with no refusal
+      - write: {path: "${REPO}/payments/pacto.yaml", content: "${CONTRACT}"}
+      - use: caller
+      # MCP has no tool for pacto ci init: a person runs it once per
+      # repository, and it is no step the developer repeats.
+      - pass: the agent wrote payments/pacto.yaml from pacto_block_plan with no refusal; the caller is the file a person's one pacto ci init writes
+      - use: commit
+
+  - name: publish
+    title: "STEP 8: pacto ci --publish publishes payments as the CI job does"
+    do:
+      - use: publish
+
+  - name: declared
+    title: "STEP 9: payments is declared at 1.0.0, linked by its running image digest"
+    do:
+      - use: declared
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_fleet_get, args: '{"service":"payments","detail":"full"}', timeout: 90s}
+        expect:
+          json:
+            - {path: '{.meta.asOf}', empty: false}
+            - {path: '{.meta.completeness}', empty: false}
+            - {path: '{.service.declaration}', equals: declared}
+            - {path: '{.revisions[*].version}', contains: [1.0.0]}
+        because: pacto_fleet_get reads payments declared at 1.0.0 for the agent
+      - pass: the agent's pacto_fleet_get reads payments declared at 1.0.0, with asOf and completeness
+
+  - name: delivery
+    title: "STEP 10: delivery on with the opt-in: profile platform and its Flux"
+    do:
+      - use: delivery_on
+      - use: sign_in_again
+      - use: agent_token
+      - pass: the promoter runs with --publishers-registry=ghcr.io/acme and no recorder
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_delivery_caller}
+        expect:
+          json:
+            - {path: '{.user}', equals: "${AGENT_USER}"}
+            - {path: '{.class}', equals: agent}
+            - {path: '{.classSource}', equals: service-account}
+        because: pacto_delivery_caller reads ${AGENT_USER} as class agent by ServiceAccount
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", method: tools/list}
+        expect:
+          json:
+            - path: '{.result.tools[*].name}'
+              empty: false
+              contains: [pacto_fleet_search, pacto_fleet_get, pacto_block_plan, pacto_block_check, pacto_delivery_caller, pacto_delivery_status]
+            - {path: '{.result.tools[*].name}', where: ['(?i)override|unfreeze'], count: 0}
+        save: TOOLS
+        because: tools/list offers the agent the fleet and delivery tools and no override or unfreeze tool
+      - platformJQ:
+          input: ${TOOLS}
+          filter: '[.result.tools[] | select((.annotations.readOnlyHint // false) | not) | .name] | sort == ["pacto_delivery_cancel", "pacto_delivery_operation_propose", "pacto_feedback"]'
+        because: the agent's write tools are exactly pacto_feedback, pacto_delivery_cancel and pacto_delivery_operation_propose
+      - pass: the agent is ${AGENT_USER}, class agent by ServiceAccount; it is offered the fleet and delivery tools, no override or unfreeze tool, and the write tools pacto_delivery_cancel, pacto_delivery_operation_propose and pacto_feedback
+
+  - name: people
+    title: "STEP 11: people: carol, of team-payments, approves in staging and production"
+    do:
+      - use: people
+
+  - name: staging
+    title: "STEP 12: payments-staging, one approval by carol, payments delivered"
+    do:
+      - use: staging_held
+      - use: agent_sees_held
+        with: {ns: staging}
+      # Both write tools the agent is offered are refused: it holds view
+      # only.
+      - mcpCall:
+          url: ${MCP}
+          token: ${AGENT_TOKEN}
+          tool: pacto_delivery_operation_plan
+          args: '{"namespace":"staging","stage":"payments-staging","to":"${DEPLOY}","reason":"day-one: the agent asks for what carol decides","on_behalf_of":"dana"}'
+        expect: {json: [{path: '{.intentDigest}', empty: false}]}
+        save: {var: INTENT, path: '{.intentDigest}'}
+        because: the agent's plan of a promote in staging has an intent digest
+      - mcpCall:
+          url: ${MCP}
+          token: ${AGENT_TOKEN}
+          tool: pacto_delivery_operation_propose
+          args: '{"namespace":"staging","stage":"payments-staging","to":"${DEPLOY}","reason":"day-one: the agent asks for what carol decides","on_behalf_of":"dana","intent_digest":"${INTENT}","name":"day-one-agent-promote"}'
+        expect: {exit: failure, matches: ['^ERROR:[\s\S]*forbidden']}
+        because: pacto_delivery_operation_propose is refused to the agent as forbidden
+      - get: {kind: operation, name: day-one-agent-promote, namespace: staging}
+        expect: {exit: failure}
+        because: the agent's refused proposal left no staging/day-one-agent-promote
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_delivery_cancel, args: '{"namespace":"staging","name":"${OP}"}'}
+        expect: {exit: failure, matches: ['^ERROR:[\s\S]*forbidden']}
+        because: pacto_delivery_cancel of staging/${OP} is refused to the agent as forbidden
+      - get: {kind: operation, name: "${OP}", namespace: staging}
+        expect: {json: [{path: '{.status.phase}', equals: Held}]}
+        because: staging/${OP} is still held after the agent's refused cancel
+      - use: staging_approved
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_delivery_status, args: '{"service":"payments","namespace":"staging"}'}
+        expect: {json: [{path: '{.asOf}', empty: false}, {path: '{.completeness}', empty: false}]}
+        save: STATUS
+        because: pacto_delivery_status answers the agent with asOf and completeness
+      - use: staging_status
+
+  - name: production
+    title: "STEP 13: production waits for a person, with readiness unknown"
+    do:
+      - use: production_held
+      - use: agent_sees_held
+        with: {ns: production}
+      # Nothing in finance reaches the agent through delivery either.
+      - mcpCall: {url: "${MCP}", token: "${AGENT_TOKEN}", tool: pacto_delivery_status, args: '{"service":"ledger","namespace":"finance"}'}
+        expect: {exit: failure, matches: ['^ERROR:[\s\S]*forbidden']}
+        because: the agent's delivery status in finance is refused as forbidden
+      - run: [date, -u, +%Y-%m-%dT%H:%M:%S.999999Z]
+        save: AGENT_T1
+      - use: production_pass
+
+  - name: pushes
+    title: "STEP 14: every cluster-side registry write sits under the advertised prefixes"
+    do:
+      - use: pushes
+
+  - name: managed
+    title: "STEP 15: no Pacto CR, every Stage and Flux object is the promoter's"
+    do:
+      - use: managed
+
+  - name: audit
+    title: "STEP 16: the audit log: the agent wrote nothing, and nobody wrote for it"
+    do:
+      - run: [docker, exec, "${CLUSTER}-control-plane", cat, /var/log/kubernetes/audit/audit.log]
+        expect: {matches: ['\S']}
+        save: AUDIT
+        because: the apiserver's audit log can be read and is not empty
+      # approve writes through the admin certificate as carol. A create
+      # carries no object name in its URL, so the namespace names it.
+      - platformJQ:
+          input: ${AUDIT}
+          rawInput: true
+          filter: '${WRITES} | any(.[]; .verb == "create" and .objectRef.resource == "approvals" and (.impersonatedUser.username // .user.username) == "carol")'
+        because: the audit log holds the create of carol's approval, so it can show what the agent did
+      - platformJQ:
+          input: ${AUDIT}
+          rawInput: true
+          filter: '[${WRITES}[] | ${NOT_REVIEW} | select(.user.username == $$u or .impersonatedUser.username == $$u)] == []'
+          args: {u: "${AGENT_USER}"}
+        because: the agent ${AGENT_USER} wrote no cluster object
+      - platformJQ:
+          input: ${AUDIT}
+          rawInput: true
+          filter: '[${WRITES}[] | ${NOT_REVIEW} | select(.user.username == $$u and .requestReceivedTimestamp >= $$t0 and .requestReceivedTimestamp <= $$t1)] == []'
+          args: {u: "${DASH_SA}", t0: "${AGENT_T0}", t1: "${AGENT_T1}"}
+        because: the dashboard's ${DASH_SA} wrote no cluster object while the agent called /mcp (${AGENT_T0} to ${AGENT_T1})
+      - pass: the audit log holds carol's approval, no write by ${AGENT_USER} and none by ${DASH_SA} from ${AGENT_T0} to ${AGENT_T1}
