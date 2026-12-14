@@ -81,10 +81,8 @@ const onService = () => path() === `/services/${SERVICE}`;
 const onDecision = () => !!facts.decision && location.hash === facts.decision;
 // The route a frame opens, unless the reader already stands on it (a reload of the same answer would replay its drawing).
 export const stay = (here: boolean, url: string) => (here ? location.hash : url);
-// waits until ok() holds, 100 ms apart, for at most tries reads
-// a Skip waits up to 15 s for the state its action reaches (a publish signs and stores in the engine: a few seconds on a
-// loaded machine); it returns as soon as the state is there, and a state never reached still ends as skipped
-export const until = async (ok: () => unknown, tries = 150) => { for (let i = 0; i < tries && !ok(); i++) await pause(100); };
+// waits until ok() holds, 100 ms apart, for at most tries reads (5 s by default)
+export const until = async (ok: () => unknown, tries = 50) => { for (let i = 0; i < tries && !ok(); i++) await pause(100); };
 // A skip acts on the page its frame lives on: a reader who wandered off is taken there first.
 export async function goto(hash: string, ready: () => unknown): Promise<void> {
   if (ready() || !hash) return;
@@ -136,9 +134,10 @@ export const FRAMES: Frame[] = [
       for (const step of [fixBtn, () => q<HTMLElement>('[data-cf-review]'), () => q<HTMLElement>('[data-cf-publish]')]) {
         if (published()) return;
         step()?.click();
-        await until(() => published() || (step === fixBtn ? q('[data-cf-review]') : q('[data-cf-publish]')));
+        await until(() => published() || q('[data-cf-publish]') || (step === fixBtn && q('[data-cf-review]')));
       }
-      await until(published);
+      // a publish signs and stores in the engine: seconds on a loaded machine, so the wait for it is longer
+      await until(published, 200);
     },
   },
   {
