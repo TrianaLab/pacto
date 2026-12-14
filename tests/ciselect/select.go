@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -18,14 +19,53 @@ const (
 var gatesOnly = []string{"tests/architecture", "tests/catalog", "tests/release", "tests/ciselect"}
 
 type event struct {
-	Name    string // GITHUB_EVENT_NAME
-	HeadRef string // GITHUB_HEAD_REF
+	Name      string // GITHUB_EVENT_NAME
+	VersionPR bool   // see versionPR
+}
+
+// versionPR says whether this run tests the changesets Version PR. It is the
+// one place CI decides it: every Version PR guard in ci.yml reads the changes
+// job's version_pr output. A pull_request names its branch. A merge_group run
+// has no head_ref, so it asks what the Version PR does: introduce a ready
+// release transaction over the queue's base, with the same rule as
+// release/orchestrator/detect.mjs's decideRelease. A group that carries the
+// Version PR behind another pull request is one too, which is right: the feature
+// PR checks that assert "no ready transaction" would fail on it all the same.
+func versionPR(name, headRef string, headTxn, baseTxn []byte) bool {
+	switch name {
+	case "pull_request":
+		return strings.HasPrefix(headRef, "changeset-release/")
+	case "merge_group":
+		head, base := readTxn(headTxn), readTxn(baseTxn)
+		if head == nil || !head.Ready || len(head.ChangedUnits) == 0 {
+			return false
+		}
+		return base == nil || !base.Ready || base.TransactionID != head.TransactionID
+	}
+	return false
+}
+
+type txn struct {
+	Schema        string   `json:"schema"`
+	Ready         bool     `json:"ready"`
+	ChangedUnits  []string `json:"changedUnits"`
+	TransactionID string   `json:"transactionId"`
+}
+
+// readTxn is a release transaction, or nil when b is not a valid one.
+func readTxn(b []byte) *txn {
+	var t txn
+	if json.Unmarshal(b, &t) != nil || t.Schema != "pacto-release-transaction/v1" || t.ChangedUnits == nil {
+		return nil
+	}
+	return &t
 }
 
 // result is what the changes job hands the other jobs.
 type result struct {
-	All    bool
-	Reason string
+	All       bool
+	Reason    string
+	VersionPR bool
 	// GoRoot and GoK8s are the affected packages of each module; nil when
 	// All, which means every package.
 	GoRoot, GoK8s []string
@@ -45,7 +85,9 @@ type result struct {
 // changed files needs.
 func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result {
 	if r := fullReason(changed, ev, m); r != "" {
-		return everything(m, r)
+		all := everything(m, r)
+		all.VersionPR = ev.VersionPR
+		return all
 	}
 	var r result
 	affected := affectedPackages(changed, idx, m)
@@ -71,7 +113,7 @@ func fullReason(changed []string, ev event, m *selectionMap) string {
 	// A merge_group run is selected from the queue's diff like a pull request.
 	case ev.Name != "pull_request" && ev.Name != "merge_group":
 		return "event " + ev.Name + " runs everything"
-	case strings.HasPrefix(ev.HeadRef, "changeset-release/"):
+	case ev.VersionPR:
 		return "the Version PR runs everything"
 	}
 	for _, f := range changed {
