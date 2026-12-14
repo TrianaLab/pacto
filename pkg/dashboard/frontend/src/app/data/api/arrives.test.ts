@@ -822,8 +822,11 @@ describe('platform map words (#600 M15c)', () => {
     expect(gateBlocksOf([{ name: 'rollout', values: { type: 'progressive' } }, { name: 'sec', values: { type: 'vulnerability' } }, { name: 'x' }])).toEqual({ rollout: 'waves', sec: 'vuln' });
   });
   it('names the default ladder a new service follows and the rules that assign another, unknown without a map', () => {
-    const m = { rungs: [], ladders: [], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as PlatformMap;
-    expect(followsWords(m)).toBe('A new service follows ladder test-prod, unless a rule on the platform map assigns its team, domain or label another.');
+    const m = { rungs: [{ id: 't', name: 'test' }, { id: 'p', name: 'prod' }], ladders: [{ id: 'test-prod', name: 'test-prod', path: ['t', 'p'] }], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as unknown as PlatformMap;
+    // plain words (cold test 2, C11): the environments in order, never "ladder test-prod" or "rules on the platform map"
+    expect(followsWords(m)).toBe('After you publish, its versions move through test, then prod. A team, domain or label can have an order of its own.');
+    expect(followsWords({ ...m!, ladders: [] })).toBe('After you publish, its versions move through the environments in the order named test-prod. A team, domain or label can have an order of its own.');
+    expect(followsWords({ ...m!, rules: { eu: { k: 'domain', v: 'payments' } } } as PlatformMap)).toBe('No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.');
     expect(followsWords(null)).toBeNull();
   });
 });
