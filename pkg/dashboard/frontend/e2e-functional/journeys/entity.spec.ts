@@ -310,6 +310,19 @@ test.describe('UC-CONTRACT isometric', () => {
     await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
     for (const id of ['c-deps', 'c-config', 'c-fields']) await expect(view(page).locator(`details.fold#${id}, #${id}`).first(), `the ${id} section is a fold under the drawing`).toBeAttached();
   });
+  // the second service, drawn flat on the baseline, stands in isometric too: its Table view stays (an audit link's
+  // ?view= makes the crawler read the toggle as "Table *"), its digest and signer fold under Details, and a model opens its
+  // own page where the flat drawing redrew in place
+  test('[UC-CONTRACT] edge: the second service keeps its Table view, folds machine strings under Details and opens a model', async ({ page }) => {
+    await open(page, '#/services/sms-gateway/contract');
+    await expect(view(page).getByRole('button', { name: 'Table view', exact: true }).first(), 'the drawing keeps its Table view').toBeVisible();
+    await expect(view(page).locator('details.fold > summary', { hasText: /^Details/ }).first(), 'machine strings fold under Details').toBeAttached();
+    const h0 = await page.evaluate(() => location.hash);
+    const model = view(page).locator('.iso-stage g.iso-n[role=link]').first();
+    await model.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => location.hash), { message: 'a model opens its own page' }).not.toBe(h0);
+  });
 });
 
 test.describe('UC-CONTRACT sections', () => {

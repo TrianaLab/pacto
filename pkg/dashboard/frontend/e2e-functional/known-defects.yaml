@@ -196,6 +196,11 @@ asymmetry:
   # the 2D figure there, whose completeness list links each section: the real page keeps those sections as its folds
   - { spec: UC-CONTRACT, asserts: 'Fit brings the whole contract back', match: '^x-contract-(dep|2) extra button:(Fit|Models|Zoom in|Zoom out)$' }
   - { spec: UC-CONTRACT, asserts: 'section is a fold under the drawing', match: '^x-contract-(dep|2) missing link:(configuration|dependencies|domain|interfaces|owner|readiness|summary|workload)$' }
+  # the second service stands in isometric too: an audit link's ?view= reads its Table view toggle as "Table *", its
+  # digest and signer fold under Details, and a model opens its page where the flat drawing redrew in place
+  - { spec: UC-CONTRACT, asserts: 'the drawing keeps its Table view', match: '^x-contract-2 missing button:Table view$' }
+  - { spec: UC-CONTRACT, asserts: 'machine strings fold under Details', match: '^x-contract-2 extra button:Details$' }
+  - { spec: UC-CONTRACT, asserts: 'a model opens its own page', match: '^x-contract-2 effect button:<data rows> \(baseline text\+ctl(\+scroll)?, real nav\+text\+ctl(\+scroll)?\)$' }
   # a history that fits one page draws no page numbers
   - { spec: UC-REFUSALS, asserts: 'the history pages', match: '^delivery-history missing button:<data rows>$' }
   # M15l (services P3): every inferred kind is declared through the one Declare dialog (fields, the server's plan, then
