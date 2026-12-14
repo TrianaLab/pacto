@@ -2146,6 +2146,7 @@ main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
 .iso-e.draft .flw { stroke-dasharray: 1 5; stroke-width: 2.6; } /* not published yet: dotted, where every live one flows dashed */
 .iso-e.sel .flw, .iso-e[data-key]:focus-visible .flw { stroke-width: 3.4; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
+.iso-e .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */
 .iso-port { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; cursor: crosshair; }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
