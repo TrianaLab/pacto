@@ -94,7 +94,7 @@ test.describe('UC-HOME', () => {
     const stats = async () => { const s = view(page).locator('.map-stats, .stats, [data-live="stats"]').first(); return ((await s.count()) ? await s.innerText().catch(() => '') : '') + page.url(); };
     const before = await stats();
     await page.keyboard.press('Control+k');
-    await page.keyboard.type('payments');
+    await page.locator('#sq').fill('payments'); // typed into the palette's field, never into a page still opening it
     const dom = page.locator('#search [role=option]').filter({ hasText: /domain/i }).first();
     await dom.click({ timeout: 10000 }); // the search reads the fleet before it lists a domain
     await settled(page);
