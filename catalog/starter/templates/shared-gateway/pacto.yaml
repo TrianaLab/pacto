@@ -1,0 +1,58 @@
+# The shared-gateway golden path: a workload-less service that owns one shared
+# gateway the routes of other services attach to (their gateway field names
+# this service). It runs no workload, so it carries no skeleton. Its new
+# services follow the ladder named default: rename it to your platform
+# map's ladder in your copy. pacto block plan golden-path copies it into a
+# new service. The configuration reference names the gateway interface of
+# the same catalog, and each environment provisions through the offering
+# its platform map names for it; the catalog builder pins it to the digest
+# it packs, and a catalog start repoints it to the organization's copy.
+pactoVersion: "2.6"
+service:
+  name: shared-gateway
+  version: 1.0.0
+  summary: A shared gateway the routes of many services attach to
+  owner:
+    team: platform
+  template:
+    ladder: default
+configurations:
+  - name: gateway
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/gateway:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: internal
+      listeners:
+        - {protocol: http, port: 80, hostname: edge.apps.example.io}
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: tls-certificate
+      type: other
+      category: security
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 40
+      description: The gateway's certificate is Ready and not expiring
+    - id: dashboard
+      type: url
+      category: observability
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: A dashboard of the gateway's request rate, errors and latency per route
+    - id: runbook
+      type: document
+      category: documentation
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: An on-call runbook for the gateway

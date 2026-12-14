@@ -28,6 +28,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -55,6 +74,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -64,6 +90,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -81,6 +112,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -237,6 +273,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -264,6 +319,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -273,6 +335,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -290,6 +357,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -433,6 +505,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -460,6 +551,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -469,6 +567,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -486,6 +589,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -629,6 +737,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -656,6 +783,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -665,6 +799,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -682,6 +821,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -826,6 +970,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -853,6 +1016,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -862,6 +1032,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -879,6 +1054,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -1025,6 +1205,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -1052,6 +1251,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -1061,6 +1267,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -1078,6 +1289,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -1220,6 +1436,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -1247,6 +1482,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -1256,6 +1498,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -1273,6 +1520,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -1414,6 +1666,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -1441,6 +1712,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -1450,6 +1728,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -1467,6 +1750,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -1612,6 +1900,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -1639,6 +1946,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -1648,6 +1962,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -1665,6 +1984,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -1807,6 +2131,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -1834,6 +2177,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -1843,6 +2193,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -1860,6 +2215,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -2001,6 +2361,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -2028,6 +2407,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -2037,6 +2423,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -2054,6 +2445,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -2195,6 +2591,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -2222,6 +2637,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -2231,6 +2653,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -2248,6 +2675,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",
@@ -2391,6 +2823,25 @@
             ],
             "x-pacto-refusal": "ReplicasNeedPersistence"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "gatewayClass": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "gatewayClass"
+            ]
+          },
+          "then": {
+            "description": "name a certificate configuration in tls.certificate, or make the gateway's class internal",
+            "required": [
+              "tls"
+            ],
+            "x-pacto-refusal": "PublicGatewayWithoutTLS"
+          }
         }
       ],
       "if": {
@@ -2418,6 +2869,13 @@
           ],
           "type": "string"
         },
+        "gatewayClass": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        },
         "host": {
           "maxLength": 253,
           "type": "string",
@@ -2427,6 +2885,11 @@
           "maxLength": 63,
           "type": "string",
           "x-pacto-allowed": "identity-providers"
+        },
+        "interface": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-interface": "port"
         },
         "issuer": {
           "maxLength": 63,
@@ -2444,6 +2907,11 @@
         },
         "persistence": {
           "type": "boolean"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         },
         "region": {
           "type": "string",

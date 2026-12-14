@@ -1,0 +1,12 @@
+# How the gatewayApi adapter implements the gateway interface: the package
+# that installs its Compositions, the interface's composite kind it writes,
+# the Composition each class picks and what it composes. Core fields land at
+# spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/gateway-gateway-api:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway}
+classes:
+  internal: gateway-gateway-api-internal
+  public: gateway-gateway-api-public
+creates:
+  - {group: gateway.networking.k8s.io, kind: Gateway}
+  - {group: externaldns.k8s.io, kind: DNSEndpoint}

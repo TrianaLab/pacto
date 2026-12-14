@@ -27,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -162,6 +163,11 @@ type placedEnv struct {
 	// artifact is the deploy artifact reference the accepted contract
 	// publishes, the repository an adopt switches to.
 	artifact string
+	// podLabels and network are, in an environment that denies by default,
+	// the labels the service's pods carry and its NetworkPolicies
+	// (networkOf); nil elsewhere.
+	podLabels map[string]string
+	network   []block.Object
 }
 
 // manageService creates or updates the managed Stage of each placed
@@ -278,6 +284,9 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		return nil
 	}
 	applier, upstream, why := r.stageInputs(ctx, st, svc, e, name, refs)
+	if why == "" && r.CreateAppliers && applier.Name == name {
+		why = r.syncNetwork(ctx, st, svc, e) // the edges may have changed since the Flux objects were created
+	}
 	if why != "" {
 		row.Reason = why
 		return nil

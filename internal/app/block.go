@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,7 +67,51 @@ func blockFacts(ctx context.Context) block.Facts {
 	bc := BlockCallerOf(ctx)
 	f := bc.Facts
 	f.Map = bc.Map
+	f.Flows, f.FlowsRead = observedFlows(bc.Declare.Fleet)
 	return f
+}
+
+// callSources are the kinds of fleet source that observe calls between
+// services.
+var callSources = []string{fleet.SourceKindMira, fleet.SourceKindMesh, fleet.SourceKindTraces, fleet.SourceKindOTLPReceiver}
+
+// observedFlows are the calls snap observed between services, one per
+// environment they ran in (none known: one with no environment), each saying
+// whether a contract declares it, and whether a source that observes calls
+// was read: without one, no call is known to run.
+func observedFlows(snap *fleet.FleetSnapshot) ([]block.Flow, bool) {
+	if snap == nil || !slices.ContainsFunc(snap.Sources, func(s fleet.SourceState) bool {
+		return slices.Contains(callSources, s.Kind) && s.Status != fleet.SourceUnavailable
+	}) {
+		return nil, false
+	}
+	name := func(k fleet.ServiceKey) string {
+		if rec := snap.Services[k]; rec != nil {
+			return rec.Name
+		}
+		return string(k)
+	}
+	declared := map[[2]fleet.ServiceKey]bool{}
+	for _, rel := range snap.Relationships {
+		if rel.Provenance == fleet.ProvenanceDeclared || rel.Provenance == fleet.ProvenanceDeclaredObserved {
+			declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}] = true
+		}
+	}
+	var out []block.Flow
+	for _, rel := range snap.Relationships {
+		if rel.Provenance != fleet.ProvenanceObserved && rel.Provenance != fleet.ProvenanceDeclaredObserved {
+			continue
+		}
+		f := block.Flow{From: name(rel.FromService), To: name(rel.ToService), Declared: declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}]}
+		envs := snap.CallEnvironments(rel)
+		if envs == nil {
+			envs = []string{""} // where it ran is unknown
+		}
+		for _, f.Environment = range envs {
+			out = append(out, f)
+		}
+	}
+	return out, true
 }
 
 // errNoPlatformMap is why availability is unknown when the caller names no
@@ -104,11 +149,17 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 // advertises one. A missing list (blocks.publishers and blocks.catalogs
 // empty) is an empty one, read; an unread detection or an operator that
 // advertises none leaves Read false, so an import waits for a person.
+// Whether the cluster's CNI enforces FQDN egress policies comes from the
+// same detection, with or without a trust list.
 func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
-	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	return block.Facts{Read: true, Trust: d.Trust}
+	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	if d.Trust != nil {
+		f.Read, f.Trust = true, d.Trust
+	}
+	return f
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -355,14 +406,14 @@ func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle,
 
 // Head is the digest of repo's newest version, "" when the registry holds
 // no such repository or no version in it, read through the registry the
-// caller's declare engine writes to.
+// caller's declare engine writes to. A preview's revision is never the head.
 func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
 		return "", err
 	}
-	tag := semver.Newest(tags)
+	tag := semver.Newest(block.WithoutPreviews(tags))
 	if tag == "" {
 		return "", nil
 	}
@@ -377,15 +428,15 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 }
 
 // Previous is the pinned reference of the newest version of r's repository
-// below r's version, no digest when none is, read through the registry the
-// caller's declare engine writes to.
+// below r's version that no preview published, no digest when none is, read
+// through the registry the caller's declare engine writes to.
 func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
 	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, r.Repo)
 	if err != nil {
 		return block.Ref{}, err
 	}
-	for _, t := range semver.Filter(tags) {
+	for _, t := range semver.Filter(block.WithoutPreviews(tags)) {
 		if semver.Compare(t, r.Version) >= 0 {
 			continue
 		}

@@ -354,3 +354,14 @@ func (pl environmentPlanner) Publish(ctx context.Context, p block.Plan, a block.
 	}
 	return block.Ref{Repo: "operations/" + op.Metadata.Namespace + "/" + op.Metadata.Name}, nil
 }
+
+// PreviewOffering is the environment offering named name (vcluster when
+// empty) as a preview's environment names it (fleet.Query.PreviewOffering),
+// read from the caller's view of the fleet, else from registry's.
+func (s *Service) PreviewOffering(ctx context.Context, registry, name string) (contract.EnvironmentOffering, error) {
+	snap, err := s.environmentFleet(ctx, registry, BlockCallerOf(ctx).Declare.Detected)
+	if err != nil {
+		return contract.EnvironmentOffering{}, err
+	}
+	return fleet.NewQuery(snap).PreviewOffering(name)
+}

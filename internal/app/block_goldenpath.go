@@ -174,7 +174,7 @@ func withOriginRule(m block.PlatformMap, rule block.MapAssignment) block.Platfor
 // the values c's edit sets per offering (values: offering -> values;
 // environments: environment -> offering -> values).
 func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := BlockCallerOf(ctx).Declare
+	req := withPreview(BlockCallerOf(ctx).Declare, c)
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "inferred":

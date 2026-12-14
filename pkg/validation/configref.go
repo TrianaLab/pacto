@@ -371,6 +371,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		} else if _, offering, _ := offeringDoc(r); !offering || !opts.OfferingValuesApart {
 			checkRefValues(&res, at+".values", i, "configuration "+cfg.Name, cfg, r, refs)
 		}
+		checkInterfaceRefs(&res, at+".values", c, cfg, r)
 		if r.Offering != nil {
 			connectionNote(&res, at+".ref", cfg.Name, r)
 		}

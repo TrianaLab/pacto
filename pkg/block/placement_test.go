@@ -75,6 +75,23 @@ func TestPlacementTargetsAndLimitsChecked(t *testing.T) {
 // namespace (labels and node selector), quota, limit range and default
 // deny, each with the labelling contract; a cluster or offering target and
 // an environment with no limits carry only what applies.
+// defaultDenyKeepsDNS checks objs, a placement's objects: the default deny
+// covers ingress and egress, every pod keeps kube-dns, and each object
+// names the placement it comes from.
+func defaultDenyKeepsDNS(t *testing.T, objs []Object) {
+	t.Helper()
+	deny, dns := objs[3]["spec"].(map[string]any), objs[4]["spec"].(map[string]any)
+	if !slices.Equal(deny["policyTypes"].([]any), []any{"Ingress", "Egress"}) || objs[4]["metadata"].(map[string]any)["name"] != "pacto-staging-dns" ||
+		dns["egress"].([]any)[0].(map[string]any)["ports"].([]any)[0].(map[string]any)["port"] != int64(53) {
+		t.Fatalf("deny %v dns %v", deny, dns)
+	}
+	for _, o := range objs {
+		if o["metadata"].(map[string]any)["annotations"].(map[string]any)[AnnotationFrom] != "placement/staging-team-a" {
+			t.Fatalf("%v", o["metadata"])
+		}
+	}
+}
+
 func TestEnvironmentObjectsCarryTheLimits(t *testing.T) {
 	m := limitedMap()
 	objs := EnvironmentObjects("staging-team-a", m, Placement{"staging", PlacementTarget{Cluster: "team-a", Namespace: "staging"}})
@@ -86,9 +103,10 @@ func TestEnvironmentObjectsCarryTheLimits(t *testing.T) {
 			t.Errorf("%v labels %v", o["kind"], labels)
 		}
 	}
-	if !slices.Equal(kinds, []string{"Namespace", "ResourceQuota", "LimitRange", "NetworkPolicy"}) {
+	if !slices.Equal(kinds, []string{"Namespace", "ResourceQuota", "LimitRange", "NetworkPolicy", "NetworkPolicy"}) {
 		t.Fatalf("kinds %v", kinds)
 	}
+	defaultDenyKeepsDNS(t, objs)
 	meta := objs[0]["metadata"].(map[string]any)
 	if meta["name"] != "staging" || meta["labels"].(map[string]any)["tier"] != "staging" ||
 		meta["annotations"].(map[string]any)["scheduler.alpha.kubernetes.io/node-selector"] != "pool=shared" {
@@ -129,7 +147,7 @@ func TestLimitsBindToTheTargetClusterOpenAPI(t *testing.T) {
 	if len(rs) != 0 || len(notes) != 0 {
 		t.Fatalf("limits the cluster accepts: %+v %+v", rs, notes)
 	}
-	rs, _ = CheckLimits(t.Context(), "staging", objs, read)
+	rs, _ = CheckLimits(t.Context(), "staging", objs[:4], read)
 	if len(rs) != 1 || rs[0].Code != refusal.ParameterOutOfRange || !strings.Contains(rs[0].Message, "NetworkPolicy is not served") {
 		t.Fatalf("a kind the cluster does not serve: %+v", rs)
 	}

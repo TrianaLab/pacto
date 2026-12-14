@@ -392,6 +392,32 @@
             "pattern": "^[A-Z][A-Za-z0-9]{0,62}$"
           }
         },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port"
+          ],
+          "description": "The port and protocol a consumer reaches every adapter of the interface on (pactoVersion 2.6), such as 5432 over TCP for PostgreSQL. An adapter's outputs.endpoint names where; a port it leaves out is this one.",
+          "properties": {
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "description": "The port a consumer connects to."
+            },
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "TCP",
+                "UDP",
+                "SCTP"
+              ],
+              "default": "TCP",
+              "description": "The transport protocol, as a NetworkPolicy port names it."
+            }
+          }
+        },
         "creates": {
           "type": "array",
           "minItems": 1,
@@ -1116,6 +1142,18 @@
             "maxLength": 253,
             "pattern": "^([a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?(/[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?){0,4}|spiffe://[a-z0-9._-]+(/[A-Za-z0-9._~-]+)+)$",
             "description": "On an external dependency with no ref, the canonical identity of the external system it joins (for example stripe, host/corp-legacy.example or aws/rds/123456789012/eu-west-1/orders-db), needed only when its name is not an alias the external catalog knows. On a dependency with a ref, the SPIFFE ID the provider's workload presents (pactoVersion 2.6), for example spiffe://acme.io/ns/payments/sa/ledger."
+          },
+          "cidrs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "description": "The address ranges an external dependency is reached at (pactoVersion 2.6), such as 203.0.113.0/24. In an environment whose placement denies by default, the service's NetworkPolicy allows egress to them. Only on an external dependency.",
+            "items": {
+              "type": "string",
+              "maxLength": 43,
+              "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"
+            }
           },
           "requires": {
             "type": "array",

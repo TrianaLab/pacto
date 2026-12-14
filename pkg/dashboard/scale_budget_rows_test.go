@@ -99,6 +99,7 @@ var httpBudgets = []httpBudget{
 // notPageReads are the GET operations no fleet page reads, each with why.
 var notPageReads = map[string]string{
 	"health":              "liveness probe",
+	"live-stream":         "the event stream that says when to reread: it carries no fleet volume, each page read it triggers has its own row",
 	"fleet-federation":    "what a parent installation reads from this one with its fleet-read token: this installation's own summary by domain, no page read",
 	"fleet-installations": "the child installations a parent reads: sized by installations, never by services",
 	// ponytail: the scale fixture has no OpenCost source, so the cost read answers unknown there; a budget row arrives with a cost fixture.

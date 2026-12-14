@@ -153,13 +153,18 @@ func settingsCaller(ctx context.Context, svc *Service, req DeclareRequest, bc *B
 
 // installedPlatform fills bc with what the installation published under
 // c's registry that a ladder or gate plan is checked against: the platform
-// map and the gate types. Nothing is read without a registry.
+// map and the gate types, and for a service the map its NetworkPolicies
+// render by. Nothing is read without a registry.
 // ponytail: an offering plan still reads no map (its availability per
 // environment stays unjudged); read it here once offering plans run
 // against a reachable registry everywhere.
 func installedPlatform(ctx context.Context, svc *Service, c block.Change, bc *BlockCaller) error {
 	if c.Kind == block.KindPlacement {
 		bc.OpenAPI, bc.Objects = placementOpenAPI(placementCluster(c)), placementObjects(placementCluster(c))
+	}
+	if c.Kind == block.KindService {
+		serviceMap(ctx, svc, c, bc)
+		return nil
 	}
 	if c.Registry == "" || !readsPlatform(c) {
 		return nil
@@ -172,6 +177,16 @@ func installedPlatform(ctx context.Context, svc *Service, c block.Change, bc *Bl
 		bc.Map = &block.PlatformMap{} // none published: no ladder step references the gate
 	}
 	return err
+}
+
+// serviceMap fills bc with the platform map published under c's registry
+// (the caller's when c names none), the environments a service's
+// NetworkPolicies render in: a map that does not read leaves every
+// environment allowing all, as with none.
+func serviceMap(ctx context.Context, svc *Service, c block.Change, bc *BlockCaller) {
+	if reg := cmp.Or(c.Registry, bc.Declare.Registry); reg != "" && svc != nil { // a dashboard test runs with no service
+		bc.Map, bc.MapBase, _ = svc.InstalledMap(ctx, reg)
+	}
 }
 
 // readsPlatform reports whether change c is checked against the installed

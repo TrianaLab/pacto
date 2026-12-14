@@ -178,6 +178,8 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `NEEDS_PACTO_2_4` | `InvalidVersion` |
 | `NEEDS_PACTO_2_5` | `InvalidVersion` |
 | `NEEDS_PACTO_2_6` | `InvalidVersion` |
+| `NoEgressTarget` | `ConfigurationViolation` |
+| `NoPortForPolicy` | `ConfigurationViolation` |
 | `PARSE_ERROR` | `SchemaViolation` |
 | `PERSISTENCE_MISMATCH` | `RuntimeDrift` |
 | `POLICY_ENFORCEMENT_ERROR` | `PolicyViolation` |
@@ -195,8 +197,10 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ParameterOutOfRange` | `ConfigurationViolation` |
 | `ParameterRequired` | `MissingConfiguration` |
 | `ParameterSensitive` | `ConfigurationViolation` |
+| `PublicGatewayWithoutTLS` | `ConfigurationViolation` |
 | `PublicRouteWithoutTLS` | `ConfigurationViolation` |
 | `ReplicasNeedPersistence` | `ConfigurationViolation` |
+| `RoutePortNotAnInterface` | `ConfigurationViolation` |
 | `SCHEMA_ERROR` | `SchemaViolation` |
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `SERVICE_SUCCESSOR_INVALID` | `InvalidReference` |
@@ -208,6 +212,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `VERSION_WITHOUT_REF` | `InvalidDependency` |
 | `VERSION_WITH_REF` | `InvalidDependency` |
 | `WORKLOAD_MISMATCH` | `RuntimeDrift` |
+| `WouldDenyObservedFlow` | `RuntimeDrift` |
 | `WrapWouldChangeWorkload` | `ConfigurationViolation` |
 | `YAML_PARSE_ERROR` | `SchemaViolation` |
 
@@ -231,6 +236,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `ENVIRONMENT_VALUES_UNVERIFIED` | `UnresolvedReference` |
 | `EXTENSION_NOT_APPLIED` | `ConfigurationViolation` |
 | `EXTENSION_NOT_PORTABLE` | `ConfigurationViolation` |
+| `EgressUnenforceable` | `ConfigurationViolation` |
 | `OFFERING_NOT_PORTABLE` | `ConfigurationViolation` |
 | `POLICY_REF_NOT_ENFORCED` | `UnresolvedReference` |
 | `PUBLISH_BUILD_DEPRECATED` | `OutdatedVersion` |

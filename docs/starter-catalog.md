@@ -20,10 +20,12 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `postgresql` | offering | A PostgreSQL database run by CloudNativePG or Amazon RDS, picked per environment, with point-in-time recovery |
 | `bucket` | offering | An S3-compatible bucket |
 | `queue` | offering | A NATS JetStream queue |
-| `http-route` | offering | An HTTP or HTTPS route through the Gateway API; see [Expose a service over HTTPS](expose-a-service.md) |
+| `http-route` | offering | An HTTP or HTTPS route through the Gateway API, behind a gateway of its own or a shared one; see [Expose a service over HTTPS](expose-a-service.md) |
+| `grpc-route` | offering | A gRPC route to a service's gRPC interface through the Gateway API; see [Expose a gRPC interface](expose-a-service.md#expose-a-grpc-interface) |
+| `gateway` | offering | One shared Gateway API gateway the routes of many services attach to; see [Share a gateway](expose-a-service.md#share-a-gateway) |
 | `certificate` | offering | A cert-manager certificate from an allowed issuer |
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
-| `dns-record` | offering | A DNS record published by external-dns |
+| `dns-record` | offering | A DNS record published by external-dns, pointed at a gateway's address when the gateway names it |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
 | `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
@@ -35,6 +37,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
+| `shared-gateway` | golden path | A service with no workload that owns one shared `gateway` |
 
 Each offering implements the canonical interface of its name, published
 beside it under `interfaces/<name>`: the core every implementation honours,
@@ -46,8 +49,8 @@ Each interface and each adapter comes with a Crossplane Configuration
 package: the interface's holds its XRD, an adapter's its Compositions, which
 compose Kubernetes objects in the consumer's namespace with no stored
 credential. Only `awsRds` needs a Crossplane provider, the AWS RDS one signed
-in by workload identity. Only postgresql, vcluster and model keep a `class`,
-a size or a model; on the other offerings the adapter replaces it, and a
+in by workload identity. Only postgresql, vcluster, model and gateway keep a `class`,
+a size, a model or a visibility; on the other offerings the adapter replaces it, and a
 consumer that sets one gets `ParameterNotDeclared`. A setting only one
 adapter takes, such as a cloud secret manager's `region`, is that adapter's
 extension, which the offering's binding sets. Each adapter that needs

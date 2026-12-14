@@ -131,6 +131,10 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `RenderDiffers` | Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ | fix the render, or commit the new golden render when the change is meant | `pacto_block_test` |
 | `ConnectionContainerAmbiguous` | Pacto checked which container of the workload takes the connection Secrets of a managed Stage and the workload has several containers, none named like the service | rename the container that takes the connection Secrets to the service name and publish again | `pacto_delivery_explain` |
 | `ConnectionContainersUnread` | Pacto checked which container of the workload takes the connection Secrets of a managed Stage and could not read the workload's containers, or the Secrets, from the version | make the version and its offerings readable, with the workload as a plain manifest, or accept the unknown as a person | `pacto_delivery_explain` |
+| `NoPortForPolicy` | Pacto checked the port a NetworkPolicy allows a connection on and the interface, route or adapter it reaches declares none | give the interface a port in interfaces[], name an interface with a port in the route, or give the adapter's outputs.endpoint a port | `pacto_block_plan` |
+| `NoEgressTarget` | Pacto checked where a service's egress to an external dependency goes and the dependency names no cidrs, and the cluster reports no CNI that enforces FQDN policies | list the address ranges of the dependency in dependencies[].cidrs | `pacto_block_plan` |
+| `EgressUnenforceable` | Pacto checked the egress it renders against its target and the policy cannot narrow it there: the adapter's endpoint names no pods or address range, or only the CNI's FQDN policy reaches the dependency | give the adapter's outputs.endpoint a selector or cidr, or write the CNI's FQDN policy for the dependency | `pacto_block_plan` |
+| `WouldDenyObservedFlow` | Pacto checked the calls it observed against the connections the contracts declare and one is undeclared, so the default-deny NetworkPolicy would deny it | declare the dependency in the caller's contract (Connect on the canvas), or stop the call before default deny is on | `pacto_block_plan` |
 
 ## Provision
 
@@ -191,6 +195,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
 | `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
 | `ReplicasNeedPersistence` | Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server | set persistence: true, so each replica keeps a volume, or keep replicas at 1 | `pacto_check` |
+| `PublicGatewayWithoutTLS` | Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS | name a certificate configuration in tls.certificate, or make the gateway's class internal | `pacto_check` |
+| `RoutePortNotAnInterface` | Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to | name one of the service's interfaces in interface, and give that interface a port | `pacto_check` |
 
 ## Delivery
 

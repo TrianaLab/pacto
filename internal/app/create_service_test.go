@@ -1782,3 +1782,22 @@ func TestBlockPlanVariables(t *testing.T) {
 		t.Fatalf("%s %s %+v", p3.IntentDigest, p4.IntentDigest, cp)
 	}
 }
+
+// TestCreatePreview: a preview's revision takes no name, and a create a
+// preview runs plans the preview's prerelease with its environment, at an
+// intent digest of its own; the create planned again is unchanged by it.
+func TestCreatePreview(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	reviewed, _ := e.plan(t, e.createReq(t))
+	e.publishBundle(t, e.host+"/acme/invoices", "0.1.0-preview.ab", e.invoicesBaseline("0.1.0-preview.ab", ""), nil)
+	req := e.createReq(t)
+	req.Preview, req.PreviewEnvironments = "cd", []any{map[string]any{"name": "preview-cd", "lifetime": "temporary", "expires": "2026-12-13T14:00:00Z",
+		"offering": map[string]any{"ref": "oci://r/vcluster@sha256:ab", "compatibility": "^2.0.0"}}}
+	pv, d := e.plan(t, req)
+	if pv.Version != "0.1.0-preview.cd" || !strings.Contains(string(d.Contract()), "preview-cd") || pv.IntentDigest == reviewed.IntentDigest {
+		t.Fatalf("%+v\n%s", pv, d.Contract())
+	}
+	if again, _ := e.plan(t, e.createReq(t)); again.IntentDigest != reviewed.IntentDigest || again.Version != firstDeclaration {
+		t.Fatalf("%+v", again)
+	}
+}

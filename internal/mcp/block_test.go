@@ -1077,3 +1077,85 @@ func TestBlockKindsInInstructionsAndAgentContext(t *testing.T) {
 		t.Error("an agent context without pacto_block_plan lists block kinds")
 	}
 }
+
+// TestBlockPublishSet: intent_digests publishes the plans in dependency
+// order as drafts under one change set, which the audit line names; the
+// first failure stops the rest and resume_from retries from it; exactly one
+// of intent_digest and intent_digests, the person acted for, plans of the
+// caller and plans that need no person are required before anything is
+// written.
+func TestBlockPublishSet(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindLadder: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", Change: block.Change{Kind: block.KindService, Name: "orders"}, IntentDigest: "sha256:orders"})
+	plans.put("local", block.Plan{Kind: block.KindLadder, Name: "web", Change: block.Change{Kind: block.KindLadder, Name: "web"}, IntentDigest: "sha256:web"})
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "held", IntentDigest: "sha256:held", NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}})
+	failOn := ""
+	caller := func(ctx context.Context, c block.Change, _ block.Approval) (context.Context, error) {
+		if c.Name == failOn {
+			return nil, errors.New("no cluster")
+		}
+		return ctx, nil
+	}
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, Caller: caller}, plans)
+	buf := &strings.Builder{}
+	ctx := jsonLogger(buf)
+	s := loggedSession(t, ctx, server)
+	publish := func(args map[string]any) *mcpsdk.CallToolResult { return blockCall(t, s, "pacto_block_publish", args) }
+	publishSetInOrder(t, publish, pl, buf)
+	failOn = "web"
+	m := blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "on_behalf_of": "ana"}))
+	steps, _ := m["steps"].([]any)
+	if !strings.HasPrefix(m["changeSet"].(string), "cs-") || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
+		t.Fatalf("%v", m)
+	}
+	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}))
+	if steps, _ = m["steps"].([]any); steps[1].(map[string]any)["status"] != "published" || len(pl.published) != 3 {
+		t.Fatalf("%v", m)
+	}
+	if m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:held"}, "on_behalf_of": "ana"})); m["written"] != false || len(pl.published) != 3 {
+		t.Fatalf("%v", m)
+	}
+	publishSetRefuses(t, publish, pl)
+}
+
+// publishSetInOrder: orders and the ladder it needs publish ladder first as
+// agent drafts under change set canvas-1, which the one audit line names.
+func publishSetInOrder(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolResult, pl *echoPlanner, buf *strings.Builder) {
+	t.Helper()
+	m := blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "change_set": "canvas-1", "on_behalf_of": "ana"}))
+	steps, _ := m["steps"].([]any)
+	if m["changeSet"] != "canvas-1" || len(steps) != 2 || steps[0].(map[string]any)["name"] != "web" || steps[1].(map[string]any)["status"] != "published" ||
+		len(pl.published) != 2 || pl.published[0].ChangeSet != "canvas-1" || !pl.published[1].Agent {
+		t.Fatalf("%v %+v", m, pl.published)
+	}
+	if lines := auditLines(t, buf); len(lines) != 1 || lines[0]["changeSet"] != "canvas-1" {
+		t.Fatalf("audit %v", lines)
+	}
+}
+
+// publishSetRefuses: neither or both of intent_digest and intent_digests,
+// no person acted for, a plan the caller lacks and a resume_from with no
+// change set are refused at their path and write nothing.
+func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolResult, pl *echoPlanner) {
+	t.Helper()
+	for _, c := range []struct {
+		args map[string]any
+		path string
+	}{
+		{map[string]any{"on_behalf_of": "ana"}, "intent_digest"},
+		{map[string]any{"intent_digest": "sha256:web", "intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana"}, "intent_digest"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}}, "on_behalf_of"},
+		{map[string]any{"intent_digests": []any{"sha256:web", "sha256:none"}, "on_behalf_of": "ana"}, "intent_digests[1]"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resumeFrom"},
+	} {
+		if r := structuredRefusal(t, publish(c.args)); r == nil || r.Path != c.path {
+			t.Errorf("%v: %+v", c.args, r)
+		}
+	}
+	if len(pl.published) != 3 {
+		t.Fatalf("a refused call published: %+v", pl.published)
+	}
+}

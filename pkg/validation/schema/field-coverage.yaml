@@ -1047,6 +1047,73 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.conditions[]/invalid
       e2e: []
+  interface.network:
+    meaning: The port and protocol a consumer reaches every adapter of the interface on.
+    runtime: static-only
+    evidence: 'none: the NetworkPolicy Pacto renders from it is the plan''s render, never a runtime fact'
+    rule: 'schema: an object with a port; an adapter endpoint that names no port takes this one'
+    outcomes: SCHEMA_VIOLATION
+    limitations: rendered only where the environment''s placement sets limits.defaultDeny
+    tests:
+      unit:
+      - pkg/block/network_test.go:TestDataEndpoints
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network/invalid
+      e2e: []
+  interface.network.port:
+    meaning: The port a consumer connects to.
+    runtime: static-only
+    evidence: 'none: the NetworkPolicy Pacto renders from it is the plan''s render, never a runtime fact'
+    rule: 'schema: 1-65535'
+    outcomes: SCHEMA_VIOLATION
+    limitations: rendered only where the environment''s placement sets limits.defaultDeny
+    tests:
+      unit:
+      - pkg/block/network_test.go:TestDataEndpoints
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.port/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.port/invalid
+      e2e: []
+  interface.network.protocol:
+    meaning: The transport protocol, as a NetworkPolicy port names it; TCP when absent.
+    runtime: static-only
+    evidence: 'none: the NetworkPolicy Pacto renders from it is the plan''s render, never a runtime fact'
+    rule: 'schema: TCP, UDP or SCTP'
+    outcomes: SCHEMA_VIOLATION
+    limitations: rendered only where the environment''s placement sets limits.defaultDeny
+    tests:
+      unit:
+      - pkg/block/network_test.go:TestDataEndpoints
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol/invalid
+      e2e: []
+    values:
+      TCP:
+        meaning: the TCP transport, which every starter interface uses
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=TCP
+          e2e: []
+      UDP:
+        meaning: the UDP transport
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=UDP
+          e2e: []
+      SCTP:
+        meaning: the SCTP transport
+        runtime: static-only
+        tests:
+          unit: []
+          integration:
+          - tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=SCTP
+          e2e: []
   interface.creates:
     meaning: The ceiling of kinds any adapter may compose.
     runtime: static-only
@@ -2755,6 +2822,34 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/workload-without-ref
       - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].identity/needs-2.5
+      e2e: []
+  dependencies[].cidrs:
+    meaning: The address ranges an external dependency is reached at.
+    runtime: static-only
+    evidence: 'none: the NetworkPolicy Pacto renders from it is the plan''s render, never a runtime fact'
+    rule: 'schema: unique CIDR strings, at least one; read only on an external dependency, where a default-deny environment allows egress to them (NoEgressTarget without them)'
+    outcomes: SCHEMA_VIOLATION, NoEgressTarget at plan time
+    limitations: rendered only where the environment''s placement sets limits.defaultDeny
+    tests:
+      unit:
+      - pkg/block/network_test.go:TestNetworkExternalEgress
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs/invalid
+      e2e: []
+  dependencies[].cidrs[]:
+    meaning: One address range, such as 203.0.113.0/24.
+    runtime: static-only
+    evidence: 'none: the NetworkPolicy Pacto renders from it is the plan''s render, never a runtime fact'
+    rule: 'schema: an address and a prefix length'
+    outcomes: SCHEMA_VIOLATION
+    limitations: rendered only where the environment''s placement sets limits.defaultDeny
+    tests:
+      unit:
+      - pkg/block/network_test.go:TestNetworkExternalEgress
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].cidrs[]/invalid
       e2e: []
   breaks:
     meaning: Deliberate breaking changes this version announces to named consumers.

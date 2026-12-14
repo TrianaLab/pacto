@@ -293,6 +293,13 @@ func TestProvisionNextAction(t *testing.T) {
 	if a := unresolved[0].NextAction; a.Tool != "" || a.Args != nil || a.CLI == "" {
 		t.Errorf("a Stage nobody found named a tool: %+v", a)
 	}
+	// No action, and a Stage nobody found, are left as they are.
+	ResolveStages([]AttentionItem{{}}, nil)
+	notFound := slices.Clone(items)
+	ResolveStages(notFound, func(string, string) (string, string, bool) { return "", "", false })
+	if notFound[0].NextAction != items[0].NextAction {
+		t.Error("an action whose Stage nobody found was replaced")
+	}
 	var asked [2]string
 	ResolveStages(items, func(service, env string) (string, string, bool) {
 		asked = [2]string{service, env}

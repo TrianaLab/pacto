@@ -1,0 +1,96 @@
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+        pacto.trianalab.io/deletion-policy: Delete
+        pacto.trianalab.io/from: '*->checkout/api'
+    labels:
+        app.kubernetes.io/managed-by: pacto
+        pacto.trianalab.io/block: checkout
+        pacto.trianalab.io/block-version: 1.2.0
+        pacto.trianalab.io/environment: staging
+        pacto.trianalab.io/service: checkout
+    name: checkout-from-api
+  spec:
+    ingress:
+        - from:
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    to.pacto.trianalab.io/checkout-api: "true"
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    to.pacto.trianalab.io/checkout: "true"
+          ports:
+            - port: 8080
+              protocol: TCP
+    podSelector:
+        matchLabels:
+            pacto.trianalab.io/service: checkout
+    policyTypes:
+        - Ingress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+        pacto.trianalab.io/deletion-policy: Delete
+        pacto.trianalab.io/from: '*->checkout/rpc'
+    labels:
+        app.kubernetes.io/managed-by: pacto
+        pacto.trianalab.io/block: checkout
+        pacto.trianalab.io/block-version: 1.2.0
+        pacto.trianalab.io/environment: staging
+        pacto.trianalab.io/service: checkout
+    name: checkout-from-rpc
+  spec:
+    ingress:
+        - from:
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    to.pacto.trianalab.io/checkout-rpc: "true"
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    to.pacto.trianalab.io/checkout: "true"
+          ports:
+            - port: 9090
+              protocol: TCP
+    podSelector:
+        matchLabels:
+            pacto.trianalab.io/service: checkout
+    policyTypes:
+        - Ingress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+        pacto.trianalab.io/deletion-policy: Delete
+        pacto.trianalab.io/from: '*->checkout/settlement-reconciliation-batch-for-every-merchant-account'
+    labels:
+        app.kubernetes.io/managed-by: pacto
+        pacto.trianalab.io/block: checkout
+        pacto.trianalab.io/block-version: 1.2.0
+        pacto.trianalab.io/environment: staging
+        pacto.trianalab.io/service: checkout
+    name: checkout-from-settlement-reconciliation-batch-for-ever-20253b99
+  spec:
+    ingress:
+        - from:
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    to.pacto.trianalab.io/checkout-settlement-reconciliation-batch-for-every-mer-475dccde: "true"
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                    to.pacto.trianalab.io/checkout: "true"
+          ports:
+            - port: 7000
+              protocol: TCP
+    podSelector:
+        matchLabels:
+            pacto.trianalab.io/service: checkout
+    policyTypes:
+        - Ingress

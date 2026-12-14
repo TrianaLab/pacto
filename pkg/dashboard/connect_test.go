@@ -25,19 +25,17 @@ func TestConnectRoute(t *testing.T) {
 		t.Fatalf("%s %+v", raw, got)
 	}
 	expectStatus(t, base+"/api/connect?scope=admin", http.StatusUnprocessableEntity)
-	// behind a proxy that ends TLS, the origin is https
+	// Behind a TLS proxy the configuration names https.
 	req, _ := http.NewRequest(http.MethodGet, base+"/api/connect", nil)
 	req.Header.Set("X-Forwarded-Proto", "https")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatal(err)
-	}
-	if raw, _ := json.Marshal(got.Client); !strings.Contains(string(raw), `"https://`) {
-		t.Fatalf("behind TLS: %s", raw)
+	defer func() { _ = resp.Body.Close() }()
+	must := json.NewDecoder(resp.Body).Decode(&got)
+	if raw, _ := json.Marshal(got.Client); must != nil || !strings.Contains(string(raw), `"url":"https://`) {
+		t.Fatalf("%v %s", must, raw)
 	}
 }
 

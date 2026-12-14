@@ -452,7 +452,7 @@ type RawOfferingResource struct {
 // RawProvisioning is one provider report about the resource a consumer
 // revision (Service, Domain, Digest) asked for through its configuration
 // reference or dependency (Kind "configuration" or "dependency", Name). Phase,
-// Provider, ExternalRef, UsageNotReported, Mismatches, Wrap, ExpiresAt, Reason and Environment are set
+// Provider, ExternalRef, UsageNotReported, Mismatches, Wrap, ExpiresAt, Reason, Objects and Environment are set
 // only for an Observed outcome (see [evidence.ProvisionedObservation]).
 // Verified is true only for records accepted through signed envelopes.
 type RawProvisioning struct {
@@ -473,6 +473,8 @@ type RawProvisioning struct {
 	ExpiresAt        *time.Time
 	Reason           string
 	Cluster          *evidence.ProducedCluster
+	// Objects are the native objects the resource composed.
+	Objects []evidence.ProvisionedObject
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

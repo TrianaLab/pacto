@@ -419,15 +419,15 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 36 ||
-		kinds[catalogpack.KindInterface] != 15 || kinds[catalogpack.KindAdapter] != 21 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 40 ||
+		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 23 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each canonical interface it consumes (MQ1) at
 	// the digest the pack lists, and says so in its references.
 	gp := built.Bundles["http-postgres"]
-	for _, ref := range []string{"postgresql", "bucket"} {
-		want := "oci://" + base + "/catalog/interfaces/" + ref + ":1.0.0@" + digests["interface/"+ref]
+	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "1.0.0"} {
+		want := "oci://" + base + "/catalog/interfaces/" + ref + ":" + version + "@" + digests["interface/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
 			t.Errorf("http-postgres does not reference %s", want)
 		}

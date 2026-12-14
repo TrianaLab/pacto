@@ -94,6 +94,9 @@ type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
 	Revision                    string `json:",omitempty"`
+	// Route is the configuration of Service that routes through the
+	// gateway service the use is of, "" for any other use.
+	Route string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing
@@ -274,6 +277,14 @@ type Facts struct {
 	// environment makes available; nil when none was read, which leaves
 	// every environment unjudged.
 	Map *PlatformMap
+	// Flows are the calls between services the installation observed, and
+	// FlowsRead whether any were read: with none read, the calls default
+	// deny would deny are a partial list.
+	Flows     []Flow
+	FlowsRead bool
+	// FQDNEgress says the cluster's CNI enforces FQDN egress policies, so
+	// an external dependency with no cidrs is that policy's to allow.
+	FQDNEgress bool
 }
 
 // InstalledProducer is one package a member's inventory reports installed,
