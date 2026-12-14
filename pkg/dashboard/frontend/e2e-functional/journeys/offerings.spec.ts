@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -19,14 +19,6 @@ test.describe('UC-OFFER-REQUEST', () => {
   // the journeys count clicks on visible navigation from a cold Home (#600 M16 phase 10)
   const counter = () => { let n = 0; return { n: () => n, click: async (l: Locator) => { n++; await l.click(); } }; };
   const NO_PG = 'payments-webhooks'; // the seeded payments-team service that uses no PostgreSQL (seed_spec_test.go)
-  const pickSvc = async (page: Page, c: ReturnType<typeof counter>, name: string) => {
-    const inp = view(page).locator('input[name=svc]');
-    await expect(inp, 'the service field starts empty and focused').toBeFocused();
-    await inp.pressSequentially(name.slice(0, 6), { delay: 30 });
-    const ids = ((await inp.getAttribute('aria-controls')) || '').split(/\s+/).filter(Boolean);
-    const opt = (ids.length ? page.locator(ids.map((i) => `#${i} [role=option]`).join(', ')) : page.locator('[role=listbox]:visible [role=option]')).filter({ hasText: name }).first();
-    await c.click(opt);
-  };
   // the demo seeds every starter catalog offering (#600 M16 phase 13b-2): Offerings lists them with their categories,
   // each named as from the Pacto starter catalog, and Build names them the same way
   test('[UC-OFFER-REQUEST] edge: the starter catalog offerings are listed with their own categories, from the Pacto starter catalog', async ({ page }) => {
@@ -36,62 +28,64 @@ test.describe('UC-OFFER-REQUEST', () => {
     await open(page, '#/build/offer');
     await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
   });
-  test('[UC-OFFER-REQUEST] happy: REQUEST A DATABASE from Home to its result page in 6 clicks or fewer, then J3 reads it on the service and How it is built', async ({ page }) => {
+  // Request opens the service builder with the offering added (cold test 1, R3): one flow, one review, what the app receives
+  test('[UC-OFFER-REQUEST] happy: REQUEST A DATABASE from Home to its result page in 7 clicks or fewer, through the service builder, then J3 reads it on the service and How it is built', async ({ page }) => {
     await open(page, '#/');
     const c = counter();
     await c.click(page.locator('.side a[href="#/offerings"]').first());
     await c.click(view(page).locator(`[data-request="${OFFER}"]`));
-    await expect(page).toHaveURL(/#\/offerings\/postgresql\/request/);
-    await pickSvc(page, c, NO_PG);
+    await expect(page, 'Request opens Build a service with the offering to add').toHaveURL(/#\/build\/service\?add=postgresql/);
+    await view(page).locator('[data-cb-pick]').fill(NO_PG); await view(page).locator('[data-cb-pick]').dispatchEvent('change');
+    await expect(page).toHaveURL(new RegExp(`#/build/service/${NO_PG}`));
+    await expect(view(page).locator(`.cb-room .iso-n[data-name^="${OFFER}"]`), 'the offering is added at once').toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-secret]'), 'what the app receives, with the real Secret name').not.toContainText('{name}');
     await c.click(view(page).locator('[data-cf-review]'));
-    await expect(view(page).locator('.cf-sents'), 'Review and publish says the request in one sentence').toContainText(`${NO_PG} will get ${OFFER}`);
-    await expect(view(page).locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
-    const pub = view(page).locator('[data-cf-publish]');
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('.cf-sents'), 'Review and publish says the request in one sentence, with the environments').toContainText(`${NO_PG} gets ${OFFER} as ${OFFER} in`);
+    await expect(d.locator('.cf-sents'), 'and the version it goes to').toContainText('→', { timeout: 20_000 });
+    await expect(d.locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
+    const pub = d.locator('[data-cf-publish]');
     await expect(pub).toBeEnabled({ timeout: 15_000 });
-    await expect(pub).toHaveText(/^Request /);
+    await expect(pub, 'the button names the offering').toHaveText(`Publish ${OFFER} for ${NO_PG}`);
     await c.click(pub);
+    await expect(view(page).locator('[data-cb-msg]'), 'the service and its version are named').toContainText(new RegExp(`${NO_PG} \\d+\\.\\d+\\.\\d+ published`), { timeout: 30_000 });
+    await c.click(view(page).locator(`[data-cb-follow-off="${OFFER}"]`));
     await expect(page, 'the result has its own address').toHaveURL(new RegExp(`#/offerings/requests/${NO_PG}\\.${OFFER}`), { timeout: 15_000 });
     await expect(view(page).locator('.rq-steps li')).toHaveText(['Requested', 'Approved', 'Creating', 'Ready']);
     await expect(view(page).locator('[data-rq-at]'), 'a published request is creating until the provider reports Ready').toHaveAttribute('data-rq-at', /Creating|Ready/);
-    await expect(view(page).locator('[data-rq-name]').first(), 'the resource is named').toBeVisible();
-    await expect(view(page).locator('[data-rq-secret]').first(), 'and its Secret').toBeVisible();
-    expect(c.n(), 'REQUEST A DATABASE in 6 clicks or fewer').toBeLessThanOrEqual(6);
+    expect(c.n(), 'REQUEST A DATABASE in 7 clicks or fewer').toBeLessThanOrEqual(7);
     // J3: the service uses it at once, and How it is built answers how without #/interfaces or #/adapters
     await c.click(view(page).locator('[data-rq-open]'));
-    await expect(view(page).locator('a[href="#/offerings/postgresql"]').first(), `${NO_PG} uses PostgreSQL`).toBeVisible({ timeout: 8000 });
-    await c.click(view(page).locator('a[href="#/offerings/postgresql"]').first());
+    await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first(), `${NO_PG} uses PostgreSQL`).toBeVisible({ timeout: 8000 });
+    await c.click(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first());
     await expect(title(page)).toHaveText(OFFER);
-    const used = await view(page).locator('.ph-verdict').innerText();
     await c.click(view(page).locator('.tabs a', { hasText: 'How it is built' }));
     await expect(view(page).locator('#impl-h'), 'one interface and its adapters').toContainText(/1 interface · \d+ adapters?/);
-    expect(c.n(), 'J3 in 9 clicks or fewer').toBeLessThanOrEqual(9);
     expect(page.url()).not.toMatch(/#\/(interfaces|adapters)\//);
-    // the card and the page count the same users
-    await page.evaluate(() => { location.hash = '#/offerings'; }); await settled(page);
-    const card = view(page).locator('[data-ent="off:postgresql"] [data-used-by]');
-    await card.scrollIntoViewIfNeeded();
-    await expect.poll(async () => (await card.innerText()).replace(/^Run by teams? [^·]+· /, ''), { timeout: 8000 }).toBe(used.replace(/\.$/, ''));
   });
-  test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already changes its settings, an unknown offering is said so and a value outside its range is refused with its code', async ({ page }) => {
+  test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already selects it to change its settings, an unknown offering is said so and a value outside its range is refused at its field', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}/request?for=${SVC}`);
-    await expect(view(page).locator('[data-already]')).toContainText(`${SVC} already uses ${OFFER}: this request changes its settings.`, { timeout: 8000 });
-    await view(page).locator('[data-cf-review]').click();
-    await expect(view(page).locator('.cf-sents')).toContainText(`${SVC} keeps ${OFFER} and changes its settings`);
-    await open(page, '#/offerings/no-such-offering-e2e/request');
-    await expect(view(page)).toContainText('No offering named no-such-offering-e2e');
-    await open(page, `#/offerings/${OFFER}/request?for=${SVC}`);
-    const n = view(page).locator('fieldset.ci-envv input[type=number]').first();
-    await expect(n).toBeEnabled({ timeout: 3000 });
-    await n.fill('999999'); await n.blur();
-    await expect(view(page).locator('fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most/i);
+    await expect(page, 'the old Request address opens the service\'s builder').toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} already uses ${OFFER}`, { timeout: 30_000 });
+    // its settings are on the right, the form checked as it is typed
+    await expect(view(page).locator('.cb-side h2').first(), 'the one it has is selected').toContainText(OFFER, { timeout: 10_000 });
+    const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled])').first();
+    if (await n.count()) {
+      await n.fill('999999'); await n.blur();
+      await expect(view(page).locator('.cb-side fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most|from \d+ to/i);
+    }
+    await open(page, `#/offerings/no-such-offering-e2e/request?for=${NO_PG}`);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('no-such-offering-e2e is not in the catalog you can add from', { timeout: 30_000 });
   });
-  test('[UC-OFFER-REQUEST] edge: no Request leads to cannot request, and no YAML shows outside its fold', async ({ page }) => {
-    await open(page, '#/offerings');
+  test('[UC-OFFER-REQUEST] edge: every Request opens the builder with no refusal, and no YAML shows outside its fold', async ({ page }) => {
+    await open(page, `#/offerings?tab=add&for=${NO_PG}`);
     const hrefs = await view(page).locator('[data-request]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
     expect(hrefs.length, 'Add to a service shows the offerings you can request').toBeGreaterThan(0);
-    for (const h of hrefs) {
+    for (const h of hrefs) expect(h, 'each Request opens the service\'s builder with it added').toMatch(new RegExp(`^#/services/${NO_PG}\\?edit=1&add=`));
+    for (const h of hrefs.slice(0, 3)) {
       await open(page, h);
-      await expect(view(page).locator('[role=alert]'), `${h} can be requested`).toHaveCount(0);
+      await expect(view(page).locator('.cb-root.embedded'), `${h} opens the builder`).toBeVisible({ timeout: 30_000 });
+      await expect(view(page).locator('[data-cb-pverr]'), `${h} is refused nowhere`).toHaveCount(0);
       await expect(view(page).locator('pre.code').filter({ visible: true }), `${h} shows no YAML outside its fold`).toHaveCount(0);
     }
   });

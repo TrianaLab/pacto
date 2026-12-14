@@ -109,6 +109,10 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
         const why = no ? (no.err ?? no.plan?.refusals?.[0] ?? { code: 'Unknown', message: 'it did not plan' }) : bad2 ? { code: bad2.code || 'Unknown', message: bad2.error ?? 'failed' } : null;
         if (why) s.refused = { code: why.code, message: `${no?.c.kind ?? bad2?.kind} ${no?.c.name ?? bad2?.name}: ${why.message}; it was to run right after the blocks above, which published` };
       }
+      // a change set is said published once the store serves each block it published, as a single publish is, so the
+      // pages read after it (the service's Uses) show it at once (cold test 1, B2)
+      // (each service it changed; a retire or another kind is said at once, as before)
+      await Promise.all((s.steps.steps ?? []).filter((x) => x.status === 'published' && x.kind === 'service' && x.name && x.ref).map((x) => untilServed('service', x.name!, x.ref!)));
       s.published = published(s.steps);
       forget(); window.dispatchEvent(new Event('pacto:refresh'));
       return !s.refused;

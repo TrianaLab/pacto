@@ -20,7 +20,7 @@ const { viewAt } = await import('../../testdata/pages.ts');
 const { route } = await import('../../router.ts');
 const { default: CanonEdit } = await import('../arrives/CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
-const { shapeOf, requestEdit, requestSentence, inputSchemaOf } = await import('../../data/api/offerings.ts');
+const { shapeOf, requestEdit, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: '17.0.0', prov: 'declared', pub: 'ci@acme', src: 'provided by postgresql', xrd: false, fixed: [], tune: [{ k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' }], life: 'supported', consumers: 8, hidden: 0, requestable: true, ...o });
@@ -50,7 +50,7 @@ describe('the catalog pages', () => {
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
-    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/offerings/postgresql/request']]);
+    expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql']]);
     expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     const fold = document.querySelector('[data-not-available]')!;
@@ -113,52 +113,6 @@ describe('the catalog pages', () => {
   const field = (k: string) => document.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="p.${k}"]`)!;
   const set = (k: string, v: string, ev: 'input' | 'change' = 'change') => { const el = field(k); el.value = v; el.dispatchEvent(new Event(ev, { bubbles: true })); flushSync(); };
 
-  it('Request: the service field starts empty and focused with your services first, and a service that uses it already is told the request changes its settings (M16 phase 10)', async () => {
-    entities.mockImplementation(async (q: { text?: string; viewScope?: string }) => {
-      const all = [{ label: 'payments-service', owner: 'payments-team' }, { label: 'orders-service', owner: 'orders-team' }, { label: 'pay-agent', owner: 'payments-team' }];
-      const mine = q.viewScope === 'teams' ? all.filter((r) => r.owner === 'payments-team') : all;
-      return { entities: mine.filter((r) => !q.text || r.label.includes(q.text)), meta: { scope: { scope: q.viewScope } } };
-    });
-    detailRead.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { total: 1, items: [{ consumer: { label: 'payments-service', status: 'Compliant' } }] } } });
-    show('#/offerings/postgresql/request', { off: pg });
-    await settle();
-    const inp = document.querySelector<HTMLInputElement>('input[name="svc"]')!;
-    expect(inp.value).toBe('');
-    expect(document.activeElement).toBe(inp);
-    inp.value = 'pay'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    await settle();
-    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], declaration: 'declared', template: 'exclude', text: 'pay', viewScope: 'teams' }));
-    expect([...document.querySelectorAll('#rq-svcs option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['pay-agent', 'payments-service']);
-    expect(document.querySelector('[data-cf-review]')?.textContent, 'no service: nothing to request').toBe('Nothing to publish');
-    inp.value = 'payments-service'; inp.dispatchEvent(new Event('change', { bubbles: true }));
-    await settle();
-    expect(document.querySelector('[data-already]')?.textContent).toBe('payments-service already uses postgresql: this request changes its settings.');
-    expect(document.querySelector('[data-cf-review]')?.textContent).toBe('Next');
-  });
-
-  it('Request: Next plans the change to the service contract, Review and publish says it in one sentence with the YAML folded, and the result has its own address', async () => {
-    entities.mockResolvedValue({ entities: [] });
-    detailRead.mockRejectedValue(new Error('unread'));
-    blockCheck.mockResolvedValue({ ref: '', refusals: [] });
-    blockPlan.mockResolvedValue({ kind: 'service', name: 'gifts', declarations: 'dependencies:\n- name: postgresql\n', intentDigest: 'sha256:i', refusals: [], impact: [] });
-    blockPublish.mockResolvedValue({ ref: 'oci://r/gifts:1.3.0@sha256:c', draft: false });
-    show('#/offerings/postgresql/request?for=gifts', { off: { ...pg, cat: 'database' } });
-    await settle();
-    expect([field('size').tagName, field('storageGi').type, field('storageGi').min, field('storageGi').max]).toEqual(['SELECT', 'number', '10', '1000']);
-    expect(field('adminPassword').disabled).toBe(true);
-    set('storageGi', '300');
-    document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(blockPlan).toHaveBeenCalledWith({ kind: 'service', name: 'gifts', edit: {
-      add_configuration_refs: [{ name: 'postgresql', ref: 'oci://r/postgresql:17.0.1', required: true, values: { size: 'small', storageGi: 300, highAvailability: false, backups: { retentionDays: 7 } } }],
-    } });
-    expect(document.querySelector('.cf-sents')?.textContent).toContain('gifts will get postgresql 17.0.0, size small, storageGi 300, backups.retentionDays 7, wherever it runs');
-    expect(document.querySelector('details.md:not([open]) summary')?.textContent, 'the YAML folded').toBe('Show the change (YAML)');
-    const pub = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
-    expect(pub.textContent).toBe('Request database');
-    pub.click(); await settle();
-    expect(location.hash).toBe('#/offerings/requests/gifts.postgresql?ref=oci%3A%2F%2Fr%2Fgifts%3A1.3.0%40sha256%3Ac');
-  });
-
   it('draws the input_schema from the parameters: nested by path, required, tier and writeOnly as the API reads them', () => {
     const s = inputSchemaOf(pg.tune);
     expect(s.required).toEqual(['size', 'storageGi']);
@@ -176,7 +130,6 @@ describe('the catalog pages', () => {
     expect(e.set_environment_values).toEqual([{ environment: 'test', configuration: 'postgresql', values: { storageGi: 20 } }]);
     const again = requestEdit(withDep, { size: 'large' }, [], true);
     expect([again.add_dependencies, again.remove_configuration_refs]).toEqual([undefined, ['postgresql']]);
-    expect(requestSentence('payments-service', withDep, { size: 'large', storageGi: '10' }, ['test'], true)).toBe('payments-service keeps postgresql and changes its settings to size large, storageGi 10, backups.retentionDays 7, in test');
   });
 
   // secretsNeverInCode (C0 F18): a writeOnly value keeps the Secret reference the server writes, never a typed value
@@ -394,10 +347,10 @@ describe('the catalog pages', () => {
 
   it('carries the service Request a resource started from, on the catalog card and the offering page', () => {
     show('#/offerings?tab=add&for=gifts', { catalog: cat });
-    expect(document.querySelector('[data-request]')?.getAttribute('href')).toBe('#/offerings/postgresql/request?for=gifts');
+    expect(document.querySelector('[data-request]')?.getAttribute('href')).toBe('#/services/gifts?edit=1&add=postgresql');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?for=gifts', { page: page() });
-    expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/offerings/postgresql/request?for=gifts');
+    expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/services/gifts?edit=1&add=postgresql');
   });
 
   it('draws an inferred golden path as its catalog card: where it was found, Open in the portal, never Use in a service (catalog-19)', async () => {

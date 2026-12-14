@@ -184,16 +184,6 @@ function valuesFor(o: Pick<Off, 'tune'>, c: CfgEntry, vals: Record<string, strin
   }
   return values;
 }
-// The request in one plain sentence, as Review and publish lists it: who gets what, with which values, where
-export function requestSentence(svc: string, o: Pick<Off, 'n' | 'v' | 'tune' | 'snippet'>, vals: Record<string, string>, envs: string[], already: boolean): string {
-  // a value the contract fixes reads only when the request changes it
-  const set = o.tune.flatMap((t) => { const v = (vals[t.k] ?? t.def ?? '').trim(); return !v || lockedWhy(t) || (t.p && t.p.tier !== 'tunable' && v === String(t.def ?? '')) ? [] : [`${t.k} ${v}`]; });
-  const where = envs.length ? `in ${envs.join(' and ')}` : 'wherever it runs';
-  const accepts = o.snippet?.entries?.dependency?.compatibility;
-  return already
-    ? `${svc} keeps ${o.n} and changes its settings${set.length ? ` to ${set.join(', ')}` : ''}, ${where}`
-    : `${svc} will get ${o.n}${o.v ? ` ${o.v}` : ''}${set.length ? `, ${set.join(', ')}` : ''}, ${where}${accepts ? `; accepts ${accepts}` : ''}`;
-}
 
 // A request's result (#600 M16 phase 10) has its own address: the service and the offering it asked for, with the
 // reference the request wrote and whether it waits as a draft, so a reload or a shared link still shows it.
@@ -226,21 +216,6 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   return published || st?.uses ? 2 : 0;
 }
 
-// The services a person may request an offering for, as they type: their own teams' first, then any other declared
-// service they may change, prefix matches before the rest. A failed read of their own is only a shorter list.
-export type SvcChoice = { n: string; team: string; mine: boolean };
-// total: how many services match in all, so a field that lists the first ones says how many it holds back.
-export async function serviceChoices(text: string): Promise<SvcChoice[] & { total?: number; mineTotal?: number }> {
-  const q = { kinds: ['service' as const], declaration: 'declared' as const, template: 'exclude' as const, text: text.trim() || undefined, limit: 20 };
-  // yours: the services of your teams. A server that cannot narrow to them answers the whole fleet (meta.scope says so):
-  // then none is marked yours, rather than every service
-  const [me0, all] = await Promise.all([api.fleetEntities({ ...q, viewScope: 'teams' }).catch(() => null), api.fleetEntities({ ...q, viewScope: 'fleet' })]);
-  const me = me0?.meta?.scope?.scope === 'teams' ? me0 : null;
-  const t = text.trim().toLowerCase(), seen = new Set<string>(), out: SvcChoice[] = [];
-  for (const [l, mine] of [[me, true], [all, false]] as const) for (const r of l?.entities ?? []) if (!seen.has(r.label)) { seen.add(r.label); out.push({ n: r.label, team: r.owner ?? '', mine }); }
-  const rank = (c: SvcChoice) => (c.mine ? 0 : 2) + (c.n.toLowerCase().startsWith(t) ? 0 : 1);
-  return Object.assign(out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n)), { total: all.total, mineTotal: me?.total });
-}
 
 // The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
 export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');
@@ -366,29 +341,9 @@ export async function catalogWithFacts(): Promise<Catalog> {
   return { ...c, offerings: c.offerings.map((o) => withFacts(o, f.get(o.key))) };
 }
 
-// The environments a request can name for a service, as the (the environments of the service's ladder): the ones
-// its current revision declares, each with the values file it names, then the ones its ladder places it in (the delivery
-// members) that the contract does not declare yet, in ladder order, each with the values file environments/<env>.yaml the
-// request adds. null when Pacto could not read the contract (unknown, never none); a delivery read that fails adds none.
-// ponytail: the first page of environments, every one of them: where an offering is available arrives with 515-S13.
-export type SvcEnv = { name: string; file: string; added?: boolean };
-export function serviceEnvs(name: string): Promise<SvcEnv[] | null> {
-  return cached(`offerings:envs:${name}`, async () => {
-    const key = await keyOf('service', name, { template: 'exclude' });
-    const [d, dlv] = await Promise.all([key ? api.fleetEntityDetail('service', key) : null, Promise.resolve().then(() => api.deliveryEnvironments({ service: name })).catch(() => null)]);
-    const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
-    const r = rev ? await api.fleetEntityDetail('revision', rev) : null;
-    if (r?.entity.kind !== 'revision') return null;
-    const own: SvcEnv[] = ((r as RevisionEntityDetail).revision.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file }));
-    const order = (dlv?.ladders ?? []).flatMap((l) => l.stations ?? []);
-    const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; };
-    const placed = [...new Set((dlv?.members ?? []).filter((m) => m.service?.name === name).map((m) => m.environment))].filter((e) => e && !own.some((o) => o.name === e)).sort((a, b) => at(a) - at(b));
-    return [...own, ...placed.map((e) => ({ name: e, file: `environments/${e}.yaml`, added: true }))];
-  }).catch(() => null);
-}
 
-// Request (#600 M16 phase 10): an offering's request screen, for a service when one is named
-export const requestHref = (offering: string, svc = '') => `#/offerings/${encodeURIComponent(offering)}/request${svc ? `?for=${encodeURIComponent(svc)}` : ''}`;
+// Request: the service builder with the offering added (cold test 1, R3); the router keeps the old request address
+export { requestHref } from '../../router.ts';
 // Used by N (M yours): the same count on the card and the page. Yours counts only when every user is in the preview, so
 // a number that cannot be counted is left out rather than guessed.
 export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {

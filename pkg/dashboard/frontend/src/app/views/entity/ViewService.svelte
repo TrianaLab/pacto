@@ -45,6 +45,9 @@
   import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
   import { attention, att, todoOf } from '../../data/attention.svelte.ts';
+  import { fixLineOf } from '../../data/fix.ts';
+  import { boxesOf } from '../../data/api/databox.ts';
+  import { untrack } from 'svelte';
   let { m }: { m: ServiceModel } = $props();
   const p = $derived(q());
   // this service's part of the one attention answer: '2 of the payments team's 21'
@@ -57,7 +60,7 @@
   const mayEdit = $derived(m.state !== 'inferred' && canChange(m.team || ''));
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
   const dec = $derived(todo.find((x) => x.group === 'decide'));
-  const fix1 = $derived(todo.find((x) => x.group === 'fix' && x.raw));
+  const fix1 = $derived(todo.find((x) => x.group === 'fix' && x.raw && fixLineOf(x.raw)));
   // then a change it rolls out now (an approved promotion on its way), with what the status says beside it
   const rolling = $derived(m.dlv?.rolling?.length ? `Rolling out to ${m.dlv.rolling.join(' and ')}.` : '');
   const verdict = $derived(dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline);
@@ -106,15 +109,23 @@
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
   const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
-  // Request a resource: the Offerings page's Add to a service, carrying this service
-  const useHref = $derived(`#/offerings?tab=add&for=${enc}`);
+  // Change, Add resource and Request a resource all open the one builder of this service (?edit=1), drawn here in
+  // place of the scene, where Review and publish and Preview live
+  const changeHref = $derived(withQ(`#/services/${enc}`, { edit: '1' }));
+  const useHref = $derived(changeHref);
+  // Change scrolls the builder into view: it is drawn below what the page shows first
+  $effect(() => { if (editing) untrack(() => requestAnimationFrame(() => document.getElementById('svc-map')?.scrollIntoView({ block: 'start' }))); });
+  // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
+  let gw = $state(false);
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); untrack(() => void boxesOf(n).then((c) => { if (n === m.name && c?.some((x) => x.offering === 'gateway')) gw = true; })); });
+  const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
-{#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk }) : x.href} data-why>Why?</a>{#if x.raw}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
+{#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk }) : x.href} data-why>Why?</a>{#if x.raw && fixLineOf(x.raw)}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu /><a class="ovm-i" href={useHref}>Request a resource</a>{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if mayEdit}<a class="ovm-i" href={useHref} data-svc-request="1">Request a resource</a>{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
@@ -122,12 +133,12 @@
   {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
 <SvcLadder {m} title="Where it runs" />
 <div class="grid g2 svc-uses">
-  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span></h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
-  <DataStores svc={m.name} />
+  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
+  <DataStores svc={m.name} add={mayEdit} restore={p.get('restore') === '1'} />
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{m.consumers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if m.consumers.length}<p class="svc-by">{#each m.consumers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)}>{c.name}</a>{/each}{#if m.consumers.length > 8} · {m.consumers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
 <!-- the same scene in its Edit mode (#452 item 15): what it uses, what calls it and what it calls, changed in place -->
-<div id="svc-map">{#if editing}<ServiceBuilder svc={m.name} embedded />{:else}<Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>{#if mayEdit}<p class="svc-editl"><a class="btn sm" href={withQ(`#/services/${enc}`, { edit: '1' })} data-svc-edit="1" title="Add a database, a backup or a route, connect it to other services and publish the change">Edit what {m.name} uses</a></p>{/if}{/if}</div>
+<div id="svc-map">{#if editing}<ServiceBuilder svc={m.name} embedded />{:else}<Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>{/if}</div>
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />

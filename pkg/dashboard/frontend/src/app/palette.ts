@@ -19,6 +19,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
   A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
+  // a change and a restore of a service you have not named yet: Build a service asks which (cold test 1, B4/B5)
+  A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'), A('Restore a database', '#/build/service?restore=1', 'restore recover point in time snapshot backup rollback database'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'),
@@ -28,6 +30,14 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
   A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
 ];
+
+// The commands one service answers to (cold test 1, B4/B5): change it in its builder, where Review and publish and Preview
+// live; add a database to it; restore one of its databases. On the service's own page, and for each service a search names.
+export function svcCommands(n: string): PaletteItem[] {
+  const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
+  return [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, `${b}&find=database`, 'add database resource postgres postgresql cache queue bucket request offering'),
+    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships'), A(`Restore a database of ${n}`, `#/services/${e}?restore=1`, 'restore recover point in time snapshot backup rollback')];
+}
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.

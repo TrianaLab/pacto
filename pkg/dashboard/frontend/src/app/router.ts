@@ -50,6 +50,9 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 
+// Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
+// builder with the offering added; without one, Build a service, which adds it once a service is picked
+export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${encodeURIComponent(svc)}?edit=1&add=${encodeURIComponent(offering)}` : `#/build/service?add=${encodeURIComponent(offering)}`);
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
@@ -91,6 +94,10 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   // (?accept=1 offers a found one, ?bind=<env> opens a binding) lands on Build's page of the same offering
   const oe = path.match(/^\/offerings\/([^/]+)\/?$/);
   if (oe && oe[1] !== 'requests' && (q.has('accept') || q.has('bind'))) { if (q.has('bind')) q.set('tab', 'built'); return '#/build/offer/' + oe[1] + '?' + q; }
+  // Request is the service builder (cold test 1, R3): one flow adds an offering to a service, with one review, one preview
+  // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
+  const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);
+  if (rq) return requestHref(decodeURIComponent(rq[1]), q.get('for') ?? q.get('svc') ?? '');
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });

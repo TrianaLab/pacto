@@ -20,8 +20,11 @@
     tools?: Snippet;
     // the edit mode (the canvas of Build): models drag on the ground, a model's port connects, palette items drop
     edit?: IsoEdit;
+    // the wheel scrolls the page and zooms only with Ctrl or Cmd held (a pinch sends Ctrl too): a scene inside a page
+    // that scrolls (the builder) never traps the wheel; the buttons and keys still zoom
+    ctrlZoom?: boolean;
   };
-  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools, edit }: Props = $props();
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools, edit, ctrlZoom = false }: Props = $props();
   const LVN = ['Groups', 'Services', 'Names', 'Details'];
   let gen = $state(0);
   let far = $state(false);
@@ -116,7 +119,7 @@
   $effect(() => {
     const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
     let wheelT = 0;
-    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg')) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
+    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (ctrlZoom && !e.ctrlKey && !e.metaKey)) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
     let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
     // edit mode: a model's port starts a connection, a model's body moves it on the ground (snapped to whole cells)
     let mv: { n: INode; x: number; y: number; nx: number; ny: number; lx: number; ly: number; moved: boolean } | null = null;

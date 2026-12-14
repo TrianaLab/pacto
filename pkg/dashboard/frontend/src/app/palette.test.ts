@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands } from './palette.ts';
 import { paletteItem } from './data/api/home.ts';
 
 const items = [
@@ -82,5 +82,21 @@ describe('palette answers (#600 M16 phase 3)', () => {
   it('opens a person by email address or @handle', () => {
     expect(paletteGroups('alice@example.com', [], [], () => []).groups[0].list[0]).toMatchObject({ k: 'Person', h: '#/people/alice%40example.com' });
     expect(paletteGroups('@alice', [], [], () => []).groups[0].list[0]).toMatchObject({ k: 'Person', t: 'alice', h: '#/people/alice' });
+  });
+});
+
+describe('cold test 1: a service\'s commands (B4, B5)', () => {
+  const items = [...PAL_ACTIONS, ...svcCommands('payments-webhooks')];
+  const titles = (q: string) => paletteGroups(q, items, [], () => []).groups.flatMap((g) => g.list.map((r) => r.t));
+  it('finds Change, Add a database and Preview a change for the service, each opening its builder', () => {
+    expect(titles('change payments')).toContain('Change payments-webhooks');
+    expect(titles('database')).toContain('Add a database to payments-webhooks');
+    expect(titles('preview')).toEqual(expect.arrayContaining(['Preview a change', 'Preview a change to payments-webhooks']));
+    expect(titles('temporary')).toContain('Preview a change to payments-webhooks');
+    expect(svcCommands('payments-webhooks')[1].h).toBe('#/services/payments-webhooks?edit=1&find=database');
+  });
+  it('restore, recover, point in time and snapshot find Restore', () => {
+    for (const q of ['restore', 'recover', 'point in time', 'snapshot']) expect(titles(q), q).toEqual(expect.arrayContaining(['Restore a database', 'Restore a database of payments-webhooks']));
+    expect(svcCommands('payments-webhooks')[3].h).toBe('#/services/payments-webhooks?restore=1');
   });
 });

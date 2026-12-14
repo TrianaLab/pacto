@@ -4,6 +4,8 @@
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
 import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
+import type { Refusal } from '../../data/errors.ts';
+import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { kindOfOffering } from '../../iso/geo.ts';
 
@@ -27,6 +29,8 @@ export type CNode = {
   pub?: boolean;
   // a published offering whose values were changed here: its configuration is written again with them
   changed?: boolean;
+  // what a golden path brings: drawn with the draft it starts, written by the golden path's start, never planned here
+  tmpl?: string;
 };
 // route: a service's interface sent through a gateway service; dep: a service calls another; claim: a service takes an
 // offering; attach: an attachable offering onto a target (an offering node, a service or the room's environment)
@@ -244,26 +248,93 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
   return { now, later };
 }
 
-// What the canvas changes, one plain sentence a node or edge, as Review and publish lists them
-export function sentencesOf(c: Canvas): string[] {
+// What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
+// and the claim it brings with it are one item (its parts), and a claim names the environments it reaches.
+export type ChangeItem = { text: string; parts?: string[] };
+export function changeItemsOf(c: Canvas, envs: readonly string[] = []): ChangeItem[] {
   const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
   const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
-  const out = c.nodes.filter(isNew).map((n) => `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}`);
-  for (const e of c.edges.filter((x) => !x.pub)) {
+  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}` }));
+  const where = envs.length ? ` in ${andList([...envs])}` : '';
+  const draft = c.edges.filter((x) => !x.pub);
+  const said = (e: CEdge) => {
     const a = nm(e.from), b = nm(e.to), t = node(c, e.to);
     // the edges of a service this publish creates run right after it, in the same change set
     const after = [e.from, e.kind === 'attach' ? ownerOf(c, e.from) : ''].map((i) => node(c, i ?? '')).find((n) => n && isNew(n));
     const tail = after ? `, right after ${after.name} is created` : '';
-    if (e.kind === 'claim') out.push(`${a} gets ${t?.offering} as ${b}${tail}`);
-    else if (e.kind === 'route') out.push(`Route ${a}'s interface ${e.port} through ${b}${tail}`);
-    else if (e.kind === 'dep') out.push(`${a} calls ${b}; ${a} restarts on publish${tail}`);
-    else out.push(`Attach ${a} to ${b}${tail}`);
+    if (e.kind === 'claim') return `${a} gets ${t?.offering} as ${b}${attachable0(c, e.to) ? '' : where}${tail}`;
+    if (e.kind === 'route') return `Route ${a}'s interface ${e.port} through ${b}${tail}`;
+    if (e.kind === 'dep') return `${a} calls ${b}; ${a} restarts on publish${tail}`;
+    return `Attach ${a} to ${b}${tail}`;
+  };
+  for (const e of draft) {
+    // the claim an attachment brings is said with it
+    if (e.kind === 'claim' && attachable0(c, e.to)) continue;
+    const brought = e.kind === 'attach' ? draft.find((x) => x.kind === 'claim' && x.to === e.from) : undefined;
+    out.push(brought ? { text: said(e), parts: [said(brought), said(e)] } : { text: said(e) });
   }
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push(`${nm(ownerOf(c, n.id) ?? '')} writes ${n.name} again with its new values`);
-  for (const g of c.gone ?? []) out.push(g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}`);
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push(`${n.name} waits for a service to use it`);
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: `${nm(ownerOf(c, n.id) ?? '')} writes ${n.name} again with its new values` });
+  for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
 }
+// an offering node that is attached to something (the source of an attach edge): its claim is said with the attachment
+const attachable0 = (c: Canvas, nid: string) => c.edges.some((x) => x.kind === 'attach' && x.from === nid && !x.pub);
+export const sentencesOf = (c: Canvas): string[] => changeItemsOf(c).map((i) => i.text);
+
+// ── cold test 1 (2026-12-14) ──
+// a new block's values: its defaults, and the smallest size class its enum offers (a default of large means three
+// instances nobody asked for)
+const SIZES = ['nano', 'micro', 'xsmall', 'xs', 'small', 's', 'medium', 'm', 'large', 'l', 'xlarge', 'xl', '2xlarge', 'xxl'];
+export function defaultsOf(o: Pick<Off, 'tune'>): Record<string, string> {
+  return Object.fromEntries(o.tune.flatMap((t) => {
+    const sized = /(^|\.)(class|size)$/i.test(t.k) ? (t.vals ?? []).filter((v) => SIZES.includes(v.toLowerCase())).sort((a, b) => SIZES.indexOf(a.toLowerCase()) - SIZES.indexOf(b.toLowerCase()))[0] : undefined;
+    const v = sized ?? t.def;
+    return v == null ? [] : [[t.k, String(v)]];
+  }));
+}
+// The required values a block written by this publish leaves empty: the review blocks on them, so no review says OK
+// while a field is empty. A route through a shared gateway takes the gateway's certificate, login and DNS.
+export function missingOf(c: Canvas, offs: readonly Off[]): { node: CNode; keys: string[] }[] {
+  return c.nodes.flatMap((n) => {
+    if (n.kind !== 'offering' || n.tmpl || (n.pub && !n.changed)) return [];
+    const o = offs.find((x) => x.n === n.offering);
+    const viaGw = o?.fam === 'route' && !!n.values?.gateway;
+    const keys = (o?.tune ?? []).filter((t) => t.p?.required && !t.p.sensitive && !(viaGw && /^(tls|auth|dns)\./.test(t.k)) && !String(n.values?.[t.k] ?? t.def ?? '').trim()).map((t) => t.k);
+    return keys.length ? [{ node: n, keys }] : [];
+  });
+}
+const plainKey = (k: string) => (k.split('.').pop() ?? k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
+  const m = missingOf(c, offs);
+  if (!m.length) return null;
+  return { code: 'ValuesMissing', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map(plainKey))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
+}
+// whether a block runs today, in plain words: only a published block a target runs does
+export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean }): string {
+  if (!o.pub) return 'A draft: nothing runs until you publish';
+  if (o.running) return 'It runs today';
+  return o.claimed ? 'Requested: it is created where its service runs' : 'Published, not running yet';
+}
+// The services the Add list offers beside the offerings: the shared gateways first, marked; never the one it edits or
+// one already placed, never a name an offering already carries (the platform service behind it) and never a raw key
+// (k8s:…/…), which reads as no name at all.
+export function otherServicesOf(names: readonly string[], offs: readonly Off[], gws: readonly string[], scope: string, placed: readonly string[]): { n: string; gw: boolean }[] {
+  const offered = new Set(offs.map((o) => o.n));
+  return names.filter((n) => n !== scope && !placed.includes(n) && !offered.has(n) && !/[:/]/.test(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
+}
+// a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
+type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
+export function withGateways(s: Sch, gws: readonly string[]): Sch {
+  if (!gws.length || !s.properties?.gateway) return s;
+  return { ...s, properties: { ...s.properties, gateway: { ...s.properties.gateway, enum: [...gws] } } };
+}
+// the version a plan publishes: service.version in its declarations; '' when they name none
+export const versionOf = (decl: string) => /^service:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*["']?([^\s"']+)/m.exec(decl)?.[1] ?? '';
+// the Secret an offering gives the app, its {name} filled with the configuration's name
+export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}', name);
+// a golden-path draft's name: the team and the template (payments-http-service), never a bare svc
+export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp);
 
 // the canvas draft of one environment, kept in the tab like the platform map draft; a draft that does not parse starts over
 const KEY = 'pacto-canvas-draft';
@@ -387,7 +458,7 @@ export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
     const t = at[e.to] ?? at[e.from], free = at[e.to] ? e.from : e.to;
     if (!t || at[free]) continue;
-    let q = { x: t.x + CELL / 2, y: t.y + CELL / 2 }; while (busy(q)) q = { x: q.x + 2, y: q.y - 2 };
+    let q = { x: t.x + CELL, y: t.y + CELL }; while (busy(q)) q = { x: q.x + 3, y: q.y - 3 };
     at[free] = q;
   }
   c.nodes.filter((n) => !at[n.id]).forEach((n, i) => { let q = at2(((i % 4) - 1.5) * 2, -(CELL + 2) - Math.floor(i / 4) * 3); while (busy(q)) q = { x: q.x - 2, y: q.y + 2 }; at[n.id] = q; });

@@ -2150,4 +2150,11 @@ main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
 .cb-room .cb-bar > .actions { margin: 0; flex: none; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 .cb-mode { display: inline-flex; gap: var(--sp-1); }
-.cb-pvbar { display: flex; align-items: center; gap: var(--sp-2); }
+.cb-pvrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
+.cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.cb-pvsaid { color: var(--c-ok); }
+.cb-follow { margin: 0; font-size: var(--text-sm); }
+.cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }
+.cb-parts > summary { cursor: pointer; }
+.cb-parts ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-3); }

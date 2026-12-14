@@ -512,7 +512,12 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     // Overview: To do, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
-    expect(heads().slice(0, 3)).toEqual(['To do', 'Uses 3', 'Is called by 1']);
+    // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
+    expect(heads().slice(0, 4)).toEqual(['To do', 'Uses 3 Add resource', 'Data Add', 'Is called by 1']);
+    expect(document.querySelector('[data-svc-change]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
+    expect(document.querySelector('[data-svc-addres]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
+    expect(document.querySelector('[data-svc-data-add]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&find=database');
+    expect(document.body.textContent, 'one Change at the top, no second entry point under the drawing').not.toContain('Edit what payments-service uses');
     expect(heads()).toEqual(expect.arrayContaining(['What Pacto did last 24 hours', 'All findings 1']));
     expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent)).toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio", "fraud-service?Can't tellaccepts ^1.0.0"]);
     // what runs, read from one target, and the Stage history of each environment it is delivered to

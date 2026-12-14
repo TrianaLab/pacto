@@ -20,7 +20,7 @@
   const flow = createBlockFlow(() => (line ? [{ kind: 'service', name: line.svc, edit: { [line.path]: to.trim() } }] : []));
   const sentences = $derived<Sentence[]>(line && to.trim() && to.trim() !== line.from ? [{ text: `${line.dep}: accept ${line.from || 'any version'} → ${to.trim()}`, remove: () => (to = line!.from) }] : []);
   const spec = $derived(promptOf(probSpec(problemsOf([{ ...it, severity: it.severity === 'info' ? 'warning' : it.severity }])[0])));
-  function open() { to = line?.to ?? ''; flow.reset(); openDialog({ kind: 'custom', label: `Fix ${svc}`, body: dlg }); }
+  function open() { to = line?.to ?? ''; flow.reset(); openDialog({ kind: 'custom', label: line ? `Fix ${svc}` : `What to do about ${svc}`, body: dlg }); }
 </script>
 
 {#snippet form()}
@@ -29,7 +29,7 @@
   <label class="fld"><span>Versions of {line!.dep} {svc} accepts</span><input data-fix-to bind:value={to} oninput={() => flow.reset()} autocomplete="off" spellcheck="false"></label>
 {/snippet}
 {#snippet dlg()}
-  <h2 tabindex="-1">Fix {svc}</h2>
+  <h2 tabindex="-1">{line ? `Fix ${svc}` : `What to do about ${svc}`}</h2>
   <p>{it.reason || it.summary || it.label}</p>
   {#if line}<ChangeFlow {flow} kind="service" name={line.svc} home="#/services/{encodeURIComponent(line.svc)}" {sentences} edit={form} />
   {:else}<p data-fix-next>{it.nextStep || 'Pacto names no next step for this finding.'}</p>
@@ -38,4 +38,5 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} onclick={open}>Fix</button>
+<!-- a finding Pacto cannot change from here is never offered as a Fix: the button says what it opens -->
+<button type="button" class="btn sm{primary && line ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-can={line ? '1' : undefined} onclick={open}>{line ? 'Fix' : 'What to do'}</button>

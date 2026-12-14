@@ -4,7 +4,7 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS, svcCommands } from '../../palette.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
@@ -349,7 +349,12 @@ export function installPalette(wait = 200) {
     const seq = ++palSeq;
     palT = setTimeout(async () => {
       const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s), placeItems(s)]);
-      const hits = [...ents, ...stages, ...advs, ...places];
+      // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
+      const here = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+      // (a named service only when the search names exactly one, so its commands never crowd out the other results)
+      const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
+      const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
+      const hits = [...named.flatMap(svcCommands), ...ents, ...stages, ...advs, ...places];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
     }, wait);

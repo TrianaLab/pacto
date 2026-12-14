@@ -71,7 +71,7 @@ describe('the port router', () => {
 
   it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
     expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
-    expect(route('#/offerings/postgresql/request')).toMatchObject({ kind: 'area' });
+    expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql' });
     expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
     expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
     expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
@@ -120,7 +120,9 @@ const DELETED: [from: string, to: string][] = [
   ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
   ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings/agents'],
   ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
-  ['#/offerings/postgresql/create?step=1&svc=gifts', '#/offerings/postgresql/request?step=1&svc=gifts'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
+  ['#/offerings/postgresql/create?step=1&svc=gifts', '#/services/gifts?edit=1&add=postgresql'],
+  // Request is the service builder with the offering added (cold test 1, R3)
+  ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
 ];

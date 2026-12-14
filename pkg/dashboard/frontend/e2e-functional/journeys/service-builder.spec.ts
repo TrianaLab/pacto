@@ -186,9 +186,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar).toContainText(/left/);
     expect(await geometry(page), 'a clean drawing in preview').toEqual([]);
     const mins = async () => { const t = (await bar.textContent()) ?? ''; const m = /(?:(\d+) h )?(\d+) min left/.exec(t); return m ? +(m[1] ?? 0) * 60 + +m[2] : 0; };
+    // B10: the preview has its own row; its status, time left and every control fit inside it
+    const fits = await page.evaluate(() => { const row = document.querySelector('.cb-pvrow')!.getBoundingClientRect(); return [...document.querySelectorAll('.cb-pvrow .btn, .cb-pvrow .cb-pvst')].every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= row.left - 1 && r.right <= row.right + 1 && r.right <= innerWidth; }) && [...document.querySelectorAll('.cb-pvst')].every((e) => e.scrollWidth <= e.clientWidth + 1); });
+    expect(fits, 'nothing of the preview is cut off').toBe(true);
     const before = await mins();
-    await view(page).locator('[data-cb-extend]').click();
-    await expect.poll(mins, { timeout: 20_000, message: 'two more hours' }).toBeGreaterThanOrEqual(before + 110);
+    await view(page).locator('[data-cb-extend]').dblclick();
+    await expect(view(page).locator('[data-cb-pvsaid]'), 'the new end is confirmed').toContainText('Extended: it now ends at', { timeout: 20_000 });
+    await expect.poll(mins, { timeout: 20_000, message: 'two more hours, once for a double click' }).toBeGreaterThanOrEqual(before + 110);
+    expect(await mins(), 'a double click extends once').toBeLessThan(before + 240);
     await expect(bar, 'still running after the extend').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     // the same preview, opened from a link (a to-do, the Delivery list), offers Extend and Discard
     const name = await page.evaluate(() => document.querySelector('[data-cb-pv] b')?.textContent?.replace(/^Preview /, '') ?? '');
@@ -268,6 +273,174 @@ test.describe('UC-SERVICE-BUILD', () => {
     await it.click();
     await expect(named(page, 's3-bucket').locator('use').first(), 'on the service as that model').toHaveAttribute('href', '#iso-m-offering-bucket');
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} uses s3-bucket`);
+  });
+
+  // ── cold test 1 (2026-12-14) ──
+  test('[UC-SERVICE-BUILD] happy: R3 Request on Offerings and Request a resource open the same builder, the offering added, with what the app receives', async ({ page }) => {
+    await open(page, `#/offerings?tab=add&for=${SVC}`);
+    await view(page).locator('[data-request="postgresql"]').click();
+    await expect(page).toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));
+    await expect(view(page).locator('.cb-root.embedded h2.cb-h1')).toHaveText(`Editing ${SVC}`);
+    await expect(named(page, 'postgresql'), 'the offering is added').toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-edgewords]')).toContainText(`${SVC} uses postgresql`);
+    // C2: the real Secret name, the keys as environment variables with an example, optional names that read as names
+    await expect(view(page).locator('[data-cb-secret]')).not.toContainText('{name}');
+    await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
+    await expect(view(page).locator('[data-cb-envmap]').first()).toHaveAttribute('placeholder', 'Other name (optional)');
+    await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
+    // C1: one item in Your changes for the claim
+    await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
+    await expect(view(page).locator('[data-cb-changes] li')).toHaveCount(1);
+    // C5: the review says the environments and the version, and the button names the offering
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
+    await expect(d.locator('.cf-sents')).toContainText(/\d+\.\d+\.\d+ → \d+\.\d+\.\d+/, { timeout: 20_000 });
+    await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
+    // More > Request a resource opens the same builder
+    await open(page, `#/services/${SVC}`);
+    await page.locator('main .view.on .ph-more summary').click();
+    await expect(page.locator('[data-svc-request]').first()).toHaveAttribute('href', `#/services/${SVC}?edit=1`);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: B4 the service page shows Data with Add, Add resource beside Uses and one Change that opens the builder; the palette has the commands', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    await expect(view(page).locator('[data-svc-nodata]'), 'an empty Data section says so').toHaveText(/This service has no database yet/, { timeout: 20_000 });
+    await expect(view(page).locator('[data-svc-data-add]')).toHaveAttribute('href', `#/services/${SVC}?edit=1&find=database`);
+    await expect(view(page).locator('#s-uses-h [data-svc-addres]')).toHaveText('Add resource');
+    await expect(view(page).getByText(`Edit what ${SVC} uses`), 'no second entry point under the drawing').toHaveCount(0);
+    await view(page).locator('[data-svc-change]').click();
+    await expect(view(page).locator('.cb-root.embedded')).toBeVisible();
+    await expect.poll(async () => (await view(page).locator('#svc-map').boundingBox())?.y ?? 9999, { message: 'Change brings the builder into view' }).toBeLessThan(400);
+    await expect(view(page).locator('[data-cb-preview]'), 'where Preview lives').toBeVisible();
+    // Add on the Data section searches the Add list for a database
+    await open(page, `#/services/${SVC}?edit=1&find=database`);
+    await expect(view(page).locator('[data-cb-pq]')).toHaveValue('database');
+    // the palette: Change, Add a database and Preview a change
+    await open(page, `#/services/${SVC}`);
+    await page.locator('#top-search').click();
+    for (const [q, t] of [['change', `Change ${SVC}`], ['database', `Add a database to ${SVC}`], ['preview', `Preview a change to ${SVC}`]]) {
+      await page.locator('#sq').fill(q);
+      await expect(page.locator('#sres [role=option]').filter({ hasText: t }).first(), q).toBeVisible({ timeout: 10_000 });
+    }
+  });
+
+  test('[UC-SERVICE-BUILD] edge: B1 a certificate asks for its host and issuer and the review blocks while they are empty; a block runs today only when a target runs it', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await named(page, SVC).click();
+    // no target of it reports the environment test (its targets run in staging and production): never It runs today
+    await expect(view(page).locator('[data-cb-runs]'), `nothing runs ${SVC} in ${ENV}`).toHaveText(/^Published, not running yet/);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    await pal(page, 'certificate');
+    await named(page, 'certificate').click();
+    await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
+    await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
+    await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-tri="Problem"]'), 'the review names what is missing').toContainText(/needs its host/, { timeout: 20_000 });
+    await expect(d.locator('[data-tri="OK"]'), 'never OK while a field is empty').toHaveCount(0);
+    await expect(d.locator('[data-cf-publish]')).toBeDisabled();
+    // C1: the certificate block is labelled, and its claim and attachment are one item with its parts
+    await d.locator('[data-cf-keep]').click();
+    await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
+    await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
+    const grouped = view(page).locator('[data-cb-changes] details.cb-parts');
+    await expect(grouped).toHaveCount(1);
+    await expect(grouped.locator('summary')).toContainText('Attach certificate to postgresql');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: C1 the Add list shows no duplicate of an offering and no raw key; B6 shared gateways come first, marked', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    for (const w of ['certificate', 'cache']) {
+      await view(page).locator('[data-cb-pq]').fill(w);
+      await expect(view(page).locator(`[data-cb-palsvc="${w}"]`), `${w} shows once, as the offering`).toHaveCount(0);
+    }
+    await view(page).locator('[data-cb-pq]').fill('');
+    expect(await view(page).locator('[data-cb-palsvc]').evaluateAll((b) => b.map((x) => x.getAttribute('data-cb-palsvc')).filter((n) => /[:/]/.test(n ?? ''))), 'no raw key').toEqual([]);
+    await view(page).locator('details.cb-grp summary', { hasText: 'Other services' }).click();
+    const first = view(page).locator('[data-cb-palsvc]').first();
+    await expect(first).toHaveAttribute('data-cb-palsvc', 'edge-gateway');
+    await expect(first).toContainText('shared gateway');
+  });
+
+  test('[UC-SERVICE-BUILD] happy: B6 a shared gateway says so on its page and routes a service through it in the builder', async ({ page }) => {
+    await open(page, '#/services/edge-gateway');
+    await expect(view(page).locator('[data-svc-gw]')).toHaveText('shared gateway', { timeout: 20_000 });
+    await view(page).locator('[data-svc-through]').click();
+    await expect(page).toHaveURL(/#\/build\/service\?through=edge-gateway/);
+    await view(page).locator('[data-cb-pick]').fill(SVC); await view(page).locator('[data-cb-pick]').dispatchEvent('change');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 30_000 });
+    await view(page).locator('[data-cf-review]').click();
+    await expect(page.locator('[data-cf-drawer] [data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+  });
+
+  test('[UC-SERVICE-BUILD] edge: B7 an empty name says so at the field and keeps the draft; C10 a golden-path draft is named after it and owned by your team', async ({ page }) => {
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="golden-path"]').first().click();
+    const name = view(page).locator('[data-cb-name-input]');
+    await expect(name, 'the name takes the focus').toBeFocused();
+    await expect(name, 'named after the team and the template, never svc').toHaveValue(/^payments-/);
+    await expect(view(page).locator('[data-cb-owner]'), 'owned by your team').toHaveValue('payments');
+    const was = await name.inputValue();
+    await name.fill(''); await name.press('Tab');
+    await expect(view(page).locator('[data-cb-name-err]')).toContainText('Give it a name');
+    await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`Build ${was}`);
+    await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
+    await name.fill('payments-notify'); await name.press('Tab');
+    await expect(view(page).locator('h1')).toHaveText('Build payments-notify');
+    await expect(view(page).locator('[data-cb-name-err]')).toHaveCount(0);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: C3 Back up this database puts a backup on it with its schedule and a storage location picked from a list', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    const add = view(page).locator('[data-cb-addbackup]');
+    test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
+    await expect(add).toHaveText('Back up this database');
+    await add.click();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('backs up postgresql');
+    const loc = view(page).locator('.cb-side select[name$="storageLocation"]');
+    await expect(loc, 'a list with a default').toHaveValue('default');
+  });
+
+  test('[UC-SERVICE-BUILD] happy: B5 a database with a backup offers Restore… in the builder and on the service page, and the palette finds restore', async ({ page }) => {
+    await open(page, '#/services/subscriptions');
+    const r = view(page).locator('[data-svc-restore="database"]');
+    await expect(r, 'the Data section offers Restore…').toHaveText('Restore…', { timeout: 20_000 });
+    await expect(r).toHaveAttribute('href', '#/services/subscriptions/data/database');
+    await page.locator('#top-search').click();
+    for (const q of ['restore', 'recover', 'point in time', 'snapshot']) {
+      await page.locator('#sq').fill(q);
+      await expect(page.locator('#sres [role=option]').filter({ hasText: 'Restore a database of subscriptions' }).first(), q).toBeVisible({ timeout: 10_000 });
+    }
+    await page.keyboard.press('Escape');
+    await open(page, '#/build/service/subscriptions');
+    await named(page, 'database').click({ timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-restore]')).toHaveAttribute('href', '#/services/subscriptions/data/database');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: the wheel over the drawing scrolls the page; Ctrl and the wheel zoom it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page, `#/services/${SVC}?edit=1`); await ready(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const b = (await room(page).locator('svg.iso-svg').boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, Math.min(b.y + 40, 700));
+    const zoom = () => room(page).locator('.visually-hidden[aria-live]').first().textContent();
+    const z0 = await zoom();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page scrolled' }).toBeGreaterThan(0);
+    expect(await zoom(), 'the drawing did not zoom').toBe(z0);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: Use this template on a template\'s page starts a service from it in Build a service', async ({ page }) => {
+    await open(page, '#/services/http-service');
+    const use = view(page).locator('[data-svc-usetmpl]');
+    test.skip(!(await use.count()), 'the demo shows no template page for http-service');
+    await use.click();
+    await expect(view(page).locator('[data-cb-name-input]')).toHaveValue(/http-service/, { timeout: 20_000 });
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {

@@ -1,4 +1,4 @@
-import { PAL_ACTIONS } from '../../palette.ts';
+import { PAL_ACTIONS, svcCommands } from '../../palette.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
@@ -151,7 +151,8 @@ describe('home data: the palette index', () => {
     expect(spy.mock.calls[0][0]).toMatchObject({ text: 'ord' });
     // the palette's commands stay, the hits follow them
     expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
-    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual(PAL_ACTIONS.map((x) => x.h));
+    // and each service the search names brings its commands (cold test 1, B4/B5)
+    expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders').map((x) => x.h)]);
     vi.useRealTimers();
   });
 });

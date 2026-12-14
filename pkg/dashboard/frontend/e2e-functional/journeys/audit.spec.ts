@@ -162,11 +162,14 @@ test.describe('UC-GP-CREATE', () => {
 
 test.describe('UC-OFFER-REQUEST', () => {
   test('[UC-OFFER-REQUEST] happy: every screen of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
-    await open(page, '#/offerings/postgresql/request?for=payments-service');
+    // Request is the service builder with the offering added (cold test 1, R3)
+    await open(page, '#/offerings/postgresql/request?for=payments-webhooks');
+    await expect(view(page).locator('.cb-room .iso-n[data-name^="postgresql"]')).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
-    await expect(view(page).locator('[data-cf-publish]'), 'Review and publish leads to Request').toBeEnabled({ timeout: 15_000 });
-    await view(page).locator('[data-cf-publish]').click();
-    await expect(page, 'and Request to its result').toHaveURL(/#\/offerings\/requests\/payments-service\.postgresql/, { timeout: 15_000 });
+    await expect(page.locator('[data-cf-drawer] [data-cf-publish]'), 'Review and publish leads to Publish').toBeEnabled({ timeout: 15_000 });
+    await page.locator('[data-cf-drawer] [data-cf-publish]').click();
+    await view(page).locator('[data-cb-follow-off="postgresql"]').click({ timeout: 30_000 });
+    await expect(page, 'and Publish to its result').toHaveURL(/#\/offerings\/requests\/payments-webhooks\.postgresql/, { timeout: 15_000 });
     await expect(view(page).locator('[data-rq-open]'), 'whose way forward opens the service').toBeVisible();
   });
 });

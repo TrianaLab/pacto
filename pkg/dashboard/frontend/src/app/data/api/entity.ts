@@ -198,7 +198,9 @@ export type Dep = Row & { key?: string; name: string; ext: boolean; required: bo
   // claim: what the contract declares for it (its ref, pacto.lock pin, behavioural requirements), read on the contract page
   claim?: components['schemas']['Fleet.DeclaredClaim'] };
 export type ServiceModel = {
-  kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
+  kind: 'service'; name: string; key: string; team: string;
+  // a golden path's template: its page offers Use this template, which starts a service from it in the builder
+  template?: boolean; domain: string; version: string; revKey?: string; summary: string;
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
   contacts: { type: string; value: string; purpose: string }[]; contactsTruncated: boolean;
   status: Status | null; state: string; meta: Meta;
@@ -305,7 +307,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   // current revision's; with no revision read they are unknown and Edit owner leaves them as they are
   return {
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
-    kind: 'service', name, key, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
+    kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: s.currentRevision?.version ?? '', revKey: s.currentRevision?.key,
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both

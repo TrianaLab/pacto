@@ -54,7 +54,7 @@ describe('MeQueueHTML', () => {
     expect(fix[0].querySelector('.mq-t')!.textContent).toBe('e: raise readiness to 80');
     expect(fix[0].querySelector('.mq-keeps')!.textContent).toBe('Keeps e 1.3.0 waiting at prod');
     expect(fix[1].querySelector('.mq-keeps')!.textContent).toBe('Not keeping a release waiting');
-    expect([...fix[0].querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?', 'Fix']);
+    expect([...fix[0].querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?', 'What to do']);
     expect(fix[0].querySelector('a.mq-main')!.getAttribute('href')).toMatch(/drill=checks%3Ae%3Areadiness/);
     // no text lives only in a tooltip
     for (const el of document.querySelectorAll('#me-queue [title]')) expect(document.querySelector('#me-queue')!.textContent).toContain(el.getAttribute('title'));

@@ -17,7 +17,7 @@ test.describe('UC-BACKUP', () => {
     await expect(page).toHaveURL(/#\/services\/subscriptions/);
     await expect(view(page).locator('[data-svc-data]'), 'the service lists its data stores').toBeVisible({ timeout: 20_000 });
     await expect(view(page).locator('[data-svc-box="database"]')).toContainText(/backed up|last backup failed|no run yet/);
-    await view(page).locator('[data-svc-box="database"] a').click(); clicks++;
+    await view(page).locator('[data-svc-box="database"] a.t1').click(); clicks++;
     const b = view(page).locator('[data-db-backups]');
     await expect(b, 'the box shows its Backups').toBeVisible({ timeout: 20_000 });
     await expect(b.locator('[data-db-run]').first(), 'its runs, newest first').toBeVisible();
@@ -36,9 +36,10 @@ test.describe('UC-BACKUP', () => {
     // an offering that declares no restore: no section either
     await open(page, '#/services/gift-cards/data/database');
     await expect(view(page).locator('[data-db-backups]')).toHaveCount(0);
-    // a stateless service lists no data store and no restore
+    // a stateless service says it has no database yet and offers no restore
     await open(page, '#/services/mobile-bff');
-    await expect(view(page).locator('[data-svc-data]')).toHaveCount(0);
+    await expect(view(page).locator('[data-svc-nodata]')).toContainText('This service has no database yet', { timeout: 20_000 });
+    await expect(view(page).locator('[data-svc-restore]')).toHaveCount(0);
     await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ })).toHaveCount(0);
   });
 });

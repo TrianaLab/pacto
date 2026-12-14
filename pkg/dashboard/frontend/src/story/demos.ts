@@ -209,14 +209,13 @@ export const OFFER: Story = {
 };
 
 // ---- Request infrastructure ----
+// Request opens the service builder with the offering added (cold test 1, R3): one flow, one review, what the app receives
 const RSVC = 'payments-webhooks'; // the payments service with no database yet (the seed spec)
 const ROFF = 'postgresql';
-const REQ = `#/offerings/${ROFF}/request?for=${RSVC}`;
-const svcInput = () => q<HTMLInputElement>('#app input[name=svc]');
-const option = () => [...document.querySelectorAll<HTMLElement>('[role=listbox] [role=option]')].find((o) => o.textContent?.includes(RSVC) && o.getClientRects().length > 0) ?? null;
-const chosen = () => option()?.getAttribute('aria-selected') === 'true';
-// the service is picked: the field names it and the list is closed or marks it chosen
-const picked = () => path() === `/offerings/${ROFF}/request` && svcInput()?.value === RSVC && (!option() || chosen());
+const pickIn = () => q<HTMLInputElement>('#app [data-cb-pick]');
+const onBuilder = () => path() === `/build/service/${RSVC}`;
+const added = () => onBuilder() && !!q('#app .cb-room .iso-n[data-name^="' + ROFF + '"]');
+const follow = () => q<HTMLAnchorElement>(`#app [data-cb-follow-off="${ROFF}"]`);
 const onResult = () => path() === `/offerings/requests/${RSVC}.${ROFF}`;
 const rqAt = () => q<HTMLElement>('#app [data-rq-at]');
 const usesLink = () => q<HTMLElement>(`#app #svc-infra a[href="#/offerings/${ROFF}"]`);
@@ -238,44 +237,41 @@ export const REQUEST: Story = {
     step({
       id: 'find', act: 'find', pace: 'hold', action: `Request ${ROFF}.`, detected: 'request opened',
       narration: `Offerings lists what your platform offers. Request ${ROFF}, the database.`,
-      route: () => stay(path() === '/offerings' || path().startsWith(`/offerings/${ROFF}/request`), '#/offerings'),
+      route: () => stay(path() === '/offerings' || path().startsWith('/build/service'), '#/offerings'),
       target: () => q<HTMLElement>(`#app [data-request="${ROFF}"]`),
-      done: () => path() === `/offerings/${ROFF}/request`,
-      result: svcInput,
+      done: () => path().startsWith('/build/service'),
+      result: pickIn,
     }),
     step({
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
-      narration: `Type ${RSVC}, a payments service with no database yet, and pick it.`,
-      route: () => stay(path() === `/offerings/${ROFF}/request`, `#/offerings/${ROFF}/request`),
-      target: () => (chosen() ? null : option()) ?? svcInput(),
-      done: picked,
-      result: svcInput,
-      // the reader's own moves: type the name, then pick it from the list
+      narration: `Type ${RSVC}, a payments service with no database yet, and pick it: its builder opens with ${ROFF} added.`,
+      route: () => stay(path().startsWith('/build/service'), `#/build/service?add=${ROFF}`),
+      target: () => pickIn() ?? q<HTMLElement>('#app .cb-room'),
+      done: added,
+      result: () => q<HTMLElement>('#app .cb-side'),
       async skip() {
-        const i = svcInput();
-        if (i && !option()) { i.focus(); i.value = RSVC; i.dispatchEvent(new Event('input', { bubbles: true })); }
-        await until(option);
-        click(option());
-        await until(picked);
+        const i = pickIn();
+        if (i) { i.focus(); i.value = RSVC; i.dispatchEvent(new Event('change', { bubbles: true })); }
+        await until(added, 150);
       },
     }),
     step({
-      id: 'review', act: 'review', pace: 'hold', action: 'Review and request.', detected: 'requested',
-      narration: `Press Next to review it: Pacto says in one sentence what ${RSVC} gets. Then request it.`,
-      route: () => stay(path() === `/offerings/${ROFF}/request` || onResult(), REQ),
-      target: () => q<HTMLElement>('#app [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
-      done: onResult,
-      result: rqAt,
+      id: 'review', act: 'review', pace: 'hold', action: 'Review and publish.', detected: 'requested',
+      narration: `Review and publish: Pacto says in one sentence what ${RSVC} gets and checks it. Then publish it.`,
+      route: () => stay(onBuilder() || onResult(), `#/build/service/${RSVC}?add=${ROFF}`),
+      target: () => q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
+      done: () => !!follow() || onResult(),
+      result: follow,
       async skip() {
-        if (!q('#app [data-cf-publish]')) { click(q('#app [data-cf-review]')); await until(() => q<HTMLButtonElement>('#app [data-cf-publish]:not([disabled])'), 150); }
-        click(q('#app [data-cf-publish]'));
-        await until(onResult, 150);
+        if (!q('[data-cf-drawer] [data-cf-publish]')) { click(q('#app [data-cf-review]')); await until(() => q<HTMLButtonElement>('[data-cf-drawer] [data-cf-publish]:not([disabled])'), 150); }
+        click(q('[data-cf-drawer] [data-cf-publish]'));
+        await until(follow, 300);
       },
     }),
     step({
       id: 'ready', act: 'ready', pace: 'hold', action: 'Watch it become Ready.', detected: 'Ready',
       narration: `The request is a new version of ${RSVC}'s contract. The platform's adapter creates the database: watch the request turn Ready, with the name and the Secret filled in.`,
-      route: () => stay(onResult(), `#/offerings/requests/${RSVC}.${ROFF}`),
+      route: () => stay(onResult(), follow()?.getAttribute('href') ?? `#/offerings/requests/${RSVC}.${ROFF}`),
       // the steps and the facts that fill in, so the coach goes under both
       target: () => q<HTMLElement>('#app [data-rq-status]') ?? rqAt(),
       done: () => rqAt()?.dataset.rqAt === 'Ready',

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -274,5 +274,80 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(extendMinutes('2026-12-14T15:30:00Z', now, 120)).toBe(330);
     expect(extendMinutes('2026-12-14T11:00:00Z', now, 120), 'already past its end: from now').toBe(120);
     expect(extendMinutes(undefined, now, 120)).toBe(120);
+  });
+
+  // cold test 1 (2026-12-14)
+  it('C5: a new block starts at its defaults with the smallest size class its enum offers', () => {
+    const pg = off('postgresql', 'relational', { tune: [{ k: 'class', kind: 'enum', vals: ['large', 'medium', 'small'], def: 'large' }, { k: 'version', kind: 'enum', vals: ['16', '17'], def: '17' }, { k: 'note', kind: 'any' }] });
+    expect(defaultsOf(pg)).toEqual({ class: 'small', version: '17' });
+  });
+
+  it('B1/B6: a draft block with an empty required field blocks the review and names the fields; a route through a gateway takes the gateway\'s', () => {
+    const cert = off('certificate', 'certificate', { tune: [{ k: 'host', kind: 'any', p: { required: true } as never }, { k: 'issuer', kind: 'any', p: { required: true } as never }, { k: 'durationDays', kind: 'range', def: '90' }] });
+    const route = off('http-route', 'route', { tune: [{ k: 'host', kind: 'any', def: 'x.example.com', p: { required: true } as never }, { k: 'tls.certificate', kind: 'any', p: { required: true } as never }, { k: 'gateway', kind: 'any' }] });
+    const c = empty();
+    const n = addNode(c, { kind: 'offering', name: 'tls', offering: 'certificate', values: {} });
+    expect(missingOf(c, [cert])).toEqual([{ node: n, keys: ['host', 'issuer'] }]);
+    expect(blockedOf(c, [cert])?.message).toBe('tls needs its host and issuer: select it and fill them in.');
+    n.values = { host: 'pay.example.com', issuer: 'letsencrypt' };
+    expect(blockedOf(c, [cert])).toBeNull();
+    const r = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: {} });
+    expect(missingOf(c, [route]).map((x) => x.keys)).toEqual([['tls.certificate']]);
+    r.values = { gateway: 'edge-gateway' };
+    expect(missingOf(c, [route]), 'the shared gateway serves the certificate').toEqual([]);
+    // a published block that was not changed is never judged here
+    addNode(c, { kind: 'offering', name: 'old', offering: 'certificate', pub: true });
+    expect(missingOf(c, [cert, route])).toEqual([]);
+  });
+
+  it('C1: one action is one item in Your changes, with its parts; a claim says the environments it reaches', () => {
+    const c = empty();
+    const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
+    edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
+    const items = changeItemsOf(c, ['test', 'prod']);
+    expect(items.map((i) => i.text)).toEqual(['a gets postgresql as db in test and prod', 'Attach tls to db']);
+    expect(items[1].parts).toEqual(['a gets certificate as tls', 'Attach tls to db']);
+    expect(sentencesOf(c)).toEqual(['a gets postgresql as db', 'Attach tls to db']);
+  });
+
+  it('B1: says it runs today only when a target runs it', () => {
+    expect(runWords({ pub: true, running: true })).toBe('It runs today');
+    expect(runWords({ pub: true, running: false })).toBe('Published, not running yet');
+    expect(runWords({ pub: true, running: false, claimed: true })).toBe('Requested: it is created where its service runs');
+    expect(runWords({ pub: false, running: false })).toBe('A draft: nothing runs until you publish');
+  });
+
+  it('C1/B6: Other services lists shared gateways first, and never a name an offering carries or a raw key', () => {
+    const l = otherServicesOf(['zeta', 'certificate', 'k8s:5b0c6c3e/cache-x', 'edge-gateway', 'alpha', 'me', 'placed'], OFFS, ['edge-gateway'], 'me', ['placed']);
+    expect(l).toEqual([{ n: 'edge-gateway', gw: true }, { n: 'alpha', gw: false }, { n: 'zeta', gw: false }]);
+  });
+
+  it('B6: a route\'s gateway field picks from the shared gateways', () => {
+    const s = { type: 'object', properties: { gateway: { type: 'string' }, host: { type: 'string' } } };
+    expect(withGateways(s, ['edge-gateway']).properties!.gateway.enum).toEqual(['edge-gateway']);
+    expect(withGateways(s, []).properties!.gateway.enum).toBeUndefined();
+  });
+
+  it('B3/C5: reads the version a plan publishes; C2: fills in the Secret name', () => {
+    expect(versionOf('pactoVersion: "2.4"\nservice:\n  name: a\n  version: 1.9.0\n  owner: team\n')).toBe('1.9.0');
+    expect(versionOf('')).toBe('');
+    expect(secretName('{name}-app', 'orders-db')).toBe('orders-db-app');
+    expect(secretName('', 'orders-db')).toBe('');
+  });
+
+  it('C10: a golden-path draft is named after its template and the team', () => {
+    const c = empty();
+    expect(templateName(c, 'http-service', 'payments')).toBe('payments-http-service');
+    svc(c, 'payments-http-service');
+    expect(templateName(c, 'http-service', 'payments')).toBe('payments-http-service-2');
+    expect(templateName(c, 'shared-gateway', '')).toBe('shared-gateway');
+  });
+
+  it('C1: an attachment stands beside what it attaches to, a full row away, so both name plates show', () => {
+    const c = empty();
+    const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
+    edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
+    const at = scopeLayout(c, a.id), up = (id: string) => at[id].x + at[id].y;
+    expect(up(cert.id) - up(db.id), 'a whole row below its database').toBeGreaterThanOrEqual(2 * CELL);
   });
 });

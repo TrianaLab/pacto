@@ -6,13 +6,16 @@
   import { untrack } from 'svelte';
   import { api } from '../../../lib/api.ts';
   import { refusalOf } from '../../data/errors.ts';
-  import type { Canvas, CEdge } from './canvas.ts';
+  import { node, secretName, type Canvas, type CEdge } from './canvas.ts';
 
-  let { edge, offering, env, disabled = false, onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; disabled?: boolean; onchange: (m: Record<string, string>) => void } = $props();
+  let { c, edge, offering, env, disabled = false, onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; disabled?: boolean; onchange: (m: Record<string, string>) => void } = $props();
   type Conn = Awaited<ReturnType<typeof api.blockConnection>>;
   let conn = $state<Conn | null>(null);
   let why = $state('');
   $effect(() => { const o = offering, e = env; untrack(() => { conn = null; why = ''; api.blockConnection(o, e).then((x) => (conn = x), (err) => (why = refusalOf(err).message)); }); });
+  // the Secret by its real name: the offering's template filled with the configuration's name
+  const secret = $derived(conn?.secret ? secretName(conn.secret, node(c, edge.to)?.name ?? offering) : `${offering}'s connection Secret`);
+  const first = $derived(conn?.keys?.[0]);
   // the plan judges each name (the kernel refuses one that is no environment variable name)
   function set(key: string, v: string) {
     const t = v.trim();
@@ -28,8 +31,8 @@
 {:else if conn.unread}<p class="more" data-cb-conn-unread>{conn.unread}</p>
 {:else if !conn.keys?.length}<p class="more" data-cb-conn-none>{offering} gives the app no connection Secret{conn.none ? `: ${conn.none}` : ''}.</p>
 {:else}
-  <p class="more">From the Secret <span class="mono">{conn.secret || `${offering}'s connection Secret`}</span>, in each container of the workload:</p>
-  <ul class="rows cb-conn" aria-label="Environment variables the app reads">{#each conn.keys as k (k.key)}<li><label class="cb-f"><span><span class="mono">{k.key}</span> as</span>
-    <input class="mono" value={edge.env?.[k.key] ?? ''} placeholder={k.env} aria-label="Environment variable for {k.key}" data-cb-envmap={k.key} {disabled} onchange={(e) => set(k.key, e.currentTarget.value)} /></label></li>{/each}</ul>
-  <p class="more">Leave a name empty to keep the default.</p>
+  <p class="more" data-cb-conn-how>Each key arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span>.{#if first} For example, your app reads <span class="mono">{first.key}</span> as <span class="mono">${first.env}</span>.{/if}</p>
+  <ul class="rows cb-conn" aria-label="Environment variables the app reads">{#each conn.keys as k (k.key)}<li><label class="cb-f"><span><span class="mono">{k.key}</span> arrives as <span class="mono">{edge.env?.[k.key] || k.env}</span></span>
+    <input class="mono" value={edge.env?.[k.key] ?? ''} placeholder="Other name (optional)" aria-label="Other variable name for {k.key} (optional)" data-cb-envmap={k.key} {disabled} onchange={(e) => set(k.key, e.currentTarget.value)} /></label></li>{/each}</ul>
+  <p class="more">Type another name only when your app reads that key under a different variable.</p>
 {/if}
