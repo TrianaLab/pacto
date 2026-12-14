@@ -461,6 +461,16 @@ route_up() {
   matched() { local s; s="$(member_https)"; [ -n "$s" ] && [ "$s" != 000 ] && [ "$s" != 404 ]; }
   eventually 100 matched || fail "GET https://$PAY_HOST/ through the member's gateway $svc does not match the route: $(member_https)"
   pass "GET https://$PAY_HOST/ through the member's gateway $svc, trusting only the run's CA, answers $(member_https)"
+  # A starter offering reads Ready once it is: the member's adapter never
+  # waits out its ReadyBound on payments' route or certificate.
+  local waits stuck
+  waits="$(vc -n "$IDP_NS" logs deploy/pacto-operator-crossplane-adapter 2>/dev/null | grep -E 'waiting for the change|did not read Ready' || true)"
+  [ -z "$waits" ] || printf '  adapter: %s\n' "${waits//$'\n'/$'\n'  adapter: }"
+  stuck="$(grep -F 'did not read Ready or Failed within the bound' <<<"$waits" || true)"
+  [ -z "$stuck" ] || fail "the member's crossplane adapter waited out its ReadyBound on a change: $stuck"
+  pass "the member's crossplane adapter read every change of payments Ready within its bound"
+  # Where the member's operations spent their time, for the run's timing.
+  vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -r '.items[] | "  timeline: \(.metadata.name) \(.spec.type | split("/") | last) created \(.metadata.creationTimestamp) \([.status.conditions[]? | "\(.type)=\(.status) \(.lastTransitionTime) \(.reason)"] | join(", "))"' 2>/dev/null || true
 }
 # applied_after_break_glass VERSION DIGEST — bob approves the member's held
 # promote, the member's pointer unsuspends at DIGEST pinning the CI identity

@@ -49,6 +49,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/ucond"
 )
 
 // Defaults of a Runner's durations.
@@ -403,9 +404,16 @@ func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existi
 // await waits for the object of c to read Ready or Failed and reports it.
 func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
 	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, at objectRef) (outcome, error) {
+	bound, start := cmp.Or(r.ReadyBound, DefaultReadyBound), r.now()
+	log := r.Log.WithValues("intent", p.Seq, "object", at.ref)
+	log.Info("waiting for the change to read Ready or Failed", "bound", bound.String())
 	obj, err := r.waitReady(ctx, ri, at.name)
 	if err != nil {
 		return outcome{}, err
+	}
+	if ph := Phase(obj); ph != evidence.PhaseReady && ph != evidence.PhaseFailed {
+		log.Info("the change did not read Ready or Failed within the bound", "phase", ph, "waited", r.now().Sub(start).String(),
+			"generation", obj.GetGeneration(), "conditions", ucond.List(obj.Object))
 	}
 	expires, unreadExpiry := statusExpiry(obj)
 	o := outcome{phase: Phase(obj), ref: at.ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry), composed: ComposedRefs(obj)}
