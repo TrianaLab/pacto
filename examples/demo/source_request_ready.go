@@ -2,20 +2,32 @@ package main
 
 import (
 	"encoding/json"
+	"path"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
-// requestReady is the adapter's report on what request c added to the
-// published revision rev: each dependency and configuration it added,
-// created and Ready in each environment the revision declares (one report
-// with no environment when it declares none), named as delivery names a
-// resource, with the Secret its keys are in.
-func requestReady(rev fleet.RawRevision, c block.Change) []fleet.RawProvisioning {
+// requestReady is the adapter's report on the published revision rev after
+// request c: each configuration the revision claims an offering with and
+// each dependency on the provider one claims (the two a request from
+// Offerings writes), plus each dependency c added, created and Ready in each
+// environment the revision declares (one report with no environment when it
+// declares none), named as delivery names a resource, with the Secret its
+// keys are in. An adapter reconciles the whole revision, so what an earlier
+// request added stays Ready on the next one.
+//
+// The Secret is the one the offering's own producers file declares for the
+// claim (claimSecret), so the result page names what the connection panel
+// named before anything was created.
+func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change) []fleet.RawProvisioning {
 	raw, _ := json.Marshal(c.Edit.Set) // decoded JSON values always encode
 	var a requestArgs
 	if json.Unmarshal(raw, &a) != nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
@@ -29,23 +41,48 @@ func requestReady(rev fleet.RawRevision, c block.Change) []fleet.RawProvisioning
 			envs = append(envs, e.Name)
 		}
 	}
-	type use struct{ kind, name string }
+	type use struct{ kind, name, ref string }
 	var uses []use
-	for _, d := range a.AddDependencies {
-		uses = append(uses, use{"dependency", d.Name})
+	claimed := map[string]bool{}
+	for _, cf := range ct.Configurations {
+		if cf.Ref != "" {
+			claimed[cf.Ref] = true
+		}
 	}
-	for _, cf := range a.AddConfigurationRefs {
-		uses = append(uses, use{"configuration", cf.Name})
+	for _, d := range ct.Dependencies {
+		added := slices.ContainsFunc(a.AddDependencies, func(x requestDependency) bool { return x.Name == d.Name })
+		if claimed[d.Ref] || added {
+			uses = append(uses, use{"dependency", d.Name, d.Ref})
+		}
+	}
+	for _, cf := range ct.Configurations {
+		if cf.Ref != "" {
+			uses = append(uses, use{"configuration", cf.Name, cf.Ref})
+		}
 	}
 	var out []fleet.RawProvisioning
 	for _, u := range uses {
 		for _, env := range envs {
 			name := delivery.ResourceName("", ct.Service.Name, u.name, env)
 			out = append(out, fleet.RawProvisioning{Service: ct.Service.Name, Digest: rev.Digest, Kind: u.kind, Name: u.name,
-				Environment: env, Provider: u.name, ExternalRef: name, ConnectionSecret: name + "-conn",
+				Environment: env, Provider: u.name, ExternalRef: name, ConnectionSecret: claimSecret(q, u.ref, env, name),
 				Phase: string(evidence.PhaseReady), Outcome: string(evidence.Observed), Producer: demoAdapter, ProducerKeyID: demoAdapter + "-4b2a9c1e",
 				ObservedAt: time.Now(), Verified: true})
 		}
 	}
 	return out
+}
+
+// claimSecret is the Secret a claim named name of the offering ref names
+// gives the workload in env, as the offering's producers file declares it
+// ("" when it gives none, a backup's); name-conn with no fleet to read.
+//
+// ponytail: the offering is the last segment of ref's repository, as the
+// starter catalog names it.
+func claimSecret(q *fleet.Query, ref, env, name string) string {
+	if q == nil {
+		return name + "-conn"
+	}
+	offering := path.Base(contract.OCIRepository(ref))
+	return strings.ReplaceAll(q.OfferingConnection(offering, env).Secret, producer.SecretNamePlaceholder, name)
 }
