@@ -86,7 +86,11 @@ func (f *fake) Start(c Cmd) (func(), error) {
 		return nil, f.startErr
 	}
 	f.started = append(f.started, c)
-	return func() { f.stopped++ }, nil
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.stopped++
+	}, nil
 }
 
 // ran reports whether any call's argv contains s.
@@ -114,14 +118,24 @@ func (f *fake) call(t *testing.T, s string) Cmd {
 func ok(stdout string) Result { return Result{Stdout: stdout} }
 func bad(out string) Result   { return Result{Exit: 1, Stderr: out} }
 
-// clock is a fake time: sleeping advances it.
-type clock struct{ t time.Time }
+// clock is a fake time: sleeping advances it. Parallel branches share it.
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
 
-func (c *clock) now() time.Time { return c.t }
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
 func (c *clock) sleep(ctx context.Context, d time.Duration) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
 	return nil
 }
@@ -205,7 +219,11 @@ func runnerFor(t *testing.T, root string, sc *Scenario, f *fake, reg http.Handle
 	r := newRunner(sc, f, out, root)
 	c := &clock{t: time.Unix(1_000_000, 0)}
 	r.now, r.sleep = c.now, c.sleep
-	r.dial = func(string) bool { return len(f.started) > 0 }
+	r.dial = func(string) bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.started) > 0
+	}
 	r.vars.env = func(k string) (string, bool) {
 		if k == "HOME" {
 			return "/home", true

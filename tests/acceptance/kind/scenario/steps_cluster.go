@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -112,7 +113,11 @@ func (k *kindCluster) start() {
 		return
 	}
 	done := make(chan Result, 1)
-	go func() { done <- k.create() }()
+	// The creation reads a copy of the scope: the actions it overlaps save.
+	bg, s := *k, *k.s
+	s.saved = maps.Clone(k.s.saved)
+	bg.s = &s
+	go func() { done <- bg.create() }()
 	k.r.clusters[k.name] = done
 }
 

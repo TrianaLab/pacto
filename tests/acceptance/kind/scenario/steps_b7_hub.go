@@ -428,7 +428,9 @@ func (e *eoCtx) person(run, where, sub string, args ...string) error {
 	argv := append([]string{e.v("JOINSIGN"), sub, "-registry", e.v("REG_HOST") + "/" + eoOrg, "-context", "kind-" + e.v("CLUSTER"),
 		"-root", root, "-ready", ready, "-issuer", issuer}, args...)
 	done := make(chan Result, 1)
-	go func() { done <- e.r.runIn(e.ctx, e.s, "", e.reg, "", argv...) }()
+	// The environment is read now: addSigner saves while joinsign runs.
+	c := Cmd{Argv: argv, Env: append(e.s.environ(), e.reg...)}
+	go func() { done <- e.r.cmd.Run(e.ctx, c) }()
 	var raw []byte
 	if err := e.until(60*time.Second, fmt.Sprintf("joinsign %s (%s) writes its trusted root", sub, run), func() (bool, string, error) {
 		raw, _ = os.ReadFile(root)

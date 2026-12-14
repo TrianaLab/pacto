@@ -66,7 +66,9 @@ func (m *memberRequestStep) Run(ctx context.Context, r *Runner, s *scope, _ Acti
 	root, ready, issuer := filepath.Join(f[8], "root-"+run+".json"), filepath.Join(f[8], "ready-"+run), "https://idp-"+run+".acme.test"
 	argv := append([]string{f[1], m.Command, "-registry", f[2], "-context", f[3], "-root", root, "-ready", ready, "-issuer", issuer}, args...)
 	done := make(chan Result, 1)
-	go func() { done <- r.runIn(ctx, s, "", []string{"DOCKER_CONFIG=" + f[4]}, "", argv...) }()
+	// The environment is read now: the trust steps save while joinsign runs.
+	c := Cmd{Argv: argv, Env: append(s.environ(), "DOCKER_CONFIG="+f[4])}
+	go func() { done <- r.cmd.Run(ctx, c) }()
 	what := "joinsign " + m.Command + " (" + run + ")"
 	err = r.poll(ctx, time.Minute, 3*time.Second, what+" writes its trusted root", func() (bool, string, error) {
 		st, err := os.Stat(root)
