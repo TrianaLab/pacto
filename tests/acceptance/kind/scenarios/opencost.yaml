@@ -116,9 +116,13 @@ steps:
   - name: attributed
     title: "STEP 3 (attributed): the cost answer attributes the labelled workload's spend"
     do:
-      - portForward: {namespace: "${OC_NS}", target: svc/opencost, local: "${LOCAL_OC_PORT}", remote: "9003"}
-      # The dashboard runs beside the run until the teardown stops it.
-      - run: [sh, -c, 'cd "$$WORK" && "$$PACTO" dashboard --no-cache --port "$$LOCAL_DASH_PORT" --context "kind-$$CLUSTER" --opencost "name=kind,url=http://127.0.0.1:$$LOCAL_OC_PORT,currency=USD" > "$$WORK/dashboard.log" 2>&1 &']
+      - portForward: {name: opencost, namespace: "${OC_NS}", target: svc/opencost, local: "${LOCAL_OC_PORT}", remote: "9003"}
+      # The dashboard runs beside the run until it ends.
+      - background:
+          name: dashboard
+          argv: ["${PACTO}", dashboard, --no-cache, --port, "${LOCAL_DASH_PORT}", --context, "kind-${CLUSTER}", --opencost, "name=kind,url=http://127.0.0.1:${LOCAL_OC_PORT},currency=USD"]
+          log: ${WORK}/dashboard.log
+        dir: ${WORK}
       - wait:
           timeout: 2m
           check:
@@ -167,8 +171,7 @@ steps:
     do:
       - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/services?text=cost"]
         save: {var: BEFORE, path: "{.meta.completeness}"}
-      - run: [pkill, -f, "port-forward svc/opencost ${LOCAL_OC_PORT}:9003"]
-        because: the OpenCost port-forward stops
+      - stop: opencost
       - wait:
           timeout: 3m
           check:
@@ -195,6 +198,5 @@ diagnostics:
   - run: [tail, -n, "100", "${WORK}/dashboard.log"]
     expect: {exit: any}
 teardown:
-  - run: [pkill, -f, "dashboard --no-cache --port ${LOCAL_DASH_PORT}"]
-    expect: {exit: any}
+  - stop: dashboard
   - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}
