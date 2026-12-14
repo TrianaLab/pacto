@@ -616,13 +616,12 @@
 <div class="cb-root" class:embedded bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
   {#if embedded}<h2 class="h4 cb-h1">Editing {scope}</h2>{:else}<h1 class="cb-h1">{scope ? `Build ${scope}` : 'Build a service'}</h1>{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Preview tries it in a temporary environment. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>
-  {#if envs.length}<label class="cb-envp"><span class="more">in</span><select data-cb-envsel aria-label="Environment the drawing shows" title={envScope} value={env} onchange={(e) => { location.hash = hereQ({ env: e.currentTarget.value }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}</select></label>{/if}
+  {#if envs.length}<label class="cb-envp"><span class="more">in</span><select data-cb-envsel aria-label="Environment the drawing shows" title={envScope} value={env} onchange={(e) => { location.hash = hereQ({ env: e.currentTarget.value }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}</select></label><span class="more" data-cb-envwhy title={envScope}>{runsIn.length > 1 ? `a change reaches ${andList(runsIn)}` : ''}</span>{/if}
   <span class="cb-hsp"></span>
   {#if scope && !embedded && names.includes(scope)}<a class="btn sm" href="#/services/{encodeURIComponent(scope)}" data-cb-svcpage="1">Open its page</a>{/if}
   {#if embedded}<a class="btn sm" href="#/services/{encodeURIComponent(scope)}" data-cb-done="1" title="Leave editing; what you changed stays as a draft in this tab">Done</a>{/if}
   <CodeBtn {code} />
 </header>
-{#if envs.length && read && map}<p class="more cb-envwhy" data-cb-envwhy>{envScope}</p>{/if}
 
 {#if !read}<p class="empty" role="status">Reading the platform…</p>
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>

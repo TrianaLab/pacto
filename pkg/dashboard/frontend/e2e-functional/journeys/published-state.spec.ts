@@ -31,7 +31,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(named(page, SVC).last()).toBeVisible({ timeout: 30_000 });
     // C1: the picker lists the service's own environments and says what it scopes
     await expect(view(page).locator('[data-cb-envsel] option')).toHaveText(['test', 'prod']);
-    await expect(view(page).locator('[data-cb-envwhy]')).toContainText('reaches every environment payments-webhooks runs in: test and prod');
+    await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('a change reaches test and prod');
+    await expect(view(page).locator('[data-cb-envwhy]')).toHaveAttribute('title', /reaches every environment payments-webhooks runs in: test and prod/);
     const [from, to] = await publishOffering(page, 'postgresql');
     expect(from && to, 'the review names the version it goes from and to').toBeTruthy();
 
