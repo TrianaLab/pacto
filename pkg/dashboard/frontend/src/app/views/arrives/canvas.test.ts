@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, laneOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, tidyOf, freeCell, groundRoute, visibleEdges, extendMinutes, CELL, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -162,7 +162,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(sentencesOf(c)).toEqual(['Create service golden-path from a golden path web', 'Create service workload from a running workload', 'Create service repo from a repository folder', 'Create service external as an external system']);
   });
 
-  it('removes a block with its edges, names blocks once and keeps lanes by what each is', () => {
+  it('removes a block with its edges, and names blocks once', () => {
     const c = empty();
     const a = svc(c, 'a'), b = svc(c, 'b'), db = offering(c, 'db', 'postgresql');
     const e = edge(connect(c, a.id, b.id, PAIRS));
@@ -177,11 +177,6 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(uniqName(c, '!!!')).toBe('block');
     expect(validName('ok-1')).toBe(true);
     expect(validName('Bad')).toBe(false);
-    expect(laneOf(b, OFFS)).toBe('svc');
-    expect(laneOf({ ...b, gateway: true }, OFFS)).toBe('edge');
-    expect(laneOf(db, OFFS)).toBe('data');
-    expect(laneOf(offering(c, 'tls', 'certificate'), OFFS)).toBe('edge');
-    expect(laneOf(offering(c, 'x', 'unknown'), OFFS)).toBe('data');
     expect(connect(c, 'gone', b.id, PAIRS)).toMatchObject({ why: 'Pick two different blocks.' });
   });
 
@@ -218,5 +213,37 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(k.cmd).toContain('pacto block publish --plan plan-1.json --plan plan-2.json --change-set <id>');
     expect(k.mcp).toContain('pacto_block_publish');
     expect(codeOf('dev', []).files[0].name).toBe('canvas.yaml');
+  });
+
+  it('lays the room on the ground: models by what they are, Tidy up in groups, free cells, routes around models and the near connections', () => {
+    const c = empty();
+    const gw = svc(c, 'edge', { gateway: true }), a = svc(c, 'a'), b = svc(c, 'b'), ext = svc(c, 'stripe', { start: { k: 'external', identity: 'stripe' } });
+    const db = offering(c, 'db', 'postgresql'), lone = offering(c, 'tls', 'certificate');
+    edge(connect(c, a.id, db.id, PAIRS)); const ab = edge(connect(c, a.id, b.id, PAIRS));
+    expect([modelOf(a, OFFS), modelOf(ext, OFFS), modelOf(db, OFFS), modelOf(lone, OFFS)]).toEqual(['service', 'external', 'offering-database', 'offering']);
+    const at = tidyOf(c);
+    expect(at[gw.id], 'gateways first').toEqual({ x: 0, y: 0 });
+    expect(at[db.id], 'a claim sits a row nearer its service').toEqual({ x: at[a.id].x, y: at[a.id].y + CELL });
+    const pts = Object.values(at);
+    expect(new Set(pts.map((p) => `${p.x},${p.y}`)).size, 'no two models share a cell').toBe(pts.length);
+    expect(lone.id in at && ext.id in at).toBe(true);
+    expect(freeCell({ x: 0.4, y: 0 }, [{ x: 0, y: 0 }])).not.toEqual({ x: 0, y: 0 });
+    expect(freeCell({ x: 9, y: 9 }, [{ x: 0, y: 0 }])).toEqual({ x: 9, y: 9 });
+    // a straight route that would cross the model between the ends bends around it
+    const r = groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]);
+    expect(r.some((p) => p[1] !== 0), 'it bends').toBe(true);
+    expect(groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, []).every((p) => p[1] === 0)).toBe(true);
+    expect(visibleEdges(c, '', false).size, 'nothing selected: no connection draws').toBe(0);
+    expect(visibleEdges(c, '', true).size).toBe(2);
+    expect(visibleEdges(c, b.id, false), 'b, its neighbour a and a\'s database').toEqual(new Set(c.edges.map((e) => e.id)));
+    expect(visibleEdges(c, ab.id, false).has(ab.id)).toBe(true);
+    expect(visibleEdges(c, lone.id, false).size).toBe(0);
+  });
+
+  it('extends a preview past its current end, never to an end earlier than it has', () => {
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    expect(extendMinutes('2026-12-14T15:30:00Z', now, 120)).toBe(330);
+    expect(extendMinutes('2026-12-14T11:00:00Z', now, 120), 'already past its end: from now').toBe(120);
+    expect(extendMinutes(undefined, now, 120)).toBe(120);
   });
 });

@@ -306,9 +306,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // configuration's env (ConnectionEnvInvalid in the code enum every tool
 // repeats and env on add_configuration_refs) measures 522.8 KB. Back up now
 // and a data box's backups (the backup type on pacto_delivery_operation_plan
-// and backups on pacto_fleet_get) measure 523.2 KB; the ceiling keeps about
-// 0.9 KB of headroom.
-const toolsListCeiling = 524_100
+// and backups on pacto_fleet_get) measure 523.2 KB. Extending a preview
+// (extend_preview and extend_minutes on pacto_block_publish) measures
+// 523.8 KB; the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 524_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

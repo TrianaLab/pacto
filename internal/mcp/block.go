@@ -204,9 +204,12 @@ type blockPublishArgs struct {
 	ChangeSet     string   `json:"change_set"`
 	OnBehalfOf    string   `json:"on_behalf_of"`
 	// Preview runs the plans in a preview instead of publishing them;
-	// DiscardPreview ends the previews of these revisions.
+	// DiscardPreview ends the previews of these revisions and ExtendPreview
+	// moves their end to ExtendMinutes from now.
 	Preview        *blockPreviewArgs `json:"preview"`
 	DiscardPreview []string          `json:"discard_preview"`
+	ExtendPreview  []string          `json:"extend_preview"`
+	ExtendMinutes  int               `json:"extend_minutes"`
 }
 
 // blockPlanView is a plan as pacto_block_plan answers it: the view pacto
@@ -535,6 +538,8 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 				"{offering (name, default vcluster, or ref with compatibility), values, ttl_minutes (15-4320, default 240)}. " +
 				"Answers the environment and a route's url; read its state with pacto_fleet_get environment"},
 			"discard_preview": {Type: "array", Items: "string", Description: "End a preview: the refs its steps answered"},
+			"extend_preview":  {Type: "array", Items: "string", Description: "Extend a preview to extend_minutes (15-4320) from now: the refs its newest steps answered"},
+			"extend_minutes":  {Type: "integer", Description: "With extend_preview, the preview's new lifetime in minutes"},
 		}, nil),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPublish(ctx, req, b, plans, a)
@@ -1008,7 +1013,7 @@ func planWithin(req *mcpsdk.CallToolRequest, m map[string]any, answer func(map[s
 // planned under a.intent_digest; a plan that needs a person writes nothing
 // and answers the decision to prepare.
 func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
-	if len(a.DiscardPreview) > 0 {
+	if len(a.DiscardPreview)+len(a.ExtendPreview) > 0 {
 		return blockDiscardPreview(ctx, b, a)
 	}
 	if a.Preview != nil && a.IntentDigest != "" {

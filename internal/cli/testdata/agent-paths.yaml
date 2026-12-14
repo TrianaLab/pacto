@@ -24,6 +24,7 @@ block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
 block-preview: {tool: pacto_block_publish}
 block-preview-discard: {tool: pacto_block_publish}
+block-preview-extend: {tool: pacto_block_publish}
 block-preview-state: {tool: pacto_fleet_get} # environment: preview-<id>
 block-publish-set: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}

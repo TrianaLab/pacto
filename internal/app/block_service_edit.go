@@ -277,7 +277,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	}
 	// A preview's revision is a prerelease of the version the edit
 	// publishes, which never becomes the head the reviewed plan publishes over.
-	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview)
+	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview, block.PreviewExtends(c))
 	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return d, nil
 }

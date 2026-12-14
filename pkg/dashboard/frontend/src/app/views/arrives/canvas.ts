@@ -4,6 +4,7 @@
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
 import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
+import { kindOfOffering } from '../../iso/geo.ts';
 
 // a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
 // or an environment of the platform map
@@ -31,18 +32,6 @@ export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; fr
 export type Canvas = { env: string; nodes: CNode[]; edges: CEdge[] };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
-
-export const LANES = ['edge', 'svc', 'data'] as const;
-export type Lane = (typeof LANES)[number];
-export const LANE_WORDS: Record<Lane, string> = { edge: 'Edge', svc: 'Services', data: 'Data' };
-// the lane of a node: a gateway and what attaches at the edge (routes, names, certificates) on top, services in the middle,
-// everything else a service claims below
-const EDGE_FAMILIES = ['gateway', 'route', 'dns', 'certificate', 'authentication'];
-export function laneOf(n: CNode, offs: readonly Off[]): Lane {
-  if (n.kind === 'service') return n.gateway ? 'edge' : 'svc';
-  const o = offs.find((x) => x.n === n.offering);
-  return EDGE_FAMILIES.includes(o?.fam ?? '') ? 'edge' : 'data';
-}
 
 const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 export const validName = (n: string) => n.length <= 63 && NAME.test(n);
@@ -247,10 +236,11 @@ export const saveCanvas = (c: Canvas | null) => { try { if (c && (c.nodes.length
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
 // a start, sorted by group and name
-export type PaletteItem = { key: string; label: string; group: string; offering?: string; gp?: Gp; muted?: string };
+// model: the isometric model the item stands as on the room, drawn beside its name
+export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string };
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
-  const out: PaletteItem[] = offs.map((o) => ({ key: `off:${o.n}`, label: o.n, group: groupOf(o), offering: o.n, ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }));
-  for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, group: 'Golden paths', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
+  const out: PaletteItem[] = offs.map((o) => ({ key: `off:${o.n}`, label: o.n, group: groupOf(o), model: offModel(o, o.n), offering: o.n, ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }));
+  for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
@@ -285,7 +275,8 @@ export function codeOf(env: string, cs: readonly BlockChangeBody[]): { title: st
 export type Pt = { x: number; y: number };
 export type Rect = { x: number; y: number; w: number; h: number };
 // where a person put each box, per person and environment: view state, never part of what publishes
-const posKey = (who: string, env: string) => `pacto-canvas-pos:${who}:${env}`;
+// in whole cells of the isometric ground (the 2D canvas kept pixels under pacto-canvas-pos, which this key never reads)
+const posKey = (who: string, env: string) => `pacto-canvas-iso:${who}:${env}`;
 export function loadPos(who: string, env: string): Record<string, Pt> {
   try { const v = JSON.parse(localStorage.getItem(posKey(who, env)) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
 }
@@ -326,17 +317,63 @@ export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
   const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => len(p) - len(q));
   return clear[0] ?? cands[0];
 }
-// the SVG path of a route, with rounded bends
-export function pathOf(ps: Pt[]): string {
-  return ps.map((p, i) => `${i ? 'L' : 'M'}${Math.round(p.x)} ${Math.round(p.y)}`).join(' ');
+// ── the isometric room: models on whole cells of a ground, three cells apart, so a route runs between them ──
+export const CELL = 3;
+// the model a node draws as: a service, a gateway service, an external system, or the offering's family
+const offModel = (o: Off | undefined, name = '') => kindOfOffering(`${o?.fam ?? ''} ${o?.cat ?? ''} ${name}`);
+export function modelOf(n: CNode, offs: readonly Off[]): string {
+  if (n.kind === 'service') return n.start?.k === 'external' ? 'external' : 'service';
+  return offModel(offs.find((x) => x.n === n.offering), n.offering);
 }
-// the point halfway along a route, for its label
-export function midOf(ps: Pt[]): Pt {
-  const half = len(ps) / 2; let run = 0;
-  for (let i = 1; i < ps.length; i++) {
-    const d = Math.abs(ps[i].x - ps[i - 1].x) + Math.abs(ps[i].y - ps[i - 1].y);
-    if (run + d >= half) { const t = d ? (half - run) / d : 0; return { x: ps[i - 1].x + (ps[i].x - ps[i - 1].x) * t, y: ps[i - 1].y + (ps[i].y - ps[i - 1].y) * t }; }
-    run += d;
+// Tidy up: each service with what it owns in a group (the service, then its claims a row nearer), groups packed in rows;
+// unclaimed offerings close the last row. Gateways come first.
+export function tidyOf(c: Canvas): Record<string, Pt> {
+  const owned = (sid: string) => c.edges.filter((e) => e.kind === 'claim' && e.from === sid).map((e) => e.to);
+  const svcs = c.nodes.filter((n) => n.kind === 'service').sort((a, b) => Number(!!b.gateway) - Number(!!a.gateway));
+  const taken = new Set<string>();
+  const groups = svcs.map((s) => { const own = owned(s.id).filter((id) => !taken.has(id)); own.forEach((id) => taken.add(id)); return [s.id, ...own]; });
+  const loose = c.nodes.filter((n) => n.kind === 'offering' && !taken.has(n.id)).map((n) => n.id);
+  for (let i = 0; i < loose.length; i += 3) groups.push(loose.slice(i, i + 3));
+  // a group is as wide as its claims (at least one cell) and two rows deep: rows as wide as they run deep make a square
+  // ground, which the isometric view draws as a diamond as wide as a stage is
+  const cols = Math.max(1, Math.ceil(Math.sqrt(2 * groups.reduce((n, g) => n + Math.max(1, g.length - 1), 0))));
+  const at: Record<string, Pt> = {}; let x = 0, y = 0;
+  for (const g of groups) {
+    const w = Math.max(1, g.length - (c.nodes.find((n) => n.id === g[0])?.kind === 'service' ? 1 : 0));
+    if (x && x + w > cols) { x = 0; y += 2; }
+    const svc = c.nodes.find((n) => n.id === g[0])?.kind === 'service';
+    if (svc) { at[g[0]] = { x: x * CELL, y: y * CELL }; g.slice(1).forEach((id, i) => (at[id] = { x: (x + i) * CELL, y: (y + 1) * CELL })); }
+    else g.forEach((id, i) => (at[id] = { x: (x + i) * CELL, y: y * CELL }));
+    x += w;
   }
-  return ps[0];
+  return at;
+}
+// the nearest free cell to p: none of the other models within a cell of it
+export function freeCell(p: Pt, others: readonly Pt[]): Pt {
+  const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 2 && Math.abs(o.y - q.y) < 2);
+  const r = { x: Math.round(p.x), y: Math.round(p.y) };
+  for (let d = 0; d < 60; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [-d + Math.abs(dx), d - Math.abs(dx)]) { const q = { x: r.x + dx, y: r.y + dy }; if (!busy(q)) return q; }
+  return r;
+}
+// a route on the ground between two models, around every other model: routeEdge works in pixels, so the ground is scaled
+// by 30 and back; a model's footprint, with its height drawn behind it, takes 1.6 cells
+const GS = 30, FOOT = 0.8 * GS;
+export function groundRoute(a: Pt, b: Pt, others: readonly Pt[]): number[][] {
+  const r = (p: Pt): Rect => ({ x: p.x * GS - FOOT, y: p.y * GS - FOOT, w: 2 * FOOT, h: 2 * FOOT });
+  return routeEdge(r(a), r(b), others.map(r)).map((p) => [p.x / GS, p.y / GS]);
+}
+// which connections draw: with Show all every one; else those of the selected (or focused) block and of its neighbours
+export function visibleEdges(c: Canvas, at: string, all: boolean): Set<string> {
+  if (all) return new Set(c.edges.map((e) => e.id));
+  if (!at) return new Set();
+  const e0 = c.edges.find((e) => e.id === at);
+  const near = new Set(e0 ? [e0.from, e0.to] : [at, ...c.edges.filter((e) => e.from === at || e.to === at).flatMap((e) => [e.from, e.to])]);
+  return new Set(c.edges.filter((e) => e.id === at || near.has(e.from) || near.has(e.to)).map((e) => e.id));
+}
+
+// Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now
+// plus add, for one already past its end): an end moved earlier would need a person to retire it
+export function extendMinutes(expires: string | undefined, now: number, add: number): number {
+  const left = expires ? Math.max(0, Math.ceil((+new Date(expires) - now) / 60000)) : 0;
+  return left + add;
 }

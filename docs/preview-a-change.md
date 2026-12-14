@@ -58,6 +58,16 @@ object; its preview revisions are drafts a person accepts:
   each revision it published is published again without the environment, so
   nothing declares it. A person approves that retire, as every environment
   delete before its `expires`.
+- `pacto block preview --extend <ref> --ttl <duration>`, `pacto_block_publish`
+  with `extend_preview` and `extend_minutes` or
+  `POST /api/block/preview/extend` (`refs`, `minutes`) moves a preview's end
+  to that long from now, 15 minutes to 72 hours. Each revision is published
+  again with the later `expires` as the preview's next revision
+  `<version>-preview.<id>.<n>`, which supersedes it, so the environment stays
+  and `GET /api/block/preview/state` reads the new `expires` and `ttlLeft`.
+  The answer names the new `expires` and steps: extend or discard their refs
+  next. A later end needs no person. An earlier one is a shortening, and a
+  person approves the retire it brings.
 
 The dashboard route is `POST /api/block/preview`; see the
 [CLI reference](cli-reference.md), the [MCP reference](mcp-reference.md) and

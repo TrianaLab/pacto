@@ -3,38 +3,44 @@
 // among many, preview and publish as one change set, and restore a backed-up database from its Stage. Each journey counts
 // its clicks against a budget; a layout pass checks both themes at 1280x800 and 1440x900 for overflow.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, LIVE } from './lib';
+import { test, expect, open, view, settled, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`[data-cb-name^="${prefix}"]`).last();
+// the canvas draws through the shared isometric scene: a block is a model with its key and name
+const blocks = (page: Page) => room(page).locator('.iso-n[data-key]:not([data-key="env"])');
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
 // connect two blocks with the keyboard: Enter on one, Enter on the other
 const join = async (page: Page, a: string, b: string) => { await named(page, a).focus(); await page.keyboard.press('Enter'); await named(page, b).focus(); await page.keyboard.press('Enter'); };
 // a palette item: found by the palette's search, then placed
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
-// The canvas's geometry, read off the page: no box overlaps another, no text overlaps another box or another box's text,
-// no visible edge label sits on a box, nothing outside the room (the status strip, the plan bar) covers a box, and no edge
-// runs through a box that is not one of its ends. Empty when the drawing is clean.
+// The canvas's geometry, read off the page: no model overlaps another, no shown plate (a model's name) overlaps another
+// model or another plate, no shown connection label sits on a model, nothing over the drawing (the status strip, the plan
+// bar, the controls) covers a model, and no drawn connection runs through a model that is not one of its ends. Empty when
+// the drawing is clean.
 const geometry = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
   const hit = (a: DOMRect, b: DOMRect, m = 1) => a.left < b.right - m && b.left < a.right - m && a.top < b.bottom - m && b.top < a.bottom - m;
-  const stage = document.querySelector('.cb-stage')!.getBoundingClientRect();
-  const nodes = [...document.querySelectorAll<SVGGElement>('.cb-node')].map((g) => ({ id: g.dataset.cbNode!, name: g.dataset.cbName!, box: g.querySelector('rect')!.getBoundingClientRect(), texts: [...g.querySelectorAll('text')].filter((t) => getComputedStyle(t).visibility !== 'hidden').map((t) => t.getBoundingClientRect()) }))
+  const shown = (e: Element | null) => !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e.closest('.iso-e') ?? e).opacity > 0;
+  const stage = document.querySelector('.cb-stage svg.iso-svg')!.getBoundingClientRect();
+  const nodes = [...document.querySelectorAll<SVGGElement>('.cb-stage .iso-n[data-key]')].map((g) => ({ i: g.dataset.i!, name: g.dataset.name!, box: g.querySelector('use')!.getBoundingClientRect(), plate: shown(g.querySelector('.pl')) ? g.querySelector('.pl rect')!.getBoundingClientRect() : null }))
     .filter((n) => hit(n.box, stage, 0));
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-    if (hit(nodes[i].box, nodes[j].box)) out.push(`box ${nodes[i].name} overlaps box ${nodes[j].name}`);
-    for (const t of nodes[i].texts) if (hit(t, nodes[j].box)) out.push(`text of ${nodes[i].name} overlaps box ${nodes[j].name}`);
-    for (const t of nodes[j].texts) if (hit(t, nodes[i].box)) out.push(`text of ${nodes[j].name} overlaps box ${nodes[i].name}`);
+    const [a, b] = [nodes[i], nodes[j]];
+    if (hit(a.box, b.box, 3)) out.push(`model ${a.name} overlaps model ${b.name}`);
+    if (a.plate && hit(a.plate, b.box, 3)) out.push(`plate of ${a.name} overlaps model ${b.name}`);
+    if (b.plate && hit(b.plate, a.box, 3)) out.push(`plate of ${b.name} overlaps model ${a.name}`);
+    if (a.plate && b.plate && hit(a.plate, b.plate)) out.push(`plate of ${a.name} overlaps plate of ${b.name}`);
   }
-  for (const n of nodes) for (const t of n.texts) if (t.right > n.box.right + 1) out.push(`text of ${n.name} runs past its box`);
-  for (const l of document.querySelectorAll('.cb-elab')) { if (getComputedStyle(l).visibility === 'hidden') continue; const r = l.getBoundingClientRect(); for (const n of nodes) if (hit(r, n.box)) out.push(`label ${l.textContent} sits on box ${n.name}`); }
-  for (const sel of ['.cb-status', '.cb-bar', '.cb-tools']) { const r = document.querySelector(sel)?.getBoundingClientRect(); if (r) for (const n of nodes) if (hit(r, n.box)) out.push(`${sel} covers box ${n.name}`); }
-  for (const g of document.querySelectorAll<SVGGElement>('.cb-edge')) {
-    const p = g.querySelector('path')! as SVGPathElement, m = p.getScreenCTM(); if (!m) continue;
-    const ends = [g.dataset.cbFrom, g.dataset.cbTo], L = p.getTotalLength();
-    for (let d = 4; d < L - 4; d += 6) {
+  for (const l of document.querySelectorAll('.cb-stage .iso-e .lb')) { if (!shown(l)) continue; const r = l.getBoundingClientRect(); for (const n of nodes) if (hit(r, n.box, 3)) out.push(`label ${l.textContent} sits on model ${n.name}`); }
+  for (const sel of ['.cb-status', '.cb-bar', '.cb-stage .iso-ui']) for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); for (const n of nodes) if (hit(r, n.box)) out.push(`${sel} covers model ${n.name}`); }
+  for (const g of document.querySelectorAll<SVGGElement>('.cb-stage .iso-e[data-key]')) {
+    if (!shown(g)) continue;
+    const p = g.querySelector('path.flw')! as SVGPathElement, m = p.getScreenCTM(); if (!m) continue;
+    const ends = (g.dataset.e ?? '').split(' '), L = p.getTotalLength();
+    for (let d = 4; d < L - 4; d += 4) {
       const q = p.getPointAtLength(d), x = m.a * q.x + m.c * q.y + m.e, y = m.b * q.x + m.d * q.y + m.f;
-      const n = nodes.find((n) => !ends.includes(n.id) && x > n.box.left + 2 && x < n.box.right - 2 && y > n.box.top + 2 && y < n.box.bottom - 2);
-      if (n) { out.push(`edge ${g.getAttribute('aria-label')} runs through box ${n.name}`); break; }
+      const n = nodes.find((n) => !ends.includes(n.i) && x > n.box.left + 4 && x < n.box.right - 4 && y > n.box.top + 4 && y < n.box.bottom - 4);
+      if (n) { out.push(`connection ${g.getAttribute('aria-label')} runs through model ${n.name}`); break; }
     }
   }
   return [...new Set(out)];
@@ -80,7 +86,7 @@ test.describe('UC-CANVAS', () => {
     await pal(page, att);
     await named(page, att).focus(); await page.keyboard.press('Enter');
     // while it connects, a service lights only when the kernel pairs the attachable with a service
-    const svcLit = await named(page, 'svc').evaluate((g) => g.classList.contains('lit'));
+    const svcLit = await named(page, 'svc').evaluate((g) => g.classList.contains('halo'));
     expect(svcLit).toBe(targets.includes('service'));
     await page.keyboard.press('Escape');
     // a pair the kernel does not answer: an offering it does not attach to
@@ -99,8 +105,8 @@ test.describe('UC-CANVAS', () => {
     await view(page).locator('[data-cb-start="scratch"]').click();
     await pal(page, 'postgresql');
     await join(page, 'svc', 'postgresql');
-    // the new connection, drafted: the only edge that is not published
-    const edge = room(page).locator('[data-cb-eid]:not(.pub)');
+    // the new connection, drafted and selected: drawn, the only one not published
+    const edge = room(page).locator('.iso-e.draft[data-key]');
     await expect(edge).toHaveCount(1);
     await edge.first().focus(); await page.keyboard.press('Enter');
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText('uses');
@@ -109,6 +115,8 @@ test.describe('UC-CANVAS', () => {
     await expect(named(page, 'svc'), 'the service stays').toBeVisible();
     await expect(named(page, 'postgresql'), 'the database stays').toBeVisible();
     await view(page).locator('[data-cb-undo]').click();
+    // back, and drawn once its block is selected again
+    await named(page, 'svc').click();
     await expect(edge).toHaveCount(1);
     // and with the keyboard: Delete on the focused connection
     await edge.first().focus(); await page.keyboard.press('Delete');
@@ -117,16 +125,17 @@ test.describe('UC-CANVAS', () => {
 
   test('[UC-CANVAS] happy: drag a box anywhere, nudge it with the arrows, keep it across a reload and Tidy up; nothing to publish', async ({ page }) => {
     await open(page, `#/build/canvas?env=test`);
-    const n = room(page).locator('[data-cb-node]').first();
-    const name = await n.getAttribute('data-cb-name');
-    const b0 = (await n.locator('rect').boundingBox())!;
-    await page.mouse.move(b0.x + 40, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x + 40, b0.y + 160, { steps: 8 }); await page.mouse.up();
-    const b1 = (await n.locator('rect').boundingBox())!;
-    expect(b1.y, 'the box moved down').toBeGreaterThan(b0.y + 20);
+    await expect(blocks(page).first()).toBeVisible();
+    const name = await blocks(page).first().getAttribute('data-name');
+    const n = room(page).locator(`.iso-n[data-name="${name}"]`);
+    const b0 = (await n.locator('use').boundingBox())!;
+    await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height * 0.7); await page.mouse.down(); await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height * 0.7 + 160, { steps: 8 }); await page.mouse.up();
+    const b1 = (await n.locator('use').boundingBox())!;
+    expect(b1.y, 'the model moved down the ground').toBeGreaterThan(b0.y + 20);
     await n.focus(); await page.keyboard.press('ArrowRight');
     await expect(view(page).locator('[data-cb-bar]'), 'moving changes nothing that publishes').toHaveAttribute('data-cb-bar', '0');
     await page.reload(); await page.waitForSelector('.cb-stage', { timeout: 60_000 });
-    const kept = room(page).locator(`[data-cb-name="${name}"]`);
+    const kept = room(page).locator(`.iso-n[data-name="${name}"]`);
     await expect(view(page).locator('[data-cb-tidy]'), 'the moved position is kept').toBeEnabled();
     await view(page).locator('[data-cb-tidy]').click();
     await expect(view(page).locator('[data-cb-tidy]')).toBeDisabled();
@@ -136,12 +145,12 @@ test.describe('UC-CANVAS', () => {
 
   test('[UC-CANVAS] edge: focus one service among many from the search; the rest fold into +N more', async ({ page }) => {
     await open(page, `#/build/canvas?env=test`);
-    const nodes = room(page).locator('[data-cb-node]');
+    const nodes = blocks(page);
     // the services' claims arrive after the services: count once the room has settled
     await expect.poll(async () => { const a = await nodes.count(); await page.waitForTimeout(400); return a === (await nodes.count()) && a; }, { timeout: 20_000 }).toBeTruthy();
     const all = await nodes.count();
     test.skip(all < 5, 'the room holds few blocks');
-    const first = await nodes.first().getAttribute('data-cb-name');
+    const first = await nodes.first().getAttribute('data-name');
     await view(page).locator('[data-cb-q]').fill(first!);
     await expect(nodes.first()).toBeVisible();
     expect(await geometry(page), 'a clean drawing when focused').toEqual([]);
@@ -165,6 +174,12 @@ test.describe('UC-CANVAS', () => {
     await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await expect(bar).toContainText(/left/);
     expect(await geometry(page), 'a clean drawing in preview').toEqual([]);
+    // Extend keeps it two more hours past its end
+    const mins = async () => { const t = (await bar.textContent()) ?? ''; const m = /(?:(\d+) h )?(\d+) min left/.exec(t); return m ? +(m[1] ?? 0) * 60 + +m[2] : 0; };
+    const before = await mins();
+    await view(page).locator('[data-cb-extend]').click();
+    await expect.poll(mins, { timeout: 20_000, message: 'two more hours' }).toBeGreaterThanOrEqual(before + 110);
+    await expect(bar, 'still running after the extend').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await view(page).locator('[data-cb-discard]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Preview discarded', { timeout: 20_000 });
   });
@@ -201,7 +216,7 @@ test.describe('UC-CANVAS', () => {
       await page.setViewportSize({ width: w, height: h });
       await page.goto(`?live=0&scale=room:56&n=${w}#/build/canvas?env=qa`);
       await page.waitForSelector('.cb-stage', { timeout: 60_000 });
-      const nodes = room(page).locator('[data-cb-node]');
+      const nodes = blocks(page);
       await expect.poll(async () => nodes.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(50);
       await expect.poll(async () => { const a = await nodes.count(); await page.waitForTimeout(500); return a === (await nodes.count()); }, { timeout: 30_000 }).toBe(true);
       expect(await geometry(page), `a clean room of ${await nodes.count()} blocks at ${w}x${h}`).toEqual([]);
@@ -209,6 +224,56 @@ test.describe('UC-CANVAS', () => {
     await view(page).locator('[data-cb-q]').fill('bookings-api');
     await expect(view(page).locator('[data-cb-more]')).toBeVisible();
     expect(await geometry(page), 'a clean drawing focused on one of 60').toEqual([]);
+  });
+
+  test('[UC-CANVAS] happy: only the selected block\'s connections draw, the rest leave faint stubs, and All links draws every one clean', async ({ page }) => {
+    await open(page, `#/build/canvas?env=${ENV}`);
+    await view(page).locator('[data-cb-newsvc]').click();
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await pal(page, 'postgresql');
+    await join(page, 'svc', 'postgresql');
+    const drawn = room(page).locator('.iso-e[data-key]');
+    await expect(drawn, 'the new connection is selected, so it draws').toHaveCount(1);
+    // nothing selected: no connection draws, each end keeps a faint stub
+    const sb = (await room(page).locator('svg.iso-svg').boundingBox())!;
+    await page.mouse.click(sb.x + 12, sb.y + sb.height - 12);
+    await expect(drawn, 'a click on the open ground selects nothing').toHaveCount(0);
+    expect(await room(page).locator('.iso-e.stub').count(), 'both ends keep a stub').toBeGreaterThanOrEqual(2);
+    await named(page, 'svc').click(); await expect(drawn).toHaveCount(1);
+    await view(page).locator('[data-cb-alledges]').click();
+    await expect(view(page).locator('[data-cb-alledges]')).toHaveAttribute('aria-pressed', 'true');
+    const all = await page.evaluate(() => document.querySelectorAll('.cb-stage .iso-e:not(.stub):has(> path.flw)').length);
+    await expect(drawn, 'All links draws every connection').toHaveCount(all);
+    await expect(room(page).locator('.iso-e.stub'), 'no stubs when every connection draws').toHaveCount(0);
+    expect(await geometry(page), 'a clean drawing with every connection').toEqual([]);
+  });
+
+  test('[UC-CANVAS] happy: an offering built in Build shows in the palette with its category and model, and places on the room', async ({ page }) => {
+    await open(page, `#/build/canvas?env=${ENV}`);
+    await view(page).locator('[data-cb-pq]').fill('s3-bucket');
+    await expect(view(page).locator('[data-cb-pal="off:s3-bucket"]'), 'not offered yet: hidden behind Show not offered here').toHaveCount(0);
+    // built in Build: what Pacto found running, declared and signed (in the same page: the demo's engine keeps what it
+    // publishes until a reload)
+    const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
+    await go('#/build/new?goal=offer&step=1');
+    await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
+    const d = page.getByRole('dialog');
+    await d.locator('[data-declf="owner"]').fill('payments');
+    await d.locator('[data-declare-plan]').click();
+    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
+    const s = page.locator('#pacto-signin');
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(page.getByRole('dialog').locator('[data-declare-done]')).toContainText('Published', { timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await go(`#/build/canvas?env=${ENV}`);
+    await view(page).locator('[data-cb-pq]').fill('s3-bucket');
+    const it = view(page).locator('[data-cb-pal="off:s3-bucket"]');
+    await expect(it, 'offered now').toBeVisible();
+    await expect(it).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(view(page).locator('details.cb-grp', { has: page.locator('[data-cb-pal="off:s3-bucket"]') }).locator('summary'), 'under its category').toContainText('Data');
+    await expect(it.locator('.iso-mini use'), 'with the model it stands as').toHaveAttribute('href', '#iso-m-offering-bucket');
+    await it.click();
+    await expect(named(page, 's3-bucket').locator('use').first(), 'placed on the room as that model').toHaveAttribute('href', '#iso-m-offering-bucket');
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {

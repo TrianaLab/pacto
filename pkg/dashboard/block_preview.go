@@ -39,7 +39,26 @@ type BlockPreviewDiscardInput struct {
 	ChangeSet string   `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every discard publish names; a fresh one when absent"`
 }
 
+// BlockPreviewExtendInput is the preview revisions an extend moves the end
+// of, and the preview's new lifetime from now.
+type BlockPreviewExtendInput struct {
+	Refs      []string `json:"refs" minItems:"1" maxItems:"64" doc:"The ref of each live revision the preview published, oci://repo:version@digest, as its newest steps answered"`
+	Minutes   int      `json:"minutes" minimum:"15" maximum:"4320" doc:"The preview's new lifetime from now, in minutes: 15 to 4320 (72 hours). A later end needs no person; an earlier one is a shortening a person approves before the promoter retires the environment"`
+	ChangeSet string   `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every extend publish names; a fresh one when absent"`
+}
+
+// BlockPreviewExtended is what an extend wrote: the change set, the new end
+// and each step.
+type BlockPreviewExtended struct {
+	ChangeSet string `json:"changeSet" doc:"The change set every block's audit record names"`
+	block.Extended
+}
+
 type blockPreviewInput struct{ Body BlockPreviewInput }
+
+type blockPreviewExtendInput struct{ Body BlockPreviewExtendInput }
+
+type blockPreviewExtendOutput struct{ Body BlockPreviewExtended }
 
 type blockPreviewOutput struct{ Body block.Preview }
 
@@ -83,6 +102,14 @@ func (s *Server) registerBlockPreview(api huma.API, w BlockWriter) {
 		Description: "Publishes each preview revision again without the preview's environment, right after it, so nothing declares the environment and the promoter retires it. A person approves that retire, as every environment delete before its expires.",
 	}, func(ctx context.Context, in *blockPreviewDiscardInput) (*blockPublishSetOutput, error) {
 		return s.discardPreview(ctx, w, in.Body)
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-preview-extend", Method: http.MethodPost, Path: "/api/block/preview/extend", Tags: []string{"Blocks"},
+		Summary: "Extend a preview",
+		Description: "Publishes each preview revision again with the environment's expires moved to minutes from now, as the preview's next revision <version>-preview.<id>.<n>, which supersedes it. " +
+			"The environment stays and the promoter retires it at the new expires. Extend or discard the refs the new steps answer next.",
+	}, func(ctx context.Context, in *blockPreviewExtendInput) (*blockPreviewExtendOutput, error) {
+		return s.extendPreview(ctx, w, in.Body)
 	})
 }
 
@@ -151,19 +178,38 @@ func (s *Server) discardPreview(ctx context.Context, w BlockWriter, in BlockPrev
 		return nil, err
 	}
 	set := cmp.Or(in.ChangeSet, block.NewChangeSet())
-	r := requestFrom(ctx)
-	steps, err := block.DiscardPreview(in.Refs,
-		func(c block.Change) (block.Plan, error) {
-			p, _, err := w.Plan(r, nil, c)
-			p.Kind, p.Change = c.Kind, c
-			return p, err
-		},
-		func(_ int, p block.Plan) (block.Ref, error) {
-			ref, _, err := w.Publish(r, nil, p, set)
-			return ref, err
-		})
+	plan, publish := previewWriter(requestFrom(ctx), w, set)
+	steps, err := block.DiscardPreview(in.Refs, plan, publish)
 	if err != nil {
 		return nil, blockError(err)
 	}
 	return &blockPublishSetOutput{Body: BlockPublishedSet{ChangeSet: set, Steps: steps}}, nil
+}
+
+// extendPreview moves the end of the previews of in.Refs
+// (block.ExtendPreview) through w.
+func (s *Server) extendPreview(ctx context.Context, w BlockWriter, in BlockPreviewExtendInput) (*blockPreviewExtendOutput, error) {
+	if err := s.declareIdentity(ctx); err != nil {
+		return nil, err
+	}
+	set := cmp.Or(in.ChangeSet, block.NewChangeSet())
+	plan, publish := previewWriter(requestFrom(ctx), w, set)
+	x, err := block.ExtendPreview(in.Refs, time.Duration(in.Minutes)*time.Minute, s.now(), plan, publish)
+	if err != nil {
+		return nil, blockError(err)
+	}
+	return &blockPreviewExtendOutput{Body: BlockPreviewExtended{ChangeSet: set, Extended: x}}, nil
+}
+
+// previewWriter plans and publishes a preview revision's discard or extend
+// through w under change set set, as request r.
+func previewWriter(r *http.Request, w BlockWriter, set string) (func(block.Change) (block.Plan, error), func(int, block.Plan) (block.Ref, error)) {
+	return func(c block.Change) (block.Plan, error) {
+			p, _, err := w.Plan(r, nil, c)
+			p.Kind, p.Change = c.Kind, c
+			return p, err
+		}, func(_ int, p block.Plan) (block.Ref, error) {
+			ref, _, err := w.Publish(r, nil, p, set)
+			return ref, err
+		}
 }

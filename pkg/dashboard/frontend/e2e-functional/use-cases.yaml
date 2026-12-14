@@ -189,7 +189,7 @@ usecases:
     kind: write
     routes: [build-canvas]
     actions: [+ New service, + New offering, Palette, Details]
-    ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-state, live-stream]
+    ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-extend, block-preview-state, live-stream]
     cli: [pacto block preview]
     stories: [461, 465]
     docs: [Create infrastructure]

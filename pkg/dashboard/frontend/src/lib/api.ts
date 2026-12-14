@@ -706,6 +706,10 @@ export const api = {
   /** Ends a preview: each preview revision publishes again without the preview's environment. */
   blockPreviewDiscard: (refs: string[], changeSet?: string): Promise<BlockPublishedSet> =>
     unwrap(client.POST('/api/block/preview/discard', { body: { refs, ...(changeSet ? { changeSet } : {}) } })),
+  /** Extends a preview to minutes from now: each preview revision publishes again with the later expires as the preview's next revision,
+   *  and the environment stays. Extend or discard the refs the new steps answer next. */
+  blockPreviewExtend: (refs: string[], minutes: number, changeSet?: string): Promise<JSON200<'block-preview-extend'>> =>
+    unwrap(client.POST('/api/block/preview/extend', { body: { refs, minutes, ...(changeSet ? { changeSet } : {}) } })),
   /** A preview as it runs: its owner, expiry and seconds left, each box's state (a route's url) and each connection's ok. */
   blockPreviewState: (environment: string): Promise<JSON200<'block-preview-state'>> =>
     unwrap(client.GET('/api/block/preview/state', { params: { query: { environment } } })),

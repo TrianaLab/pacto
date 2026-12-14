@@ -31,8 +31,11 @@ import (
 // member running each previewed service, and each configuration is Ready
 // with its keys read by the workload, so every box reads ready and every
 // connection works. A route opens the demo app page (demoAppPage), which
-// says which service and version answers. A discard publishes the revision
-// again without the environment, and nothing declares it any more.
+// says which service and version answers. An extend publishes the revision
+// again with the environment's later expires as the preview's next
+// revision, which keeps every box ready and the countdown longer. A discard
+// publishes the revision again without the environment, and nothing
+// declares it any more.
 
 // demoAppPage is the page a preview's route opens in the demo: a static
 // page of the demo's dist that names the service and version answering.
@@ -40,8 +43,9 @@ const demoAppPage = "preview-app.html"
 
 // planPreview plans preview change c as the tab publishes it: the reviewed
 // change planned as ever, with the preview's environment added and its
-// version a prerelease of the preview; or, for a discard, the preview
-// revision again without the environment.
+// version a prerelease of the preview; or, for an extend or a discard, the
+// preview revision again with the environment's expires moved or without
+// the environment.
 func (p demoServicePlanner) planPreview(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Start != nil && c.Start.Revision != nil {
 		return p.planDiscard(c)
@@ -51,7 +55,7 @@ func (p demoServicePlanner) planPreview(ctx context.Context, c block.Change) (bl
 	if err != nil {
 		return pl, err
 	}
-	return previewed(pl, c.Preview, func(envs []any) []any { return append(envs, entry) }, "")
+	return previewed(pl, c.Preview, func(envs []any) []any { return append(envs, entry) }, "", false)
 }
 
 // previewBase is c without its preview: the reviewed change and the
@@ -74,8 +78,9 @@ func previewBase(c block.Change) (block.Change, any) {
 	return c, entry
 }
 
-// planDiscard is the discard of the preview revision c pins: its files with
-// the preview's environment removed, published right after it.
+// planDiscard is the discard or the extend (block.PreviewExtends) of the
+// preview revision c pins: its files with the preview's environment
+// removed, or its expires moved, published right after it.
 func (p demoServicePlanner) planDiscard(c block.Change) (block.Plan, error) {
 	var b *contract.Bundle
 	for ref, rb := range p.byRef {
@@ -86,18 +91,29 @@ func (p demoServicePlanner) planDiscard(c block.Change) (block.Plan, error) {
 	if b == nil {
 		return block.Plan{}, refusal.New(refusal.NotFound, "start.revision", "the tab holds no revision "+c.Start.Revision.Digest+" to discard")
 	}
-	gone := block.PreviewEnvironment(c.Preview)
+	env := block.PreviewEnvironment(c.Preview)
 	pl := block.Plan{Name: c.Name, Files: adapterkit.FilesOf(b.FS)}
 	pl.Files[contractFile] = b.RawYAML
+	extend := block.PreviewExtends(c)
 	return previewed(pl, c.Preview, func(envs []any) []any {
-		return slices.DeleteFunc(envs, func(e any) bool { m, _ := e.(map[string]any); return m["name"] == gone })
-	}, b.Contract.Service.Version)
+		if extend {
+			moved, _ := c.Edit.Set["set_environment_expires"].([]any)
+			for _, e := range envs {
+				if m, _ := e.(map[string]any); m["name"] == env {
+					m["expires"] = moved[0].(map[string]any)["expires"] // block.ExtendChange sets one
+				}
+			}
+			return envs
+		}
+		return slices.DeleteFunc(envs, func(e any) bool { m, _ := e.(map[string]any); return m["name"] == env })
+	}, b.Contract.Service.Version, extend)
 }
 
 // previewed is plan pl as preview id publishes it: its environments[] as
-// edit makes them and its version block.PreviewVersion of from (a discard)
-// or of its own version, at pactoVersion 2.6 or newer.
-func previewed(pl block.Plan, id string, edit func([]any) []any, from string) (block.Plan, error) {
+// edit makes them and its version block.PreviewVersion of from (an extend
+// when extend, else a discard) or of its own version, at pactoVersion 2.6
+// or newer.
+func previewed(pl block.Plan, id string, edit func([]any) []any, from string, extend bool) (block.Plan, error) {
 	raw := pl.Files[contractFile]
 	var doc struct {
 		PactoVersion string `yaml:"pactoVersion"`
@@ -111,7 +127,7 @@ func previewed(pl block.Plan, id string, edit func([]any) []any, from string) (b
 	}
 	envs := edit(doc.Environments)
 	raw, _ = producer.SetYAML(raw, []string{"environments"}, envs) // raw decoded as a mapping above
-	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, from, id))
+	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, from, id, extend))
 	if contract.Older(doc.PactoVersion, "2.6") {
 		raw, _ = producer.SetYAML(raw, []string{"pactoVersion"}, "2.6")
 	}
@@ -261,6 +277,16 @@ func (w demoBlockWriter) previewRevision(now block.Plan, who string) (block.Ref,
 		w.tab.onPreview(rev)
 	}
 	return refOf(rev), false, err
+}
+
+// previewKept says preview revision rev runs in an environment ready
+// already reports for its service: an extend, which provisions nothing, so
+// the adapter's turn runs at once and every box stays ready.
+func previewKept(ready []fleet.RawProvisioning, rev fleet.RawRevision) bool {
+	envs := previewEnvs(rev)
+	return len(envs) > 0 && slices.ContainsFunc(ready, func(r fleet.RawProvisioning) bool {
+		return r.Environment == envs[0].Name && r.Service == rev.Bundle.Contract.Service.Name
+	})
 }
 
 // previewTurn is ready after the adapter's turn on preview revision rev at

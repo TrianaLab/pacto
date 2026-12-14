@@ -24,6 +24,10 @@ func TestBlockPreview(t *testing.T) {
 	if err != nil || !strings.HasPrefix(out, "change set cs-") || w.published.Edit.Set["remove_environments"] == nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	out, _, err = w.run(t, "preview", "--extend", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d", "--ttl", "2h")
+	if err != nil || !strings.Contains(out, "preview until ") || !block.PreviewExtends(w.published) {
+		t.Fatalf("extend: %v %s", err, out)
+	}
 	previewRefuses(t, w, edit, oci)
 }
 
@@ -58,7 +62,8 @@ func previewRefuses(t *testing.T, w *blockWorld, edit string, oci []string) {
 	noIntent := writeFile(t, "none.json", `{"kind":"service","name":"x","change":{"Kind":"service","Name":"x"}}`)
 	ladder := writeFile(t, "ladder.json", `{"kind":"ladder","name":"web","change":{"Kind":"ladder","Name":"web"},"intentDigest":"sha256:i"}`)
 	for _, args := range [][]string{{}, {"--plan", edit, "--discard", "oci://x:1.0.0-preview.ab@sha256:d"}, {"--plan", noIntent}, {"--plan", "/nonexistent.json"},
-		append([]string{"--plan", edit, "--values", "["}, oci...), append([]string{"--plan", ladder}, oci...), {"--discard", "oci://r/acme/invoices:1.0.0@sha256:d"}} {
+		append([]string{"--plan", edit, "--values", "["}, oci...), append([]string{"--plan", ladder}, oci...), {"--discard", "oci://r/acme/invoices:1.0.0@sha256:d"},
+		{"--extend", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d", "--ttl", "1m"}, {"--discard", "oci://x:1.0.0-preview.ab@sha256:d", "--extend", "oci://x:1.0.0-preview.ab@sha256:d"}} {
 		if _, _, err := w.run(t, append([]string{"preview"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: %v", args, err)
 		}

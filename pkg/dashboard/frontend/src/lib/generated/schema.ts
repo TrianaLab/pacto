@@ -364,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/preview/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extend a preview
+         * @description Publishes each preview revision again with the environment's expires moved to minutes from now, as the preview's next revision <version>-preview.<id>.<n>, which supersedes it. The environment stays and the promoter retires it at the new expires. Extend or discard the refs the new steps answer next.
+         */
+        post: operations["block-preview-extend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/preview/state": {
         parameters: {
             query?: never;
@@ -3001,6 +3021,25 @@ export interface components {
             changeSet?: string;
             /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered */
             refs: string[] | null;
+        };
+        BlockPreviewExtendInput: {
+            /** @description The change set every extend publish names; a fresh one when absent */
+            changeSet?: string;
+            /**
+             * Format: int64
+             * @description The preview's new lifetime from now, in minutes: 15 to 4320 (72 hours). A later end needs no person; an earlier one is a shortening a person approves before the promoter retires the environment
+             */
+            minutes: number;
+            /** @description The ref of each live revision the preview published, oci://repo:version@digest, as its newest steps answered */
+            refs: string[] | null;
+        };
+        BlockPreviewExtended: {
+            /** @description The change set every block's audit record names */
+            changeSet: string;
+            /** @description When the promoter now retires the environment, RFC 3339 */
+            expires: string;
+            /** @description Each revision published with the new end, in the order of refs: extend or discard these refs next */
+            steps: components["schemas"]["Block.PublishStep"][] | null;
         };
         BlockPreviewInput: {
             /** @description The change set every preview publish names; a fresh one when absent */
@@ -16075,6 +16114,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockPublishedSet"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-preview-extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockPreviewExtendInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPreviewExtended"];
                 };
             };
             /** @description Error */

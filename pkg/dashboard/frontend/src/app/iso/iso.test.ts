@@ -347,3 +347,47 @@ describe('plateLines', () => {
     expect(L.nodes[0].aria).not.toMatch(/full name/);
   });
 });
+
+// #452 Lane M: the canvas of Build is this same scene in its edit mode. A model drags along the ground (whole cells), its
+// port draws a connection onto another model, a key on a model or a connection goes to the page, and no second block
+// renderer exists.
+describe('the edit mode of the shared scene', () => {
+  const two = (): Scene => ({ label: 'Room', plats: [], nodes: [{ key: 'a', kind: 'service', name: 'a', state: 'ok', x: 0, y: 0 }, { key: 'b', kind: 'offering-database', name: 'b', state: 'unknown', x: 3, y: 0 }], edges: [{ key: 'e1', aria: 'Connection: a claims b', cls: 'consumes', ids: '0 1', path: [[0, 0], [3, 0]] }] });
+  it('moves, connects, takes keys and drops, and draws nothing of it without edit', () => {
+    const got: string[] = [];
+    const edit = { move: (n: INode, x: number, y: number, done: boolean) => got.push(`move ${n.key} ${x},${y} ${done}`), connect: (a: INode, b: INode) => got.push(`connect ${a.key} ${b.key}`), key: (e: KeyboardEvent, n: INode) => (got.push(`key ${n.key} ${e.key}`), true), edge: (k: string, e?: KeyboardEvent) => (got.push(`edge ${k} ${e?.key ?? 'click'}`), true), drop: (_e: DragEvent, at: INode | null) => got.push(`drop ${at?.key ?? 'ground'}`) };
+    const host = stage(two, { edit });
+    const [a, b] = [...host.querySelectorAll<SVGGElement>('.iso-n[data-key]')];
+    expect([a.dataset.name, b.dataset.name]).toEqual(['a', 'b']);
+    const ptr = (t: EventTarget, type: string, x: number, y: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    // a body drag: moves while it goes and once more when it lands
+    ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); ptr(window, 'pointerup', 10, 60);
+    expect(got.filter((g) => g.startsWith('move a')).at(-1), 'it lands where it was dragged').toBe('move a 2,2 true');
+    // a port drag onto another model connects them
+    const real = document.elementFromPoint; document.elementFromPoint = () => b.querySelector('use');
+    ptr(a.querySelector('.iso-port')!, 'pointerdown', 10, 10); expect(host.querySelector('.iso-ghost')).toBeNull(); flushSync(); expect(host.querySelector('.iso-ghost')).not.toBeNull();
+    ptr(window, 'pointerup', 50, 10); document.elementFromPoint = real;
+    expect(got).toContain('connect a b');
+    a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const e = host.querySelector<SVGGElement>('.iso-e[data-key="e1"]')!;
+    expect(e.getAttribute('aria-label')).toBe('Connection: a claims b');
+    e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(got).toEqual(expect.arrayContaining(['key a ArrowRight', 'edge e1 Delete']));
+    const d = new Event('drop', { bubbles: true }) as DragEvent; b.dispatchEvent(d);
+    expect(got).toContain('drop b');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const ro = stage(two);
+    expect(ro.querySelector('.iso-port'), 'no port without edit').toBeNull();
+    expect(ro.querySelector('.iso-e[data-key]')?.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('is the only block renderer: the canvas route draws through IsoStage and no other file draws the models', () => {
+    const src = import.meta.glob('../**/*.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+    const canvas = src['../views/arrives/BuildCanvas.svelte'];
+    expect(canvas, 'the canvas route').toBeTruthy();
+    expect(canvas).toMatch(/import IsoStage from '\.\.\/\.\.\/iso\/IsoStage\.svelte'/);
+    expect(canvas, 'no drawing of its own').not.toMatch(/<svg|<rect|<circle|<path/);
+    const drawers = Object.entries(src).filter(([, s]) => /iso-m-|M\[[^\]]+\]\[3\]\(\)/.test(s)).map(([f]) => f).sort();
+    expect(drawers, 'only the shared scene draws a model').toEqual(['./IsoDefs.svelte', './IsoMini.svelte', './IsoStage.svelte']);
+  });
+});

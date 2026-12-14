@@ -107,6 +107,25 @@ func TestBlockPreviewDiscardRoute(t *testing.T) {
 	postJSON(t, serveOptions(t, opts)+"/api/block/preview/discard", BlockPreviewDiscardInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1-preview.ab@sha256:9"}}, http.StatusForbidden, nil)
 }
 
+// TestBlockPreviewExtendRoute: an extend publishes each preview revision
+// again with the environment's expires moved to minutes from now under one
+// change set and answers the new end; a ref that names no live preview
+// revision or an anonymous caller publishes nothing.
+func TestBlockPreviewExtendRoute(t *testing.T) {
+	w := &fakeBlockWriter{}
+	opts := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
+	base := serveOptions(t, opts)
+	var out BlockPreviewExtended
+	postJSON(t, base+"/api/block/preview/extend", BlockPreviewExtendInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1-preview.ab@sha256:9"}, Minutes: 60, ChangeSet: "canvas-3"}, http.StatusOK, &out)
+	exp, _ := w.got[0].Change.Edit.Set["set_environment_expires"].([]any)
+	if out.ChangeSet != "canvas-3" || out.Expires == "" || len(out.Steps) != 1 || len(exp) != 1 || exp[0].(map[string]any)["expires"] != out.Expires {
+		t.Fatalf("%+v %+v", out, w.got)
+	}
+	postJSON(t, base+"/api/block/preview/extend", BlockPreviewExtendInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1-preview.ab.discarded@sha256:9"}, Minutes: 60}, http.StatusUnprocessableEntity, nil)
+	opts.Auth = viewerAuth(false, AuthState{})
+	postJSON(t, serveOptions(t, opts)+"/api/block/preview/extend", BlockPreviewExtendInput{Refs: []string{"oci://reg.io/acme/invoices:0.3.1-preview.ab@sha256:9"}, Minutes: 60}, http.StatusForbidden, nil)
+}
+
 // TestBlockPreviewStateRoute: the state of a preview reads from the fleet:
 // its service as a box and its expiry; a name that is no preview, or one
 // nothing declares, is 404.

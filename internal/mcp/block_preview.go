@@ -93,7 +93,8 @@ func appURL(p block.Plan) string {
 }
 
 // blockDiscardPreview ends the previews of a.DiscardPreview
-// (block.DiscardPreview) as drafts on behalf of a.OnBehalfOf.
+// (block.DiscardPreview), or extends those of a.ExtendPreview
+// (block.ExtendPreview), as drafts on behalf of a.OnBehalfOf.
 func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
 	if a.OnBehalfOf == "" {
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
@@ -102,19 +103,28 @@ func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) 
 	if approval.ChangeSet == "" {
 		approval.ChangeSet = block.NewChangeSet()
 	}
-	steps, err := block.DiscardPreview(a.DiscardPreview, func(c block.Change) (block.Plan, error) {
+	plan := func(c block.Change) (block.Plan, error) {
 		ctx, err := b.withCaller(ctx, c, block.Approval{})
 		if err != nil {
 			return block.Plan{}, err
 		}
 		return b.Kernel.PlanChange(ctx, c)
-	}, b.publishDraft(ctx, approval))
+	}
+	ans := map[string]any{"changeSet": approval.ChangeSet, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	var err error
+	if len(a.ExtendPreview) > 0 {
+		var x block.Extended
+		x, err = block.ExtendPreview(a.ExtendPreview, time.Duration(a.ExtendMinutes)*time.Minute, time.Now(), plan, b.publishDraft(ctx, approval))
+		ans["steps"], ans["expires"] = x.Steps, x.Expires
+	} else {
+		ans["steps"], err = block.DiscardPreview(a.DiscardPreview, plan, b.publishDraft(ctx, approval))
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 	if n := noteFrom(ctx); n != nil {
 		n.changeSet = approval.ChangeSet
 	}
-	r, err := jsonResult(map[string]any{"changeSet": approval.ChangeSet, "steps": steps, "draft": true, "onBehalfOf": a.OnBehalfOf})
+	r, err := jsonResult(ans)
 	return r, nil, err
 }

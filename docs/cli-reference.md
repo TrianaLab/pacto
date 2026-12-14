@@ -596,6 +596,10 @@ the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --discard ends a preview early: each revision it published is published
 again without the environment, and a person approves the retire.
 
+--extend moves a preview's end to --ttl from now: each revision it published
+is published again with the later expires as &lt;version&gt;-preview.&lt;id&gt;.&lt;n&gt;,
+which supersedes it, and the environment stays. A later end needs no person.
+
 ```
 pacto block preview [flags]
 ```
@@ -609,8 +613,11 @@ pacto block preview [flags]
   # Read the preview's environment
   pacto fleet entity environment preview-1a2b3c4d
 
+  # Give it two more hours from now
+  pacto block preview --extend oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:... --ttl 2h
+
   # Discard it
-  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:...
+  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d.1@sha256:...
 ```
 
 **Flags:**
@@ -619,13 +626,14 @@ pacto block preview [flags]
       --change-set string      the change set every publish names; a fresh one when unset
       --compatibility string   with an oci:// --offering, the semver range of its versions the environment accepts
       --discard stringArray    end a preview: a revision it published, oci://repo:version@digest; repeat it for more
+      --extend stringArray     extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more
   -h, --help[=true|false]      help for preview
       --offering string        the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
   -o, --output string          output: text or json (default "text")
       --plan stringArray       a reviewed plan pacto block plan -o json printed; repeat it for more
       --registry string        the registry the services are published to, as host/path
       --trust-file string      a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
-      --ttl duration           how long the preview lives, 15m to 72h (default 4h0m0s)
+      --ttl duration           how long the preview lives, 15m to 72h; with --extend, from now (default 4h0m0s)
       --values string          the values the environment sets on the offering's parameters, as one JSON object
 ```
 

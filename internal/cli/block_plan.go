@@ -958,12 +958,12 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 	if err != nil {
 		return err
 	}
-	return printPublishSet(cmd, v, a.output, approval.ChangeSet, steps)
+	return printPublishSet(cmd, v, a.output, approval.ChangeSet, "", steps)
 }
 
 // printPublishSet prints each step of an ordered publish, and fails when
 // one failed, naming the step a retry resumes from.
-func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet string, steps []block.PublishStep) error {
+func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep) error {
 	var err error
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
@@ -971,11 +971,15 @@ func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet strin
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, struct {
 			ChangeSet string              `json:"changeSet"`
+			Expires   string              `json:"expires,omitempty"`
 			Steps     []block.PublishStep `json:"steps"`
-		}{changeSet, steps}, err)
+		}{changeSet, expires, steps}, err)
 	}
 	w := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(w, "change set %s\n", changeSet)
+	if expires != "" {
+		_, _ = fmt.Fprintf(w, "preview until %s\n", expires)
+	}
 	for i, s := range steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}

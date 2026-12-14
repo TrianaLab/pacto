@@ -21,6 +21,7 @@ import (
 // previewArgs are pacto block preview's own flags.
 type previewArgs struct {
 	plans, discard       []string
+	extend               []string
 	offering, compatible string
 	values, changeSet    string
 	ttl                  time.Duration
@@ -42,15 +43,22 @@ the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --plan publishes them unchanged afterwards.
 
 --discard ends a preview early: each revision it published is published
-again without the environment, and a person approves the retire.`,
+again without the environment, and a person approves the retire.
+
+--extend moves a preview's end to --ttl from now: each revision it published
+is published again with the later expires as <version>-preview.<id>.<n>,
+which supersedes it, and the environment stays. A later end needs no person.`,
 		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
   pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
 
   # Read the preview's environment
   pacto fleet entity environment preview-1a2b3c4d
 
+  # Give it two more hours from now
+  pacto block preview --extend oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:... --ttl 2h
+
   # Discard it
-  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:...`,
+  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d.1@sha256:...`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return p.run(cmd, svc, v, d, &a)
@@ -59,10 +67,11 @@ again without the environment, and a person approves the retire.`,
 	f := cmd.Flags()
 	f.StringArrayVar(&p.plans, "plan", nil, "a reviewed plan pacto block plan -o json printed; repeat it for more")
 	f.StringArrayVar(&p.discard, "discard", nil, "end a preview: a revision it published, oci://repo:version@digest; repeat it for more")
+	f.StringArrayVar(&p.extend, "extend", nil, "extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")
 	f.StringVar(&p.compatible, "compatibility", "", "with an oci:// --offering, the semver range of its versions the environment accepts")
 	f.StringVar(&p.values, "values", "", "the values the environment sets on the offering's parameters, as one JSON object")
-	f.DurationVar(&p.ttl, "ttl", block.PreviewDefaultTTL, "how long the preview lives, 15m to 72h")
+	f.DurationVar(&p.ttl, "ttl", block.PreviewDefaultTTL, "how long the preview lives, 15m to 72h; with --extend, from now")
 	f.StringVar(&p.changeSet, "change-set", "", "the change set every publish names; a fresh one when unset")
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the services are published to, as host/path")
 	f.StringVarP(&a.output, "output", "o", "text", "output: text or json")
@@ -73,8 +82,8 @@ again without the environment, and a person approves the retire.`,
 // run starts a preview of the --plan files, or discards the --discard
 // revisions, through the kernel, one publish per step.
 func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs) error {
-	if (len(p.plans) == 0) == (len(p.discard) == 0) {
-		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass the reviewed plans to preview (--plan) or the revisions of a preview to discard (--discard)")
+	if n := min(len(p.plans), 1) + min(len(p.discard), 1) + min(len(p.extend), 1); n != 1 {
+		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass one of the reviewed plans to preview (--plan), the revisions of a preview to discard (--discard) or to extend (--extend)")
 	}
 	set := cmp.Or(p.changeSet, block.NewChangeSet())
 	k := d.blockKernel(svc)
@@ -101,7 +110,14 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 		if err != nil {
 			return err
 		}
-		return printPublishSet(cmd, v, a.output, set, steps)
+		return printPublishSet(cmd, v, a.output, set, "", steps)
+	}
+	if len(p.extend) > 0 {
+		x, err := block.ExtendPreview(p.extend, p.ttl, time.Now(), plan, publish)
+		if err != nil {
+			return err
+		}
+		return printPublishSet(cmd, v, a.output, set, x.Expires, x.Steps)
 	}
 	reviewed := make([]block.Plan, len(p.plans))
 	for i, f := range p.plans {

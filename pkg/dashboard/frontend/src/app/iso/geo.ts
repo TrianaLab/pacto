@@ -9,6 +9,8 @@ export const U = 30;
 const KP = U / 22, CX = Math.cos(Math.PI / 6) * U, SY = U / 2, R2 = Math.SQRT2;
 export type V3 = [number, number, number?];
 export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * CX, (x + y) * SY - z * U];
+// the ground point (z 0) a screen point in SVG units projects from: P's inverse, for dragging a model on the ground
+export const Pinv = (sx: number, sy: number): [number, number] => [(sx / CX + sy / SY) / 2, (sy / SY - sx / CX) / 2];
 const f1 = (n: number) => Math.round(n * 10) / 10;
 const pts = (a: V3[]) => a.map((p) => P(p[0], p[1], p[2]).map(f1).join(',')).join(' ');
 const F2 = (p: [number, number]) => p.map(f1).join(',');
@@ -110,22 +112,35 @@ const PH = 0.5; // platform thickness: deep enough for the engraved name
 /* ── Scene input ── */
 export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
-  x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
+  key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
 // hover: a label another conduit of the same side already says; it waits for hover, never claiming space
-export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
+// key and aria: an edge a person may pick (the canvas's connections), its id and its accessible name
+export type IEdge = { key?: string; aria?: string; path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
 // more: the lists an aggregate model opens in the side panel; far: the scene can draw one more hop (true: it does)
 export type MoreItem = { name: string; href?: string | null; sub?: string; state: St };
+// IsoEdit is the edit mode of a drawing (the canvas of Build): a model drags on the ground, a model's port drags onto
+// another model to connect them, a palette item drops onto the stage or a model, keys act on a focused model and a
+// conduit is picked
+export type IsoEdit = {
+  move: (n: INode, x: number, y: number, done: boolean) => void;
+  // absent: models move but draw no port (a person who may not change the room)
+  connect?: (from: INode, to: INode) => void;
+  drop?: (e: DragEvent, at: INode | null, ground: [number, number]) => void;
+  key?: (e: KeyboardEvent, n: INode) => boolean;
+  // a click on a connection (no event) or a key on a focused one; true when the key was taken
+  edge?: (key: string, e?: KeyboardEvent) => boolean;
+};
 export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
-export type OEdge = { cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string } | null };
+export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string } | null };
 // text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
 export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; text2?: string; kl?: string; ky?: number; g?: string; gx: number };
 export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
@@ -213,7 +228,7 @@ export function scene(sc: Scene): Layout {
       let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
       const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }
       lb = { hide: !best, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
-    return { cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
+    return { ...(e.key ? { key: e.key, aria: e.aria } : {}), cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
   });
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;

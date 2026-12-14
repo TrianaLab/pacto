@@ -20,13 +20,23 @@ const previewService = "loyalty-service"
 
 // previewDemo is the tab's dashboard over a story world's fleet with the
 // writer and the adapter main_wasm.go wires, signed in as alice; adapter
-// runs the adapter's turn at once.
+// runs the adapter's turn at once. An extend's turn runs as it publishes,
+// as main_wasm.go runs it (previewKept).
 func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
 	t.Helper()
 	w := testStoryWorld(t)
 	f = w.fold
 	var pending []fleet.RawRevision
-	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onPreview: func(r fleet.RawRevision) { pending = append(pending, r) }}
+	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onPreview: func(r fleet.RawRevision) {
+		if !previewKept(f.ready, r) {
+			pending = append(pending, r)
+			return
+		}
+		f.ready = previewTurn(f.ready, r, demoNow())
+		if err := f.fold(); err != nil {
+			t.Fatal(err)
+		}
+	}}
 	k := demoTabKernel(f.byRef, f.cur.Load, tab)
 	state := func(*http.Request) dashboard.AuthState {
 		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: story.Alice.User}
@@ -60,8 +70,8 @@ func previewState(t *testing.T, h http.Handler, env string) (int, fleet.PreviewS
 // revision folds at once and its boxes read unknown, then the adapter's
 // turn makes the service and its database ready with the connection
 // working, and the route opens the demo app page naming the service and
-// the version that answers; a discard leaves nothing declaring the
-// environment.
+// the version that answers; an extend keeps every box ready and the
+// countdown longer; a discard leaves nothing declaring the environment.
 func TestDemoPreview(t *testing.T) {
 	h, adapter, f := previewDemo(t)
 	add := map[string]any{"add_configuration_refs": []any{
@@ -85,11 +95,35 @@ func TestDemoPreview(t *testing.T) {
 	adapter()
 	checkReadyPreview(t, h, pv)
 	var out dashboard.BlockPublishedSet
-	post(t, h, "/api/block/preview/discard", dashboard.BlockPreviewDiscardInput{Refs: []string{pv.Steps[0].Ref}}, &out)
+	post(t, h, "/api/block/preview/discard", dashboard.BlockPreviewDiscardInput{Refs: []string{extendPreview(t, h, pv)}}, &out)
 	adapter()
 	if code, _ := previewState(t, h, pv.Environment); len(out.Steps) != 1 || code != http.StatusNotFound {
 		t.Fatalf("discard %+v, then %d", out, code)
 	}
+}
+
+// extendPreview: an extend of preview pv publishes its next revision, every
+// box keeps its state and the countdown grows to the new expires; it
+// answers the extended revision's ref.
+func extendPreview(t *testing.T, h http.Handler, pv block.Preview) string {
+	t.Helper()
+	_, before := previewState(t, h, pv.Environment)
+	var x dashboard.BlockPreviewExtended
+	post(t, h, "/api/block/preview/extend", dashboard.BlockPreviewExtendInput{Refs: []string{pv.Steps[0].Ref}, Minutes: 4320}, &x)
+	if _, st := previewState(t, h, pv.Environment); len(x.Steps) != 1 || !strings.Contains(x.Steps[0].Ref, "-preview."+pv.ID+".1@") || st.Ready != before.Ready ||
+		boxStates(st) != boxStates(before) || st.TTLLeft <= before.TTLLeft || st.Expires != x.Expires {
+		t.Fatalf("extend %+v, then %+v (before %+v)", x, st, before)
+	}
+	return x.Steps[0].Ref
+}
+
+// boxStates is each box of st with its state, in order.
+func boxStates(st fleet.PreviewState) string {
+	var b strings.Builder
+	for _, x := range st.Boxes {
+		b.WriteString(x.Service + "/" + x.Configuration + "=" + x.State + " ")
+	}
+	return b.String()
 }
 
 // checkReadyPreview: once the adapter's turn ran, the service and its

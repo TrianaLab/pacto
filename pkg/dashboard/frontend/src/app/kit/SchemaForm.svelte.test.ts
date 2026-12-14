@@ -158,4 +158,4 @@ describe('the starter catalog in the schema form', () => {
 });
 
 // vite's import.meta.glob, typed for this file only
-declare global { interface ImportMeta { glob: (pattern: string, o: { eager: true; import: 'default' }) => Record<string, unknown> } }
+declare global { interface ImportMeta { glob: (pattern: string, o: { eager: true; import: 'default'; query?: string }) => Record<string, unknown> } }

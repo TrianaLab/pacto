@@ -47,7 +47,7 @@ func previewContract(raw []byte, id string, add []any) []byte {
 	// root and service are mappings setYAML sets.
 	_ = yaml.Unmarshal(raw, &doc)
 	raw, _ = producer.SetYAML(raw, []string{"environments"}, append(doc.Environments, add...))
-	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, "", id))
+	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, "", id, false))
 	if contract.Older(doc.PactoVersion, previewPactoVersion) {
 		raw, _ = producer.SetYAML(raw, []string{"pactoVersion"}, previewPactoVersion)
 	}

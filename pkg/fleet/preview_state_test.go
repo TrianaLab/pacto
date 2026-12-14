@@ -239,3 +239,20 @@ func TestPreviewHelpers(t *testing.T) {
 		t.Error("an unparsed expiry has time left")
 	}
 }
+
+// TestPreviewStateExtended: an extend publishes the preview's next
+// revision with a later expires, which supersedes the one it extends: the
+// state reads the extended expires and the seconds left until it.
+func TestPreviewStateExtended(t *testing.T) {
+	first := pvRev("solo", time.Hour, func(*contract.Contract) {})
+	extended := pvRev("solo", 5*time.Hour, func(c *contract.Contract) { c.Service.Version = "1.0.0-preview.ab12.1" })
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow},
+		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{vclusterRev(), first, extended}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := NewQuery(snap).PreviewState(pvEnv, fixedNow())
+	if err != nil || st.Expires != fixedNow().Add(5*time.Hour).Format(time.RFC3339) || st.TTLLeft != 5*3600 {
+		t.Fatalf("%v %+v", err, st)
+	}
+}

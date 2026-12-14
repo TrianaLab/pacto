@@ -96,6 +96,10 @@ func TestBlockPublishPreview(t *testing.T) {
 	if m = blockAnswer(t, publish(map[string]any{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "on_behalf_of": "ana"})); !strings.HasPrefix(m["changeSet"].(string), "cs-") {
 		t.Fatalf("%v", m)
 	}
+	m = blockAnswer(t, publish(map[string]any{"extend_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "extend_minutes": 120, "on_behalf_of": "ana"}))
+	if m["expires"] == nil || len(pl.published) != 5 || !block.PreviewExtends(pl.published[4].Change) {
+		t.Fatalf("extend: %v %+v", m, pl.published)
+	}
 	previewRefuses(t, publish, pl, mode, &failCaller)
 }
 
@@ -133,6 +137,7 @@ func previewRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolR
 		{"intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana", "preview": map[string]any{}},
 		{"intent_digests": []any{"sha256:held"}, "on_behalf_of": "ana", "preview": map[string]any{}},
 		{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1@sha256:9"}, "on_behalf_of": "ana"},
+		{"extend_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "extend_minutes": 5, "on_behalf_of": "ana"},
 	} {
 		if r := structuredRefusal(t, publish(args)); r == nil {
 			t.Errorf("%v: no refusal", args)
