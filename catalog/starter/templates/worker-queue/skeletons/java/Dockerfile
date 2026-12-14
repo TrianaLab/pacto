@@ -3,9 +3,14 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml .
-RUN mvn -q dependency:go-offline
+# Maven Central drops connections now and then: the resolver retries each
+# request, the download gets three quiet tries and a fourth that prints why.
+RUN for try in 1 2 3; do \
+      mvn -B -q -Daether.connector.http.retryHandler.count=5 dependency:go-offline && exit 0; \
+      sleep $((try * 10)); \
+    done; mvn -B -Daether.connector.http.retryHandler.count=5 dependency:go-offline
 COPY src ./src
-RUN mvn -q -DskipTests package
+RUN mvn -B -q -Daether.connector.http.retryHandler.count=5 -DskipTests package
 
 FROM eclipse-temurin:21-jre
 COPY --from=build /src/target/worker.jar /worker.jar
