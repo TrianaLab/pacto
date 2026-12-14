@@ -184,20 +184,22 @@ func TestEveryDeliveryPhaseHasAShard(t *testing.T) {
 	}
 }
 
-// TestEveryEnvironmentOfferingsPhaseHasAShard ties the phases
-// environment-offerings.sh defines (ENV_OFFERINGS_PHASES) to one ci.mk
-// target and one ci-e2e-kind leg each: the scenario is split so each phase
-// fits the shared step, and a phase with no leg silently stops running.
+// TestEveryEnvironmentOfferingsPhaseHasAShard ties the phases of the
+// environment-offerings scenario (one declarative file each,
+// scenarios/environment-offerings-<phase>.yaml) to one ci.mk target and one
+// ci-e2e-kind leg each: the scenario is split so each phase fits the shared
+// step, and a phase with no leg silently stops running.
 func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
-	sh := code(t, filepath.Join(kindDir(t), "environment-offerings.sh"))
-	_, after, ok := strings.Cut(sh, "\nENV_OFFERINGS_PHASES=\"${ENV_OFFERINGS_PHASES:-")
-	if !ok {
-		t.Fatal(`no ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-...}" in environment-offerings.sh; the phases are defined some other way now`)
+	files, err := filepath.Glob(filepath.Join(kindDir(t), "scenarios", "environment-offerings-*.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	list, _, _ := strings.Cut(after, "}")
-	phases := strings.Fields(list)
+	var phases []string
+	for _, f := range files {
+		phases = append(phases, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "environment-offerings-"), ".yaml"))
+	}
 	if len(phases) < 3 {
-		t.Fatalf("environment-offerings.sh defines phases %v, want at least create, retire and refusals", phases)
+		t.Fatalf("scenarios/environment-offerings-*.yaml define phases %v, want at least create, retire and refusals", phases)
 	}
 	mk := readRepoFile(t, "ci.mk")
 	matrix := kindMatrixScenarios(t)
@@ -210,7 +212,7 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 	slices.Sort(defined)
 	want := slices.Sorted(slices.Values(phases))
 	if !slices.Equal(defined, want) {
-		t.Errorf("ci.mk defines the environment-offerings targets %v, the script the phases %v: every phase needs exactly one target", defined, want)
+		t.Errorf("ci.mk defines the environment-offerings targets %v, the scenario files the phases %v: every phase needs exactly one target", defined, want)
 	}
 	_, aggregate, _ := strings.Cut(mk, "\ntest-acceptance-kind-environment-offerings:")
 	aggregate, _, _ = strings.Cut(aggregate, "\n\n")
@@ -225,8 +227,8 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 			continue // reported above
 		}
 		recipe, _, _ = strings.Cut(recipe, "\n\n")
-		if !strings.Contains(recipe, "ENV_OFFERINGS_PHASES="+p+" ") || !strings.Contains(recipe, "bash tests/acceptance/kind/environment-offerings.sh") {
-			t.Errorf("ci.mk %s%s does not run environment-offerings.sh with ENV_OFFERINGS_PHASES=%s: %q", prefix, p, p, recipe)
+		if !strings.Contains(recipe, "$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-"+p+".yaml") {
+			t.Errorf("ci.mk %s%s does not run scenarios/environment-offerings-%s.yaml: %q", prefix, p, p, recipe)
 		}
 		if !slices.Contains(matrix, "environment-offerings-"+p) {
 			t.Errorf("the ci-e2e-kind matrix has no environment-offerings-%s leg, so phase %s never runs in CI", p, p)

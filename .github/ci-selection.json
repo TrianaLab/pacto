@@ -351,60 +351,40 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/environment-lib.sh",
-          "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/orders/orders.go",
-          "tests/acceptance/kind/fullstack/wire.go.txt",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh",
-          "tests/acceptance/kind/starter-catalog-data-lib.sh",
-          "tests/acceptance/kind/starter-catalog-fullstack-lib.sh",
-          "tests/acceptance/kind/starter-catalog-lib.sh"
+          "tests/acceptance/kind/scenarios/environment-offerings-ci.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "environment-offerings-create": {
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack/orders",
-          "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/environment-lib.sh",
-          "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/orders/orders.go",
-          "tests/acceptance/kind/fullstack/wire.go.txt",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh",
-          "tests/acceptance/kind/starter-catalog-data-lib.sh",
-          "tests/acceptance/kind/starter-catalog-fullstack-lib.sh",
-          "tests/acceptance/kind/starter-catalog-lib.sh"
+          "tests/acceptance/kind/scenarios/environment-offerings-create.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "environment-offerings-fullstack": {
@@ -413,17 +393,18 @@
           "cmd/pacto",
           "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
+          "cmd/pacto/**",
           "integrations/kubernetes/Dockerfile",
           "release/mirror/push.sh",
           "tests/acceptance/kind/agent-lib.sh",
           "tests/acceptance/kind/delivery-lib.sh",
           "tests/acceptance/kind/environment-lib.sh",
-          "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
           "tests/acceptance/kind/fullstack/orders/orders.go",
@@ -431,7 +412,8 @@
           "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh",
+          "tests/acceptance/kind/scenarios/environment-offerings-fullstack.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml",
           "tests/acceptance/kind/starter-catalog-data-lib.sh",
           "tests/acceptance/kind/starter-catalog-fullstack-lib.sh",
           "tests/acceptance/kind/starter-catalog-lib.sh"
@@ -441,90 +423,59 @@
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack/orders",
-          "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/environment-lib.sh",
-          "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/orders/orders.go",
-          "tests/acceptance/kind/fullstack/wire.go.txt",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh",
-          "tests/acceptance/kind/starter-catalog-data-lib.sh",
-          "tests/acceptance/kind/starter-catalog-fullstack-lib.sh",
-          "tests/acceptance/kind/starter-catalog-lib.sh"
+          "tests/acceptance/kind/scenarios/environment-offerings-lifecycle.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "environment-offerings-refusals": {
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack/orders",
-          "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/environment-lib.sh",
-          "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/orders/orders.go",
-          "tests/acceptance/kind/fullstack/wire.go.txt",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
-          "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh",
-          "tests/acceptance/kind/starter-catalog-data-lib.sh",
-          "tests/acceptance/kind/starter-catalog-fullstack-lib.sh",
-          "tests/acceptance/kind/starter-catalog-lib.sh"
+          "tests/acceptance/kind/scenarios/environment-offerings-refusals.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "environment-offerings-retire": {
         "go": [
           "cmd/gencatalogpack",
           "cmd/pacto",
-          "tests/acceptance/kind/fullstack/orders",
           "tests/acceptance/kind/joinsign",
-          "tests/acceptance/kind/keylesssign"
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
         ],
         "paths": [
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
-          "integrations/kubernetes/Dockerfile",
+          "cmd/pacto/**",
           "release/mirror/push.sh",
-          "tests/acceptance/kind/agent-lib.sh",
-          "tests/acceptance/kind/delivery-lib.sh",
-          "tests/acceptance/kind/environment-lib.sh",
-          "tests/acceptance/kind/environment-offerings.sh",
           "tests/acceptance/kind/fixtures/environments/**",
           "tests/acceptance/kind/fixtures/starter-catalog/**",
-          "tests/acceptance/kind/fullstack/orders/orders.go",
-          "tests/acceptance/kind/fullstack/wire.go.txt",
-          "tests/acceptance/kind/idp-catalog-lib.sh",
           "tests/acceptance/kind/joinsign/**",
           "tests/acceptance/kind/keylesssign/**",
-          "tests/acceptance/kind/member-request-lib.sh",
-          "tests/acceptance/kind/starter-catalog-data-lib.sh",
-          "tests/acceptance/kind/starter-catalog-fullstack-lib.sh",
-          "tests/acceptance/kind/starter-catalog-lib.sh"
+          "tests/acceptance/kind/scenarios/environment-offerings-retire.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
       "evidence": {
