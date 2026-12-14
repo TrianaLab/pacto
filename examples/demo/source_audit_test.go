@@ -214,3 +214,25 @@ func TestDemoAuditNamesTheEnvironmentOfEachStageDecision(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoAuditTimesHoldAcrossReloads: a reload a few minutes later reads
+// the same event times (cold test 2, C9): the seed anchors to the start of
+// the day and of the hour, never to the second the demo loaded.
+func TestDemoAuditTimesHoldAcrossReloads(t *testing.T) {
+	h := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
+	times := func(now time.Time) []string {
+		rd, _ := demoAudit(now, []string{"a", "orders"}, nil)
+		p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range p.Events {
+			out = append(out, e.Digest+" "+e.Time.UTC().Format(time.RFC3339))
+		}
+		return out
+	}
+	if a, b := times(h.Add(time.Minute)), times(h.Add(12*time.Minute)); !slices.Equal(a, b) {
+		t.Errorf("event times moved between two loads in the same hour (%d events)", len(a))
+	}
+}
