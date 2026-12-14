@@ -120,7 +120,8 @@ export const FRAMES: Frame[] = [
     target: fixBtn,
     done: fixOpen,
     result: () => q<HTMLElement>('[data-fix-line]'),
-    async skip() { await goto(HOME, () => fixOpen() || fixBtn()); if (!fixOpen()) { fixBtn()?.click(); await until(fixOpen, 150); } },
+    // a list that redraws as Home's reads land can drop a click on the row it replaced: press again, a few times
+    async skip() { await goto(HOME, () => fixOpen() || fixBtn()); for (let i = 0; i < 6 && !fixOpen(); i++) { fixBtn()?.click(); await until(fixOpen, 25); } },
   },
   {
     id: 'publish', act: 'publish', world: 1, pace: 'hold',
@@ -133,6 +134,10 @@ export const FRAMES: Frame[] = [
     async skip() {
       for (const step of [fixBtn, () => q<HTMLElement>('[data-cf-review]'), () => q<HTMLElement>('[data-cf-publish]')]) {
         if (published()) return;
+        if (step === fixBtn && fixOpen()) continue; // pressing Fix again would start the change over
+        // Review and Publish wait for their plan: a press on a disabled button does nothing
+        await until(() => { const b = step() as HTMLButtonElement | null; return published() || (b && !b.disabled) || (!b && !!q('[data-cf-publish]')); }, 150);
+        if (!step()) continue; // the flow is past this step already
         step()?.click();
         await until(() => published() || q('[data-cf-publish]') || (step === fixBtn && q('[data-cf-review]')));
       }

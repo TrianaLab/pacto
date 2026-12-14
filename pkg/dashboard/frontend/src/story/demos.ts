@@ -181,15 +181,16 @@ export const OFFER: Story = {
       narration: 'Continue to Review and publish: Pacto plans it and finds nothing to refuse. Publish it: Pacto asks you to sign in again, then publishes it as you.',
       route: () => stay(onNew(), '#/build/new?goal=offer&step=3'),
       target: () => (cfStep() === '3' ? nextBtn() : signin() ?? publishBtn()),
-      done: () => cfStep() === '5',
-      result: toCatalog,
+      // published: the result step, or already the new offering in Offerings (a slow sign-in round trip can land there first)
+      done: () => cfStep() === '5' || (path() === '/offerings' && !!offCard()),
+      result: () => toCatalog() ?? offCard(),
       async skip() {
         await continueTo('4');
         await until(() => publishBtn() && !publishBtn()!.disabled);
         click(publishBtn());
         await until(() => signin() || cfStep() === '5');
         click(signin());
-        await until(() => cfStep() === '5');
+        await until(() => cfStep() === '5' || (path() === '/offerings' && !!offCard()), 200);
       },
     }),
     step({
