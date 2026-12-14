@@ -316,13 +316,13 @@ setup:
   - name: cluster
     title: create the cluster and build the images, pacto and the two signers
     do:
-      - run: [node, release/scripts/build-release-plan.mjs]
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
         dir: ${ROOT}
         because: the release plan builds
-      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, kubernetes]
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
         dir: ${ROOT}
         save: VER
-      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", release/release-plan.json, core]
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
         dir: ${ROOT}
         save: CORE
       - chart: {dir: "${PACTO_CHART}"}
