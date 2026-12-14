@@ -64,7 +64,7 @@ func TestNodeRequirePathsAreAbsolute(t *testing.T) {
 				continue
 			}
 			m := arg.FindStringSubmatch(line)
-			if m == nil || !(strings.HasPrefix(m[1], "${ROOT}/") || strings.HasPrefix(m[1], "/")) {
+			if m == nil || !strings.HasPrefix(m[1], "${ROOT}/") && !strings.HasPrefix(m[1], "/") {
 				t.Errorf("%s:%d: node require reads %q: name it absolutely, ${ROOT}/...", f, i+1, m)
 			}
 		}
