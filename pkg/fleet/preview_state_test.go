@@ -1,0 +1,219 @@
+package fleet
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+)
+
+const pvEnv = "preview-ab12"
+
+// pvRev is service at its preview version declaring preview-ab12 (ending
+// in ttl) on environment-vcluster, signed by dev@acme.io.
+func pvRev(service string, ttl time.Duration, edit func(*contract.Contract)) RawRevision {
+	c := svc24(service, "1.0.0-preview.ab12", "")
+	c.PactoVersion = "2.6"
+	c.Environments = []contract.Environment{{Name: pvEnv, Lifetime: contract.EnvironmentTemporary, Expires: fixedNow().Add(ttl).Format(time.RFC3339),
+		Offering: &contract.EnvironmentOffering{Ref: "oci://" + acme + "/env-vcluster@" + testDigest(acme, "env-vcluster", "1.0.0"), Compatibility: "^1.0.0"}}}
+	edit(c)
+	r := ociRev(acme, c, nil)
+	r.Provenance = &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Signer: "dev@acme.io"}}
+	return r
+}
+
+// pvReport is the adapter's report of configuration name of service's
+// preview revision in phase.
+func pvReport(service, name string, phase evidence.ProvisionPhase, mod func(*RawProvisioning)) RawProvisioning {
+	return report(func(r *RawProvisioning) {
+		r.Service, r.Digest, r.Name, r.Environment, r.Phase = service, testDigest(acme, service, "1.0.0-preview.ab12"), name, pvEnv, string(phase)
+		mod(r)
+	})
+}
+
+// pvFleet is shop and orders previewed in preview-ab12, which joined: shop
+// runs there with a route that is Ready and a database that Failed; orders
+// runs in prod only.
+func pvFleet(t *testing.T, extra ...Source) *Query {
+	t.Helper()
+	shop := pvRev("shop", time.Hour, func(c *contract.Contract) {
+		c.Environments = append(c.Environments, contract.Environment{Name: "staging", Lifetime: contract.EnvironmentPersistent})
+		c.Configurations = []contract.Configuration{
+			{Name: "web", Ref: "oci://" + acme + "/http-route@" + testDigest(acme, "http-route", "1.0.0"), Values: map[string]any{"host": "shop.example.com", "tls": map[string]any{"certificate": "c"}, "path": "/app"}},
+			{Name: "db", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
+			{Name: "cfg", Schema: "s.json"},
+		}
+		c.Dependencies = []contract.Dependency{{Name: "orders", Ref: "oci://" + acme + "/orders", Compatibility: "^1.0.0-0", Required: true}}
+	})
+	orders := pvRev("orders", 2*time.Hour, func(*contract.Contract) {})
+	member := clusterOf(clusterA, pvEnv, ClusterNameFromApproval)
+	member.ProducedBy = &EnvironmentRef{Name: pvEnv, Revision: testDigest(acme, "env-vcluster", "1.0.0")}
+	env := pvReport("shop", EnvironmentUse, evidence.PhaseReady, func(r *RawProvisioning) {
+		r.Cluster = &evidence.ProducedCluster{UID: clusterA, OIDCIssuer: "https://pv.example", MemberKeyID: "sha256:ab", KubeconfigSecret: "pacto-env/pv-kubeconfig"}
+	})
+	web := pvReport("shop", "web", evidence.PhaseReady, func(*RawProvisioning) {})
+	db := pvReport("shop", "db", evidence.PhaseFailed, func(r *RawProvisioning) { r.ExternalRef = "shop-db" })
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, append([]Source{
+		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{vclusterRev(), shop, orders, ociRev(acme, svc24("http-route", "1.0.0", "http-route"), nil), ociRev(acme, svc24("postgresql", "1.0.0", "postgresql"), nil)}}),
+		NewMemorySource("evidence", "evidence-http", &Collection{Provisioning: []RawProvisioning{env, web, db}}),
+		NewMemorySource("member", SourceKindTargetSnapshot, &Collection{Cluster: member, Targets: []RawTarget{previewTarget("shop", "1.0.0-preview.ab12", "shop", pvEnv)}}),
+		NewMemorySource("hub", SourceKindKubernetes, &Collection{Targets: []RawTarget{previewTarget("orders", "1.0.0", "orders", "prod")}}),
+	}, extra...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewQuery(snap)
+}
+
+func TestPreviewState(t *testing.T) {
+	q := pvFleet(t)
+	st, err := q.PreviewState(pvEnv, fixedNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Environment != pvEnv || st.Owner != "dev@acme.io" || st.Expires != fixedNow().Add(time.Hour).Format(time.RFC3339) || st.TTLLeft != 3600 || st.Ready || st.Unread != "" {
+		t.Errorf("state %+v", st)
+	}
+	if st.From != "prod" {
+		t.Errorf("from %q, want prod (orders, sorted first, runs there)", st.From)
+	}
+	want := map[string]PreviewBox{
+		"orders":   {Service: "orders", Kind: BoxService, State: BoxUnknown},
+		"shop":     {Service: "shop", Kind: BoxService, State: BoxReady},
+		"shop/web": {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://shop.example.com/app"},
+		"shop/db":  {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
+	}
+	if len(st.Boxes) != len(want) {
+		t.Fatalf("boxes %+v", st.Boxes)
+	}
+	for _, b := range st.Boxes {
+		k := b.Service
+		if b.Configuration != "" {
+			k += "/" + b.Configuration
+		}
+		w := want[k]
+		if b.Kind != w.Kind || b.State != w.State || b.URL != w.URL || (b.State == BoxReady) != (b.Why == "") {
+			t.Errorf("%s: %+v", k, b)
+		}
+	}
+	if len(st.Connections) != 3 || st.Connections[0].OK != nil || st.Connections[0].Why == "" {
+		t.Fatalf("connections %+v", st.Connections)
+	}
+	call := st.Connections[2]
+	if call.From != "shop" || call.To != "orders" || call.OK != nil {
+		t.Fatalf("call %+v", call)
+	}
+	// once a call between them is observed in the environment, it works
+	var shopT TargetKey
+	for k, tr := range q.snap.Targets {
+		if tr.Service == "shop" {
+			shopT = k
+		}
+	}
+	from, to := serviceKeyOf(t, q, "shop"), serviceKeyOf(t, q, "orders")
+	q.snap.Relationships = append(q.snap.Relationships, Relationship{FromService: from, ToService: to, Provenance: ProvenanceObserved, envPairs: []envPair{{from: shopT, to: shopT}}})
+	if st, _ = q.PreviewState(pvEnv, fixedNow().Add(2*time.Hour)); st.Connections[2].OK == nil || !*st.Connections[2].OK || st.TTLLeft != 0 {
+		t.Errorf("observed call: %+v ttl %d", st.Connections[2], st.TTLLeft)
+	}
+}
+
+func serviceKeyOf(t *testing.T, q *Query, name string) ServiceKey {
+	t.Helper()
+	for k, s := range q.snap.Services {
+		if s.Name == name {
+			return k
+		}
+	}
+	t.Fatalf("no service %s", name)
+	return ""
+}
+
+func TestPreviewStateUnreadAndNotFound(t *testing.T) {
+	broken := withCollect(NewMemorySource("down", "oci", nil), func(context.Context) (*Collection, error) { return nil, errors.New("unreachable") })
+	q := pvFleet(t, broken)
+	if st, err := q.PreviewState(pvEnv, fixedNow()); err != nil || st.Unread == "" || st.Ready {
+		t.Errorf("partial: %+v %v", st, err)
+	}
+	var nf *NotFoundError
+	for _, env := range []string{"staging", "preview-zz"} {
+		if _, err := q.PreviewState(env, fixedNow()); !errors.As(err, &nf) {
+			t.Errorf("%s: %v", env, err)
+		}
+	}
+}
+
+func TestPreviewBoxStates(t *testing.T) {
+	rev := &ContractRevision{Service: "shop", ServiceKey: "acme/shop", Digest: "d1"}
+	mk := func(c string, mod func(*TargetRecord)) *TargetRecord {
+		tr := &TargetRecord{ServiceKey: "acme/shop", Compliance: c, Digest: "d1"}
+		mod(tr)
+		return tr
+	}
+	for _, tc := range []struct {
+		targets []*TargetRecord
+		env     *ProvisioningStatus
+		want    string
+	}{
+		{nil, nil, BoxUnknown},
+		{nil, &ProvisioningStatus{Phase: "Provisioning"}, BoxProvisioning},
+		{nil, &ProvisioningStatus{Phase: "Failed"}, BoxFailed},
+		{nil, &ProvisioningStatus{Phase: "Ready"}, BoxUnknown},
+		{[]*TargetRecord{mk(StatusCompliant, func(*TargetRecord) {}), {ServiceKey: "acme/other"}}, nil, BoxReady},
+		{[]*TargetRecord{mk(StatusWarning, func(r *TargetRecord) { r.Digest = "d0" })}, nil, BoxProvisioning},
+		{[]*TargetRecord{mk(StatusCompliant, func(r *TargetRecord) { r.Stale = true })}, nil, BoxUnknown},
+		{[]*TargetRecord{mk(StatusUnknown, func(*TargetRecord) {})}, nil, BoxUnknown},
+		{[]*TargetRecord{mk(StatusCompliant, func(*TargetRecord) {}), mk(StatusNonCompliant, func(*TargetRecord) {})}, nil, BoxFailed},
+	} {
+		if got := serviceBox(rev, tc.targets, tc.env); got.State != tc.want {
+			t.Errorf("%+v %+v: %+v, want %s", tc.targets, tc.env, got, tc.want)
+		}
+	}
+	for phase, want := range map[string]string{"Ready": BoxReady, "Requested": BoxProvisioning, "Deleting": BoxUnknown, StatusUnknown: BoxUnknown} {
+		if got, _ := phaseBox(phase, "why"); got != want {
+			t.Errorf("%s: %s", phase, got)
+		}
+	}
+	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
+		t.Errorf("stale route %+v", b)
+	}
+	if RouteURL(nil) != "" {
+		t.Error("no host has an address")
+	}
+	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredYes}); c.OK == nil || !*c.OK || c.To != "shop/db" {
+		t.Errorf("wired %+v", c)
+	}
+	if c := wiredConnection("shop", "db", ProvisioningStatus{Wired: wiredNo, Secret: "s"}); c.OK == nil || *c.OK || c.Why == "" {
+		t.Errorf("not wired %+v", c)
+	}
+	if previewTTL("soon", fixedNow()) != 0 {
+		t.Error("an unparsed expiry has time left")
+	}
+}
+
+func TestPreviewFromAndTemporaryOwner(t *testing.T) {
+	q := pvFleet(t)
+	alone := &ContractRevision{ServiceKey: "acme/nobody", Contract: &contract.Contract{}}
+	if got := q.previewFrom(envDeclaration{rev: alone, env: contract.Environment{Name: pvEnv}}); got != "" {
+		t.Errorf("from %q", got)
+	}
+	shop := q.snap.Revisions[q.snap.Services[serviceKeyOf(t, q, "shop")].Revisions[0]]
+	if got := q.previewFrom(envDeclaration{rev: shop, env: shop.Contract.Environments[0]}); got != "staging" {
+		t.Errorf("shop from %q", got)
+	}
+	// a temporary environment names its owner team, else the signer, and a
+	// preview the environment it previews from
+	for _, e := range q.TemporaryEnvironments(fixedNow()) {
+		if e.Name == pvEnv && (e.Owner != "dev@acme.io" || e.From == "") {
+			t.Errorf("%+v", e)
+		}
+	}
+	snap := previewFleet(t, evidence.PhaseReady, true)
+	for _, e := range snap.TemporaryEnvironments(fixedNow()) {
+		if e.Owner != "team-payments" || e.From != "" {
+			t.Errorf("%+v", e)
+		}
+	}
+}

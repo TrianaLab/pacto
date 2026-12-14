@@ -134,6 +134,10 @@ test.describe('UC-CANVAS', () => {
         // every element that scrolls, other than the palette's own list
         const scrollers = [...document.querySelectorAll('main *')].filter((e) => { const st = getComputedStyle(e); return /(auto|scroll)/.test(st.overflowY + st.overflowX) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && !e.closest('.cb-plist'); }).map((e) => e.className || e.tagName);
         const over = [...document.querySelectorAll('.cb-pi .cb-pl, .cb-tools > *, .cb-head > *')].filter((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => e.textContent);
+        // a placeholder wider than its field is clipped text too
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const clipped = [...document.querySelectorAll<HTMLInputElement>('.cb-root input[placeholder]')].filter((i) => { const st = getComputedStyle(i); ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; return ctx.measureText(i.placeholder).width > i.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) + 1; }).map((i) => i.placeholder);
+        over.push(...clipped);
         return { docH: se.scrollHeight - innerHeight, docW: se.scrollWidth - innerWidth, stage: document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight, head: document.querySelector('.cb-head')!.getBoundingClientRect().height, scrollers, over };
       });
       expect(m.docH, 'the page does not scroll').toBeLessThanOrEqual(0);

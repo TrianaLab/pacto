@@ -497,6 +497,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source and asOf, or unknown with why; 'read' says how completely)"},
 			"backups": {Type: "string", Description: "With service, a configuration that claims PostgreSQL, a bucket or a volume: instead, its backups: the attached policy (null for none), what its offering restores, " +
 				"runs that succeeded or failed and the range a restore reaches; 'unread' says why runs are missing. Back up or restore with pacto_delivery_operation_plan"},
+			"environment": {Type: "string", Description: "A preview's environment, preview-<id> (use instead of service): its owner, expires and ttlLeft, each box's state (ready, provisioning, failed or unknown, a route's url) and each connection's ok (null when unknown)"},
 		}, nil),
 	}
 }
@@ -508,6 +509,7 @@ type fleetGetArgs struct {
 	Installation string `json:"installation"`
 	ErrorBudget  bool   `json:"errorBudget,omitempty"`
 	Backups      string `json:"backups,omitempty"`
+	Environment  string `json:"environment,omitempty"`
 }
 
 func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.BackupReader) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
@@ -525,6 +527,8 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 			res, err = q.GetTarget(a.Target)
 		case a.Offering != "":
 			res, err = q.EntityDetail(fleet.KindOffering, a.Offering)
+		case a.Environment != "":
+			res, err = q.PreviewState(a.Environment, time.Now())
 		case a.Backups != "" && a.Service == "":
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose configuration backups names")
 		case a.Backups != "":

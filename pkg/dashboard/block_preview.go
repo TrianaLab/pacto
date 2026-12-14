@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -43,6 +44,27 @@ type blockPreviewInput struct{ Body BlockPreviewInput }
 type blockPreviewOutput struct{ Body block.Preview }
 
 type blockPreviewDiscardInput struct{ Body BlockPreviewDiscardInput }
+
+type blockPreviewStateInput struct {
+	Environment string `query:"environment" required:"true" minLength:"1" maxLength:"253" doc:"The preview's environment, preview-<id>, as POST /api/block/preview answered it"`
+}
+
+// registerBlockPreviewState registers the read of a preview as it runs.
+func (s *Server) registerBlockPreviewState(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "block-preview-state", Method: http.MethodGet, Path: "/api/block/preview/state", Tags: []string{"Blocks"},
+		Summary: "Read a preview as it runs",
+		Description: "Reads a preview's environment from the fleet: who asked for it, when it ends and the seconds left, whether it is ready, the state of each box " +
+			"(each service the preview runs and each offering one consumes: ready, provisioning, failed or unknown, a route with the address its host serves) and " +
+			"each connection (ok true or false as the fleet saw it, null when it cannot tell). A state the fleet cannot read is unknown. Follow GET /api/live/stream.",
+	}, fleetGet(s, func(_ context.Context, q *fleet.Query, in *blockPreviewStateInput) (fleet.PreviewState, error) {
+		st, err := q.PreviewState(in.Environment, s.now())
+		if err != nil {
+			return fleet.PreviewState{}, fleetLookupError(err)
+		}
+		return *st, nil
+	}))
+}
 
 // registerBlockPreview registers the preview routes: a preview and its
 // discard publish through w, as every publish does.

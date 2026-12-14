@@ -417,6 +417,7 @@ func (s *Server) registerBlockOperations(api huma.API) {
 		}, fleetGet(s, func(_ context.Context, q *fleet.Query, in *blockConnectionInput) (fleet.OfferingConnection, error) {
 			return q.OfferingConnection(in.Offering, in.Environment), nil
 		}))
+		s.registerBlockPreviewState(api)
 	}
 	if s.opts.BlockWrites != nil {
 		s.registerBlockWrites(api, s.opts.BlockWrites)

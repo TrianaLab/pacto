@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -49,6 +52,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	url := ""
 	pv, err := block.RunPreview(ps, o, time.Duration(a.Preview.TTLMinutes)*time.Minute, approval.ChangeSet, time.Now(),
 		func(_ int, c block.Change) (block.Plan, error) {
 			ctx, err := b.withCaller(ctx, c, block.Approval{})
@@ -59,13 +63,33 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			if err == nil && len(p.NeedsPerson) > 0 {
 				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p))
 			}
+			url = cmp.Or(url, appURL(p))
 			return p, err
 		}, b.publishDraft(ctx, approval))
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := jsonResult(map[string]any{"preview": pv, "draft": true, "onBehalfOf": a.OnBehalfOf})
+	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	if url != "" {
+		ans["url"] = url
+	}
+	r, err := jsonResult(ans)
 	return r, nil, err
+}
+
+// appURL is the address the first route of plan p's contract serves, empty
+// when it declares none.
+func appURL(p block.Plan) string {
+	c, err := contract.Parse(bytes.NewReader(p.Declarations))
+	if err != nil {
+		return ""
+	}
+	for _, cfg := range c.Configurations {
+		if u := fleet.RouteURL(cfg.Values); u != "" {
+			return u
+		}
+	}
+	return ""
 }
 
 // blockDiscardPreview ends the previews of a.DiscardPreview

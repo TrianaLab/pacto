@@ -1,0 +1,307 @@
+package fleet
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+)
+
+// The states of one box of a preview (see [PreviewBox.State]).
+const (
+	BoxReady        = "ready"
+	BoxProvisioning = "provisioning"
+	BoxFailed       = "failed"
+	BoxUnknown      = "unknown"
+)
+
+// The kinds of a preview's box.
+const (
+	BoxService  = "service"
+	BoxOffering = "offering"
+)
+
+// PreviewBox is one box of a preview as it runs in its environment: a
+// service the preview runs, or an offering one of them consumes through a
+// configuration.
+type PreviewBox struct {
+	Service       string `json:"service" doc:"The service the preview runs"`
+	Configuration string `json:"configuration,omitempty" doc:"For an offering: the service's configuration that consumes it"`
+	Kind          string `json:"kind" enum:"service,offering"`
+	State         string `json:"state" enum:"ready,provisioning,failed,unknown" doc:"Observed: ready, provisioning or failed as the fleet reads it; unknown when it cannot tell"`
+	Why           string `json:"why,omitempty" doc:"Why the box is not ready, in words"`
+	URL           string `json:"url,omitempty" doc:"For a route: the address its declared host serves"`
+}
+
+// PreviewConnection is one connection between two boxes of a preview: a
+// service and an offering it consumes, or a service and a service it
+// depends on.
+type PreviewConnection struct {
+	From string `json:"from" doc:"The box the connection starts at: a service"`
+	To   string `json:"to" doc:"The box it reaches: a service, or <service>/<configuration> for an offering"`
+	OK   *bool  `json:"ok" nullable:"true" doc:"true when the fleet saw the connection work, false when it saw it fail, null when it cannot tell"`
+	Why  string `json:"why,omitempty"`
+}
+
+// PreviewState is a preview's environment as it runs: who asked for it,
+// when it ends, whether it is ready and the state of each box and each
+// connection. Nothing in it is invented: a state the fleet cannot read is
+// unknown.
+type PreviewState struct {
+	Environment string              `json:"environment" doc:"The preview's environment, preview-<id>"`
+	Owner       string              `json:"owner" doc:"Who asked for the preview: who signed the revisions that declare it"`
+	From        string              `json:"from,omitempty" doc:"The environment the previewed services otherwise run in; empty when none is known"`
+	Expires     string              `json:"expires,omitempty" doc:"When the promoter retires the environment, RFC 3339"`
+	TTLLeft     int                 `json:"ttlLeft" doc:"Seconds until expires, 0 once it passed or when it is unknown"`
+	Ready       bool                `json:"ready" doc:"The environment is ready for deliveries and every box is ready"`
+	Boxes       []PreviewBox        `json:"boxes" nullable:"false"`
+	Connections []PreviewConnection `json:"connections" nullable:"false"`
+	Unread      string              `json:"unread,omitempty" doc:"Why part of the answer is unknown: some sources are partial, stale or unavailable"`
+}
+
+// PreviewState reads preview environment env at now: a NotFoundError when
+// env is no preview environment or nothing declares it or runs there.
+func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
+	if !strings.HasPrefix(env, block.PreviewEnvironmentPrefix) {
+		return nil, &NotFoundError{Kind: string(KindEnvironment), ID: env}
+	}
+	d, _, err := q.environmentData(env)
+	if err != nil {
+		return nil, err
+	}
+	meta := q.environmentMeta(d)
+	x := q.environmentIndex()
+	decls := x.decls[env]
+	slices.SortFunc(decls, func(a, b envDeclaration) int { return cmp.Compare(a.rev.ServiceKey, b.rev.ServiceKey) })
+	st := &PreviewState{Environment: env, Boxes: []PreviewBox{}, Connections: []PreviewConnection{}}
+	for _, dc := range decls {
+		q.previewDeclaration(st, dc, x.targets[env], d.Provisioning)
+	}
+	st.Connections = append(st.Connections, q.previewCalls(env, decls)...)
+	st.TTLLeft = previewTTL(st.Expires, now)
+	st.Ready = d.Ready == EnvironmentReady && !slices.ContainsFunc(st.Boxes, func(b PreviewBox) bool { return b.State != BoxReady })
+	if meta.Completeness != CompletenessComplete {
+		st.Unread = "some sources are partial, stale or unavailable, so a state Pacto cannot read reads unknown"
+	}
+	return st, nil
+}
+
+// previewDeclaration adds the service dc declares the preview in to st,
+// with each offering it consumes and the connection to it.
+func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets []*TargetRecord, env *ProvisioningStatus) {
+	name := dc.rev.Service
+	if st.Owner == "" {
+		st.Owner = PublisherLabel(revisionSignature(dc.rev))
+	}
+	if dc.env.Expires != "" && (st.Expires == "" || dc.env.Expires < st.Expires) {
+		st.Expires = dc.env.Expires
+	}
+	st.From = cmp.Or(st.From, q.previewFrom(dc))
+	st.Boxes = append(st.Boxes, serviceBox(dc.rev, targets, env))
+	for _, cfg := range dc.rev.Contract.Configurations {
+		if cfg.Ref == "" {
+			continue
+		}
+		p := q.configurationProvisioning(dc, cfg.Name)
+		st.Boxes = append(st.Boxes, offeringBox(name, cfg, p))
+		st.Connections = append(st.Connections, wiredConnection(name, cfg.Name, p))
+	}
+}
+
+// previewFrom is the environment the service of dc otherwise runs in: the
+// first persistent environment its revision declares, else the first other
+// environment a target of it runs in, empty for none.
+// ponytail: first by declaration order, then by name; a preview of
+// services from several environments names one.
+func (q *Query) previewFrom(dc envDeclaration) string {
+	for _, e := range dc.rev.Contract.Environments {
+		if e.Lifetime != contract.EnvironmentTemporary {
+			return e.Name
+		}
+	}
+	var envs []string
+	for _, t := range q.snap.Targets {
+		if t.ServiceKey == dc.rev.ServiceKey && t.Environment != "" && t.Environment != dc.env.Name {
+			envs = append(envs, t.Environment)
+		}
+	}
+	if len(envs) == 0 {
+		return ""
+	}
+	return slices.Min(envs)
+}
+
+// serviceBox is the box of the service rev, from the targets that run it in
+// the environment, or from the environment's provisioning while none does.
+func serviceBox(rev *ContractRevision, targets []*TargetRecord, env *ProvisioningStatus) PreviewBox {
+	b := PreviewBox{Service: rev.Service, Kind: BoxService, State: BoxUnknown, Why: "no target reports the service in the environment yet"}
+	var mine []*TargetRecord
+	for _, t := range targets {
+		if t.ServiceKey == rev.ServiceKey {
+			mine = append(mine, t)
+		}
+	}
+	if len(mine) == 0 {
+		if s, why := phaseBox(envPhase(env), "the environment is "+strings.ToLower(envPhase(env))); s != BoxReady {
+			b.State, b.Why = s, why
+		}
+		return b
+	}
+	b.State, b.Why = BoxReady, ""
+	for _, t := range mine {
+		s, why := targetBox(t, rev.Digest)
+		if boxRank[s] > boxRank[b.State] {
+			b.State, b.Why = s, why
+		}
+	}
+	return b
+}
+
+// envPhase is the phase env reports, Unknown when there is none.
+func envPhase(env *ProvisioningStatus) string {
+	if env == nil {
+		return StatusUnknown
+	}
+	return env.Phase
+}
+
+// boxRank orders box states, worst highest.
+var boxRank = map[string]int{BoxReady: 0, BoxProvisioning: 1, BoxUnknown: 2, BoxFailed: 3}
+
+// targetBox is the state of a box one target t speaks for, digest the
+// revision the preview runs.
+func targetBox(t *TargetRecord, digest string) (string, string) {
+	switch {
+	case t.Quarantined || t.Stale:
+		return BoxUnknown, "the target's evidence is stale or its identity conflicts"
+	case t.Compliance == StatusNonCompliant || t.Compliance == StatusInvalid:
+		return BoxFailed, "the target does not conform to its contract"
+	case t.Compliance != StatusCompliant && t.Compliance != StatusWarning:
+		return BoxUnknown, "no source evaluated the target against its contract"
+	case t.Digest != digest:
+		return BoxProvisioning, "an earlier revision still runs there"
+	}
+	return BoxReady, ""
+}
+
+// phaseBox is the box state of a provider's phase, why the reason when it
+// is not ready.
+func phaseBox(phase, why string) (string, string) {
+	switch evidence.ProvisionPhase(phase) {
+	case evidence.PhaseReady:
+		return BoxReady, ""
+	case evidence.PhaseFailed:
+		return BoxFailed, why
+	case evidence.PhaseRequested, evidence.PhaseProvisioning:
+		return BoxProvisioning, why
+	}
+	return BoxUnknown, why
+}
+
+// configurationProvisioning is the status of the provider's reports of
+// configuration name of dc's service in dc's environment.
+func (q *Query) configurationProvisioning(dc envDeclaration, name string) ProvisioningStatus {
+	byDigest := map[string]*ContractRevision{}
+	for _, r := range q.revisionsOf(q.snap.Services[dc.rev.ServiceKey]) {
+		byDigest[r.Digest] = r
+	}
+	var recs []*ProvisioningRecord
+	for i := range q.snap.Provisioning {
+		r := &q.snap.Provisioning[i]
+		if r.ServiceKey == dc.rev.ServiceKey && r.Kind == "configuration" && r.Name == name && r.Environment == dc.env.Name && byDigest[r.Digest] != nil {
+			recs = append(recs, r)
+		}
+	}
+	if len(recs) == 0 {
+		return ProvisioningStatus{Environment: dc.env.Name, Phase: StatusUnknown, Provenance: ProvenanceObserved, Reason: "no provisioner reported this configuration in the environment"}
+	}
+	return q.provisioningStatus(dc.env.Name, recs, byDigest, nil)
+}
+
+// offeringBox is the box of configuration cfg of service, from p; a route
+// (a declared host) carries the address it serves.
+func offeringBox(service string, cfg contract.Configuration, p ProvisioningStatus) PreviewBox {
+	b := PreviewBox{Service: service, Configuration: cfg.Name, Kind: BoxOffering}
+	b.State, b.Why = phaseBox(p.Phase, cmp.Or(p.Reason, "the provider reports "+p.Phase))
+	if p.Stale {
+		b.State, b.Why = BoxUnknown, "the provider's newest report is stale"
+	}
+	b.URL = RouteURL(cfg.Values)
+	return b
+}
+
+// RouteURL is the address a route's configuration values serve: https
+// with a certificate, else http, at its host and path (/ when it sets
+// none); empty when they declare no host.
+func RouteURL(values map[string]any) string {
+	host, _ := values["host"].(string)
+	if host == "" {
+		return ""
+	}
+	scheme, path := "http://", "/"
+	if values["tls"] != nil {
+		scheme = "https://"
+	}
+	if s, ok := values["path"].(string); ok {
+		path = s
+	}
+	return scheme + host + path
+}
+
+// wiredConnection is the connection from service to its configuration cfg:
+// whether its workload reads the Secret the provider wrote.
+func wiredConnection(service, cfg string, p ProvisioningStatus) PreviewConnection {
+	c := PreviewConnection{From: service, To: service + "/" + cfg}
+	switch p.Wired {
+	case wiredYes:
+		c.OK = new(true)
+	case wiredNo:
+		c.OK, c.Why = new(false), "no workload of "+service+" reads the Secret "+p.Secret
+	default:
+		c.Why = "the fleet cannot tell whether the workload reads the connection keys"
+	}
+	return c
+}
+
+// previewCalls is a connection per declared dependency between two services
+// the preview runs: ok once a call between them was observed in env.
+func (q *Query) previewCalls(env string, decls []envDeclaration) []PreviewConnection {
+	in := map[ServiceKey]string{}
+	for _, dc := range decls {
+		in[dc.rev.ServiceKey] = dc.rev.Service
+	}
+	var out []PreviewConnection
+	for _, rel := range q.snap.Relationships {
+		if rel.Type != RelationshipDependency || rel.Provenance != ProvenanceDeclared || in[rel.FromService] == "" || in[rel.ToService] == "" {
+			continue
+		}
+		c := PreviewConnection{From: in[rel.FromService], To: in[rel.ToService], Why: "no call between them was observed in the environment yet"}
+		if q.observedIn(rel.FromService, rel.ToService, env) {
+			c.OK, c.Why = new(true), ""
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// observedIn reports whether an observed call from one service to another
+// ran in env.
+func (q *Query) observedIn(from, to ServiceKey, env string) bool {
+	return slices.ContainsFunc(q.snap.Relationships, func(r Relationship) bool {
+		return r.Provenance == ProvenanceObserved && r.FromService == from && r.ToService == to && slices.Contains(q.snap.CallEnvironments(r), env)
+	})
+}
+
+// previewTTL is the seconds from now to expires, 0 once it passed or when
+// it does not parse.
+func previewTTL(expires string, now time.Time) int {
+	t, err := time.Parse(time.RFC3339, expires)
+	if err != nil {
+		return 0
+	}
+	return max(0, int(t.Sub(now).Seconds()))
+}

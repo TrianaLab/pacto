@@ -532,7 +532,8 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 			"change_set":     {Type: "string", Description: "The change set id the audit records name", Pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
 			"on_behalf_of":   {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"preview": {Type: "object", Description: "Run the plans (edits of published services and new services) in a temporary environment instead of publishing them: " +
-				"{offering (name, default vcluster, or ref with compatibility), values, ttl_minutes (15-4320, default 240)}"},
+				"{offering (name, default vcluster, or ref with compatibility), values, ttl_minutes (15-4320, default 240)}. " +
+				"Answers the environment and a route's url; read its state with pacto_fleet_get environment"},
 			"discard_preview": {Type: "array", Items: "string", Description: "End a preview: the refs its steps answered"},
 		}, nil),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {

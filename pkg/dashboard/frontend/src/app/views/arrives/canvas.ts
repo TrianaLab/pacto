@@ -253,8 +253,10 @@ export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, group: 'Golden paths', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
-const GROUP: Record<string, string> = { networking: 'Traffic', security: 'Security', data: 'Data', messaging: 'Data', storage: 'Data', observability: 'Operations', platform: 'Platform', ai: 'AI' };
-const groupOf = (o: Off) => GROUP[o.cat ?? ''] ?? (o.cat ? o.cat[0].toUpperCase() + o.cat.slice(1) : 'Other');
+const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
+// an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
+const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];
+const groupOf = (o: Off) => GROUP[o.cat ?? ''] ?? BY_NAME.find(([re]) => re.test(o.n))?.[1] ?? 'Platform';
 
 // A block change as block-style YAML for the Code view: mappings and lists indented two spaces, a string quoted only
 // when YAML would read it as something else.
