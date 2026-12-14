@@ -116,13 +116,14 @@ and skipped.
 plus promotion depth and lead time pooled over the environments that end a
 promotion chain. Only the dashboard computes these: `pacto stats` and
 `pacto_stats` give lead time per environment.
-Three headline tiles show breaking changes caught with the consumers they
-protected, release gates by their newest verdict (clear, blocked or
-unverified) and lead time to production at p50 with its p90. Five charts
-follow: what Pacto stopped, gate outcomes over time, delivery health by
-environment, lead time by environment and coverage over time. Each chart has a
-**Show as table** view, hovering or focusing a mark shows its exact numbers
-and every count links to its records.
+The **Speed and safety** tab opens on three key figures: time to prod with its
+trend, the changes stopped before they reached consumers and the promotions in
+the window. Six charts follow in two columns: time to prod per week, each change
+by its newest gate verdict, the services with the most breaking changes caught,
+match and completeness over time, lead time per environment and the changes
+stopped per week. Each chart has a **Why?** note, hovering or focusing a mark
+shows its exact numbers and every count links to its records. The **Cost** tab
+reads OpenCost.
 
 An unknown, such as a rate with nothing to take it over, is hatched and never
 drawn as 0, and unverified gates are dotted.
