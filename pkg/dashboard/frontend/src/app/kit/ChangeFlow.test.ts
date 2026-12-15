@@ -12,7 +12,7 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[] }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -119,6 +119,25 @@ describe('ChangeFlow', () => {
     expect(q('[data-cf-result]')).not.toBeNull();
     expect(q('[data-cf-home]'), 'already on pay').toBeNull();
     location.hash = '';
+  });
+
+  it('M8 C9: one heading in the drawer, the checks that would fail after publishing said before it, once each, callers named, and a warning before the preview goes', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const chk = { code: 'PROVISIONING_NONCONFORMANT', text: 'Until 1.2.0 is delivered, the workload does not read the cache connection Secret.', fix: 'Deliver 1.2.0 after you publish.' };
+    const { q } = put({ sentences: [{ text: 'x' }], drawer: true, checks: [chk, { ...chk }], callers: ['router'], from: { label: 'What pv-1 runs', note: 'n', ready: true, same: false, removes: 'pv-1', publish: vi.fn() } });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    const dr = document.querySelector('[data-cf-drawer]')!;
+    expect([...dr.querySelectorAll('h2, h3')].filter((h) => /Review and publish/.test(h.textContent ?? '')).length, 'one heading').toBe(1);
+    const warn = [...dr.querySelectorAll('[data-tri="Warning"]')];
+    expect(warn.length, 'identical checks once').toBe(1);
+    expect(warn[0].textContent).toContain('does not read the cache connection Secret');
+    expect(warn[0].textContent).toContain('Deliver 1.2.0 after you publish.');
+    expect(warn[0].textContent, 'no raw code').not.toContain('PROVISIONING');
+    expect(dr.querySelector('[data-cf-impact]')!.textContent).toContain('router calls pay');
+    expect(dr.querySelector('[data-cf-from]')!.textContent, 'says whether the two differ').toContain('They differ');
+    const opts = [...dr.querySelectorAll<HTMLInputElement>('[data-cf-from] input[type=radio]')];
+    opts[1].click(); flushSync();
+    expect(dr.querySelector('[data-cf-gone]')!.textContent, 'warns before the preview goes').toContain('removes the temporary environment pv-1');
   });
 
   it('C7: one ship action: the review offers to publish exactly what the preview runs instead', async () => {

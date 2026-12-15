@@ -8,6 +8,7 @@
   // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { untrack } from 'svelte';
+  import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import SchemaForm, { cronWords, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -167,7 +168,15 @@
   const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? ''; return t.startsWith('Route ') && gwFacts[g] ? `${t}. ${gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })}` : t; };
   const items = $derived<ChangeItem[]>([...(mapDirty && map && md ? edDiff(map, md) : []).map((text) => ({ text })), ...changeItemsOf(c, runsIn).map((x) => ({ ...x, text: routeNote(x.text) }))]);
   // the version the publish makes, said once in a line of its own (cold test 2 C2)
-  const bump = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); const v = p ? versionOf(p.plan!.declarations!) : ''; return !v ? '' : model?.version && model.version !== v ? `${scope} goes from ${model.version} to ${v}: each publish makes a new version, and what runs today keeps ${model.version} until ${v} is delivered.` : `${scope} gets its first version, ${v}.`; });
+  const nextV = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); return p ? versionOf(p.plan!.declarations!) : ''; });
+  // and how it relates to what each environment runs (cold test 3, M8): every environment keeps its own version until it
+  // is delivered there
+  const runsNow = $derived(model ? andList((ladderRows(model)?.rows ?? []).filter((r) => r.vers.length).map((r) => `${r.env} runs ${andList(r.vers)}`)) : '');
+  const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published. ${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
+  // C9: what Pacto flags after the publish, said in the review: a resource this adds is ready before the version that
+  // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
+  const checks = $derived(nextV ? c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => ({ code: 'PROVISIONING_NONCONFORMANT', text: `Until ${nextV} is delivered, the workload of ${scope} does not read the ${node(c, e.to)?.name} connection Secret, and Pacto flags it on ${scope}.`, fix: `Deliver ${nextV} after you publish.` })) : []);
+  const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service
@@ -550,8 +559,11 @@
       say(`Published what the temporary environment ran: ${words} ${pv ? `The temporary environment ${was} keeps running: discard it when you are done.` : `The temporary environment ${was} is removed.`}`);
     } catch (e) { pvErr = refusalOf(e); }
   }
+  // M8: whether the preview runs the change as it is planned now (the same blocks with the same edits)
+  const bodyOf = (x: object) => JSON.stringify({ ...x, intentDigest: undefined });
+  const sameAsPv = $derived.by(() => { const now = flow.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest).map((p) => bodyOf(p.c)).sort(); const was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
   // C7: one ship action: the review offers what the preview runs as the other thing to publish, never a button of its own
-  const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again, then removes the temporary environment.', ready: pvState === 'ready', publish: publishPreviewed } : null);
+  const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again.', ready: pvState === 'ready', same: sameAsPv, removes: pv.environment, publish: publishPreviewed } : null);
   const left$ = $derived(pv?.expires ? Math.max(0, Math.round((+new Date(pv.expires) - now) / 1000)) : 0);
   const leftWords = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left` : s >= 60 ? `${Math.floor(s / 60)} min left` : `${s} s left`);
   const appUrl = $derived(pst?.boxes?.find((b) => b.url)?.url ?? '');
@@ -683,7 +695,7 @@
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
         <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv || !!blocked} title={blocked ? blocked.message : pv ? 'A temporary environment runs already: discard it to start another' : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button></p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} {checks} {callers} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
