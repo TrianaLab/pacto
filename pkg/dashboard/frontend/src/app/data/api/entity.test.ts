@@ -555,7 +555,7 @@ describe('the frame on every entity page', () => {
     flushSync();
     // Overview: To do, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
-    expect(heads().slice(0, 4)).toEqual(['To do', 'Uses 3 Add resource', 'Data Add', 'Is called by 1']);
+    expect(heads().slice(0, 4)).toEqual(['To do', 'Uses 3 Add resource', 'Data Add data', 'Is called by 1']);
     expect(document.querySelector('[data-svc-change]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
     expect(document.querySelector('[data-svc-addres]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
     expect(document.querySelector('[data-svc-data-add]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&find=database');

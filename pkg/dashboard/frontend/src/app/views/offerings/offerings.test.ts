@@ -76,7 +76,9 @@ describe('the catalog pages', () => {
     const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] }];
     show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql' }), off({ n: 'redis', key: 'redis' })], ifaces } });
     // each card names its kind in words, and the cards share one grid (cold test 2, M1): no heading row per group
-    expect([...document.querySelectorAll('.offcards .off-kind')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational']);
+    expect([...document.querySelectorAll('.offcards .off-kind')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational', null]);
+    // a card with no category says other, so every card's title stands on the same line
+    expect(document.querySelectorAll('.offcards .off-kind')[1]?.textContent).toBe('other');
     expect(document.querySelector('.offcards > .off-grp')).toBeNull();
     expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database', '#/offerings?fam=relational']);
     unmount(app!); app = undefined; document.body.innerHTML = '';

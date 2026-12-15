@@ -15,9 +15,9 @@
   const addHref = $derived(withQ(`#/services/${encodeURIComponent(svc)}`, { edit: '1', find: 'database' }));
 </script>
 
-<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more">{Array.isArray(rows) ? rows.length : ''}</span>{#if add}{' '}<a class="btn sm" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add</a>{/if}</h2>
+<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more">{Array.isArray(rows) ? rows.length : ''}</span>{#if add}{' '}<a class="btn sm" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add data</a>{/if}</h2>
   {#if rows === null}<p class="more" role="status">Reading what {svc} stores…</p>
   {:else if rows === 'unread'}<p class="more" data-svc-data-unread>Pacto could not read the current revision of {svc}, so what it stores is unknown.</p>
-  {:else if !rows.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add} Add one, and its backup, with Add.{/if}</p>
+  {:else if !rows.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add} Add one, and its backup, with Add data.{/if}</p>
   {:else}<ul class="rows">{#each rows as r (r.name)}<li data-svc-box={r.name}><a class="t1" href={boxHref(svc, r.name)}>{r.name}</a><span class="s">{#if r.offering}<a href="#/offerings/{encodeURIComponent(r.offering)}" title="The offering it comes from">{r.offering}</a>{/if}{r.backup ? ` · backup ${r.backup.name}` : ''}</span><span class="r"><span class="g g-{r.tone}" aria-hidden="true">{r.tone === 'ok' ? '✓' : r.tone === 'err' ? '✕' : '○'}</span> {r.status}</span></li>{/each}</ul>{/if}
 </section>

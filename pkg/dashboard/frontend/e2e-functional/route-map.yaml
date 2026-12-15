@@ -218,7 +218,9 @@ routes:
       - id: where-it-runs
         heading: h2:Where it runs…
       - id: uses
-        heading: h2:Uses
+        heading: h2:Uses…
+      - id: data
+        heading: h2:Data…
       - id: called-by
         heading: h2:Is called by
       - id: around-every-version
@@ -261,7 +263,6 @@ routes:
       - Scale
       - Rotate secret
       - Roll back
-      - Restore
   - id: service-declare
     dashboard: '#/services/legacy-billing?declare=1&drafts=1'
     landmarks:
@@ -328,9 +329,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Deprecate service
-      - Remove request postgresql
-      - Remove request objectstore
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -395,8 +393,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Deprecate service
-      - Remove request postgresql
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -585,13 +581,15 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Declare
-      - Copy reference
       - '{ } Code'
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
       - id: title
         heading: h1
+        aboveFold: true
+      - id: which-service
+        heading: h2:Which service?
         aboveFold: true
     actions:
       - Nothing to publish
@@ -686,14 +684,22 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: which-service
+        heading: h2:Which service?
+        aboveFold: true
     actions:
-      - Add
-      - Settings
+      - Nothing to publish
   - id: build-service-one
     dashboard: '#/build/service/payments-webhooks?env=test'
     landmarks:
       - id: title
         heading: h1
+        aboveFold: true
+      - id: add-to
+        heading: h2:Add to payments-webhooks
+        aboveFold: true
+      - id: your-changes
+        heading: h2:Your changes…
         aboveFold: true
     actions:
       - Open its page
@@ -703,6 +709,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: add-to
+        heading: h2:Add to payments-service
+        aboveFold: true
+      - id: your-changes
+        heading: h2:Your changes…
+        aboveFold: true
     actions:
       - Done
   - id: service-data-box
@@ -711,7 +723,14 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-    actions: []
+      - id: what-it-is
+        heading: h2:What it is
+        aboveFold: true
+      - id: backups
+        heading: h2:Backups…
+        aboveFold: true
+    actions:
+      - Restore…
   - id: build-offer
     dashboard: '#/build/offer'
     landmarks:

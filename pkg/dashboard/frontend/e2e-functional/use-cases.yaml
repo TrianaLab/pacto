@@ -188,7 +188,7 @@ usecases:
     title: Build a service on its 3D view - from the service page's Edit or Build > Build a service, add an offering or an attachment, connect in either direction, detach, change a value, preview with Extend and publish as one change set, or start a new service from every start
     kind: write
     routes: [build-service, build-service-one, service-edit]
-    actions: [Add, Settings, Open its page, Done]
+    actions: [Add, Open its page, Done]
     ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-extend, block-preview-state, live-stream]
     cli: [pacto block preview]
     stories: [461, 465]

@@ -41,7 +41,7 @@
   const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask ${teamOf(o)} for access`);
 </script>
 
-{#snippet card(o: Off, kind: string)}<article class="dcard" data-ent="off:{o.n}" use:seen={o}>{#if kind}<p class="more off-kind" data-grp={kind}>{kind}</p>{/if}<h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more">{o.summary}</p>{/if}<Shape {o} />
+{#snippet card(o: Off, kind: string)}<article class="dcard" data-ent="off:{o.n}" use:seen={o}><p class="more off-kind" data-grp={kind || undefined}>{kind || 'other'}</p><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more">{o.summary}</p>{/if}<Shape {o} />
     <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedByText(o, mine)}</p>
     <div class="actions"><a class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</a></div></article>{/snippet}
 
