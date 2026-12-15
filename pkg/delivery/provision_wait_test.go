@@ -46,9 +46,12 @@ func TestProvisionsSettled(t *testing.T) {
 			db(string(evidence.PhaseProvisioning), ""),
 			report("database", ready, "", plan.Revision, at.Add(time.Minute)),
 			report("database", string(evidence.PhaseFailed), "", plan.Revision, at.Add(-time.Minute)), backups}},
+		// The adapter did not apply the create (an unobserved report):
+		// nothing more comes, so the wait ends on it.
+		"not applied": {plan: plan, reports: []fleet.RawProvisioning{backups,
+			{Verified: true, Outcome: string(evidence.Insufficient), Environment: "staging", Service: "orders", Kind: "configuration", Name: "database", ContractRef: plan.Revision, ObservedAt: at}}},
 		"others ignored": {plan: plan, reports: []fleet.RawProvisioning{
 			{Verified: false, Outcome: string(evidence.Observed), Environment: "staging", Service: "orders", Kind: "configuration", Name: "database", Phase: ready},
-			{Verified: true, Outcome: string(evidence.Insufficient), Environment: "staging", Service: "orders", Kind: "configuration", Name: "database", Phase: ready},
 			report("database", ready, "", "oci://r/orders@sha256:old", at), // a create counts only its own revision
 			{Verified: true, Outcome: string(evidence.Observed), Environment: "production", Service: "orders", Kind: "configuration", Name: "database", Phase: ready},
 			{Verified: true, Outcome: string(evidence.Observed), Environment: "staging", Service: "billing", Kind: "configuration", Name: "database", Phase: ready},

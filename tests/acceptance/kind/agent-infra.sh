@@ -456,6 +456,13 @@ approved() {
   # shellcheck disable=SC2329  # eventually runs it
   settled_or_asked_answering() { provisions_answered "$1"; settled_or_asked "$1"; }
   eventually 300 settled_or_asked_answering "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
+  concludes "$1" "$2"
+}
+
+# concludes OP OUTCOME — OP, settled or held again, concludes with OUTCOME
+# (a glob): a hold for its verify gates (VerifyUnknown) PERSON_B accepts,
+# and VERIFY_UNKNOWN says it did.
+concludes() {
   # phase and question are two reads: an operation leaving Held between them
   # read as asked again with an empty question. Wait for either answer.
   # shellcheck disable=SC2329  # eventually runs it
@@ -471,6 +478,18 @@ approved() {
   fi
   # shellcheck disable=SC2053  # $2 is a glob
   [[ "$(outcome "$APP_NS" "$1")" == $2 ]] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want $2: $(field "$APP_NS" "$1" message)"
+}
+
+# applied OP — PERSON_B approves the promote OP once it is held, and it is
+# applied: it waits for the resources its revision asks for, or concluded.
+# The agent asks for the provision the promoter raised meanwhile, so the
+# provision is left to it; concludes OP then follows the promote to its end.
+applied() {
+  eventually 80 held "$APP_NS" "$1" || fail "$1 was not held for a person: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  person_approve "$1"
+  # shellcheck disable=SC2329  # eventually runs it
+  waits_or_concluded() { concluded "$APP_NS" "$1" || field "$APP_NS" "$1" message | grep -q '^waiting for the'; }
+  eventually 300 waits_or_concluded "$1" || fail "$1 was never applied: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
 }
 
 # person_sigstore — PERSON_B's private Sigstore, whose Fulcio issues for the
@@ -547,14 +566,15 @@ phase_happy() {
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
   person_publishes_pending "$(request PENDING)"
   op="$(request OP)"
-  approved "${op#*/}" 'Succeeded/*'
-  runs "$APP_NS" "$STAGE" "$(d invoices 0.2.0)" || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE"), want $(d invoices 0.2.0)"
+  applied "${op#*/}"
   touch "$HS/APPROVED"
-  pass "$PERSON_B approved the agent's promote $op: $STAGE runs invoices 0.2.0"
   prov="$(request PROVISION)"
   approved "${prov#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED"
   pass "$PERSON_B approved the provision $prov the promoter raised"
+  concludes "${op#*/}" 'Succeeded/*'
+  runs "$APP_NS" "$STAGE" "$(d invoices 0.2.0)" || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE"), want $(d invoices 0.2.0)"
+  pass "$PERSON_B approved the agent's promote $op: $STAGE runs invoices 0.2.0"
   graded
   # shellcheck disable=SC2329  # eventually runs it
   proposed_as_agent() {
@@ -668,20 +688,21 @@ wrap_pods() {
 phase_wrap() {
   section "PHASE wrap: an agent wraps a running Helm release and a plain Deployment as offerings, observed then managed with no restart"
   TIMING_PHASE=wrap
-  local op pods
+  local op prov pods
   wrap_providers
   flux storefront advise
   grade wrap
   op="$(request OP-wrap)"
-  approved "${op#*/}" 'Succeeded/*'
-  runs "$APP_NS" storefront-staging "$(d storefront 0.1.0)" || fail "storefront-staging points at $(pointer "$APP_NS" storefront-staging), want $(d storefront 0.1.0)"
+  applied "${op#*/}"
   touch "$HS/APPROVED-wrap"
-  pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
   pods="$(wrap_pods)"
-  op="$(request PROVISION-wrap)"
-  approved "${op#*/}" Succeeded/Unverified
+  prov="$(request PROVISION-wrap)"
+  approved "${prov#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED-wrap"
-  pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
+  pass "$PERSON_B approved the provision $prov the promoter raised: three wraps, observe-only"
+  concludes "${op#*/}" 'Succeeded/*'
+  runs "$APP_NS" storefront-staging "$(d storefront 0.1.0)" || fail "storefront-staging points at $(pointer "$APP_NS" storefront-staging), want $(d storefront 0.1.0)"
+  pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
   # SEC-C-078: web-changed renders replicaCount 3 where web runs another
   # value, so its switch to managed is held, never applied, and no pod of the
   # wrapped workloads is replaced or restarted by any wrap.

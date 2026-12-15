@@ -160,6 +160,35 @@ func TestPromoteWithoutReportsWaitsForTheHandOff(t *testing.T) {
 	}
 }
 
+// TestPromoteVerifiesWhenItsRevisionRaisedNoProvision: the Stage's planning
+// found no resource change for the revision, so it raised no provision:
+// nothing comes to wait for and the verify window opens at once, not at the
+// wait's bound. A provision of the revision raised after all is waited on,
+// unless superseded.
+func TestPromoteVerifiesWhenItsRevisionRaisedNoProvision(t *testing.T) {
+	reports, why := []fleet.RawProvisioning{}, ""
+	e := waitEnv(t, &reports, &why)
+	if o := e.drive("p1"); o.Status.Times.VerifyDeadline != "" {
+		t.Fatalf("with nothing said of the revision's provision the wait goes on: %s", o.Status.Message)
+	}
+	s := e.getStage()
+	s.Annotations = map[string]string{ProvisionNoneAnnotation: waitRevision}
+	must(t, e.c.Update(context.Background(), s))
+	p := opObj("prov-1", delivery.TypeProvision, "", waitRevision, bot)
+	p.Spec.Facet = delivery.FacetProvision
+	e.create(p)
+	if o := e.drive("p1"); o.Status.Times.VerifyDeadline != "" {
+		t.Fatalf("an open provision of the revision is waited on: %s", o.Status.Message)
+	}
+	p = e.getOp("prov-1")
+	p.Status.Phase, p.Status.Outcome = delivery.PhaseConcluded, delivery.Superseded // a superseded one does not count
+	must(t, e.c.Status().Update(context.Background(), p))
+	o := e.drive("p1")
+	if o.Status.Phase != delivery.PhaseVerifying || o.Status.Times.VerifyDeadline == "" || o.Status.Times.VerifyStarted != ts(e.now) {
+		t.Fatalf("a revision that raised no provision must open the verify window now: %s %s (%s)", o.Status.Phase, o.Status.Reason, o.Status.Message)
+	}
+}
+
 // TestProvisionWaitErrors: a failed read of the Stage's operations, or of
 // the status write that opens the window, is retried.
 func TestProvisionWaitErrors(t *testing.T) {

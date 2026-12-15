@@ -23,6 +23,11 @@ import (
 // then concludes it Superseded.
 const SupersededByAnnotation = "delivery.pacto.trianalab.io/superseded-by"
 
+// ProvisionNoneAnnotation, on a Stage, names the running revision whose
+// provision planning found no resource change, so none was raised: a promote
+// of that revision has no resource to wait for before it verifies.
+const ProvisionNoneAnnotation = "delivery.pacto.trianalab.io/provision-none"
+
 // raiseProvision raises one provision operation for the revision running in
 // the Stage's environment when its plan holds a resource change: from the
 // revision the last succeeded provision handed off, to the running one. It
@@ -72,7 +77,7 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 	}
 	plan := delivery.PlanFor(ctx, in)
 	if plan.Provision == nil || len(plan.Provision.Changes) == 0 {
-		return nil
+		return r.markRaisedNone(ctx, stage, running)
 	}
 	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
 	if !producerMissing(plan.Verdicts) {
@@ -86,6 +91,16 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 		return nil
 	}
 	return r.raise(ctx, stage, "provision", spec)
+}
+
+// markRaisedNone names running on the Stage as the revision its provision
+// planning found no resource change for (ProvisionNoneAnnotation), once.
+func (r *StageReconciler) markRaisedNone(ctx context.Context, stage *dv1.Stage, running string) error {
+	if running == "" || stage.Annotations[ProvisionNoneAnnotation] == running {
+		return nil
+	}
+	return mergePatch(ctx, r.Client, stage, map[string]any{"metadata": map[string]any{
+		"annotations": map[string]any{ProvisionNoneAnnotation: running}}})
 }
 
 // supersede marks every open provision operation for a revision other than

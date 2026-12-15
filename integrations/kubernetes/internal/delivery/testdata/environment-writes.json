@@ -747,6 +747,12 @@
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
+  "TestPlacementCreditsTheServicesProvisionedWorkloads": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
   "TestPlacementObservesAdoptedApplier": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"

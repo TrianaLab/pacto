@@ -47,7 +47,8 @@ spec:
 ```
 
 The checks run once Flux applied the version and its provisioned resources
-read Ready (else `ProvisionFailed`, or `ProvisionTimeout` after 30 minutes);
+are Ready, refused or unneeded (else `ProvisionFailed`, or `ProvisionTimeout`
+after 30 minutes);
 a check over a minute is Unknown. `delivery.promoter.workers` (4 by
 default) bounds the operations and Stages worked at once, so a slow provider
 blocks none. Any Fail rolls the version back, all Pass verifies it and anything

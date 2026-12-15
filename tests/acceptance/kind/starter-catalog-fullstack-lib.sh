@@ -140,7 +140,8 @@ fs_image() {
 # database pool); built and loaded; orders 0.1.0 published. Sets FS_DIR.
 fs_create() {
   sc_ctx http-postgres "$FS_ENV_KIND" create
-  fs_values > "$WORK/orders.yaml"
+  # production's readiness gate admits what meets the minScore (sc_readiness).
+  { fs_values; sc_readiness; } > "$WORK/orders.yaml"
   # Not in a command substitution: sc_create records the contract it
   # published in SC_C, which a subshell would drop.
   sc_create "$FS_SVC" 0.1.0 "$WORK/orders.yaml" http-postgres > "$WORK/orders.dir"
@@ -313,7 +314,9 @@ spec:
   workload: {kind: Deployment, name: $FS_SVC}
   candidates: $cands
   startLevel: auto-nonbreaking
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 30s}}
+  # The window outlasts the Pacto's 30s check: verify opens once the resources
+  # read Ready, and the Pacto judges them on its next check.
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 2m}}
 YAML
   APP_NS="$ns" approver carol
 }
@@ -517,7 +520,7 @@ fs_outside_plan() {
 # golden path's environments without their files, which set values for the
 # database and backups it no longer declares (ENVIRONMENT_UNKNOWN_CONFIGURATION).
 fs_retire_version() {
-  printf 'configurations: []\nenvironments:\n  - {name: staging}\n  - {name: production}\n' > "$WORK/orders-retire.yaml"
+  { printf 'configurations: []\nenvironments:\n  - {name: staging}\n  - {name: production}\n'; sc_readiness; } > "$WORK/orders-retire.yaml"
   sc_create "$FS_SVC" 0.2.0 "$WORK/orders-retire.yaml" http-postgres >/dev/null
   fs_artifact 0.2.0 bare
 }

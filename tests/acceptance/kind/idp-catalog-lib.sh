@@ -298,6 +298,9 @@ settle() {
         approve_hold "$prov"
       done
     fi
+    # SETTLE_EACH names a function run on each pass, such as a step a
+    # person takes while the promote waits for its resources.
+    [ -z "${SETTLE_EACH:-}" ] || "$SETTLE_EACH"
     [ "$i" = 300 ] || sleep 3
   done
   return 1

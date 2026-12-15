@@ -20,12 +20,16 @@ const ProvisionWait = 30 * time.Minute
 // judges, so the window starts only once each one it creates or updates
 // reads Ready. failed names the first that reads Failed; pending says why
 // the wait goes on (one not Ready yet, or reports not read: why); both empty
-// is settled. A plan with no create or update settles at once.
+// is settled. A plan with no create or update settles at once, and so does a
+// change whose newest report says the provider did not apply it (an
+// unobserved outcome: nothing more comes, and verify judges the version as it
+// runs, as on a refused provision).
 func ProvisionsSettled(plan *ProvisionPlan, service string, reports []fleet.RawProvisioning, why string) (failed, pending string) {
 	var waiting []string
 	for _, c := range waitedChanges(plan) {
 		r := newestReport(reports, plan, service, c)
 		switch {
+		case r != nil && r.Outcome != string(evidence.Observed):
 		case r != nil && r.Phase == string(evidence.PhaseFailed):
 			return "configuration " + c.Configuration + " (" + c.Name + ") reads Failed" + provisionReason(r.Reason), ""
 		case r != nil && r.Phase == string(evidence.PhaseReady):
@@ -58,7 +62,7 @@ func waitedChanges(plan *ProvisionPlan) []ProvisionChange {
 	})
 }
 
-// newestReport is the newest verified, observed report on configuration
+// newestReport is the newest verified report on configuration
 // c.Configuration of service in the plan's environment, nil for none (the
 // report names the configuration: a cluster-scoped composite's object name
 // is the adapter's, not the change's). A create counts only a report about
@@ -70,7 +74,7 @@ func newestReport(reports []fleet.RawProvisioning, plan *ProvisionPlan, service 
 	var newest *fleet.RawProvisioning
 	for i := range reports {
 		r := &reports[i]
-		if !r.Verified || r.Outcome != string(evidence.Observed) || r.Environment != plan.Environment ||
+		if !r.Verified || r.Environment != plan.Environment ||
 			r.Kind != "configuration" || r.Name != c.Configuration || r.Service != service ||
 			(c.Action == ProvisionCreate && plan.Revision != "" && r.ContractRef != "" && r.ContractRef != plan.Revision) {
 			continue

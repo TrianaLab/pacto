@@ -129,11 +129,13 @@ phase_hub() {
 
   section "HUB (request): data from the worker-queue golden path requests the six data offerings"
   sc_ctx data hub request
-  scd_configurations > "$WORK/data-values.yaml"
+  # production's readiness gate admits a version that meets the golden
+  # path's minScore: the team records the evidence it has (sc_readiness).
+  { scd_configurations; sc_readiness; } > "$WORK/data-values.yaml"
   # The retire: every configuration dropped. The environment files set the
   # queue's per-environment value, so 0.2.0 names its environments with
   # no file.
-  printf 'configurations: []\nenvironments:\n  - {name: staging}\n  - {name: production}\n' > "$WORK/data-retire.yaml"
+  { printf 'configurations: []\nenvironments:\n  - {name: staging}\n  - {name: production}\n'; sc_readiness; } > "$WORK/data-retire.yaml"
   sc_create "$SVC" 0.1.0 "$WORK/data-values.yaml" >/dev/null
   sc_create "$SVC" 0.2.0 "$WORK/data-retire.yaml" >/dev/null
   local env ver
