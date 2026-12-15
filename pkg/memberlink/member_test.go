@@ -268,14 +268,16 @@ func TestMemberBoundsInFlight(t *testing.T) {
 }
 
 func TestMemberAnswerAfterDropClosesQuietly(t *testing.T) {
-	answered := make(chan struct{})
+	answered, done := make(chan struct{}), make(chan struct{})
 	srv, roots, out := reviewHub(t, []Review{{ID: 1, Group: "apps", Resource: "deployments"}}, 0)
 	m := newTestMember(srv.URL, roots, func(ctx context.Context, _ Review) Answer {
 		<-ctx.Done()
+		// the session has returned, so its socket is closed: the answer's send fails every time, never only when the
+		// close wins the race
+		<-done
 		defer close(answered)
 		return Answer{}
 	})
-	done := make(chan struct{})
 	go func() { defer close(done); _, _ = m.session(context.Background(), hubURL(t, srv.URL)) }()
 	<-out
 	<-done
