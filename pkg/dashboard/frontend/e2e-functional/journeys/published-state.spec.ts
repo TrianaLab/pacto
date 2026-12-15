@@ -58,7 +58,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
-    await expect(d.locator('.cf-sents'), 'the base is the version just published').toContainText(`(${to} → `);
+    await expect(d.locator('[data-cf-version]'), 'the base is the version just published').toContainText(`goes from ${to} to `);
     await d.locator('summary', { hasText: 'Show the change (YAML)' }).click();
     await expect(d.locator('[data-cf-yaml="diff"]'), 'a diff against the published file').toContainText('+ ');
     await d.locator('[data-cf-whole]').check();

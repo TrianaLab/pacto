@@ -528,7 +528,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const lines = await room(page).locator('.iso-e[data-key]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')));
     expect(lines, 'no line from the service to the certificate').not.toContain(`Connection: ${SVC} uses certificate`);
     expect(lines).toContain('Connection: certificate is attached to postgresql');
-    await expect(view(page).locator('.cb-side select[name="p.issuer"], .cb-side input[name="p.issuer"]').first()).toBeVisible();
+    // the allowed issuers are a dropdown (the native select is drawn as the app's own combobox right after it)
+    await expect(view(page).locator('.cb-side select[name="p.issuer"] + .dd [role="combobox"]'), 'C4: the issuer is a choice of the allowed ones').toBeVisible();
     await expect(view(page).locator('[data-cb-tab="settings"]')).toHaveAttribute('aria-selected', 'true');
     expect(await view(page).locator('[data-cb-tab="settings"]').evaluate((e) => getComputedStyle(e).fontWeight), 'the tab that shows is marked').not.toBe(await view(page).locator('[data-cb-tab="produces"]').evaluate((e) => getComputedStyle(e).fontWeight));
     await view(page).locator('.cb-side').evaluate((e) => { e.scrollTop = e.scrollHeight; });
