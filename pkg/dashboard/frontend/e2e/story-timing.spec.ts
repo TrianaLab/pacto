@@ -1,6 +1,5 @@
-import { test, expect, devices, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { machineFactor, walkDemo } from './page';
-import { APP_PORT } from './ports';
 
 // The demo story's timing budget (#640, P10): from opening the demo to the first frame a
 // visitor can act on, measured from marks the page sets itself and the engine's response.
@@ -72,26 +71,16 @@ function report(name: string, m: Marks, clicked: number, wasm: { start: number; 
   return r;
 }
 
-test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download', async ({ browser }, info) => {
+test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the WebKit run is below');
-  test.setTimeout(360_000);
-  // The boot is measured twice, each in a fresh browser context, and the faster run is judged, as machineFactor
-  // judges the best of its own runs: one slow boot on a shared runner says nothing about the boot.
-  const runs = [];
-  for (let i = 0; i < 2; i++) {
-    const ctx = await browser.newContext({ ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${APP_PORT}/`,
-      storageState: { cookies: [], origins: [{ origin: `http://127.0.0.1:${APP_PORT}`, localStorage: [{ name: 'pacto-hint-scope', value: '1' }] }] } });
-    const page = await ctx.newPage();
-    const cdp = await ctx.newCDPSession(page);
-    await cdp.send('Network.enable');
-    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (10e6 / 8), uploadThroughput: (5e6 / 8) });
-    const { m, clicked, wasm } = await walkToFrame1(page);
-    runs.push({ r: report('desktop', m, clicked, wasm), clicked, wasm, k: i ? 0 : await machineFactor(page, 'desktop') });
-    await ctx.close();
-  }
-  const k = runs[0].k;
-  const { r, clicked, wasm } = runs[0].r.frame1AfterWasm <= runs[1].r.frame1AfterWasm ? runs[0] : runs[1];
+  test.setTimeout(240_000);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (10e6 / 8), uploadThroughput: (5e6 / 8) });
+  const { m, clicked, wasm } = await walkToFrame1(page);
+  const r = report('desktop', m, clicked, wasm);
+  const k = await machineFactor(page, 'desktop');
   expect(r.openAfterDcl, 'the opening is interactive after DOMContentLoaded').toBeLessThanOrEqual(OPEN_MS * k);
   expect(r.frame1AfterWasm, 'frame 1 is interactive after the engine lands').toBeLessThanOrEqual(FRAME1_MS.desktop * k);
   // Start is pressed at once, so the wait is the rest of the download plus the boot.
