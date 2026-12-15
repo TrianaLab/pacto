@@ -180,7 +180,7 @@ export async function spotProblems(page: Page, where: string): Promise<string[]>
 }
 
 // What the reader types where a demo's step asks for a name.
-const TYPED: Record<string, string> = { 'request:pick': 'payments-webhooks', 'environment:name': 'staging', 'offer:pick': 'jobs-queue' };
+const TYPED: Record<string, string> = { 'request:pick': 'settlement-reports', 'environment:name': 'staging', 'offer:pick': 'jobs-queue' };
 
 /**
  * walkDemo walks one demo the way a reader does: on each step it waits for the spotlight to rest, checks it

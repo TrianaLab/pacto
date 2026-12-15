@@ -91,10 +91,13 @@ export async function goto(hash: string, ready: () => unknown): Promise<void> {
 }
 
 const fixBtn = () => q<HTMLElement>(`#me-queue [data-fix="${FIX}"]`);
-const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]');
+// the simulated sign-in every publish asks for first (data/freshSignIn.ts): the publish waits on it
+export const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
+const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]') || !!signin();
 const published = () => q<HTMLElement>('[data-cf-result="Published"]');
-// what the change asks for next: Publish once it is reviewed, Review and publish before, Fix before the dialog opens
-const publishStep = () => q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
+// what the change asks for next: the sign-in once Publish asked for it, Publish once it is reviewed, Review and publish
+// before, Fix before the dialog opens
+const publishStep = () => signin() ?? q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
 export const verdict = () => q<HTMLElement>('#app .ph-verdict');
 const waits = () => !!facts.published && !!verdict()?.textContent?.includes(`${facts.published} is waiting`);
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
@@ -125,7 +128,7 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'publish', act: 'publish', world: 1, pace: 'hold',
-    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1 as yourself.',
+    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
     action: 'Review and publish.', detected: '2.2.1 published',
     route: () => stay(fixOpen() || !!published(), HOME),
     target: publishStep,
@@ -139,8 +142,11 @@ export const FRAMES: Frame[] = [
         await until(() => { const b = step() as HTMLButtonElement | null; return published() || (b && !b.disabled) || (!b && !!q('[data-cf-publish]')); }, 150);
         if (!step()) continue; // the flow is past this step already
         step()?.click();
-        await until(() => published() || q('[data-cf-publish]') || (step === fixBtn && q('[data-cf-review]')));
+        await until(() => published() || signin() || q('[data-cf-publish]') || (step === fixBtn && q('[data-cf-review]')));
       }
+      // Publish asks for a fresh sign-in first: sign in again as yourself
+      await until(() => published() || signin(), 150);
+      signin()?.click();
       // a publish signs and stores in the engine: seconds on a loaded machine, so the wait for it is longer
       await until(published, 200);
     },
