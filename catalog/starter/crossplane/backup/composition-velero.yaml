@@ -42,6 +42,39 @@ spec:
             {{- $phase := "" }}
             {{- with index $observed "schedule" }}{{ $phase = default "" .resource.status.phase }}{{ end }}
             ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+            {{- /* The storage locations the installation of this environment allows (platform.allowed.storageLocations): a raw XR for any other composes nothing. */}}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else if not (has $spec.storageLocation (default (list) (fromYaml (dig "resource" "data" "storageLocations" "[]" (index $lists 0))))) }}
+            {{- $reason = "StorageLocationNotAllowed" }}
+            {{- $message = printf "storage location %s is not in this installation's platform.allowed.storageLocations" $spec.storageLocation }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Backup
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            ---
             apiVersion: velero.io/v1
             kind: Schedule
             metadata:
@@ -156,3 +189,4 @@ spec:
               {{- if $restore }}
               restore: {{ printf "velero/%s" $restore }}
               {{- end }}
+            {{- end }}

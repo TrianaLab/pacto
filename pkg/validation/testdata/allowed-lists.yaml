@@ -2,8 +2,8 @@
 # closed with x-pacto-allowed: <list>, the installation's list (absent: no
 # list was read) and what follows: pass, or the code that refuses it. The
 # Go checker and the reference compositions both read this table: a case
-# with a code composes nothing, a pass composes the object. No composition
-# re-checks a storage location: the Go checker alone reads those rows.
+# with a code composes nothing, a pass composes the object; the velero
+# backup composition re-checks a storage location.
 cases:
   - {name: host under an allowed domain, list: domains, allowed: [apps.acme.io], value: invoices.apps.acme.io, want: pass}
   - {name: host equal to an allowed domain, list: domains, allowed: [apps.acme.io], value: apps.acme.io, want: pass}

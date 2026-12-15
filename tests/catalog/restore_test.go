@@ -26,7 +26,7 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 	backup := "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: orders-backups-prod, namespace: team-a}\n" +
 		"spec: {method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, crossplane: {compositionRef: {name: velero}}, " +
 		"restore: {snapshot: nightly, targetNamespace: team-a-restore}}"
-	r := render(t, renderCase{pkg: "backup", composition: "velero", xr: backup})
+	r := render(t, renderCase{pkg: "backup", composition: "velero", xr: backup, required: []string{acmeLists}})
 	restore := r.composed["Restore"]
 	spec, _ := restore["spec"].(map[string]any)
 	if spec["backupName"] != "nightly" || spec["namespaceMapping"].(map[string]any)["team-a"] != "team-a-restore" {
@@ -69,12 +69,12 @@ func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 			"spec: {schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, crossplane: {compositionRef: {name: velero}}, " + extra + "}"
 	}
 	for method, want := range map[string]string{"csiSnapshot": "snapshotVolumes", "fileCopy": "defaultVolumesToFsBackup", "databaseNative": "excludedResources"} {
-		s := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method)}).composed["Schedule"]
+		s := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method), required: []string{acmeLists}}).composed["Schedule"]
 		if _, ok := s["spec"].(map[string]any)["template"].(map[string]any)[want]; !ok {
 			t.Fatalf("%s: schedule %v has no %s", method, s, want)
 		}
 	}
-	s := render(t, renderCase{pkg: "backup", composition: "velero",
+	s := render(t, renderCase{pkg: "backup", composition: "velero", required: []string{acmeLists},
 		xr: xr("method: csiSnapshot, volumeSnapshotClass: {name: fast-snaps, driver: ebs.csi.aws.com}")}).composed["Schedule"]
 	ann, _ := s["metadata"].(map[string]any)["annotations"].(map[string]any)
 	if ann["velero.io/csi-volumesnapshot-class_ebs.csi.aws.com"] != "fast-snaps" {
