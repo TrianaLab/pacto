@@ -302,7 +302,7 @@ kind's own document, with no registry.`,
 				return err
 			}
 			k := d.blockKernel(svc)
-			r, err := blockRefArg(cmd.Context(), k, registry, args[0])
+			r, err := k.RefOf(cmd.Context(), registry, args[0])
 			if err != nil {
 				return err
 			}
@@ -445,35 +445,6 @@ func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page bl
 		_, _ = fmt.Fprintf(w, "next page: %s%s\n", next, page.Next)
 	}
 	return nil
-}
-
-// blockRefArg is the block arg names: a pinned reference as given, or
-// kind/name looked up page by page in the registry's organization index.
-func blockRefArg(ctx context.Context, k *block.Kernel, registry, arg string) (block.Ref, error) {
-	kind, name, ok := strings.Cut(arg, "/")
-	if !ok || !slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == kind }) {
-		return block.ParseRef(arg), nil
-	}
-	q := block.ListQuery{Kind: block.Kind(kind), Registry: registry}
-	for {
-		page, err := k.List(ctx, q)
-		if err != nil {
-			return block.Ref{}, err
-		}
-		for _, b := range page.Blocks {
-			if b.Name == name {
-				return b.Ref, nil
-			}
-		}
-		if page.Next == "" {
-			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
-			if page.Partial != "" {
-				msg += " (read in part: " + page.Partial + ")"
-			}
-			return block.Ref{}, refusal.New(refusal.NotFound, arg, msg)
-		}
-		q.Cursor = page.Next
-	}
 }
 
 // printSetup prints b's setup steps for provider: the steps as the bundle

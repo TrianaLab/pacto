@@ -237,3 +237,34 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 	}
 	return out, "", false
 }
+
+// RefOf is the block arg names: <kind>/<name> is looked up in the
+// organization index of registry (the configured one when empty), any
+// other arg is a reference as written. pacto block get and pacto_block_get
+// address a block the same way (cold test r2 M15).
+func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
+	kind, name, ok := strings.Cut(arg, "/")
+	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
+		return ParseRef(arg), nil
+	}
+	q := ListQuery{Kind: Kind(kind), Registry: registry}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return Ref{}, err
+		}
+		for _, b := range page.Blocks {
+			if b.Name == name {
+				return b.Ref, nil
+			}
+		}
+		if page.Next == "" {
+			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
+			if page.Partial != "" {
+				msg += " (read in part: " + page.Partial + ")"
+			}
+			return Ref{}, refusal.New(refusal.NotFound, arg, msg)
+		}
+		q.Cursor = page.Next
+	}
+}
