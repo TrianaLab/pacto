@@ -144,7 +144,8 @@ func (e *eoCtx) leftNothing(kind, env, op, uid string) error {
 
 func (e *eoCtx) namespaceLast(kind, env, op string) error {
 	ns := eoNS(env)
-	if err := e.until(600*time.Second, fmt.Sprintf("the namespace %s is deleted after %s", ns, op), func() (bool, string, error) {
+	// The operator deletes it up to ten minutes after the retire (waitNSGone).
+	if err := e.until(15*time.Minute, fmt.Sprintf("the namespace %s is deleted after %s", ns, op), func() (bool, string, error) {
 		st := e.nsState(ns)
 		return st != "", "deletionTimestamp " + st, nil
 	}); err != nil {

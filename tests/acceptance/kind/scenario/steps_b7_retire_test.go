@@ -75,7 +75,7 @@ func TestEnvRetire(t *testing.T) {
 		"claims":          {actions: retire, f: retired("get persistentvolumeclaims -A", pvc), want: "no volume claim of pacto-env-pr-1 outlives it"},
 		"member stays": {actions: retire, f: retired("cluster list", ok(`{"clusters":[{"uid":"uid-1","state":"approved"}]}`)),
 			want: "within 6m0s, pacto cluster list reads uid-1 removed"},
-		"never deleting": {actions: last, f: retired("get namespace pacto-env-pr-1", ok(eoNSLive)), want: "within 10m0s, the namespace pacto-env-pr-1 is deleted after del-1"},
+		"never deleting": {actions: last, f: retired("get namespace pacto-env-pr-1", ok(eoNSLive)), want: "within 15m0s, the namespace pacto-env-pr-1 is deleted after del-1"},
 		"too early": {actions: last, f: eoPrepend(retired("get namespace pacto-env-pr-1", ok(eoNSDying)), "get vclusters.g.io", ok(eoVcluster("True", "uid-1", "kc"))),
 			want: "is deleted only once the composite of pr-1 is gone"},
 		"uninstalling": {actions: last, f: eoPrepend(eoPrepend(lastFake(), "get namespace pacto-env-pr-1", ok(eoNSDying)), "get helmreleases", ok("helmrelease/member")),

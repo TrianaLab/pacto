@@ -720,9 +720,10 @@ steps:
             not: {get: {kind: compositeresourcedefinitions.apiextensions.crossplane.io, name: "queues.${GROUP}"}}
             because: the queue XRD goes with its Configuration
       # Each round reads the registry twice: a stuck listing fails here,
-      # naming which list still holds queue.
+      # naming which list still holds queue. The bash's 40 rounds slept 120s
+      # plus the reads, which take seconds each.
       - wait:
-          timeout: 120s
+          timeout: 420s
           check:
             all:
               - pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json]

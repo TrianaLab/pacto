@@ -54,6 +54,16 @@ templates:
     configurations:
       - {name: jobs, ref: "${ref:queue}", configuration: provisioning, required: true, values: {retentionHours: ${retention}}}
       - {name: files, ref: "${ref:bucket}", configuration: provisioning, required: true, values: {quotaGi: ${quota}}}
+  # Both of shop's versions reach production, whose readiness gate wants
+  # the golden path's minScore: the team records the evidence it has
+  # (starter-catalog-lib.sh sc_readiness).
+  readiness: |
+    readiness:
+      minScore: 80
+      expires: "2027-12-01"
+      claims:
+        - {id: dashboard, type: url, category: observability, status: done, evidence: "https://grafana.apps.e2e.test/d/shop", weight: 100,
+           description: A dashboard of the API's request rate, errors and latency}
   # The delivery pointer: admission lets only the GitOps controller or
   # break-glass create it, so the scenario writes it as the organization's
   # GitOps repository would, under break-glass.
@@ -355,9 +365,15 @@ setup:
           trust:
             path: ${WORK}/paths-trust.yaml
             keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
-      - write: {path: "${WORK}/shop.yaml", template: shop-values}
+      - write: {path: "${WORK}/shop-config.yaml", template: shop-values}
         with: {quota: "1", retention: "168"}
-      - write: {path: "${WORK}/retire.yaml", content: "configurations: []\nenvironments: []\n"}
+      - write: {path: "${WORK}/readiness.yaml", template: readiness}
+      - run: [cat, "${WORK}/shop-config.yaml", "${WORK}/readiness.yaml"]
+        save: SHOP_VALUES
+      - write: {path: "${WORK}/shop.yaml", content: "${SHOP_VALUES}\n"}
+      - run: [cat, "${WORK}/readiness.yaml"]
+        save: READINESS
+      - write: {path: "${WORK}/retire.yaml", content: "configurations: []\nenvironments: []\n${READINESS}\n"}
 
 steps:
   - name: refused_first

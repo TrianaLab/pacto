@@ -732,9 +732,8 @@ steps:
       - wait:
           timeout: 120s
           check:
-            http:
-              url: ${HUB}/api/fleet/attention?category=cluster
-              headers: {Cookie: "__Host-pacto-session=${SESSION_A}"}
+            run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -H, "Cookie: __Host-pacto-session=${SESSION_A}",
+              "${HUB}/api/fleet/attention?category=cluster"]
             expect: {json: [{path: '{range .items[*]}{.code}|{.nextStep}{"\n"}{end}', matches: '(?m)^CLUSTER_ISSUER_DIFFERS\|[^\n]*${M_UID}'}]}
             because: after bob and carol were refused, CLUSTER_ISSUER_DIFFERS names the member
       - use: hidden
