@@ -284,6 +284,24 @@ test.describe('UC-OWNERS', () => {
   });
 });
 
+// #600 M16 phase 13d/13e: the team page draws its slice of the one to do rail beside its drawing: Decide with Approve and
+// Confirm, Fix with Fix and its prompt, Show more, one Ask an agent; its Problems fold counts every problem and how many of
+// them the rail shows, and never repeats one; the drawing beside a rail is narrower, so it opens one level up (Services)
+test.describe('UC-OWNERS', () => {
+  test('[UC-OWNERS] happy: the team page draws its to do rail beside its drawing, and its Problems fold counts the rest', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '#/teams/payments');
+    const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
+    await expect(rail).toBeVisible({ timeout: 20_000 });
+    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-act]').first(), 'a decision has its act').toBeVisible();
+    await expect(rail.locator('#mq-fix ~ ol .mq-i').first().getByRole('button', { name: 'Fix' })).toBeVisible();
+    await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
+    await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
+    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ problems?(, \d+ of them in the to do list)?, worst first/);
+    await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
+  });
+});
+
 test.describe('UC-PUBLISH', () => {
   test('[UC-PUBLISH] edge: published versions are real versions, never synthetic refs (delivery-26, delivery-28)', async ({ page }) => {
     let t = '';

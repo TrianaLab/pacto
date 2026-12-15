@@ -33,6 +33,11 @@ test.describe('UC-OFFER-REQUEST', () => {
     await open(page, '#/offerings');
     await expect(view(page).locator('[data-starter="agent-sandbox"]'), 'agent-sandbox is from the starter catalog').toHaveText(/from the Pacto starter catalog/);
     await expect(view(page).getByRole('link', { name: 'ai', exact: true }), 'its category ai is a filter').toBeVisible();
+    // what you can choose folds on each card (13c), and what you cannot request folds under the grid, counted whole (13e)
+    const choose = view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch > summary');
+    await expect(choose).toHaveText('What you can choose');
+    await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
+    await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you \(\d+\)$/);
     await open(page, '#/build/offer');
     await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
   });

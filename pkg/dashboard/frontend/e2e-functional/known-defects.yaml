@@ -45,6 +45,14 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
+  # ---- M16 13d/13e: the team page draws its slice of the one to do rail beside a narrower drawing; its Problems fold
+  # counts every problem and never repeats a rail item, so Message owner lives on Home's Problems (UC-ASK-OWNER) ----
+  - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner extra button:(Approve|Confirm|Fix|Ask an agent|Show # more|Show all #)( > .+)?$' }
+  - { spec: UC-OWNERS, asserts: 'its Problems fold counts the rest', match: '^owner copy button:Problems# \*, worst first => button:Problems# .+, worst first$' }
+  - { spec: UC-ASK-OWNER, asserts: 'Home''s Problems fold keeps every problem row', match: '^owner missing link:Message owner$' }
+  - { spec: UC-OWNERS, asserts: 'the drawing beside the rail opens at Services', match: '^owner effect button:(Names|Services) \(baseline (current|text), real (text|current)\)$' }
+  # ---- M16 13c/13e: an offering card folds What you can choose; what you cannot request folds under the grid ----
+  - { spec: UC-OFFER-REQUEST, asserts: 'what you can choose folds on each card', match: '^(offerings|x-offerings-cat) extra button:(What you can choose|Not available to you \(#\))$' }
   # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
   # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources
   - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }
