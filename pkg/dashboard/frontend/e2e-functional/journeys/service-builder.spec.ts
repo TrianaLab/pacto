@@ -340,6 +340,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
     await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(2000); // the builder reads the published service's neighbours: it draws it once, never twice
+    await expect(view(page).locator(`g.iso-n[data-name="${NAME}"]`), 'one node for the service it published').toHaveCount(1);
     await go(`#/services/${NAME}`);
     await expect(view(page).locator('h1')).toHaveText(NAME);
     await inMore(page, `[data-del^="retire"]`);
@@ -363,7 +365,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(page.locator(`#sres [role=option][data-h="#/services/${NAME}"]`), 'search finds it no more').toHaveCount(0);
     await page.keyboard.press('Escape');
     await go(`#/audit?q=${NAME}`);
-    await expect(view(page), 'the Audit log keeps the retire').toContainText('retired', { timeout: 15_000 });
+    // the row itself, never the legend's "retired or deleted"
+    await expect(view(page), 'the Audit log keeps the retire').toContainText(new RegExp(`retired\\s*${NAME} 0\\.1\\.0`), { timeout: 15_000 });
     await expect(page.getByText(`Reading ${NAME}`), 'no panel waits on a read of it').toHaveCount(0);
   });
 

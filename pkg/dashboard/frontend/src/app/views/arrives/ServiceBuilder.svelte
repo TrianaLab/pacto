@@ -111,7 +111,8 @@
   $effect(() => { const m = model, e = env; if (!m || !scope || !read) return; untrack(() => seedScope(m, e)); });
   function seedScope(m: ServiceModel, e: string) {
     if (c.env !== e || c.scope !== m.name) return;
-    const add = (name: string, extra: Partial<CNode> = {}) => { const id = `stage:${name}`; if (!c.nodes.some((n) => n.id === id)) c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
+    // one node per service: the node a person drew for a service they just published is the one the fleet now reads
+    const add = (name: string, extra: Partial<CNode> = {}) => { const had = c.nodes.find((n) => n.kind === 'service' && n.name === name); if (had) return had.id; const id = `stage:${name}`; c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
     const me = add(m.name);
     for (const x of m.consumers) { const id = add(x.name); const eid = `dep:${x.name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
     for (const d of m.deps.filter((x) => !x.offering && !x.unresolved)) { const id = add(d.name, d.ext ? { start: { k: 'external', identity: d.name } } : {}); const eid = `dep:${m.name}:${d.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: me, to: id, pub: true }); }

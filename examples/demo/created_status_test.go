@@ -2,9 +2,11 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -50,6 +52,18 @@ func TestCreatedServiceRetires(t *testing.T) {
 	l, err := w.fold.cur.Load().Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Name: "refund-notifier", Limit: 5})
 	if err != nil || len(l.Entities) != 0 {
 		t.Fatalf("the retired service is still in the fleet: %+v %v", l.Entities, err)
+	}
+	// the Audit log keeps both: the publish and the retire after it
+	pg, err := w.audit.reader.Read(auditlog.Filter{Objects: []string{"refund-notifier"}, Limit: 5}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acts []string
+	for _, e := range pg.Events {
+		acts = append(acts, e.Action)
+	}
+	if !slices.Contains(acts, "retired") || !slices.Contains(acts, "published") {
+		t.Fatalf("the Audit log of refund-notifier = %v, want published and retired", acts)
 	}
 	if gone, _ := c.tab.onRetire(block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire, Version: "2.1.0"}, story.Alice.User); gone {
 		t.Fatal("a version the story's own fleet holds left it")

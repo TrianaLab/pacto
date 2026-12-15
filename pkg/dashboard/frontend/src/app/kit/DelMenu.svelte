@@ -68,7 +68,9 @@
     try {
       if (i.act) { done = await i.act(); forget(); window.dispatchEvent(new Event('pacto:refresh')); return; }
       if (!(await flow.publish())) { usesFrom(flow.error); return; }
-      const msg = said(flow.published[0]);
+      // a deletion that published says what it did, never "<name> <tag> is published." alone, which reads as the
+      // version still being there; a draft it saved stays a draft
+      const p0 = flow.published[0], msg = p0.draft ? said(p0) : `${pastOf(i.verb)} ${i.name}. The change is published.`;
       if (i.then) {
         await after.preview();
         if (after.errs.length || !(await after.publish(true))) return;
@@ -76,6 +78,7 @@
       } else done = msg;
     } catch (e) { actErr = refusalOf(e); } finally { acting = false; }
   }
+  const pastOf = (v: string) => ({ Withdraw: 'Withdrew', Reset: 'Reset' } as Record<string, string>)[v] ?? (v.endsWith('e') ? v + 'd' : v + 'ed');
   const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cliOf(i.change) : ''}`;
   const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.what ?? i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused() ? [refused()!.code] : [], cmd: i.change ? cliOf(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused() ? `Resolve ${refused()!.code} first: ${refused()!.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
   const stepAt = () => (done ? 3 : refused() ? 1 : 0);

@@ -217,12 +217,17 @@ func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 }
 
 // personRetired records in the Audit log that who retired service's
-// version.
+// version: "alice retired refund-notifier 0.1.0". The record goes in a
+// repository of the service's retirements, tagged by the version, as a
+// decision does: under the version's own tag it would replace the publish
+// record, and the Audit log's index, which already read that tag, would
+// never see it.
 func (w *storyWorld) personRetired(who, service, version string) error {
 	if w == nil {
 		return nil
 	}
-	return w.audit.append(storyAuditRegistry+service, version, auditDemoDesc(storyAuditRegistry+service, version, auditContract, "retired", who, service, "", w.stamp(time.Now())), auditlog.VerdictVerified)
+	path := storyAuditRegistry + "retired/" + service
+	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, "retired", who, service, "", w.stamp(time.Now())), auditlog.VerdictVerified)
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
