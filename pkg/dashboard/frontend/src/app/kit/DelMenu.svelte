@@ -71,7 +71,7 @@
       const msg = said(flow.published[0]);
       if (i.then) {
         await after.preview();
-        if (after.errs.length || !(await after.publish())) return;
+        if (after.errs.length || !(await after.publish(true))) return;
         done = `${msg} ${i.then.kind} ${i.then.name}: ${said(after.published[0])}`;
       } else done = msg;
     } catch (e) { actErr = refusalOf(e); } finally { acting = false; }

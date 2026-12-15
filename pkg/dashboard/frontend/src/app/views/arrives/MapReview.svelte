@@ -53,6 +53,7 @@
         const r = pl.refusals?.[0];
         if (r?.code === 'NotFound') continue;
         if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
+        // part of the Review and publish that just asked for the fresh sign-in (blockFlow), so it asks nothing again
         await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' });
       }
     } catch (e) { unErr = refusalOf(e); }

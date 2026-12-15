@@ -2,6 +2,7 @@
 // change as plain sentences each with Remove from draft, and a result that names the revision, links to the Audit log and
 // the object's home and never says Published for a write that waits for a second signature.
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import '../data/freshSignIn.ts'; // loaded already, as after the first publish
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
 import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
@@ -10,7 +11,8 @@ import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+// a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
+const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
 function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[] }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);

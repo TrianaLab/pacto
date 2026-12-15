@@ -378,7 +378,7 @@ export function installPalette(wait = 200) {
 // command and MCP tool that do it instead; nothing is accepted client-side.
 const refusalText = (r: { message?: string; code?: string; cli?: string; command?: string; mcp?: string }) =>
   `${r.message || 'Pacto refused'}${r.code ? ` (${r.code})` : ''}.${r.cli || r.command ? ` Run ${r.cli || r.command}` : ''}${r.mcp ? ` or ${r.mcp}` : ''}${r.cli || r.command ? '.' : ''}`;
-const digests = new Map<string, string>();
+const digests = new Map<string, { intentDigest: string; signTicket?: string }>();
 export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
@@ -387,18 +387,21 @@ export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const cannot = (why: string): ActionPlan => ({ title: `Accept range on ${svc}`, plan: ['Nothing is accepted: Pacto could not plan it.'], impact: '', why: '', signed: false, done: 'Not accepted', refused: why });
   try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { return cannot(refusalText(e as ApiError)); }
   if (a.refusal || !a.plan) return cannot(a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.');
-  digests.set(svc, a.plan.intentDigest);
+  digests.set(svc, { intentDigest: a.plan.intentDigest, signTicket: a.execute?.signTicket });
   return {
     title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, signed: true, done: 'Range accepted',
     plan: (a.plan.ranges ?? []).map((r) => `${r.field}: ${r.value}${r.proposed ? ` → ${r.proposed}` : ''}`).concat(a.plan.notes ?? []),
     impact: a.command ? `The same with the CLI: ${a.command}` : '', why: a.plan.whoMayAccept,
   };
 }
-export async function acceptConfirm(id: string): Promise<{ receipt?: string } | null> {
+export async function acceptConfirm(id: string): Promise<{ receipt?: string; said?: string } | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
-  const intentDigest = digests.get(svc);
+  const p = digests.get(svc), intentDigest = p?.intentDigest;
   if (!intentDigest) throw new Error('Pacto has no plan of this acceptance yet: close this and open Accept range again');
+  // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+  const m = await import('../freshSignIn.ts');
+  if (!(await m.freshSignIn([p]))) return { said: m.NOT_SIGNED };
   let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
   try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
   if (a.refusal) throw new Error(refusalText(a.refusal as never));

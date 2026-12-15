@@ -140,30 +140,56 @@ describe('Frame', () => {
     w.__pactoSetPersona = async (n, fresh) => { asked.push([n, fresh]); return ''; };
     app = mount(Frame, { target: document.body, props });
     flushSync();
+    await new Promise((ok) => setTimeout(ok)); // a hashchange an earlier test queued closes dialogs: let it pass first
+    // the dialog loads with the first sign-in (SignInDialog)
+    const shown = async (h2: string) => { flushSync(); await vi.waitFor(() => expect(document.querySelector('#dlg-root #pacto-signin h2')?.textContent).toBe(h2)); };
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '#/delivery', fresh: true } }));
-    flushSync();
-    expect(document.querySelector('#dlg-root #pacto-signin h2')!.textContent).toBe('Simulated sign-in');
+    await shown('Simulated sign-in');
     (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
     flushSync();
     await Promise.resolve(); await Promise.resolve();
     expect(asked).toEqual([['alice', true]]);
     expect(document.querySelector('#pacto-signin')).toBeNull();
     expect(location.hash).toBe('#/delivery');
+    await new Promise((ok) => setTimeout(ok));
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: false } }));
-    flushSync();
-    expect(document.querySelector('#pacto-signin h2')!.textContent).toBe('Switch person');
+    await shown('Switch person');
     expect(document.querySelector('[data-testid="demo-persona-alice"]')!.getAttribute('aria-current')).toBe('true');
     (document.querySelector('[data-testid="demo-persona-pat"]') as HTMLButtonElement).click();
     flushSync();
     expect(asked.at(-1)).toEqual(['pat', false]);
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: false } }));
-    flushSync();
+    await shown('Switch person');
     (document.querySelector('[data-testid="demo-signin-cancel"]') as HTMLButtonElement).click();
     flushSync();
     expect(asked).toHaveLength(2);
     expect(document.querySelector('#pacto-signin')).toBeNull();
     delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoSetPersona;
     location.hash = '';
+  });
+
+  it('a publish waiting on the sign-in hears whether the person signed in again, over the dialog it was asked from (M10)', async () => {
+    const w = window as unknown as { __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
+    w.__pactoAs = 'alice';
+    w.__pactoSetPersona = async () => '';
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    await new Promise((ok) => setTimeout(ok)); // a hashchange an earlier test queued closes dialogs: let it pass first
+    openDialog({ kind: 'connect' });
+    flushSync();
+    const heard: boolean[] = [];
+    const ask = async () => { window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, done: (ok: boolean) => heard.push(ok) } })); flushSync(); await vi.waitFor(() => expect(document.querySelector('#pacto-signin')).not.toBeNull()); };
+    await ask();
+    (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
+    flushSync(); await vi.waitFor(() => expect(heard).toEqual([true]));
+    expect(ui.dialog?.kind, 'the dialog the publish was asked from comes back').toBe('connect');
+    await ask();
+    (document.querySelector('[data-testid="demo-signin-cancel"]') as HTMLButtonElement).click();
+    flushSync(); await vi.waitFor(() => expect(heard).toEqual([true, false]));
+    await ask();
+    closeDialog(); flushSync();
+    expect(heard, 'closed any other way, it publishes nothing').toEqual([true, false, false]);
+    delete w.__pactoAs; delete w.__pactoSetPersona;
   });
 
   it('opens the Glossary over the page from #/?glossary=<word>, on that word', async () => {

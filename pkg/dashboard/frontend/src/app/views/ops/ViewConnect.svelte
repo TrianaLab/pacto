@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf } from '../../data/errors.ts';
   // viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
   // the snapshot's (srcModel), what Pacto found are the detected providers no connected source reads yet. Each kind fills
@@ -97,7 +98,7 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { const r = await api.blockPublish({ ...change(), intentDigest: plan.intentDigest }); forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
+    try { const p = plan, r = await publishSigned([p], () => api.blockPublish({ ...change(), intentDigest: p.intentDigest! })); if (!r) return; forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
   }
 </script>
 
