@@ -162,15 +162,16 @@ func folded(intent, base, facts string) string {
 // factsOf is the digest of the facts change c is decided from, "" when it
 // reads none: what uses the block a removal names, and the installation
 // facts the values of an edit that fills a block are checked against, and
-// the digest each gateway a service plan's routes name was pinned at. A
-// uses answer that cannot be read is the in-use refusal; a gateway that
-// cannot be read, its refusal.
+// the digest each service a service plan's uses name was pinned at, by use
+// value (kept under the gateways key, so the digest of a plan whose uses
+// all name gateways stays the same). A uses answer that cannot be read is
+// the in-use refusal; a used service that cannot be read, its refusal.
 func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *refusal.Refusal) {
 	c := p.Change
 	var read struct {
 		Uses     *[]Use            `json:"uses,omitempty"`
 		Facts    *Facts            `json:"facts,omitempty"`
-		Gateways map[string]string `json:"gateways,omitempty"`
+		Pins  map[string]string `json:"gateways,omitempty"`
 	}
 	if removes(c) && !keeps(spec, c) && spec.InUse != nil {
 		uses, err := spec.InUse(ctx, k, removedRef(c))
@@ -183,14 +184,14 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *r
 		f := k.facts(ctx)
 		read.Facts = &f
 	}
-	gw := k.gateways(ctx, p)
-	if len(gw.refusals) > 0 {
-		return "", &gw.refusals[0]
+	used := k.uses(ctx, p)
+	if len(used.refusals) > 0 {
+		return "", &used.refusals[0]
 	}
-	if len(gw.pins) > 0 {
-		read.Gateways = gw.pins
+	if len(used.pins) > 0 {
+		read.Pins = used.pins
 	}
-	if read.Uses == nil && read.Facts == nil && read.Gateways == nil {
+	if read.Uses == nil && read.Facts == nil && read.Pins == nil {
 		return "", nil
 	}
 	data, _ := json.Marshal(read) // plain values; marshalling cannot fail

@@ -1,0 +1,320 @@
+package block
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	mmsemver "github.com/Masterminds/semver/v3"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+)
+
+// UseValue is the value a use (schemax.SlotUse) sets: the service it
+// names, the configuration of that service when the value names one, and
+// the environment after @ ("" for the claim's own environment).
+type UseValue struct{ Service, Configuration, Environment string }
+
+// String is the value as written.
+func (u UseValue) String() string {
+	s := u.Service
+	if u.Configuration != "" {
+		s += "/" + u.Configuration
+	}
+	if u.Environment != "" {
+		s += "@" + u.Environment
+	}
+	return s
+}
+
+// envHint is why a use value whose @ suffix is a version is refused.
+const envHint = "an environment name goes after @; the use pins the revision itself"
+
+// ParseUseValue reads v, "<service>", "<service>/<configuration>" or
+// either with "@<environment>". A suffix that reads as a semantic version
+// is refused: the use pins the revision itself.
+func ParseUseValue(v string) (UseValue, error) {
+	rest, env, at := strings.Cut(v, "@")
+	svc, cfg, slash := strings.Cut(rest, "/")
+	switch {
+	case at && env == "", slash && cfg == "", svc == "", strings.ContainsAny(env+cfg, "/@"):
+		return UseValue{}, fmt.Errorf("%q is no <service>, <service>/<configuration> or either with @<environment>", v)
+	case at:
+		if _, err := mmsemver.NewVersion(env); err == nil {
+			return UseValue{}, fmt.Errorf("%q names version %s: %s", v, env, envHint)
+		}
+	}
+	return UseValue{Service: svc, Configuration: cfg, Environment: env}, nil
+}
+
+// useRead is what the kernel read of the uses a service plan sets: the
+// digest each named service was pinned at, by use value, the services
+// they reach and the refusals.
+type useRead struct {
+	pins     map[string]string
+	impact   []Affected
+	refusals []refusal.Refusal
+}
+
+// declaredContract is the contract a service plan p writes: its
+// declarations, else the pacto.yaml of the bundle it carries; an empty one
+// when it writes none that parses (an accept record), which sets no use.
+func declaredContract(p Plan) *contract.Contract {
+	data := p.Declarations
+	if len(data) == 0 {
+		data = p.Content["pacto.yaml"]
+	}
+	if c, err := contract.Parse(bytes.NewReader(data)); err == nil {
+		return c
+	}
+	return &contract.Contract{}
+}
+
+// uses resolves each use the configurations of service plan p set: a
+// value at a use (schemax.Slots) of its offering's schema. Each names a
+// service of p's registry, read at the head of its repository and pinned
+// at that digest, holding a configuration that serves the slot's served
+// name (served).
+func (k *Kernel) uses(ctx context.Context, p Plan) useRead {
+	out := useRead{pins: map[string]string{}}
+	if p.Kind != KindService || removes(p.Change) {
+		return out
+	}
+	c := declaredContract(p)
+	for _, cfg := range c.Configurations {
+		if cfg.Ref == "" || len(cfg.Values) == 0 {
+			continue
+		}
+		b, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(cfg.Ref)))
+		if r != nil {
+			continue
+		}
+		for _, s := range schemax.Slots(b.Params) {
+			if v, set := slotValue(cfg, s).(string); set && s.Kind == schemax.SlotUse {
+				k.use(ctx, p, c, cfg, s, v, &out)
+			}
+		}
+	}
+	return out
+}
+
+// use resolves value v that configuration cfg of service plan p (whose
+// contract is c) sets at slot s into out.
+func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg contract.Configuration, s schemax.Slot, v string, out *useRead) {
+	at := "configurations." + cfg.Name + ".values." + s.Path
+	u, err := ParseUseValue(v)
+	if err != nil {
+		out.refusals = append(out.refusals, *refusal.New(refusal.ParameterOutOfRange, at, err.Error()))
+		return
+	}
+	got, r := k.served(ctx, serviceRegistry(p), u, s.Serves, at)
+	if r != nil {
+		out.refusals = append(out.refusals, *r)
+		return
+	}
+	out.pins[v] = got.digest
+	out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
+	if got.iface.Family == familyGateway && cfg.Values["visibility"] == "public" && got.tls() == "" {
+		out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
+			"route "+cfg.Name+" is public through gateway "+u.Service+", which names no tls.certificate: attach a certificate to "+u.Service+", or make the route internal"))
+	}
+}
+
+// familyGateway is the interface family whose served name a public route
+// takes its certificate from (PublicRouteWithoutTLS): data the interface
+// declares, read from the resolved contract.
+const familyGateway = "gateway"
+
+// slotValue is the value cfg sets at slot s, nil when it sets none.
+func slotValue(cfg contract.Configuration, s schemax.Slot) any {
+	v, _ := valueAt(cfg.Values, strings.Split(s.Path, "."))
+	return v
+}
+
+// usedServices are the services the uses cfg sets name, in slot order.
+func usedServices(cfg contract.Configuration, slots []schemax.Slot) []string {
+	var out []string
+	for _, s := range slots {
+		if v, ok := slotValue(cfg, s).(string); ok && s.Kind == schemax.SlotUse {
+			if u, err := ParseUseValue(v); err == nil {
+				out = append(out, u.Service)
+			}
+		}
+	}
+	return out
+}
+
+// serviceRegistry is the registry path the service p plans is published
+// under: the one its own reference names, else the change's registry. The
+// services its uses name are services of that registry.
+func serviceRegistry(p Plan) string {
+	if strings.HasPrefix(p.Change.Name, contract.OCIScheme) {
+		return path.Dir(repoOf(KindService, "", p.Change.Name))
+	}
+	return p.Change.Registry
+}
+
+// servedConfig is the configuration of a used service that serves a
+// name: the service's contract, the configuration, the interface it
+// resolves to, the serves entry and the digest the service was read at.
+type servedConfig struct {
+	provider *contract.Contract
+	cfg      contract.Configuration
+	iface    *contract.CanonicalInterface
+	serve    contract.InterfaceServe
+	digest   string
+}
+
+// tls is the certificate the served configuration names, "" for none.
+func (s servedConfig) tls() string {
+	t, _ := s.cfg.Values["tls"].(map[string]any)
+	cert, _ := t["certificate"].(string)
+	return cert
+}
+
+// served reads the service u names in registry at the head of its
+// repository and finds its configuration that serves serves (the one u
+// names when it names one) in u's environment. A service the registry
+// does not hold, one that runs in no such environment, one that serves
+// nothing by that name and one with two configurations that do are
+// ParameterOutOfRange at at.
+func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves, at string) (servedConfig, *refusal.Refusal) {
+	repo := repoOf(KindService, registry, u.Service)
+	head, err := k.o.Registry.Head(ctx, repo)
+	switch {
+	case err != nil:
+		return servedConfig{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the service the value names is unknown")
+	case head == "":
+		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, "the value names "+u.Service+", which "+registry+" does not hold: "+k.servers(ctx, registry, serves))
+	}
+	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
+	if r != nil {
+		return servedConfig{}, r
+	}
+	c, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
+	if err != nil {
+		c = &contract.Contract{}
+	}
+	if u.Environment != "" && len(c.Environments) > 0 && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == u.Environment }) {
+		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, u.Service+" runs in no environment "+u.Environment+": name one it declares")
+	}
+	var found []servedConfig
+	for _, cfg := range c.Configurations {
+		if u.Configuration != "" && cfg.Name != u.Configuration {
+			continue
+		}
+		iface := k.interfaceOf(ctx, cfg.Ref)
+		if i := slices.IndexFunc(iface.Serves, func(s contract.InterfaceServe) bool { return s.Name == serves }); i >= 0 {
+			found = append(found, servedConfig{provider: c, cfg: cfg, iface: iface, serve: iface.Serves[i], digest: head})
+		}
+	}
+	switch len(found) {
+	case 0:
+		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, "the value names "+u.String()+", which serves no "+serves+": "+k.servers(ctx, registry, serves))
+	case 1:
+		return found[0], nil
+	}
+	names := make([]string, len(found))
+	for i, f := range found {
+		names[i] = f.cfg.Name
+	}
+	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("%s has %d configurations that serve %s (%s): write %s/<configuration>",
+		u.Service, len(found), serves, listed(names), u.Service))
+}
+
+// interfaceOf is the canonical interface ref resolves to: the interface
+// itself, or the one the offering it names implements. An empty one for
+// a ref that resolves to neither, which serves nothing.
+func (k *Kernel) interfaceOf(ctx context.Context, ref string) *contract.CanonicalInterface {
+	for range 2 {
+		if ref == "" {
+			break
+		}
+		b, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(ref)))
+		if r != nil {
+			break
+		}
+		c, re := ContractOf(b)
+		switch {
+		case re != nil:
+			return &contract.CanonicalInterface{}
+		case c.Interface != nil:
+			return c.Interface
+		case c.Service.Implements == nil:
+			return &contract.CanonicalInterface{}
+		}
+		ref = c.Service.Implements.Ref
+	}
+	return &contract.CanonicalInterface{}
+}
+
+// servers names the services of registry, on its first page, that serve
+// serves, for a use whose value names none.
+// ponytail: one page of MaxListPage services is read; a registry with more
+// names the ones it read.
+func (k *Kernel) servers(ctx context.Context, registry, serves string) string {
+	page, err := k.o.Registry.List(ctx, ListQuery{Kind: KindService, Registry: registry, Limit: MaxListPage})
+	var names []string
+	for _, b := range page.Blocks {
+		if b.Kind != KindService {
+			continue
+		}
+		c, re := ContractOf(b)
+		if re == nil && slices.ContainsFunc(c.Configurations, func(cfg contract.Configuration) bool {
+			return slices.ContainsFunc(k.interfaceOf(ctx, cfg.Ref).Serves, func(s contract.InterfaceServe) bool { return s.Name == serves })
+		}) {
+			names = append(names, c.Service.Name)
+		}
+	}
+	if err != nil || len(names) == 0 {
+		return "no service of " + registry + " serves " + serves + " yet; publish one first"
+	}
+	return "name a service that serves " + serves + ": " + listed(names)
+}
+
+// usersBehind adds to p's impact every use of the service p plans when
+// its configurations serve any name: the uses of its repository that name
+// a configuration (Use.Via). A plan of a service that serves nothing
+// reaches none; uses that could not be read leave the impact without
+// them, which the in-use rule refuses on a removal.
+func (k *Kernel) usersBehind(ctx context.Context, p *Plan) {
+	if p.Kind != KindService || removes(p.Change) || k.o.Uses == nil {
+		return
+	}
+	if !slices.ContainsFunc(declaredContract(*p).Configurations, func(cfg contract.Configuration) bool {
+		return len(k.interfaceOf(ctx, cfg.Ref).Serves) > 0
+	}) {
+		return
+	}
+	// ponytail: an unread uses answer adds nothing here; the impact is a
+	// projection, and a removal reads the uses again and refuses unknown.
+	uses, _ := k.o.Uses(ctx, KindService, Ref{Repo: path.Join(serviceRegistry(*p), p.Name)})
+	for _, u := range uses {
+		if u.Route != "" {
+			p.Impact = append(p.Impact, Affected{Service: u.Service, Why: "route " + u.Route + " of " + u.Service + " is served by gateway " + p.Name})
+		}
+	}
+}
+
+// routesStillUse says how many of uses are routes behind the gateway
+// name, "" for none: "3 routes still use edge-gw".
+func routesStillUse(uses []Use, name string) string {
+	n := 0
+	for _, u := range uses {
+		if u.Route != "" {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "1 route still uses " + name
+	}
+	return fmt.Sprintf("%d routes still use %s", n, name)
+}

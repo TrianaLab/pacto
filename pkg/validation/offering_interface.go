@@ -60,7 +60,7 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if err != nil || json.Unmarshal(data, &core) != nil || schemax.CheckBounds(core) != nil {
 		return out
 	}
-	for _, msg := range append(coreFindings(core), useFindings(core)...) {
+	for _, msg := range coreFindings(core) {
 		add("the core " + p + " " + msg)
 	}
 	for _, msg := range xrdFindings(c.Interface, core, fsys) {
@@ -139,20 +139,6 @@ func coreFindings(core map[string]any) []string {
 	}
 	if len(unset) > 0 {
 		out = append(out, "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: "+strings.Join(unset, ", "))
-	}
-	return out
-}
-
-// useFindings is each use of the core whose served name the kernel does
-// not resolve.
-// ponytail: until the kernel resolves any served name, a use names
-// gateway, the one it resolves.
-func useFindings(core map[string]any) []string {
-	var out []string
-	for _, s := range schemax.Slots(core) {
-		if s.Kind == schemax.SlotUse && s.Serves != "gateway" {
-			out = append(out, "has a use at "+s.Path+" of "+s.Serves+", and only gateway resolves as a served name")
-		}
 	}
 	return out
 }

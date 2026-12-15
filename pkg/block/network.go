@@ -307,16 +307,17 @@ func (n *network) external(d contract.Dependency) {
 }
 
 // route reports whether cfg, whose offering's schema has slots, is a
-// route: it names an interface or a gateway.
+// route: it names an interface or sets a use.
 // ponytail: the interface is read from values alone; read the offering's
 // x-pacto-interface property when a route offering names it otherwise.
 func route(cfg contract.Configuration, slots []schemax.Slot) bool {
 	_, iface := cfg.Values["interface"].(string)
-	return iface || len(useValues(cfg, slots, gatewayOffering)) > 0
+	return iface || len(usedServices(cfg, slots)) > 0
 }
 
-// route adds the ingress of route cfg: from the pods of the gateway it
-// names (any pod for a route with its own Gateway) on the port of the
+// route adds the ingress of route cfg: from the pods of the service its
+// first use names, the gateway it routes through (any pod for a route with
+// its own Gateway) on the port of the
 // interface it names, else its port value; NoPortForPolicy with neither.
 func (n *network) route(cfg contract.Configuration) {
 	c, svc := n.in.Service, n.in.Service.Service.Name
@@ -337,7 +338,7 @@ func (n *network) route(cfg contract.Configuration) {
 		return
 	}
 	peer := map[string]any{"namespaceSelector": map[string]any{}}
-	if gw := useValues(cfg, n.in.Uses[cfg.Name], gatewayOffering); len(gw) > 0 {
+	if gw := usedServices(cfg, n.in.Uses[cfg.Name]); len(gw) > 0 {
 		peer = podsOf(map[string]string{LabelService: gw[0]})
 	}
 	n.policy(RouteID(svc, cfg.Name), []any{map[string]any{"from": []any{peer}, "ports": []any{port(p, "")}}}, nil, svc, "route", cfg.Name)
