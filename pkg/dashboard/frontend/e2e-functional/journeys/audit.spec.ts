@@ -424,14 +424,16 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
     await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
+    // the rows land as the drill reads them: compare once the count and the rows agree, or after 10 s
+    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
+    const rows = () => dr.locator('.focusd a.fn[href*="df="]').count();
+    await expect.poll(async () => (await said()) === (await rows()), { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();
-    const said = num(t.match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
-    const rows = await dr.locator('.focusd a.fn[href*="df="]').count();
     // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
     // provider an undeclared call reaches is in its line); there is no separate Provider column
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
     expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
-    expect(said, '"N checks fail" counts the rows it lists').toBe(rows);
+    expect(await said(), '"N checks fail" counts the rows it lists').toBe(await rows());
     expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });

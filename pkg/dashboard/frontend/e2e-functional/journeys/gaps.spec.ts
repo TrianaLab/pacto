@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api } from './lib';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api, publishes } from './lib';
 
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
@@ -471,7 +471,7 @@ test.describe('UC-BUILD-WRITE', () => {
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
     await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
     refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
-    await pub.click();
+    await publishes(page, pub);
     await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
     await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);

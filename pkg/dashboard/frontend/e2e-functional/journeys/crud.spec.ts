@@ -72,7 +72,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await expect(dlg(page).locator('[data-cf-result]'), 'nothing was published').toHaveCount(0);
     expect(await pubs(), 'no publish call was sent').toBe(0);
     await publishes(page, dlg(page).locator('[data-cf-publish]'));
-    await expect(dlg(page).locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
+    await expect(dlg(page).locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 });
     expect(await pubs(), 'one publish, after the sign-in').toBe(1);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {

@@ -59,7 +59,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     // J3: the service uses it at once, as a data box with its own page (cold test 3, M11), which names its offering; How it
     // is built answers how without #/interfaces or #/adapters
     await c.click(view(page).locator('[data-rq-open]'));
-    const box = view(page).locator(`#svc-infra a[href="#/services/${NO_PG}/data/${OFFER}"]`).first();
+    const box = view(page).getByRole('region', { name: /^Data/ }).locator(`a[href="#/services/${NO_PG}/data/${OFFER}"]`).first();
     await expect(box, `${NO_PG} uses PostgreSQL, as a data box`).toBeVisible({ timeout: 30_000 });
     await c.click(box);
     await expect(page).toHaveURL(new RegExp(`#/services/${NO_PG}/data/`));
