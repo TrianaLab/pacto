@@ -21,7 +21,7 @@ func TestDemoRequestOfferingResolves(t *testing.T) {
 	f := w.fold
 	// the adapter's turn at once, as readyLater runs it demoReadyAfter later
 	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onRequest: func(rev fleet.RawRevision, c block.Change) {
-		f.ready = append(f.ready, requestReady(f.cur.Load(), rev, c)...)
+		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c))
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
 		}

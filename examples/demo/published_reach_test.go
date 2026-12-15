@@ -24,7 +24,7 @@ func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	f := w.fold
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
 	tab.onRequest = func(rev fleet.RawRevision, c block.Change) {
-		f.ready = append(f.ready, requestReady(f.cur.Load(), rev, c)...)
+		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c))
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
 		}
