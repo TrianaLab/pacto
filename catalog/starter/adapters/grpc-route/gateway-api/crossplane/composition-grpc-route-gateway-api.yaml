@@ -6,11 +6,22 @@
 # with tls the listener serves HTTPS from the Secret <tls.certificate>-tls.
 # With gateway set the route attaches to the shared Gateway of that gateway
 # service instead: it composes only the GRPCRoute, with a parentRef to the
-# Gateway the gateway service's Gateway resource composed in the same
-# environment (found by its pacto.trianalab.io/service and
-# pacto.trianalab.io/environment labels in any namespace), and serves HTTPS
-# when that gateway has a certificate. Until that Gateway resource exists it
-# composes nothing and reads Composed False with reason GatewayMissing.
+# Gateway the gateway service's Gateway resource composed in the
+# environment gateway names, its own by default (found by its
+# pacto.trianalab.io/service and pacto.trianalab.io/environment labels in
+# any namespace, and pacto.trianalab.io/configuration when gateway names
+# one: gateway reads <service>, <service>/<configuration> or either with
+# @<environment>), and serves HTTPS when that gateway has a certificate.
+# Until that Gateway resource exists it composes nothing and reads Composed
+# False with reason GatewayMissing.
+#
+# With backend set (Pacto sets it on a route that is part of another
+# configuration, which serves through it) the route sends to the Kubernetes
+# Service in its namespace labelled pacto.trianalab.io/claim and
+# pacto.trianalab.io/serves with backend's claim and served name, on
+# backend's port; until that Service exists it composes nothing and reads
+# Composed False with reason BackendMissing. Without backend it sends to the
+# Service the XR's pacto.trianalab.io/service label names.
 #
 # It never trusts its input: it reads the installation's lists from the
 # operator chart's ConfigMap pacto-operator-idp-allowed in
@@ -52,16 +63,33 @@ spec:
             {{- $host := lower (trimSuffix "." $spec.host) }}
             {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
             {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
+            {{- /* gateway is <service>, <service>/<configuration> or either with @<environment>; a bare value means the route's environment */}}
+            {{- $gwAt := splitList "@" (toString (default "" $spec.gateway)) }}
+            {{- $gwRef := splitList "/" (first $gwAt) }}
+            {{- $gwService := first $gwRef }}
+            {{- $gwConfig := ternary (last $gwRef) "" (gt (len $gwRef) 1) }}
+            {{- $gwEnv := ternary (last $gwAt) $env (gt (len $gwAt) 1) }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
             requirements:
               allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
               {{- with $spec.gateway }}
-              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ . }}, pacto.trianalab.io/environment: {{ $env | quote }}}}
+              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ $gwService }}, pacto.trianalab.io/environment: {{ $gwEnv | quote }}{{ with $gwConfig }}, pacto.trianalab.io/configuration: {{ . }}{{ end }}}}
               {{- else }}
               routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: GRPCRoute, matchLabels: {app.kubernetes.io/managed-by: pacto}}
               {{- end }}
+              {{- with $spec.backend }}
+              backend: {apiVersion: v1, kind: Service, matchLabels: {pacto.trianalab.io/claim: {{ .claim }}, pacto.trianalab.io/serves: {{ .serves }}}, namespace: {{ $ns }}}
+              {{- end }}
+            {{- /* the Service the route sends to and its port: the head's, by its claim and served name, when backend is set, else the one named after the service */}}
+            {{- $backendName := $service }}
+            {{- $backendPort := default 9090 $spec.port }}
+            {{- with $spec.backend }}
+            {{- $backendName = "" }}
+            {{- $backendPort = .port }}
+            {{- with getExtraResources $ "backend" }}{{ $backendName = dig "resource" "metadata" "name" "" (index . 0) }}{{ end }}
+            {{- end }}
             {{- $shared := dict }}
             {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
             {{- /* The GRPCRoute that already serves this host on the merged proxy: another route of its own Gateway with the same host, visibility (class) and listener (tls or not), created before this one, the earliest when there are several. */}}
@@ -102,7 +130,10 @@ spec:
             {{- $message = "the route names no service: the label pacto.trianalab.io/service is missing" }}
             {{- else if and $spec.gateway (not $shared) }}
             {{- $reason = "GatewayMissing" }}
-            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $spec.gateway $env }}
+            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $gwService $gwEnv }}
+            {{- else if not $backendName }}
+            {{- $reason = "BackendMissing" }}
+            {{- $message = printf "the route waits for the Service of %s that serves %s in namespace %s" $spec.backend.claim $spec.backend.serves $ns }}
             {{- else if $holder }}
             {{- $reason = "HostClaimed" }}
             {{- $message = printf "host %s is already served by GRPCRoute %s on GatewayClass %s, which merges every Gateway into one proxy: give this route another host, such as one per environment" $host $holder (ternary "pacto" "pacto-internal" (eq $spec.visibility "public")) }}
@@ -183,7 +214,7 @@ spec:
               {{- end }}
               hostnames: [{{ $host }}]
               rules:
-                - backendRefs: [{name: {{ $service }}, port: {{ default 9090 $spec.port }}}]
+                - backendRefs: [{name: {{ $backendName }}, port: {{ $backendPort }}}]
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ClaimConditions

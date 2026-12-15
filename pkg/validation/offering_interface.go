@@ -130,7 +130,9 @@ func coreFindings(core map[string]any) []string {
 		if t, _ := node[schemax.TierKeyword].(string); t != schemax.TierContract && t != schemax.TierTunable {
 			untiered = append(untiered, name)
 		}
-		if _, def := node["default"]; !def && !namesOnly(node) && !slices.Contains(required, any(name)) {
+		// Pacto renders backend on a part route only: absent, the route is
+		// no part, one meaning everywhere.
+		if _, def := node["default"]; !def && !namesOnly(node) && name != schemax.BackendProperty && !slices.Contains(required, any(name)) {
 			unset = append(unset, name)
 		}
 	}

@@ -180,6 +180,17 @@ func TestNamesOnlyGatewayService(t *testing.T) {
 	}
 }
 
+// TestCoreBackendNeedsNoDefault: the backend Pacto renders on a part route
+// needs neither a required entry nor a default.
+func TestCoreBackendNeedsNoDefault(t *testing.T) {
+	core := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"extensions": map[string]any{"type": "object"},
+		"backend":    map[string]any{"type": "object", "additionalProperties": false, "x-pacto-tier": "contract", "properties": map[string]any{"claim": map[string]any{"type": "string"}}}}}
+	if got := coreFindings(core); got != nil {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
 	const iface = "interface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, xrd: crossplane/xrd.yaml, category: database, family: relational, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: postgresql.cnpg.io}]}\n"
 	for name, tc := range map[string]struct {

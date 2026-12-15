@@ -267,3 +267,97 @@ func TestDNSRecordWithoutTargetComposesNoEndpoint(t *testing.T) {
 		t.Fatalf("composed %v, Composed %v, status %v", r.composed, c, r.xr["status"])
 	}
 }
+
+// treeContract is the contract of the tree entry at path.
+func treeContract(t *testing.T, path string) *contract.Contract {
+	t.Helper()
+	f, err := os.Open(filepath.Join(tree, path, "pacto.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	c, err := contract.Parse(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// TestRouteInterfaceVersions: the route interfaces that carry backend are
+// new versions, and the gatewayApi adapters and the offerings implement
+// them.
+func TestRouteInterfaceVersions(t *testing.T) {
+	want := map[string]string{"interface/http-route": "1.2.0", "interface/grpc-route": "1.1.0",
+		"adapter/http-route-gateway-api": "1.2.0", "adapter/grpc-route-gateway-api": "1.1.0",
+		"offering/http-route": "2.2.0", "offering/grpc-route": "1.1.0"}
+	implements := map[string]string{"http-route": "1.2.0", "grpc-route": "1.1.0"}
+	seen := 0
+	for _, e := range source(t).Entries {
+		v, ok := want[e.Kind+"/"+e.Name]
+		if !ok {
+			continue
+		}
+		seen++
+		c := treeContract(t, e.Path)
+		if e.Version != v || c.Service.Version != v {
+			t.Errorf("%s %s: catalog %s, contract %s, want %s", e.Kind, e.Name, e.Version, c.Service.Version, v)
+		}
+		if im := c.Service.Implements; e.Kind != catalogpack.KindInterface {
+			iface := strings.TrimSuffix(e.Name, "-gateway-api")
+			if im == nil || !strings.HasSuffix(im.Ref, "/interfaces/"+iface+":"+implements[iface]) {
+				t.Errorf("%s %s implements %+v, want %s %s", e.Kind, e.Name, im, iface, implements[iface])
+			}
+		}
+	}
+	if seen != len(want) {
+		t.Fatalf("found %d of %d route entries", seen, len(want))
+	}
+}
+
+// headService is the Kubernetes Service lgtm's adapter composes for what
+// it serves as otlp, labelled with its claim and served name.
+const headService = "apiVersion: v1\nkind: Service\nmetadata: {name: obs-lgtm-staging-otlp, namespace: team-a, labels: {pacto.trianalab.io/claim: obs-lgtm-staging, pacto.trianalab.io/serves: otlp}}"
+
+// TestRouteCompositionSelectsTheHeadServiceByLabels: a route with backend
+// sends to the Service its head's adapter labelled with the claim and the
+// served name, on backend's port; with no such Service it composes nothing
+// and says why.
+func TestRouteCompositionSelectsTheHeadServiceByLabels(t *testing.T) {
+	t.Parallel()
+	for kind, c := range map[string]struct{ pkg, comp, route string }{
+		"Route":     {httpRoutePkg, "http-route-gateway-api", "HTTPRoute"},
+		"GRPCRoute": {grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute"},
+	} {
+		xr := adapterRouteXR(kind, c.comp, ", tls: {certificate: invoices-tls}, backend: {claim: obs-lgtm-staging, serves: otlp, port: 4317}")
+		r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists, headService}})
+		rules, _ := r.composed[c.route]["spec"].(map[string]any)["rules"].([]any)
+		if len(rules) != 1 {
+			t.Fatalf("%s composed %v", kind, r.composed)
+		}
+		refs := rules[0].(map[string]any)["backendRefs"].([]any)
+		if ref := refs[0].(map[string]any); ref["name"] != "obs-lgtm-staging-otlp" || ref["port"] != 4317 {
+			t.Errorf("%s backendRefs %v", kind, refs)
+		}
+		render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists}}).refused(t, "BackendMissing")
+	}
+}
+
+// TestRouteCompositionWithoutBackendSelectsByService: with no backend the
+// route sends to the Service named after its service, on port.
+func TestRouteCompositionWithoutBackendSelectsByService(t *testing.T) {
+	t.Parallel()
+	for kind, c := range map[string]struct{ pkg, comp, route string }{
+		"Route":     {httpRoutePkg, "http-route-gateway-api", "HTTPRoute"},
+		"GRPCRoute": {grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute"},
+	} {
+		r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: adapterRouteXR(kind, c.comp, ", tls: {certificate: invoices-tls}"), required: []string{acmeLists, headService}})
+		rules, _ := r.composed[c.route]["spec"].(map[string]any)["rules"].([]any)
+		if len(rules) != 1 {
+			t.Fatalf("%s composed %v", kind, r.composed)
+		}
+		refs := rules[0].(map[string]any)["backendRefs"].([]any)
+		if ref := refs[0].(map[string]any); ref["name"] != "invoices" || ref["port"] != 9090 {
+			t.Errorf("%s backendRefs %v", kind, refs)
+		}
+	}
+}

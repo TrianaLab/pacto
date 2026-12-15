@@ -50,6 +50,12 @@ spec:
             {{- $host := lower (trimSuffix "." $spec.host) }}
             {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
             {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
+            {{- /* gateway is <service>, <service>/<configuration> or either with @<environment>; a bare value means the route's environment */}}
+            {{- $gwAt := splitList "@" (toString (default "" $spec.gateway)) }}
+            {{- $gwRef := splitList "/" (first $gwAt) }}
+            {{- $gwService := first $gwRef }}
+            {{- $gwConfig := ternary (last $gwRef) "" (gt (len $gwRef) 1) }}
+            {{- $gwEnv := ternary (last $gwAt) $env (gt (len $gwAt) 1) }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
@@ -59,10 +65,21 @@ spec:
               policy: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchName: {{ .policy }}, namespace: {{ $ns }}}
               {{- end }}
               {{- with $spec.gateway }}
-              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ . }}, pacto.trianalab.io/environment: {{ $env | quote }}}}
+              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ $gwService }}, pacto.trianalab.io/environment: {{ $gwEnv | quote }}{{ with $gwConfig }}, pacto.trianalab.io/configuration: {{ . }}{{ end }}}}
               {{- else }}
               routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: {app.kubernetes.io/managed-by: pacto}}
               {{- end }}
+              {{- with $spec.backend }}
+              backend: {apiVersion: v1, kind: Service, matchLabels: {pacto.trianalab.io/claim: {{ .claim }}, pacto.trianalab.io/serves: {{ .serves }}}, namespace: {{ $ns }}}
+              {{- end }}
+            {{- /* the Service the route sends to and its port: the head's, by its claim and served name, when backend is set, else the one named after the service */}}
+            {{- $backendName := $service }}
+            {{- $backendPort := default 8080 $spec.port }}
+            {{- with $spec.backend }}
+            {{- $backendName = "" }}
+            {{- $backendPort = .port }}
+            {{- with getExtraResources $ "backend" }}{{ $backendName = dig "resource" "metadata" "name" "" (index . 0) }}{{ end }}
+            {{- end }}
             {{- $shared := dict }}
             {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
             {{- /* The Route that already serves this host on the merged proxy: another route of its own Gateway with the same host, visibility (class) and listener (tls or not), created before this one, the earliest when there are several. */}}
@@ -103,7 +120,10 @@ spec:
             {{- $message = "the route names no service: the label pacto.trianalab.io/service is missing" }}
             {{- else if and $spec.gateway (not $shared) }}
             {{- $reason = "GatewayMissing" }}
-            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $spec.gateway $env }}
+            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $gwService $gwEnv }}
+            {{- else if not $backendName }}
+            {{- $reason = "BackendMissing" }}
+            {{- $message = printf "the route waits for the Service of %s that serves %s in namespace %s" $spec.backend.claim $spec.backend.serves $ns }}
             {{- else if $holder }}
             {{- $reason = "HostClaimed" }}
             {{- $message = printf "host %s is already served by Route %s on GatewayClass %s, which merges every Gateway into one proxy: give this route another host, such as one per environment" $host $holder (ternary "pacto" "pacto-internal" (eq $spec.visibility "public")) }}
@@ -198,7 +218,7 @@ spec:
                     - type: URLRewrite
                       urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: {{ . | quote }}}}
                   {{- end }}
-                  backendRefs: [{name: {{ $service }}, port: {{ default 8080 $spec.port }}}]
+                  backendRefs: [{name: {{ $backendName }}, port: {{ $backendPort }}}]
                   timeouts: {request: {{ printf "%vs" (default 30 $spec.timeoutSeconds) }}}
             {{- end }}
             ---
