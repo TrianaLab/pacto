@@ -187,3 +187,20 @@ func TestTemplateRowSkeleton(t *testing.T) {
 		t.Error("a service row is no golden path row")
 	}
 }
+
+// TestAttentionItemsNameTheOwner: a page of attention items names the owner
+// of each item's service as its service list row does, whatever entity the
+// item anchors to, so a reader asks that owner without opening the service.
+func TestAttentionItemsNameTheOwner(t *testing.T) {
+	q := goldenFleet(t)
+	svc := q.snap.Services[NewServiceKeyDomain(acme, "orders")]
+	want := q.serviceListRef(svc, OriginCount{}).Owner
+	if want == "" {
+		t.Fatal("the fixture's orders names no owner")
+	}
+	items := []AttentionItem{{Service: string(svc.Key)}, {Service: string(svc.Key), Entity: EntityRef{Kind: KindTarget}}, {Entity: EntityRef{Kind: KindOwner, Key: "team/x"}}}
+	q.withAttentionOwners(items)
+	if items[0].Owner != want || items[1].Owner != want || items[2].Owner != "" {
+		t.Errorf("owners %q %q %q, want %q twice and none", items[0].Owner, items[1].Owner, items[2].Owner, want)
+	}
+}

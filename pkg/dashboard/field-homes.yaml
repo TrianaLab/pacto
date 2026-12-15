@@ -1736,6 +1736,7 @@ api:
     "nextStep": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "reason": {today: "OwnerEntity / Needs attention", home: {page: my-work, section: attention}}
     "service": {today: "FleetMapRail", home: {page: my-work, section: attention}}
+    "owner": {today: "Problems (Message owner)", home: {page: my-work, section: attention}}
     "severity": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "source": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}

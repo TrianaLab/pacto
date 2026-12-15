@@ -177,7 +177,9 @@ func TestUndeclaredAttentionMatchesOverviewTile(t *testing.T) {
 			NextStep: "Make the name of pay match one contracted service", NextAction: editContract()},
 	}
 	for _, w := range want {
-		if got := byLabel[w.Label]; !reflect.DeepEqual(got, w) {
+		got := byLabel[w.Label]
+		w.Owner = got.Owner // the page's owner (TestAttentionItemsNameTheOwner)
+		if !reflect.DeepEqual(got, w) {
 			t.Errorf("item %q:\n got %+v\nwant %+v", w.Label, got, w)
 		}
 	}

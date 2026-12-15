@@ -110,11 +110,13 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 });
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] edge: a runtime problem offers Message owner, which opens the owning team', async ({ page }) => {
-    // the team's problems sit under More details (the team page is its members, contact and to-do count, #600 M16 phase 11)
-    await open(page, '#/owners/payments?more=1');
-    const m = view(page).getByRole('link', { name: 'Message owner' }).first();
+    // a team page lists only the problems its to do rail does not (#600 M16 phase 13d), and the rail's card has Why? and
+    // Fix; Home's Problems fold keeps every problem row, each runtime one with Message owner
+    await open(page, '#/');
+    await view(page).locator('#ov-needs > summary').click({ timeout: 3000 });
+    // an owned service's row opens its team (an unowned one's opens the services that declare no owner)
+    const m = view(page).locator('#ov-needs a[href^="#/teams/"]', { hasText: 'Message owner' }).first();
     await expect(m, 'a runtime problem line offers Message owner').toBeVisible({ timeout: 3000 });
-    await expect(m).toHaveAttribute('href', /#\/teams\//, { timeout: 3000 });
   });
 });
 

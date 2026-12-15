@@ -8,7 +8,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, isTeamLabel } from '../../kit/kit.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
@@ -20,7 +20,7 @@
   const PURPOSES = ['', 'ownership', 'support', 'escalation', 'oncall', 'notifications'];
   const what = $derived(kind === 'golden-path' ? 'golden path' : kind);
   // the owner a list labels (fleet ownerLabel): a sentence, never a team, when several claim it or only contacts name it
-  const owner = $derived(/^\d+ owners claim it$|^declared by contacts only$/.test(team) ? '' : team);
+  const owner = $derived(isTeamLabel(team) ? team : '');
   const listed = $derived(!!contacts && !truncated);
   let t = $state(''), dri = $state(''), s = $state('');
   let cs = $state<Contact[]>([]);

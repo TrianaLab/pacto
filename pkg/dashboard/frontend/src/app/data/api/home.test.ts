@@ -99,6 +99,9 @@ describe('home data: sections', () => {
     const it = (category: string, severity: string, code: string) => ({ category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;
     const items = [it('non-compliant', 'error', 'A'), it('non-compliant', 'warning', 'B'), it('health', 'info', 'C')];
     expect(problemsOf(items).map((p) => [p.pk, p.sev])).toEqual([['checks:orders:runtime', 'err']]);
+    // the item names its service's owner (whatever entity it anchors to), so Message owner opens that team, never the
+    // services that declare no owner
+    expect(problemsOf([{ ...(items[0] as object), owner: 'payments', entity: { key: 'target:orders/prod', kind: 'target', label: 'orders', href: '' } } as never])[0].v.team).toBe('payments');
     expect(drillItems('checks:orders:runtime', items)?.items).toHaveLength(2);
     expect(drillItems('held:orders', items)).toBeNull();
     expect(drillItems('gap:orders', items)).toMatchObject({ svc: 'orders', dim: 'knowledge', label: 'Contract complete', items: [] });

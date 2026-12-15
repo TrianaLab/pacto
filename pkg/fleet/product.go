@@ -1300,7 +1300,10 @@ func undeclaredSeverity(sum *OverviewSummary) string {
 type AttentionItem struct {
 	Entity  EntityRef `json:"entity"`
 	Service string    `json:"service,omitempty"`
-	Label   string    `json:"label"`
+	// Owner is who owns Service, as its service list row names it (see
+	// [EntityRef.Owner]), set on the page an attention list answers.
+	Owner string `json:"owner,omitempty" doc:"Who owns the item's service, as its service list row names it: a team label, N owners claim it, declared by contacts only, or empty when none declares an owner. Set on the page an attention list answers"`
+	Label string `json:"label"`
 	// Severity is the narrower attention domain (it never carries "unknown", unlike
 	// finding severity).
 	Severity string `json:"severity" enum:"error,warning,info"`
@@ -1637,10 +1640,30 @@ func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *Attenti
 	}
 	sortAttention(filtered)
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultAttentionLimit, MaxAttentionLimit)
+	q.withAttentionOwners(pg.Items)
 	return &AttentionList{
 		Meta: q.productMeta(), Total: len(filtered), Count: len(pg.Items),
 		Limit: pg.Limit, Offset: pg.Offset, Truncated: pg.Truncated, NextOffset: pg.NextOffset, Items: pg.Items,
 		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered),
+	}
+}
+
+// withAttentionOwners names, on each item of a page, who owns its service,
+// as a service list row does, so a reader asks that owner (Message owner)
+// without opening the service. Asked once per service, and only for the page,
+// never the whole population.
+func (q *Query) withAttentionOwners(items []AttentionItem) {
+	owners := map[string]string{}
+	for i := range items {
+		k := items[i].Service
+		o, seen := owners[k]
+		if !seen {
+			if s := q.snap.Services[ServiceKey(k)]; s != nil {
+				o = ownerLabel(q.ownershipState(s))
+			}
+			owners[k] = o
+		}
+		items[i].Owner = o
 	}
 }
 

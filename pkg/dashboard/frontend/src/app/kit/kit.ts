@@ -192,3 +192,7 @@ export function contactLine(cs: { type?: string; value?: string; purpose?: strin
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });
 // capture keeps a drag's pointer on el; a pointer already gone (a lifted finger, a synthetic event) has nothing to capture
 export const capture = (el: Element | undefined | null, id: number) => { try { el?.setPointerCapture?.(id); } catch { /* NotFoundError: no active pointer */ } };
+
+// A service list row's owner label names a team, unless its owners disagree ('2 owners claim it') or only contacts are
+// declared: those labels are no team to open or message.
+export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);

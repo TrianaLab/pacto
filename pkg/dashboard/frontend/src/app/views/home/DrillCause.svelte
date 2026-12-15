@@ -28,7 +28,7 @@
   const pk = $derived(itemPk(it));
   // the release it keeps waiting and the check that keeps it there, from the one attention answer Home's list draws
   const todo = $derived(attention()?.fix.find((x) => x.finding?.pk === pk));
-  const who = $derived(it.entity?.owner || owner);
+  const who = $derived(it.owner || it.entity?.owner || owner);
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
   const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);
