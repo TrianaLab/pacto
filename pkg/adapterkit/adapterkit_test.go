@@ -221,6 +221,32 @@ func TestCanonicalDigest(t *testing.T) {
 	}
 }
 
+// TestUnpinnedMatchesThePattern: the run-by-run replacement answers what the
+// pattern answers over the whole file, on references in every place a file
+// holds them and on random bytes of the characters a reference is made of.
+func TestUnpinnedMatchesThePattern(t *testing.T) {
+	d := strings.Repeat("a", 64)
+	cases := []string{
+		"", "no digest here", "ref: oci://ghcr.io/x/y:1.0.0@sha256:" + d + "\nnext: z",
+		`{"ref":"reg.io:5000/a/b@sha256:` + d + `","x":"oci://r.io/c@sha256:` + d + `"}`,
+		"ref:oci://a.io/b@sha256:" + d + "@sha256:" + d, "x@sha256:" + d, "a.io/b@sha256:" + d[:63] + " tail",
+	}
+	alpha := "ao.-:/_@sha256:" + d[:8] + " \n\"A"
+	for seed := uint32(1); seed < 3000; seed++ {
+		b, r := make([]byte, 0, 80), seed
+		for range 80 {
+			r = r*1664525 + 1013904223
+			b = append(b, alpha[r>>24%uint32(len(alpha))])
+		}
+		cases = append(cases, string(b)+"oci://r.io/x@sha256:"+d)
+	}
+	for _, c := range cases {
+		if got, want := unpinned([]byte(c)), pinnedRef.ReplaceAll([]byte(c), []byte("$5")); !bytes.Equal(got, want) {
+			t.Fatalf("%q: got %q, want %q", c, got, want)
+		}
+	}
+}
+
 func TestMissingOutputs(t *testing.T) {
 	status := map[string]any{"properties": map[string]any{"a": map[string]any{"type": "integer"}}}
 	got := MissingOutputs(status, []string{"k"}, []string{"a", "b"}, []string{"k", "l"}, "string")

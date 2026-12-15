@@ -432,6 +432,15 @@
     // ?story with no frame (a page's Show me how): that demo starts at its first step
     if (link.story && !link.frame) start();
     const timer = setInterval(() => { story.tick(); measure(); }, tickMs);
+    // Frame 1's control is drawn while the rest of the dashboard's first render still runs, and the timer waits behind
+    // that render (120 to 310 ms at 10 Mbit/s): the story measures the moment the control appears, then stops watching.
+    const firstOf = () => story.frames.find((x) => x.act !== 'open');
+    const drawn = new MutationObserver(() => {
+      const f = frame;
+      if (performance.getEntriesByName(FIRST_READY).length || (f && f.act !== 'open' && f !== firstOf())) drawn.disconnect();
+      else if (f && f === firstOf() && f.target()) { drawn.disconnect(); measure(); }
+    });
+    drawn.observe(document.body, { childList: true, subtree: true });
     const input = () => { story.inputAt(); touched = true; };
     const INPUT = ['pointerdown', 'wheel', 'keydown'] as const;
     for (const ev of INPUT) window.addEventListener(ev, input, { capture: true, passive: true });
@@ -442,6 +451,7 @@
     return () => {
       clearInterval(timer);
       clearInterval(counter);
+      drawn.disconnect();
       for (const ev of INPUT) window.removeEventListener(ev, input, { capture: true });
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('popstate', popped);
