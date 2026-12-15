@@ -134,6 +134,18 @@ func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 	if v.Policy == nil || v.Environment != "staging" || !reflect.DeepEqual(v.NotDelivered, want) || len(v.Runs) != 0 || v.Range != nil {
 		t.Fatalf("got %+v (not delivered %+v)", v, v.NotDelivered)
 	}
+	// two targets in staging that run different revisions: Pacto cannot tell what runs, so it reads the runs
+	col := testutil.CanonicalBackupsUndelivered(t)
+	for _, tg := range col.Targets {
+		if tg.Service == "orders" {
+			tg.Name, tg.Digest = "orders-canary", "sha256:"+strings.Repeat("e", 64)
+			col.Targets = append(col.Targets, tg)
+			break
+		}
+	}
+	if v, _ = fleet.NewQuery(testutil.BuildCanonical(t, col)).Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow); v.NotDelivered != nil || len(v.Runs) != 1 {
+		t.Fatalf("mixed: %+v", v)
+	}
 	// delivered: the runs and the range read as before
 	if v, _ = backupsFleet(t, "").Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow); v.NotDelivered != nil || len(v.Runs) != 1 {
 		t.Fatalf("delivered: %+v", v)

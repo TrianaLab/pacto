@@ -148,8 +148,22 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 // notDelivered names rev's version and the one running in env when that
 // one lacks configuration box: rev adds it and is not delivered there.
 // Nil when the running revision has it or Pacto cannot tell which runs.
+// What runs is the one revision every target in env is linked to, by
+// digest or by version, as the service page names what each environment
+// runs: one lifecycle for both.
 func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box string) *BackupsNotDelivered {
-	run := q.runningRevision(s.Key, env)
+	var run *ContractRevision
+	for _, k := range s.Targets {
+		t := q.snap.Targets[k]
+		if t == nil || t.Environment != env {
+			continue
+		}
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || run != nil && run.Key != r.Key {
+			return nil
+		}
+		run = r
+	}
 	if run == nil || slices.ContainsFunc(run.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box }) {
 		return nil
 	}
