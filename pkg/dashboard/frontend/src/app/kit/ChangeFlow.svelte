@@ -46,6 +46,9 @@
   let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
   const res = $derived(flow.published[0] ? resultOf(flow.published[0]) : null);
+  // what the host says beside a publish about where it keeps the change: the browser demo has no server, so boot.js keeps
+  // the writes in this browser and says so (cold test 3 B1); nothing on a real installation
+  const kept = (window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites || '';
   const n = $derived(sentences.length);
   const rev = $derived(commit ? 'Review' : 'Review and publish');
   // removing a sentence edits the draft: the plan is read again for what is left
@@ -71,7 +74,7 @@
 
 <ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>
 {#if res}
-  <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>
+  <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {res.state === 'Published' ? 'ok' : 'warn'}"><span class="g g-{res.state === 'Published' ? 'ok' : 'wait'}" aria-hidden="true">{res.state === 'Published' ? '✓' : '⧗'}</span> {isChanging(kind, name) ? `Changing: ${name} is being published` : res.text}</p>{#if kept}<p class="more" data-cf-kept>{kept}</p>{/if}
     <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a>{#if away(home)}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}

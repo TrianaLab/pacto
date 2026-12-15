@@ -33,6 +33,8 @@ export const agentSaid = (tools: unknown, envs: string[] = []): string => {
 // A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
 // unsaved changes. Every "saved as a draft" names where it is recorded.
 export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;
+// A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3 M7).
+export const publishedSaid = (ref: string) => `${ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ')} is published.`;
 export const DRAFT_HREF = '#/audit';
 export const UNSAVED = 'Unsaved changes';
 // The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.

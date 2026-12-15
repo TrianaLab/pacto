@@ -110,6 +110,10 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
     expect(titles('temporary')).toContain('Preview a change to payments-webhooks');
     expect(svcCommands('payments-webhooks')[1].h).toBe('#/services/payments-webhooks?edit=1&find=database');
   });
+  it('M22 (cold test 3): deliver and promote find the service\'s delivery under the product\'s own verbs', () => {
+    for (const q of ['deliver payments-webhooks', 'promote payments-webhooks']) expect(titles(q)[0], q).toBe('Deliver payments-webhooks');
+    expect(svcCommands('payments-webhooks').find((x) => x.t === 'Deliver payments-webhooks')!.h, 'its page, where the decision and what runs where are').toBe('#/services/payments-webhooks');
+  });
   it('offers Restore only on a data box with a backup, opening the restore on that box\'s page (cold test 2, B4)', () => {
     expect(PAL_ACTIONS.map((x) => x.t).filter((t) => /restore/i.test(t)), 'no restore that names no backed-up box').toEqual([]);
     expect(svcCommands('edge-gateway').map((x) => x.t).filter((t) => /restore|backup/i.test(t)), 'a service names no restore by itself').toEqual([]);

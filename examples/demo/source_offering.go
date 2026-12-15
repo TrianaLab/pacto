@@ -545,7 +545,7 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 // publishAs publishes the plan now a person who signed: a ladder or gate
 // the tab keeps; a request from Offerings, or a Fix of a dependency's range,
 // as the service's next revision, read by every page at once (the promoter
-// carries a Fix up the service's Stages, the demo story's chapters 2 and 3); a
+// carries it up the service's Stages, the demo story's chapters 2 and 3); a
 // new offering from the starter catalog or one that implements an interface,
 // listed in Offerings at once (the "Offer something to teams" demo); anything
 // else answers the reference a
@@ -584,19 +584,19 @@ func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) func(who stri
 }
 
 // nextRevision folds the service's next revision, a Fix (fix) or a request
-// from Offerings, published by who: the promoter carries a Fix up the
-// service's Stages and the provider creates what a request asks for.
+// from Offerings, published by who: the provider creates what a request
+// asks for and the promoter carries every published version up the
+// service's Stages.
 func (w demoBlockWriter) nextRevision(now block.Plan, who string, fix bool) (block.Ref, bool, error) {
 	rev, err := requestRevision(now, who)
 	if err == nil {
 		err = w.tab.fold(rev, who)
 	}
-	switch {
-	case err != nil:
-	case fix && w.tab.onRelease != nil:
-		w.tab.onRelease(rev, who)
-	case !fix && w.tab.onRequest != nil:
+	if err == nil && !fix && w.tab.onRequest != nil {
 		w.tab.onRequest(rev, now.Change)
+	}
+	if err == nil && w.tab.onRelease != nil { // the promoter carries every published version up the service's Stages
+		w.tab.onRelease(rev, who)
 	}
 	return refOf(rev), false, err
 }

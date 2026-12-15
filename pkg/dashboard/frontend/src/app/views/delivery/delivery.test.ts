@@ -392,6 +392,10 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
+    // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
+    expect(document.querySelector('.lm-key [data-key="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
+    expect(document.querySelector('.lm-key [data-key="checks"]')!.textContent).toBe('6 +1checks on a step: 6 the platform sets, 1 a service adds');
+    expect(document.querySelector('#dl-decide .apb')!.getAttribute('title')).toMatch(/^A prompt for your coding agent: /);
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
     expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
@@ -526,6 +530,10 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
     expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes · 0 failed or refused');
+    // M13 (cold test 3): Roll back is a risky action, never the page's primary filled button
+    const rb = document.querySelector('[data-op-open="rollback"]');
+    expect(rb, 'Roll back is offered').not.toBeNull();
+    expect(rb!.classList.contains('primary'), 'never primary').toBe(false);
   });
 
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {

@@ -529,10 +529,18 @@ type demoFolder struct {
 	// ready is what the provider reported since the tab loaded: the
 	// resources a person's request created (provisioned)
 	ready []fleet.RawProvisioning
+	// runs is the revision a Stage delivered a published version to, by
+	// "<environment>/<service>": its workloads run it (delivered)
+	runs map[string]string
+	// asked are the requests a person published, by service (ask); staged
+	// says a service ships through Stages, so its requests turn Ready as the
+	// promoter delivers them (readyIn); nil stages nothing
+	asked  map[string][]block.Change
+	staged func(service string) bool
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.runs, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -545,6 +553,17 @@ func (f *demoFolder) fold() error {
 // claimed refolds with every claimed revision of the tab (source_declare.go).
 func (f *demoFolder) claimed(claims []fleet.RawRevision) error {
 	f.claims = claims
+	return f.fold()
+}
+
+// delivered refolds with the Stage of service in env running the revision
+// ref names, which the promoter just moved it to.
+func (f *demoFolder) delivered(env, service, ref string) error {
+	if f.runs == nil {
+		f.runs = map[string]string{}
+	}
+	f.runs[env+"/"+service] = ref
+	f.readyIn(env, service, ref, time.Now().UTC())
 	return f.fold()
 }
 

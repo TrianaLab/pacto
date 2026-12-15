@@ -10,6 +10,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
+  import { publishedSaid } from '../../kit/vocab.ts';
   // iface: on an interface's page, the interface the imported adapter implements (the dialog says so)
   let { kind, iface = '' }: { kind: 'interface' | 'adapter'; iface?: string } = $props();
   let ref = $state(''), name = $state('');
@@ -29,7 +30,7 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { done = await api.blockPublish({ ...$state.snapshot(change), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); }
+    try { done = await api.blockPublish({ ...$state.snapshot(change), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
     catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind, name: name.trim() || `a new ${kind}`, goal: `Import the ${kind} ${ref.trim() || '(reference)'} into this platform${iface ? `, an adapter of ${iface}` : ''}`, cmd: cli, mcp: 'pacto_block_plan {start: {import}}, then pacto_block_publish', person: true, personAct: `import the ${kind}`,
@@ -42,7 +43,7 @@
   <div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>
     <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>
   {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}
-  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
+  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
   {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
   <p class="more mono">{cli}</p>
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<button type="button" class="btn primary" data-icplan="1" disabled={busy || !ref.trim()} onclick={preview}>{ref.trim() ? 'Plan the import' : 'Name a reference first'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>

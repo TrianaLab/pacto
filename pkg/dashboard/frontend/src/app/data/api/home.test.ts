@@ -184,6 +184,12 @@ describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
     fleet();
     expect(await search('restore')).toEqual([['Restore the postgresql database of subscriptions', '#/services/subscriptions/data/database?op=restore'], ['Backups of the postgresql database of subscriptions', '#/services/subscriptions/data/database']]);
   });
+  it('still lists them when restore only happens to find one service by its words (the backup service, whose summary says restore)', async () => {
+    fleet();
+    const real = vi.mocked(api.fleetEntities).getMockImplementation()!;
+    vi.mocked(api.fleetEntities).mockImplementation(async (p: Record<string, unknown> = {}) => (p.text === 'restore' ? { entities: [{ key: 'service:backup', kind: 'service', label: 'backup' }] } : real(p as never)) as never);
+    expect((await search('restore')).map(([t]) => t)).toContain('Restore the postgresql database of subscriptions');
+  });
   it('offers no restore for a service that stores nothing', async () => {
     fleet();
     expect(await search('edge-gateway')).toEqual([]);

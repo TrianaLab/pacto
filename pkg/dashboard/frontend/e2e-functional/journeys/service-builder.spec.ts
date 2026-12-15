@@ -78,7 +78,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d, 'C2: the name is said once').not.toContainText('as postgresql');
     await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
     await c.click(d.locator('[data-cf-publish]'));
-    await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
     expect(c.n(), 'in at most 4 clicks').toBeLessThanOrEqual(4);
     await view(page).locator('[data-cb-done]').click();
@@ -310,7 +310,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d).toContainText('Create service e2e-gp-svc from a golden path');
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
     await c.click(d.locator('[data-cf-publish]'));
-    await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     expect(c.n(), 'in at most 3 clicks').toBeLessThanOrEqual(3);
   });
 
@@ -537,7 +537,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
     await d.locator('[data-cf-publish]').click();
-    await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
@@ -668,7 +668,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await d.locator('[data-cf-publish]').click({ timeout: 20_000 });
-    await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(800);
     expect(Math.abs((await vb()) - before), 'the zoom stays where it was').toBeLessThanOrEqual(0.02);
     expect(await geometry(page), 'a clean drawing after the publish').toEqual([]);

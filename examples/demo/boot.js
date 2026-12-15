@@ -34,30 +34,42 @@
   // my last visit" draw at (lib/lastVisit.ts reads it once, then stores now).
   try { window.localStorage.setItem("pacto.lastVisit", new Date(Date.now() - 10 * 864e5).toISOString()); } catch (e) { /* private mode: a first visit */ }
 
-  // The tab's own writes (cold test 1 C8): every write the dashboard made that the engine took is kept in the tab
-  // (sessionStorage) and replayed into each new engine before the page reads, so a reload, or an engine that stopped
-  // and started again, keeps the work published in this tab. The story keeps none: it starts over by design. Only the
-  // routes that change something are kept: a plan, an impact analysis or a check sent as a POST changes nothing.
+  // The browser's own writes (cold test 1 C8, cold test 3 B1): every write the dashboard made that the engine took is
+  // kept in this browser (localStorage) and replayed into each new engine before the page reads, so a reload, a second
+  // tab or an engine that stopped and started again keeps the work published here. Another browser sees none of it: the
+  // demo has no server to share it through. The writes are kept under the build's cache-busting query, so a rebuilt demo
+  // with a different seed drops them instead of replaying them into a world they do not fit. The story keeps none: it
+  // starts over by design. Only the routes that change something are kept: a plan, an impact analysis or a check sent as
+  // a POST changes nothing.
   var KEPT = "pacto.demo.writes";
   var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
+  function keptBuild() { return new URL(scriptURL).search; }
   function keptWrites() {
-    try { var v = JSON.parse(window.sessionStorage.getItem(KEPT) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+    try {
+      var v = JSON.parse(window.localStorage.getItem(KEPT) || "null");
+      return v && v.build === keptBuild() && Array.isArray(v.writes) ? v.writes : [];
+    } catch (e) { return []; }
   }
   function keepWrite(w) {
     if (storyMode || !WRITES.test(w.path.split("?")[0])) { return; }
-    try { var v = keptWrites(); v.push(w); window.sessionStorage.setItem(KEPT, JSON.stringify(v)); } catch (e) { /* storage off or full: a reload starts over */ }
+    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
   }
+  // The dashboard says it beside every publish (kit/ChangeFlow.svelte): the one place this copy lives.
+  window.__pactoKeepsWrites = storyMode ? "" : "This demo keeps your changes in this browser.";
   // replay runs the kept writes in order, each as the person who made it, then signs the tab back in as as. A write the
-  // new engine refuses is left out; the ones after it still run.
+  // new engine refuses is left out; the ones after it still run. Meanwhile the engine's promoter takes each step at once
+  // (op replaying), so a promote it held after a replayed publish is there when the approval of it replays.
   function replay(as) {
-    if (storyMode) { return Promise.resolve(); }
+    var kept = storyMode ? [] : keptWrites();
+    if (!kept.length) { return Promise.resolve(); }
     var who = as;
-    return keptWrites().reduce(function (p, w) {
+    var done = function () { return call("replaying", [false]); };
+    return kept.reduce(function (p, w) {
       return p.then(function () {
         var sw = w.as && w.as !== who ? Promise.resolve(call("persona", [w.as, false])).then(function () { who = w.as; }) : Promise.resolve();
         return sw.then(function () { return call("serve", [w.method, w.path, w.body, w.headers || {}]); });
       }).catch(function () { /* refused now: left out */ });
-    }, Promise.resolve()).then(function () { return who !== as ? call("persona", [as, false]) : null; });
+    }, call("replaying", [true])).then(function () { return who !== as ? call("persona", [as, false]) : null; }).then(done, done);
   }
 
   // Capture the real fetch before we shadow window.fetch below.

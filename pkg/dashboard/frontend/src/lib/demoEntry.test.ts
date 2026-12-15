@@ -70,8 +70,8 @@ describe('demo boot.js keeps the address', () => {
   }
 });
 
-// A reload of the browser demo keeps the work published in the tab (cold test 1 C8): boot.js keeps each write the
-// engine took and replays it into the new engine before the page reads.
+// A reload of the browser demo, or a new tab of the same browser, keeps the work published there (cold test 1 C8, cold
+// test 3 B1): boot.js keeps each write the engine took and replays it into the new engine before the page reads.
 describe('demo boot.js keeps the tab\'s published work across a reload', () => {
   const boot = readFileSync(resolve(repoRoot, 'examples/demo/boot.js'), 'utf8');
   const realFetch = window.fetch;
@@ -96,22 +96,30 @@ describe('demo boot.js keeps the tab\'s published work across a reload', () => {
   };
   afterEach(() => { vi.unstubAllGlobals(); window.fetch = realFetch; });
 
-  it('keeps each write the engine took, never a read, and replays them in order, each as its person, before the page reads', async () => {
-    sessionStorage.clear(); seen = [];
+  it('keeps each write the engine took, never a read, in this browser, and replays them in order, each as its person, before the page reads', async () => {
+    localStorage.removeItem('pacto.demo.writes'); sessionStorage.clear(); seen = [];
     await start();
+    expect((window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites, 'the dashboard says where it keeps them').toBe('This demo keeps your changes in this browser.');
     await fetch('/api/block/publish', { method: 'POST', body: '{"n":1}' });
     await fetch('/api/block/plan', { method: 'POST', body: '{"n":2}' });
     await fetch('/api/block/refused', { method: 'POST', body: '{"n":3}' });
     await fetch('/api/fleet/entities?kinds=service');
     (window as unknown as { __pactoAs: string }).__pactoAs = 'pat';
     await fetch('/api/block/publish/set', { method: 'POST', body: '{"n":4}' });
-    expect(JSON.parse(sessionStorage.getItem('pacto.demo.writes')!).map((w: { path: string; as: string }) => `${w.as} ${w.path}`)).toEqual(['alice /api/block/publish', 'pat /api/block/publish/set']);
-    // the reload: a new engine, the same tab
-    seen = [];
+    const kept = JSON.parse(localStorage.getItem('pacto.demo.writes')!) as { build: string; writes: { path: string; as: string }[] };
+    expect(kept.writes.map((w) => `${w.as} ${w.path}`)).toEqual(['alice /api/block/publish', 'pat /api/block/publish/set']);
+    // a reload, or a new tab of the same browser (cold test 3 B1): a new engine, a new session, the same browser
+    sessionStorage.clear(); seen = [];
     await start();
     expect(seen.map((m) => (m.op === 'serve' ? `serve ${m.args[0]} ${m.args[1]} ${m.args[2]}` : `${m.op} ${m.args[0]}`))).toEqual([
-      'persona alice', 'serve POST /api/block/publish {"n":1}', 'persona pat', 'serve POST /api/block/publish/set {"n":4}', 'persona alice',
+      // the promoter steps at once while the writes replay, so an approval finds the promote a publish held
+      'persona alice', 'replaying true', 'serve POST /api/block/publish {"n":1}', 'persona pat', 'serve POST /api/block/publish/set {"n":4}', 'persona alice', 'replaying false',
     ]);
-    sessionStorage.clear();
+    // a rebuilt demo (another build) replays none of what an earlier one kept
+    localStorage.setItem('pacto.demo.writes', JSON.stringify({ ...kept, build: '?v=an-earlier-build' }));
+    seen = [];
+    await start();
+    expect(seen.map((m) => `${m.op} ${m.args[0]}`)).toEqual(['persona alice']);
+    localStorage.removeItem('pacto.demo.writes');
   });
 });

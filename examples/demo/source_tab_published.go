@@ -51,9 +51,16 @@ type tabPublished struct {
 // newTab is the tab's publish wiring as main_wasm.go runs it: a platform
 // map change turns into Stages through d, every revision a person publishes
 // folds into the fleet folder holds and is recorded in world's Audit log
-// (report gets a failure to record), and a Fix is carried up the service's
-// Stages.
+// (report gets a failure to record), every published version is carried up
+// the service's Stages, and what a Stage is moved to is what its workloads
+// run.
 func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
+	folder.staged = d.hasStages
+	d.onDelivered = func(env, service, ref string) { // the workloads run what the promoter moved the Stage to
+		if err := folder.delivered(env, service, ref); err != nil {
+			report(err)
+		}
+	}
 	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: d.release,
 		onPublished: func(rev fleet.RawRevision, who string) {
 			if err := world.personPublished(who, rev); err != nil {

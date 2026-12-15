@@ -1,6 +1,7 @@
-// What a publish leaves behind (cold test 2, B1 B2 B3 C3 C6): a database published from the builder reaches every section
-// of the service page (Data, Uses, the header and Where it runs, which say it is published and not delivered yet), the
-// Audit log and Changes; the next review starts from the version just published, shows a diff and draws the database once.
+// What a publish leaves behind (cold test 2, B1 B2 B3 C3 C6; cold test 3, B1 B2 M7 M13): a database published from the
+// builder reaches every section of the service page (Data, Uses and Where it runs, as the promoter carries the version up
+// the Stages), the Audit log and Changes, and this browser keeps it across a reload; a Stage where a person approves every
+// change holds it there for that person's decision; the next review starts from the version just published, shows a diff and draws the database once.
 // A service created from a golden path is found by search the moment it is published, marked not delivered yet, and lands
 // in its owner team's domain on Home.
 import { type Page } from '@playwright/test';
@@ -9,6 +10,7 @@ import { test, expect, open, view, settled, api, LIVE } from './lib';
 const SVC = 'payments-webhooks';
 const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n[data-name^="${prefix}"]`);
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 // add an offering from the Add list, review and publish it; answers the version the review said it goes to
 async function publishOffering(page: Page, offering: string) {
   await view(page).locator('[data-cb-pq]').fill(offering);
@@ -19,7 +21,7 @@ async function publishOffering(page: Page, offering: string) {
   await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   const text = await d.locator('[data-cf-version]').innerText();
   await d.locator('[data-cf-publish]').click();
-  await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+  await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
   const m = / ([\d.]+) follows ([\d.]+),/.exec(text); // M8: '<svc> <to> follows <from>, the newest published'
   return m ? [m[2], m[1]] : [];
 }
@@ -44,9 +46,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     const v = view(page);
     await expect(v.locator('[data-svc-box="postgresql"]'), 'Data lists the database').toBeVisible({ timeout: 15_000 });
     await expect(v.locator('#svc-infra'), 'Uses lists it too').toContainText('postgresql');
+    // a person approves every change of payments-webhooks, so the version waits, and the page says so (cold test 3 B2)
     await expect(v.locator('.ph-verdict'), 'the header says the version is published, not delivered yet').toContainText(`${to} is published, not delivered yet`);
     await expect(v.locator('[data-svc-undelivered]'), 'Where it runs says it too').toContainText(`${to} is published, not delivered yet`);
-    await expect(v.locator('[data-svc-undelivered]'), 'beside what runs where').toContainText('test runs');
+    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText('Review the decision');
 
     await go(page, `#/audit?q=${SVC}`);
     await expect(view(page), 'the Audit log holds the publish').toContainText(to, { timeout: 15_000 });
@@ -66,6 +69,62 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('[data-cf-yaml="diff"]'), 'a diff against the published file').toContainText('+ ');
     await d.locator('[data-cf-whole]').check();
     await expect(d.locator('[data-cf-yaml="file"]'), 'the whole file one click away').toContainText('pactoVersion');
+  });
+
+  test('[UC-SERVICE-BUILD] happy: a published version moves through test then prod on its own, and every view of this browser keeps it after a reload (cold test 3 B1 B2 M7)', async ({ page }) => {
+    const SVC = 'payments-router'; // test and prod both take everything on their own
+    await open(page, `#/build/service/${SVC}?env=test`);
+    await expect(named(page, SVC).last()).toBeVisible({ timeout: 30_000 });
+    const [, to] = await publishOffering(page, 'cache');
+    // M7: a plain success sentence; B1: the demo says where it keeps the change
+    await expect(view(page).locator('[data-cf-result] .callout')).toContainText(`${SVC} ${to} is published.`);
+    await expect(view(page).locator('[data-cf-kept]')).toHaveText('This demo keeps your changes in this browser.');
+    await go(page, '#/delivery');
+    await expect(view(page).locator('#dl-moving, #lm-host').first(), 'Delivery shows it on its way').toContainText(`${SVC} ${to}`, { timeout: 20_000 });
+    await go(page, `#/services/${SVC}`);
+    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it`).toContainText(`v${to}`, { timeout: 45_000 });
+    await go(page, `#/services/${SVC}/changes`);
+    await expect(view(page).locator('[data-ver="running"]'), 'Changes reads it as what runs').toContainText(to);
+
+    // B1: a reload starts a new engine; the browser replays the publish into it
+    await page.reload();
+    await settled(page);
+    await expect(view(page).locator('[data-ver="running"], [data-ver="next"]').first(), 'Changes after the reload').toContainText(to, { timeout: 30_000 });
+    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('[data-svc-box="cache"], #svc-infra').first(), 'the cache after the reload').toContainText('cache', { timeout: 30_000 });
+    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it after the reload`).toContainText(`v${to}`, { timeout: 45_000 });
+    await go(page, `#/audit?q=${SVC}`);
+    await expect(view(page), 'the Audit log holds the publish after the reload').toContainText(to, { timeout: 15_000 });
+    await go(page, '#/delivery/published');
+    await expect(view(page).locator('[aria-label="versions"]'), 'Published lists it').toContainText(`${SVC} ${to}`);
+    await expect(view(page).locator('[aria-label="versions"]'), 'Published under your team lists none of Pacto\'s own').not.toContainText('pacto-operator');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: where a person approves every change, the published version waits there with the reason, one decision away on the Stage page and Delivery (cold test 3 B2 M13)', async ({ page }) => {
+    const S = 'payments-batch'; // its prod Stage asks a person for every change
+    await open(page, `#/build/service/${S}?env=test`);
+    await expect(named(page, S).last()).toBeVisible({ timeout: 30_000 });
+    const [, to] = await publishOffering(page, 'cache');
+    await go(page, `#/stages/${S}/prod`);
+    await expect(view(page).locator('[data-st-waits]'), 'the Stage says it waits for a person').toContainText(`${to} waits here for a person`, { timeout: 45_000 });
+    await expect(view(page).locator('[data-op-open="rollback"]'), 'Roll back is never the primary button').not.toHaveClass(/primary/);
+    await view(page).locator('[data-st-decide]').click();
+    await expect(view(page), 'the decision says why it waits').toContainText('a person approves every change', { timeout: 15_000 });
+    await go(page, '#/delivery');
+    const row = view(page).locator('#dl-decide .nu-i', { hasText: `${S} ${to} → prod` });
+    await expect(row, 'To decide lists it').toBeVisible({ timeout: 15_000 });
+    await row.locator('[data-act^="approve:"]').click();
+    await dialog(page).locator('.btn.primary').click();
+    const s = page.locator('#pacto-signin');
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await go(page, `#/services/${S}`);
+    await expect(view(page).locator('[data-rung="prod"]'), 'one approval delivers it').toContainText(`v${to}`, { timeout: 60_000 });
+    // the approval survives a reload: the replay finds the promote the replayed publish held, and delivers it again
+    await page.reload();
+    await settled(page);
+    await expect(view(page).locator('[data-rung="prod"]'), 'prod runs it after the reload').toContainText(`v${to}`, { timeout: 60_000 });
+    await go(page, '#/delivery');
+    await expect(view(page).locator('#dl-decide .nu-i', { hasText: `${S} ${to} → prod` }), 'nothing waits for a decision already made').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: a service created from a golden path is found by search as soon as it is published, marked not delivered yet, in its team\'s domain', async ({ page }) => {

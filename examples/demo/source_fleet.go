@@ -94,7 +94,7 @@ func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.Insta
 // claims are the revisions a visitor claimed external systems with in this
 // tab (source_declare.go): they join the default registry, never published.
 func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
-	return buildDemoFleetWith(src, partnersSrc, nil, claims...)
+	return buildDemoFleetWith(src, partnersSrc, nil, nil, claims...)
 }
 
 // buildDemoFleetWith is buildDemoFleet with what providers reported in the
@@ -107,7 +107,7 @@ func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs .
 	}
 }
 
-func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
+func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
@@ -212,6 +212,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// key is cluster-qualified, and a published 3-part href still names one target.
 	takeover, takenOver := demoTakeover(demoNow())
 	targets, inferred := append(append(demoTargets(src), takeover, backupsTarget), orgTargets()...), append(demoInferredServices(), handedOver)
+	deliveredTargets(targets, runs)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -792,4 +793,15 @@ func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, e
 		fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs}),
 		fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs}),
 	}, nil
+}
+
+// deliveredTargets points each target of a service in an environment runs
+// names ("<environment>/<service>") at the revision the Stage delivered
+// there: the workloads run what the promoter moved them to.
+func deliveredTargets(targets []fleet.RawTarget, runs map[string]string) {
+	for i, t := range targets {
+		if ref, ok := runs[t.Labels[fleet.TargetEnvironmentLabel]+"/"+t.Service]; ok {
+			targets[i].ResolvedRef, targets[i].Digest = ref, ""
+		}
+	}
 }

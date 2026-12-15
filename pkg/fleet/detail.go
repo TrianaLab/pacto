@@ -2736,8 +2736,12 @@ func publishedRevisionRef(revs []*ContractRevision) *EntityRef {
 
 // withoutPreviews is rs without the revisions a preview published.
 func withoutPreviews(rs []*ContractRevision) []*ContractRevision {
-	return slices.DeleteFunc(slices.Clone(rs), func(r *ContractRevision) bool { _, ok := block.PreviewOf(r.Version); return ok })
+	return slices.DeleteFunc(slices.Clone(rs), isPreview)
 }
+
+// isPreview says a preview published r: a try in its own environment, never
+// one of the service's versions.
+func isPreview(r *ContractRevision) bool { _, ok := block.PreviewOf(r.Version); return ok }
 
 // currentRevisionContent projects the policies and configurations of cur, the
 // revision a caller chose as current. It reads the SNAPSHOT record: cur may be a
