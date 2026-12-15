@@ -35,6 +35,7 @@
   import { stagesScene } from '../../iso/scenes.ts';
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
+  import { attention } from '../../data/attention.svelte.ts';
   import type { ServiceModel } from '../../data/api/entity.ts';
   let { S, svc = null, route }: { S: StageM; svc?: ServiceModel | null; route: Route } = $props();
   const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${S.running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
@@ -56,16 +57,20 @@
   // what the next promotion would stop at: every gate on the way in that does not pass now (a person's approval included)
   const waitFor = $derived(into.filter((g) => g.state !== 'clear').map((g) => gateName(g.type)));
   const notOk = $derived(S.hist.filter((h) => outcomeTone(h.outcome) === 'err').length);
+  // a promotion into this Stage waiting for a person: its one path is the decision, as on the service page and Delivery
+  const dec = $derived(attention()?.decide.find((d) => d.svc === S.svc && d.env === S.env));
 </script>
 
 {#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>
-  {#snippet primary()}{#if S.found}<button type="button" class="btn primary" data-op-open="rollback" onclick={() => ops?.openOp('rollback')}>Roll back</button>{/if}{/snippet}
+  {#snippet actions()}{#if S.found}<button type="button" class="btn" data-op-open="rollback" onclick={() => ops?.openOp('rollback')}>Roll back</button>{/if}{/snippet}
+  {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>Review the decision</a>{/if}{/snippet}
   {#snippet more()}{#if S.found}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
+{#if dec}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
 <p class="more" data-next>Next promotion would wait for: {waitFor.length ? waitFor.join(', ') : into.length ? `nothing: the ${plural(into.length, 'gate')} on the way in pass` : 'nothing: no gate on the way in'}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
