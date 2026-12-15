@@ -1156,6 +1156,9 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	if stages, _, out.Body.Showing, err = s.showing(ctx, in.ShowingInput, stages, nil); err != nil {
 		return nil, err
 	}
+	if self := s.opts.SelfNamespace; self != "" && in.Scope != "" && in.Scope != fleet.ScopeFleet { // a team's versions only: Pacto's own Stages stay on Now's fold
+		stages = filter(stages, func(st delivery.StageObject) bool { return st.Metadata.Cluster != "" || st.Metadata.Namespace != self })
+	}
 	// First where each digest stands, which costs nothing; then only the
 	// page's artifacts are read.
 	byService, readFrom := publishedDigests(stages, in.Q, in.Service, in.Domain)
