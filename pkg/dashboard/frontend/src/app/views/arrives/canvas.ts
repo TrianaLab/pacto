@@ -3,7 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
-import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
+import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
@@ -342,6 +342,20 @@ export function withGateways(s: Sch, gws: readonly string[]): Sch {
   const { gateway, ...rest } = s.properties;
   return { ...s, properties: { gateway: { ...gateway, enum: [...gws] }, ...rest } };
 }
+// A field that names another configuration of the service (its schema's x-pacto-dependency, cold test 3 C8) picks from
+// the configurations of that offering that exist (namesOf); with none, it keeps the offering it needs, so the form can
+// offer to add one. Any offering's schema, never one field by name.
+export function withDependencies(s: Sch, tune: readonly Tune[], namesOf: (offering: string) => string[]): Sch {
+  for (const t of tune) {
+    const dep = t.p?.dependency; if (!dep) continue;
+    const ks = t.k.split('.'); let m: Sch | undefined = s;
+    for (const k of ks.slice(0, -1)) m = m?.properties?.[k];
+    const leaf = m?.properties?.[ks.at(-1)!]; if (!leaf) continue;
+    const ns = namesOf(dep);
+    m!.properties![ks.at(-1)!] = { ...leaf, 'x-pacto-dependency': dep, ...(ns.length ? { enum: ns } : {}) };
+  }
+  return s;
+}
 // the version a plan publishes: service.version in its declarations; '' when they name none
 export const versionOf = (decl: string) => /^service:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*["']?([^\s"']+)/m.exec(decl)?.[1] ?? '';
 // the Secret an offering gives the app, its {name} filled with the configuration's name
@@ -521,7 +535,7 @@ function scopeSides(c: Canvas, sid: string): Side[] {
   // what attaches to something already placed stands right after it on its side (first among what it uses, when it goes
   // on the service itself)
   const own = (id: string) => (id === sid ? sides[2] : sides.find((x) => x.ids.includes(id)));
-  for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
+  for (let pass = 0; pass < 3; pass++) for (const e of [...c.edges.filter((x) => x.kind === 'attach'), ...viaEdges(c)]) {
     const anchor = own(e.to) ? e.to : e.from, s = own(anchor), free = anchor === e.to ? e.from : e.to;
     if (!s || placed.has(free) || !node(c, free)) continue;
     s.ids.splice(s.ids.indexOf(anchor) + 1, 0, free); placed.add(free);
@@ -613,7 +627,10 @@ export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: re
 }
 // C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
 // drawn as that attachment only, so it never reads as something the service calls or uses
-export const drawnEdges = (c: Canvas): CEdge[] => c.edges.filter((e) => !(e.kind === 'claim' && c.edges.some((x) => x.kind === 'attach' && x.from === e.to)));
+// C8: a block whose values name a shared gateway (values.gateway, the one property a service reference sits on) is drawn
+// attached to that gateway when it is on the canvas: drawing only, the plan reads the value itself
+export const viaEdges = (c: Canvas): CEdge[] => c.nodes.flatMap((n) => { const g = n.kind === 'offering' && n.values?.gateway, gw = g && c.nodes.find((x) => x.kind === 'service' && x.name === g); return gw ? [{ id: `via:${n.id}`, kind: 'route' as const, from: n.id, to: gw.id, pub: !!n.pub && !n.changed }] : []; });
+export const drawnEdges = (c: Canvas): CEdge[] => [...c.edges.filter((e) => !(e.kind === 'claim' && c.edges.some((x) => x.kind === 'attach' && x.from === e.to))), ...viaEdges(c)];
 // C6: the connections of the service and of what it uses, each in words, for the side panel's list
 const CONN: Record<CEdge['kind'], string> = { route: 'is reached through', dep: 'calls', claim: 'uses', attach: 'is attached to' };
 export function connectionsOf(c: Canvas, sid: string): { id: string; text: string }[] {
@@ -657,6 +674,15 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
   const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;
   const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
   return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
+}
+
+// Where a route answers, the gateway it goes through and whether that gateway's owner must accept it, from its values (host
+// guessed when unset; gw and svc once Pacto read where each runs): the builder's review and the request page say it in
+// these words (cold test 3, C8).
+export function routeWords(name: string, v: Record<string, unknown>, gw?: { owner: string; envs: readonly string[] }, svc?: { name: string; envs: readonly string[] }, host = ''): string {
+  const h = String(v.host ?? '') || host, g = String(v.gateway ?? '');
+  const at = h ? `${name} answers at https://${h}${String(v.path ?? '/')}` : `${name} answers at the host you set on it`;
+  return g ? `${at} through ${g}.${gw && svc ? ` ${gatewayNote({ name: g, ...gw }, svc)}.` : ''}` : `${at}.`;
 }
 
 // A certificate's issuer, said and picked from its name (cold test 3 C4): an internal issuer for a block the app reaches

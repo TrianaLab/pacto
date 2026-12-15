@@ -28,6 +28,10 @@ type Parameter struct {
 	Default          any
 	Sensitive        bool
 	Allowed          string
+	// Dependency is the offering another configuration of the same consumer
+	// must provide when the field's value names that configuration
+	// (DependencyKeyword).
+	Dependency string
 	// Deprecated is true when the schema marks the field deprecated: a form
 	// leaves it out, since the offering keeps it only for older values.
 	Deprecated bool
@@ -102,6 +106,9 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 	}
 	if list, ok := Allowed(node); ok {
 		p.Allowed = list
+	}
+	if dep, ok := Dependency(node); ok {
+		p.Dependency = dep
 	}
 	if sensitive {
 		return p

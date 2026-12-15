@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -366,6 +366,18 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(Object.keys(withGateways(s, ['edge-gateway']).properties!)[0]).toBe('gateway');
   });
 
+  it('C8: a field that names another configuration picks from the ones that exist, from the schema\'s dependency', () => {
+    const tune = [{ k: 'auth.policy', kind: 'any' as const, p: { configuration: 'r', path: 'auth.policy', tier: 'contract' as const, dependency: 'oidc-auth' } }, { k: 'host', kind: 'any' as const }];
+    const s = () => ({ type: 'object', properties: { host: { type: 'string' }, auth: { type: 'object', properties: { policy: { type: 'string' } } } } });
+    const got = withDependencies(s(), tune, (d) => (d === 'oidc-auth' ? ['login'] : []));
+    expect(got.properties!.auth.properties!.policy).toMatchObject({ enum: ['login'], 'x-pacto-dependency': 'oidc-auth' });
+    expect(got.properties!.host.enum).toBeUndefined();
+    // none exists yet: no choices, the field still names what it needs (the form offers to add one)
+    const none = withDependencies(s(), tune, () => []).properties!.auth.properties!.policy;
+    expect(none.enum).toBeUndefined();
+    expect(none['x-pacto-dependency']).toBe('oidc-auth');
+  });
+
   it('B3/C5: reads the version a plan publishes; C2: fills in the Secret name', () => {
     expect(versionOf('pactoVersion: "2.4"\nservice:\n  name: a\n  version: 1.9.0\n  owner: team\n')).toBe('1.9.0');
     expect(versionOf('')).toBe('');
@@ -482,6 +494,26 @@ describe('the canvas model (#452 Lane M)', () => {
     c.edges.push({ id: 'cl-lone', kind: 'claim', from: a.id, to: lone.id });
     const kinds = drawnEdges(c).map((e) => `${e.kind}:${c.nodes.find((n) => n.id === e.from)?.name}>${c.nodes.find((n) => n.id === e.to)?.name}`);
     expect(kinds).toEqual(['claim:a>db', 'attach:tls>db', 'claim:a>lone']);
+  });
+
+  it('C8: a block that names a shared gateway is drawn attached to it, the gateway next to it on its side', () => {
+    const c = empty();
+    const a = svc(c, 'payments-webhooks'), route = offering(c, 'web', 'http-route'), gw = svc(c, 'edge-gateway', { pub: true, gateway: true });
+    edge(connect(c, a.id, route.id, PAIRS));
+    expect(drawnEdges(c).some((e) => e.to === gw.id), 'no gateway named: no line').toBe(false);
+    route.values = { gateway: 'edge-gateway' };
+    expect(drawnEdges(c).filter((e) => e.from === route.id && e.to === gw.id).map((e) => e.kind)).toEqual(['route']);
+    expect(connectionsOf(c, a.id).map((x) => x.text)).toContain('web is reached through edge-gateway');
+    const at = scopeLayout(c, a.id);
+    expect(scopePlats(c, a.id, at).map((p) => p.label), 'never Not connected yet').toEqual(['What it uses']);
+  });
+
+  it('C8: says where a route answers, the gateway it goes through and whether its owner must accept it', () => {
+    const v = { host: 'webhooks.apps.example.io', path: '/in', gateway: 'edge-gateway' };
+    expect(routeWords('web', v, { owner: 'platform', envs: ['prod'] }, { name: 'pay', envs: ['prod'] }))
+      .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to platform, who do not need to accept the route.');
+    expect(routeWords('web', { gateway: 'edge-gateway' }), 'facts not read yet').toBe('web answers at the host you set on it through edge-gateway.');
+    expect(routeWords('web', {}, undefined, undefined, 'web.example.io'), 'its own gateway, the host guessed').toBe('web answers at https://web.example.io/.');
   });
 
   it('C6: lists the connections of the service, each in words, so a thin line never has to be hit', () => {
