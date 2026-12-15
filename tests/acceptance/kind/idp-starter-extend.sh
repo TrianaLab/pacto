@@ -462,7 +462,7 @@ for kx in tlscertificates:tls oidcauths:login routes:route; do
 done
 inv_cache_ready() { kubectl -n "$APP_NS" get rediscaches.cache.acme.io invoices-cache-staging -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
 eventually 200 inv_cache_ready || fail "the RedisCache invoices-cache-staging never read Ready: $(kubectl -n "$APP_NS" get rediscaches.cache.acme.io invoices-cache-staging -o jsonpath='{.status}' 2>&1)"
-for gc in pacto pacto-internal; do
+for gc in pacto pacto-internal pacto-models; do
   [[ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$gc" -o jsonpath='{.spec.controllerName}')" == gateway.envoyproxy.io/* ]] \
     || fail "the GatewayClass $gc is not Envoy Gateway's"
 done

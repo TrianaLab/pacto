@@ -445,7 +445,7 @@
   ],
   "idp-external-dns-values": [
     "",
-    "Profile platform: the external-dns chart values as a JSON object (provider, sources, the allowed domains as domain filters, the ServiceAccount's federated identity), rendered by the chart."
+    "Profile platform: the external-dns chart values as a JSON object (provider, sources, the allowed domains as domain filters, the ServiceAccount's federated identity, the provider's env and extraArgs), rendered by the chart."
   ],
   "idp-gateway-chart": [
     "",
@@ -453,7 +453,11 @@
   ],
   "idp-gateway-class": [
     "",
-    "Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside \u003cname\u003e-internal (ClusterIP); it never deletes either."
+    "Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside \u003cname\u003e-internal (ClusterIP) and \u003cname\u003e-models (ClusterIP, one proxy per Gateway); it never deletes any."
+  ],
+  "idp-gateway-values": [
+    "",
+    "Profile platform: the Envoy Gateway chart values as a JSON object (the rate limit, extension server and extension APIs of its EnvoyGateway configuration), rendered by the chart."
   ],
   "idp-namespace-guard": [
     "",

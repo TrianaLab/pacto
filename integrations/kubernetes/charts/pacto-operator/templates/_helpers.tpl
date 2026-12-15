@@ -1664,13 +1664,13 @@ The upstream chart pinned in files/<name>/VERSION as <chart>@<digest>.
 
 {{/*
 On a live render, a GatewayClass of Envoy Gateway's controller other than
-pacto and pacto-internal: another Envoy Gateway serves it. Empty otherwise.
+pacto, pacto-internal and pacto-models: another Envoy Gateway serves it. Empty otherwise.
 */}}
 {{- define "pacto-operator.gatewayForeign" -}}
 {{- /* lookup fails on an API the cluster does not serve, so ask first */ -}}
 {{- if and (include "pacto-operator.liveRender" .) (include "pacto-operator.apiServed" (list . "gateway.networking.k8s.io/v1/GatewayClass")) }}
 {{- range (lookup "gateway.networking.k8s.io/v1" "GatewayClass" "" "").items | default list }}
-{{- if and (eq (dig "spec" "controllerName" "" .) "gateway.envoyproxy.io/gatewayclass-controller") (not (has .metadata.name (list "pacto" "pacto-internal"))) }}
+{{- if and (eq (dig "spec" "controllerName" "" .) "gateway.envoyproxy.io/gatewayclass-controller") (not (has .metadata.name (list "pacto" "pacto-internal" "pacto-models"))) }}
 {{- printf "GatewayClass %s " .metadata.name }}
 {{- end }}
 {{- end }}

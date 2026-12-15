@@ -7,8 +7,8 @@ See LICENSE file in the project root for full license text.
 
 // Package idpinstalls installs Envoy Gateway, cert-manager and external-dns
 // under profile platform (platform.gateway.install, platform.certManager.install,
-// platform.externalDNS.install) through Flux objects the operator applies, and the GatewayClasses pacto and pacto-internal the
-// reference compositions target. The chart cannot render a Flux object in the
+// platform.externalDNS.install) through Flux objects the operator applies, and the GatewayClasses pacto, pacto-internal
+// and pacto-models the reference compositions target. The chart cannot render a Flux object in the
 // release that installs the Flux CRDs, so the operator applies them once Flux
 // is served.
 package idpinstalls
@@ -101,7 +101,8 @@ type Installer struct {
 	// EnvoyGateway configuration. Nil applies the chart's defaults.
 	GatewayValues map[string]any
 	// GatewayClass is the public GatewayClass; the internal one is
-	// <GatewayClass>-internal. Empty creates neither.
+	// <GatewayClass>-internal and the models one <GatewayClass>-models.
+	// Empty creates none.
 	GatewayClass string
 	Log          logr.Logger
 
@@ -197,15 +198,34 @@ func (i *Installer) sync(ctx context.Context, p product, chart string) error {
 	return i.apply(ctx, helmReleases, i.object(helmAPI, "HelmRelease", name, spec))
 }
 
-// gatewayClasses applies the public and internal GatewayClasses, each with an
-// EnvoyProxy that merges its Gateways into one proxy. It never deletes them.
+// gatewayClass is one GatewayClass the installer applies: its name suffix
+// after Installer.GatewayClass, the type of its proxy Service and whether its
+// EnvoyProxy merges its Gateways into one proxy.
+type gatewayClass struct {
+	suffix, service string
+	merge           bool
+}
+
+// classes are the GatewayClasses the installer applies: the public and
+// internal ones merge their Gateways, the models one does not, since Envoy
+// AI Gateway finds a model's Gateway by the owning-gateway labels of its
+// proxy pods, which a merged proxy carries none of, and only then injects
+// the extproc sidecar the model's route needs.
+var classes = []gatewayClass{{"", "LoadBalancer", true}, {"-internal", "ClusterIP", true}, {"-models", "ClusterIP", false}}
+
+// gatewayClasses applies each of classes with its EnvoyProxy. It never
+// deletes them.
 func (i *Installer) gatewayClasses(ctx context.Context) error {
-	for class, service := range map[string]string{i.GatewayClass: "LoadBalancer", i.GatewayClass + "-internal": "ClusterIP"} {
-		proxy := i.object(envoyAPI, "EnvoyProxy", class, map[string]any{
-			"mergeGateways": true,
+	for _, c := range classes {
+		class := i.GatewayClass + c.suffix
+		spec := map[string]any{
 			"provider": map[string]any{"type": "Kubernetes",
-				"kubernetes": map[string]any{"envoyService": map[string]any{"type": service}}},
-		})
+				"kubernetes": map[string]any{"envoyService": map[string]any{"type": c.service}}},
+		}
+		if c.merge {
+			spec["mergeGateways"] = true
+		}
+		proxy := i.object(envoyAPI, "EnvoyProxy", class, spec)
 		gc := i.object(gatewayAPI, "GatewayClass", class, map[string]any{
 			"controllerName": envoyController,
 			"parametersRef": map[string]any{"group": "gateway.envoyproxy.io", "kind": "EnvoyProxy",

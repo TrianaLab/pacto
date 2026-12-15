@@ -692,10 +692,10 @@ idp_starter_platform() {
   for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
     eventually 200 hr_ready "$hr" || fail "the HelmRelease $hr never read Ready as pacto-operator-idp-installer: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
   done
-  for gc in pacto pacto-internal; do
+  for gc in pacto pacto-internal pacto-models; do
     eventually 120 gc_accepted "$gc" || fail "the GatewayClass $gc never read Accepted"
   done
-  pass "Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as pacto-operator-idp-installer, GatewayClasses pacto and pacto-internal are Accepted"
+  pass "Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as pacto-operator-idp-installer, GatewayClasses pacto, pacto-internal and pacto-models are Accepted"
   # The operator decides the Evidence Server and the adapter at start and then
   # every five minutes: a restart decides now, with Crossplane served.
   kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null

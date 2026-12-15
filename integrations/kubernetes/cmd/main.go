@@ -1138,7 +1138,7 @@ func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 		func(s string) error { return json.Unmarshal([]byte(s), &i.GatewayValues) })
 	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
 		"Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
-			"<name>-internal (ClusterIP); it never deletes either.")
+			"<name>-internal (ClusterIP) and <name>-models (ClusterIP, one proxy per Gateway); it never deletes any.")
 }
 
 // addFleetReadMinter keeps the fleet-read token a parent installation reads this fleet with in secret, when

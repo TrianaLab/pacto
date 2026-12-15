@@ -47,7 +47,7 @@ func TestModelQuotaKeyedByIdentity(t *testing.T) {
 		class := c.class
 		t.Run(c.composition, func(t *testing.T) {
 			t.Parallel()
-			required := []string{listsWithModels(nil, nil, nil, []string{class}), internalProxy}
+			required := []string{listsWithModels(nil, nil, nil, []string{class}), modelProxy("team-a", name)}
 			r := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(class), required: required})
 			jwt := r.composed["SecurityPolicy"]["spec"].(map[string]any)["jwt"].(map[string]any)
 			p := jwt["providers"].([]any)[0].(map[string]any)
@@ -99,19 +99,28 @@ func TestModelQuotaKeyedByIdentity(t *testing.T) {
 	}
 }
 
-// internalProxy is the merged proxy Service Envoy Gateway runs for the
-// GatewayClass pacto-internal.
-const internalProxy = "apiVersion: v1\nkind: Service\nmetadata: {name: envoy-pacto-internal-1a2b3c4d, namespace: envoy-gateway-system, labels: {gateway.envoyproxy.io/owning-gatewayclass: pacto-internal}}"
+// modelProxy is the proxy Service Envoy Gateway runs for the Gateway
+// namespace/name of GatewayClass pacto-models, which merges no Gateways:
+// Envoy Gateway names it itself and labels it with the Gateway it serves.
+func modelProxy(namespace, name string) string {
+	return "apiVersion: v1\nkind: Service\nmetadata: {name: envoy-" + namespace + "-" + name + "-1a2b3c4d, namespace: envoy-gateway-system, " +
+		"labels: {gateway.envoyproxy.io/owning-gateway-name: " + name + ", gateway.envoyproxy.io/owning-gateway-namespace: " + namespace + "}}"
+}
 
-// TestModelServedOnItsOwnInternalGateway: the model composes a Gateway of
-// its own on GatewayClass pacto-internal listening for its endpoint's host,
-// the AIGatewayRoute attaches to it, the caller-identity and quota policies
-// target the HTTPRoute Envoy AI Gateway writes under the route's name, and
-// the endpoint names a Service that resolves to the merged internal proxy.
-// Envoy Gateway runs that proxy only once a Gateway of the class exists, the
-// model's own among them: with no proxy yet the model still composes its
-// Gateway, leaves the endpoint out and reads unready, never refused.
-func TestModelServedOnItsOwnInternalGateway(t *testing.T) {
+// otherModelProxy is the proxy Service of another model's Gateway.
+var otherModelProxy = modelProxy("team-b", "other-model-staging")
+
+// TestModelServedOnItsOwnUnmergedGateway: the model composes a Gateway of
+// its own on GatewayClass pacto-models, which merges no Gateways (Envoy AI
+// Gateway injects its extproc sidecar only into a proxy that belongs to one
+// Gateway), listening for its endpoint's host; the AIGatewayRoute attaches
+// to it, the caller-identity and quota policies target the HTTPRoute Envoy
+// AI Gateway writes under the route's name, and the endpoint names the
+// Service of that Gateway's own proxy, found by the owning-gateway labels.
+// Envoy Gateway runs the proxy only once it accepts the Gateway: until then,
+// another model's proxy present, the model still composes its Gateway, leaves
+// the endpoint out and reads unready, never refused.
+func TestModelServedOnItsOwnUnmergedGateway(t *testing.T) {
 	t.Parallel()
 	const name, host = "agent-model-staging", "agent-model-staging-model.team-a.svc.cluster.local"
 	for _, c := range []struct{ class, pkg, composition string }{
@@ -121,20 +130,20 @@ func TestModelServedOnItsOwnInternalGateway(t *testing.T) {
 		t.Run(c.composition, func(t *testing.T) {
 			t.Parallel()
 			lists := listsWithModels(nil, nil, nil, []string{c.class})
-			first := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists}})
+			first := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists, otherModelProxy}})
 			if first.composed["Gateway"] == nil || first.composed["Service"] != nil {
-				t.Errorf("with no internal proxy yet: gateway %v, endpoint %v", first.composed["Gateway"], first.composed["Service"])
+				t.Errorf("with no proxy of its own yet: gateway %v, endpoint %v", first.composed["Gateway"], first.composed["Service"])
 			}
 			if c := first.condition("Composed"); c == nil || c["status"] != "True" {
-				t.Errorf("with no internal proxy yet the model is refused: %v", c)
+				t.Errorf("with no proxy of its own yet the model is refused: %v", c)
 			}
 			if c := first.condition("Ready"); c != nil && c["status"] == "True" {
-				t.Errorf("with no internal proxy yet the model reads Ready: %v", c)
+				t.Errorf("with no proxy of its own yet the model reads Ready: %v", c)
 			}
-			r := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists, internalProxy}})
+			r := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: modelXR(c.class), required: []string{lists, otherModelProxy, modelProxy("team-a", name)}})
 			gw := r.composed["Gateway"]["spec"].(map[string]any)
 			l := gw["listeners"].([]any)[0].(map[string]any)
-			if gw["gatewayClassName"] != "pacto-internal" || l["hostname"] != host || l["port"] != 80 {
+			if gw["gatewayClassName"] != "pacto-models" || l["hostname"] != host || l["port"] != 80 {
 				t.Errorf("gateway %v", gw)
 			}
 			if p := r.composed["AIGatewayRoute"]["spec"].(map[string]any)["parentRefs"].([]any)[0].(map[string]any); p["name"] != name {
@@ -147,7 +156,7 @@ func TestModelServedOnItsOwnInternalGateway(t *testing.T) {
 				}
 			}
 			svc := r.composed["Service"]["spec"].(map[string]any)
-			if svc["type"] != "ExternalName" || svc["externalName"] != "envoy-pacto-internal-1a2b3c4d.envoy-gateway-system.svc.cluster.local" {
+			if svc["type"] != "ExternalName" || svc["externalName"] != "envoy-team-a-agent-model-staging-1a2b3c4d.envoy-gateway-system.svc.cluster.local" {
 				t.Errorf("endpoint service %v", svc)
 			}
 			if ep := r.xr["status"].(map[string]any)["endpoint"]; ep != "http://"+host+"/v1" {

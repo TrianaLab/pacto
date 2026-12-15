@@ -53,7 +53,7 @@ func renames() []renamed {
 	spec := "requestsPerMinute: 60, maxContextTokens: 8192, providerAuthRef: anthropic"
 	for adapter, classes := range map[string][]string{"kserve": {"gpt-oss-20b", "granite-3-1-8b"}, "envoy-ai-gateway": {"claude-sonnet-4-5"}} {
 		for _, class := range classes {
-			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists, internalProxy}, nil})
+			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists, modelProxy("team-a", "orders-db-prod")}, nil})
 		}
 	}
 	dnsAPI := "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: dnsendpoints.externaldns.k8s.io}"

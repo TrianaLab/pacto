@@ -53,3 +53,9 @@ kubectl get crd aigatewayroutes.aigateway.envoyproxy.io backendtrafficpolicies.g
 ```
 
 When the CRDs answer, mark the readiness claim `setup-ai-gateway` done.
+
+Each model runs on a Gateway of its own on GatewayClass `pacto-models`,
+which the Pacto operator creates under profile platform. The class merges no
+Gateways: Envoy AI Gateway injects its extproc sidecar only into a proxy
+that belongs to one Gateway. To bring your own Envoy Gateway, create
+`pacto-models` with an EnvoyProxy that leaves `mergeGateways` unset.

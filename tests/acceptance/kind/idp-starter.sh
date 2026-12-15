@@ -33,7 +33,7 @@
 #   1. install: one helm install, no CRD step;
 #   2. platform_ready: Crossplane, Flux, Envoy Gateway and cert-manager Ready,
 #      both HelmReleases run as pacto-operator-idp-installer, GatewayClasses
-#      pacto and pacto-internal Accepted;
+#      pacto, pacto-internal and pacto-models Accepted;
 #   3. catalog_copy: the plan writes nothing, the same pack tagged <v+1> is
 #      refused, the publish copies every row, the Configurations are Healthy;
 #   4. offerings_accepted: every starter offering is listed with its

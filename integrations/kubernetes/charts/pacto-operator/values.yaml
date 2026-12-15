@@ -106,13 +106,15 @@ platform:
     crossplaneNamespace: ""
   gateway:
     # -- Install upstream Envoy Gateway (the chart pinned by digest in files/envoy-gateway/VERSION) through
-    # Flux, and create the two GatewayClasses the reference compositions target: `pacto` (public, a
+    # Flux, and create the three GatewayClasses the reference compositions target: `pacto` (public, a
     # LoadBalancer Service) and `pacto-internal` (a ClusterIP Service), each with an EnvoyProxy that
-    # merges its Gateways. The pinned chart creates no GatewayClass through its values, so the operator
-    # applies both once Envoy Gateway's API is served. Needs profile platform and Flux (platform.flux.install or
+    # merges its Gateways, and `pacto-models` (a ClusterIP Service per Gateway), whose EnvoyProxy merges
+    # none, since Envoy AI Gateway injects its extproc sidecar only into a proxy that belongs to one
+    # Gateway. The pinned chart creates no GatewayClass through its values, so the operator
+    # applies them once Envoy Gateway's API is served. Needs profile platform and Flux (platform.flux.install or
     # one already running); refused when Envoy Gateway is already installed. To bring another
-    # implementation, leave this off and create GatewayClasses `pacto` and `pacto-internal` for it: no
-    # contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, both
+    # implementation, leave this off and create GatewayClasses `pacto`, `pacto-internal` and `pacto-models`
+    # for it: no contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, the
     # GatewayClasses and every Gateway and route.
     install: false
     # -- Envoy Gateway's global rate limit, the `rateLimit` of its EnvoyGateway configuration
