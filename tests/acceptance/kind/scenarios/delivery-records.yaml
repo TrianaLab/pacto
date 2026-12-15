@@ -177,7 +177,7 @@ macros:
     - run: ["${PACTO}", impact, "${C100}", "${WORK}/breaking", --local, ""]
       env: {HTTP_PROXY: "http://${LREG}", PACTO_INSECURE_REGISTRIES: "${REG_HOST}", KUBECONFIG: /dev/null, PACTO_DELIVERY_TRUST: "${trust}"}
       expect: {exit: "${exit}"}
-      save: IMPACT
+      save: {var: IMPACT, from: combined}
       because: ${what}
 
 steps:
@@ -450,7 +450,7 @@ steps:
         env: {KUBECONFIG: "${AGENT_A}"}
         save: VERIFY_ALL
         because: record verify --all succeeds
-      - run: [jq, -e, --argjson, want, "${WANT}", '.ok and .completeness == "complete" and (.unreadable // [] | length) == 0 and all(.streams[]; .ok) and ([.streams[] | {key: .stage, value: (.records | length)}] | from_entries) == $want']
+      - run: [jq, -e, --argjson, want, "${WANT}", '.ok and .completeness == "complete" and (.unreadable // [] | length) == 0 and all(.streams[]; .ok) and ([.streams[] | {key: .stage, value: (.records | length)}] | from_entries) == $$want']
         stdin: ${VERIFY_ALL}
         because: record verify --all verifies every Stage with one record per seq
       - pacto: [delivery, --trust, "${RECORDER_PUB}", history, --all, --output-format, json]
@@ -515,7 +515,7 @@ steps:
       - pacto: [delivery, --trust, "${RECORDER_PUB}", blame, -n, test, --stage, payments, --output-format, json]
         env: {KUBECONFIG: "${AGENT_A}"}
         save: BLAME
-      - run: [jq, -e, --arg, f, "${F}", --arg, op, "${OPF}", '.source == "records" and .completeness == "complete" and .digest == $$f and .change.operation == $op and (.approvals | map(select(.by == "alice" and .note == "checkout migrates next sprint")) | length) == 1']
+      - run: [jq, -e, --arg, f, "${F}", --arg, op, "${OPF}", '.source == "records" and .completeness == "complete" and .digest == $$f and .change.operation == $$op and (.approvals | map(select(.by == "alice" and .note == "checkout migrates next sprint")) | length) == 1']
         stdin: ${BLAME}
         because: blame names alice's approval of F in test
       - pass: history reads the deleted ${FIRST_PROD} from its record; blame names ${OPF} and alice's approval
@@ -527,7 +527,7 @@ steps:
       - pacto: [delivery, --trust, "${RECORDER_PUB}", undo, -n, test, "${OPF}", --output-format, json]
         env: {KUBECONFIG: "${AGENT_A}"}
         save: UNDO
-      - run: [jq, -e, --arg, op, "${OPF}", '.kind == "rollback" and .plan.intentDigest != "" and (.command | contains("--undoes " + $op))']
+      - run: [jq, -e, --arg, op, "${OPF}", '.kind == "rollback" and .plan.intentDigest != "" and (.command | contains("--undoes " + $$op))']
         stdin: ${UNDO}
         because: undo of ${OPF} is a rollback plan
       - get: {kind: operations, namespace: test}

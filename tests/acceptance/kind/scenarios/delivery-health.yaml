@@ -134,7 +134,7 @@ macros:
           all:
             - get: {kind: operations, namespace: "${H}"}
               save: HEALTH_OPS
-            - run: [jq, -e, --arg, u, "${ROLLBACK_UID}", --argjson, want, "${want}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $$u)] | length == $want']
+            - run: [jq, -e, --arg, u, "${ROLLBACK_UID}", --argjson, want, "${want}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $$u)] | length == $$want']
               stdin: ${HEALTH_OPS}
           because: ${want} rollbacks undo ${op}
   # verdict op gate want: op's one verdict of gate reads want.

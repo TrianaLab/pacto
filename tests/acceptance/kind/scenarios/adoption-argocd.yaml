@@ -139,7 +139,7 @@ macros:
     - run: [git, -C, "${SHOP}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, "${name} ${version}"]
     - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
       dir: ${SHOP}
-      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
       because: pacto ci --publish of ${name} ${version} succeeds
     - run: [oras, resolve, --plain-http, "${LREG}/acme/${name}:${version}"]
       expect: {matches: ['^sha256:']}
@@ -737,7 +737,7 @@ steps:
         because: the proposal names the command a person adopts the release with, and nothing nobody published is applied
       - pass: "adopt_live: on first start the operator proposes adopting its release and applies nothing until a person publishes"
       - pacto: [block, plan, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES}", -o, json]
-        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
         expect:
           exit: any
           json:
@@ -749,13 +749,13 @@ steps:
         because: openssl makes the agent's key
       - pacto: [block, publish, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES}", --intent, "${INTENT}", --draft,
           --on-behalf-of, alice@acme.test, --sign-key, "${WORK}/agent.pem", -o, json]
-        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
         expect: {exit: any, json: [{path: "{.refusal.code}", equals: SettingNeedsPerson}]}
         because: an agent's sensitive settings change is refused SettingNeedsPerson
       - check:
           not:
             pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
-            env: {GITHUB_ACTIONS: "", GITLAB_CI: ""}
+            env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
             expect: {exit: any, matches: ['(?m)^settings\t']}
           because: the agent's refused change published no declaration
       - get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
@@ -766,13 +766,13 @@ steps:
         save: {var: SETTINGS_DIGEST, regex: '"ref": ?"[^"]*@(sha256:[0-9a-f]{64})"'}
         because: alice publishes the settings plan
       - pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
-        env: {GITHUB_ACTIONS: "", GITLAB_CI: ""}
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
         expect: {matches: ['(?m)^settings\t[^\n]*@${SETTINGS_DIGEST}$']}
         because: alice's publish is in the settings history
       - check:
           not:
             pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
-            env: {GITHUB_ACTIONS: "", GITLAB_CI: ""}
+            env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
             expect: {matches: ['(?m)^settings\t.*\n(?:.*\n)*settings\t']}
           because: alice's publish is the one declaration in the history
       - wait:
@@ -795,7 +795,7 @@ steps:
       - pass: "settings: alice's declaration ${SETTINGS_DIGEST} (signed by alice@acme.test) is applied and the operator rolled for it"
       - run: [kubectl, -n, "${NS}", annotate, deploy, pacto-operator, "argocd.argoproj.io/tracking-id=${TRACK}", --overwrite]
       - pacto: [block, plan, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES2}", --detected, "k8s:${NS}/pacto-operator-detected", -o, json]
-        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
         expect:
           exit: any
           json:
@@ -841,7 +841,7 @@ steps:
     title: "LEG adopt_live: alice publishes the values Pacto's release runs with; the operator applies them"
     do:
       - pacto: [block, plan, settings, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/pacto-operator", -o, json]
-        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
         expect:
           exit: any
           json:

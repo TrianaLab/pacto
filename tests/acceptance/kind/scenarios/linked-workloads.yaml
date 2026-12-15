@@ -64,7 +64,7 @@ macros:
   publish:
     - pacto: [publish, --image, "${image}", --registry, "${REG_HOST}/acme", --sign-key, "${WORK}/sign.pem", --no-transparency-log]
       dir: ${CONTRACTS}/${name}
-      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
       because: pacto publish ${name} --image ${image} succeeds
   images_referrer:
     - run: [oras, resolve, --plain-http, "${LREG}/acme/${name}:${version}"]

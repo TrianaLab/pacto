@@ -297,6 +297,7 @@ steps:
     title: the pinned Kargo chart, Argo Rollouts manifest and images
     do:
       - images: {pull: ["${PAUSE_IMG}", "${KARGO_IMAGE}", "${ROLLOUTS_IMAGE}"], load: ["${PAUSE_IMG}", "${KARGO_IMAGE}", "${ROLLOUTS_IMAGE}"], cluster: "${CLUSTER}"}
+      - run: [mkdir, -p, "${WORK}/kargo-chart"]
       - run: [helm, pull, oci://ghcr.io/akuity/kargo-charts/kargo, --version, "${KARGO_VERSION}", -d, "${WORK}/kargo-chart"]
         infra: pull the Kargo chart ${KARGO_VERSION}
       - run: [openssl, dgst, -sha256, "${WORK}/kargo-chart/kargo-${KARGO_VERSION}.tgz"]

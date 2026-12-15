@@ -110,7 +110,7 @@ macros:
     - run: [git, -C, "${SHOP}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, "${name} ${version}"]
     - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
       dir: ${SHOP}
-      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
       because: pacto ci --publish of ${name} ${version} succeeds
     - run: [oras, resolve, --plain-http, "${LREG}/acme/${name}:${version}"]
       expect: {matches: ['^sha256:']}

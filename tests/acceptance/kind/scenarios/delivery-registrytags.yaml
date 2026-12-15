@@ -22,7 +22,7 @@ summary: delivery phase 9 after phase 1, records, approvals and signatures on a 
 profile: delivery
 budget: 43m
 vars:
-  G: registry-tags
+  TAGS_NS: registry-tags
   TAGS_REG_PORT: "5604"
   TAGS_HOST: pacto-registry-tags.${NS}.svc.cluster.local:5000
   TAGS_STREAMS: ${TAGS_HOST}/${STREAMS_REPO}
@@ -176,7 +176,7 @@ steps:
     title: a new Stage records on write-once tags
     do:
       - use: stage-ns
-        with: {ns: "${G}"}
+        with: {ns: "${TAGS_NS}"}
       - use: contract
         with: {name: receipts, ver: 1.0.0, workload: service, deps: "", var: TRC}
       - use: publish
@@ -184,7 +184,7 @@ steps:
       - use: candidate
         with: {label: R1, svc: receipts}
       - apply: {template: candidates}
-        with: {ns: "${G}", svc: receipts}
+        with: {ns: "${TAGS_NS}", svc: receipts}
         as: hand
       - apply:
           manifest: |
@@ -192,25 +192,25 @@ steps:
             kind: OCIRepository
             metadata:
               name: receipts
-              namespace: ${G}
+              namespace: ${TAGS_NS}
               labels: {delivery.pacto.trianalab.io/apply-ref: receipts}
             spec: {interval: 30s, insecure: true, url: "oci://${REG_HOST}/apps/receipts", ref: {}, ${VERIFY}}
             ---
             apiVersion: kustomize.toolkit.fluxcd.io/v1
             kind: Kustomization
-            metadata: {name: receipts, namespace: "${G}"}
+            metadata: {name: receipts, namespace: "${TAGS_NS}"}
             spec:
               interval: 1m
               sourceRef: {kind: OCIRepository, name: receipts}
               path: ./
               prune: true
               timeout: 2m
-              targetNamespace: ${G}
-              healthChecks: [{apiVersion: apps/v1, kind: Deployment, name: receipts, namespace: "${G}"}]
+              targetNamespace: ${TAGS_NS}
+              healthChecks: [{apiVersion: apps/v1, kind: Deployment, name: receipts, namespace: "${TAGS_NS}"}]
             ---
             apiVersion: delivery.pacto.trianalab.io/v1
             kind: Stage
-            metadata: {name: receipts, namespace: "${G}"}
+            metadata: {name: receipts, namespace: "${TAGS_NS}"}
             spec:
               service: {name: receipts}
               environment: registry-tags
@@ -222,27 +222,27 @@ steps:
       - wait:
           timeout: 180s
           check:
-            get: {kind: stage, name: receipts, namespace: "${G}"}
+            get: {kind: stage, name: receipts, namespace: "${TAGS_NS}"}
             expect: {json: [{path: '{.status.conditions[?(@.type=="RecordStoreReady")].status}', equals: "True"}]}
-            because: the recorder reports on ${G}/receipts
-      - get: {kind: stage, name: receipts, namespace: "${G}"}
+            because: the recorder reports on ${TAGS_NS}/receipts
+      - get: {kind: stage, name: receipts, namespace: "${TAGS_NS}"}
         expect:
           json:
             - {path: '{.status.conditions[?(@.type=="RecordStoreReady")].reason}', equals: WriteOnceTags}
             - {path: "{.status.stream.registryMode}", equals: write-once-tags}
             - {path: "{.status.stream.approvals}", matches: '^${TAGS_STREAMS}-approvals@sha256:'}
         because: RecordStoreReady on distribution is WriteOnceTags, and the approvals are anchored in ${TAGS_STREAMS}-approvals
-      - pass: ${G}/receipts is recorded as write-once tags, its approvals anchored in ${TAGS_STREAMS}-approvals
+      - pass: ${TAGS_NS}/receipts is recorded as write-once tags, its approvals anchored in ${TAGS_STREAMS}-approvals
   - name: approval_record
     title: a person's Approval gets its signed record and counts
     do:
       - use: published
-        with: {ns: "${G}", stage: receipts, digest: "${TR1}"}
+        with: {ns: "${TAGS_NS}", stage: receipts, digest: "${TR1}"}
       - use: first
-        with: {ns: "${G}", stage: receipts, team: team-receipts, digest: "${TR1}"}
-      - autonomy: {namespace: "${G}", stage: receipts, team: team-receipts, to: auto-nonbreaking}
+        with: {ns: "${TAGS_NS}", stage: receipts, team: team-receipts, digest: "${TR1}"}
+      - autonomy: {namespace: "${TAGS_NS}", stage: receipts, team: team-receipts, to: auto-nonbreaking}
         save: TOP
-      - get: {kind: approvals, namespace: "${G}"}
+      - get: {kind: approvals, namespace: "${TAGS_NS}"}
         save: TAPPROVALS
       - run: [jq, -r, --arg, o, "${TOP}", 'first(.items[] | select(.spec.operation == $$o and .spec.by == "carol")) // {} | .status.record.ref // ""']
         stdin: ${TAPPROVALS}
@@ -252,7 +252,7 @@ steps:
       - wait:
           timeout: 90s
           check:
-            get: {kind: operation, name: "${TOP}", namespace: "${G}"}
+            get: {kind: operation, name: "${TOP}", namespace: "${TAGS_NS}"}
             expect: {json: [{path: "{.status.intentRecord.ref}", empty: false}]}
             save: {var: IREF, path: "{.status.intentRecord.ref}"}
             because: ${TOP} has an intent record
@@ -262,7 +262,7 @@ steps:
       - wait:
           timeout: 180s
           check:
-            get: {kind: operation, name: "${TOP}", namespace: "${G}"}
+            get: {kind: operation, name: "${TOP}", namespace: "${TAGS_NS}"}
             expect: {json: [{path: "{.status.record.digest}", empty: false}]}
             save: {var: TSEQ, path: "{.status.record.seq}"}
             because: ${TOP} concluded and was recorded
@@ -270,7 +270,7 @@ steps:
   - name: write_once_record_tags
     title: the records are write-once tags, and no sha256- index
     do:
-      - get: {kind: stage, name: receipts, namespace: "${G}"}
+      - get: {kind: stage, name: receipts, namespace: "${TAGS_NS}"}
         save: {var: STREAM_ID, path: "{.status.stream.id}"}
       - run: [shasum, -a, "256"]
         stdin: ${STREAM_ID}

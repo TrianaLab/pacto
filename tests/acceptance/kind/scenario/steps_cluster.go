@@ -96,7 +96,11 @@ func (k *kindCluster) create() Result {
 	if k.config != "" {
 		argv = append(argv, "--config", k.config)
 	}
-	res := k.run("", argv...)
+	// kind create writes its context into $KUBECONFIG and makes it current:
+	// pointed at the scenario's kubeconfig, a second cluster (a member)
+	// would take over every later kubectl. It writes a file of its own.
+	scratch := "KUBECONFIG=" + filepath.Join(k.s.because("${WORK}"), "kind-create-"+k.name)
+	res := k.r.runIn(k.ctx, k.s, "", []string{scratch}, "", argv...)
 	if !res.ok() {
 		k.delete()
 	}
