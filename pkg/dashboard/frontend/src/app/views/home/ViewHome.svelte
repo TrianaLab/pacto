@@ -91,7 +91,7 @@
 
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
-    {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
+    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{sources.down ? `${sources.down} of ${sources.total} data sources did not answer` : `all ${sources.total} data sources answer`}</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}

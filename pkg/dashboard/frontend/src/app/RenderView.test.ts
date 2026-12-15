@@ -55,6 +55,18 @@ describe('RenderView', () => {
     expect(document.querySelector('h1.probe')?.textContent).toBe('1');
   });
 
+  it('says it is loading while any other page reads, never a blank page (cold test 3, M21)', async () => {
+    let done!: () => void;
+    AREAS.metrics = one(() => new Promise<Record<string, unknown>>((r) => (done = () => r({ n: 1 }))));
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
+    await settle();
+    expect(document.querySelector('[data-page-loading] [role=status]')?.textContent).toContain('Loading this page…');
+    done();
+    await settle();
+    expect(document.querySelector('[data-page-loading]')).toBeNull();
+    expect(document.querySelector('h1.probe')?.textContent).toBe('1');
+  });
+
   it('moves focus from the top bar to the page once a new page draws, so search keeps no focus ring (cold test 2, M9)', async () => {
     AREAS.metrics = one(async () => ({ n: 1 }));
     AREAS.audit = one(async () => ({ n: 2 }));
