@@ -1,5 +1,5 @@
 import { PAL_ACTIONS, svcCommands } from '../../palette.ts';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
@@ -10,6 +10,10 @@ import { scope } from '../../kit/scope.ts';
 
 const ev = (i: number): NonNullable<FeedAnswer['events']>[number] => ({ at: `2026-11-22T09:${String(59 - (i % 60)).padStart(2, '0')}:00Z`, type: 'publish', text: `svc-${i} 1.0.${i} published`, entity: { key: `service:svc-${i}`, kind: 'service', href: `/fleet/services/svc-${i}` } as never, source: 'snapshot' });
 const page = (from: number, n: number, next?: string): FeedAnswer => ({ meta: { asOf: '2026-11-22T09:40:00Z', completeness: 'partial' } as never, window: '24h', since: '2026-11-21T09:40:00Z', complete: false, counts: { publish: 250 }, events: Array.from({ length: n }, (_, i) => ev(from + i)), total: 250, hidden: 2, nextCursor: next });
+
+// The palette loads databox.ts lazily on its first search. Under load, a first import can take longer than the fake
+// timers these tests advance, so load it once up front: the palette's import then resolves from the module cache.
+beforeAll(() => import('./databox.ts'));
 
 describe('home data: the scope', () => {
   beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
