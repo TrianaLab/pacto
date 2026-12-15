@@ -39,8 +39,8 @@ const PRIMARY = ['#app [data-cfnext]', '#app [data-cfpublish]:not([disabled])', 
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 const open = async (p, u) => { for (let i = 0; ; i++) { try { return await p.goto(u, { timeout: 20000 }); } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } } };
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
-// at most four walks at once: every walk is a whole engine, and a hosted runner has four cores
-const slot = ((n) => { let a = 0; const q = []; return async (f) => { while (a >= n) await new Promise((r) => q.push(r)); a++; try { return await f(); } finally { a--; q.shift()?.(); } }; })(+process.env.WP || 4);
+// at most four walks at once, two on a hosted runner: every walk is a whole engine, and the runner has four cores
+const slot = ((n) => { let a = 0; const q = []; return async (f) => { while (a >= n) await new Promise((r) => q.push(r)); a++; try { return await f(); } finally { a--; q.shift()?.(); } }; })(+process.env.WP || (process.env.CI ? 2 : 4));
 await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => slot(async () => { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(10000);
   try {
   await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
