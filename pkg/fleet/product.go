@@ -1302,7 +1302,7 @@ type AttentionItem struct {
 	Service string    `json:"service,omitempty"`
 	// Owner is who owns Service, as its service list row names it (see
 	// [EntityRef.Owner]), set on the page an attention list answers.
-	Owner string `json:"owner,omitempty" doc:"Who owns the item's service, as its service list row names it: a team label, N owners claim it, declared by contacts only, or empty when none declares an owner. Set on the page an attention list answers"`
+	Owner string `json:"owner,omitempty" doc:"Who owns the item's service, as its service list row names it: a team label, N owners claim it or declared by contacts only; empty when none declares an owner. Set on the page an attention list answers"`
 	Label string `json:"label"`
 	// Severity is the narrower attention domain (it never carries "unknown", unlike
 	// finding severity).
