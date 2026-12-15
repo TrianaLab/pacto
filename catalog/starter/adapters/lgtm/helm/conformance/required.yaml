@@ -2,7 +2,9 @@
 # the parts of the conformance stack (other configurations of service
 # fixture in namespace fixture, by their configuration label), the bucket's
 # connection Secret it reads the endpoint from, and the allowed lists with
-# the identity provider the login names.
+# the identity provider the login names. The boundary renders set every
+# part name to its shortest and longest value (a, and a 63 times), so each
+# part also stands under those names.
 apiVersion: catalog.pacto.trianalab.io/v1
 kind: PostgreSQL
 metadata: {name: fixture-grafana-db, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: grafana-db}}
@@ -33,6 +35,36 @@ apiVersion: catalog.pacto.trianalab.io/v1
 kind: OIDCAuth
 metadata: {name: fixture-web-login, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: web-login}}
 spec: {identityProvider: conformance-idp, route: web}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata: {name: fixture-min-db, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: a}}
+status: {secretName: fixture-grafana-db-app}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Bucket
+metadata: {name: fixture-min-bucket, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: a}}
+status: {secretName: fixture-telemetry-s3}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: GRPCRoute
+metadata: {name: fixture-min-ingest, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: a}}
+spec: {host: otlp.conformance.test, visibility: public}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata: {name: fixture-max-db, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}}
+status: {secretName: fixture-grafana-db-app}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Bucket
+metadata: {name: fixture-max-bucket, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}}
+status: {secretName: fixture-telemetry-s3}
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: GRPCRoute
+metadata: {name: fixture-max-ingest, namespace: fixture, labels: {pacto.trianalab.io/service: fixture, pacto.trianalab.io/configuration: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}}
+spec: {host: otlp.conformance.test, visibility: public}
 ---
 apiVersion: v1
 kind: ConfigMap

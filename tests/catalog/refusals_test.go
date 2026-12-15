@@ -51,6 +51,7 @@ var codedTriggers = map[string]map[refusal.Code]map[string]any{
 	"grpc-route": {refusal.PublicRouteWithoutTLS: {"visibility": "public"}},
 	"gateway":    {refusal.PublicGatewayWithoutTLS: {"class": "public"}},
 	"pacto":      {refusal.UIExposedWithoutLogin: {"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}},
+	"lgtm":       {refusal.UIExposedWithoutLogin: {"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}},
 }
 
 // TestStarterOfferingRefusals (Lane J a2): for every starter offering, the
