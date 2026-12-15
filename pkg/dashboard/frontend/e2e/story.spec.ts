@@ -98,7 +98,7 @@ test.describe('the demo story', () => {
     // a signed-in person lands on the dashboard, never on a menu of demos (cold test C9)
     await page.goto('/');
     await expect(page.locator('.view.on h1').first()).toContainText('Home', { timeout: T });
-    await expect(page.locator('#user-btn')).toContainText('Alice');
+    await expect(page.locator('#user-btn')).toContainText('Alice', { timeout: T }); // the shell names the person once the engine answers, after Home's heading
     await expect(page.getByTestId('story-opening')).toHaveCount(0);
     await page.goto('/?story');
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
