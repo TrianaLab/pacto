@@ -37,6 +37,7 @@ tests:
       platform.allowed.domains: [apps.acme.io]
       platform.allowed.issuers: [letsencrypt]
       platform.allowed.models: [granite-3-1-8b]
+      platform.allowed.storageLocations: [default]
       platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, namespaces: [team-billing]}
     asserts:
@@ -47,6 +48,8 @@ tests:
       - equal: {path: data.issuers, value: "- letsencrypt\n"}
         documentIndex: 0
       - equal: {path: data.models, value: "- granite-3-1-8b\n"}
+        documentIndex: 0
+      - equal: {path: data.storageLocations, value: "- default\n"}
         documentIndex: 0
       - equal:
           path: data.identityProviders
