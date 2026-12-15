@@ -574,7 +574,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 60 }}
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 72 }}
     strategy:
       fail-fast: false
       matrix:
@@ -632,8 +632,9 @@ jobs:
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Functional checks over the built WASM demo
         if: matrix.leg != 'detectors'
-        # a crawl slice of two isometric routes (compare, x-contract-dep) runs past 30 minutes on a hosted runner
-        timeout-minutes: 50
+        # a crawl slice of two isometric routes (compare, x-contract-dep) runs past 30 minutes on a hosted runner, and a busy
+        # runner has taken one slice past 50
+        timeout-minutes: 62
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
