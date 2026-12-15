@@ -487,14 +487,16 @@ net_check_sandbox() {
 # no RuntimeClass kata: a composite of agent-sandbox-kata reads Composed False
 # RuntimeClassNotFound and not Ready, and nothing was composed. shop asks for
 # none (a resource that never reads Ready holds its promote's verify), so the
-# run writes one, as cluster admin, in a namespace Pacto does not manage, and
+# run writes one under break-glass in a namespace Pacto does not manage, and
 # removes it.
 net_check_kata_refused() {
   local env="$1" xr c ns="kata-check-$1"
   sc_ctx agent-sandbox-kata "$env" data_path
   xr="$(net_xr "$env" kata)"
   kubectl create namespace "$ns" >/dev/null 2>&1 || true
-  kubectl -n "$ns" apply -f - >/dev/null <<YAML || sc_fail "writing the kata composite $ns/$xr failed"
+  # Only the adapter writes a catalog composite; the run writes this one
+  # under break-glass (HAND, lib.sh).
+  kubectl "${HAND[@]}" -n "$ns" apply -f - >/dev/null <<YAML || sc_fail "writing the kata composite $ns/$xr failed"
 apiVersion: catalog.pacto.trianalab.io/v1
 kind: AgentSandbox
 metadata: {name: $xr}
