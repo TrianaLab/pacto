@@ -876,4 +876,3 @@ export async function loadCluster(name: string) {
 // Every answer an entity page draws, by kind (EntityPage's VIEWS): nocontract is a service with no contract yet.
 export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null })
   | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | { kind: 'nocontract'; name: string };
-
