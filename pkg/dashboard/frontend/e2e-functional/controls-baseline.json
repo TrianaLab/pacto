@@ -84,7 +84,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -454,7 +454,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -744,7 +744,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -1094,7 +1094,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -1951,7 +1951,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -2075,7 +2075,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -2133,7 +2133,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -2257,7 +2257,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -2331,7 +2331,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -2800,7 +2800,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -3100,7 +3100,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -3569,7 +3569,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -3865,7 +3865,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -4334,7 +4334,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -4614,7 +4614,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -5083,7 +5083,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -5347,7 +5347,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -6367,7 +6367,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -6702,7 +6702,7 @@
   }
  },
  "delivery-decision@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -6880,7 +6880,7 @@
   }
  },
  "delivery-decision@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -7062,7 +7062,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -7300,7 +7300,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -7534,7 +7534,7 @@
   }
  },
  "delivery-published@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -7630,7 +7630,7 @@
   }
  },
  "delivery-published@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -7742,7 +7742,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -8762,7 +8762,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -9113,7 +9113,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -9797,7 +9797,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -10108,7 +10108,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -10216,7 +10216,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -10274,7 +10274,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -10382,7 +10382,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -10432,7 +10432,7 @@
   }
  },
  "external-changes@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -10462,7 +10462,7 @@
   }
  },
  "external-changes@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -10808,7 +10808,7 @@
   }
  },
  "golden-path-create@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -10948,7 +10948,7 @@
   }
  },
  "golden-path-create@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -11108,7 +11108,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -11362,7 +11362,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -11448,7 +11448,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -11702,7 +11702,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -11772,7 +11772,7 @@
   }
  },
  "golden-paths@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -11793,12 +11793,16 @@
    "eff": "current"
   },
   "link:Start from it": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:See which sources did not answer": {
    "kind": "link",
    "eff": "nav"
   }
  },
  "golden-paths@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -11819,6 +11823,10 @@
    "eff": "current"
   },
   "link:Start from it": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:See which sources did not answer": {
    "kind": "link",
    "eff": "nav"
   }
@@ -12410,7 +12418,7 @@
   }
  },
  "home-env@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -13045,7 +13053,7 @@
   }
  },
  "home-env@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -13916,7 +13924,7 @@
   }
  },
  "home-externals@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -14235,18 +14243,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -14532,10 +14536,24 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "home-externals@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -14854,18 +14872,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -15147,6 +15161,20 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "home-security@1440": {
@@ -15154,7 +15182,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -15815,7 +15843,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -16472,7 +16500,7 @@
   }
  },
  "home-team@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -17087,7 +17115,7 @@
   }
  },
  "home-team@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -17702,7 +17730,7 @@
   }
  },
  "home@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -18321,7 +18349,7 @@
   }
  },
  "home@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -19188,7 +19216,7 @@
   }
  },
  "metrics@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -19254,7 +19282,7 @@
   }
  },
  "metrics@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -19380,7 +19408,7 @@
   }
  },
  "offering-create@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -19398,7 +19426,7 @@
   }
  },
  "offering-create@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -19864,7 +19892,7 @@
   }
  },
  "offerings@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -19889,12 +19917,16 @@
    "eff": "nav"
   },
   "link:Start a new service#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:See which sources did not answer": {
    "kind": "link",
    "eff": "nav"
   }
  },
  "offerings@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -19919,6 +19951,10 @@
    "eff": "nav"
   },
   "link:Start a new service#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:See which sources did not answer": {
    "kind": "link",
    "eff": "nav"
   }
@@ -19940,7 +19976,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -20342,7 +20378,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -20528,7 +20564,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -20926,7 +20962,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -21476,7 +21512,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -21780,7 +21816,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -22076,7 +22112,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -22380,7 +22416,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -22640,7 +22676,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -22847,7 +22883,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -23090,7 +23126,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -23394,62 +23430,6 @@
   "button:Restart > button:Request approval": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Restore * in production",
-    "buttons": [
-     "Agent prompt: Restore * in production through P",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in production",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may run it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in production through P": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Restore > text:Point in timeNot available: no claim of this ser": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
   },
   "button:Roll back": {
    "kind": "button",
@@ -23676,7 +23656,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -23771,7 +23751,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -24076,62 +24056,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Restore * in production",
-    "buttons": [
-     "Agent prompt: Restore * in production through P",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in production",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may run it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in production through P": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Restore > text:Point in timeNot available: no claim of this ser": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
   "button:Roll back": {
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
@@ -24357,7 +24281,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -24452,7 +24376,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -24753,62 +24677,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Restore * in production",
-    "buttons": [
-     "Agent prompt: Restore * in production through P",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in production",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may run it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in production through P": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Restore > text:Point in timeNot available: no claim of this ser": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
   "button:Roll back": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -25002,7 +24870,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -25097,7 +24965,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -25398,62 +25266,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Restore * in production",
-    "buttons": [
-     "Agent prompt: Restore * in production through P",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in production",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may run it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in production through P": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Restore > text:Point in timeNot available: no claim of this ser": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
   "button:Roll back": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -25647,7 +25459,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -25710,7 +25522,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -26589,7 +26401,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -27784,7 +27596,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -27884,7 +27696,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -27934,7 +27746,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -28034,7 +27846,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -28096,7 +27908,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -28247,7 +28059,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -28398,7 +28210,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -28549,7 +28361,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -28708,7 +28520,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -29047,62 +28859,6 @@
    "kind": "button",
    "eff": "text+ctl+focus+toast"
   },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Restore * in *",
-    "buttons": [
-     "Agent prompt: Restore * in * through Pacto",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may run it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in * through Pacto": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text+focus+toast"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Restore > text:Point in timeNot available: no claim of this ser": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
   "button:Roll back": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -29288,7 +29044,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -29358,7 +29114,7 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -29697,62 +29453,6 @@
    "kind": "button",
    "eff": "text+ctl+focus+toast"
   },
-  "button:Restore": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Restore * in *",
-    "buttons": [
-     "Agent prompt: Restore * in * through Pacto",
-     "Cancel",
-     "Request approval"
-    ],
-    "headings": [
-     "Restore * in *",
-     "Stage",
-     "impact",
-     "level",
-     "recorded",
-     "who may run it"
-    ]
-   }
-  },
-  "button:Restore > button:Agent prompt: Restore * in * through Pacto": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Restore > button:Cancel": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Restore > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restore > button:Request approval": {
-   "kind": "button",
-   "eff": "text+focus+toast"
-  },
-  "button:Restore > select:Snapshot": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Restore > text:Into namespaceEmpty restores where the backup ca": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Restore > text:Point in timeNot available: no claim of this ser": {
-   "kind": "text",
-   "eff": "disabled"
-  },
-  "button:Restore > toggle:rsfrom": {
-   "kind": "toggle",
-   "eff": "none",
-   "editable": false
-  },
   "button:Roll back": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -29938,7 +29638,7 @@
     ]
    }
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -29984,7 +29684,7 @@
   }
  },
  "target@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -30062,7 +29762,7 @@
   }
  },
  "target@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -30140,7 +29840,7 @@
   }
  },
  "vulnerability@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -30433,7 +30133,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -30535,7 +30235,7 @@
   }
  },
  "vulnerability@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -30828,7 +30528,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -30926,7 +30626,7 @@
   }
  },
  "x-add-cluster-found@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -31067,7 +30767,7 @@
   }
  },
  "x-add-cluster-found@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -31208,7 +30908,7 @@
   }
  },
  "x-add-cluster@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -31316,7 +31016,7 @@
   }
  },
  "x-add-cluster@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -31528,7 +31228,7 @@
   }
  },
  "x-clusters@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -31595,7 +31295,7 @@
   }
  },
  "x-clusters@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -31662,7 +31362,7 @@
   }
  },
  "x-connect-argocd2@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -31785,7 +31485,7 @@
   }
  },
  "x-connect-argocd2@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -32166,7 +31866,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -32317,7 +32017,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -32464,7 +32164,7 @@
   }
  },
  "x-connect-k8s2@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -32580,7 +32280,7 @@
   }
  },
  "x-connect-k8s2@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -32720,7 +32420,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -33073,7 +32773,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -33345,7 +33045,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -33698,7 +33398,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -33978,7 +33678,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -34447,7 +34147,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -34727,7 +34427,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -35196,7 +34896,7 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -35448,7 +35148,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -35937,7 +35637,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -36194,7 +35894,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -36683,7 +36383,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:{ } Code > button:Agent": {
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -37495,7 +37195,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -38222,7 +37922,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -38949,7 +38649,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -39568,7 +39268,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -40187,7 +39887,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -40506,18 +40206,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -40803,6 +40499,20 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-home-scope@390": {
@@ -40810,7 +40520,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -41129,18 +40839,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -41422,10 +41128,24 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-metrics-cost@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -41504,7 +41224,7 @@
   }
  },
  "x-metrics-cost@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -42475,6 +42195,10 @@
   "text:Search": {
    "kind": "text",
    "eff": "none"
+  },
+  "tab:Interface #": {
+   "kind": "tab",
+   "eff": "text"
   }
  },
  "x-offer-step4@390": {
@@ -42610,10 +42334,14 @@
   "text:Search": {
    "kind": "text",
    "eff": "none"
+  },
+  "tab:Interface #": {
+   "kind": "tab",
+   "eff": "text"
   }
  },
  "x-offerings-cat@1440": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -42634,12 +42362,16 @@
    "eff": "nav"
   },
   "link:Start a new service#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:See which sources did not answer": {
    "kind": "link",
    "eff": "nav"
   }
  },
  "x-offerings-cat@390": {
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -42660,6 +42392,10 @@
    "eff": "nav"
   },
   "link:Start a new service#": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:See which sources did not answer": {
    "kind": "link",
    "eff": "nav"
   }
@@ -44029,7 +43765,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -44769,7 +44505,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -45837,7 +45573,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -46016,7 +45752,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -46204,7 +45940,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -46583,7 +46319,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -47005,7 +46741,7 @@
    "eff": "value",
    "editable": true
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -47257,7 +46993,7 @@
    "eff": "value",
    "editable": true
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+scroll"
   },
@@ -48709,7 +48445,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -49095,7 +48831,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -50151,7 +49887,7 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -50426,7 +50162,7 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Agent": {
+  "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
   },
@@ -52518,6 +52254,20 @@
   "link:Who breaks if every provider of * goes down at o": {
    "kind": "link",
    "eff": "nav"
+  }
+ },
+ "service-data-box@1440": {
+  "button:Restore… > toggle:rsfrom": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
+  }
+ },
+ "service-data-box@390": {
+  "button:Restore… > toggle:rsfrom": {
+   "kind": "toggle",
+   "eff": "none",
+   "editable": false
   }
  }
 }
