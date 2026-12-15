@@ -151,6 +151,8 @@ test.describe('UC-GP-CREATE', () => {
     // the fleet holds it the moment it is published (cold test 2, B3): its own page, not the tab's created note
     await expect(view(page).locator('h1')).toHaveText('e2e-new-svc');
     await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
+    const [hb, cb] = await Promise.all([view(page).locator('h1').boundingBox(), view(page).locator('[data-created]').boundingBox()]);
+    expect(cb!.y, 'the confirmation sits under the title, not above the breadcrumb (cold test 3, M12)').toBeGreaterThan(hb!.y + hb!.height);
     await expect(view(page).locator('[data-created-next]'), 'and its next step in the browser').toHaveAttribute('href', '#/services/e2e-new-svc?edit=1');
     await expect(view(page).locator('[data-created]'), 'no step it was never given').not.toContainText('push the repository');
     expect(n, 'in 4 clicks or fewer').toBeLessThanOrEqual(4);

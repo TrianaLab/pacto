@@ -48,6 +48,8 @@
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
+  import ViewCreated from './ViewCreated.svelte';
+  import { createdNamed } from '../../data/created.ts';
   import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
   import { attention, att, todoOf } from '../../data/attention.svelte.ts';
@@ -61,6 +63,9 @@
   const A = $derived(attention());
   const todo = $derived(todoOf(A, m.name));
   const enc = $derived(encodeURIComponent(m.name));
+  // a service this tab just created that nothing runs yet: the confirmation and the next step (cold test 2, C12) sit
+  // under its title, never above the breadcrumb (cold test 3, M12)
+  const fresh = $derived(m.undelivered || !m.targets.length ? createdNamed(m.name) : null);
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
@@ -149,6 +154,7 @@
 {#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href} data-why>Why?</a>{#if x.raw && fixLineOf(x.raw)}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
 <PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" onclick={toEdit} title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if mayEdit}<a class="ovm-i" href={useHref} data-svc-request="1" onclick={toEdit}>Request a resource</a>{/if}{#if mayEdit}<a class="ovm-i" href={withQ(`#/services/${enc}`, { edit: '1', try: '1' })} data-svc-try="1" onclick={toEdit} title="Open the builder: make a change and run it in a temporary environment before you publish it">Try a change in a temporary environment</a>{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+{#if fresh}<ViewCreated c={fresh} banner />{/if}
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
