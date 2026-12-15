@@ -281,7 +281,7 @@ func withAgentContext(outside map[string]http.Handler) map[string]http.Handler {
 	if outside == nil {
 		outside = map[string]http.Handler{}
 	}
-	served, _ := pactomcp.ServedOver("http")
+	served, _ := pactomcp.ServedOver("http", true, true)
 	text := pactomcp.AgentContext(served)
 	outside["GET /llms.txt"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

@@ -642,7 +642,7 @@ func TestDashboardServesAgentContext(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
-	served, _ := pactomcp.ServedOver("http")
+	served, _ := pactomcp.ServedOver("http", true, true)
 	if rec.Code != http.StatusOK || rec.Body.String() != pactomcp.AgentContext(served) {
 		t.Fatalf("GET /llms.txt: %d %.80q", rec.Code, rec.Body.String())
 	}

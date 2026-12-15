@@ -644,7 +644,7 @@ dashboard and the shared HTTP /mcp never run it
 	a.register(cmd.Flags())
 	f := cmd.Flags()
 	f.Lookup("output").Usage = "output: text or json"
-	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
+	f.StringVar(&planFile, "plan", "", planFileUsage+", to test its draft")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
 	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the offering that expires on its own, on the Stage --stage names")
 	f.StringVar(&stage, "stage", "", "with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one")

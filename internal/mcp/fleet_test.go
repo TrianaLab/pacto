@@ -372,7 +372,7 @@ func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 			t.Errorf("expected fleet tool %s to be registered", ft)
 		}
 	}
-	// Where a tool this server lacks runs is said inside the text (withHints).
+	// Where a tool this server lacks runs is marked in the text (markUnserved).
 	if first, _, _ := strings.Cut(fleetInstructions, ". "); !strings.Contains(session.InitializeResult().Instructions, first) {
 		t.Error("fleet instructions should be appended when a query is set")
 	}

@@ -61,7 +61,7 @@ func TestBlockPlanSetTakesEditFields(t *testing.T) {
 			map[string]any{"name": "db", "ref": "<postgresql>", "values": map[string]any{"class": "small", "version": "17"}},
 			map[string]any{"name": "nightly", "ref": "<backup>", "values": map[string]any{"schedule": "0 2 * * *", "storageLocation": "<location>"}},
 			map[string]any{"name": "web", "ref": "<http-route>", "values": map[string]any{"host": "<host>", "visibility": "public", "gateway": "edge-gateway"}},
-			map[string]any{"name": "tls", "ref": "<certificate>", "values": map[string]any{"host": "<host>", "issuer": "<issuer>"}},
+			map[string]any{"name": "tls", "ref": "<certificate>", "values": map[string]any{"host": "<app-host>", "issuer": "<issuer>"}},
 		},
 		block.AttachPath: []any{map[string]any{"attachable": "nightly", "target": "db"}, map[string]any{"attachable": "tls", "target": ""}},
 	}}.Change()

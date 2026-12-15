@@ -79,7 +79,7 @@ func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
 			"pacto_block_get detail input_schema", "the service's repository under registry", "default the registry pacto_capabilities reports",
 			block.RuleBackup, block.RuleAttach, block.RuleGateway, block.ServiceEditExample, "pacto_create_infrastructure", `pacto_fleet_get {service: "payments-webhooks"}`},
 		"pacto_edit":          {"schedule", "pacto_block_get detail input_schema", "pacto_block_plan kind service", block.RuleBackup, block.RuleImpact},
-		"pacto_block_publish": {block.RuleImpact, "acceptCommand", "pacto block preview", "lifetime temporary", block.RulePreview, block.RuleOnBehalfOf[1:], block.RulePreviewValues},
+		"pacto_block_publish": {block.RuleTwoPeople, block.RuleDeliver, "acceptCommand", "pacto block preview", "lifetime temporary", block.RulePreview, block.RuleOnBehalfOf[1:], block.RulePreviewValues},
 		"pacto_capabilities":  {"caller.writes (whether you may propose and cancel delivery operations"},
 	} {
 		for _, w := range wants {
