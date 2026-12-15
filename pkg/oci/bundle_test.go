@@ -332,7 +332,7 @@ func buildTestTar(t *testing.T) *bytes.Buffer {
 
 func TestExtractTar_NestedFile(t *testing.T) {
 	buf := buildTestTar(t)
-	fsys, err := extractTar(buf)
+	fsys, err := ExtractTar(buf) // the exported reader template_skeleton uses
 	if err != nil {
 		t.Fatalf("extractTar() error: %v", err)
 	}

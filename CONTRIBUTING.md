@@ -249,7 +249,7 @@ introduce it.
 | 7 | Live-browser acceptance | The real frontend against a real running deployment | `pkg/dashboard/frontend/e2e-live/` | TypeScript | `make test-browser-live`, `make test-browser-compose` |
 | 8 | Release verification | The release system produces what it claims | `tests/release/`, `release/orchestrator/` | Go, Node | `make ci-gates` (Go), `make ci-oci` (the Node orchestrator tests), `make release-dry-run` |
 
-- The project requires **100% total statement coverage**. `ci-test` measures every package except `tests/`, `testutil`, `cmd/gendocs`, `cmd/genbundle` and `examples/`, and fails if the *total* is not 100.0%.
+- The project requires **every statement covered**. `ci-test` measures every package except `tests/`, `testutil`, the `cmd/gen*` generators, `examples/` and `internal/runtimewatch/ebpf`, and `scripts/ci/cover-exact.sh` fails it on any statement in the profile that never ran, printing each uncovered `file:line` range. A total that rounds to 100.0% is not enough. The operator's `ci-test` uses the same gate.
 - Run `make coverage` to generate a coverage report and identify uncovered lines.
 
 **Choosing a home for a new test.** Ask, in order:

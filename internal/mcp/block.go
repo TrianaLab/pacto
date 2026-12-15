@@ -980,15 +980,15 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	} else if p.IntentDigest != "" {
 		plans.put(user, p)
 	}
-	keep := func(whole map[string]any) *restCall {
-		if p.IntentDigest == "" {
-			return nil
+	var keep func(map[string]any) *restCall // a plan with no intent digest is kept nowhere
+	if p.IntentDigest != "" {
+		keep = func(whole map[string]any) *restCall {
+			if refused != nil {
+				whole["refusal"] = refused
+			}
+			plans.putView(user, p.IntentDigest, whole)
+			return &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"kind": a.Kind, "intent_digest": p.IntentDigest, "detail": detailFull}}
 		}
-		if refused != nil {
-			whole["refusal"] = refused
-		}
-		plans.putView(user, p.IntentDigest, whole)
-		return &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"kind": a.Kind, "intent_digest": p.IntentDigest, "detail": detailFull}}
 	}
 	return planWithin(req, m, answer, keep), nil, nil
 }
@@ -1030,7 +1030,7 @@ func planAgain(req *mcpsdk.CallToolRequest, plans *blockPlans, user, digest stri
 // declarations, render, change, refusals and intent digest still say what a
 // person approves; then whatever fitAnswer must leave out. capped says how
 // large the answer was, what it left out and, below detail full, the call
-// keep answers with the answer kept whole.
+// keep answers with the answer kept whole, none when keep is nil.
 func planWithin(req *mcpsdk.CallToolRequest, m map[string]any, answer func(map[string]any) *mcpsdk.CallToolResult, keep func(map[string]any) *restCall) *mcpsdk.CallToolResult {
 	full := callArgs(req)["detail"] == detailFull
 	limit := fleet.Budgets().Defaults.AnswerBytes
@@ -1056,7 +1056,7 @@ func planWithin(req *mcpsdk.CallToolRequest, m map[string]any, answer func(map[s
 		maps.Copy(c.Omitted, more)
 		m, _ = decodeAnswer(fitted)
 	}
-	if !full {
+	if !full && keep != nil {
 		c.Rest = keep(whole)
 	}
 	m["capped"] = c

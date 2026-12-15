@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -35,7 +36,7 @@ func TestSmallEdges(t *testing.T) {
 	}
 	a := &NextAction{Verb: "provision", stage: &provisionStage{"pay", "prod"}}
 	items := []AttentionItem{{}, {NextAction: a}}
-	ResolveStages(items, func(string, string) (string, string, bool) { return "", "", false })
+	ResolveStages(t.Context(), items, func(context.Context, string, string) (string, string, bool) { return "", "", false })
 	if items[1].NextAction != a || items[1].NextAction.Args != nil {
 		t.Fatalf("a Stage not found keeps the action: %+v", items[1].NextAction)
 	}
