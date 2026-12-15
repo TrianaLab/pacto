@@ -24,7 +24,7 @@ async function publish(page: Page) {
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
   await d.locator('[data-cf-publish]').click();
-  await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+  await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
 }
 // the golden paths Start a new service counts
 const goldenCount = async (page: Page) => { await go(page, '#/offerings?tab=start'); return Number(((await view(page).locator('.tabs a').nth(1).textContent()) ?? '').replace(/\D+/g, '')); };

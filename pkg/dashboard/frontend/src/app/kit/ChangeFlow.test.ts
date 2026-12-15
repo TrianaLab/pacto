@@ -31,7 +31,9 @@ describe('the change flow words', () => {
     expect(verbOf({ review: true })).toBe('Approve and publish');
   });
   it('a write that waits for a second signature is never Published', () => {
-    expect(resultOf({ ref: 'oci://r/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'Published r/pay:1.1.0.', ref: 'r/pay:1.1.0', digest: 'sha256:ab' });
+    // a plain sentence names the service and the version just published, never the registry reference (cold test 3 M7)
+    expect(resultOf({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'pay 1.1.0 is published.', ref: 'demo.pacto.local/pay:1.1.0', digest: 'sha256:ab' });
+    expect(resultOf({ ref: 'r/pay@sha256:ab', draft: false }).text, 'a reference with no tag names the block').toBe('pay is published.');
     const w = resultOf({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true });
     expect(w.state).toBe('Needs a second signature');
     expect(w.text).not.toMatch(/Published/);
@@ -76,6 +78,25 @@ describe('ChangeFlow', () => {
     expect(d.textContent).not.toMatch(/Published/);
     expect(q<HTMLAnchorElement>('[data-cf-audit]')!.getAttribute('href')).toBe('#/audit?q=pay%3A1.1.0-draft.1');
     expect(q<HTMLAnchorElement>('[data-cf-home]')!.getAttribute('href')).toBe('#/services/pay');
+  });
+
+  it('B1: in the browser demo the result says the change stays in this browser; a real installation says nothing of it (cold test 3)', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false } as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'pay', ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab' }] } as never); // the store serves it at once
+    const w = window as unknown as { __pactoKeepsWrites?: string };
+    w.__pactoKeepsWrites = 'This demo keeps your changes in this browser.';
+    try {
+      const { q } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
+      q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+      q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+      expect(q('[data-cf-result] .callout')!.textContent).toContain('pay 1.1.0 is published.');
+      expect(q('[data-cf-kept]')!.textContent).toBe('This demo keeps your changes in this browser.');
+    } finally { delete w.__pactoKeepsWrites; }
+    const { q } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    expect(q('[data-cf-kept]'), 'a real installation keeps it in its registry').toBeNull();
   });
 
   it('opens the review as a side panel over the page, with its title and a close control, closed by Keep editing', async () => {

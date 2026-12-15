@@ -124,7 +124,7 @@ test.describe('the demo story', () => {
     // 2: review, then publish 2.2.1 as the reader.
     await page.locator('[data-cf-review]').click({ timeout: T });
     await page.locator('[data-cf-publish]').click({ timeout: T });
-    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE}:2.2.1`, { timeout: T });
+    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE} 2.2.1 is published.`, { timeout: T });
     await held(page, 'publish', 'prod');
     // 3: the service reads 2.2.1 waiting at prod once the promoter brings it there; 2.2.0 waits no more.
     await expect(app(page).locator('.ph-verdict')).toHaveText('2.2.1 is waiting for you at prod.', { timeout: T });

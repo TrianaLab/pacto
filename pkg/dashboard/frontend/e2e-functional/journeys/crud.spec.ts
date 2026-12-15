@@ -49,7 +49,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
     // the edit ends in the dashboard, as Deprecate and the adapter binding do: published as you, or a draft a person accepts
     await d.locator('[data-cf-publish]').click();
-    await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
+    await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 });
     await closes(page);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
@@ -73,7 +73,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
     const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[role=alert] b.mono');
     await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (!(await refused.count())) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
+    if (!(await refused.count())) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
     else { await expect(d.locator('[role=alert]')).toContainText(/GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });
@@ -824,7 +824,7 @@ const excPublished = async (page: Page, text: string | RegExp) => {
   await d.locator('[data-cf-review]').click();
   await planShows(d, text);
   await d.locator('[data-cf-publish]').click();
-  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|Published/, { timeout: 15_000 });
+  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|is published/, { timeout: 15_000 });
 };
 test.describe('CRUD: vulnerability exceptions', () => {
   test('[UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest', async ({ page }) => {

@@ -3,7 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName } from '../../kit/vocab.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -837,7 +837,7 @@ export function installSettingsActs() {
     if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
     const r = await api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent });
     window.dispatchEvent(new Event('pacto:refresh'));
-    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : `Published ${r.ref}` };
+    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : publishedSaid(r.ref) };
   };
 }
 

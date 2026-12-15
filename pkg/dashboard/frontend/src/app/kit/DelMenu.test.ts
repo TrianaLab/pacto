@@ -39,7 +39,7 @@ describe('kit DelMenu', () => {
     await settle();
     expect(publish).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0', intentDigest: 'sha256:i' });
     expect(read).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Published oci://r/gp:2.');
+    expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('gp 2 is published.');
     window.removeEventListener('pacto:refresh', read);
   });
 

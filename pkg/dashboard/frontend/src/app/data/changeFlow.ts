@@ -2,6 +2,7 @@
 // as before and after, and what the result says, so every page that changes something says it the same way.
 import { api, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
 import { parseYaml } from '../yaml.ts';
+import { publishedSaid } from '../kit/vocab.ts';
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
 export type Delta = { key: string; from: string; to: string };
@@ -45,7 +46,7 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
   const digest = p.ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
   return p.draft
     ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest }
-    : { state: 'Published', text: `Published ${rev}.`, ref: rev, digest };
+    : { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
 }
 
 // publishedOf reads the declarations the block publishes now: '' for a block not published yet or a read that failed.

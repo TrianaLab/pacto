@@ -5,7 +5,7 @@
 import { api, type BlockChangeBody, type BlockPlan, type BlockPublished, type BlockPublishedSet } from '../../lib/api.ts';
 import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
-import { draftSaid } from '../kit/vocab.ts';
+import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 
 // Store consistency (#600 M16 phase 1): after a publish the store has to serve the new revision before any page says
 // Published, and until it does every zone marks the object Changing. changing holds the kind:name keys in that window.
@@ -30,7 +30,7 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 }
 
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
-export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : `Published ${p.ref}.`);
+export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
 // what a flow holds; blockSet.ts writes it for an ordered publish
 export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null };
