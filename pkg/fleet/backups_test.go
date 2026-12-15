@@ -115,3 +115,27 @@ func TestBackupsWhenPactoCannotTell(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupsOfABoxNotDeliveredYet: a data box the newest revision adds,
+// while the environment runs a version without it, says so (the version
+// that adds it and the one that runs) and reads no run and no range: the
+// namespace's other backups and its point-in-time window belong to what
+// runs there, never to a box that does not run yet.
+func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackupsUndelivered(t)))
+	read := func(context.Context, string) ([]fleet.BackupRun, int32, error) {
+		return []fleet.BackupRun{{Name: "orders-db-staging-0", Status: fleet.BackupSucceeded, At: "2026-12-14T02:00:00Z"}}, 7, nil
+	}
+	v, err := q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &fleet.BackupsNotDelivered{Version: "1.1.0", Running: "1.0.0"}
+	if v.Policy == nil || v.Environment != "staging" || !reflect.DeepEqual(v.NotDelivered, want) || len(v.Runs) != 0 || v.Range != nil {
+		t.Fatalf("got %+v (not delivered %+v)", v, v.NotDelivered)
+	}
+	// delivered: the runs and the range read as before
+	if v, _ = backupsFleet(t, "").Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow); v.NotDelivered != nil || len(v.Runs) != 1 {
+		t.Fatalf("delivered: %+v", v)
+	}
+}
