@@ -10,30 +10,34 @@
   import { claimSaid } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
 
-  export type Ask = { label: string; change: BlockChangeBody };
+  // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
+  export type Ask = { label: string; change: BlockChangeBody | (() => BlockChangeBody[]) };
   // line: false draws only the ask, for a page whose header already shows the owner line (PageHeader owner)
   // claims: the teams that claim it when they disagree (an offering's providers): the line names them and asks them to
   // agree in place of the owner sentence; what: how the sentence names it ('this offering')
-  // sm: the Ask button is the small one of a row of small buttons, else the size of the row it stands in
-  let { owner, asks = [], line = true, claims = [], what = 'it', sm = true }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean } = $props();
+  // sm: the Ask button is the small one of a row of small buttons, else the size of the row it stands in; primary: it is
+  // the row's one action; onasked: the host shows what the ask said itself (and may drop its draft), so the line does not
+  let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked }: { owner: string; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; onasked?: (said: string, ok: boolean) => void } = $props();
   const team = $derived(owner.replace(/^team-/, ''));
   let said = $state('');
   let busy = $state(false);
   async function ask(a: Ask, e?: Event) {
     (e?.currentTarget as Element | undefined)?.closest('details')?.removeAttribute('open');
     busy = true;
+    let ok = false;
     try {
-      await api.blockDraftAsk(a.change);
-      said = `Asked. It waits in the ${team} team's Review.`;
+      for (const c of typeof a.change === 'function' ? a.change() : [a.change]) await api.blockDraftAsk(c);
+      said = `Asked. It waits in the ${team} team's Review.`; ok = true;
       window.dispatchEvent(new Event('pacto:refresh'));
     } catch (err) {
       const r = refusalOf(err);
       said = `Not asked: ${r.message}`;
     } finally { busy = false; }
+    if (onasked) { onasked(said, ok); said = ''; }
   }
 </script>
 
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimSaid(claims, what)}</span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
-{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>Ask for this change</button>{:else if asks.length}<MenuButton label="Ask for this change" btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {a.label[0].toLowerCase() + a.label.slice(1)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>Ask for this change</button>{:else if asks.length}<MenuButton label="Ask for this change" btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {a.label[0].toLowerCase() + a.label.slice(1)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

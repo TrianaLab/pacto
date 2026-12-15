@@ -3,8 +3,11 @@
   // place it is changed. It draws the offering's shell (offerings/ViewOffering, the same tabs Overview | How it is built |
   // History) with its editors: Change owner, Retire and Delete, Offer it for one found running (?accept=1 opens it), the
   // binding of each environment with the interface's and each adapter's actions (ImplEdit, ?bind=<env> opens it), where
-  // teams can use it and the drafts an agent planned for it. See it as teams see it opens its Offerings page.
+  // teams can use it, the drafts an agent planned for it and its owner's to do rail. See it as teams see it opens its Offerings page.
+  import type { Snippet } from 'svelte';
   import ViewOffering from '../offerings/ViewOffering.svelte';
+  import TodoRail from '../../kit/TodoRail.svelte';
+  import { PLATFORM, canChange } from '../../../lib/session.svelte.ts';
   import ImplEdit from './ImplEdit.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Fold from '../../kit/Fold.svelte';
@@ -29,6 +32,8 @@
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
 {#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string)}<ImplEdit impl={i} {name} bind={route.query.get('bind')} {asks} />{/snippet}
+<!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
+{#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(envs.length, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
-<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail }} />
+<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(o.owner || PLATFORM) ? todo : undefined }} />

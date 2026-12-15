@@ -383,12 +383,12 @@ describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('draws Now in order: To decide, Moving now, then the ladders live, gates on their steps and chips', async () => {
+  it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
-    expect([...document.querySelectorAll('main h2, body > h2, section > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['nu-h', 'nm-h', 'lm-h']);
-    expect(document.querySelector('#nu-h')!.textContent).toMatch(/^To decide 1/);
-    expect([...document.querySelectorAll('#dl-decide [data-act]')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
+    expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
+    expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide 1/);
+    expect([...document.querySelectorAll('#todo-rail [data-act]')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
@@ -401,8 +401,8 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('[data-edge="staging>prod"]:not(.mt-sfold) .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
     expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
-    expect(document.querySelector('#nu-n')!.textContent).toBe('1');
-    expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
+    expect(document.querySelector('#mq-n')!.textContent).toBe('1');
+    expect(document.querySelector('#todo-rail [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
     // read-only: no field, select or removal anywhere on the page
@@ -456,7 +456,7 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-    expect(document.querySelector('#dl-decide')!.textContent).toContain('Nothing waits for your decision.');
+    expect(document.querySelector('#todo-rail')!.textContent).toContain('Nothing to decide.');
   });
 
   it('draws no promotion order when no ladder is declared', async () => {

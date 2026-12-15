@@ -59,7 +59,9 @@ person), **Fix** (problems, each saying whether it keeps a release waiting) and
 **Review** (agent drafts, sign-offs and offering requests). Each item leads
 with its action. **Why?** opens the cause and its owner; the primary button
 opens the change. The sidebar shows one count, on **Home**, and it equals the
-sum of the three groups for the team you are showing.
+sum of the three groups for the team you are showing. A service, team or
+Stage page shows its part of the same list in the same place, beside its main
+drawing, counted against the same total.
 
 The map keeps its state in the address (grouping, lens and the problems
 shown), so a link opens the same view and the browser's back button restores

@@ -16,7 +16,7 @@ import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
-import { localStamp, plural } from '../../kit/kit.ts';
+import { localStamp, plural, short } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds } from './drafts.ts';
@@ -584,7 +584,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
-  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
+  if (blame) facts.push(['Running now', `${row?.version || short(blame.digest) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   if (refusal) facts.push(['Your decision', refusal]);
   if (waiting) facts.push(signerOf(more.caller ?? null));
@@ -659,10 +659,10 @@ export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: Deliv
     where: [...new Set(P.map((r) => r.upstream).filter((u): u is string => !!u))].map((u) => ({ name: u, sub: 'it promotes from here', state: 'ok' })).concat(P.map((r) => ({ name: r.name, sub: `proposed from ${r.source}: confirm it`, state: 'unknown' }))),
     plan: [...P.map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Services can promote into it through the gates its Stages declare'],
     impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`,
-    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Proposal', l.proposalDigest.slice(0, 19)], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
+    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Proposal', short(l.proposalDigest)], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
     whyYou: may ? 'You may approve the installation ladder; the apiserver checks the signed confirmation when it is applied.' : l.unread ? `Nothing can be confirmed until the ladder records are read: ${l.unread}.` : 'The apiserver does not allow you to approve the installation ladder.',
     refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, 'Approve']] : [], withdraw: '', withdrawn: false, op: null, breaks: '',
-    code: { title: `Ladder proposal ${names}`, ref: `environmentladder/${l.proposalDigest.slice(0, 19)}`, cmd: l.command, mcp: 'pacto_delivery_inbox', files: [{ name: 'ladder-proposal.yaml', kind: 'Ladder proposal', text: toYaml({ proposal: P, proposalDigest: l.proposalDigest, asOf: l.asOf, completeness: l.completeness }).trimStart(), nodiff: true }] },
+    code: { title: `Ladder proposal ${names}`, ref: `environmentladder/${short(l.proposalDigest)}`, cmd: l.command, mcp: 'pacto_delivery_inbox', files: [{ name: 'ladder-proposal.yaml', kind: 'Ladder proposal', text: toYaml({ proposal: P, proposalDigest: l.proposalDigest, asOf: l.asOf, completeness: l.completeness }).trimStart(), nodiff: true }] },
     cmd: 'pacto delivery inbox',
   };
 }
@@ -711,7 +711,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const arrived = st.events?.find((e) => e.role === 'arrived');
   const at = (t?: string) => localStamp(t);
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
-  return `${L.version || L.digest.slice(0, 19)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`;
+  return `${L.version || short(L.digest)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`;
 }
 
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null } = {}): StageM {
@@ -729,7 +729,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   const hist: Promo[] = [];
   for (const sh of H?.histories ?? []) for (const e of sh.entries ?? []) {
     if (e.type && !/promote|rollback|override/.test(e.type)) continue;
-    hist.push({ ver: (e.to && H?.versions?.[e.to]) || (e.to || '').slice(0, 19), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
+    hist.push({ ver: (e.to && H?.versions?.[e.to]) || short(e.to || ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {
@@ -866,7 +866,7 @@ export function refused(e: Error & { code?: string }, id: string) {
 export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<ActionPlan | null> {
   const p = parse(id); if (!p) return null;
   const u = await ask(p.ns, p.name);
-  const v = (d?: string) => (d && u.versions?.[d]) || (d || '').slice(0, 19);
+  const v = (d?: string) => (d && u.versions?.[d]) || short(d || '');
   if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || 'There is nothing to undo: the Stage no longer runs this change.', why: u.note || '', signed: false, done: 'Nothing to roll back' };
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
@@ -917,7 +917,7 @@ async function ladderConfirm(id: string): Promise<Done> {
   let undone = false;
   const t = setTimeout(() => {
     if (undone) return;
-    api.deliveryLadderConfirm(l.proposalDigest).then((r) => { forget(); void loadInbox(); lmRefresh(); toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}: ladder record ${r.record.slice(0, 19)}`, 6000); },
+    api.deliveryLadderConfirm(l.proposalDigest).then((r) => { forget(); void loadInbox(); lmRefresh(); toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}: ladder record ${short(r.record)}`, 6000); },
       // a host with no signing for a person: the command signs it, as whoever runs it
       (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000));
   }, WINDOW);

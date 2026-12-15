@@ -1,5 +1,6 @@
 <script lang="ts">
   import NotFound from '../../kit/NotFound.svelte';
+  import Acts from '../../kit/Acts.svelte';
   import { DAY2 } from '../entity/OpsGroup.svelte';
   // viewDecision (#600 M16 phase 8): one decision. Why it waits in one sentence, Reject and Approve, the gates it rests
   // on (the same Checklist the confirm step draws), what runs now and who proposed it, where it is on its ladder, what
@@ -35,8 +36,8 @@
 {@const line = D.facts.filter(([k]) => k === 'Running now' || k === 'Proposed by')}
 <Crumb parts={[['Delivery', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
-  {#snippet actions()}{#each D.acts.filter(([a]) => !a.startsWith('approve:')) as [a, l] (a)}<button type="button" class="btn" data-act={a}>{l}</button>{/each}{/snippet}
-  {#snippet primary()}{#each D.acts.filter(([a]) => a.startsWith('approve:')) as [a, l] (a)}<button type="button" class="btn primary" data-act={a}>{l}</button>{/each}{/snippet}
+  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} />{/snippet}
+  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} />{/snippet}
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="ovm-i" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}

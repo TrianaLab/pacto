@@ -31,7 +31,7 @@ test.describe('UC-PROMOTE', () => {
   });
   test('[UC-PROMOTE] happy: a decision waiting for you opens the Stage it is about, from Delivery', async ({ page }) => {
     await open(page, '#/delivery');
-    await view(page).locator('#dl-decide a.nu-t').first().click();
+    await view(page).locator('#todo-rail a.mq-main').first().click();
     await expect(page).toHaveURL(/#\/delivery\/decisions\//);
     const stage = view(page).getByRole('link', { name: /^Open the Stage / }).first();
     await expect(stage, 'the decision links its Stage').toHaveAttribute('href', /^#\/stages\/[^/]+\/[^/]+/, { timeout: 10_000 });
@@ -42,7 +42,7 @@ test.describe('UC-PROMOTE', () => {
   test('[UC-PROMOTE] happy: the ladders draw their environments in order and a promotion shows its plan first', async ({ page }) => {
     await open(page, '#/delivery');
     await expect(view(page).locator('#lm-h')).toContainText('Ladders');
-    await expect(view(page).locator('#nu-h')).toContainText('To decide');
+    await expect(view(page).locator('#mq-h')).toContainText('To decide');
     await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
     await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
     const act = view(page).locator('[data-act]').first();
@@ -237,29 +237,42 @@ test.describe('UC-APPROVE rebuilt', () => {
     await expect(dialog(page)).toContainText(/Waiting here now: /);
     await expect(page.locator(EDIT)).toHaveCount(0);
   });
-  test('[UC-APPROVE] edge: Now reads To decide, Waiting, Moving now, then the ladders, and a person-signed promotion never reads automatic', async ({ page }) => {
+  test('[UC-APPROVE] edge: Now reads To decide beside the ladders, then Waiting and Moving now, and a person-signed promotion never reads automatic', async ({ page }) => {
     await open(page, '#/delivery');
-    const ids = await view(page).locator('#nu-h, #nw-h, #nm-h, #lm-h').evaluateAll((els) => els.map((e) => e.id));
-    const order = ['nu-h', 'nw-h', 'nm-h', 'lm-h'];
-    expect(ids, 'To decide, Waiting, Moving now, then the ladders').toEqual(order.filter((i) => ids.includes(i)));
-    expect(ids[0]).toBe('nu-h');
-    await expect(view(page).locator('#dl-decide .nu-i').first().locator('[data-act]')).toHaveText(['Reject', 'Approve']);
-    await expect(view(page).locator('#dl-decide .ap'), 'one Ask an agent, in the header').toHaveCount(1);
+    const ids = await view(page).locator('#mq-h, #nw-h, #nm-h, #lm-h').evaluateAll((els) => els.map((e) => e.id));
+    const order = ['mq-h', 'lm-h', 'nw-h', 'nm-h'];
+    expect(ids, 'To decide beside the ladders, then Waiting and Moving now').toEqual(order.filter((i) => ids.includes(i)));
+    expect(ids[0]).toBe('mq-h');
+    await expect(view(page).locator('#todo-rail .mq-i').first().locator('[data-act]')).toHaveText(['Reject', 'Approve']);
+    await expect(view(page).locator('#todo-rail .ap'), 'one Ask an agent, in the header').toHaveCount(1);
     for (const hash of ['#/delivery/history', '#/stages/payments/prod']) {
       await open(page, hash);
       for (const row of await view(page).locator('.aud-e, #st-hist li').allInnerTexts()) if (/@/.test(row)) expect(row, `${hash}: a person-signed row`).not.toMatch(/automatic/);
     }
   });
+  // #600 M16 phase 13d: To decide is the to do rail's Decide part, beside the ladders where they keep the 820px their map
+  // needs, above them on a narrower screen, and the map never falls back to its phone list on a desktop
+  test('[UC-APPROVE] edge: To decide sits beside the ladders on a wide screen and above them on a narrower one, the map drawn in both', async ({ page }) => {
+    for (const [width, beside] of [[1680, true], [1280, false]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '#/delivery');
+      const rail = view(page).locator('#todo-rail'), card = view(page).locator('.lm-card');
+      await expect(rail.locator('.mq-i').first()).toBeVisible();
+      await expect(card.locator('.mt-map'), `${width}: the ladders draw their map`).toBeVisible();
+      const [r, c] = [(await rail.boundingBox())!, (await card.boundingBox())!];
+      expect(beside ? r.x + r.width <= c.x : r.y + r.height <= c.y, `${width}: the rail ${beside ? 'beside' : 'above'} the ladders`).toBe(true);
+    }
+  });
   test('[UC-APPROVE] happy: Approve from a Delivery row takes 2 clicks, Undo takes 1', async ({ page }) => {
     await open(page, '#/delivery');
-    const row = view(page).locator('#dl-decide .nu-i').first();
-    const key = (await row.getAttribute('data-card'))!.replace(/^approve:/, '');
+    const row = view(page).locator('#todo-rail .mq-i').first();
+    const key = (await row.getAttribute('data-att'))!;
     await row.locator('[data-act^="approve:"]').click(); // 1
     await dialog(page).locator('.btn.primary').click(); // 2
     await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
-    await expect(view(page).locator(`#dl-decide [data-card="approve:${key}"]`), 'it leaves To decide at once').toHaveCount(0);
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
     await page.locator('[data-undo]').click(); // 1
-    await expect(view(page).locator(`#dl-decide [data-card="approve:${key}"]`), 'Undo puts it back').toHaveCount(1);
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'Undo puts it back').toHaveCount(1);
   });
   test('[UC-AUTONOMY] happy: "Let safe changes to payments-service go on their own" takes 3 clicks or fewer', async ({ page }) => {
     test.skip(LIVE, 'the demo\'s seeded Stage');
@@ -297,7 +310,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     test.skip(LIVE, 'the seeded payments-service decision is the demo\'s');
     test.setTimeout(150_000);
     await open(page, '#/delivery');
-    const decide0 = +(await view(page).locator('#nu-n').innerText());
+    const decide0 = +(await view(page).locator('#mq-n').innerText());
     await open(page, '#/');
     const home0 = +(await page.locator('#home-n').innerText());
     const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('payments-service'));
@@ -325,7 +338,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
     await go('#/delivery');
-    await expect.poll(async () => +(await view(page).locator('#nu-n').innerText()), { timeout: 20_000 }).toBe(decide0 - 1);
+    await expect.poll(async () => +(await view(page).locator('#mq-n').innerText()), { timeout: 20_000 }).toBe(decide0 - 1);
     await go('#/stages/payments-service/prod');
     await expect(view(page).locator('.aud-mini')).toContainText(/approved payments-service/);
   });

@@ -4,7 +4,7 @@
 // render; a newer version replaces an older waiting decision; agents get no count.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import MeQueueHTML from '../map/MeQueueHTML.svelte';
+import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
 import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
@@ -56,7 +56,7 @@ function surfaces(input: AttInput, team: AttInput) {
   att.input = input;
   const A = attention();
   const target = document.body.appendChild(document.createElement('div'));
-  const q = mount(MeQueueHTML, { target, props: { probs: [] } });
+  const q = mount(TodoRail, { target, props: { probs: [] } });
   const h = mount(HomeLead, { target });
   flushSync();
   const read = () => ({
@@ -151,7 +151,7 @@ describe('the one attention count', () => {
   it('says a group is unknown when its read failed, never empty', () => {
     const target = document.body.appendChild(document.createElement('div'));
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null, known: { decide: false, fix: false } });
-    const q = mount(MeQueueHTML, { target, props: { probs: [], model: A } });
+    const q = mount(TodoRail, { target, props: { probs: [], model: A } });
     flushSync();
     expect(target.textContent).toContain('the decisions are unknown');
     expect(target.textContent).toContain('what to fix is unknown');

@@ -10,10 +10,10 @@ The page header names the service, its owner and one sentence that says whether
 it is OK, with the one action that fixes the most urgent problem. The page has
 four tabs:
 
-- **Overview** lists what to do about the service (its part of the team's to-do
-  list), **Where it runs** with one box per environment that opens its Stage,
-  the service's neighbourhood as an isometric drawing, **Uses** (the services
-  and offerings it depends on) and **Is called by**.
+- **Overview** shows **Where it runs** with one box per environment that opens
+  its Stage, what to do about the service (its part of the team's to-do list)
+  beside the service's neighbourhood as an isometric drawing, **Uses** (the
+  services and offerings it depends on) and **Is called by**.
 - **Changes** shows the revision running now, the next draft, older versions and
   **What would my next change break?**, which counts the real callers of the
   draft.
@@ -27,21 +27,26 @@ Retire version and Deprecate. An empty area always says why it is empty.
 
 The Overview tab answers whether the service is OK above the fold, in this order:
 
-- **To do** lists the service's part of the team's to-do list, counted as **2 of
-  the payments team's 21**. A Fix row says whether it keeps a release waiting.
-  **Why?** opens the cause with its evidence, its owner and the next step.
-  **Fix** opens the change on the exact contract line. An agent has no list
-  here: agents propose and a person decides.
 - **Where it runs** draws the service's ladder: one box per environment with the
   versions it runs, its state and its clusters. The checks before each step sit
   between the boxes. A box opens its Stage, and **Environment** opens the
   environment's panel.
+- **To do** is Home's to-do list narrowed to the service, in the same groups
+  and cards, counted as **2 of the payments team's 21**. A Fix card says
+  whether it keeps a release waiting. **Why?** opens the cause with its
+  evidence, its owner and the next step. **Fix** opens the change on the exact
+  contract line. An agent has no list here: agents propose and a person
+  decides. On a wide screen the list sits beside the drawing **What is around
+  it, and does every version fit?**, which shows the service's neighbourhood
+  with the shared drawing controls and its table view; on a narrow screen it
+  sits above the drawing.
 - **Uses** lists the services and offerings the service depends on, dependencies
   and requested resources in one list, each with its state.
 - **Is called by** names up to eight callers, counts the rest and counts the
   callers your permissions hide without naming them.
-- The drawing **What is around it, and does every version fit?** shows the
-  service's neighbourhood, with the shared drawing controls and its table view.
+
+**All findings**, under **More details**, lists the findings the to-do list
+does not already show.
 
 Operations such as Promote, Freeze and Roll back live on each Stage page, the one
 home of every operation on a Stage.

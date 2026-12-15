@@ -15,6 +15,6 @@ await Promise.all([[1440, 900], [390, 844]].flatMap(([w, h]) => ['light', 'dark'
     const a = await new AxeBuilder({ page: p }).include('#app').analyze(); const v = a.violations.map((x) => `${x.id}(${x.nodes.length}) ${x.nodes[0].target}`);
     if (v.length || hs || errs.length) { bad++; console.log(w, theme, r, v.join('; '), hs ? 'HSCROLL' : '', errs.splice(0).join('|')); } }
   // the confirm dialog too
-  await p.goto(`${BASE}?theme=${theme}&live=0${ORGQ}#/delivery`); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); await p.click('.nu [data-act]'); await p.waitForTimeout(300);
+  await p.goto(`${BASE}?theme=${theme}&live=0${ORGQ}#/delivery`); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); await p.click('#todo-rail [data-act]'); await p.waitForTimeout(300);
   const a = await new AxeBuilder({ page: p }).include('#dlg-root').analyze(); if (a.violations.length) { bad++; console.log(w, theme, 'dialog', a.violations.map((x) => x.id).join(',')); } }));
 console.log('axe delivery issues:', bad); await b.close();

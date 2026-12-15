@@ -10,7 +10,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import { plural, withQ, pathOf, detailHref, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, pageParam, short } from '../../kit/kit.ts';
   import { RUN_PER } from '../../data/api/ops.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
@@ -23,7 +23,7 @@
   const verdict = (r: RunRecord) => r.gate?.verdict || '';
   const consumers = (r: RunRecord) => { const c = r.consumers; return c ? c.compatible + c.incompatible + c.blocking + c.unclassified + c.unknown : null; };
   // a revision that is a bundle digest shows its first 12 hex digits, as the short revisions; the title keeps it whole
-  const rev = (r: RunRecord) => { const x = r.newRevision || ''; return /^sha256:[0-9a-f]{64}$/.test(x) ? x.slice(7, 19) : x; };
+  const rev = (r: RunRecord) => short(r.newRevision || '');
   const runName = (r: RunRecord) => [r.type || r.kind, r.service, rev(r)].filter(Boolean).join(' ');
   // the classification enum in words: NON_BREAKING reads non-breaking
   const words = (x?: string) => (x ? x.toLowerCase().replace(/_/g, '-') : 'Unknown');
