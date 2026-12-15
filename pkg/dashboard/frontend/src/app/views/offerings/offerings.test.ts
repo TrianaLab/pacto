@@ -388,7 +388,7 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.off-filt .off-fl')].map((x) => x.textContent)).toEqual(['Category', 'Type']);
     // no row of empty squares on a card: its parts show only on the offering page, with their names
     expect(document.querySelector('.offcards .shape .cells')).toBeNull();
-    expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tnk')].map((x) => [x.textContent, x.getAttribute('title')])).toEqual([['Backup retention (days)', 'Backup retention (days) · parameter backupRetentionDays'], ['Egress CIDRs', 'Egress CIDRs · parameter egressCIDRs']]);
+    expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tnk')].map((x) => [x.textContent, x.getAttribute('title')])).toEqual([['Backup retention (days)', 'Backup retention (days) · parameter backupRetentionDays'], ['Outbound address ranges', 'Outbound address ranges · parameter egressCIDRs']]);
     // a field says what it takes in words, never its schema type (cold test 2, M1)
     expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tn .more')].map((x) => x.textContent)).not.toEqual(expect.arrayContaining(['array', 'object', 'string']));
     expect(document.querySelector('[data-starter="cache"]')!.closest('p')!.textContent).toContain('Run by team platform · from the Pacto starter catalog');

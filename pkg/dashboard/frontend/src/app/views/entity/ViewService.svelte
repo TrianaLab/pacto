@@ -44,6 +44,8 @@
   import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
+  import ViewCreated from './ViewCreated.svelte';
+  import { createdNamed } from '../../data/created.ts';
   import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
   import { attention, att, todoOf } from '../../data/attention.svelte.ts';
@@ -57,6 +59,9 @@
   const A = $derived(attention());
   const todo = $derived(todoOf(A, m.name));
   const enc = $derived(encodeURIComponent(m.name));
+  // a service this tab just created that nothing runs yet: the confirmation and the next step (cold test 2, C12) sit
+  // under its title, never above the breadcrumb (cold test 3, M12)
+  const fresh = $derived(m.undelivered || !m.targets.length ? createdNamed(m.name) : null);
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
@@ -147,6 +152,7 @@
 {:else}
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
 <PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a><a class="btn" href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.ready ? 'ready' : 'starting'}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Try in a temporary environment'}</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+{#if fresh}<ViewCreated c={fresh} banner />{/if}
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />

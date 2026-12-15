@@ -8,6 +8,7 @@
   // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { untrack } from 'svelte';
+  import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import SchemaForm, { cronWords, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -164,11 +165,23 @@
   // planned, the service's first item says the version it goes to
   // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)
   let gwFacts = $state<Record<string, { owner: string; envs: string[] }>>({});
-  $effect(() => { for (const e of c.edges) { const g = e.kind === 'route' && !e.pub ? node(c, e.to)?.name : ''; if (g && !gwFacts[g]) untrack(() => void loadIso(g).then((m) => { gwFacts[g] = { owner: m?.team ?? '', envs: m?.stages ?? [] }; })); } });
+  const routeGws = $derived([...c.edges.flatMap((e) => (e.kind === 'route' && !e.pub ? [node(c, e.to)?.name ?? ''] : [])), ...routeOffs().map((n) => String(n.values?.gateway ?? ''))].filter(Boolean));
+  $effect(() => { for (const g of routeGws) if (!gwFacts[g]) untrack(() => void loadIso(g).then((m) => { gwFacts[g] = { owner: m?.team ?? '', envs: m?.stages ?? [] }; })); });
+  // C8: where a route block this publishes answers, and through which shared gateway and whose (cold test 3)
+  function routeOffs() { return c.nodes.filter((n) => n.kind === 'offering' && (!n.pub || n.changed) && offs.find((o) => o.n === n.offering)?.fam === 'route'); }
+  const routeNotes = $derived(routeOffs().map((n) => { const h = String(n.values?.host ?? '') || hostOf(n), g = String(n.values?.gateway ?? ''); const at = h ? `${n.name} answers at https://${h}${String(n.values?.path ?? '/')}` : `${n.name} answers at the host you set on it`; return g ? `${at} through ${g}. ${gwFacts[g] ? gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })  + '.' : ''}`.trim() : `${at}.`; }));
   const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? ''; return t.startsWith('Route ') && gwFacts[g] ? `${t}. ${gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })}` : t; };
   const items = $derived<ChangeItem[]>([...(mapDirty && map && md ? edDiff(map, md) : []).map((text) => ({ text })), ...changeItemsOf(c, runsIn).map((x) => ({ ...x, text: routeNote(x.text) }))]);
   // the version the publish makes, said once in a line of its own (cold test 2 C2)
-  const bump = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); const v = p ? versionOf(p.plan!.declarations!) : ''; return !v ? '' : model?.version && model.version !== v ? `${scope} goes from ${model.version} to ${v}: each publish makes a new version, and what runs today keeps ${model.version} until ${v} is delivered.` : `${scope} gets its first version, ${v}.`; });
+  const nextV = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); return p ? versionOf(p.plan!.declarations!) : ''; });
+  // and how it relates to what each environment runs (cold test 3, M8): every environment keeps its own version until it
+  // is delivered there
+  const runsNow = $derived(model ? andList((ladderRows(model)?.rows ?? []).filter((r) => r.vers.length).map((r) => `${r.env} runs ${andList(r.vers)}`)) : '');
+  const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published. ${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
+  // C9: what Pacto flags after the publish, said in the review: a resource this adds is ready before the version that
+  // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
+  const checks = $derived(nextV ? c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => ({ code: 'PROVISIONING_NONCONFORMANT', text: `Until ${nextV} is delivered, the workload of ${scope} does not read the ${node(c, e.to)?.name} connection Secret, and Pacto flags it on ${scope}.`, fix: `Deliver ${nextV} after you publish.` })) : []);
+  const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service
@@ -242,8 +255,13 @@
   $effect(() => {
     const g = qp.get('through'); if (!g || !me || !read || once.has('through:' + g)) return;
     // its interfaces read first, so the route names the one a gateway sends traffic to
-    untrack(() => { once.add('through:' + g); drop('through'); const sid = me!.id; void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && !n.ports?.length) n.ports = ps; placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } }); });
+    untrack(() => { once.add('through:' + g); drop('through'); routeThrough(g); });
   });
+  // route the service through a shared gateway: the gateway placed and the route drawn to it, the one path ?through= and
+  // the Add list's "Route <service> through <gateway>" take (cold test 3, C8)
+  function routeThrough(g: string) {
+    const sid = me!.id; void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && !n.ports?.length) n.ports = ps; placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } });
+  }
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     untrack(() => { once.add('gp:' + g); drop('gp'); const gp = cat!.golden.find((x) => x.n === g); if (gp) startFrom(gp); else say(`No golden path is called ${g}.`); });
@@ -474,6 +492,8 @@
   // the other services it may call or route through, placed as neighbours
   const otherSvcs = $derived(otherServicesOf(names, offs, gws, scope, c.nodes.filter((x) => x.kind === 'service').map((x) => x.name)));
   const svcs = $derived(otherSvcs.filter((x) => !pq.trim() || x.n.includes(pq.trim().toLowerCase())));
+  // a shared gateway is offered as the route through it, in a group of its own, never as a service to call (cold test 3, C8)
+  const gwSvcs = $derived(svcs.filter((x) => x.gw)), plainSvcs = $derived(svcs.filter((x) => !x.gw));
   const groups = $derived([...new Set(palette.map((p) => p.group))]);
   // M2 (cold test 3): a group opened in the Add list scrolls to the top of the list, so its items fill the space it has
   const shown = (d: HTMLElement) => requestAnimationFrame(() => { const l = d.closest('.cb-plist'); if (l) l.scrollTop += d.getBoundingClientRect().top - l.getBoundingClientRect().top; });
@@ -581,8 +601,11 @@
       say(`Published what the temporary environment ran: ${words} ${pv ? `The temporary environment ${was} keeps running: discard it when you are done.` : `The temporary environment ${was} is removed.`}`);
     } catch (e) { pvErr = refusalOf(e); }
   }
+  // M8: whether the preview runs the change as it is planned now (the same blocks with the same edits)
+  const bodyOf = (x: object) => JSON.stringify({ ...x, intentDigest: undefined });
+  const sameAsPv = $derived.by(() => { const now = flow.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest).map((p) => bodyOf(p.c)).sort(); const was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
   // C7: one ship action: the review offers what the preview runs as the other thing to publish, never a button of its own
-  const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again, then removes the temporary environment.', ready: pvState === 'ready', publish: publishPreviewed } : null);
+  const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again.', ready: pvState === 'ready', same: sameAsPv, removes: pv.environment, publish: publishPreviewed } : null);
   const left$ = $derived(pv?.expires ? Math.max(0, Math.round((+new Date(pv.expires) - now) / 1000)) : 0);
   const leftWords = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left` : s >= 60 ? `${Math.floor(s / 60)} min left` : `${s} s left`);
   const appUrl = $derived(pst?.boxes?.find((b) => b.url)?.url ?? '');
@@ -696,7 +719,7 @@
     <input type="search" class="cb-pq" placeholder="e.g. database" aria-label="Search what you can add" value={pq} bind:this={pqEl} data-cb-pq oninput={(e) => (pq = e.currentTarget.value)} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
     {#if me}    <div class="cb-plist">{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (showMuted || !p.muted) && paletteMatch(p, pq))}{#if items.length}<details class="cb-grp" open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open) { openG = g; shown(e.currentTarget); } }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}<li><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachTip(it.offering, P) || it.sum}
-      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><IsoMini kind={it.model} w={32} /><span class="cb-pl">{it.label}{#if !it.muted && attachable(it.offering, P)} <span class="more cb-tag" data-cb-attachtag title={attachTip(it.offering, P)}>attaches</span>{/if}{#if it.sum}<small class="cb-ps" data-cb-sum>{it.sum}</small>{/if}</span>{#if it.muted}<span class="more">{it.muted}</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if svcs.length}<details class="cb-grp" open={!!pq || openG === 'Services'} ontoggle={(e) => { if (e.currentTarget.open) { openG = 'Services'; shown(e.currentTarget); } }}><summary class="h4">Other services <span class="more">{svcs.length}</span></summary>{#if svcTotal > names.length}<p class="more cb-svcmore" data-cb-svcmore>{svcs.length} of {svcTotal.toLocaleString('en-US')}: type a name to find the rest.</p>{/if}<ul class="cb-items">{#each svcs.slice(0, 50) as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} data-cb-gw={x.gw ? '1' : undefined} disabled={!can} title={x.gw ? `${x.n} is a shared gateway: place it to route ${scope} through it` : `Place ${x.n} to call it from ${scope}`} onclick={() => placeService(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{x.n}</span><span class="more">{x.gw ? 'shared gateway' : owners[x.n] ?? ''}</span></button></li>{/each}</ul></details>{/if}{#if pq.trim() && !svcs.length && !palette.some((p) => (showMuted || !p.muted) && paletteMatch(p, pq))}<p class="more" role="status" data-cb-nomatch>Nothing matches “{pq.trim()}”. <button type="button" class="linkb" data-cb-clearq="1" onclick={() => { pq = ''; pqEl?.focus(); }}>Clear the search</button> to see everything you can add.</p>{/if}</div>
+      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it, sel && it.offering && attachable(it.offering, P) && targetsOf(c, it.offering, P).includes(sel) ? sel : '')}><IsoMini kind={it.model} w={32} /><span class="cb-pl">{it.label}{#if !it.muted && attachable(it.offering, P)} <span class="more cb-tag" data-cb-attachtag title={attachTip(it.offering, P)}>attaches</span>{/if}{#if it.sum}<small class="cb-ps" data-cb-sum>{it.sum}</small>{/if}</span>{#if it.muted}<span class="more">{it.muted}</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if gwSvcs.length}<details class="cb-grp" open={!!pq || openG === 'Gateways'} ontoggle={(e) => { if (e.currentTarget.open) { openG = 'Gateways'; shown(e.currentTarget); } }}><summary class="h4">Shared gateways <span class="more">{gwSvcs.length}</span></summary><ul class="cb-items">{#each gwSvcs as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} data-cb-gw="1" disabled={!can} title="{x.n} is a shared gateway: it receives the traffic of {scope} and serves its address" onclick={() => routeThrough(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">Route {scope} through {x.n}<small class="cb-ps">shared gateway</small></span></button></li>{/each}</ul></details>{/if}{#if plainSvcs.length}<details class="cb-grp" open={!!pq || openG === 'Services'} ontoggle={(e) => { if (e.currentTarget.open) { openG = 'Services'; shown(e.currentTarget); } }}><summary class="h4">Other services <span class="more">{plainSvcs.length}</span></summary>{#if svcTotal > names.length}<p class="more cb-svcmore" data-cb-svcmore>{plainSvcs.length} of {svcTotal.toLocaleString('en-US')}: type a name to find the rest.</p>{/if}<ul class="cb-items">{#each plainSvcs.slice(0, 50) as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} disabled={!can} title="Place {x.n} to call it from {scope}" onclick={() => placeService(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{x.n}</span><span class="more">{owners[x.n] ?? ''}</span></button></li>{/each}</ul></details>{/if}{#if pq.trim() && !svcs.length && !palette.some((p) => (showMuted || !p.muted) && paletteMatch(p, pq))}<p class="more" role="status" data-cb-nomatch>Nothing matches “{pq.trim()}”. <button type="button" class="linkb" data-cb-clearq="1" onclick={() => { pq = ''; pqEl?.focus(); }}>Clear the search</button> to see everything you can add.</p>{/if}</div>
 {/if}    {#if mutedN}<label class="chk more cb-muted"><input type="checkbox" bind:checked={showMuted} data-cb-showmuted /> Show not offered here ({mutedN})</label>{/if}
     <p class="more cb-hint">{scope ? 'Click to add, or drag onto a block.' : 'Pick or start a service first.'}{#if can && me} Not in the list? <a href="#/build/new?goal=offer" data-cb-newoff="1">Offer something new</a>.{/if}</p>
   </section>{/if}
@@ -719,11 +742,11 @@
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
         {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!blocked} title={blocked ? blocked.message : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
-        {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1"><b class="mono">{flow.refused.code}</b> {flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
-        {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr><b class="mono">{pvErr.code}</b> {pvErr.message}</p>
+        {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
+        {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
         {:else}<p class="more" role="status" aria-live="polite" data-cb-msg title={msg}>{msg}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
       </div>
     </div>
@@ -814,7 +837,7 @@
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if 'parts' in s && s.parts}<details class="cb-parts"><summary class="t1">{s.text} <span class="more">{s.parts.length} parts</span></summary><ul>{#each s.parts as p (p)}<li class="more">{p}</li>{/each}</ul></details>{:else}<span class="t1">{s.text}</span>{/if}</li>{/each}</ol>{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if me}{@const cs = connectionsOf(c, me.id)}{#if cs.length}<h3 class="h4">Connections <span class="more">{cs.length}</span></h3>
         <ul class="rows" data-cb-conns>{#each cs as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button>{#if k === 'claim'}<span class="more"> · what the app receives</span>{/if}</li>{/each}</ul>{/if}{/if}
-      {#if blocked}<p class="callout warn" role="alert" data-cb-blocked>{blocked.message} Review and publish stays closed until then.</p>{/if}
+      {#if blocked}<p class="callout warn" role="alert" data-cb-blocked>{blocked.message}</p>{/if}
       {#if items.length && runsIn.length && !runsIn.some((e) => /prod/.test(e)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
       {#if probe.errs.length}<ul class="rows" role="alert">{#each probe.errs as r (r.code + r.message)}<li><b class="mono">{r.code}</b> {r.message}</li>{/each}</ul>{/if}
     {/if}

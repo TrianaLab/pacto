@@ -122,11 +122,13 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // cold test 3, C8: searching the shared gateway offers the route through it, in its own group, never a service to call
+    const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
+    await expect(gw).toContainText(`Route ${SVC} through edge-gateway`);
+    await expect(view(page).locator('details.cb-grp', { hasText: 'Other services' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
+    await gw.click();
     await expect(named(page, 'edge-gateway')).toBeVisible();
-    await expect(view(page).locator('[data-cb-neighbour]')).toContainText('route through it', { timeout: 10_000 });
-    await join(page, SVC, 'edge-gateway');
-    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     await expect(view(page).locator('.cb-side')).toContainText(/reached through edge-gateway/);
     // its api listens on a port, so the kernel plans the route
     await view(page).locator('[data-cf-review]').click();
@@ -327,7 +329,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
-    await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/goes from \d+\.\d+\.\d+ to \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
+    await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/\d+\.\d+\.\d+ follows \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
     await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
     // C10: one name for adding a resource: More has no second Request a resource
     await open(page, `#/services/${SVC}`);
@@ -375,13 +377,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
-    await view(page).locator('[data-cf-review]').click();
-    const d = page.locator('[data-cf-drawer]');
-    await expect(d.locator('[data-tri="Problem"]'), 'the review names what is missing').toContainText(/needs its host/, { timeout: 20_000 });
-    await expect(d.locator('[data-tri="OK"]'), 'never OK while a field is empty').toHaveCount(0);
-    await expect(d.locator('[data-cf-publish]')).toBeDisabled();
+    // cold test 3, C8: the review button and its reason come from the same check: closed, the reason beside it, no code
+    await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a field is empty').toBeDisabled();
+    await expect(view(page).locator('[data-cf-blocked]'), 'and says why beside it').toContainText(/needs its host/);
+    await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item with its parts
-    await d.locator('[data-cf-keep]').click();
     await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
     const grouped = view(page).locator('[data-cb-changes] details.cb-parts');
@@ -397,7 +397,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
     await view(page).locator('[data-cb-pq]').fill('');
     expect(await view(page).locator('[data-cb-palsvc]').evaluateAll((b) => b.map((x) => x.getAttribute('data-cb-palsvc')).filter((n) => /[:/]/.test(n ?? ''))), 'no raw key').toEqual([]);
-    await view(page).locator('details.cb-grp summary', { hasText: 'Other services' }).click();
+    await view(page).locator('details.cb-grp summary', { hasText: 'Shared gateways' }).click();
     const first = view(page).locator('[data-cb-palsvc]').first();
     await expect(first).toHaveAttribute('data-cb-palsvc', 'edge-gateway');
     await expect(first).toContainText('shared gateway');
@@ -538,7 +538,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const top = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest('[data-cf-drawer]'); });
     expect(top, 'the title is not covered by the top bar').toBe(true);
     await expect(d.locator('[data-tri="OK"]')).toContainText('Ready to publish', { timeout: 20_000 });
-    await expect(d.locator('[data-cf-impact]')).toContainText(/affect/);
+    await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change/);
     await expect(d, 'no jargon').not.toContainText(/refusal|is reached:/);
     await d.locator('header [aria-label="Close"]').click();
     await expect(d).toHaveCount(0);

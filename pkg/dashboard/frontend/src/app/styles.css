@@ -61,7 +61,7 @@ button, input { font: inherit; color: inherit; }
 .side { background: var(--c-surface); border-right: 1px solid var(--c-border); padding: var(--sp-3) var(--sp-2); font-size: var(--text-sm); }
 .side h4 { margin: var(--sp-5) var(--sp-2) var(--sp-2); font: 600 var(--text-sm)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .side a { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); color: var(--c-text); text-decoration: none; }
-.side a:hover { background: var(--c-surface-hover); }
+.side a:hover { color: var(--c-accent); } /* text only: a filled hover read as a second active item (cold test 3, M20) */
 .side a[aria-current] { background: var(--c-accent-bg); box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); } .side a[aria-current='true'] { background: none; } /* a page inside the section: its mark only (cold test 2, M8) */
 .side a svg { flex: none; color: var(--c-text-2); }
 .side .count { margin-left: auto; font-size: var(--text-xs); padding: 0 7px; border-radius: var(--radius-pill); color: var(--c-err); background: var(--c-err-bg); border: 1px solid var(--c-err-border); }
@@ -330,6 +330,8 @@ pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.
 .form { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(26ch, 100%), 1fr)); }
 /* a schema form spans the request form and lays its fields in columns, never one tall column beside an empty area (cold test C4) */
 .form > [data-schemaform] { grid-column: 1 / -1; }
+/* the golden-path form and list (cold test 3, M24): a heading sits on its sentence, the repository field is wide enough for its example */
+.gp-h > * { margin: 0; } .form .gp-repo { grid-column: span 2; } @media (max-width: 767px) { .form .gp-repo { grid-column: auto; } }
 fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
 fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
 .sf-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
@@ -2053,6 +2055,8 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .home-skel i { display: block; block-size: 44px; border-radius: var(--radius-sm); background: var(--c-surface-raised); animation: skel-pulse 1.4s ease-in-out infinite; }
 .home-skel .skel-map { block-size: 420px; }
 @keyframes skel-pulse { 50% { opacity: .5; } }
+/* any page but Home while it reads (cold test 3, M21): shown after a beat, so a quick page never flashes it */
+.page-loading { animation: mtin .2s .3s both; }
 @media (prefers-reduced-motion: reduce) { .home-skel i { animation: none; } }
 .mq-i .mq-why:not(.mq-keeps) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Build (#600 M16 phase 9): the job cards, Getting started, the sticky unsaved changes bar, the '+' insert and the diamond on a step */

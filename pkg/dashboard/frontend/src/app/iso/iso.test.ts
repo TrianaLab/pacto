@@ -345,6 +345,17 @@ describe('IsoStage', () => {
   });
 });
 
+// a platform's engraved name never sits where a platform in front of it draws over it (cold test 3, M12: "prod" over
+// "NO DOMAIN" on the service page)
+describe('platform names and the platforms in front', () => {
+  it('moves a name off a face the platform in front covers', () => {
+    const L = scene({ label: 't', nodes: [], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'no domain' }, { x: 0, y: 3, w: 6, d: 3, h: 1.5, label: 'prod' }] });
+    const back = L.plats.find((p) => p.name?.text === 'no domain' || p.title === 'no domain')!;
+    expect(back.name, 'its left face is covered, so it goes on the right face').not.toBeNull();
+    expect(back.name!.m, 'on the right face').toMatch(/^matrix\(\.866,-\.5/);
+  });
+});
+
 // a long model name wraps to a two-line plate instead of an ellipsis (#600 M15r)
 describe('plateLines', () => {
   it('breaks a long name after a separator, keeps a short one whole and cuts only past two lines', () => {

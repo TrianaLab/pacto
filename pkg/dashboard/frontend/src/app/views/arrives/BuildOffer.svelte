@@ -28,7 +28,7 @@
   void readMap().then((m) => (map = m));
 </script>
 
-<Crumb parts={[['Build', '#/build?home=1'], ['Offer something']]} />
+<Crumb parts={[['Build', '#/build'], ['Offer something']]} />
 <PageHeader title="Offer something to teams">{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}><span aria-hidden="true">+</span>{' '}New offering</a>{/snippet}</PageHeader>
 <p class="purpose">What teams can request, such as a database, and how it is built.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings are unknown, not none.</div>

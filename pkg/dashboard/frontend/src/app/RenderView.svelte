@@ -91,6 +91,8 @@
   <NotYet />
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
   <HomeSkel />
+{:else if res.kind === 'area' && shown !== res.key}
+  <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>

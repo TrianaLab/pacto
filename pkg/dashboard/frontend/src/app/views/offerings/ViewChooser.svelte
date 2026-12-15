@@ -19,7 +19,7 @@
 {#if !canon}
   <NotFound kind={kind === 'interface' ? 'Interface' : 'Adapter'} {name} back={['Offer something', '#/build/offer']} />
 {:else}
-  <Crumb parts={[['Build', '#/build?home=1'], ['Offer something', '#/build/offer'], [canon.n]]} />
+  <Crumb parts={[['Build', '#/build'], ['Offer something', '#/build/offer'], [canon.n]]} />
   <PageHeader title={canon.n} asOf={canon.asOf} />
   <p class="purpose">{kind === 'interface' ? 'An interface is what services ask for, the same on every platform.' : `An adapter builds ${canon.facts.interface || 'an interface'} on one platform.`} Open the offering that {kind === 'interface' ? 'implements' : 'binds'} it to see how it is built.</p>
   {#if offs.length}<ul class="rows" data-choose={kind} aria-label={plural(offs.length, 'offering')}>{#each offs as o (o)}<li><a class="t1" href="#/build/offer/{encodeURIComponent(o)}?tab=built">{o}</a></li>{/each}</ul>

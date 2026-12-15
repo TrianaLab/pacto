@@ -67,8 +67,10 @@ func TestParametersUntieredIsContract(t *testing.T) {
 
 func TestParametersNestedInheritsTier(t *testing.T) {
 	got := byPath(Parameters(decode(t, paramSchema)))
-	if d := got["backup.days"]; d.Tier != TierTunable || !d.Required {
-		t.Errorf("backup.days = %+v, want tunable from its parent, required by it", d)
+	// backup is optional, so days is required only once backup is set: no form marks it required (cold test 3, C8: an
+	// optional login's policy read as a required field)
+	if d := got["backup.days"]; d.Tier != TierTunable || d.Required {
+		t.Errorf("backup.days = %+v, want tunable from its parent, not required under an optional parent", d)
 	}
 	if k := got["backup.keep"]; k.Tier != TierContract || k.Required {
 		t.Errorf("backup.keep = %+v, want its own contract tier", k)
@@ -181,5 +183,12 @@ func TestParametersMarkDeprecated(t *testing.T) {
 	got := byPath(Parameters(decode(t, `{"type":"object","properties":{"backup":{"type":"boolean","deprecated":true},"class":{"type":"string"}}}`)))
 	if !got["backup"].Deprecated || got["class"].Deprecated {
 		t.Errorf("deprecated = %v / %v, want true / false", got["backup"].Deprecated, got["class"].Deprecated)
+	}
+}
+
+func TestParametersRequiredUnderARequiredParent(t *testing.T) {
+	got := byPath(Parameters(decode(t, `{"type":"object","required":["tls"],"properties":{"tls":{"type":"object","required":["issuer"],"properties":{"issuer":{"type":"string"}}}}}`)))
+	if !got["tls.issuer"].Required {
+		t.Errorf("tls.issuer = %+v, want required: its parent is required and requires it", got["tls.issuer"])
 	}
 }
