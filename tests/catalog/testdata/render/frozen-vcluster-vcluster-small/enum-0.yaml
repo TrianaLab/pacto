@@ -175,6 +175,9 @@ spec:
     chartRef:
         kind: OCIRepository
         name: pacto-installer-fixture-vcluster
+    commonMetadata:
+        labels:
+            pacto.trianalab.io/service: fixture
     install:
         remediation:
             retries: 5
