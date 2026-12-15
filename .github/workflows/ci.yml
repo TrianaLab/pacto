@@ -563,7 +563,7 @@ jobs:
 
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
-  # compared with controls-baseline.json) on 24 shards (on 18, once the demo's story ran at every boot, four ran past the 35 minutes), the journey
+  # compared with controls-baseline.json) on 48 shards (on 24, once every publish asked a fresh sign-in, three ran past the 35 minutes), the journey
   # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2, and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 8 (on six, each
@@ -580,30 +580,54 @@ jobs:
       matrix:
         include:
           - { leg: gate, shard: 1, of: 1 }
-          - { leg: crawl, shard: 1, of: 24 }
-          - { leg: crawl, shard: 2, of: 24 }
-          - { leg: crawl, shard: 3, of: 24 }
-          - { leg: crawl, shard: 4, of: 24 }
-          - { leg: crawl, shard: 5, of: 24 }
-          - { leg: crawl, shard: 6, of: 24 }
-          - { leg: crawl, shard: 7, of: 24 }
-          - { leg: crawl, shard: 8, of: 24 }
-          - { leg: crawl, shard: 9, of: 24 }
-          - { leg: crawl, shard: 10, of: 24 }
-          - { leg: crawl, shard: 11, of: 24 }
-          - { leg: crawl, shard: 12, of: 24 }
-          - { leg: crawl, shard: 13, of: 24 }
-          - { leg: crawl, shard: 14, of: 24 }
-          - { leg: crawl, shard: 15, of: 24 }
-          - { leg: crawl, shard: 16, of: 24 }
-          - { leg: crawl, shard: 17, of: 24 }
-          - { leg: crawl, shard: 18, of: 24 }
-          - { leg: crawl, shard: 19, of: 24 }
-          - { leg: crawl, shard: 20, of: 24 }
-          - { leg: crawl, shard: 21, of: 24 }
-          - { leg: crawl, shard: 22, of: 24 }
-          - { leg: crawl, shard: 23, of: 24 }
-          - { leg: crawl, shard: 24, of: 24 }
+          - { leg: crawl, shard: 1, of: 48 }
+          - { leg: crawl, shard: 2, of: 48 }
+          - { leg: crawl, shard: 3, of: 48 }
+          - { leg: crawl, shard: 4, of: 48 }
+          - { leg: crawl, shard: 5, of: 48 }
+          - { leg: crawl, shard: 6, of: 48 }
+          - { leg: crawl, shard: 7, of: 48 }
+          - { leg: crawl, shard: 8, of: 48 }
+          - { leg: crawl, shard: 9, of: 48 }
+          - { leg: crawl, shard: 10, of: 48 }
+          - { leg: crawl, shard: 11, of: 48 }
+          - { leg: crawl, shard: 12, of: 48 }
+          - { leg: crawl, shard: 13, of: 48 }
+          - { leg: crawl, shard: 14, of: 48 }
+          - { leg: crawl, shard: 15, of: 48 }
+          - { leg: crawl, shard: 16, of: 48 }
+          - { leg: crawl, shard: 17, of: 48 }
+          - { leg: crawl, shard: 18, of: 48 }
+          - { leg: crawl, shard: 19, of: 48 }
+          - { leg: crawl, shard: 20, of: 48 }
+          - { leg: crawl, shard: 21, of: 48 }
+          - { leg: crawl, shard: 22, of: 48 }
+          - { leg: crawl, shard: 23, of: 48 }
+          - { leg: crawl, shard: 24, of: 48 }
+          - { leg: crawl, shard: 25, of: 48 }
+          - { leg: crawl, shard: 26, of: 48 }
+          - { leg: crawl, shard: 27, of: 48 }
+          - { leg: crawl, shard: 28, of: 48 }
+          - { leg: crawl, shard: 29, of: 48 }
+          - { leg: crawl, shard: 30, of: 48 }
+          - { leg: crawl, shard: 31, of: 48 }
+          - { leg: crawl, shard: 32, of: 48 }
+          - { leg: crawl, shard: 33, of: 48 }
+          - { leg: crawl, shard: 34, of: 48 }
+          - { leg: crawl, shard: 35, of: 48 }
+          - { leg: crawl, shard: 36, of: 48 }
+          - { leg: crawl, shard: 37, of: 48 }
+          - { leg: crawl, shard: 38, of: 48 }
+          - { leg: crawl, shard: 39, of: 48 }
+          - { leg: crawl, shard: 40, of: 48 }
+          - { leg: crawl, shard: 41, of: 48 }
+          - { leg: crawl, shard: 42, of: 48 }
+          - { leg: crawl, shard: 43, of: 48 }
+          - { leg: crawl, shard: 44, of: 48 }
+          - { leg: crawl, shard: 45, of: 48 }
+          - { leg: crawl, shard: 46, of: 48 }
+          - { leg: crawl, shard: 47, of: 48 }
+          - { leg: crawl, shard: 48, of: 48 }
           - { leg: journeys, shard: 1, of: 2 }
           - { leg: journeys, shard: 2, of: 2 }
           - { leg: detectors, shard: 1, of: 8 }
