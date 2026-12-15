@@ -527,6 +527,8 @@ describe('seedRevision', () => {
     const old: Canvas = { env: 'test', scope: 'svc', nodes: [...c.nodes], edges: [{ id: 'use:svc:cache', kind: 'claim', from: 'stage:svc', to: 'use:svc:cache', pub: true }] };
     seedRevision(old, old.nodes[0], [], [{ name: 'cache', offering: 'cache' }], () => true);
     expect(old.edges.map((e) => e.id)).toEqual(['usec:svc:cache']);
+    // its box holds a values object of its own, so a value typed in its form is kept (the form writes into it)
+    expect(c.nodes.filter((n) => n.kind === 'offering').every((n) => n.values && typeof n.values === 'object')).toBe(true);
   });
 });
 

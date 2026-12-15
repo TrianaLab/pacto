@@ -58,7 +58,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}`);
     const c = counter();
     await c.click(view(page).locator('[data-svc-edit]'));
-    await expect(view(page).locator('.cb-root.embedded h2')).toHaveText(`Editing ${SVC}`);
+    // C1: the page in its full-height edit mode, at the top, with nothing of the overview under it
+    await expect(view(page).locator('.cb-root h1.cb-h1')).toHaveText(`Editing ${SVC}`);
+    await expect(view(page).locator('#s-more'), 'the overview folds away while editing').toHaveCount(0);
+    expect(await page.evaluate(() => scrollY), 'at the top').toBe(0);
     await ready(page);
     await view(page).locator('[data-cb-pq]').fill('postgresql');
     await c.click(view(page).locator('[data-cb-pal="off:postgresql"]'));
@@ -79,7 +82,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
     expect(c.n(), 'in at most 4 clicks').toBeLessThanOrEqual(4);
     await view(page).locator('[data-cb-done]').click();
-    await expect(view(page).locator('#svc-map .cb-root'), 'Done leaves editing').toHaveCount(0);
+    await expect(view(page).locator('.cb-root'), 'Done leaves editing').toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => scrollY), { message: 'C1: Done lands at the top of the page' }).toBe(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: an attachable lights only what the kernel pairs it with, and a refused pair names AttachmentNotAccepted', async ({ page }) => {
@@ -185,8 +189,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first(), 'the preview starts, or its refusal names its code').toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(view(page).locator('[data-cb-mode="preview"]'), 'the drawing shows the preview').toHaveAttribute('aria-pressed', 'true');
+    // C10: the Try button is now the running preview's status, and the Draft / Temporary environment switch says what it does
+    await expect(view(page).locator('[data-cb-preview]')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-preview-status]')).toContainText('Temporary environment');
+    await expect(view(page).locator('[data-cb-modewhy]')).toContainText('Draft shows what you are changing');
     await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await expect(bar).toContainText(/left/);
+    await expect(view(page).locator('[data-cb-openapp]').or(view(page).locator('[data-cb-noapp]')).first(), 'C10: an Open link, or why there is none').toBeVisible();
     expect(await geometry(page), 'a clean drawing in preview').toEqual([]);
     const mins = async () => { const t = (await bar.textContent()) ?? ''; const m = /(?:(\d+) h )?(\d+) min left/.exec(t); return m ? +(m[1] ?? 0) * 60 + +m[2] : 0; };
     // B10: the preview has its own row; its status, time left and every control fit inside it
@@ -202,7 +211,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const name = await page.evaluate(() => document.querySelector('[data-cb-pv] b')?.textContent?.replace(/^Temporary environment /, '') ?? '');
     // B10: the service page lists the running preview under Where it runs
     await page.evaluate((h) => { location.hash = h; }, `#/services/${SVC}`); await settled(page);
-    await expect(view(page).locator(`[data-svc-preview="${name}"]`)).toBeVisible({ timeout: 20_000 });
+    await expect(view(page).locator(`[data-svc-try][data-svc-preview="${name}"]`), 'C10: the Try button is the status of the preview').toContainText('Temporary environment', { timeout: 20_000 });
     await page.evaluate((h) => { location.hash = h; }, `#/build/service?env=${ENV}&preview=${name}`); await settled(page);
     await expect(view(page).locator('[data-cb-pv]')).toContainText(name, { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-extend]')).toBeVisible();
@@ -294,15 +303,21 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/offerings?tab=add&for=${SVC}`);
     await view(page).locator('[data-request="postgresql"]').click();
     await expect(page).toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));
-    await expect(view(page).locator('.cb-root.embedded h2.cb-h1')).toHaveText(`Editing ${SVC}`);
+    await expect(view(page).locator('.cb-root h1.cb-h1')).toHaveText(`Editing ${SVC}`);
     await expect(named(page, 'postgresql'), 'the offering is added').toBeVisible({ timeout: 30_000 });
     await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     await expect(view(page).locator('[data-cb-edgewords]')).toContainText(`${SVC} uses postgresql`);
     // C2: the real Secret name, the keys as environment variables with an example, optional names that read as names
     await expect(view(page).locator('[data-cb-secret]')).not.toContainText('{name}');
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
-    // M2: a bare lower-case key gets a prefixed suggestion, and the panel says the names are the same in every environment
-    await expect(view(page).locator('[data-cb-envmap]').first()).toHaveAttribute('placeholder', /^(e\.g\. POSTGRESQL_[A-Z_]+|Other name \(optional\))$/);
+    // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
+    // bulk button one short line
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets: [a-z_]+(, [a-z_]+)+\.$/);
+    await view(page).locator('[data-cb-rename] > summary').click();
+    await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
+    await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);
+    await expect(view(page).locator('[data-cb-envsuggest]')).toHaveText('Use POSTGRESQL_* names');
+    expect((await view(page).locator('[data-cb-envsuggest]').boundingBox())!.height, 'one line').toBeLessThan(40);
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('the variable names stay the same');
     await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
     // C1: one item in Your changes for the claim
@@ -314,10 +329,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
     await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/goes from \d+\.\d+\.\d+ to \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
     await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
-    // More > Request a resource opens the same builder
+    // C10: one name for adding a resource: More has no second Request a resource
     await open(page, `#/services/${SVC}`);
     await page.locator('main .view.on .ph-more > button').click();
-    await expect(page.locator('[data-svc-request]').first()).toHaveAttribute('href', `#/services/${SVC}?edit=1`);
+    await expect(page.locator('[data-svc-request]')).toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] happy: B4 the service page shows Data with Add, Add resource beside Uses and one Change that opens the builder; the palette has the commands', async ({ page }) => {
@@ -327,8 +342,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('#s-uses-h [data-svc-addres]')).toHaveText('Add resource');
     await expect(view(page).getByText(`Edit what ${SVC} uses`), 'no second entry point under the drawing').toHaveCount(0);
     await view(page).locator('[data-svc-change]').click();
-    await expect(view(page).locator('.cb-root.embedded')).toBeVisible();
-    await expect.poll(async () => (await view(page).locator('#svc-map').boundingBox())?.y ?? 9999, { message: 'Change brings the builder into view' }).toBeLessThan(400);
+    await expect(view(page).locator('.cb-root')).toBeVisible();
+    await expect.poll(async () => (await view(page).locator('.cb-root').boundingBox())?.y ?? 9999, { message: 'C1: Change opens the editor at the top' }).toBeLessThan(150);
     await expect(view(page).locator('[data-cb-preview]'), 'where Try in a temporary environment lives').toHaveText('Try in a temporary environment');
     // Add on the Data section searches the Add list for a database
     await open(page, `#/services/${SVC}?edit=1&find=database`);
@@ -341,6 +356,11 @@ test.describe('UC-SERVICE-BUILD', () => {
       await page.locator('#sq').fill(q);
       await expect(page.locator('#sres [role=option]').filter({ hasText: t }).first(), q).toBeVisible({ timeout: 10_000 });
     }
+    // C1: the palette's Change opens the same full-height editor, never the overview
+    await page.locator('#sq').fill('change');
+    await page.locator('#sres [role=option]').filter({ hasText: `Change ${SVC}` }).first().click();
+    await expect(view(page).locator('.cb-root h1.cb-h1')).toHaveText(`Editing ${SVC}`);
+    await expect(view(page).locator('#s-more')).toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: B1 a certificate asks for its host and issuer and the review blocks while they are empty; a block runs today only when a target runs it', async ({ page }) => {
@@ -414,6 +434,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
     await name.fill('payments-notify'); await name.press('Tab');
     await expect(view(page).locator('h1')).toHaveText('Build payments-notify');
+    // M18: the status line says the new name, and Tab from the name never lands on Remove
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-notify');
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-cb-remove')), 'Remove is later in the tab order').toBe(false);
     await expect(view(page).locator('[data-cb-name-err]')).toHaveCount(0);
   });
 
@@ -461,7 +484,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(tag).toHaveAttribute('title', /^It attaches: drag it onto .+, and the platform sets it up there\. No service calls it\.$/);
   });
 
-  test('[UC-SERVICE-BUILD] edge: the wheel over the drawing scrolls the page; Ctrl and the wheel zoom it', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: the wheel over the drawing is left to the page; Ctrl and the wheel zoom it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await open(page, `#/services/${SVC}?edit=1`); await ready(page);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -469,8 +492,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.mouse.move(b.x + b.width / 2, Math.min(b.y + 40, 700));
     const zoom = () => room(page).locator('.visually-hidden[aria-live]').first().textContent();
     const z0 = await zoom();
+    // the editor is the whole page (cold test 3 C1), so nothing scrolls: the wheel is left to the page, never taken
+    await page.evaluate(() => addEventListener('wheel', (e) => { (window as unknown as { wp: boolean }).wp = e.defaultPrevented; }, { once: true }));
     await page.mouse.wheel(0, 300);
-    await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page scrolled' }).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { wp?: boolean }).wp), { message: 'the wheel reached the page' }).toBe(false);
     expect(await zoom(), 'the drawing did not zoom').toBe(z0);
   });
 
@@ -499,7 +524,7 @@ test.describe('UC-SERVICE-BUILD', () => {
 
   test('[UC-SERVICE-BUILD] edge: M12 a refresh of ?edit=1 keeps you editing; C2 the review drawer shows its title and close control above the page, in plain sentences', async ({ page }) => {
     await open(page, `#/services/${SVC}?edit=1`);
-    await expect(view(page).locator('.cb-root.embedded'), 'the editor opens from the address').toBeVisible({ timeout: 20_000 });
+    await expect(view(page).locator('.cb-root'), 'the editor opens from the address').toBeVisible({ timeout: 20_000 });
     await ready(page);
     // M11: nothing to publish looks disabled
     await expect(view(page).locator('[data-cf-review]')).toHaveText('Nothing to publish');
@@ -532,12 +557,18 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(lines).toContain('Connection: certificate is attached to postgresql');
     // the allowed issuers are a dropdown (the native select is drawn as the app's own combobox right after it)
     await expect(view(page).locator('.cb-side select[name="p.issuer"] + .dd [role="combobox"]'), 'C4: the issuer is a choice of the allowed ones').toBeVisible();
+    // cold test 3 C4: an in-cluster target gets the internal issuer, each option says when it fits, and the host says why
+    await expect(view(page).locator('.cb-side select[name="p.issuer"]')).toHaveValue('internal-ca');
+    await expect(view(page).locator('[data-cb-issuers] li')).toHaveCount(2);
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('the name the app reaches postgresql by');
+    await expect(view(page).locator('[data-sf-help="host"]'), 'M4: the allowed domains are said once').not.toContainText('Allowed domains:');
+    // M6: Produces waits for the plan to list objects (the certificate has no host yet, so nothing plans)
+    await expect(view(page).locator('[data-cb-tab="produces"]')).toHaveCount(0);
     await expect(view(page).locator('[data-cb-tab="settings"]')).toHaveAttribute('aria-selected', 'true');
-    expect(await view(page).locator('[data-cb-tab="settings"]').evaluate((e) => getComputedStyle(e).fontWeight), 'the tab that shows is marked').not.toBe(await view(page).locator('[data-cb-tab="produces"]').evaluate((e) => getComputedStyle(e).fontWeight));
+    expect(await view(page).locator('[data-cb-tab="settings"]').evaluate((e) => getComputedStyle(e).fontWeight), 'the tab that shows is marked').not.toBe(await view(page).locator('[data-cb-tab="live"]').evaluate((e) => getComputedStyle(e).fontWeight));
     await view(page).locator('.cb-side').evaluate((e) => { e.scrollTop = e.scrollHeight; });
     await named(page, 'postgresql').click();
     await expect.poll(() => view(page).locator('.cb-side').evaluate((e) => e.scrollTop), { message: 'the next block opens at its top' }).toBe(0);
-    await view(page).locator('[data-cb-tab="produces"]').click();
     await expect(view(page).locator('.cb-side'), 'plain wording').not.toContainText('names no object');
   });
 
@@ -560,12 +591,27 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.waitForTimeout(800);
     expect(await vb(), 'the camera stays where it was').toBe(before);
     expect(await geometry(page), 'a clean drawing after the publish').toEqual([]);
+    // C12: selecting the published box shows that box, never its connection; its own code opens in the shared Code view
+    await named(page, 'postgresql').click();
+    await expect(view(page).locator('.cb-side h2')).toContainText('postgresql');
+    await expect(view(page).locator('[data-cb-edgewords]')).toHaveCount(0);
+    await view(page).locator('.cb-blkacts [data-code]').click();
+    const code = page.locator('#dlg-root');
+    await expect(code.locator('[data-codefile="0"], .codeview').first()).toBeVisible();
+    await expect(code).toContainText('postgresql.yaml');
+    await expect(code, 'no unexplained internal terms').not.toContainText(/\bOCI\b|GitOps|operator/);
+    await page.keyboard.press('Escape');
+    await expect(code.locator('.codeview')).toHaveCount(0);
+    // M19: one name for each control: the Details panel and the Legend
+    await expect(view(page).locator('[data-cb-sidetoggle]')).toHaveText('Details panel');
+    await expect(room(page).locator('[data-iso-leg]')).toHaveText('Legend');
   });
 
   test('[UC-SERVICE-BUILD] happy: C7 the service page offers Try a change in a temporary environment, which opens this builder with its Try button; M6 a backup schedule reads in words', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await page.locator('main .view.on .ph-more > button').click();
-    const t = page.locator('[data-svc-try]').first();
+    // C10: Try in a temporary environment is a primary action beside Change, never under More
+    const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
+    await expect(t).toHaveText('Try in a temporary environment');
     await expect(t).toHaveAttribute('href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);

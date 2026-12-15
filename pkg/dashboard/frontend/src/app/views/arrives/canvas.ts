@@ -607,8 +607,9 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
   for (const cfg of cfgs) {
     const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
     if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
+    if (n && !n.values) n.values = {}; // a draft saved before boxes held their values
     if (n || !known(cfg.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true });
+    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, values: {} });
     c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const d of deps) {
@@ -616,7 +617,7 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
     const id = `use:${svc.name}:${d.name}`, eid = `usec:${svc.name}:${d.name}`, was = c.edges.find((x) => x.id === id);
     if (was) was.id = eid;
     if (c.nodes.some((x) => x.id === id) || cfgs.some((x) => x.offering === d.offering) || owned((x) => x.offering === d.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true });
+    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true, values: {} });
     c.edges.push({ id: eid, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const cfg of cfgs) for (const u of cfg.uses) {
