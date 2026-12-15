@@ -117,6 +117,13 @@ func coreFindings(core map[string]any) []string {
 	if !schemax.ReservedExtensions(props[schemax.ExtensionsProperty]) {
 		out = append(out, `lacks the reserved property extensions: {"type": "object"}`)
 	}
+	for _, s := range schemax.Slots(core) {
+		// ponytail: until the kernel resolves any served name, a use names
+		// gateway, the one it resolves.
+		if s.Kind == schemax.SlotUse && s.Serves != "gateway" {
+			out = append(out, "has a use at "+s.Path+" of "+s.Serves+", and only gateway resolves as a served name")
+		}
+	}
 	if schemax.UsesKeyword(core, schemax.OwnerKeyword) {
 		out = append(out, "marks a field "+schemax.OwnerKeyword+", which only an adapter's extensions schema carries")
 	}

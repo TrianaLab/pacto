@@ -126,20 +126,12 @@ var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityP
 // configuration's name. JSON Schema validation ignores it.
 const DependencyKeyword = "x-pacto-dependency"
 
-// ServiceKeyword, on the root property gateway (GatewayProperty) of an
-// offering's schema, names the offering another service must provide: the
-// value is that service's name, a reference across services the block
-// kernel resolves and pins by digest in the plan. Only the gateway
-// offering is referenced across services (ServiceOfferings). JSON Schema
-// validation ignores it.
+// ServiceKeyword, on any property of an offering's schema, names what
+// another service must serve (an interface's serves[].name): the value is
+// that service's name, a reference across services the block kernel
+// resolves and pins by digest in the plan. Slots reads it as a use. JSON
+// Schema validation ignores it.
 const ServiceKeyword = "x-pacto-service"
-
-// GatewayProperty is the one property a ServiceKeyword may sit on, so the
-// services that use a gateway are read from values.gateway alone.
-const GatewayProperty = "gateway"
-
-// ServiceOfferings are the offerings a ServiceKeyword may name.
-var ServiceOfferings = []string{"gateway"}
 
 // InterfaceKeyword, on a string property, names the sibling numeric
 // property the port of the consumer's interface the value names fills:
@@ -184,11 +176,11 @@ func Dependency(node map[string]any) (offering string, ok bool) {
 	return offering, k8sname.Label(offering)
 }
 
-// Service is the offering the service node's value names must provide,
-// when it is one of ServiceOfferings.
-func Service(node map[string]any) (offering string, ok bool) {
-	offering, _ = node[ServiceKeyword].(string)
-	return offering, slices.Contains(ServiceOfferings, offering)
+// Service is the name the service node's value names must serve, when
+// node declares one as a string.
+func Service(node map[string]any) (serves string, ok bool) {
+	serves, _ = node[ServiceKeyword].(string)
+	return serves, serves != ""
 }
 
 // Interface is the sibling property the port of the interface node's value

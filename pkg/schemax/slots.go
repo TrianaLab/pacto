@@ -70,7 +70,7 @@ func walkSlots(node any, prefix string, out *[]Slot) {
 		if offering, ok := Dependency(sub); ok {
 			s.Kind, s.Offering = SlotNeed, offering
 			*out = append(*out, s)
-		} else if serves, _ := sub[ServiceKeyword].(string); serves != "" {
+		} else if serves, ok := Service(sub); ok {
 			s.Kind, s.Serves, s.Fills = SlotUse, serves, fills(sub[FillsKeyword])
 			*out = append(*out, s)
 		}

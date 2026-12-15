@@ -119,6 +119,9 @@ func TestInterfaceCoreRules(t *testing.T) {
 				"certificate": map[string]any{"type": "string", "x-pacto-dependency": "certificate"},
 				"host":        map[string]any{"type": "string"}}}
 		}, "neither a required entry nor a default, so an omitted value means different things across adapters: tls"},
+		"a use of another served name": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
+			props(core)["backend"] = map[string]any{"type": "string", "x-pacto-tier": "contract", "x-pacto-service": "otlp"}
+		}, "has a use at backend of otlp, and only gateway resolves as a served name"},
 		"no tier": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			delete(props(core)["storageGi"].(map[string]any), "x-pacto-tier")
 		}, "no x-pacto-tier (contract or tunable): storageGi"},

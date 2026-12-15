@@ -90,6 +90,10 @@ func TestOpenPathsUnknownKeywordValues(t *testing.T) {
 "gateway":{"type":"string","x-pacto-service":"gateway"},
 "edge":{"type":"string","x-pacto-service":"gateway"},
 "db":{"type":"string","x-pacto-service":"postgresql"},
+"backend":{"type":"string","x-pacto-service":"otlp","x-pacto-fills":{"endpoint":"endpoints.otlp"}},
+"odd":{"type":"string","x-pacto-service":3},
+"lone":{"type":"string","x-pacto-fills":{"endpoint":"endpoints.otlp"}},
+"mixed":{"type":"string","x-pacto-service":"otlp","x-pacto-fills":{"endpoint":7}},
 "interface":{"type":"string","x-pacto-interface":"port"},
 "api":{"type":"string","x-pacto-interface":"no such-name"},
 "x-pacto-allowed":{"type":"string","default":{"x-pacto-allowed":"nope"}},
@@ -98,8 +102,8 @@ func TestOpenPathsUnknownKeywordValues(t *testing.T) {
 {"if":{"required":["zone"]},"then":{"required":["tls"],"x-pacto-refusal":"MadeUpCode"}},
 {"then":{"x-pacto-refusal":"ALLOWED_LIST_UNCHECKED"}}]}`)
 	want := []string{"schema.allOf[1].then.x-pacto-refusal", "schema.allOf[2].then.x-pacto-refusal", "schema.properties.api.x-pacto-interface",
-		"schema.properties.bad.x-pacto-dependency", "schema.properties.db.x-pacto-service", "schema.properties.edge.x-pacto-service",
-		"schema.properties.lower.x-pacto-below", "schema.properties.zone.x-pacto-allowed"}
+		"schema.properties.bad.x-pacto-dependency", "schema.properties.lone.x-pacto-fills", "schema.properties.lower.x-pacto-below",
+		"schema.properties.mixed.x-pacto-fills", "schema.properties.odd.x-pacto-service", "schema.properties.zone.x-pacto-allowed"}
 	if got := OpenPaths(doc); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -123,15 +127,17 @@ func TestRefusalKeywordUsesCatalog(t *testing.T) {
 	}
 }
 
-// TestServiceAndInterfaceKeywords: x-pacto-service reads only the
-// offerings a service may be referenced by, x-pacto-interface a sibling
-// property name.
+// TestServiceAndInterfaceKeywords: x-pacto-service reads any string, a
+// served name, x-pacto-interface a sibling property name.
 func TestServiceAndInterfaceKeywords(t *testing.T) {
 	if got, ok := Service(map[string]any{ServiceKeyword: "gateway"}); !ok || got != "gateway" {
 		t.Error(got)
 	}
-	if _, ok := Service(map[string]any{ServiceKeyword: "postgresql"}); ok {
-		t.Error("a postgresql service reference read")
+	if got, ok := Service(map[string]any{ServiceKeyword: "otlp"}); !ok || got != "otlp" {
+		t.Error(got)
+	}
+	if _, ok := Service(map[string]any{ServiceKeyword: 3}); ok {
+		t.Error("a number read as a served name")
 	}
 	if got, ok := Interface(map[string]any{InterfaceKeyword: "port"}); !ok || got != "port" {
 		t.Error(got)

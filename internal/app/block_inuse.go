@@ -188,7 +188,8 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 		}
 	}
 	if kind == block.KindService {
-		out = append(out, routeUses(snap, name)...)
+		routes, why := routeUses(snap, name)
+		out, partial = append(out, routes...), cmp.Or(partial, why)
 	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
@@ -200,11 +201,13 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 }
 
 // routeUses is a use per route behind the gateway service gateway: each
-// configuration of a service's newest contract read whose values.gateway
-// names it (the one property x-pacto-service may close), sorted by
-// service and route.
-func routeUses(snap *fleet.FleetSnapshot, gateway string) []block.Use {
+// configuration of a service's newest contract read that sets a use of
+// gateway (fleet.ConfigurationSlots) to it, sorted by service and route.
+// A configuration whose slots do not read and that sets the name anywhere
+// in its values makes the answer partial: whether it routes is unknown.
+func routeUses(snap *fleet.FleetSnapshot, gateway string) ([]block.Use, string) {
 	var out []block.Use
+	var unread []string
 	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
 		rec := snap.Services[key]
 		rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
@@ -212,12 +215,56 @@ func routeUses(snap *fleet.FleetSnapshot, gateway string) []block.Use {
 			continue
 		}
 		for _, cfg := range rev.Contract.Configurations {
-			if cfg.Values[schemax.GatewayProperty] == gateway {
+			slots, why := fleet.ConfigurationSlots(snap, rev, cfg.Name)
+			if why != "" && setsAnywhere(cfg.Values, gateway) {
+				unread = append(unread, rec.Name+" "+cfg.Name+" ("+why+")")
+			}
+			if slices.ContainsFunc(slots, func(s schemax.Slot) bool {
+				return s.Kind == schemax.SlotUse && s.Serves == gatewayServes && valueAtPath(cfg.Values, s.Path) == gateway
+			}) {
 				out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " route " + cfg.Name, Route: cfg.Name})
 			}
 		}
 	}
-	return out
+	if len(unread) > 0 {
+		return out, "the slots of " + strings.Join(unread, ", ") + " were not read, so whether they route through " + gateway + " is unknown"
+	}
+	return out, ""
+}
+
+// gatewayServes is the served name a route's gateway use names.
+const gatewayServes = "gateway"
+
+// valueAtPath is the value of values at the dotted path, nil when it holds
+// none.
+func valueAtPath(values map[string]any, path string) any {
+	var v any = values
+	for seg := range strings.SplitSeq(path, ".") {
+		m, _ := v.(map[string]any)
+		v = m[seg]
+	}
+	return v
+}
+
+// setsAnywhere reports whether v holds the string s at any depth.
+func setsAnywhere(v any, s string) bool {
+	switch x := v.(type) {
+	case string:
+		return x == s
+	case map[string]any:
+		for _, sub := range x {
+			if setsAnywhere(sub, s) {
+				return true
+			}
+		}
+	case []any:
+		for _, sub := range x {
+			if setsAnywhere(sub, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // importedUses is, for an imported catalog, each block imported from it

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // AnnotationFrom names, on every object a plan renders, the canvas node or
@@ -118,13 +120,15 @@ func objectName(parts ...string) string {
 // NetworkInput is what the NetworkPolicies of one service in one
 // environment are rendered from: its contract, the contract of each
 // provider it depends on and the endpoint of the adapter that serves each
-// of its data configurations there, by name (ReadNetwork), and whether the
-// cluster's CNI enforces FQDN egress policies.
+// of its data configurations there, by name (ReadNetwork), the slots of
+// each configuration's offering schema, by configuration name, and whether
+// the cluster's CNI enforces FQDN egress policies.
 type NetworkInput struct {
 	Service     *contract.Contract
 	Environment string
 	Providers   map[string]*contract.Contract
 	Endpoints   map[string]producer.Endpoint
+	Uses        map[string][]schemax.Slot
 	FQDN        bool
 }
 
@@ -201,7 +205,7 @@ func Network(in NetworkInput) ([]Object, []refusal.Refusal, []Note) {
 		}
 	}
 	for _, cfg := range c.Configurations {
-		if route(cfg) {
+		if route(cfg, in.Uses[cfg.Name]) {
 			n.route(cfg)
 		} else if e, ok := in.Endpoints[cfg.Name]; ok {
 			n.data(cfg, e)
@@ -302,14 +306,13 @@ func (n *network) external(d contract.Dependency) {
 	}
 }
 
-// route reports whether cfg is a route: it names an interface or a
-// gateway.
-// ponytail: read from values alone; read the offering's x-pacto-interface
-// property when a route offering names them otherwise.
-func route(cfg contract.Configuration) bool {
+// route reports whether cfg, whose offering's schema has slots, is a
+// route: it names an interface or a gateway.
+// ponytail: the interface is read from values alone; read the offering's
+// x-pacto-interface property when a route offering names it otherwise.
+func route(cfg contract.Configuration, slots []schemax.Slot) bool {
 	_, iface := cfg.Values["interface"].(string)
-	_, gw := cfg.Values[schemax.GatewayProperty].(string)
-	return iface || gw
+	return iface || len(useValues(cfg, slots, gatewayOffering)) > 0
 }
 
 // route adds the ingress of route cfg: from the pods of the gateway it
@@ -334,8 +337,8 @@ func (n *network) route(cfg contract.Configuration) {
 		return
 	}
 	peer := map[string]any{"namespaceSelector": map[string]any{}}
-	if gw, ok := cfg.Values[schemax.GatewayProperty].(string); ok {
-		peer = podsOf(map[string]string{LabelService: gw})
+	if gw := useValues(cfg, n.in.Uses[cfg.Name], gatewayOffering); len(gw) > 0 {
+		peer = podsOf(map[string]string{LabelService: gw[0]})
 	}
 	n.policy(RouteID(svc, cfg.Name), []any{map[string]any{"from": []any{peer}, "ports": []any{port(p, "")}}}, nil, svc, "route", cfg.Name)
 }
@@ -381,7 +384,7 @@ type ReadFile func(ref, file string) ([]byte, error)
 // the same policies from the same contract.
 func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput, []Note) {
 	read = pinnedOnly(read)
-	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}}
+	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}, Uses: map[string][]schemax.Slot{}}
 	var notes []Note
 	for _, d := range c.Dependencies {
 		if d.External || d.Ref == "" {
@@ -396,7 +399,13 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 		in.Providers[d.Name] = p
 	}
 	for _, cfg := range c.Configurations {
-		if cfg.Ref == "" || route(cfg) {
+		if cfg.Ref == "" {
+			continue
+		}
+		if slots := offeringSlots(cfg, read); slots != nil {
+			in.Uses[cfg.Name] = slots
+		}
+		if route(cfg, in.Uses[cfg.Name]) {
 			continue
 		}
 		e, err := endpointOf(cfg, env, read)
@@ -410,6 +419,26 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 		}
 	}
 	return in, notes
+}
+
+// offeringSlots are the slots of the schema of the offering configuration
+// cfg takes values for, nil when it cannot be read: such a configuration
+// reads as no route, and its endpoint read reports what failed.
+func offeringSlots(cfg contract.Configuration, read ReadFile) []schemax.Slot {
+	offering, err := contractAt(read, cfg.Ref)
+	if err != nil {
+		return nil
+	}
+	sel, code, _ := validation.SelectConfiguration(cfg, offering)
+	if code != "" || sel.Schema == "" {
+		return nil
+	}
+	data, err := read(cfg.Ref, path.Clean(sel.Schema))
+	if err != nil {
+		return nil
+	}
+	doc, _ := schemax.Parse(data, sel.Schema)
+	return schemax.Slots(doc)
 }
 
 // pinnedOnly is read refusing a reference that names no digest.

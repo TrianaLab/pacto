@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -195,22 +198,13 @@ func TestOfferingInUseReadsPastCatalogAdapters(t *testing.T) {
 	}
 }
 
-// TestBlockUsesCountsTheRoutesBehindAGateway: the routes whose
-// values.gateway names a gateway service are its uses, each naming its
-// route; a service with no contract read routes nothing, and deleting
-// the gateway is refused with the routes counted.
+// TestBlockUsesCountsTheRoutesBehindAGateway: the routes that set a use
+// of gateway (their offering's schema, read through fleet slots) to a
+// gateway service are its uses, each naming its route; a service with no
+// contract read routes nothing, and deleting the gateway is refused with
+// the routes counted.
 func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
-	snap := usesSnapshot()
-	edge, shop, blank := fleet.NewServiceKeyDomain("reg.io/acme", "edge-gw"), fleet.NewServiceKey("shop"), fleet.NewServiceKey("blank")
-	route := func(name, gw string) contract.Configuration {
-		return contract.Configuration{Name: name, Values: map[string]any{"gateway": gw}}
-	}
-	snap.Services[edge] = &fleet.ServiceRecord{Key: edge, Name: "edge-gw"}
-	snap.Services[shop] = &fleet.ServiceRecord{Key: shop, Name: "shop", Revisions: []fleet.RevisionKey{"s1"}}
-	snap.Services[blank] = &fleet.ServiceRecord{Key: blank, Name: "blank", Revisions: []fleet.RevisionKey{"b1"}}
-	snap.Revisions["s1"] = &fleet.ContractRevision{Key: "s1", ServiceKey: shop, Version: "1.0.0",
-		Contract: &contract.Contract{Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}}
-	snap.Revisions["b1"] = &fleet.ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	snap := routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`)
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
 	uses, err := NewService(nil, nil).blockUses(ctx, block.KindService, block.Ref{Repo: "reg.io/acme/edge-gw"})
 	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop route route-a", Route: "route-a"}, {Service: "shop", Place: "shop route route-b", Route: "route-b"}}) {
@@ -220,4 +214,58 @@ func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, "2 routes still use edge-gw (shop route route-a and shop route route-b)") {
 		t.Fatal(err)
 	}
+}
+
+// TestRouteUsesUnreadSlotsArePartial: a configuration whose offering
+// schema does not read, and that sets the gateway's name, leaves whether
+// it routes unknown; one that does not set it changes nothing.
+func TestRouteUsesUnreadSlotsArePartial(t *testing.T) {
+	snap := routesFleet(t, "")
+	if uses, why := routeUses(snap, "edge-gw"); len(uses) != 0 || !strings.Contains(why, "shop route-a") || strings.Contains(why, "shop db") {
+		t.Fatalf("%+v %q", uses, why)
+	}
+	if uses, why := routeUses(snap, "nowhere"); len(uses) != 0 || why != "" {
+		t.Fatalf("%+v %q", uses, why)
+	}
+	for v, want := range map[string]bool{"edge-gw": true, "x": false} {
+		if setsAnywhere(map[string]any{"a": []any{map[string]any{"b": v}}}, "edge-gw") != want || setsAnywhere([]any{3}, "edge-gw") {
+			t.Errorf("%s", v)
+		}
+	}
+}
+
+// routesFleet holds the edge-gw gateway service, an http-route offering
+// whose schema is schema ("" for none in its bundle), shop with routes
+// route-a and route-b on edge-gw and db on another gateway, and blank,
+// whose contract was not read.
+func routesFleet(t *testing.T, schema string) *fleet.FleetSnapshot {
+	t.Helper()
+	const reg = "reg.io/acme"
+	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+	rev := func(c *contract.Contract, files fstest.MapFS) fleet.RawRevision {
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: files}, Domain: reg,
+			RequestedRef: "oci://" + reg + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest(c.Service.Name)}
+	}
+	files := fstest.MapFS{}
+	if schema != "" {
+		files["s.json"] = &fstest.MapFile{Data: []byte(schema)}
+	}
+	route := func(name, gw string) contract.Configuration {
+		return contract.Configuration{Name: name, Ref: "oci://" + reg + "/http-route@" + digest("http-route"), Values: map[string]any{"gateway": gw}}
+	}
+	revs := []fleet.RawRevision{
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"},
+			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "s.json"}}}, files),
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "edge-gw", Version: "1.0.0"}}, nil),
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "shop", Version: "1.0.0"},
+			Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}, nil),
+	}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: revs}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank := fleet.NewServiceKey("blank")
+	snap.Services[blank] = &fleet.ServiceRecord{Key: blank, Name: "blank", Revisions: []fleet.RevisionKey{"b1"}}
+	snap.Revisions["b1"] = &fleet.ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	return snap
 }

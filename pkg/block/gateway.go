@@ -13,8 +13,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
-// gatewayOffering is the one offering a route names across services
-// (schemax.ServiceOfferings).
+// gatewayOffering is the gateway offering, and the name it serves: the
+// one served name a use resolves across services until uses are generic.
 const gatewayOffering = "gateway"
 
 // gatewayRead is what the kernel read of the gateways a service plan's
@@ -42,8 +42,9 @@ func declaredContract(p Plan) *contract.Contract {
 }
 
 // gateways resolves each gateway the routes of service plan p name across
-// services: a configuration value at gateway whose offering's schema
-// closes it with x-pacto-service. Each names a service of p's registry,
+// services: a configuration value at a use (schemax.Slots) of its
+// offering's schema that serves gateway. Each names a service of p's
+// registry,
 // read at the head of its repository and pinned at that digest, which must
 // own a configuration of the gateway offering. A public route takes its
 // certificate from that gateway, so a gateway with no tls.certificate is
@@ -55,21 +56,53 @@ func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 		return out
 	}
 	for _, cfg := range declaredContract(p).Configurations {
-		name, set := cfg.Values[schemax.GatewayProperty].(string)
-		if !set || !k.namesService(ctx, cfg.Ref) {
+		if cfg.Ref == "" || len(cfg.Values) == 0 {
 			continue
 		}
-		at := "configurations." + cfg.Name + ".values." + schemax.GatewayProperty
-		tls, digest, r := k.gateway(ctx, serviceRegistry(p), name, at)
+		b, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(cfg.Ref)))
 		if r != nil {
-			out.refusals = append(out.refusals, *r)
 			continue
 		}
-		out.pins[name] = digest
-		out.impact = append(out.impact, Affected{Service: name, Why: "gateway " + name + " serves route " + cfg.Name + " of " + p.Name + "; the plan pins it at " + digest})
-		if cfg.Values["visibility"] == "public" && tls == "" {
-			out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
-				"route "+cfg.Name+" is public through gateway "+name+", which names no tls.certificate: attach a certificate to "+name+", or make the route internal"))
+		for _, s := range schemax.Slots(b.Params) {
+			name, set := slotValue(cfg, s).(string)
+			if s.Kind != schemax.SlotUse || s.Serves != gatewayOffering || !set {
+				continue
+			}
+			k.gatewayUse(ctx, p, cfg, name, "configurations."+cfg.Name+".values."+s.Path, &out)
+		}
+	}
+	return out
+}
+
+// gatewayUse resolves the gateway name route cfg of service plan p names
+// at at into out.
+func (k *Kernel) gatewayUse(ctx context.Context, p Plan, cfg contract.Configuration, name, at string, out *gatewayRead) {
+	tls, digest, r := k.gateway(ctx, serviceRegistry(p), name, at)
+	if r != nil {
+		out.refusals = append(out.refusals, *r)
+		return
+	}
+	out.pins[name] = digest
+	out.impact = append(out.impact, Affected{Service: name, Why: "gateway " + name + " serves route " + cfg.Name + " of " + p.Name + "; the plan pins it at " + digest})
+	if cfg.Values["visibility"] == "public" && tls == "" {
+		out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
+			"route "+cfg.Name+" is public through gateway "+name+", which names no tls.certificate: attach a certificate to "+name+", or make the route internal"))
+	}
+}
+
+// slotValue is the value cfg sets at slot s, nil when it sets none.
+func slotValue(cfg contract.Configuration, s schemax.Slot) any {
+	v, _ := valueAt(cfg.Values, strings.Split(s.Path, "."))
+	return v
+}
+
+// useValues are the use values cfg sets for the slots of its offering's
+// schema that serve serves, in slot order.
+func useValues(cfg contract.Configuration, slots []schemax.Slot, serves string) []string {
+	var out []string
+	for _, s := range slots {
+		if v, ok := slotValue(cfg, s).(string); ok && s.Kind == schemax.SlotUse && s.Serves == serves {
+			out = append(out, v)
 		}
 	}
 	return out
@@ -83,16 +116,6 @@ func serviceRegistry(p Plan) string {
 		return path.Dir(repoOf(KindService, "", p.Change.Name))
 	}
 	return p.Change.Registry
-}
-
-// namesService says the offering ref pins closes its gateway value with
-// x-pacto-service; a ref that does not resolve names none.
-func (k *Kernel) namesService(ctx context.Context, ref string) bool {
-	b, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(ref)))
-	props, _ := b.Params["properties"].(map[string]any)
-	node, _ := props[schemax.GatewayProperty].(map[string]any)
-	_, ok := schemax.Service(node)
-	return r == nil && ok
 }
 
 // gateway reads the gateway service name of registry at the head of its
