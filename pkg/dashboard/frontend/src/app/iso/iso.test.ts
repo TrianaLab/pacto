@@ -360,6 +360,7 @@ describe('kindOfOffering (#600 M16 phase 13c)', () => {
     // a whole word, never a fragment: 'author' is no auth, an agent that is no sandbox family is no sandbox
     expect(kindOfOffering('author-api')).toBe('offering');
     expect(kindOfOffering('pay-agent')).toBe('offering');
+    expect(kindOfOffering('objectstore'), 'the demo platform\'s own object store').toBe('offering-bucket');
     expect(kindOfOffering('certmanager')).toBe('offering');
     // the interface family decides before the name
     expect(kindOfOffering('redis-backup', 'backup')).toBe('offering-backup');

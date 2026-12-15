@@ -117,7 +117,7 @@ export function plateLines(s: string, n = 22): [string] | [string, string] {
 const OFF_FAM: Record<string, string> = { relational: 'database', keyvalue: 'cache', queue: 'queue', object: 'bucket', certificate: 'certificate', dns: 'dns', route: 'route',
   gateway: 'gateway', authentication: 'identity', secrets: 'secrets', telemetry: 'observability', backup: 'backup', agent: 'sandbox', cluster: 'cluster', model: 'model' };
 const OFF_WORD: Record<string, string> = { ...OFF_FAM, agent: '', postgres: 'database', postgresql: 'database', mysql: 'database', database: 'database', db: 'database', rds: 'database',
-  redis: 'cache', cache: 'cache', memcached: 'cache', kafka: 'queue', topic: 'queue', sqs: 'queue', rabbitmq: 'queue', bucket: 'bucket', s3: 'bucket', minio: 'bucket',
+  redis: 'cache', cache: 'cache', memcached: 'cache', kafka: 'queue', topic: 'queue', sqs: 'queue', rabbitmq: 'queue', bucket: 'bucket', s3: 'bucket', minio: 'bucket', objectstore: 'bucket', blob: 'bucket',
   cert: 'certificate', tls: 'certificate', ingress: 'route', auth: 'identity', oidc: 'identity', sso: 'identity', identity: 'identity', secret: 'secrets', vault: 'secrets',
   observability: 'observability', monitoring: 'observability', metrics: 'observability', logging: 'observability', tracing: 'observability', snapshot: 'backup',
   sandbox: 'sandbox', vcluster: 'cluster', llm: 'model' };
