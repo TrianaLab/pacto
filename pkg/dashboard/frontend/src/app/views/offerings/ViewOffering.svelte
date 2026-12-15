@@ -91,7 +91,7 @@
     <AuditSection page={page!.audit} objs={[name]} ref="offering/{name}" />
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
-    {#if o.summary}<p class="purpose">{o.summary}</p>{/if}
+    {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => t.k).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{worksIn}</dd>{/if}</dl>
     <Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />

@@ -31,7 +31,7 @@ export const wrapAt = (t: string, px: number, cw: number): Lines => {
 // Two lines at most; when the second still needs an ellipsis, the label steps down one font size first.
 export const wrap2 = (t0: unknown, px: number, cw: number): Lines => {
   const t = String(t0 ?? ''); if (fitW(t, cw) <= px) return [t]; const W2 = wrapAt(t, px, cw);
-  return W2[1].endsWith('…') && FIT_FONT[cw === 8.6 ? 7.4 : 6.4] ? Object.assign(wrapAt(t, px, cw === 8.6 ? 7.4 : 6.4), { small: true }) : W2;
+  return W2[1]?.endsWith('…') && FIT_FONT[cw === 8.6 ? 7.4 : 6.4] ? Object.assign(wrapAt(t, px, cw === 8.6 ? 7.4 : 6.4), { small: true }) : W2;
 };
 // Every line it takes: a drill's failing node keeps its whole cause (#600 M15o2). It breaks only where a word ends (cold
 // test minor 2): a space, a dash, underscore, slash, dot or colon inside a name or a code; a word with none stays on

@@ -101,4 +101,9 @@ describe('wrapping a label', () => {
     expect(wrapAt('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
     expect(wrapAll('a declared dependency is unresolved', 140, 6.2)).toEqual(['a declared', 'dependency is', 'unresolved']);
   });
+  // a word with no place to break wraps to one line, which two-line wrapping keeps (a live target's long name crashed it)
+  it('keeps a one-line wrap of a word with no break in two-line wrapping', async () => {
+    const { wrap2 } = await import('./focus.ts');
+    expect(wrap2('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
+  });
 });
