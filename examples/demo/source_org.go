@@ -58,9 +58,10 @@ func orgRevisions(golden string) ([]fleet.RawRevision, map[string]*contract.Bund
 	return out, refs, nil
 }
 
-// orgTargets are where the generated services run on the hub: production
-// and staging. Four fail their runtime checks in production; every target is
-// fresh.
+// orgTargets are where the generated services run on the hub: prod and
+// test, the environments their Stages deliver to (source_delivery_org.go),
+// so every screen names the same two. Four fail their runtime checks in
+// prod; every target is fresh.
 func orgTargets() []fleet.RawTarget {
 	fresh := demoNow().Add(-20 * time.Minute)
 	var out []fleet.RawTarget
@@ -68,7 +69,7 @@ func orgTargets() []fleet.RawTarget {
 		if !s.Deployed() {
 			continue
 		}
-		prod := orgTarget(s, s.Domain, "production", "eu-west-1", 0, fresh)
+		prod := orgTarget(s, s.Domain, story.Prod, "eu-west-1", 0, fresh)
 		if s.Failing {
 			prod.Compliance = fleet.StatusNonCompliant
 			prod.Findings = []finding.Finding{
@@ -76,14 +77,14 @@ func orgTargets() []fleet.RawTarget {
 				{Code: finding.CodeInterfaceProtocolMismatch, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "api"}, Message: "the api interface answers with a protocol other than the declared OpenAPI one"},
 			}
 		}
-		out = append(out, prod, orgTarget(s, s.Domain+"-staging", "staging", "eu-west-1", 1, fresh))
+		out = append(out, prod, orgTarget(s, s.Domain+"-"+story.Test, story.Test, "eu-west-1", 1, fresh))
 		if s.Name == orgShowcase {
 			// its main production target records the digest of the contract it
 			// runs, so the fleet links it to that revision exactly, not by tag
 			out[len(out)-2].Digest = orgDigest("contract", s.Name, s.Version(0))
 			// more than a page of places: its production in a dozen regions
 			for _, r := range orgfleet.ShowcaseRegions {
-				out = append(out, orgTarget(s, s.Domain+"-"+r, "production", r, 0, fresh))
+				out = append(out, orgTarget(s, s.Domain+"-"+r, story.Prod, r, 0, fresh))
 			}
 		}
 	}
@@ -105,7 +106,7 @@ func orgMemberTargets(member string) []fleet.RawTarget {
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
 		if s.Deployed() && s.I%3 == 0 && (s.I/3)%2 == at.k {
-			out = append(out, orgTarget(s, at.prefix+s.Domain, "production", at.region, 0, fresh))
+			out = append(out, orgTarget(s, at.prefix+s.Domain, story.Prod, at.region, 0, fresh))
 		}
 	}
 	return out
@@ -207,8 +208,8 @@ func orgAudit(q *fleet.Query) []auditDemoObject {
 
 // orgProvisioning is what the platform adapters report about orgShowcase's
 // claims, each claim's phase: postgresql, redis
-// and the object store are Ready in production for the revision production
-// runs and in staging for the next one, which test runs, and Requested for the
+// and the object store are Ready in prod for the revision prod
+// runs and in test for the next one, and Requested for the
 // held major, the newest revision, whose phase a claim shows. Dated off the
 // demo clock, so they stay current.
 func orgProvisioning() []fleet.RawProvisioning {
@@ -216,7 +217,7 @@ func orgProvisioning() []fleet.RawProvisioning {
 	s, _ := orgByName(orgShowcase)
 	prov := map[string]string{"postgresql": "platform-db", "redis": "platform-cache", "objectstore": "platform-storage"}
 	var out []fleet.RawProvisioning
-	for m, env := range []string{"production", "staging"} {
+	for m, env := range []string{story.Prod, story.Test} {
 		v := s.Version(m)
 		for _, name := range []string{"postgresql", "redis", "objectstore"} {
 			out = append(out, fleet.RawProvisioning{Service: s.Name, Digest: orgDigest("contract", s.Name, v), Kind: "dependency", Name: name,
@@ -224,7 +225,7 @@ func orgProvisioning() []fleet.RawProvisioning {
 				Outcome: string(evidence.Observed), Producer: "platform-adapter", ObservedAt: at})
 		}
 	}
-	for _, env := range []string{"production", "staging"} {
+	for _, env := range []string{story.Prod, story.Test} {
 		for _, name := range []string{"postgresql", "redis", "objectstore"} {
 			out = append(out, fleet.RawProvisioning{Service: s.Name, Digest: orgDigest("contract", s.Name, orgHeldMajor), Kind: "dependency", Name: name,
 				Environment: env, Provider: prov[name], Phase: string(evidence.PhaseRequested),

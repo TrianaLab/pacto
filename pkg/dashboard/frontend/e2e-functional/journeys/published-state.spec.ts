@@ -1,9 +1,10 @@
 // What a publish leaves behind (cold test 2, B1 B2 B3 C3 C6): a database published from the builder reaches every section
 // of the service page (Data, Uses, the header and Where it runs, which say it is published and not delivered yet), the
 // Audit log and Changes; the next review starts from the version just published, shows a diff and draws the database once.
-// A service created from a golden path is found by search the moment it is published, marked not delivered yet.
+// A service created from a golden path is found by search the moment it is published, marked not delivered yet, and lands
+// in its owner team's domain on Home.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE } from './lib';
+import { test, expect, open, view, settled, api, LIVE } from './lib';
 
 const SVC = 'payments-webhooks';
 const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n[data-name^="${prefix}"]`);
@@ -64,8 +65,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('[data-cf-yaml="file"]'), 'the whole file one click away').toContainText('pactoVersion');
   });
 
-  test('[UC-SERVICE-BUILD] edge: a service created from a golden path is found by search as soon as it is published, marked not delivered yet', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: a service created from a golden path is found by search as soon as it is published, marked not delivered yet, in its team\'s domain', async ({ page }) => {
     const name = 'payments-notifier-e2e';
+    // Home's payments group, by the map Home draws
+    const payments = async () => ((await api(page, 'GET', '/api/fleet/map?groupBy=domain')).body.groups as { key: string; services: number }[]).find((g) => g.key === 'payments')?.services ?? 0;
+    await open(page, '#/');
+    const before = await payments();
     await open(page, '#/golden-paths/http-service/create');
     await view(page).getByLabel(/^Name/).first().fill(name);
     const owner = view(page).getByLabel(/^Owner/).first();
@@ -79,5 +84,6 @@ test.describe('UC-SERVICE-BUILD', () => {
     const hit = page.locator(`#search [role=option][data-h="#/services/${name}"]`);
     await expect(hit, 'search finds it').toBeVisible({ timeout: 10_000 });
     await expect(hit, 'marked not delivered yet').toContainText('not delivered yet');
+    await expect.poll(payments, { message: 'Home counts it with team payments\' services' }).toBe(before + 1);
   });
 });

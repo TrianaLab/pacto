@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -254,5 +255,35 @@ func TestDemoRouteReachesBothServices(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("edge-gateway lists no route of %s: %+v", svc, gw.RoutesBehind)
+	}
+}
+
+// TestDemoCreatedServiceLandsInItsTeamsDomain (cold test 2, B3): a service
+// team payments creates from a golden path declares the domain the team's
+// services declare, so Home's payments count grows by one at the publish.
+func TestDemoCreatedServiceLandsInItsTeamsDomain(t *testing.T) {
+	h, w := reachDemo(t)
+	inPayments := func() int {
+		l, err := w.fold.cur.Load().Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, BusinessDomain: "payments"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Total
+	}
+	before := inPayments()
+	in := dashboard.CreateServiceInput{Path: httpServicePath, Name: "payments-notifier2", Owner: "payments", Namespace: "payments"}
+	var ans dashboard.CreateServiceAnswer
+	post(t, h, "/api/fleet/services", in, &ans)
+	if ans.Plan == nil || !strings.Contains(ans.Plan.Contract.Text, "  domain: payments\n") || !strings.Contains(ans.Plan.InitCLI, "--domain payments") {
+		t.Fatalf("plan = %+v refusal %+v %+v", ans.Plan, ans.Refusal, ans.Refusals)
+	}
+	in.IntentDigest = ans.Plan.IntentDigest
+	var signed dashboard.CreateServiceAcceptAnswer
+	post(t, h, "/api/fleet/services/accept", dashboard.CreateServiceAcceptInput{CreateServiceInput: in, Mode: "sign"}, &signed)
+	if !signed.Signed {
+		t.Fatalf("signed = %+v", signed)
+	}
+	if got := inPayments(); got != before+1 {
+		t.Errorf("payments holds %d services after the publish, want %d", got, before+1)
 	}
 }

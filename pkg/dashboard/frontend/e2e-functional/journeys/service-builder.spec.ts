@@ -346,8 +346,8 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: B1 a certificate asks for its host and issuer and the review blocks while they are empty; a block runs today only when a target runs it', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await named(page, SVC).click();
-    // no target of it reports the environment test (its targets run in staging and production): never It runs today
-    await expect(view(page).locator('[data-cb-runs]'), `nothing runs ${SVC} in ${ENV}`).toHaveText(/^Published, not running yet/);
+    // its targets run where its Stages deliver, test and prod, so a target runs it in test today
+    await expect(view(page).locator('[data-cb-runs]'), `a target runs ${SVC} in ${ENV}`).toHaveText(/^It runs today/);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');

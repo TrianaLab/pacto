@@ -46,6 +46,10 @@ import (
 // offering name, and ConsumablePartial says that read was partial.
 type CreateFrom struct {
 	Path, Owner, Namespace, Repository, Revision string
+	// Domain is the created service's service.domain: the one business
+	// domain its owner team's services declare (fleet.Query.OwnerDomain),
+	// empty to keep the golden path's.
+	Domain string
 	// Skeleton is the language the service starts from, among the golden
 	// path's skeletons; empty picks the only one.
 	Skeleton string
@@ -204,7 +208,7 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.dir = filepath.Join(pl.scratch, name)
 	// The sensitive files go to the scratch folder: the plan lists them and
 	// the block planner holds them for a person.
-	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
+	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Domain: c.Domain, Registry: path.Dir(repo)},
 		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
@@ -835,7 +839,8 @@ func createIntent(c CreateFrom) string {
 		Path, Owner, Namespace, Repository, Revision, Skeleton string
 		Offerings                                              []OfferingPick
 		Variables                                              map[string]any `json:",omitempty"`
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables}) // ponytail: decoded values always marshal
+		Domain                                                 string         `json:",omitempty"`
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables, c.Domain}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -852,6 +857,9 @@ func (req DeclareRequest) createInit(values bool) string {
 	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
 	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
 		"--registry", shellquote.Quote(path.Dir(repo))}
+	if c.Domain != "" {
+		parts = append(parts, "--domain", shellquote.Quote(c.Domain))
+	}
 	if c.Skeleton != "" {
 		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
 	}
@@ -978,7 +986,7 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 		return nil, nil, refusal.New(refusal.DraftNotFound, "--from-draft", fmt.Sprintf(createdDraftExtra, repo, req.FromDraft))
 	}
 	create := *req.Create
-	create.Owner, create.Repository, create.Offerings = c.Service.Owner.Team, repo, picks
+	create.Owner, create.Domain, create.Repository, create.Offerings = c.Service.Owner.Team, c.Service.Domain, repo, picks
 	sub := req
 	sub.Create, sub.FromDraft = &create, ""
 	plan, d, err := s.PlanDeclare(ctx, sub)

@@ -302,6 +302,14 @@ func TestEntities_OwnersOfADomainAndDomainsOfAnOwner(t *testing.T) {
 	if got := keys(EntityFilter{Kinds: []EntityKind{KindOwner}, BusinessDomain: "gpdomain"}); got != "[]" {
 		t.Errorf("owners in a golden path's domain = %s", got)
 	}
+	// A service a team creates lands in the one domain its services declare:
+	// alpha's sit in two and gamma owns none, so neither names one.
+	q.snap.Services[NewServiceKey("a2")].BusinessDomain = "pay"
+	for team, want := range map[string]string{"alpha": "pay", "beta": "", "gamma": ""} {
+		if got := q.OwnerDomain(team); got != want {
+			t.Errorf("OwnerDomain(%s) = %q, want %q", team, got, want)
+		}
+	}
 	checkEveryKindKeepsCrossKindOff(t, q)
 }
 

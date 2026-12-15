@@ -389,7 +389,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: "production"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: story.Prod}),
 			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
@@ -397,14 +397,14 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
 			ResolvedRef: demoRegistry + "payments-service:2.1.3", Compliance: fleet.StatusCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
+			Labels:          map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: story.Test},
 			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.3"}},
 		// production pins the image by digest, so its revision links by exact digest
 		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			Digest:      demoDigest(src, "orders-service", "1.2.0"),
 			ResolvedRef: demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0"), Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(4, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: "production"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: story.Prod}),
 			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0")},
 			// Three severities on one target: the severity distribution is a real
 			// distribution, and the findings table has something to sort.
@@ -419,7 +419,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"},
+			Labels: map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test},
 			Findings: []finding.Finding{
 				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "http"}, Message: "nothing listens on the declared http interface",
 					EvidenceRefs: []finding.EvidenceRef{{Source: "k8s", ObservedAt: older.Format(time.RFC3339), Collector: "k8s-observer+ebpf", DetectedAt: older.Format(time.RFC3339)}}},
@@ -431,7 +431,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		{Scope: "staging-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.1.0", Compliance: fleet.StatusUnknown,
 			Coverage: cov(2, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"}},
+			Labels: map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}},
 		{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service", Compliance: fleet.StatusUnknown,
 			Coverage: cov(1, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "auth-service"}),
