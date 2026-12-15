@@ -19,7 +19,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: process.env.CI ? 3 : 4,
+  // each page boots its own WebAssembly engine: three at once on a two-core runner slowed a journey of four page loads past
+  // its 90 s, so CI runs two (and more shards)
+  workers: process.env.CI ? 2 : 4,
   reporter: [['list']],
   ...(LOGIN ? { globalSetup: './e2e-functional/login.ts' } : {}),
   use: {

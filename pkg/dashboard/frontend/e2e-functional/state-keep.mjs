@@ -27,6 +27,7 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
     if (prep) { const s = p.locator(prep).first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await p.waitForTimeout(200); } }
     let el; if (typeof ctl === 'string') el = p.locator(ctl).first(); else if (ctl.fill) el = p.locator(ctl.fill).first(); else el = p.locator(ctl.link).filter({ hasText: ctl.text }).first();
     if (w < 700 && /#scope/.test(typeof ctl === 'string' ? ctl : '')) el = p.locator('.dd-for-scope-sel .dd-btn');
+    await el.waitFor({ state: 'attached', timeout: 10000 }).catch(() => {}); // a slow runner draws the map's controls after its read
     if (!(await el.count())) { out.push(`FAIL ${w} ${label}: control not found`); continue; }
     if (ctl === '#show-inf') await p.locator('label.chk:has(#show-inf)').scrollIntoViewIfNeeded(); else await el.scrollIntoViewIfNeeded(); await p.evaluate(() => scrollBy(0, Math.min(260, Math.max(0, document.documentElement.scrollHeight - innerHeight - scrollY)) > 0 ? 0 : 0));
     const box = ctl === '#show-inf' ? await p.locator('label.chk:has(#show-inf)').boundingBox() : await el.boundingBox(); await p.evaluate((y) => scrollBy(0, y - innerHeight / 2), box.y); await p.waitForTimeout(150);

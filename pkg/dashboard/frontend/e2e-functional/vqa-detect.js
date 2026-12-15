@@ -268,12 +268,13 @@ window.__vqa = function () {
       const row = el.closest('li'); const rt = row?.querySelector('a, .t1')?.textContent.replace(/\s+/g, ' ').trim() || ''; if (row && /^(confirm|ok|okay|yes|continue|proceed)$/i.test(t) && new RegExp('^\\W*' + t + ' \\S+ \\S+', 'i').test(rt)) continue;
       add('vague-button-label', el, `button says only "${t}"; name what it does (e.g. "Use postgresql", "Create the offering")`); } }
   // jargon-outside-advanced: platform jargon in the create flow and the offering/claim pages only inside an Advanced disclosure or
-  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only
+  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only. Text a block's owner
+  // wrote (its summary, [data-owner-text]) is the owner's words, never product copy
   { const JARGON = /(?<![\w.-])(Compositions?|XRDs?|providers?|functions?|schemas?|digests?|claims?|render(?:s|ed|ing)?|tiers?|bindings?)(?![\w-])/i; // a word, not part of a name like invoices-claim
     const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?|golden-paths\/[^/?]+\/create)/.test(location.hash); const seenJ = new Set();
     for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (JARGON.test(n.data) ? 1 : 2) });
       for (let n; (n = tw.nextNode());) { const pe = n.parentElement; if (!pe || pe.closest('script, style, pre, code, kbd, textarea, input, select, option, .code, [data-vqa-overlay], [hidden], .visually-hidden, #dlg-root .codeview, .cv-hl, .yk, [aria-hidden=true]') || !pe.checkVisibility()) continue;
-        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss]')) continue;
+        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss], [data-owner-text]')) continue;
         const det = pe.closest('details'); if (det && /advanced/i.test(det.querySelector(':scope > summary')?.textContent || '')) continue;
         const nx = pe.nextElementSibling; if (nx && nx.matches('.term, abbr[title], dfn, a[href*="glossary"], [data-gloss]')) continue;
         const m = n.data.match(JARGON)[0]; const k = m.toLowerCase().replace(/s$/, '') + '|' + (pe.closest('section, .card, .cf, main')?.className || ''); if (seenJ.has(k)) continue; seenJ.add(k);

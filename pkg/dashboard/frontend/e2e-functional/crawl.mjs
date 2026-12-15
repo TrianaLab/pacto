@@ -45,7 +45,9 @@ const ONLY = process.env.ONLY ? process.env.ONLY.split(/\s+/) : null;
 const P = +process.env.P || 4;
 const OUT = process.env.OUT || path.join(HERE, '.out', `crawl-real-${SH}of${SN}.json`);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-const routes = MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).filter((_, i) => i % SN === SH).map((r) => ({ id: r.id, hash: r.dashboard }));
+// a slice is every SN-th route and width (one heavy route's two widths land on two slices)
+const units = MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).flatMap((r) => VPS.map((vp) => ({ r: { id: r.id, hash: r.dashboard }, vp }))).filter((_, i) => i % SN === SH);
+const routes = [...new Map(units.map(({ r }) => [r.id, r])).values()];
 
 // ---- in-page helpers (serialised into the page) ----
 const PAGE_LIB = () => {
@@ -346,7 +348,7 @@ async function crawlRoute(ctx, r, vp) {
 }
 
 const b = await chromium.launch();
-const jobs = routes.flatMap((r) => VPS.map((vp) => ({ r, vp })));
+const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
@@ -423,7 +425,7 @@ const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y
 // baseline's parameter field is there when the page edits a parameter field of the same kind
 const PARAMS = /^(offering-create)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
 const sameParam = (rid, a, b) => PARAMS.test(rid) && param(a) && param(b) && a.split(':')[0] === b.split(':')[0];
-for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
+for (const { r, vp } of units) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
   if (said.has(key)) continue; said.add(key); // each baseline field is its own finding (one DEFECTS.md row each)
@@ -436,5 +438,5 @@ for (const f of fails) { const k = known(f); if (k) { hitKnown.add(k); console.l
 for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => new RegExp(k.match).test(`${r.id}@`)) ) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
 fs.writeFileSync(OUT, JSON.stringify({ results, fails }, null, 1));
 const ex = results.filter((x) => x.eff && !/disabled|current|self/.test(x.eff)).length;
-console.log(`crawl: ${hard ? 'FAILS ' + hard : 'ALL PASS'} (${results.length} controls, ${ex} exercised, ${linkTargets.size} link targets, ${routes.length} routes x ${VPS.length} widths; ${fails.length - hard} expected failures)`);
+console.log(`crawl: ${hard ? 'FAILS ' + hard : 'ALL PASS'} (${results.length} controls, ${ex} exercised, ${linkTargets.size} link targets, ${routes.length} routes, ${units.length} route widths; ${fails.length - hard} expected failures)`);
 process.exit(hard ? 1 : 0);
