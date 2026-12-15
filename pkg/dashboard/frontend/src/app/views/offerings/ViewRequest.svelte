@@ -80,7 +80,7 @@
     {#if already}<p class="callout" role="status" data-already="1">{svc} already uses {off!.n}: this request changes its settings.</p>{/if}
     {#if svc && envs?.length}<div class="fld ci-envs"><span>Environments</span><Lbx id="rq-env" key="env" label="Environments" multi ph="Find an environment" all="Every environment ({envs.length})" allV="all" sel={envQ === 'all' ? ['all'] : picked.map((e) => e.name)} groups={[['', envs.map((e) => [e.name, e.name])]]}>{#snippet sum()}Environments: <b>{lbxSummary(picked.map((e) => e.name))}</b>{/snippet}</Lbx></div>
     {:else if svc}<p class="more" role="status">{envs === null ? `Pacto could not read ${svc}'s environments, so the values apply wherever it runs.` : envs === undefined ? `Pacto is reading ${svc}'s environments…` : 'The values apply wherever the service runs.'}</p>{/if}
-    {#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={() => flow.reset()} after={diff} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}
+    {#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals proposed check={checker(c.ref)} onset={() => flow.reset()} after={diff} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}
     {#each picked as e (e.name)}{#if ev[e.name]}{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} env={e.name} bind:vals={ev[e.name]} check={null} name={(k) => `e.${e.name}.${k}`} onset={() => flow.reset()} unchecked="Pacto checks these values when it plans the request." />{/each}{/if}{/each}
   </form>
 {/snippet}

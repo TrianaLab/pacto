@@ -97,6 +97,19 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(el.querySelector('.ferr[data-err="storageGi"]')?.textContent).toContain('ParameterRequired');
   });
+  it('refuses nothing on a form that arrives with the values the page proposed, until the person sets one (catalog-02)', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['name', 'type'], properties: { name: { type: 'string' }, type: { type: 'string', enum: ['A', 'CNAME'] } } };
+    const check = vi.fn(async () => [{ code: 'ParameterRequired', path: 'values.name', message: 'set name' }]);
+    const el = show({ schema, vals: held({ type: 'A' }), check, proposed: true });
+    await waitCheck();
+    expect(check).toHaveBeenCalled();
+    expect(el.querySelector('.ferr')).toBeNull();
+    const t = el.querySelector<HTMLSelectElement>('[name="p.type"]')!;
+    t.value = 'CNAME'; t.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    await waitCheck();
+    expect(el.querySelector('.ferr[data-err="name"]')?.textContent).toContain('ParameterRequired');
+  });
   it('marks a required field only when it has no default: hostname, not the tunables', () => {
     const schema: JsonSchema = { type: 'object', required: ['size', 'storageGi'], properties: { size: { type: 'string', enum: ['small', 'large'], default: 'small' }, storageGi: { type: 'integer' } } };
     const el = show({ schema, vals: held({}), check: null });

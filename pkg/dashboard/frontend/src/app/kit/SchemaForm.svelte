@@ -64,12 +64,14 @@
     unchecked?: string;
     // what follows each field (Request's 'Different value in prod?')
     after?: Snippet<[string, JsonSchema]>;
+    // the values it arrives with are the page's proposals (an offering's snippet), never the person's
+    proposed?: boolean;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, proposed = false }: Props = $props();
   const fields = $derived(leaves(schema));
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
-  // or the form arrived with values (a shared link, Back from Review), never on a fresh form (catalog-02)
-  let touched = $state(untrack(() => Object.values(vals).some((v) => v != null && v !== '')));
+  // or the form arrived with values (a shared link, Back from Review), never on a fresh form or one the page proposed (catalog-02)
+  let touched = $state(untrack(() => !proposed && Object.values(vals).some((v) => v != null && v !== '')));
   const shown = (r: Refusal) => touched || r.code !== 'ParameterRequired';
   // a field with no value starts at its schema default
   $effect(() => { for (const l of fields) if (vals[l.k] == null && l.s.default != null) untrack(() => (vals[l.k] = String(l.s.default))); });
