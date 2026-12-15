@@ -29,7 +29,7 @@
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, scopePlats, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -276,10 +276,10 @@
   let pos = $state<Record<string, Pt>>({});
   $effect.pre(() => { const w = who, e = env; untrack(() => { pos = loadPos(w, e); }); });
   // every model's cell: where it was put, else Tidy up's place for it
+  const tidyAt = $derived(scopeLayout(c, me?.id ?? ''));
   const laid = $derived.by(() => {
-    const t = scopeLayout(c, me?.id ?? '');
     const at = new Map<string, Pt>();
-    for (const n of c.nodes) at.set(n.id, pos[n.id] ?? t[n.id] ?? { x: 0, y: 0 });
+    for (const n of c.nodes) at.set(n.id, pos[n.id] ?? tidyAt[n.id] ?? { x: 0, y: 0 });
     return at;
   });
   const EDGE_WORDS: Record<CEdge['kind'], string> = { route: 'is reached through', dep: 'calls', claim: 'uses', attach: 'is attached to' };
@@ -310,7 +310,9 @@
       const cls = `${ok === false ? 'breaking' : EDGE_CLS[e.kind]}${e.pub ? '' : ' draft'}${sel === e.id ? ' sel' : ''}`;
       edges.push({ key: e.id, aria: edgeWords(e), cls, ids: `${i} ${j}`, path: groundRoute(a, b, pts.filter((p) => p !== a && p !== b)), label: edgeLabel(e), hover: true });
     }
-    return { nodes, plats: [], edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`, note: c.nodes.length ? '' : unknown ? `Pacto has no contract for ${unknown}: open its page to describe it, or pick another service.` : scope ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
+    // each side stands on its platform; a model a person moved elsewhere leaves it
+    const moved = new Set(Object.keys(pos).filter((id) => pos[id].x !== tidyAt[id]?.x || pos[id].y !== tidyAt[id]?.y));
+    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt, moved), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`, note: c.nodes.length ? '' : unknown ? `Pacto has no contract for ${unknown}: open its page to describe it, or pick another service.` : scope ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
 
   // ── selection, connecting and dragging ──
