@@ -343,7 +343,7 @@ func TestPlacementReadsInferredFromAndOccupants(t *testing.T) {
 func TestPlacementCreditsTheServicesProvisionedWorkloads(t *testing.T) {
 	labelled := func(name, svc string) *appsv1.StatefulSet {
 		return &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Namespace: "staging", Name: name,
-			Labels: map[string]string{block.LabelManagedBy: block.ManagedBy, block.LabelService: svc}}}
+			Labels: map[string]string{block.LabelService: svc}}}
 	}
 	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), labelled("payments-cache-staging", "payments"))
 	pe.publish(t, "payments", delivered("payments"), nil)

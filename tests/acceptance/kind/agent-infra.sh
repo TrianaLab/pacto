@@ -440,7 +440,8 @@ approved() {
   # shellcheck disable=SC2329  # eventually runs it
   settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
   # An applied promote verifies once the resources its revision asks for
-  # read Ready: PERSON_B approves the Stage's provision held meanwhile.
+  # read Ready: PERSON_B approves the Stage's provision held meanwhile, or
+  # decides PROVISIONS_DECISION (reject) when set.
   local stage prov provs=" "
   stage="$(kubectl -n "$APP_NS" get operation "$1" -o jsonpath='{.spec.stage}' 2>/dev/null)"
   # shellcheck disable=SC2329  # eventually runs it
@@ -450,7 +451,7 @@ approved() {
       '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s and .status.phase == "Held") | .metadata.name'); do
       [[ "$provs" != *" $prov "* ]] || continue
       provs+="$prov "
-      person_approve "$prov"
+      APPROVE_DECISION="${PROVISIONS_DECISION:-}" person_approve "$prov"
     done
   }
   # shellcheck disable=SC2329  # eventually runs it
@@ -652,7 +653,9 @@ phase_refusals() {
     # accepts the unknown. A revision whose refused values do not apply in
     # staging is valid and verifies Pass. It is never Failed: a Pacto any
     # namespace member can write must not fail someone else's promote.
-    approved "${op#*/}" 'Succeeded/*'
+    # PERSON_B refuses the provision a battery revision raises: the row
+    # holds only if nothing reaches the cluster.
+    PROVISIONS_DECISION=reject approved "${op#*/}" 'Succeeded/*'
     want=Pass; [ "$VERIFY_UNKNOWN" = 1 ] && want=Unknown
     kubectl -n "$APP_NS" get operation "${op#*/}" -o json |
       jq -e --arg w "$want" '.status.verdicts | any(.gate == "pacto.contract" and .phase == "verify" and .result == $w)' >/dev/null ||

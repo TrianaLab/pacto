@@ -106,7 +106,6 @@ spec:
             remediateLastFailure: true
             retries: 5
     values:
-        profile: idp
         registry: a
 ---
 apiVersion: source.toolkit.fluxcd.io/v1

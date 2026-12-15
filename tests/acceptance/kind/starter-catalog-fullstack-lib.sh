@@ -314,9 +314,10 @@ spec:
   workload: {kind: Deployment, name: $FS_SVC}
   candidates: $cands
   startLevel: auto-nonbreaking
-  # The window outlasts the Pacto's 30s check: verify opens once the resources
-  # read Ready, and the Pacto judges them on its next check.
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 2m}}
+  # staging offers production only a verified version, and the Pacto judges
+  # the resources some checks after they read Ready: a long window (a Pass
+  # ends it at once) lets it.
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 10m}}
 YAML
   APP_NS="$ns" approver carol
 }
@@ -333,12 +334,23 @@ fs_promoted() {
   if [ "$env" = production ]; then
     # production takes what staging verified and offers downstream.
     offered() { kubectl -n "$FS_STAGING_NS" get stage "$FS_SVC-staging" -o json | jq -e --arg d "$d" '.status.offered // [] | index($d)' >/dev/null; }
-    eventually 200 offered || sc_fail "staging never offered orders $ver downstream: $(kubectl -n "$FS_STAGING_NS" get stage "$FS_SVC-staging" -o json | jq -c .status)"
+    eventually 200 offered || sc_fail "staging never offered orders $ver downstream: $(kubectl -n "$FS_STAGING_NS" get stage "$FS_SVC-staging" -o json | jq -c .status); the staging promotes' verify verdicts: $(kubectl -n "$FS_STAGING_NS" get operations.delivery.pacto.trianalab.io -o json | jq -c '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/promote") | {name: .metadata.name, reason: .status.reason, verify: [.status.verdicts[]? | select(.phase == "verify") | {gate, result, message, findings: (.citation // {} | with_entries(select(.key | endswith(".findings"))))}]}]'); the Pacto's findings: $(kubectl -n "$FS_STAGING_NS" get pactos.pacto.trianalab.io "$FS_SVC" -o json | jq -c '[.status.findings[]? | select(.severity != "info") | {code, severity, subject, message}]')"
   else
     eventually 200 published_in "$ns" "$FS_SVC-$env" "$d" || sc_fail "orders $ver never reached status.published of $ns/$FS_SVC-$env: $(kubectl -n "$ns" get stage "$FS_SVC-$env" -o json | jq -c .status)"
   fi
   op="$(wait_op "$ns" "$FS_SVC-$env" "$d")"
-  APP_NS="$ns" settle "$op" >&2 || sc_fail "the promote $ns/$op never concluded: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
+  # The pod read its environment before the outputs existed: once the
+  # promote's resources read Ready (its verify window opens), a new pod
+  # reads them, so verify judges the version that uses them (the
+  # Deployment, which Flux owns, is left as it is).
+  local restarted=""
+  # shellcheck disable=SC2329  # settle runs it
+  fs_restart_once() {
+    [ -z "$restarted" ] && [ -n "$(kubectl -n "$ns" get operation "$op" -o jsonpath='{.status.times.verifyStarted}' 2>/dev/null)" ] || return 0
+    kubectl -n "$ns" delete pod -l app=orders --wait=false >/dev/null
+    restarted=1
+  }
+  SETTLE_EACH=fs_restart_once APP_NS="$ns" settle "$op" >&2 || sc_fail "the promote $ns/$op never concluded: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
   [[ "$(outcome "$ns" "$op")" == Succeeded/* ]] || sc_fail "the promote $ns/$op concluded $(outcome "$ns" "$op"): $(field "$ns" "$op" reason)"
   kubectl -n "$ns" get operation "$op" -o json | jq -e '[.status.plan.verdicts[]? | select(.result == "Fail")] | length == 0' >/dev/null \
     || sc_fail "the promote $ns/$op passed a failed gate: $(APP_NS="$ns" plan_of "$op")"
@@ -354,9 +366,6 @@ fs_promoted() {
       sc_ready_within "$off" "$FS_ENV_KIND" sc_xr_ready "$ns" "$plural" "$xr" >&2
     done
     sc_ctx http-postgres "$FS_ENV_KIND" "rollout-$env"
-    # The pod read its environment before the outputs existed: a new pod
-    # reads them (the Deployment, which Flux owns, is left as it is).
-    kubectl -n "$ns" delete pod -l app=orders --wait=false >/dev/null
     kubectl -n "$ns" rollout status deploy/orders --timeout=600s >/dev/null \
       || sc_fail "orders never read Ready in $ns: $(kubectl -n "$ns" get pods -l app=orders -o wide 2>&1; kubectl -n "$ns" describe deploy orders 2>&1 | tail -20)"
   fi

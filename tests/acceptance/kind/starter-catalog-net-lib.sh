@@ -468,11 +468,11 @@ net_check_sandbox() {
   sc_ctx agent-sandbox "$env" data_path
   xr="$(net_xr "$env" sandbox)"
   running() {
-    pod="$(kubectl -n "$APP_NS" get pods -l "agents.x-k8s.io/sandbox-template=$xr" -o json \
+    pod="$(kubectl -n "$APP_NS" get pods -l "pacto.trianalab.io/sandbox-template=$xr" -o json \
       | jq -r '[.items[] | select(.status.phase == "Running")][0].metadata.name // empty')"
     [ -n "$pod" ]
   }
-  eventually 100 running || sc_fail "no sandbox of $xr runs: $(kubectl -n "$APP_NS" get pods -l "agents.x-k8s.io/sandbox-template=$xr" -o wide 2>&1)"
+  eventually 100 running || sc_fail "no sandbox of $xr runs: $(kubectl -n "$APP_NS" get pods -l "pacto.trianalab.io/sandbox-template=$xr" -o wide 2>&1)"
   [ "$(kubectl -n "$APP_NS" get pod "$pod" -o jsonpath='{.spec.runtimeClassName}')" = gvisor ] || sc_fail "$pod does not run under RuntimeClass gvisor"
   kernel="$(kubectl -n "$APP_NS" exec "$pod" -- cat /proc/version 2>&1 || true)"
   node_kernel="$(docker exec "$CLUSTER-control-plane" cat /proc/version)"
@@ -487,14 +487,16 @@ net_check_sandbox() {
 # no RuntimeClass kata: a composite of agent-sandbox-kata reads Composed False
 # RuntimeClassNotFound and not Ready, and nothing was composed. shop asks for
 # none (a resource that never reads Ready holds its promote's verify), so the
-# run writes one, as cluster admin, in a namespace Pacto does not manage, and
+# run writes one under break-glass in a namespace Pacto does not manage, and
 # removes it.
 net_check_kata_refused() {
   local env="$1" xr c ns="kata-check-$1"
   sc_ctx agent-sandbox-kata "$env" data_path
   xr="$(net_xr "$env" kata)"
   kubectl create namespace "$ns" >/dev/null 2>&1 || true
-  kubectl -n "$ns" apply -f - >/dev/null <<YAML || sc_fail "writing the kata composite $ns/$xr failed"
+  # Only the adapter writes a catalog composite; the run writes this one
+  # under break-glass (HAND, lib.sh).
+  kubectl "${HAND[@]}" -n "$ns" apply -f - >/dev/null <<YAML || sc_fail "writing the kata composite $ns/$xr failed"
 apiVersion: catalog.pacto.trianalab.io/v1
 kind: AgentSandbox
 metadata: {name: $xr}
@@ -509,9 +511,16 @@ YAML
   pass "agent-sandbox kata in $env: the kata adapter refuses RuntimeClassNotFound and composes nothing"
 }
 
-# net_inference_stub_mid — net_inference_stub for the environment the
-# deliver loop is in ($env), run while its promote waits (SC_MID_PROVISION).
-net_inference_stub_mid() { net_inference_stub "$env"; }
+# net_inference_stub_each — net_inference_stub for the environment the
+# deliver loop is in ($env), once its InferenceService is there; run on each
+# pass of settle while the promote waits (SETTLE_EACH).
+NET_STUB_DONE=""
+net_inference_stub_each() {
+  [ -z "$NET_STUB_DONE" ] || return 0
+  kubectl -n "$APP_NS" get inferenceservices.serving.kserve.io "$(net_xr "$env" llm)" >/dev/null 2>&1 || return 0
+  net_inference_stub "$env"
+  NET_STUB_DONE=1
+}
 
 # net_inference_stub ENV — KServe's part on a cluster with no GPU: an
 # OpenAI-compatible stub as the predictor Service the InferenceService
@@ -654,7 +663,7 @@ net_retired() {
       eventually 60 no_record || sc_fail "rec-$env.$DOMAIN still resolves to $got"
       ;;
     runtime)
-      [ -z "$(kubectl -n "$APP_NS" get pods -l agents.x-k8s.io/sandbox-template -o name)" ] || sc_fail "a sandbox pod is left"
+      [ -z "$(kubectl -n "$APP_NS" get pods -l pacto.trianalab.io/sandbox-template -o name)" ] || sc_fail "a sandbox pod is left"
       ;;
   esac
   pass "retire in $env: nothing the $2 family composed in $env is left"

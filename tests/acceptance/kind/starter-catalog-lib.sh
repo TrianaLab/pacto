@@ -488,7 +488,11 @@ sc_kept_ref() { local kind="${1%%/*}"; echo "${kind%%.*}/${1#*/}"; }
 # lists (Kind/name a line), or one a kept object owns through at most four
 # owners (a Pod through its ReplicaSet, a volume claim through its cluster).
 sc_kept_or_owned() {
-  local ns="$1" kept="$2" ref="$3/$4" o owners
+  local ns="$1" kept="$2" ref="$3/$4" o owners release
+  # A kept HelmRelease keeps the objects its chart installed (Flux labels
+  # them with the release, not an owner reference).
+  release="$(kubectl -n "$ns" get "$ref" -o jsonpath='{.metadata.labels.helm\.toolkit\.fluxcd\.io/name}' 2>/dev/null || true)"
+  [ -z "$release" ] || ! grep -qxF -- "HelmRelease/$release" <<<"$kept" || return 0
   for _ in 1 2 3 4 5; do
     grep -qxF -- "$ref" <<<"$kept" && return 0
     owners="$(kubectl -n "$ns" get "$ref" -o jsonpath='{range .metadata.ownerReferences[*]}{.kind}/{.name}{"\n"}{end}' 2>/dev/null)" || return 1

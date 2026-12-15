@@ -60,7 +60,7 @@ spec:
     ingress: []
     podSelector:
         matchLabels:
-            agents.x-k8s.io/sandbox-template: fixture
+            pacto.trianalab.io/sandbox-template: fixture
     policyTypes:
         - Ingress
         - Egress
@@ -86,7 +86,7 @@ spec:
     podTemplate:
         metadata:
             labels:
-                agents.x-k8s.io/sandbox-template: fixture
+                pacto.trianalab.io/sandbox-template: fixture
         spec:
             automountServiceAccountToken: false
             containers:

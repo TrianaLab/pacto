@@ -168,15 +168,15 @@ templates:
 macros:
   # fed-composition file: the pacto composition copy reads this build's
   # chart from the parent's registry at the digest it was pushed with, and
-  # maps the profiles to this build's chart (the catalog maps profile
-  # platform to the name of the chart it pins).
+  # maps the profiles to this build's chart (the catalog passes none to the
+  # chart it pins; this build's takes the claim's and names default govern).
   fed-composition:
     - run: [perl, -pi, -e, 's|^(\s*)url: oci://ghcr\.io/trianalab/pacto/charts/pacto-operator$|$1url: oci://${REG_HOST}/charts/pacto-operator\n$1insecure: true|; s|ref: \{digest: sha256:[0-9a-f]{64}\}|ref: {digest: ${CHART_DIGEST}}|', "${file}"]
       because: the pacto composition copy ${file} is rewritten to read the pushed chart
     - run: [grep, -q, "${CHART_DIGEST}", "${file}"]
       because: the pacto composition copy ${file} reads the pushed chart
-    - run: [perl, -pi, -e, 's|\{\{ \$$_ := set \$$values "profile" "idp" \}\}|{{ \$$_ := set \$$values "profile" "platform" }}{{ else if eq (toString \$$values.profile) "default" }}{{ \$$_ := set \$$values "profile" "govern" }}|', "${file}"]
-    - run: [grep, -qF, 'set $$values "profile" "govern"', "${file}"]
+    - run: [perl, -pi, -e, 's|\{\{- \$$_ := unset \$$values "profile" \}\}|{{- \$$p := toString (dig "profile" (toString \$$spec.profile) \$$values) }}{{- if eq \$$p "default" }}{{ \$$p = "govern" }}{{ end }}{{- \$$_ := set \$$values "profile" \$$p }}|', "${file}"]
+    - run: [grep, -qF, '$$p = "govern"', "${file}"]
       because: the pacto composition copy ${file} maps the profiles to this build's chart
 
 setup:
