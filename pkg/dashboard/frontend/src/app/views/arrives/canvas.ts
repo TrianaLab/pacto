@@ -218,11 +218,12 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   }
   // a published offering with changed values is written again: removed and added back with them in the same edit
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
-    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering);
+    // (with the names the app reads its keys under, so a value change keeps them and a rename marks it changed, cold test 3 B5)
+    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering), env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
     if (!t?.changed || !o) continue;
     const cfgs = (requestEdit(o, t.values ?? {}).add_configuration_refs as Record<string, unknown>[] | undefined) ?? [];
     push('remove_configuration_refs', t.name);
-    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name });
+    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
   }
   // what was detached here leaves the service on publish
   for (const g of (c.gone ?? []).filter((x) => x.from === s.id)) push(g.kind === 'dep' ? 'remove_dependencies' : 'remove_configuration_refs', g.name);
@@ -600,10 +601,12 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
     c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const d of deps) {
-    const id = `use:${svc.name}:${d.name}`;
+    // the claim has its own id (cold test 3 C12): one shared with its box made selecting the box open the connection
+    const id = `use:${svc.name}:${d.name}`, eid = `usec:${svc.name}:${d.name}`, was = c.edges.find((x) => x.id === id);
+    if (was) was.id = eid;
     if (c.nodes.some((x) => x.id === id) || cfgs.some((x) => x.offering === d.offering) || owned((x) => x.offering === d.offering)) continue;
     c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true });
-    c.edges.push({ id, kind: 'claim', from: svc.id, to: id, pub: true });
+    c.edges.push({ id: eid, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const cfg of cfgs) for (const u of cfg.uses) {
     const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;

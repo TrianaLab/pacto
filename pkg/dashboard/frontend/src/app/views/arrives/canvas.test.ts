@@ -289,6 +289,10 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(w.edit.remove_configuration_refs).toEqual(['db']);
     expect((w.edit.add_configuration_refs[0] as { name: string }).name).toBe('db');
     expect(sentencesOf(c)).toContain('a writes db again with its new values');
+    // B5: a published connection renamed is written again with its names, and a value change keeps them
+    claim.env = { uri: 'DB_URL' };
+    const r = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
+    expect((r.edit.add_configuration_refs[0] as { env?: Record<string, string> }).env).toEqual({ uri: 'DB_URL' });
     removeEdge(c, claim.id); removeEdge(c, call.id);
     const x = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
     expect(x.edit.remove_dependencies).toEqual(['b']);
@@ -514,6 +518,15 @@ describe('seedRevision', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
     seedRevision(c, c.nodes[0], [{ name: 'db', offering: 'postgresql', uses: [] }, { name: 'x', offering: 'unknown', uses: [] }], [{ name: 'cache', offering: 'cache' }], (o) => o !== 'unknown');
     expect(c.nodes.map((n) => n.id)).toEqual(['stage:svc', 'box:svc:db', 'use:svc:cache']);
+  });
+  it('C12: a claim never shares its id with the block it claims, so selecting the box shows the box, also in a draft saved before', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
+    seedRevision(c, c.nodes[0], [], [{ name: 'cache', offering: 'cache' }], () => true);
+    const ids = new Set(c.nodes.map((n) => n.id));
+    expect(c.edges.filter((e) => ids.has(e.id))).toEqual([]);
+    const old: Canvas = { env: 'test', scope: 'svc', nodes: [...c.nodes], edges: [{ id: 'use:svc:cache', kind: 'claim', from: 'stage:svc', to: 'use:svc:cache', pub: true }] };
+    seedRevision(old, old.nodes[0], [], [{ name: 'cache', offering: 'cache' }], () => true);
+    expect(old.edges.map((e) => e.id)).toEqual(['usec:svc:cache']);
   });
 });
 
