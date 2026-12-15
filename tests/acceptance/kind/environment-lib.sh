@@ -516,7 +516,7 @@ member_apply() {
       APPROVED+="$id "
       joinsign_person "held-$run-$i" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
     done < <(held_rows)
-    breakglass
+    breakglass || true # holds only once the pointer carries the digest
     promote | jq -e '.status.phase == "Concluded"' >/dev/null 2>&1 && break
     [ "$i" != 300 ] || { member_diag; sc_fail "the promote of $SVC $version in $ENV never concluded: $(promote | jq -c '.status | {phase, outcome, reason}')"; }
     sleep 3

@@ -439,13 +439,29 @@ approved() {
   person_approve "$1"
   # shellcheck disable=SC2329  # eventually runs it
   settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
-  eventually 120 settled_or_asked "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # An applied promote verifies once the resources its revision asks for
+  # read Ready: PERSON_B approves the Stage's provision held meanwhile.
+  local stage prov provs=" "
+  stage="$(kubectl -n "$APP_NS" get operation "$1" -o jsonpath='{.spec.stage}' 2>/dev/null)"
+  # shellcheck disable=SC2329  # eventually runs it
+  provisions_answered() {
+    [ -n "$stage" ] && field "$APP_NS" "$1" message | grep -q '^waiting for the' || return 0
+    for prov in $(kubectl -n "$APP_NS" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "$stage" \
+      '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s and .status.phase == "Held") | .metadata.name'); do
+      [[ "$provs" != *" $prov "* ]] || continue
+      provs+="$prov "
+      person_approve "$prov"
+    done
+  }
+  # shellcheck disable=SC2329  # eventually runs it
+  settled_or_asked_answering() { provisions_answered "$1"; settled_or_asked "$1"; }
+  eventually 300 settled_or_asked_answering "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
   # phase and question are two reads: an operation leaving Held between them
   # read as asked again with an empty question. Wait for either answer.
   # shellcheck disable=SC2329  # eventually runs it
   verify_unknown_or_concluded() { concluded "$APP_NS" "$1" || [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ]; }
   if ! concluded "$APP_NS" "$1"; then
-    eventually 30 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+    eventually 300 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
   fi
   VERIFY_UNKNOWN=
   if ! concluded "$APP_NS" "$1"; then

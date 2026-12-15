@@ -37,10 +37,10 @@ func startVerify(op *dv1.Operation, stage *dv1.Stage, now time.Time) {
 
 // provisionsSettled holds an applied promote's verify window until the
 // resources its revision asks for (its plan's provision changes) read Ready
-// in the signed provisioning reports, then opens it. A resource that reads
-// Failed, or a provision of the revision a person or a gate refused,
-// concludes the promote ProvisionFailed; one still not Ready at
-// ProvisionDeadline concludes it ProvisionTimeout.
+// in the signed provisioning reports, or until the revision's provision
+// concluded refused (by a person or a gate: nothing more comes), then opens
+// it. A resource that reads Failed concludes the promote ProvisionFailed;
+// one still not Ready at ProvisionDeadline concludes it ProvisionTimeout.
 func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
 	plan := op.Status.Plan.Provision
 	ops, err := stageOps(ctx, r.Client, op.Namespace, op.Spec.Stage)
@@ -52,17 +52,18 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 	switch {
 	case r.Cluster.Provisioned != nil:
 		reports, why := r.Cluster.Provisioned(ctx)
-		failed, pending = delivery.ProvisionsSettled(plan, reports, why)
+		failed, pending = delivery.ProvisionsSettled(plan, stage.Spec.Service.Name, reports, why)
 	case !handedOff:
 		// With no provisioning reports wired the adapter's hand-off is all
 		// the promoter can see of the resources.
 		pending = "waiting for the provision of the revision to be handed to the provider adapter (" + noProvisioningReports + ")"
 	}
-	if failed == "" && refused != "" && (pending != "" || r.Cluster.Provisioned == nil) {
-		// A refused provision makes nothing: what the revision still lacks
-		// never comes. When what it updates serves already, the version
-		// runs on it and verifies.
-		failed = refused
+	if failed == "" && refused {
+		// The revision's provision concluded refused: nothing more comes,
+		// so the verify judges the version as it runs (a person reads the
+		// refusal on the provision; the promote fails only on a resource
+		// that reads Failed).
+		pending = ""
 	}
 	switch {
 	case failed != "":
@@ -83,9 +84,9 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 }
 
 // revisionProvisions reads the concluded provisions of revision among ops:
-// whether one was handed to the adapter, and why one was refused ("" for
-// none). A superseded one says neither.
-func revisionProvisions(ops []dv1.Operation, revision string) (handedOff bool, refused string) {
+// whether one was handed to the adapter, and whether one was refused. A
+// superseded one says neither.
+func revisionProvisions(ops []dv1.Operation, revision string) (handedOff, refused bool) {
 	for _, o := range ops {
 		if !consumerProvision(o) || o.Spec.Params.To != revision || o.Status.Phase != delivery.PhaseConcluded {
 			continue
@@ -95,7 +96,7 @@ func revisionProvisions(ops []dv1.Operation, revision string) (handedOff bool, r
 			handedOff = true
 		case delivery.Superseded:
 		default:
-			refused = "the provision " + o.Name + " of the revision concluded " + string(o.Status.Outcome) + ": " + o.Status.Reason
+			refused = true
 		}
 	}
 	return handedOff, refused
