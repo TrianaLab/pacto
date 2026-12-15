@@ -32,9 +32,10 @@
     },
     "storageLocation": {
       "type": "string",
-      "description": "The name of the Velero backup storage location the platform team created for backups, such as default, the one Velero creates when it is installed: ask the platform team for the names this installation offers.",
+      "description": "The backup storage location the backups go to: one of the storage locations in the installation's allowed list, which the platform team created in Velero.",
       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "maxLength": 63,
+      "x-pacto-allowed": "storage-locations",
       "x-pacto-tier": "contract"
     },
     "extensions": {

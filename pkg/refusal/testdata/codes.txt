@@ -155,6 +155,7 @@ ParameterPrivileged
 HostNotAllowed
 IssuerNotAllowed
 IdentityProviderNotAllowed
+StorageLocationNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned

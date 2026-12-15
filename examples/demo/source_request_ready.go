@@ -72,6 +72,23 @@ func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change) []fleet
 	return out
 }
 
+// requestTurn is ready, what the adapter reported since the tab loaded,
+// after its turn reported rows: a row replaces the earlier report on the
+// same use (service, kind, name and environment), as a composite's status
+// replaces its last, so a use never holds two reports of the demo's one
+// instant about two revisions, which the fleet would order by digest.
+func requestTurn(ready, rows []fleet.RawProvisioning) []fleet.RawProvisioning {
+	type use struct{ service, kind, name, env string }
+	reported := map[use]bool{}
+	for _, r := range rows {
+		reported[use{r.Service, r.Kind, r.Name, r.Environment}] = true
+	}
+	kept := slices.DeleteFunc(slices.Clone(ready), func(r fleet.RawProvisioning) bool {
+		return reported[use{r.Service, r.Kind, r.Name, r.Environment}]
+	})
+	return append(kept, rows...)
+}
+
 // claimSecret is the Secret a claim named name of the offering ref names
 // gives the workload in env, as the offering's producers file declares it
 // ("" when it gives none, a backup's); name-conn with no fleet to read.

@@ -479,3 +479,16 @@ func TestCatalogDocsVoice(t *testing.T) {
 		}
 	}
 }
+
+// TestFieldDescriptionsSayNoAdapterKind (cold test r2 C4): a consumer reads
+// an interface's or an offering's field descriptions (the form's help, an
+// agent's input schema), so they speak in plain words; an adapter's own
+// object kind, such as cert-manager's ClusterIssuer, stays in its adapter.
+func TestFieldDescriptionsSayNoAdapterKind(t *testing.T) {
+	walkFiles(t, func(p string, b []byte) {
+		field := strings.HasSuffix(p, ".schema.json") || strings.HasSuffix(p, "xrd.yaml")
+		if field && !strings.Contains(filepath.ToSlash(p), "/adapters/") && strings.Contains(string(b), "ClusterIssuer") {
+			t.Errorf("%s names ClusterIssuer: say an issuer from the installation's allowed list", p)
+		}
+	})
+}

@@ -315,9 +315,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // pacto_capabilities) measures 526.2 KB. Cold test round 2 (the shared
 // rules on impact, previews, on_behalf_of, backups, attachments and the
 // gateway, the several-offerings example, the registry pacto_capabilities
-// reports and pacto_block_get by kind/name) brings it to 531.4 KB; the
-// ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 531_900
+// reports and pacto_block_get by kind/name) brings it to 531.4 KB. The
+// installation's storage locations (StorageLocationNotAllowed in the code
+// enum every tool repeats and storage-locations on allowedList) bring it to
+// 532.9 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 533_400
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

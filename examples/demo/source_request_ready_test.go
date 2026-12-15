@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -51,5 +52,22 @@ func TestRequestReadyWithoutEnvironmentsOrContract(t *testing.T) {
 	}
 	if requestReady(nil, fleet.RawRevision{}, c) != nil {
 		t.Error("a revision with no contract reports nothing")
+	}
+}
+
+// TestRequestTurnReplacesTheEarlierReport: the adapter's report on a use
+// replaces its report on the revision before, as a composite's status
+// does, so a slot never holds two reports of one instant (the demo's clock)
+// about two revisions, which the fleet would break by digest order and
+// read as no report on the current one.
+func TestRequestTurnReplacesTheEarlierReport(t *testing.T) {
+	row := func(digest, name, env string) fleet.RawProvisioning {
+		return fleet.RawProvisioning{Service: "payments-webhooks", Digest: digest, Kind: "configuration", Name: name, Environment: env, Phase: "Ready"}
+	}
+	ready := []fleet.RawProvisioning{row("sha256:1", "certificate-use", ""), row("sha256:1", "certificate-use", "prod"), {Service: "other", Digest: "sha256:9", Kind: "configuration", Name: "certificate-use"}}
+	got := requestTurn(ready, []fleet.RawProvisioning{row("sha256:2", "certificate-use", ""), row("sha256:2", "backup-use", "")})
+	want := []fleet.RawProvisioning{ready[1], ready[2], row("sha256:2", "certificate-use", ""), row("sha256:2", "backup-use", "")}
+	if !reflect.DeepEqual(got, want) || ready[0].Digest != "sha256:1" {
+		t.Fatalf("got %+v", got)
 	}
 }

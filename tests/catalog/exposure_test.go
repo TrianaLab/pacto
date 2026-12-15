@@ -95,6 +95,7 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 		"http-route":  {"host": schemax.AllowedDomains, "tls.certificate": "dependency:certificate", "auth.policy": "dependency:oidc-auth"},
 		"certificate": {"host": schemax.AllowedDomains, "issuer": schemax.AllowedIssuers},
 		"oidc-auth":   {"identityProvider": schemax.AllowedIdentityProviders, "route": "dependency:http-route"},
+		"backup":      {"storageLocation": schemax.AllowedStorageLocations},
 	}
 	for name, want := range keywords {
 		doc := offeringSchema(t, offering(t, name))
@@ -513,6 +514,12 @@ func TestAllowedListsGoAndCompositionAgree(t *testing.T) {
 			if got := goAnswer(c); got != c.Want {
 				t.Fatalf("the checker answers %s, the table %s", got, c.Want)
 			}
+			if c.List == schemax.AllowedStorageLocations {
+				// ponytail: no composition re-checks a storage location (Velero
+				// refuses one it does not have); add the velero adapter's
+				// re-check and its render here when one is wanted.
+				return
+			}
 			rc, object := compositionCase(c)
 			r := render(t, rc)
 			if c.Want == "pass" {
@@ -534,7 +541,7 @@ func goAnswer(c allowedCase) string {
 		"properties": map[string]any{"f": map[string]any{"type": "string", "x-pacto-allowed": c.List}}}
 	var l *validation.AllowedLists
 	if c.Allowed != nil {
-		l = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
+		l = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}, StorageLocations: []string{}}
 		switch c.List {
 		case schemax.AllowedDomains:
 			l.Domains = *c.Allowed
@@ -544,6 +551,8 @@ func goAnswer(c allowedCase) string {
 			l.IdentityProviders = *c.Allowed
 		case schemax.AllowedModels:
 			l.Models = *c.Allowed
+		case schemax.AllowedStorageLocations:
+			l.StorageLocations = *c.Allowed
 		}
 	}
 	var codes []string
