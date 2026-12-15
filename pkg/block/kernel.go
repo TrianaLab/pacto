@@ -85,6 +85,9 @@ type Start struct {
 	// Variables are the values of the golden path's template variables a
 	// golden-path start renders, checked against its variables schema.
 	Variables map[string]any
+	// Without are the offerings the golden path requests that a
+	// golden-path start leaves out of the service it creates.
+	Without []string
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),

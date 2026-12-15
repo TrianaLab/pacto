@@ -617,6 +617,7 @@ func TestCreateIntentBindsEveryInput(t *testing.T) {
 		"value": func(c *CreateFrom) {
 			c.Offerings = []OfferingPick{{Offering: "postgresql", Values: map[string]any{"storageGi": 30}}}
 		},
+		"without": func(c *CreateFrom) { c.Without = []string{"postgresql"} },
 	} {
 		req := e.createReq(t)
 		edit(req.Create)
@@ -1799,5 +1800,53 @@ func TestCreatePreview(t *testing.T) {
 	}
 	if again, _ := e.plan(t, e.createReq(t)); again.IntentDigest != reviewed.IntentDigest || again.Version != firstDeclaration {
 		t.Fatalf("%+v", again)
+	}
+}
+
+// TestCreateWithout: a create that leaves out the golden path's postgresql
+// publishes none of it, its pacto init replays that with --without and the
+// person's acceptance of an agent's draft leaves it out again; an offering
+// the golden path does not request is refused at without.
+func TestCreateWithout(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	req := e.createReq(t)
+	req.Create.Without = []string{"postgresql"}
+	p, d := e.plan(t, req)
+	prod, _ := fs.ReadFile(d.bundle.FS, "environments/prod.yaml")
+	if len(d.bundle.Contract.Configurations) != 0 || strings.Contains(string(prod), "database") {
+		t.Fatalf("%s\n%s", d.raw, prod)
+	}
+	if !strings.HasSuffix(p.Create.InitCLI, " --without postgresql") || p.Create.ValuesFile != "" {
+		t.Fatalf("%+v", p.Create)
+	}
+	req.Create.Offerings = []OfferingPick{{Offering: "postgresql", Values: map[string]any{"storageGi": 30}}}
+	if _, de := e.planRefused(t, req); de.Code != refusal.ArgumentInvalid || de.Path != "without" || !strings.Contains(de.Message, "postgresql is left out and given values") {
+		t.Fatalf("%+v", de)
+	}
+	req.Create.Offerings = nil
+	req.Create.Without = []string{"redis"}
+	if _, de := e.planRefused(t, req); de.Code != refusal.ArgumentInvalid || de.Path != "without" || de.Closest != "postgresql" {
+		t.Fatalf("%+v", de)
+	}
+	// An agent's draft created without it is accepted by a person.
+	areq := e.createReq(t)
+	areq.Agent, areq.OnBehalfOf, areq.Create.Caller, areq.Create.ReviewURL, areq.Create.Without = true, "ana@acme.com", "ana@acme.com", reviewURL, []string{"postgresql"}
+	e.declare(t, areq)
+	e.withOwnerPolicy(t)
+	e.login(personToken("ana@acme.com"))
+	res := e.declare(t, e.accept(t, "ana@acme.com", "draft-1"))
+	if b, _ := e.pulled(t, firstDeclaration); res.Tag != firstDeclaration || len(b.Contract.Configurations) != 0 {
+		t.Fatalf("%+v %s", res.Plan, b.RawYAML)
+	}
+}
+
+// TestGoldenPathStartWithout: a golden-path start's without reaches the
+// create.
+func TestGoldenPathStartWithout(t *testing.T) {
+	ref := block.ParseRef("r.io/acme/paths/go-http@sha256:1")
+	req, err := goldenPathRequest(WithBlockCaller(t.Context(), BlockCaller{}), block.Change{Kind: block.KindGoldenPath, Name: "invoices", Owner: "billing",
+		Start: &block.Start{GoldenPath: &ref, Without: []string{"postgresql"}}})
+	if err != nil || !slices.Equal(req.Create.Without, []string{"postgresql"}) {
+		t.Fatalf("%v %+v", err, req.Create)
 	}
 }

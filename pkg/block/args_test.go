@@ -55,4 +55,11 @@ func TestChangeArgsGoldenPathOptions(t *testing.T) {
 	if _, err := (ChangeArgs{Variables: map[string]any{"replicas": 3}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
+	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Without: []string{"postgresql"}}.Change()
+	if err != nil || len(c.Start.Without) != 1 || c.Start.Without[0] != "postgresql" {
+		t.Fatalf("%v %+v", err, c.Start)
+	}
+	if _, err := (ChangeArgs{Without: []string{"postgresql"}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 }

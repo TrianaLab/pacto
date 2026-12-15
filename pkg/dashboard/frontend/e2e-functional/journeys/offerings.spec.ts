@@ -161,6 +161,22 @@ test.describe('UC-GP-CREATE', () => {
     await expect(view(page).getByLabel('Repository (optional)')).toHaveAttribute('placeholder', /registry\.example\.com\//);
     await expect(view(page).locator('[data-gp-comes]')).toBeVisible();
   });
+  test('[UC-GP-CREATE] happy: the golden path\'s database is an option, turned off before creating (cold test 2, C11)', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}/create`);
+    const keep = view(page).locator('[data-gp-comes] input[data-gp-keep="postgresql"]');
+    await expect(keep, 'on by default').toBeChecked();
+    await keep.uncheck();
+    await view(page).getByLabel(/^Name/).first().fill('e2e-no-db');
+    const owner = view(page).getByLabel(/^Owner/).first();
+    if (await owner.count()) await owner.fill('payments');
+    const planned = page.waitForResponse((r) => r.url().endsWith('/api/fleet/services') && r.request().method() === 'POST');
+    await view(page).locator('[data-gpub]').click();
+    const res = await planned;
+    expect(res.request().postDataJSON().without, 'sent as without').toEqual(['postgresql']);
+    const body = await res.json();
+    expect(body.plan?.contract?.text, 'the plan creates no database').not.toContain('database');
+    expect(body.plan?.initCli, 'and pacto init says so').toContain('--without postgresql');
+  });
   test('[UC-GP-CREATE] edge: a taken or malformed name is refused with its code and next command', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
     const taken = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'payments-service', namespace: 'payments' });

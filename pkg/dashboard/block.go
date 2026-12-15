@@ -273,6 +273,7 @@ type BlockChangeInput struct {
 	Start               map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live"`
 	Variables           map[string]any            `json:"variables,omitempty" doc:"With start golden_path, the golden path's template variables, checked against its template/variables.schema.json"`
 	Language            string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
+	Without             []string                  `json:"without,omitempty" maxItems:"16" doc:"With start golden_path, the offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without"`
 	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
 	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
@@ -288,7 +289,7 @@ type BlockChangeInput struct {
 // decodes its arguments.
 func (in BlockChangeInput) change() (block.Change, error) {
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
-		Language: in.Language, Variables: in.Variables, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
+		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
 		Origin: in.Origin}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals

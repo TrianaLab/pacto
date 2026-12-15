@@ -520,7 +520,7 @@ func deliveryClusterRows() []surfaceRow {
 func authoringRows() []surfaceRow {
 	return slices.Concat(
 		alike("init", "", "", whyCreateOnly, "call-window", "cluster", "continue", "delivery", "describe-only", "domain", "from", "insecure-registry", "max-items", "name",
-			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables", "language"),
+			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables", "language", "without"),
 		[]surfaceRow{{"init --confirm-sensitive", "", "", "a person confirms the sensitive files a golden path writes; an agent never does, so pacto_block_plan holds them for a person (TemplateFileSensitive)"}},
 		[]surfaceRow{
 			{"init [dir...]", "", "", whyCreateOnly},
@@ -869,12 +869,14 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "service-key", "origin"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
+		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
+			{"block publish --without", "", pub + " body.without", whyPub}},
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
 			{"block plan --variables", "pacto_block_plan.variables", plan + " body.variables", why + "; the CLI reads the variables from a YAML or JSON file"},
 			{"block publish --variables", "", pub + " body.variables", whyPub}},
 		[]surfaceRow{{"block publish --language", "", pub + " body.language", whyPub}},
-		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables"),
+		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables", "without"),
 		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
 		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 		alike("block plan", "", "", "pacto_block_plan and POST /api/block/plan name an adoption's kind and step in body.values {kind, namespace, step}", "kind", "step"),
@@ -960,7 +962,7 @@ func createServiceRows() []surfaceRow {
 	const whyCluster = "covered by pacto_block_plan: MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
 	const whyDraft = "person only: MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
-	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings", "variables"}
+	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings", "variables", "without"}
 	return slices.Concat(
 		body("", "", plan, "covered by pacto_block_plan: "+why, inputs...),
 		body("", "", accept, whyAccept, inputs...),

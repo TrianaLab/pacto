@@ -609,6 +609,7 @@ pacto block plan <kind>[/<name>] [flags]
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
       --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
+      --without strings                     with golden-path:, an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more
 ```
 
 ### `pacto block preview`
@@ -821,6 +822,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
       --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
+      --without strings                     with golden-path:, an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more
 ```
 
 ### `pacto block starter`
@@ -1012,6 +1014,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
       --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
+      --without strings                     with golden-path:, an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more
 ```
 
 ---
@@ -3282,7 +3285,9 @@ path's template variables, checked against its template/variables.schema.json
 files each one names. --language picks the skeleton the service starts from
 among the ids the path's service.template.skeletons lists (go, python, java,
 node or dotnet in the starter catalog): its files are copied into the service
-and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
+and service.origin.skeleton records it. --without leaves out an offering the
+path requests (its dependency, configurations and environment values); one
+the path does not request is refused. A file that changes CI, code owners, a Dockerfile or a
 secret reference is listed under Sensitive and written only once you confirm
 it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
@@ -3342,6 +3347,7 @@ pacto init [dir...] [flags]
       --trust string                       the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)
   -f, --values stringArray                 values file to merge into the contract (can be repeated; last wins)
       --variables string                   with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
+      --without strings                    with --from: an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more
 ```
 
 In an empty folder it scaffolds three files: a valid `pacto.yaml`, a placeholder OpenAPI spec at `interfaces/openapi.yaml` and a configuration JSON Schema at `configuration/schema.json`.

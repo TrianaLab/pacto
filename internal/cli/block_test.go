@@ -952,6 +952,19 @@ func TestBlockLanguageGoesWithAGoldenPathStart(t *testing.T) {
 	}
 }
 
+// TestBlockWithoutGoesWithAGoldenPathStart: --without leaves offerings out
+// of a golden-path start, and is refused with any other start.
+func TestBlockWithoutGoesWithAGoldenPathStart(t *testing.T) {
+	a := blockArgs{start: "golden-path:oci://r/p:1.0.0@sha256:p", without: []string{"postgresql"}}
+	if c, err := a.change("golden-path/x"); err != nil || !slices.Equal(c.Start.Without, []string{"postgresql"}) {
+		t.Fatal(err, c.Start)
+	}
+	a.start = "revision:sha256:v"
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--without leaves out what a golden path requests") {
+		t.Fatal(err)
+	}
+}
+
 func TestBlockGetInstallDetail(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}

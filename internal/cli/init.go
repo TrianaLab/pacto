@@ -35,6 +35,7 @@ func newInitCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	var cluster pactify.ClusterOptions
 	var fromCluster bool
 	var from, trust, variables, language string
+	var without []string
 	var runPlugins []string
 	var confirm bool
 	cmd := &cobra.Command{
@@ -119,7 +120,9 @@ path's template variables, checked against its template/variables.schema.json
 files each one names. --language picks the skeleton the service starts from
 among the ids the path's service.template.skeletons lists (go, python, java,
 node or dotnet in the starter catalog): its files are copied into the service
-and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
+and service.origin.skeleton records it. --without leaves out an offering the
+path requests (its dependency, configurations and environment values); one
+the path does not request is refused. A file that changes CI, code owners, a Dockerfile or a
 secret reference is listed under Sensitive and written only once you confirm
 it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
@@ -148,8 +151,8 @@ changes nothing.`,
 			if err := fromChecks(from, trust, runPlugins, fromCluster, len(args), overrides); err != nil {
 				return err
 			}
-			if from == "" && (variables != "" || confirm || language != "") {
-				return errors.New("--variables, --language and --confirm-sensitive go with --from")
+			if from == "" && fromOnly(variables, language, confirm, without) {
+				return errors.New("--variables, --language, --without and --confirm-sensitive go with --from")
 			}
 			if err := clusterChecks(fromCluster, len(args), cluster); err != nil {
 				return err
@@ -173,7 +176,7 @@ changes nothing.`,
 			if len(args) == 1 {
 				opts.Dir = args[0]
 			}
-			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm), Skeleton: language}
+			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm), Skeleton: language, Without: without}
 			if variables != "" {
 				if err := readValues(variables, &in.Variables); err != nil {
 					return refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+variables+": "+err.Error())
@@ -210,6 +213,7 @@ changes nothing.`,
 	f.StringVar(&trust, "trust", "", "the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)")
 	f.StringVar(&variables, "variables", "", "with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&language, "language", "", "with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)")
+	f.StringSliceVar(&without, "without", nil, "with --from: an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more")
 	f.BoolVar(&confirm, "confirm-sensitive", false, "with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking")
 	f.StringSliceVar(&runPlugins, "run-plugins", nil, "run these plugins the golden path names, by name (see the plan's plugin steps); each step prints the binary it runs")
 	f.String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)")
@@ -221,6 +225,11 @@ changes nothing.`,
 // externalCatalogKey is the viper key of the organization external catalog
 // every local completion merges over the default.
 const externalCatalogKey = "external-catalog"
+
+// fromOnly says a flag that goes only with --from is set.
+func fromOnly(variables, language string, confirm bool, without []string) bool {
+	return variables != "" || confirm || language != "" || len(without) > 0
+}
 
 // fromChecks refuses what cannot go with --from, and what needs it.
 func fromChecks(from, trust string, runPlugins []string, fromCluster bool, folders int, overrides override.Overrides) error {

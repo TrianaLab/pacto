@@ -28,6 +28,7 @@ type ChangeArgs struct {
 	Start        json.RawMessage           `json:"start"`
 	Language     string                    `json:"language"`
 	Variables    map[string]any            `json:"variables"`
+	Without      []string                  `json:"without"`
 	Block        string                    `json:"block"`
 	Values       map[string]any            `json:"values"`
 	Environments map[string]map[string]any `json:"environments"`
@@ -114,20 +115,21 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	return s, nil
 }
 
-// goldenPathOptions sets the skeleton (language) and the template variables
-// a golden-path start creates with; either one on another start is
-// ArgumentInvalid.
+// goldenPathOptions sets the skeleton (language), the template variables
+// and the offerings left out (without) a golden-path start creates with;
+// any of them on another start is ArgumentInvalid.
 func (a ChangeArgs) goldenPathOptions(start *Start) error {
 	for _, o := range []struct {
 		path, why string
 		set       bool
-	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil}} {
+	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil},
+		{"without", "without leaves out what a golden path requests", a.Without != nil}} {
 		if o.set && start.Name() != "golden-path" {
 			return refusal.New(refusal.ArgumentInvalid, o.path, o.why+": they go with start golden_path")
 		}
 	}
 	if start != nil {
-		start.Skeleton, start.Variables = a.Language, a.Variables
+		start.Skeleton, start.Variables, start.Without = a.Language, a.Variables, a.Without
 	}
 	return nil
 }
