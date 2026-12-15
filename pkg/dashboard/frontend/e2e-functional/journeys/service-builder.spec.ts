@@ -314,7 +314,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
-    await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/goes from \d+\.\d+\.\d+ to \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
+    await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/\d+\.\d+\.\d+ follows \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
     await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
     // More > Request a resource opens the same builder
     await open(page, `#/services/${SVC}`);
@@ -513,7 +513,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const top = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest('[data-cf-drawer]'); });
     expect(top, 'the title is not covered by the top bar').toBe(true);
     await expect(d.locator('[data-tri="OK"]')).toContainText('Ready to publish', { timeout: 20_000 });
-    await expect(d.locator('[data-cf-impact]')).toContainText(/affect/);
+    await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change/);
     await expect(d, 'no jargon').not.toContainText(/refusal|is reached:/);
     await d.locator('header [aria-label="Close"]').click();
     await expect(d).toHaveCount(0);

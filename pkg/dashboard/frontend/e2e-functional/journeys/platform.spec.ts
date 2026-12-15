@@ -24,7 +24,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     const [leg, map] = [view(page).locator('.bk-leg'), view(page).locator('.mt-map').first()];
     await expect(leg).toBeInViewport();
     expect((await leg.boundingBox())!.y, 'the legend sits above the map').toBeLessThan((await map.boundingBox())!.y);
-    const st = view(page).locator('[data-mst="test"]');
+    const st = view(page).locator('[data-mst="test"]').first();
     const n = Number(/(\d+) Stages?/.exec((await st.textContent()) ?? '')?.[1]);
     await st.click();
     const card = view(page).locator('.mt-card');
