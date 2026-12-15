@@ -375,10 +375,10 @@ window.__opened = function () {
 window.__settle = function (quiet = 120, max = 1500) { if (document.querySelector('h1')) return settleNow(quiet, max);
   return new Promise((res) => { const go = () => { mo.disconnect(); clearTimeout(cap); settleNow(quiet, max).then(res); };
     const mo = new MutationObserver(() => document.querySelector('h1') && go()); mo.observe(document.documentElement, { subtree: true, childList: true }); const cap = setTimeout(go, 20000); }); };
-function settleNow(quiet, max) { return new Promise((res) => { let t, done = false; const fin = (force) => { if (done) return; if (force !== true && document.querySelector('[aria-busy=true]')) { t = setTimeout(fin, quiet); return; } /* the real build's page region is busy while its data reads: quiet then means waiting, not settled */ done = true; mo.disconnect(); clearTimeout(t); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(() => res(true))); };
+function settleNow(quiet, max) { return new Promise((res) => { let t, done = false; const fin = (force) => { if (done) return; if (force !== true && (document.querySelector('[aria-busy=true]') || document.fonts?.status === 'loading')) { t = setTimeout(fin, quiet); return; } /* the real build's page region is busy while its data reads: quiet then means waiting, not settled */ done = true; mo.disconnect(); clearTimeout(t); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(() => res(true))); };
   const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(fin, quiet); }); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(fin, quiet);
-  /* max caps a page that keeps drawing; a part still reading (aria-busy) is waited for up to 15s, since a slow runner reads late */
-  const t0 = Date.now(), capf = () => { if (document.querySelector('[aria-busy=true]') && Date.now() - t0 < 15000) cap = setTimeout(capf, quiet); else fin(true); }; let cap = setTimeout(capf, max); }); };
+  /* max caps a page that keeps drawing; a part still reading (aria-busy) or a face still loading is waited for up to 15s: a slow runner reads late, and a face that swaps in moves the page */
+  const t0 = Date.now(), capf = () => { if ((document.querySelector('[aria-busy=true]') || document.fonts?.status === 'loading') && Date.now() - t0 < 15000) cap = setTimeout(capf, quiet); else fin(true); }; let cap = setTimeout(capf, max); }); };
 
 // visible actions on the page with a target signature (href, or data-* action attributes) and their visible label
 window.__actions = function (scope = [document.body]) { const out = []; const IGN = /^data-(ap-done|ap-row|dd|sweep|zt|vqa|tip|mup)/;
