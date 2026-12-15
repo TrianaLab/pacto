@@ -372,6 +372,10 @@ func (p *eoRoute) bounded(e *eoCtx) error {
 		}
 	}
 	if len(stuck) > 0 {
+		// As route_up: the member's Gateways and Certificates say why.
+		e.r.printf("  the member's Gateways: %s\n  its Certificates: %s\n",
+			e.vc("", "get", "gateways.gateway.networking.k8s.io", "-A", "-o", "json").combined(),
+			e.vc("", "get", "certificates.cert-manager.io", "-A", "-o", "json").combined())
 		return fail("the member's crossplane adapter reads every change Ready within its ReadyBound", strings.Join(stuck, "\n"))
 	}
 	e.r.printf("  PASS: the member's crossplane adapter read every change of payments Ready within its bound\n")
