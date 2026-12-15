@@ -27,6 +27,9 @@ func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	f := w.fold
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
 	tab.onRequest = func(rev fleet.RawRevision, c block.Change) {
+		if f.ask(rev, c) { // a service with Stages turns Ready as the promoter delivers it
+			return
+		}
 		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, demoNow()))
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
@@ -298,6 +301,7 @@ func releaseDemo(t *testing.T, level delivery.Level) (http.Handler, *storyWorld)
 	h, w := reachDemo(t)
 	d := w.delivery
 	d.orgDelivery(time.Now())
+	d.stage(story.Test, "payments-webhooks").Status.Level = delivery.LevelAutonomous
 	d.stage(story.Prod, "payments-webhooks").Status.Level = level
 	if err := d.SetPersona("alice", true); err != nil {
 		t.Fatal(err)
@@ -411,5 +415,57 @@ func TestDemoApprovalSurvivesTheReplay(t *testing.T) {
 	_, again := run(true)
 	if again != name {
 		t.Errorf("the held promote is %s in one engine and %s in the next: the replayed approval names one of them", name, again)
+	}
+}
+
+// readyEnvs are the environments the adapter reported svc's postgresql Ready in.
+func readyEnvs(w *storyWorld, svc string) []string {
+	var out []string
+	for _, r := range w.fold.ready {
+		if r.Service == svc && r.Name == "postgresql" && r.Phase == "Ready" && !slices.Contains(out, r.Environment) {
+			out = append(out, r.Environment)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestDemoRequestReadyFollowsDelivery (cold test 3 C3): what a request adds
+// is Ready in an environment only once the revision that adds it is
+// delivered there: nothing before the promoter moves it, test once test
+// runs it, prod once a person delivered it to prod.
+func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAdvise)
+	d := w.delivery
+	var queued []func()
+	d.later = func(f func()) { queued = append(queued, f) }
+	drain := func() {
+		for len(queued) > 0 {
+			f := queued[0]
+			queued = queued[1:]
+			f()
+		}
+	}
+	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := readyEnvs(w, svc); len(got) != 0 {
+		t.Fatalf("%s is delivered nowhere yet, and its database reads Ready in %v", v, got)
+	}
+	drain()
+	if got := readyEnvs(w, svc); !slices.Equal(got, []string{story.Test}) {
+		t.Fatalf("test runs %s, prod waits for a person: Ready in %v, want test only", v, got)
+	}
+	var held string
+	for _, o := range heldFor(d, story.Prod, svc) {
+		if strings.Contains(o.Status.Question, v) {
+			held = o.Metadata.Name
+		}
+	}
+	if _, err := d.Approve(t.Context(), story.Prod, held, delivery.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	drain()
+	if got := readyEnvs(w, svc); !slices.Equal(got, []string{story.Prod, story.Test}) {
+		t.Errorf("prod runs %s too: Ready in %v, want prod and test", v, got)
 	}
 }

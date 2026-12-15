@@ -30,18 +30,22 @@ import (
 // time of its turn, never the time the tab loaded, so a page never says
 // "as of" a moment before the request was made.
 func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change, at time.Time) []fleet.RawProvisioning {
+	return requestReadyIn(q, rev, c, at, nil)
+}
+
+// requestReadyIn is requestReady in the environments in names, or in each
+// environment the revision declares (one report with no environment when it
+// declares none) for nil in.
+func requestReadyIn(q *fleet.Query, rev fleet.RawRevision, c block.Change, at time.Time, in []string) []fleet.RawProvisioning {
 	raw, _ := json.Marshal(c.Edit.Set) // decoded JSON values always encode
 	var a requestArgs
 	if json.Unmarshal(raw, &a) != nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
 		return nil
 	}
 	ct := rev.Bundle.Contract
-	envs := []string{""}
-	if len(ct.Environments) > 0 {
-		envs = envs[:0]
-		for _, e := range ct.Environments {
-			envs = append(envs, e.Name)
-		}
+	envs := in
+	if envs == nil {
+		envs = declaredEnvs(ct)
 	}
 	type use struct{ kind, name, ref string }
 	var uses []use
@@ -73,6 +77,54 @@ func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change, at time
 		}
 	}
 	return out
+}
+
+// ask records request c, which a person published as rev, among the
+// requests of its service, and reports whether the service ships through
+// Stages: then the adapter reports what it adds Ready in an environment only
+// once the promoter delivers a revision there (readyIn), never at publish.
+func (f *demoFolder) ask(rev fleet.RawRevision, c block.Change) (staged bool) {
+	if rev.Bundle == nil || rev.Bundle.Contract == nil {
+		return false
+	}
+	svc := rev.Bundle.Contract.Service.Name
+	if f.asked == nil {
+		f.asked = map[string][]block.Change{}
+	}
+	f.asked[svc] = append(f.asked[svc], c)
+	return f.staged != nil && f.staged(svc)
+}
+
+// readyIn is the adapter's turn once the Stage of service in env runs the
+// published revision ref names: what every request of the service added is
+// Ready in env, reported on that revision, unless the revision declares
+// environments and env is none of them. A revision the tab did not publish
+// reports nothing.
+func (f *demoFolder) readyIn(env, service, ref string, at time.Time) {
+	i := slices.IndexFunc(f.story, func(r fleet.RawRevision) bool { return r.ResolvedRef == ref })
+	if i < 0 {
+		return
+	}
+	ct := f.story[i].Bundle.Contract
+	if len(ct.Environments) > 0 && !slices.ContainsFunc(ct.Environments, func(e contract.Environment) bool { return e.Name == env }) {
+		return
+	}
+	for _, c := range f.asked[service] {
+		f.ready = requestTurn(f.ready, requestReadyIn(f.cur.Load(), f.story[i], c, at, []string{env}))
+	}
+}
+
+// declaredEnvs are the environments ct declares, or one with no name when
+// it declares none.
+func declaredEnvs(ct *contract.Contract) []string {
+	envs := []string{""}
+	if len(ct.Environments) > 0 {
+		envs = envs[:0]
+		for _, e := range ct.Environments {
+			envs = append(envs, e.Name)
+		}
+	}
+	return envs
 }
 
 // requestTurn is ready, what the adapter reported since the tab loaded,

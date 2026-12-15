@@ -144,6 +144,12 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	batch := d.stage(story.Prod, "payments-batch")
 	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
 	batch.Status.Proposal = d.proposal(batch)
+	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
+	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
+	// test 3 B2 C3); payments-router's Stages take everything on their own
+	for _, env := range []string{story.Test, story.Prod} {
+		d.stage(env, "payments-webhooks").Status.Level = delivery.LevelAdvise
+	}
 	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
 	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
 		s, _ := orgByName(n)
@@ -277,6 +283,13 @@ func (d *demoDelivery) release(r fleet.RawRevision, who string) {
 			d.carry(st, next, svc+" "+v+" was published by "+who)
 		}
 	}
+}
+
+// hasStages says service ships through Stages the promoter moves.
+func (d *demoDelivery) hasStages(service string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.ContainsFunc(d.stages, func(st *delivery.StageObject) bool { return st.Spec.Service.Name == service })
 }
 
 // carry is the promoter offering next to st: a promote held there for an

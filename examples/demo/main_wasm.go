@@ -236,9 +236,13 @@ func main() {
 const demoReadyAfter = 4 * time.Second
 
 // readyLater is the adapter's turn after a person's request c published
-// rev: demoReadyAfter later it reports what the request added Ready and the
-// tab refolds.
+// rev: for a service with no Stage, demoReadyAfter later it reports what the
+// request added Ready and the tab refolds; a service with Stages turns Ready
+// in each environment as the promoter delivers it there.
 func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
+	if f.ask(rev, c) { // a service with Stages: Ready follows delivery (readyIn), never the publish
+		return
+	}
 	go func() {
 		time.Sleep(demoReadyAfter)
 		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, time.Now().UTC()))

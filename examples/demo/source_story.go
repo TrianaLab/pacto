@@ -532,6 +532,11 @@ type demoFolder struct {
 	// runs is the revision a Stage delivered a published version to, by
 	// "<environment>/<service>": its workloads run it (delivered)
 	runs map[string]string
+	// asked are the requests a person published, by service (ask); staged
+	// says a service ships through Stages, so its requests turn Ready as the
+	// promoter delivers them (readyIn); nil stages nothing
+	asked  map[string][]block.Change
+	staged func(service string) bool
 }
 
 func (f *demoFolder) fold() error {
@@ -558,6 +563,7 @@ func (f *demoFolder) delivered(env, service, ref string) error {
 		f.runs = map[string]string{}
 	}
 	f.runs[env+"/"+service] = ref
+	f.readyIn(env, service, ref, time.Now().UTC())
 	return f.fold()
 }
 

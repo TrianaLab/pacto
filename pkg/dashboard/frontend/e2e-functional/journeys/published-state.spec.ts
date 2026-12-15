@@ -46,8 +46,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     const v = view(page);
     await expect(v.locator('[data-svc-box="postgresql"]'), 'Data lists the database').toBeVisible({ timeout: 15_000 });
     await expect(v.locator('#svc-infra'), 'Uses lists it too').toContainText('postgresql');
-    // test takes everything on its own, so the promoter moves the version there (cold test 3 B2)
-    await expect(v.locator('[data-rung="test"]'), 'Where it runs shows test running it').toContainText(`v${to}`, { timeout: 45_000 });
+    // a person approves every change of payments-webhooks, so the version waits, and the page says so (cold test 3 B2)
+    await expect(v.locator('.ph-verdict'), 'the header says the version is published, not delivered yet').toContainText(`${to} is published, not delivered yet`);
+    await expect(v.locator('[data-svc-undelivered]'), 'Where it runs says it too').toContainText(`${to} is published, not delivered yet`);
+    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText('Review the decision');
 
     await go(page, `#/audit?q=${SVC}`);
     await expect(view(page), 'the Audit log holds the publish').toContainText(to, { timeout: 15_000 });
@@ -70,9 +72,10 @@ test.describe('UC-SERVICE-BUILD', () => {
   });
 
   test('[UC-SERVICE-BUILD] happy: a published version moves through test then prod on its own, and every view of this browser keeps it after a reload (cold test 3 B1 B2 M7)', async ({ page }) => {
+    const SVC = 'payments-router'; // test and prod both take everything on their own
     await open(page, `#/build/service/${SVC}?env=test`);
     await expect(named(page, SVC).last()).toBeVisible({ timeout: 30_000 });
-    const [, to] = await publishOffering(page, 'postgresql');
+    const [, to] = await publishOffering(page, 'cache');
     // M7: a plain success sentence; B1: the demo says where it keeps the change
     await expect(view(page).locator('[data-cf-result] .callout')).toContainText(`${SVC} ${to} is published.`);
     await expect(view(page).locator('[data-cf-kept]')).toHaveText('This demo keeps your changes in this browser.');
@@ -88,7 +91,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await settled(page);
     await expect(view(page).locator('[data-ver="running"], [data-ver="next"]').first(), 'Changes after the reload').toContainText(to, { timeout: 30_000 });
     await go(page, `#/services/${SVC}`);
-    await expect(view(page).locator('[data-svc-box="postgresql"]'), 'the database after the reload').toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-svc-box="cache"], #svc-infra').first(), 'the cache after the reload').toContainText('cache', { timeout: 30_000 });
     for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it after the reload`).toContainText(`v${to}`, { timeout: 45_000 });
     await go(page, `#/audit?q=${SVC}`);
     await expect(view(page), 'the Audit log holds the publish after the reload').toContainText(to, { timeout: 15_000 });

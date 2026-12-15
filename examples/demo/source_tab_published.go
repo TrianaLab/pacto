@@ -55,6 +55,7 @@ type tabPublished struct {
 // the service's Stages, and what a Stage is moved to is what its workloads
 // run.
 func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
+	folder.staged = d.hasStages
 	d.onDelivered = func(env, service, ref string) { // the workloads run what the promoter moved the Stage to
 		if err := folder.delivered(env, service, ref); err != nil {
 			report(err)
