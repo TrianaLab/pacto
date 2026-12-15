@@ -817,6 +817,8 @@ verify-k8s-standalone:
 # it loads a program into the kernel, so it is covered by `make test-ebpf` (a
 # privileged container) and the kind e2e shards, not by unit tests.
 # COVER_PKGS is the package set behind the 100% gate; `make coverage` reuses it.
+# The gate is exact: scripts/ci/cover-exact.sh fails on any statement in the
+# profile that never ran, so a rounded "total: 100.0%" no longer hides one.
 COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
@@ -824,7 +826,7 @@ COVER_PKGS = $$($(COVER_LIST))
 # ci.yml). `app` runs internal/app's unit tests alone: one package and the
 # longest by far (about 15 minutes under -race while its tests ran serially). `rest` runs every
 # other package plus the remaining legs. Profiles are per package (no -coverpkg),
-# so each shard holding its own profile at 100% is the same gate as the whole run.
+# so each shard with no uncovered statement is the same gate as the whole run.
 # Unset runs everything, as on a laptop.
 ENGINE_SHARD ?=
 ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
@@ -835,7 +837,8 @@ ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/inter
 # GO_AFFECTED narrows the unit, race and coverage run to the packages a pull
 # request affects (tests/ciselect, ci.yml's changes job: the reverse closure of
 # the change over `go list -deps`). Unset or empty runs every package, as on a
-# laptop, on main and on the schedule. The 100% gate holds on what runs.
+# laptop, on main and on the schedule. The gate holds on what runs: every
+# statement of every measured package covered, whichever subset that is.
 AFFECTED_FILTER = $(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p)))
 
 ci-test:
@@ -843,13 +846,7 @@ ci-test:
 	@pkgs="$(ENGINE_PKGS)"; \
 	if [ -z "$$pkgs" ]; then echo "    no affected package in this shard: unit tests skipped"; exit 0; fi; \
 	go test -race -timeout 20m $$pkgs -coverprofile=coverage.out || exit 1; \
-	total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
-	if [ "$$total" != "100.0%" ]; then \
-		echo "FAIL: total coverage is $$total, expected 100.0%"; \
-		go tool cover -func=coverage.out | grep -v '100.0%'; \
-		exit 1; \
-	fi; \
-	echo "    total coverage: 100.0%"
+	bash scripts/ci/cover-exact.sh coverage.out
 ifneq ($(ENGINE_SHARD),app)
 	@echo "==> Running example tests (no coverage gate)..."
 	@go test -race ./examples/...
