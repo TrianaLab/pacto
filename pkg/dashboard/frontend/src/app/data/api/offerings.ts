@@ -7,7 +7,7 @@ import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
-import { cached, kept } from '../core.ts';
+import { ask, cached, kept } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
@@ -408,10 +408,10 @@ export function goldenPath(name: string): Promise<GoldenPath | null> {
     const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
     if (d.entity.kind !== 'service' || !d.entity.template) return null;
     const rev = (d as ServiceEntityDetail).service.currentRevision?.key;
-    const [doc, rd] = rev ? await Promise.all([api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null), cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)).catch(() => null)]) : [null, null];
+    const [doc, rd] = rev ? await Promise.all([ask('fleetRevisionDocument', rev, 'pacto.yaml').catch(() => null), cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)).catch(() => null)]) : [null, null];
     // the bundle's documents the revision lists (the only files beside pacto.yaml the fleet serves), for Code
     const refs = rd?.entity.kind === 'revision' ? (((rd as RevisionEntityDetail).revision as { docs?: { items?: { path: string }[] } }).docs?.items ?? []).map((x) => x.path) : [];
-    const files = (await Promise.all(refs.map((path) => api.fleetRevisionDocument(rev!, path).catch(() => null)))).flatMap((x) => (x ? [{ name: x.document.path, kind: 'document', text: x.document.content }] : []));
+    const files = (await Promise.all(refs.map((path) => ask('fleetRevisionDocument', rev!, path).catch(() => null)))).flatMap((x) => (x ? [{ name: x.document.path, kind: 'document', text: x.document.content }] : []));
     return { d: d as ServiceEntityDetail, contract: doc?.document.content ?? '', files, digest: rev?.includes('@') ? rev.slice(rev.indexOf('@') + 1) : undefined };
   });
 }
@@ -475,13 +475,13 @@ export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: st
 // The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
 export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
   const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
-  const doc = rev ? await api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null) : null;
+  const doc = rev ? await ask('fleetRevisionDocument', rev, 'pacto.yaml').catch(() => null) : null;
   return doc ? { text: doc.document.content, digest: rev!.includes('@') ? rev!.slice(rev!.indexOf('@') + 1) : undefined } : undefined;
 }
 async function inferredRecord(key: string): Promise<string | undefined> {
   const d = await api.fleetEntityDetail('service', key).catch(() => null);
   const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
-  return rev ? (await api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null))?.document.content : undefined;
+  return rev ? (await ask('fleetRevisionDocument', rev, 'pacto.yaml').catch(() => null))?.document.content : undefined;
 }
 export function offeringPage(name: string): Promise<OfferingPage | null> {
   return cached(`offerings:page:${name}`, async () => {

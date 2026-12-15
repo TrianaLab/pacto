@@ -4,6 +4,7 @@
 // return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
+import { readEnvironments } from './fleet.ts';
 import { familyOf, usersOf } from './offerings.ts';
 import { withQ } from '../../kit/kit.ts';
 
@@ -48,7 +49,7 @@ export async function portsOf(service: string): Promise<{ name: string; port: nu
 
 // One data box with its backups, read for its page
 export async function readDataBox(service: string, name: string, env = ''): Promise<DataBox | null> {
-  const [cfgs, dlv] = await Promise.all([boxesOf(service), Promise.resolve().then(() => api.deliveryEnvironments({ service })).catch(() => null)]);
+  const [cfgs, dlv] = await Promise.all([boxesOf(service), readEnvironments({ service }).catch(() => null)]);
   const c = cfgs?.find((x) => x.name === name);
   if (!c) return null;
   const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];

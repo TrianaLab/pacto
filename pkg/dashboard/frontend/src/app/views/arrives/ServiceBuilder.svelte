@@ -24,7 +24,7 @@
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
   import { plural, withQ, q, andList } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
-  import { soft, cached } from '../../data/core.ts';
+  import { soft, cached, ask } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
   import { loadIso, gatewayNote, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
@@ -71,7 +71,7 @@
   $effect(() => { const s = scope; untrack(() => { model = null; unknown = ''; if (s) void loadIso(s).then((m) => { if (scope !== s) return; model = m; if (!m && !c.nodes.some((n) => n.name === s)) unknown = s; }); }); });
   // the published contract the review's diff starts from: the newest published revision's pacto.yaml (cold test 2, C3)
   let bases = $state<Record<string, string>>({});
-  $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void api.fleetRevisionDocument(m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });
+  $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void ask('fleetRevisionDocument', m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });
   // the environment: the address's, else the first its Stages run in, else the first of the platform map
   const env = $derived(qp.get('env') || model?.stages?.[0] || envs[0]?.name || '');
   // every environment the service runs in: what it claims reaches each of them (its configurations are set once)

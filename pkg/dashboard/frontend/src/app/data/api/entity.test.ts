@@ -21,6 +21,10 @@ import { asOfText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
 import { memberDel } from '../../views/ops/ops.ts';
 import { isoDlv } from './delivery.ts';
+import { codeFor } from './entity.ts';
+import { readDataBox } from './databox.ts';
+import { readEnvironments } from './fleet.ts';
+import { ask, forget } from '../core.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
 const AS_OF = '2026-11-30T15:18:18Z';
@@ -92,6 +96,23 @@ describe('the entity data', () => {
     expect(p).toMatchObject({ sev: 'err', dim: 'runtime', src: 'k8s-production', text: 'orders-service the target has confirmed compliance drift against its contract' });
     // two targets reporting the same reason read apart
     expect(toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'drifted', entity: { kind: 'target', key: 'k', label: 'production / prod / orders-service' } } as never).text).toBe('orders-service drifted (production / prod / orders-service)');
+  });
+});
+
+// A page asks the same read once (e2e/stress.spec.ts): the service page and the builder it embeds read the newest
+// published revision's pacto.yaml, and a data box's page and the service page read its Stages, through one cached read.
+describe('one read per page', () => {
+  afterEach(() => { vi.restoreAllMocks(); forget(); });
+  it("the Code view and the builder's review base share the revision's pacto.yaml", async () => {
+    const spy = vi.spyOn(api, 'fleetRevisionDocument').mockResolvedValue({ revision: { label: 'payments-service 2.1.0' }, document: { path: 'pacto.yaml', content: 'service: {}' } } as never);
+    await Promise.all([codeFor('payments-service', 'payments-service@sha256:aa', 'cmd'), ask('fleetRevisionDocument', 'payments-service@sha256:aa', 'pacto.yaml')]);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+  it("a data box's page reads the service's Stages through the read every page shares", async () => {
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+    const spy = vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    await Promise.all([readDataBox('subscriptions', 'database'), readEnvironments({ service: 'subscriptions' })]);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

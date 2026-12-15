@@ -13,7 +13,7 @@ import { readAuditAbout } from './audit.ts';
 import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
-import { cached } from '../core.ts';
+import { ask, cached } from '../core.ts';
 import { pageRevision } from './databox.ts';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
@@ -119,8 +119,8 @@ export async function problemsOf(q: { service?: string; ownerKey?: string; busin
 // cannot read is left out rather than shown empty.
 export async function codeFor(title: string, revKey: string | undefined, cmd: string, more: string[] = []): Promise<CodeSpec> {
   if (!revKey) return arrivesCode(title, cmd);
-  const doc = await cached(`doc:${revKey}`, () => api.fleetRevisionDocument(revKey, 'pacto.yaml'));
-  const docs = await Promise.all([...new Set(more)].map((path) => cached(`doc:${revKey}:${path}`, () => api.fleetRevisionDocument(revKey, path)).catch(() => null)));
+  const doc = await ask('fleetRevisionDocument', revKey, 'pacto.yaml');
+  const docs = await Promise.all([...new Set(more)].map((path) => ask('fleetRevisionDocument', revKey, path).catch(() => null)));
   const digest = revKey.includes('@') ? revKey.slice(revKey.indexOf('@') + 1) : undefined;
   return { title, ref: doc.revision?.label ?? revKey, digest, cmd, mcp: 'pacto_fleet_get', files: [{ name: doc.document.path, kind: 'contract', text: doc.document.content }, ...docs.flatMap((x) => (x ? [{ name: x.document.path, kind: 'interface', text: x.document.content }] : []))] };
 }
