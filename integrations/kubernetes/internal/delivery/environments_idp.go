@@ -420,9 +420,10 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	}
 	q := delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement)
 	switch {
-	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, q) && !strings.HasPrefix(op.Status.Question, q)):
+	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, q) && (op.Status.Plan == nil || !strings.HasPrefix(op.Status.Plan.Question, q))):
 		// Only an approval of a promote that asked this very placement, in
-		// its reason or in the question its plan held it on (placementGate),
+		// its reason or in the question its plan held it on
+		// (holdForPlacement; the plan keeps it once the operation runs),
 		// confirms it: one that did not name it, or named another, never does.
 		return errors.New(q + " A person's approval of a promote that asks it confirms it: until then nothing it applies through is unsuspended")
 	case by == "":
