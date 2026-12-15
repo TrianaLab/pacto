@@ -53,6 +53,12 @@ asymmetry:
   - { spec: UC-OWNERS, asserts: 'the drawing beside the rail opens at Services', match: '^owner effect button:(Names|Services) \(baseline (current|text), real (text|current)\)$' }
   # ---- M16 13c/13e: an offering card folds What you can choose; what you cannot request folds under the grid ----
   - { spec: UC-OFFER-REQUEST, asserts: 'what you can choose folds on each card', match: '^(offerings|x-offerings-cat) extra button:(What you can choose|Not available to you \(#\))$' }
+  - { spec: UC-OFFER-REQUEST, asserts: 'an agent sandbox is drawn as its own model', match: '^x-build-ladder missing button:Environment offering \(provisions an environment\)$' }
+  # ---- M16 13d/13e: the service page's findings sit in its to do rail; All findings never repeats one; full screen is
+  # the map alone; the unowned lens keeps only the services that declare no owner ----
+  - { spec: UC-SERVICE, asserts: 'never repeats an item the rail shows', match: '^service missing (button:Prompt to fix all of these( > .+)?|link:Message owner|link:.*Fix: .+)$' }
+  - { spec: UC-MAP, asserts: 'full screen is the map alone', match: '^graph missing button:Coverage and match.*$' }
+  - { spec: UC-HOME, asserts: 'the unowned lens lists only the services that declare no owner', match: '^x-home-inferred missing link:in the full list$' }
   # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
   # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources
   - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }

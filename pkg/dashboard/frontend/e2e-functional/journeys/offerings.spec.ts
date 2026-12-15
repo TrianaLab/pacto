@@ -34,6 +34,8 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(view(page).locator('[data-starter="agent-sandbox"]'), 'agent-sandbox is from the starter catalog').toHaveText(/from the Pacto starter catalog/);
     await expect(view(page).getByRole('link', { name: 'ai', exact: true }), 'its category ai is a filter').toBeVisible();
     // what you can choose folds on each card (13c), and what you cannot request folds under the grid, counted whole (13e)
+    // each offering draws its family's model (13c): an agent sandbox is drawn as its own model, not as an environment
+    await expect(view(page).locator('[data-ent="off:agent-sandbox"] [data-model]')).toHaveAttribute('data-model', 'offering-sandbox');
     const choose = view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch > summary');
     await expect(choose).toHaveText('What you can choose');
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();

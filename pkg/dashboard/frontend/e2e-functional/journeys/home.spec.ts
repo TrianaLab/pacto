@@ -145,6 +145,17 @@ test.describe('UC-SECURITY-LENS from Home', () => {
   });
 });
 
+// 13e: an attention item names its service's owner, so the unowned lens keeps only the services that declare none
+test.describe('UC-HOME unowned', () => {
+  test('[UC-HOME] edge: the unowned lens lists only the services that declare no owner', async ({ page }) => {
+    await open(page, '#/?show=all&lens=unowned');
+    const fold = view(page).locator('#ov-needs');
+    await fold.locator('> summary').click();
+    await expect(fold.locator('> summary')).toContainText(/\d+ services? in this view/);
+    await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
+  });
+});
+
 test.describe('UC-MAP', () => {
   test('[UC-MAP] happy: full screen draws the same 2D fleet map, and each Group by draws its groups', async ({ page }) => {
     // Home's own bar groups by Domain, Team and Environment, the same three full screen offers
@@ -154,6 +165,7 @@ test.describe('UC-MAP', () => {
     const cv = page.locator('#mapwrap.fleet-view canvas#cv');
     await expect(cv).toBeVisible();
     await expect(page.locator('#mapwrap .iso-stage'), 'no 3D of the whole fleet').toHaveCount(0);
+    await expect(page.locator('#ov-cov, #map-list'), 'full screen is the map alone').toHaveCount(0);
     for (const g of ['team', 'env', 'domain']) {
       await page.locator(`#seg-group [data-v="${g}"]`).click();
       await expect(page.locator('#mapwrap')).toHaveAttribute('data-group', g === 'env' ? 'environment' : g);
