@@ -103,7 +103,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: "pending: #649"
-    docs: [docs/building-blocks.md, integrations/kubernetes/docs/delivery-idp.md]
+    docs: [docs/contract-reference/index.md, integrations/kubernetes/docs/delivery-setup.md]
     refusals: [ParameterOutOfRange, SettingNeedsPerson, DestructiveNeedsPerson]
   ladder:
     block_kind: ladder
