@@ -30,12 +30,12 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
 }).catch(() => null);
 // gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
-export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[]; gateway: string }[] | null> {
+export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[]; gateway: string; values: Record<string, string> }[] | null> {
   const r = await revisionOf(service);
   if (!r) return null;
   const items = r.configurations?.items ?? [];
   const names = new Set(items.map((c) => c.name ?? ''));
-  return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '' }));
+  return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '', values: Object.fromEntries((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? ''])) }));
 }
 // the interfaces of a service's published revision a gateway can route (HTTP and gRPC ones; an event interface is not
 // routed), each with its port, 0 when the contract names none; null unread

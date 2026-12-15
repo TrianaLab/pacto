@@ -144,7 +144,7 @@ export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: str
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
-export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string } | null };
+export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string; tf?: string } | null };
 // text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
 export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; text2?: string; kl?: string; ky?: number; g?: string; gx: number };
 export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
@@ -180,7 +180,9 @@ const fmt0 = (n: number) => n.toLocaleString('en-US');
 // a model's accessible name holds the words its plate shows (axe label-content-name-mismatch): the name as the plate
 // draws it, its second line, its state, and the whole name after them when the plate shortened it
 const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${ST_WORD[n.state]}${shown !== n.name ? `, full name ${n.name}` : ''}`;
-export function scene(sc: Scene): Layout {
+// ls: how much larger every label draws, so it stays readable in a drawing framed small (cold test 3, M12): each is laid
+// out and checked for collisions at that size (IsoStage asks for it)
+export function scene(sc: Scene, ls = 1): Layout {
   const { plats, nodes, edges } = sc; const labels = sc.plates !== false; const occ = Occ(); const vbq: Q[] = [];
   nodes.forEach((n, i) => { n.id ??= i; if (!M[n.kind]) n.kind = 'service'; });
   // conduits: world polylines with z, shortened at both ends so arrows show
@@ -199,14 +201,16 @@ export function scene(sc: Scene): Layout {
   const hull = (p: IPlat): Q => { const zt = p.z || 0, zb = zt - (p.h ?? PH); return [P(p.x, p.y, zt), P(p.x + p.w, p.y, zt), P(p.x + p.w, p.y, zb), P(p.x + p.w, p.y + p.d, zb), P(p.x, p.y + p.d, zb), P(p.x, p.y + p.d, zt)]; };
   const inside = (o: IPlat, p: IPlat) => o.x >= p.x && o.y >= p.y && o.x + o.w <= p.x + p.w && o.y + o.d <= p.y + p.d; // a platform standing on p
   const ahead = (p: IPlat) => plats.filter((o) => o !== p && o.x + o.y > p.x + p.y && !inside(o, p)).map(hull);
-  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const front = ahead(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = engW(txt, p.big) + 4; const Lu = Lpx / U;
+  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const front = ahead(p); const z = (p.z || 0) - PH + 0.12;
+    // at the labels' size: a name that does not fit at it waits for hover, never drawn smaller (cold test 3, M12)
+    { const k = ls; const fs = (p.big ? 1.35 : 1) * k; const Lpx = (engW(txt, p.big) + 4) * k; const Lu = Lpx / U;
     for (const [face, len, list] of [['l', p.w, cr.L], ['r', p.d, cr.R]] as const) for (let u = 0.3; u + Lu <= len - 0.15; u += 0.25) {
       if (list.some((c) => c > u - 0.35 && c < u + Lu + 0.35)) continue;
       const S = face === 'l' ? P(p.x + u, p.y + p.d, z) : P(p.x + p.w, p.y + p.d - u, z); const dx = 0.866 * Lpx, dy = (face === 'l' ? 0.5 : -0.5) * Lpx;
       const q: Q = [[S[0], S[1] - 11 * fs], [S[0] + dx, S[1] + dy - 11 * fs], [S[0] + dx, S[1] + dy + 1], [S[0], S[1] + 1]];
       if (occ.hit(q) || front.some((f) => sat(f, q))) continue; occ.add(q); vbq.push(q);
-      return { cls: 'eng' + (p.big ? ' big' : ''), m: `matrix(.866,${face === 'l' ? '.5' : '-.5'},0,1,${f1(S[0])},${f1(S[1])})`, text: txt };
-    } return null; };
+      return { cls: 'eng' + (p.big ? ' big' : ''), m: k === 1 ? `matrix(.866,${face === 'l' ? '.5' : '-.5'},0,1,${f1(S[0])},${f1(S[1])})` : `matrix(${+(0.866 * k).toFixed(3)},${+((face === 'l' ? 0.5 : -0.5) * k).toFixed(3)},0,${+k.toFixed(3)},${f1(S[0])},${f1(S[1])})`, text: txt };
+    } } return null; };
   const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {
     const z0 = p.z || 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - (p.h ?? PH)); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
     const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; if (!nm && want && p.count != null) nm = nameAt(p, p.label); // a name that does not fit whole drops its count, then waits for hover (its title), never shortened
@@ -223,9 +227,9 @@ export function scene(sc: Scene): Layout {
   const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0); const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0); const top = sy - (1.15 * U + 6) * s - ph * ls; const q = rectQ(sx - (w * ls) / 2, top, w * ls, ph * ls);
     const hide = occ.hit(grow(q, 2), 'n' + n.id); if (!hide) { occ.add(q); vbq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: ST_G[n.state], gx: f1(w - 11) }; }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - (w * ls) / 2)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
@@ -234,9 +238,9 @@ export function scene(sc: Scene): Layout {
       const prefer = e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
       const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
-      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
+      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - (w * ls) / 2, my - 8.5 * ls, w * ls, 17 * ls); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
       const [mx, my] = best || at(0.5); if (best && !e.hover) { occ.add(best[2]); vbq.push(best[2]); }
-      lb = { hide: !best || !!e.hover, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
+      lb = { hide: !best || !!e.hover, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label, ...(ls !== 1 ? { tf: `matrix(${+ls.toFixed(3)},0,0,${+ls.toFixed(3)},${f1(mx * (1 - ls))},${f1(my * (1 - ls))})` } : {}) }; }
     return { ...(e.key ? { key: e.key, aria: e.aria } : {}), cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
   });
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {

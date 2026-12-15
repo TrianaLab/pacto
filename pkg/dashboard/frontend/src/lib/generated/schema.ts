@@ -9228,6 +9228,8 @@ export interface components {
             /** @description The provider's configuration the field belongs to */
             configuration: string;
             default?: unknown;
+            /** @description The offering another configuration of the same service must provide: the field's value is that configuration's name */
+            dependency?: string;
             /** @description The field's description in its schema */
             description?: string;
             /** @description The allowed values, at most 50 */

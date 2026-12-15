@@ -161,6 +161,19 @@ func TestParametersAllowedList(t *testing.T) {
 	}
 }
 
+// TestParametersDependency: a field naming another configuration of the
+// consumer carries the offering that configuration provides, so a form can
+// offer the ones that exist; an invalid slug is no dependency.
+func TestParametersDependency(t *testing.T) {
+	ps := Parameters(map[string]any{"type": "object", "properties": map[string]any{
+		"policy": map[string]any{"type": "string", DependencyKeyword: "oidc-auth"},
+		"record": map[string]any{"type": "string", DependencyKeyword: "Not A Slug"},
+	}})
+	if ps[0].Dependency != "oidc-auth" || ps[1].Dependency != "" {
+		t.Errorf("parameters = %+v", ps)
+	}
+}
+
 // TestParametersCarryHelp: a field carries its description, format and first
 // example for a person filling it; a sensitive field shows no example.
 func TestParametersCarryHelp(t *testing.T) {

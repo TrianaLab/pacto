@@ -137,6 +137,59 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   });
 
+  test('[UC-SERVICE-BUILD] happy: C8 a route field that names another configuration offers to add one, and the route is drawn to the gateway it names', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'http-route');
+    await named(page, 'http-route').click();
+    const side = view(page).locator('.cb-side');
+    // the route's login names an oidc-auth configuration the service does not have: the field offers to add one
+    await expect(side.locator('[data-cb-nodep="oidc-auth"]')).toContainText(`${SVC} has no oidc-auth yet`);
+    await side.locator('[data-cb-adddep="oidc-auth"]').click();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('uses it as policy');
+    await named(page, 'http-route').click();
+    await expect(side.locator('select[name="p.auth.policy"]'), 'the field picks from the ones that exist').toHaveValue('oidc-auth');
+    // picking the shared gateway draws it next to the route, the route's line ending there
+    await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
+    await expect(named(page, 'edge-gateway')).toBeVisible();
+    await expect(room(page).locator('.iso-e[data-key^="via:"]')).toHaveCount(1);
+    await expect(side.locator('[data-cb-nodep]'), 'the gateway serves the certificate, DNS name and login').toHaveCount(0);
+    expect(await geometry(page), 'a clean drawing').toEqual([]);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: C8 a published route\'s request page says where it answers, through which gateway and who must accept it', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'http-route');
+    await named(page, 'http-route').click();
+    const side = view(page).locator('.cb-side');
+    await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
+    await side.locator('select[name="p.visibility"]').selectOption('public', { force: true });
+    await side.locator('input[name="p.host"]').fill('webhooks.apps.example.io');
+    await side.locator('input[name="p.host"]').press('Tab');
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
+    await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await d.locator('[data-cf-publish]').click();
+    await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
+    const r = view(page).locator('[data-rq-route]');
+    await expect(r, 'the words of the review').toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway.', { timeout: 20_000 });
+    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need|has no owner Pacto can read; nobody needs) to accept the route/);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: M12 the service drawing\'s labels stay readable on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, `#/services/${SVC}`);
+    const svg = view(page).locator('.iso-stage svg.iso-svg').first();
+    await expect(svg.locator('.iso-n .pl').first()).toBeAttached({ timeout: 30_000 });
+    await page.waitForTimeout(600);
+    // a model's name and a platform's name at least 11.5 px, a kind line and a line's label at least 10 px
+    const sizes = await svg.evaluate((s) => [...s.querySelectorAll<SVGTextElement>('.iso-n .pl:not(.hide) > text, .iso-e .lb:not(.hide) text, .iso-p text')]
+      .filter((t) => { const c = getComputedStyle(t); return c.display !== 'none' && c.visibility !== 'hidden' && t.getBoundingClientRect().width > 0; })
+      .map((t) => { const m = t.getScreenCTM()!; return { t: t.textContent, min: t.matches('.k, .lb text') ? 10 : 11.5, px: Math.round(parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.c, m.d) * 10) / 10 }; }));
+    expect(sizes.length, 'labels show').toBeGreaterThan(0);
+    expect(sizes.filter((x) => x.px < x.min), 'none smaller').toEqual([]);
+  });
+
   test('[UC-SERVICE-BUILD] happy: detach a connection that runs today, see it in the changes, and undo it', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     // one it makes: a call from payments-webhooks (a call to it belongs to the caller, which its own builder changes)
