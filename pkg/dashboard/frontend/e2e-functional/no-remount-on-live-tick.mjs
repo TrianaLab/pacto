@@ -64,6 +64,8 @@ async function worker(list, base = BASE, pre = false) { const { ctx, p } = await
         await p.evaluate(() => window.__openMark());
         try { await p.locator('[data-nrm]').first().click({ timeout: 2000 }); } catch { continue; } await p.waitForTimeout(400);
         const o = await p.evaluate(() => window.__opened()).catch(() => null); if (!o) continue; nr++;
+        // what opened may still read (a dialog that shows Reading… first): its content lands before the ticks, never during them
+        await p.waitForFunction(() => ![...document.querySelectorAll('[role=dialog], .dlg, .mt-card, .drawer')].some((d) => d.querySelector('[aria-busy="true"]') || [...d.querySelectorAll('[role=status], .more')].some((e) => /^Reading /.test(e.textContent.trim()))), null, { timeout: 10000 }).catch(() => {}); await p.evaluate(() => window.__settle(150, 3000));
         if (/#\/delivery/.test(await p.evaluate(() => location.hash)) && (await p.locator('.mt-wrap.zoomed .mt-card').count())) dlvZoom++;
         const x = await probe(p); states += x.n; for (const f of x.out) found.push(`${r} [${kindOf}: ${pick.label}] ${f}`); } }
     if (perr.size) { found.push(`${r} pageerror: ${[...perr].join(' | ')}`); perr.clear(); } }
