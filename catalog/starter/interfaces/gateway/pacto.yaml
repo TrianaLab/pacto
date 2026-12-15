@@ -2,12 +2,13 @@
 # consumer sets the core (configuration/provisioning.schema.json) and reads
 # the outputs below on every adapter; the adapters (gatewayApi) live under
 # adapters/gateway. crossplane/xrd.yaml is the XRD the gateway package
-# installs. A service that owns a gateway configuration is a gateway: the
-# routes of other services name it in their gateway field.
+# installs. A service that owns a gateway configuration is a gateway: it
+# serves gateway to any service, and the routes of other services name it in
+# their gateway field.
 pactoVersion: "2.6"
 service:
   name: gateway
-  version: 1.0.0
+  version: 1.1.0
   summary: One shared gateway the routes of many services attach to, on any adapter
   owner:
     team: platform
@@ -24,6 +25,8 @@ interface:
   creates:
     - {group: gateway.networking.k8s.io}
     - {group: externaldns.k8s.io}
+  serves:
+    - {name: gateway, protocol: http, port: 443, allow: any}
 state:
   type: stateless
   persistence:

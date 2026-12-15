@@ -53,7 +53,7 @@ copy interface interfaces/observability:1.0.0
 copy interface interfaces/backup:1.0.0
 copy interface interfaces/agent-sandbox:1.0.0
 copy interface interfaces/pacto:1.0.0
-copy interface interfaces/gateway:1.0.0
+copy interface interfaces/gateway:1.1.0
 copy interface interfaces/grpc-route:1.0.0
 rewrite adapter adapters/postgresql/cloudnativepg:1.1.0
 rewrite adapter adapters/postgresql/aws-rds:1.1.0
@@ -76,7 +76,7 @@ rewrite adapter adapters/backup/velero:1.0.0
 rewrite adapter adapters/agent-sandbox/gvisor:1.0.0
 rewrite adapter adapters/agent-sandbox/kata:1.0.0
 rewrite adapter adapters/pacto/helm:1.0.0
-rewrite adapter adapters/gateway/gateway-api:1.0.0
+rewrite adapter adapters/gateway/gateway-api:1.1.0
 rewrite adapter adapters/grpc-route/gateway-api:1.0.0
 rewrite offering postgresql:1.2.0
 rewrite offering bucket:2.1.0
@@ -93,12 +93,12 @@ rewrite offering observability:2.0.0
 rewrite offering backup:2.0.0
 rewrite offering model:2.0.0
 rewrite offering pacto:2.0.0
-rewrite offering gateway:1.0.0
+rewrite offering gateway:1.1.0
 rewrite offering grpc-route:1.0.0
 copy template http-postgres:1.2.0
 copy template worker-queue:2.1.0
 copy template agent-service:2.0.0
-copy template shared-gateway:1.0.0
+copy template shared-gateway:1.1.0
 ImageConfig pacto-catalog-starter-catalog <host>/upstream/catalog/ -> <host>/startercatalogplan/
 Configuration postgresql crossplane/postgresql
 Configuration bucket crossplane/bucket

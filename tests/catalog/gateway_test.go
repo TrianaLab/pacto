@@ -1,10 +1,15 @@
 package catalog
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -26,6 +31,31 @@ func adapterRouteXR(kind, comp, extra string) string {
 // staging, in namespace edge, with a certificate.
 const sharedGatewayXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Gateway\nmetadata: {name: edge-gw-gateway-staging, namespace: edge, labels: {pacto.trianalab.io/service: edge-gw, pacto.trianalab.io/environment: staging}}\n" +
 	"spec: {listeners: [{protocol: https, port: 443, hostname: '*.apps.acme.io'}], tls: {certificate: edge-tls}}"
+
+// TestGatewayInterfaceServesGatewayToAny: the gateway interface 1.1.0
+// writes as data that it serves gateway to any service.
+func TestGatewayInterfaceServesGatewayToAny(t *testing.T) {
+	for _, e := range entries(source(t), catalogpack.KindInterface) {
+		if e.Name != "gateway" {
+			continue
+		}
+		f, err := os.Open(filepath.Join(tree, e.Path, "pacto.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close() //nolint:errcheck // read-only
+		c, err := contract.Parse(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []contract.InterfaceServe{{Name: "gateway", Protocol: "http", Port: 443, Allow: contract.ServeAllowAny}}
+		if e.Version != "1.1.0" || c.Service.Version != "1.1.0" || !reflect.DeepEqual(c.Interface.Serves, want) {
+			t.Fatalf("gateway %s (%s): serves %+v", e.Version, c.Service.Version, c.Interface.Serves)
+		}
+		return
+	}
+	t.Fatal("no gateway interface")
+}
 
 // TestRouteRuleTakesTheGatewayCertificate: a public route that names a
 // gateway passes the route's own rule, since it takes the gateway's

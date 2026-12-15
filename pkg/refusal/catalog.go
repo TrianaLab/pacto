@@ -87,6 +87,9 @@ const (
 	// An interface whose category or family is not in the closed table
 	// of the contract schema.
 	InterfaceTaxonomyUnknown Code = "InterfaceTaxonomyUnknown"
+	// An offering that declares configurations with a ref: it names what
+	// it needs in its core, and the service that uses it makes the claims.
+	OfferingClaimsDirectly   Code = "OfferingClaimsDirectly"
 	ExtensionRequired        Code = "ExtensionRequired"
 	ExtensionShadowsCore     Code = "ExtensionShadowsCore"
 	AdapterInterfaceMismatch Code = "AdapterInterfaceMismatch"
@@ -582,6 +585,7 @@ var catalog = []Entry{
 	{Code: AdapterKeyConflict, Family: FamilyWrite, Meaning: "Pacto checked the adapters the offering binds and one adapter key names two adapter repositories, so the key would mean two extensions schemas", Next: "bind one adapter repository under the key in every environment, or bind the other adapter under its own key", MCP: "pacto_block_plan"},
 	{Code: InterfaceNotServed, Family: FamilyWrite, Meaning: "Pacto checked which offering serves the interface the configuration references in the environment and the platform map names none", Next: "name the offering that serves the interface in that environment under the platform map's interfaces, or reference an offering directly", MCP: "pacto_block_plan"},
 	{Code: InterfaceTaxonomyUnknown, Family: FamilyWrite, Meaning: "Pacto checked the interface's category and family against the closed table of the contract schema and one is not there, or the family belongs to another category", Next: "pick the category and one of its families from the table in the contract schema (interface.category, interface.family), then check it again: pacto validate", MCP: "pacto_check"},
+	{Code: OfferingClaimsDirectly, Family: FamilyWrite, Meaning: "Pacto checked the offering and it declares configurations with a ref; an offering names what it needs in its core and the service that uses it makes the claims", Next: "move each ref into a core field with x-pacto-dependency and remove the configurations[].ref entries", MCP: "pacto_block_check"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},

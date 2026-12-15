@@ -82,6 +82,7 @@ AdapterOutputUndeclared
 AdapterKeyConflict
 InterfaceNotServed
 InterfaceTaxonomyUnknown
+OfferingClaimsDirectly
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

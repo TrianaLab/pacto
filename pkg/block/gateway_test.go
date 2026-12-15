@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -199,4 +200,47 @@ func TestGatewayInUseNamesItsRoutes(t *testing.T) {
 func refusedWith(err error, code refusal.Code) bool {
 	var r *refusal.Refusal
 	return errors.As(err, &r) && r.Code == code
+}
+
+// TestGatewaysReadOnlyGatewayUses: only a set use of gateway names a
+// gateway; a route whose offering does not resolve, a need and a use of
+// another served name name none.
+func TestGatewaysReadOnlyGatewayUses(t *testing.T) {
+	reg := gatewayRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/collector", Digest: "sha256:col"}, Kind: KindOffering, Name: "collector",
+		Params: schemax.Doc{"properties": map[string]any{
+			"backend": map[string]any{schemax.ServiceKeyword: "otlp"},
+			"tls":     map[string]any{"x-pacto-dependency": "certificate"},
+			"gateway": map[string]any{schemax.ServiceKeyword: "gateway"}}}})
+	decl := "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n" +
+		"  - {name: lost, ref: 'oci://reg.io/acme/nowhere:1.0.0@sha256:none', values: {gateway: edge-gw}}\n" +
+		"  - {name: col, ref: 'oci://reg.io/acme/collector:1.0.0@sha256:col', values: {backend: obs, tls: cert}}\n"
+	p, err := planRoute(t, reg, decl)
+	if err != nil || len(p.Impact) != 0 {
+		t.Fatalf("%+v %v", p.Impact, err)
+	}
+}
+
+// TestOfferingSlotsUnread: an offering whose contract, configuration or
+// schema does not read has no slots.
+func TestOfferingSlotsUnread(t *testing.T) {
+	cfg := contract.Configuration{Name: "route", Ref: "rt@sha256:d"}
+	offering := "pactoVersion: \"2.6\"\nservice: {name: http-route, version: 1.0.0, offering: http-route}\nconfigurations: [{name: provisioning, schema: s.json}]\n"
+	for name, b := range map[string]bundles{
+		"contract":      {"rt": "fail"},
+		"configuration": {"rt#pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: http-route, version: 1.0.0, offering: http-route}\n"},
+		"schema":        {"rt#pacto.yaml": offering, "rt#s.json": "fail"},
+	} {
+		read := b.read
+		if name == "schema" {
+			read = func(ref, file string) ([]byte, error) {
+				if file == "s.json" {
+					return nil, errors.New("unreachable")
+				}
+				return b.read(ref, file)
+			}
+		}
+		if got := offeringSlots(cfg, read); got != nil {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
 }

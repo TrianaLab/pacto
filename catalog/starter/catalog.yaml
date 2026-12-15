@@ -23,7 +23,7 @@ entries:
   - {name: backup, kind: interface, path: interfaces/backup, version: 1.0.0}
   - {name: agent-sandbox, kind: interface, path: interfaces/agent-sandbox, version: 1.0.0}
   - {name: pacto, kind: interface, path: interfaces/pacto, version: 1.0.0}
-  - {name: gateway, kind: interface, path: interfaces/gateway, version: 1.0.0}
+  - {name: gateway, kind: interface, path: interfaces/gateway, version: 1.1.0}
   - {name: grpc-route, kind: interface, path: interfaces/grpc-route, version: 1.0.0}
   - {name: postgresql-cloudnativepg, kind: adapter, path: adapters/postgresql/cloudnativepg, version: 1.1.0, interface: postgresql, adapter: cloudnativepg}
   - {name: postgresql-aws-rds, kind: adapter, path: adapters/postgresql/aws-rds, version: 1.1.0, interface: postgresql, adapter: awsRds}
@@ -46,7 +46,7 @@ entries:
   - {name: agent-sandbox-gvisor, kind: adapter, path: adapters/agent-sandbox/gvisor, version: 1.0.0, interface: agent-sandbox, adapter: gvisor}
   - {name: agent-sandbox-kata, kind: adapter, path: adapters/agent-sandbox/kata, version: 1.0.0, interface: agent-sandbox, adapter: kata}
   - {name: pacto-helm, kind: adapter, path: adapters/pacto/helm, version: 1.0.0, interface: pacto, adapter: helm}
-  - {name: gateway-gateway-api, kind: adapter, path: adapters/gateway/gateway-api, version: 1.0.0, interface: gateway, adapter: gatewayApi}
+  - {name: gateway-gateway-api, kind: adapter, path: adapters/gateway/gateway-api, version: 1.1.0, interface: gateway, adapter: gatewayApi}
   - {name: grpc-route-gateway-api, kind: adapter, path: adapters/grpc-route/gateway-api, version: 1.0.0, interface: grpc-route, adapter: gatewayApi}
   - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.2.0}
   - {name: bucket, kind: offering, path: offerings/bucket, version: 2.1.0}
@@ -63,12 +63,12 @@ entries:
   - {name: backup, kind: offering, path: offerings/backup, version: 2.0.0}
   - {name: model, kind: offering, path: offerings/model, version: 2.0.0}
   - {name: pacto, kind: offering, path: offerings/pacto, version: 2.0.0}
-  - {name: gateway, kind: offering, path: offerings/gateway, version: 1.0.0}
+  - {name: gateway, kind: offering, path: offerings/gateway, version: 1.1.0}
   - {name: grpc-route, kind: offering, path: offerings/grpc-route, version: 1.0.0}
   - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.2.0}
   - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.1.0}
   - {name: agent-service, kind: template, path: templates/agent-service, version: 2.0.0}
-  - {name: shared-gateway, kind: template, path: templates/shared-gateway, version: 1.0.0}
+  - {name: shared-gateway, kind: template, path: templates/shared-gateway, version: 1.1.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 2.0.0}
   - {name: bucket, kind: package, path: crossplane/bucket, version: 2.0.0}
   - {name: queue, kind: package, path: crossplane/queue, version: 2.0.0}

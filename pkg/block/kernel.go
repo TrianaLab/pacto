@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Scratch starts a block from nothing: Dir is the folder a person wrote,
@@ -630,11 +631,12 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 }
 
 // producerRules is what a plan p checks of producers: what produces an
-// offering it drafts, or what a producer change upgrades.
+// offering it drafts, and the claims it makes directly
+// (OfferingClaimsDirectly), or what a producer change upgrades.
 func (k *Kernel) producerRules(ctx context.Context, p *Plan) []refusal.Refusal {
 	switch {
 	case draftsOffering(p.Change):
-		return k.producersOf(ctx, p)
+		return append(validation.OfferingClaimRefusals(declaredContract(*p)), k.producersOf(ctx, p)...)
 	case p.Change.Kind == KindProducer:
 		return k.producerUpgrade(ctx, *p)
 	}
