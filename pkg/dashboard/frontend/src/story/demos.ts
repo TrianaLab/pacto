@@ -218,7 +218,8 @@ const added = () => onBuilder() && !!q('#app .cb-room .iso-n[data-name^="' + ROF
 const follow = () => q<HTMLAnchorElement>(`#app [data-cb-follow-off="${ROFF}"]`);
 const onResult = () => path() === `/offerings/requests/${RSVC}.${ROFF}`;
 const rqAt = () => q<HTMLElement>('#app [data-rq-at]');
-const usesLink = () => q<HTMLElement>(`#app #svc-infra a[href="#/offerings/${ROFF}"]`);
+// M11 (cold test 3): a database is listed under Data, with a link to the offering it comes from
+const usesLink = () => q<HTMLElement>(`#app [data-svc-box] a[href="#/offerings/${ROFF}"]`);
 const onOffering = () => path() === `/offerings/${ROFF}`;
 
 export const REQUEST: Story = {
@@ -280,8 +281,8 @@ export const REQUEST: Story = {
       async skip() { await until(() => rqAt()?.dataset.rqAt === 'Ready', 300); },
     }),
     step({
-      id: 'uses', act: 'uses', pace: 'hold', action: `Open ${RSVC}.`, detected: `${RSVC} uses ${ROFF}`,
-      narration: `Open ${RSVC}: ${ROFF} shows under what it uses.`,
+      id: 'uses', act: 'uses', pace: 'hold', action: `Open ${RSVC}.`, detected: `${RSVC} keeps its data in ${ROFF}`,
+      narration: `Open ${RSVC}: ${ROFF} shows under its Data.`,
       route: () => stay(onResult() || path() === `/services/${RSVC}`, `#/offerings/requests/${RSVC}.${ROFF}`),
       target: () => q<HTMLElement>('#app [data-rq-open]'),
       done: () => path() === `/services/${RSVC}` && !!usesLink(),
