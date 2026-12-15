@@ -220,6 +220,22 @@ for the host, read through your view of the fleet. When the gate cannot read
 the provisioning reports of the environment, the check reads Unknown and a
 person decides.
 
+`host` is tunable on `http-route` and `certificate`: the contract sets the
+default and an environment file may set its own. Every Gateway of a class
+shares one proxy, so give each environment that shares a cluster a host of
+its own:
+
+```yaml
+# environments/staging.yaml
+route: {host: invoices-staging.apps.acme.io}
+tls: {host: invoices-staging.apps.acme.io}
+```
+
+The `http-route` composition checks the same on the cluster: a route whose
+host another route already serves on the same proxy composes nothing and
+reads `Ready` False with the reason `HostClaimed`, naming the route that
+holds the host. The route created first keeps it.
+
 ## The compositions check the lists too
 
 The Pacto gate covers changes made through Pacto. Anyone with RBAC on the

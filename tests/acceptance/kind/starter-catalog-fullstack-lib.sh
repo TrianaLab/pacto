@@ -36,6 +36,11 @@ FS_STAGING_NS="${FS_STAGING_NS:-$APP_NS}"
 FS_PROD_NS="${FS_PROD_NS:-$SC_PROD_NS}"
 FS_NODE_AGENT="${FS_NODE_AGENT:-true}"
 FS_HOST="$FS_SVC.$DOMAIN"
+# fs_host ENV — the public host of orders in ENV: production serves FS_HOST,
+# staging its own name, set in its environment file (route.host and tls.host
+# are tunable). The class pacto merges every Gateway into one proxy, so a
+# second environment serving the same host would read HostClaimed.
+fs_host() { if [ "$1" = production ]; then echo "$FS_HOST"; else echo "$FS_SVC-$1.$DOMAIN"; fi; }
 FS_AGENT=system:serviceaccount:agents:deployer
 FS_OTEL_OPERATOR_VERSION="${FS_OTEL_OPERATOR_VERSION:-0.131.0}"
 FS_CURL_IMG=docker.io/curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
@@ -142,10 +147,16 @@ fs_create() {
   sc_ctx http-postgres "$FS_ENV_KIND" create
   # production's readiness gate admits what meets the minScore (sc_readiness).
   { fs_values; sc_readiness; } > "$WORK/orders.yaml"
-  # Not in a command substitution: sc_create records the contract it
-  # published in SC_C, which a subshell would drop.
-  sc_create "$FS_SVC" 0.1.0 "$WORK/orders.yaml" http-postgres > "$WORK/orders.dir"
-  FS_DIR="$(cat "$WORK/orders.dir")"
+  # sc_create, with each environment's file naming its own host before the
+  # bundle is pushed (fs_host).
+  [ -f "$WORK/paths-trust.yaml" ] || golden_path_trust
+  FS_DIR="$(PATH_REF="$(ref http-postgres)" create "$FS_SVC" 0.1.0 "$WORK/orders.yaml")"
+  local e
+  for e in staging production; do
+    printf 'route:\n  host: %s\ntls:\n  host: %s\n' "$(fs_host "$e")" "$(fs_host "$e")" >> "$FS_DIR/environments/$e.yaml"
+  done
+  # shellcheck disable=SC2034  # SC_C is starter-catalog-lib.sh's (sc_c)
+  SC_C["$FS_SVC:0.1.0"]="oci://$REG_HOST/acme/$FS_SVC@$(bundle "$FS_DIR" "$FS_SVC:0.1.0")"
   if [ ! -f "$FS_DIR/main.go" ] || [ ! -f "$FS_DIR/go.sum" ] || ! grep -q '^module example.com/service$' "$FS_DIR/go.mod"; then
     sc_fail "pacto init --language go wrote no Go skeleton in $FS_DIR"
   fi
@@ -394,11 +405,11 @@ fs_gateway_pf() {
   pf_tcp "$GWNS" "svc/$svc" "$2" 443
 }
 
-# fs_request ENV PORT ID — POST https://FS_HOST/orders?id=ID through the
+# fs_request HOST PORT ID — POST https://HOST/orders?id=ID through the
 # proxy forwarded to PORT, trusting only the run's CA; prints the answer.
 fs_request() {
-  curl -sS --max-time 20 -X POST --cacert "$KEYS/e2e-ca.crt" --connect-to "$FS_HOST:443:127.0.0.1:$2" \
-    "https://$FS_HOST/orders?id=$3" 2>&1 || true
+  curl -sS --max-time 20 -X POST --cacert "$KEYS/e2e-ca.crt" --connect-to "$1:443:127.0.0.1:$2" \
+    "https://$1/orders?id=$3" 2>&1 || true
 }
 
 # fs_answers ENV ID — the answer proves each piece: postgres holds one row of
@@ -423,22 +434,22 @@ fs_collector_spans() {
 # publishes to the queue and sends a span; the answer proves each, the row
 # is in the database, the message is in the stream and the collector
 # accepted the span. The certificate is the one the certificate offering
-# issued from e2e-ca for FS_HOST, and FS_HOST resolves through the DNS publisher.
+# issued from e2e-ca for ENV's host (fs_host), which resolves through the DNS publisher.
 fs_https() {
-  local env="$1" port="$2" ns id out pid spans
-  ns="$(fs_ns "$env")" id="e2e-$env-$RANDOM"
+  local env="$1" port="$2" ns id out pid spans host
+  ns="$(fs_ns "$env")" id="e2e-$env-$RANDOM" host="$(fs_host "$1")"
   sc_ctx http-route "$FS_ENV_KIND" "https-$env"
   pid="$(fs_gateway_pf "$ns" "$port")"
-  answered() { out="$(fs_request "$env" "$port" "$id")"; fs_answers "$env" "$id" <<<"$out"; }
-  eventually 100 answered || sc_fail "POST https://$FS_HOST/orders through the gateway in $ns did not prove every piece: $out"
+  answered() { out="$(fs_request "$host" "$port" "$id")"; fs_answers "$env" "$id" <<<"$out"; }
+  eventually 100 answered || sc_fail "POST https://$host/orders through the gateway in $ns did not prove every piece: $out"
   pass "in $env: HTTPS through the gateway answered $out"
   # The skeleton's own endpoints, unchanged by the extension: an item stored
   # with PUT reads back with GET.
-  local at=(--cacert "$KEYS/e2e-ca.crt" --connect-to "$FS_HOST:443:127.0.0.1:$port" --max-time 20)
-  curl -fsS "${at[@]}" -X PUT -H 'Content-Type: text/plain' --data "$id" "https://$FS_HOST/items/$id" >/dev/null \
-    || sc_fail "PUT https://$FS_HOST/items/$id through the gateway in $ns failed"
-  out="$(curl -fsS "${at[@]}" "https://$FS_HOST/items/$id" 2>&1)"
-  [ "$out" = "$id" ] || sc_fail "GET https://$FS_HOST/items/$id through the gateway in $ns answered '$out', want $id"
+  local at=(--cacert "$KEYS/e2e-ca.crt" --connect-to "$host:443:127.0.0.1:$port" --max-time 20)
+  curl -fsS "${at[@]}" -X PUT -H 'Content-Type: text/plain' --data "$id" "https://$host/items/$id" >/dev/null \
+    || sc_fail "PUT https://$host/items/$id through the gateway in $ns failed"
+  out="$(curl -fsS "${at[@]}" "https://$host/items/$id" 2>&1)"
+  [ "$out" = "$id" ] || sc_fail "GET https://$host/items/$id through the gateway in $ns answered '$out', want $id"
   sc_ctx postgresql "$FS_ENV_KIND" "row-$env"
   out="$(sc_pod "$ns" "fs-pg-$RANDOM" "$SCD_PG_IMG" "secret:$(sc_xr_name "$FS_SVC" database "$env")-app" \
     "psql \"\$uri\" -tAc \"SELECT count(*) FROM orders WHERE id = '$id'\"")"
@@ -456,9 +467,9 @@ fs_https() {
   spans_in() { spans="$(fs_collector_spans "$ns" "$env")"; [ "${spans:-0}" -ge 1 ]; }
   eventually 40 spans_in || sc_fail "the collector of $env accepted no span (otelcol_receiver_accepted_spans ${spans:-0})"
   sc_ctx dns-record "$FS_ENV_KIND" "dns-$env"
-  sc_dns_resolves "$FS_HOST" || sc_fail "$FS_HOST does not resolve through the DNS publisher"
+  sc_dns_resolves "$host" || sc_fail "$host does not resolve through the DNS publisher"
   kill "$pid" 2>/dev/null || true
-  pass "in $env: the row of $id is in PostgreSQL, its message in the stream, the collector accepted $spans span(s) and $FS_HOST resolves"
+  pass "in $env: the row of $id is in PostgreSQL, its message in the stream, the collector accepted $spans span(s) and $host resolves"
 }
 
 # --- backup and restore -------------------------------------------------------------
