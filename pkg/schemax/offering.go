@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TierKeyword marks how far a consumer may change a field of an offering's
@@ -126,6 +126,39 @@ var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityP
 // configuration's name. JSON Schema validation ignores it.
 const DependencyKeyword = "x-pacto-dependency"
 
+// ServiceKeyword, on the root property gateway (GatewayProperty) of an
+// offering's schema, names the offering another service must provide: the
+// value is that service's name, a reference across services the block
+// kernel resolves and pins by digest in the plan. Only the gateway
+// offering is referenced across services (ServiceOfferings). JSON Schema
+// validation ignores it.
+const ServiceKeyword = "x-pacto-service"
+
+// GatewayProperty is the one property a ServiceKeyword may sit on, so the
+// services that use a gateway are read from values.gateway alone.
+const GatewayProperty = "gateway"
+
+// ServiceOfferings are the offerings a ServiceKeyword may name.
+var ServiceOfferings = []string{"gateway"}
+
+// InterfaceKeyword, on a string property, names the sibling numeric
+// property the port of the consumer's interface the value names fills:
+// the value is one of the consumer's interfaces[] with a port. JSON Schema
+// validation ignores it.
+const InterfaceKeyword = "x-pacto-interface"
+
+// GRPCRouteOffering is the route offering that sends only to a grpc
+// interface; every other route offering (http-route) sends to any
+// interface but a grpc one.
+const GRPCRouteOffering = "grpc-route"
+
+// RouteFits says a route of offering may send to an interface of
+// interfaceType: a gRPC route to a grpc interface, an HTTP route to any
+// other.
+func RouteFits(offering, interfaceType string) bool {
+	return (offering == GRPCRouteOffering) == (interfaceType == "grpc")
+}
+
 // BelowKeyword, on a numeric property, names a sibling property its value
 // must stay below, each read with its default when unset. JSON Schema
 // validation ignores it.
@@ -149,6 +182,20 @@ func Allowed(node map[string]any) (list string, ok bool) {
 func Dependency(node map[string]any) (offering string, ok bool) {
 	offering, _ = node[DependencyKeyword].(string)
 	return offering, k8sname.Label(offering)
+}
+
+// Service is the offering the service node's value names must provide,
+// when it is one of ServiceOfferings.
+func Service(node map[string]any) (offering string, ok bool) {
+	offering, _ = node[ServiceKeyword].(string)
+	return offering, slices.Contains(ServiceOfferings, offering)
+}
+
+// Interface is the sibling property the port of the interface node's value
+// names fills, when it names one by a property name.
+func Interface(node map[string]any) (sibling string, ok bool) {
+	sibling, _ = node[InterfaceKeyword].(string)
+	return sibling, propertyName.MatchString(sibling)
 }
 
 // Below is the sibling property node's value must stay below, when it names

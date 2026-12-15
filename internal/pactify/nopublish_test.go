@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/override"
 )
 
 // TestInitWritesNoPublishSection: pacto init writes no publish section, no

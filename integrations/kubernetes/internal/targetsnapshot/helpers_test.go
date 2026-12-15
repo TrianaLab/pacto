@@ -24,8 +24,8 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	core "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 const ns = "prod"

@@ -12,20 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/internal/pactify"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // rangeOf is the plan's row for dep.

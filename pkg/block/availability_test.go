@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // dataLadder is a platform map whose data ladder offers postgresql in dev

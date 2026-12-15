@@ -8,13 +8,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // carryBase is the published baseline a row is judged against: its bundle

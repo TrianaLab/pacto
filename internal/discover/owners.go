@@ -8,9 +8,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/backstage"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/ignore"
+	"github.com/trianalab/pacto/v5/pkg/backstage"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/ignore"
 )
 
 // codeownersPaths are where GitHub reads CODEOWNERS, in its order: the first

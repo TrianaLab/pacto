@@ -14,7 +14,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -215,8 +215,8 @@ test-acceptance-kind-managed-resources:
 # Provisioning through Crossplane on a real API server: a consumer's running
 # revision gets its XR created through a provision Operation with no person,
 # a shrink and a delete wait for one, the delete orphans what the XR composed,
-# an Argo CD-run consumer is provisioned too and an Argo CD-tracked XR is left
-# alone; the adapter's ServiceAccount writes XRs only, a forged intent writes
+# an Argo CD-run consumer is provisioned too and Argo CD tracking a block's XR
+# is refused (WrittenOutsideBlock); the adapter's ServiceAccount writes XRs only, a forged intent writes
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh
@@ -344,7 +344,7 @@ test-acceptance-kind-opencost:
 # Every call and answer size is recorded against pkg/fleet/budgets.json.
 # AGENT_INFRA_PHASES narrows the phases (comma separated).
 test-acceptance-kind-agent-infra:
-	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap} bash tests/acceptance/kind/agent-infra.sh
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap,baseline} bash tests/acceptance/kind/agent-infra.sh
 
 # The same agent tries every way around the offering path on its own
 # cluster: each row of pkg/block/testdata/conformance.yaml with a kind cell is
@@ -440,6 +440,12 @@ test-acceptance-kind-gitops-flux:
 # pacto export helm round trip: export, delete, install the export, export again.
 test-acceptance-kind-export-helm:
 	bash tests/acceptance/kind/export-helm.sh
+
+# The starter catalog on a fresh install (#452): one helm install imports its
+# canonical offerings, a platform offering of the same name is kept, a rerun
+# changes nothing and an upgrade only proposes the newer catalog.
+test-acceptance-kind-starter-catalog:
+	bash tests/acceptance/kind/starter-catalog.sh
 
 # Declarative, staged adoption (#632) on Argo CD: an Application delivered from
 # an in-cluster Git host moves gate -> OCIOps -> revert through two annotations,
@@ -735,6 +741,8 @@ verify-k8s-standalone:
 # it loads a program into the kernel, so it is covered by `make test-ebpf` (a
 # privileged container) and the kind e2e shards, not by unit tests.
 # COVER_PKGS is the package set behind the 100% gate; `make coverage` reuses it.
+# The gate is exact: scripts/ci/cover-exact.sh fails on any statement in the
+# profile that never ran, so a rounded "total: 100.0%" no longer hides one.
 COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
@@ -742,7 +750,7 @@ COVER_PKGS = $$($(COVER_LIST))
 # ci.yml). `app` runs internal/app's unit tests alone: one package and the
 # longest by far (about 15 minutes under -race while its tests ran serially). `rest` runs every
 # other package plus the remaining legs. Profiles are per package (no -coverpkg),
-# so each shard holding its own profile at 100% is the same gate as the whole run.
+# so each shard with no uncovered statement is the same gate as the whole run.
 # Unset runs everything, as on a laptop.
 ENGINE_SHARD ?=
 ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
@@ -753,7 +761,8 @@ ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/inter
 # GO_AFFECTED narrows the unit, race and coverage run to the packages a pull
 # request affects (tests/ciselect, ci.yml's changes job: the reverse closure of
 # the change over `go list -deps`). Unset or empty runs every package, as on a
-# laptop, on main and on the schedule. The 100% gate holds on what runs.
+# laptop, on main and on the schedule. The gate holds on what runs: every
+# statement of every measured package covered, whichever subset that is.
 AFFECTED_FILTER = $(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p)))
 
 ci-test:
@@ -761,13 +770,7 @@ ci-test:
 	@pkgs="$(ENGINE_PKGS)"; \
 	if [ -z "$$pkgs" ]; then echo "    no affected package in this shard: unit tests skipped"; exit 0; fi; \
 	go test -race -timeout 20m $$pkgs -coverprofile=coverage.out || exit 1; \
-	total=$$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $$NF}'); \
-	if [ "$$total" != "100.0%" ]; then \
-		echo "FAIL: total coverage is $$total, expected 100.0%"; \
-		go tool cover -func=coverage.out | grep -v '100.0%'; \
-		exit 1; \
-	fi; \
-	echo "    total coverage: 100.0%"
+	bash scripts/ci/cover-exact.sh coverage.out
 ifneq ($(ENGINE_SHARD),app)
 	@echo "==> Running example tests (no coverage gate)..."
 	@go test -race ./examples/...

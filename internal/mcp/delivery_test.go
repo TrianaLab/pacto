@@ -12,8 +12,8 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 type stubDelivery struct {
@@ -374,6 +374,18 @@ func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
 	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a principal refusal after planning: %+v", r)
+	}
+}
+
+// TestDeliveryProposeFailsAfterPlanning: a propose that fails with a plain
+// error after planning still hands back the fresh plan, as an error.
+func TestDeliveryProposeFailsAfterPlanning(t *testing.T) {
+	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
+	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
+	api.err = errors.New("connection reset")
+	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || !strings.Contains(resultText(t, res), "connection reset") || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a failed propose after planning returns the fresh plan as an error: %s", resultText(t, res))
 	}
 }
 

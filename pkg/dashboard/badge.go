@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // ParseBadgeOptIn reads the badge setting: each entry is team:<name>,

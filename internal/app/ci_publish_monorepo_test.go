@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
+	"github.com/trianalab/pacto/v5/internal/ci"
 )
 
 // TestCIPublishMonorepoThenUnchanged: the demo monorepo, whose contracts are

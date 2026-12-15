@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestStarterSetupDocsPresent: the adapters that need an external system

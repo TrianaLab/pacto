@@ -3,7 +3,7 @@ package backstage
 import (
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // EntityRef splits the Backstage entity reference ref, [kind:][namespace/]name,

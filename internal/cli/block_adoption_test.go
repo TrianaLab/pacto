@@ -19,10 +19,10 @@ import (
 	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 const adoptCLIDigest = "sha256:9f2c000000000000000000000000000000000000000000000000000000000000"
@@ -93,11 +93,11 @@ func TestAdoptPlanTextMatchesUX(t *testing.T) {
 		"  impact      clear",
 		"  approval    1 person (production follows in its own Stage)",
 		"applier       Argo CD (unchanged)",
-		"revert        remove the annotation; Pacto plans the return to the git source",
+		"revert        publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source",
 	}
 	got := strings.Split(strings.TrimSpace(out), "\n")
-	if len(got) != len(want)+1 || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
-		!strings.HasSuffix(got[len(want)], "  completeness complete") {
+	if len(got) != len(want)+2 || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
+		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: run pacto block publish") {
 		t.Fatalf("got:\n%s", out)
 	}
 }
@@ -183,8 +183,7 @@ func TestAdoptPlanEmitsOneJSONDocument(t *testing.T) {
 }
 
 // TestAdoptPlanShapesMatch: the CLI's JSON, the MCP structured answer and
-// the kernel's block.Plan carry the same adoption plan; neither surface
-// publishes anything (no intent digest).
+// the kernel's block.Plan carry the same adoption plan and intent digest.
 func TestAdoptPlanShapesMatch(t *testing.T) {
 	d := adoptionDeps()
 	out, _, err := runRoot(t, d, nil, "block", "plan", "adoption/payments", "-n", "payments", "--step", "oci", "-o", "json")
@@ -222,7 +221,7 @@ func TestAdoptPlanShapesMatch(t *testing.T) {
 	for _, m := range []map[string]any{cli.Detail, mcp.Detail, kernel} {
 		delete(m, "asOf") // read at each call
 	}
-	if cli.Detail["operation"] == nil || !reflect.DeepEqual(cli.Detail, mcp.Detail) || !reflect.DeepEqual(cli.Detail, kernel) || cli.IntentDigest != "" || mcp.IntentDigest != "" {
+	if cli.Detail["operation"] == nil || !reflect.DeepEqual(cli.Detail, mcp.Detail) || !reflect.DeepEqual(cli.Detail, kernel) || cli.IntentDigest == "" || cli.IntentDigest != mcp.IntentDigest || cli.IntentDigest != p.IntentDigest {
 		t.Fatalf("cli %v\nmcp %v\nkernel %v", cli.Detail, mcp.Detail, kernel)
 	}
 }
@@ -303,7 +302,7 @@ func TestAdoptPlanToolIsReadOnly(t *testing.T) {
 	_ = json.Unmarshal(raw, &got)
 	mu.Lock()
 	defer mu.Unlock()
-	if got.Detail["operation"] != "payments-staging-adopt-1" || got.IntentDigest != "" || len(verbs) == 0 {
+	if got.Detail["operation"] != "payments-staging-adopt-1" || got.IntentDigest == "" || len(verbs) == 0 {
 		t.Fatalf("detail %v intent %q actions %v", got.Detail, got.IntentDigest, verbs)
 	}
 }
@@ -314,5 +313,13 @@ func TestSwitchSideNamesThePublisher(t *testing.T) {
 	s := delivery.SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: adoptCLIDigest, Path: "."}
 	if got := switchSide(s, "acme-ci"); got != "oci ghcr.io/acme/payments-deploy@"+adoptCLIDigest+"  (signed, publisher acme-ci)" {
 		t.Fatal(got)
+	}
+}
+
+// TestAdoptionPatchOfAnotherPlan: -o patch on a plan that adopts nothing
+// prints no patch.
+func TestAdoptionPatchOfAnotherPlan(t *testing.T) {
+	if got := adoptionPatch(block.Plan{Kind: block.KindService}); got != "" {
+		t.Errorf("adoptionPatch of a service plan = %q", got)
 	}
 }

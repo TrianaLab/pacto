@@ -6,12 +6,12 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // Environments as offerings in the browser demo, with no new bundle: the

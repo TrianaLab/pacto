@@ -7,7 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 type adoptionsInput struct {

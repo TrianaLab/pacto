@@ -13,7 +13,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/agenteval/transcript"
 )
 
 // fakeMCP serves two tools and a prompt over streamable HTTP and records the

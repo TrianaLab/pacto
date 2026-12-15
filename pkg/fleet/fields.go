@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // Where a field of a declared service comes from: written in its pacto.yaml,

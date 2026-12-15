@@ -24,8 +24,8 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // stateFixture is the state P4 reads: two RDS and SQS resources whose

@@ -31,12 +31,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	core "github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 const snapCluster = "6f1e2c3d-uid"

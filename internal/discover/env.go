@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // Literals maps each folder file to the sensitive keys it sets to a literal

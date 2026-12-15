@@ -11,10 +11,10 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/registry"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // TestHandoffPushesIntentsTheHubVerifies: each member's hand-off intent

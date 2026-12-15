@@ -14,17 +14,17 @@ import (
 	"github.com/spf13/viper"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // dashboardBlocks plans and publishes block changes for the person behind
@@ -66,13 +66,13 @@ func (b dashboardBlocks) Plan(r *http.Request, w *dashboard.DeclareWorkload, c b
 
 // Publish implements dashboard.BlockWriter: on a local dashboard a draft
 // on behalf of the person, logged as a declaration written.
-func (b dashboardBlocks) Publish(r *http.Request, w *dashboard.DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
+func (b dashboardBlocks) Publish(r *http.Request, w *dashboard.DeclareWorkload, p block.Plan, changeSet string) (block.Ref, bool, error) {
 	if !b.d.id.auth.Local() {
-		ref, err := b.sharedPublish(r, w, p)
+		ref, err := b.sharedPublish(r, w, p, changeSet)
 		return ref, false, err
 	}
 	who := b.d.id.state(r.Context()).Person.User
-	a := block.Approval{Agent: true, OnBehalfOf: who}
+	a := block.Approval{Agent: true, OnBehalfOf: who, ChangeSet: changeSet}
 	ctx, c, err := b.caller(r, p.Change, a)
 	if err != nil {
 		return block.Ref{}, true, err
@@ -80,7 +80,7 @@ func (b dashboardBlocks) Publish(r *http.Request, w *dashboard.DeclareWorkload, 
 	p.Change = c
 	ref, err := b.k.Publish(ctx, p, a)
 	if err == nil {
-		auditBlock(ctx, who, c, ref)
+		auditBlock(ctx, "dashboard", who, c, ref, changeSet)
 	}
 	return ref, true, err
 }
@@ -133,7 +133,7 @@ func (b dashboardBlocks) PlanPending(r *http.Request, c block.Change) (block.Pla
 // operation with the person's own token.
 func (b dashboardBlocks) PublishPending(r *http.Request, reviewed block.Plan) (block.Ref, bool, error) {
 	if b.d.id.auth.Local() {
-		return b.Publish(r, nil, reviewed)
+		return b.Publish(r, nil, reviewed, "")
 	}
 	d, c := b.d, reviewed.Change
 	ctx, bc, err := b.pendingCaller(r, &c)
@@ -164,7 +164,7 @@ func (b dashboardBlocks) PublishPending(r *http.Request, reviewed block.Plan) (b
 	ctx = app.WithBlockCaller(ctx, bc)
 	ref, err := b.k.Publish(ctx, p, block.Approval{})
 	if err == nil {
-		auditBlock(ctx, d.id.state(ctx).Person.User, c, ref)
+		auditBlock(ctx, "dashboard", d.id.state(ctx).Person.User, c, ref, "")
 	}
 	return ref, false, err
 }
@@ -216,10 +216,15 @@ func (b dashboardBlocks) pendingCaller(r *http.Request, c *block.Change) (contex
 	return ctx, bc, err
 }
 
-// auditBlock logs one block publish: who, the kind and what was written.
-func auditBlock(ctx context.Context, who string, c block.Change, ref block.Ref) {
-	logging.Audit(ctx, "declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),
-		slog.String("kind", string(c.Kind)), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("published", ref.String()))
+// auditBlock logs one block publish: through which surface, who, the kind,
+// what was written and, when set, the change set it belongs to.
+func auditBlock(ctx context.Context, via, who string, c block.Change, ref block.Ref, changeSet string) {
+	attrs := []any{slog.String("via", via), slog.String("verb", "block-publish"),
+		slog.String("kind", string(c.Kind)), slog.String("actor", who), slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("published", ref.String())}
+	if changeSet != "" {
+		attrs = append(attrs, slog.String("changeSet", changeSet))
+	}
+	logging.Audit(ctx, "declaration written", attrs...)
 }
 
 // inRegistry refuses a registry outside the dashboard's.
@@ -339,7 +344,7 @@ func (b dashboardBlocks) sharedPlan(r *http.Request, w *dashboard.DeclareWorkloa
 // when the repository is another's or the plan moved), then the person's fresh
 // login, taken once, and the write through the push credential scoped to
 // the bundle repository.
-func (b dashboardBlocks) sharedPublish(r *http.Request, w *dashboard.DeclareWorkload, reviewed block.Plan) (block.Ref, error) {
+func (b dashboardBlocks) sharedPublish(r *http.Request, w *dashboard.DeclareWorkload, reviewed block.Plan, changeSet string) (block.Ref, error) {
 	call, err := b.shared(r, w, reviewed.Change)
 	if err != nil {
 		return block.Ref{}, err
@@ -361,9 +366,9 @@ func (b dashboardBlocks) sharedPublish(r *http.Request, w *dashboard.DeclareWork
 		return block.Ref{}, &rf.Refusal
 	}
 	ctx := app.WithBlockCaller(call.ctx, app.BlockCaller{Declare: req, Seen: call.seen})
-	ref, err := b.k.Publish(ctx, p, block.Approval{})
+	ref, err := b.k.Publish(ctx, p, block.Approval{ChangeSet: changeSet})
 	if err == nil {
-		auditBlock(ctx, d.id.state(ctx).Person.User, call.c, ref)
+		auditBlock(ctx, "dashboard", d.id.state(ctx).Person.User, call.c, ref, changeSet)
 	}
 	return ref, err
 }

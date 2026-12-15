@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // graphServer is a Prometheus answering every query with body, recording the

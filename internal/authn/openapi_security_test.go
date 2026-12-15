@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 )
 
 // apiDoc is the part of the dashboard's API document the guard test reads.

@@ -15,10 +15,10 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 func runPublish(t *testing.T, d deps, format string, args ...string) (string, error) {

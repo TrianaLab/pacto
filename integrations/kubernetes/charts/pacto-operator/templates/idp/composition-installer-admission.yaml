@@ -275,3 +275,109 @@ spec:
   policyName: {{ $name }}-writers
   validationActions: [Deny]
 {{- end }}
+{{- /*
+A composite of the Pacto catalog group (a PactoInstallation, a Cache, every
+interface the starter catalog serves) is the output of an accepted service
+revision or offering: the Crossplane provider adapter creates it from the
+recorded intent, and Crossplane core composes it. Nobody else writes one,
+through any served version, but break-glass and system:masters (which
+bypasses authorization and could remove this policy anyway); the namespace
+controller and the garbage collector delete them. Its status stays
+Crossplane's. Rendered only where the adapter runs: without it, nothing
+would create a composite.
+*/}}
+{{- if include "pacto-operator.crossplaneAdapter" . }}
+{{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . | default "crossplane-system" }}
+{{- $writers := list (printf "system:serviceaccount:%s:crossplane" $crossplane) (printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.crossplaneAdapter.serviceAccountName" .)) (include "pacto-operator.delivery.controllerUser" .) }}
+{{- /* The garbage collector finishes an orphan delete (the adapter deletes
+an expired sandbox with its deletion policy) with an update that drops the
+orphan finalizer and nothing of the spec or labels: a write it may make. */}}
+{{- $reap := "request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:kube-system:generic-garbage-collector' &&\n        (has(object.spec) ? object.spec : {}) == (has(oldObject.spec) ? oldObject.spec : {}) &&\n        (has(object.metadata.labels) ? object.metadata.labels : {}) == (has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}) &&\n        (has(object.metadata.ownerReferences) ? object.metadata.ownerReferences : []).all(r, r in (has(oldObject.metadata.ownerReferences) ? oldObject.metadata.ownerReferences : []))" }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-composite-writes
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [catalog.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*"]
+  validations:
+    - expression: >-
+        request.userInfo.username in {{ include "pacto-operator.delivery.celList" $writers }} ||
+        request.userInfo.groups.exists(g, g in {{ include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }} || g == 'system:masters') ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) ||
+        ({{ $reap }})
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a composite of the Pacto catalog is created only by the Crossplane provider adapter, from an accepted service revision or offering: add the offering as a dependency of the service and run pacto block plan service/<name>" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-composite-writes
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "pacto-operator.fullname" . }}-composite-writes
+  validationActions: [Deny]
+{{- /*
+A composite outside the Pacto catalog group (the composite kind an adapter
+maps an interface to, such as an XPostgreSQLInstance of the platform's own
+group) is the same output: the adapter labels what it creates with
+pacto.trianalab.io/block, and the label, not the group, decides. Every
+composite so labelled, in any namespace, is written only by the adapter,
+the Crossplane namespace's accounts (core, its providers and functions run
+under generated names) and the promoter, with break-glass, system:masters
+and the namespace controller and garbage collector on delete. Removing the
+label is a write to a labelled object too: the selector reads the old one.
+*/}}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-block-composite-writes
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    objectSelector:
+      matchExpressions:
+        - {key: pacto.trianalab.io/block, operator: Exists}
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*"]
+  matchConditions:
+    - name: outside-the-catalog-group
+      expression: request.resource.group != 'catalog.pacto.trianalab.io'
+    - name: a-composite
+      expression: >-
+        [object, oldObject].exists(o, o != null && has(o.spec) &&
+        (has(o.spec.crossplane) || has(o.spec.compositionRef) || has(o.spec.compositionSelector)))
+  validations:
+    - expression: >-
+        request.userInfo.username in {{ include "pacto-operator.delivery.celList" (rest $writers) }} ||
+        request.userInfo.groups.exists(g, g == 'system:serviceaccounts:{{ $crossplane }}' || g in {{ include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }} || g == 'system:masters') ||
+        (request.operation == 'DELETE' && request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:serviceaccount:kube-system:generic-garbage-collector']) ||
+        ({{ $reap }})
+      message: {{ include "pacto-operator.refusal.WrittenOutsideBlock" "a composite labelled pacto.trianalab.io/block is created only by the Crossplane provider adapter, from an accepted service revision or offering, whatever its group: change the offering or the service block and publish it" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-block-composite-writes
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "pacto-operator.fullname" . }}-block-composite-writes
+  validationActions: [Deny]
+{{- end }}

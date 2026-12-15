@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // FirstVersion is the version Pacto derives when the bundle repository holds

@@ -19,9 +19,9 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 var detectionNow = time.Date(2026, 11, 16, 9, 5, 0, 0, time.UTC)

@@ -18,11 +18,11 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 const (
@@ -430,5 +430,32 @@ func TestKeyHintOnlyWhenEveryKeyNamesOne(t *testing.T) {
 	repo, d = signed(t, host, reg)
 	if got := KeyHint(t.Context(), reg, repo, d); got != "" {
 		t.Errorf("unsigned: hint %q, want none", got)
+	}
+}
+
+// TestSecretApprover: the person who keyless-signed an artifact under the
+// root and issuer a policy signer names approves its secret exceptions; a
+// CI workload, a signer whose subject the policy refuses, an unreadable
+// root and an unsigned artifact name nobody.
+func TestSecretApprover(t *testing.T) {
+	ss := testutil.New(t)
+	host, reg := testRegistry(t, true)
+	const issuer = "https://accounts.example"
+	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), signerFor(t, ss, testutil.Token("ana@acme.example", issuer)))
+	policy := func(subjects string) delivery.ClassPolicy {
+		return delivery.ClassPolicy{Signers: []delivery.PersonSigner{
+			{Issuer: "https://other.example", TrustedRoot: "not a root"},
+			{Issuer: issuer, TrustedRoot: string(ss.RootJSON), UsernamePrefix: "oidc:", Subjects: subjects},
+		}}
+	}
+	if who := SecretApprover(t.Context(), reg, repo, d, policy(`.+`)); who != "oidc:ana@acme.example" {
+		t.Errorf("a trusted person: %q", who)
+	}
+	if who := SecretApprover(t.Context(), reg, repo, d, policy(`^bob@`)); who != "" {
+		t.Errorf("a subject the policy refuses: %q", who)
+	}
+	unsignedRepo, unsigned := signed(t, host, reg)
+	if who := SecretApprover(t.Context(), reg, unsignedRepo, unsigned, policy(`.+`)); who != "" {
+		t.Errorf("an unsigned artifact: %q", who)
 	}
 }

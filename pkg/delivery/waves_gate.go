@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // conflictWavePending prefixes the conflict pacto.waves adds while a wave

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // ExternalOpenAPIMetadataKey is the metadata key under which an inferred

@@ -9,10 +9,10 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // TestReadJoinsSameStatesAsClusterJoins: the moved core, called as the

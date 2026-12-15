@@ -66,7 +66,7 @@ test('unchanged transaction on a later commit does NOT re-release', () => {
 // ---- component selection matrix ----
 
 const CORE = ['core', 'cli', 'dashboard-image', 'dashboard-contract-bundle', 'demo-bundles', 'demo-compose', 'external-catalog', 'starter-catalog'];
-const K8S = ['k8s-module', 'operator-image', 'operator-chart', 'k8s-docs'];
+const K8S = ['k8s-module', 'operator-image', 'operator-chart', 'operator-contract-bundle', 'promoter-contract-bundle', 'evidence-contract-bundle', 'k8s-docs'];
 
 test('core-only release selects only the core group', () => {
   const d = decideRelease(txn({ changedUnits: CORE, changedGroups: ['core'] }), null);

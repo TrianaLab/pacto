@@ -1,0 +1,15 @@
+{{- if and .Values.registry (not (include "pacto-operator.deliveryEnabled" .)) }}
+{{- /* With delivery off, the approver signers a published settings
+declaration, agent-access grant or adoption step verifies under: the people
+delivery.identities.signers names, and nothing else of delivery's identity
+policy. With delivery on, the operator reads that policy instead. */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pacto-operator.fullname" . }}-approver-signers
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+data:
+  policy.json: {{ dict "signers" (.Values.delivery.identities.signers | default list) | toJson | quote }}
+{{- end }}

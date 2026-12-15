@@ -3,7 +3,7 @@ package main
 import (
 	"io"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/agenteval/transcript"
 )
 
 // The transcript format lives in its own package, so mcpcall writes what

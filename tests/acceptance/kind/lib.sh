@@ -57,15 +57,31 @@
 #   helm_teardown NS               uninstall the release, drop the namespace
 #   vendored_flux FIELD            a field of the chart's files/flux/VERSION
 #   vendored_flux_image CONTROLLER the image its vendored Deployment runs
+#   HAND (array)                   kubectl flags that write as break-glass
 
 _PACTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # macOS tar adds an AppleDouble ._NAME entry for every file with extended
 # attributes; Kustomize then fails to decode ._deployment.yaml. GNU tar
 # ignores it.
 export COPYFILE_DISABLE=1
-# The chart under test, always from the working tree.
+# The chart under test, always from the working tree, staged once per run with
+# selfContracts off: the self contract bundles of a version not yet released
+# are not published, so the operator's own Pactos would never reconcile and
+# every impact graph would read partial (PACTO_NOT_RECONCILED). A scenario that
+# observes the installation itself sets selfContracts back.
+if [ -z "${PACTO_CHART:-}" ]; then
+  PACTO_CHART="$(mktemp -d)/pacto-operator"
+  cp -R "$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator" "$PACTO_CHART"
+  awk '/^selfContracts:/ { print "selfContracts: \"\""; next } { print }' "$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator/values.yaml" > "$PACTO_CHART/values.yaml"
+  export PACTO_CHART
+fi
+# HAND — kubectl flags that write as break-glass. Admission (stage-writes)
+# lets only the promoter write a Stage, so a scenario that writes a Stage by
+# hand, as a person before Pacto or a GitOps commit would, does it under
+# break-glass; the promoter refuses its environment until a Stage block
+# adopts it. Use as kubectl "${HAND[@]}" ... (or mk/us kubectl).
 # shellcheck disable=SC2034  # read by the scenarios that source this file
-PACTO_CHART="$_PACTO_ROOT/integrations/kubernetes/charts/pacto-operator"
+HAND=(--as=kind-break-glass --as-group=pacto:break-glass --as-group=system:masters)
 # vendored_flux FIELD — a field of files/flux/VERSION (version, source, sha256,
 # upgradeFrom): the one Flux release the chart vendors and every scenario that
 # installs Flux tests, so no scenario pins a release of its own.

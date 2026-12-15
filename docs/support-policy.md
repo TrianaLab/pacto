@@ -17,12 +17,12 @@ first. A version that was tagged but never published is listed under
 
 | pactoVersion | Status | Read and migrated by `pacto ci` |
 |---|---|---|
-| `"2.0"` | supported, migrated in memory | core 4.x, and at least until 2027-10-28 |
-| `"2.1"` | supported, migrated in memory | core 4.x, and at least until 2027-10-29 |
-| `"2.2"` | supported, migrated in memory | core 4.x, and at least until 2027-10-30 |
-| `"2.3"` | supported, migrated in memory | core 4.x, and at least until 2027-11-16 |
-| `"2.4"` | supported, migrated in memory | core 4.x, and at least until 2027-11-21 |
-| `"2.5"` | supported, migrated in memory | core 4.x, and at least 12 months after core 4.7.0 |
+| `"2.0"` | supported, migrated in memory | core 5.x, and at least until 2027-10-28 |
+| `"2.1"` | supported, migrated in memory | core 5.x, and at least until 2027-10-29 |
+| `"2.2"` | supported, migrated in memory | core 5.x, and at least until 2027-10-30 |
+| `"2.3"` | supported, migrated in memory | core 5.x, and at least until 2027-11-16 |
+| `"2.4"` | supported, migrated in memory | core 5.x, and at least until 2027-11-21 |
+| `"2.5"` | supported, migrated in memory | core 5.x, and at least 12 months after core 5.0.0 |
 | `"2.6"` | current | current |
 | `1.x` | manual, see [Migration](https://github.com/TrianaLab/pacto/blob/main/MIGRATION.md) | not read |
 
@@ -65,7 +65,7 @@ CRDs at v1" in
 
 | Line | What it ships | Current major | Security fixes |
 |---|---|---|---|
-| Pacto core | CLI, Go library, dashboard and demo images | `v4.x` | latest release only |
+| Pacto core | CLI, Go library, dashboard and demo images | `v5.x` | latest release only |
 | Kubernetes integration | operator, chart, delivery image and Go module | `7.x` | latest release only |
 
 [Versions](#versions) names the core module path.
@@ -80,7 +80,7 @@ describes the signatures and provenance each release carries.
 | Version | What it versions | Current major |
 |---|---|---|
 | `pactoVersion` | The contract format, set in each `pacto.yaml` | `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`, `"2.5"` and `"2.6"` |
-| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v4` | 4.x |
+| Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v5` | 5.x |
 | Kubernetes integration | The operator, its Helm chart and delivery | 7.x |
 
 A contract with `pactoVersion: "2.1"` needs Pacto core 4.1.0 or later and
@@ -90,7 +90,7 @@ needs Pacto core 4.4.0 or later and operator 6.4.0 or later. A contract with
 `pactoVersion: "2.4"` needs Pacto core 4.5.0 or later and operator 6.5.0 or
 later. A contract with `pactoVersion: "2.5"` needs Pacto core 4.6.0 or later and
 operator 6.6.0 or later. A contract with `pactoVersion: "2.6"` needs Pacto core
-4.7.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
+5.0.0 or later and operator 7.0.0 or later. Older releases reject it. The integration's
 [version compatibility table](integrations/kubernetes/installation.md#version-compatibility)
 lists the current releases, and [Contract versions](#contract-versions) says how
 long each version is supported.
@@ -108,7 +108,7 @@ Each release artifact ships with these checks:
 | `ghcr.io/trianalab/pacto/external-catalog` | Cosign signature (keyless) |
 | `ghcr.io/trianalab/pacto/starter-catalog` | Cosign signature (keyless), and one on each entry under `ghcr.io/trianalab/pacto/catalog/` |
 | CLI binaries on the GitHub release | `checksums.txt` (SHA-256), an SPDX SBOM and SLSA build provenance. **No Cosign signature.** |
-| `ghcr.io/trianalab/pacto/dashboard-contract` | Nothing. **Unsigned.** |
+| `ghcr.io/trianalab/pacto/dashboard-contract`, `operator-contract`, `promoter-contract` and `evidence-contract` | Nothing. **Unsigned.** |
 | The demo contract bundles (`ghcr.io/trianalab/pacto/<service>`) | Nothing. **Unsigned.** |
 
 The release workflow signs with [Cosign](https://docs.sigstore.dev/cosign/) keyless signing, which ties each signature to the workflow that built the artifact. Verify who built an image:

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // The kinds of query.

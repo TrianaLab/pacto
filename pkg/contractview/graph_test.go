@@ -5,8 +5,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	depgraph "github.com/trianalab/pacto/v4/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	depgraph "github.com/trianalab/pacto/v5/pkg/graph"
 )
 
 func TestExtractServiceNameFromRef_PlainName(t *testing.T) {

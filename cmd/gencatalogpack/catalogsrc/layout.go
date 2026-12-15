@@ -13,9 +13,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // packageMeta is the crossplane.yaml file of a package directory.

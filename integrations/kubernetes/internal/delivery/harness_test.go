@@ -35,8 +35,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 const (
@@ -54,9 +54,8 @@ const (
 )
 
 var (
-	gvkOCI   = schema.GroupVersionKind{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}
-	gvkKs    = schema.GroupVersionKind{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}
-	gvkPacto = schema.GroupVersionKind{Group: "pacto.trianalab.io", Version: "v1", Kind: "Pacto"}
+	gvkOCI = schema.GroupVersionKind{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}
+	gvkKs  = schema.GroupVersionKind{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}
 	// gvkGitRepository is a Flux GitRepository, which a Kustomization's
 	// sourceRef names.
 	gvkGitRepository = schema.GroupVersionKind{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "GitRepository"}
@@ -171,11 +170,14 @@ func (f *fakeHealth) Check(_ context.Context, in delivery.GateInput, _ map[strin
 		Citation: map[string]string{"query": `{"signal":"traces"}`}}
 }
 
+// gvkXEnvironment is the composite an environment offering's adapter writes.
+var gvkXEnvironment = schema.GroupVersionKind{Group: "platform.acme.io", Version: "v1alpha1", Kind: "XEnvironment"}
+
 func newScheme() *runtime.Scheme {
 	s := runtime.NewScheme()
 	_ = clientgoscheme.AddToScheme(s)
 	_ = dv1.AddToScheme(s)
-	for _, gvk := range []schema.GroupVersionKind{gvkOCI, gvkKs, gvkPacto, gvkApplication, gvkHelmRelease, gvkGitRepository} {
+	for _, gvk := range []schema.GroupVersionKind{gvkOCI, gvkKs, gvkPacto, gvkApplication, gvkHelmRelease, gvkGitRepository, gvkXEnvironment} {
 		s.AddKnownTypeWithName(gvk, &unstructured.Unstructured{})
 		s.AddKnownTypeWithName(gvk.GroupVersion().WithKind(gvk.Kind+"List"), &unstructured.UnstructuredList{})
 	}

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 )
 
 // TestRetryTransientRetriesOnlyNetworkErrors: a TLS handshake timeout

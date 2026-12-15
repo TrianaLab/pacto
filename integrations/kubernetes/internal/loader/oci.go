@@ -12,18 +12,48 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"sync"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	ociregistry "github.com/trianalab/pacto/v5/pkg/ociindex/registry"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
 // OCIPuller pulls Pacto contract bundles from OCI registries.
 type OCIPuller struct {
 	keychain   authn.Keychain
 	clientOpts []oci.ClientOption
+	insecure   []string // the hosts clientOpts reaches over plain HTTP
+	// secretApprover answers who may grant the secret exceptions a pulled
+	// bundle carries (settingsdecl.SecretApprover); nil is nobody, so an
+	// exception never covers a secret.
+	secretApprover func(ctx context.Context, repo, digest string) string
+
+	indexOnce sync.Once
+	index     *ociindex.Index
+}
+
+// revisionIndexEntries caps the shared index the operator reads contract
+// revisions through. ponytail: one entry is a tagged bundle or one of its
+// referrers (about 0.6 KiB), so 100,000 is about 60 MiB; raise it with the
+// operator's memory limit for a fleet past that.
+const revisionIndexEntries = 100_000
+
+// Index is the registry index the operator reads contract revisions through
+// (pkg/ociindex, #637 27j), built once over the puller's own keychain: one
+// walk of a repository, then a delta per read instead of a full listing.
+func (p *OCIPuller) Index() *ociindex.Index {
+	p.indexOnce.Do(func() {
+		reg := ociregistry.New(ocireferrer.Options{Keychain: p.keychain, Insecure: p.insecure})
+		p.index = ociindex.New(reg, ociindex.Options{MaxEntries: revisionIndexEntries})
+	})
+	return p.index
 }
 
 // NewOCIPuller creates an OCIPuller with credentials resolved via the Pacto
@@ -36,6 +66,7 @@ func NewOCIPuller() *OCIPuller {
 	p := &OCIPuller{keychain: oci.NewKeychain(creds)}
 	if hosts := oci.EnvInsecureRegistries(); len(hosts) > 0 {
 		p.clientOpts = []oci.ClientOption{oci.WithInsecureRegistries(hosts...)}
+		p.insecure = hosts
 	}
 	return p
 }
@@ -81,6 +112,19 @@ func (p *OCIPuller) pullWith(ctx context.Context, ref string, kc authn.Keychain,
 		logging.LoggerFromContext(ctx).Warn("Failed to resolve OCI digest", "ref", resolvedRef, "error", resolveErr)
 	}
 
+	// A bundle pushed around the block kernel is never applied with a
+	// credential in it; an exception counts only when a person the
+	// installation trusts to approve signed the bundle.
+	approve := func() string {
+		if p.secretApprover == nil || digest == "" {
+			return ""
+		}
+		return p.secretApprover(ctx, contract.OCIRepository(resolvedRef), digest)
+	}
+	if r := block.SecretsIn(bundle.FS, approve); r != nil {
+		return nil, fmt.Errorf("refusing %q: %s: %w", resolvedRef, r.Code, r)
+	}
+
 	// Populate RawYAML from bundle FS if the client didn't set it
 	rawYAML := bundle.RawYAML
 	if len(rawYAML) == 0 && bundle.FS != nil {
@@ -99,8 +143,22 @@ func (p *OCIPuller) pullWith(ctx context.Context, ref string, kc authn.Keychain,
 }
 
 // ListTags returns all semver tags for an OCI repository, sorted descending.
+// With the puller's own credentials the tags are read through its shared
+// Index (a delta after the first walk); a repository the index cannot answer
+// completely, or a Pacto's own pull secret (credentials the shared index
+// does not hold), lists the repository directly.
 func (p *OCIPuller) ListTags(ctx context.Context, ref string, authOverride *authn.AuthConfig) ([]string, error) {
 	ref = contract.OCIRepository(ref)
+	if authOverride == nil {
+		ix := p.Index()
+		if err := ix.Sync(ctx, ref); err == nil {
+			if tags, c := ix.Tags(ref); c.Complete {
+				return oci.FilterSemverTags(tags), nil
+			}
+		} else {
+			logging.LoggerFromContext(ctx).Debug("The registry index could not read the repository, listing it directly", "ref", ref, "error", err)
+		}
+	}
 
 	kc := p.effectiveKeychain(authOverride)
 	client := oci.NewClient(kc, p.clientOpts...)

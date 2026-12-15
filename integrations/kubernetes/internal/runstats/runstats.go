@@ -22,9 +22,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/registry"
 )
 
 const (

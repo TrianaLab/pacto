@@ -8,8 +8,8 @@ name: Layout matrix (full)
 # in the dark theme only; this run gates both in both themes.
 #
 # It runs every night on main, on demand, and on the changesets Version PR, where
-# ci.yml calls it (job layout-full, which the required check aggregates only on
-# changeset-release/ branches). Merging the Version PR is what cuts a release, so
+# ci.yml calls it (job layout-full, which runs only when the changes job's
+# version_pr output is true: on the Version PR and on its merge-queue run). Merging the Version PR is what cuts a release, so
 # no release ships without a green full matrix. A failure is a failed job.
 #
 # The audit (docs: test-audit-2026-11) estimates about 1,500 worker-min, so it is
@@ -20,8 +20,11 @@ name: Layout matrix (full)
 # services (make test-fleet-budgets with PACTO_SCALE_FULL=1); pull requests run
 # them at 3000 inside ci-engine. The ociindex-budgets job runs the registry
 # index's p95 budgets over 1,000,000 referrers (make test-ociindex-budgets),
-# nightly and on demand only: it takes up to 30 minutes, so the Version PR
-# call skips it.
+# its own and every consumer read's (operator reconcile, promotion plan,
+# contract compare, Audit log first paint and filter change, MCP page size,
+# heap per referrer), nightly and on demand only: it takes up to 30 minutes, so
+# the Version PR call skips it. Pull requests run the consumer budgets at 3,000
+# referrers (TestConsumerBudgetsAtPRScale).
 
 on:
   schedule:

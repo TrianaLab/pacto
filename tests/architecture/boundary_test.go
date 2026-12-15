@@ -40,46 +40,46 @@ import (
 // reason and more strictly: it is the leaf both the dashboard and the offline
 // exporter build on, so a k8s edge here would reach every consumer of either.
 var corePackages = []string{
-	"github.com/trianalab/pacto/v4/internal/fleetgen",
-	"github.com/trianalab/pacto/v4/pkg/adapterkit/...",
-	"github.com/trianalab/pacto/v4/pkg/backstage/...",
-	"github.com/trianalab/pacto/v4/pkg/block/...",
-	"github.com/trianalab/pacto/v4/pkg/catalog/...",
-	"github.com/trianalab/pacto/v4/pkg/contract/...",
-	"github.com/trianalab/pacto/v4/pkg/contractview/...",
-	"github.com/trianalab/pacto/v4/pkg/dashboard/...",
-	"github.com/trianalab/pacto/v4/pkg/delivery/...",
-	"github.com/trianalab/pacto/v4/pkg/detect/...",
-	"github.com/trianalab/pacto/v4/pkg/envoffering/...",
-	"github.com/trianalab/pacto/v4/pkg/evidence/...",
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope/...",
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest/...",
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog/...",
-	"github.com/trianalab/pacto/v4/pkg/externalid/...",
-	"github.com/trianalab/pacto/v4/pkg/finding/...",
-	"github.com/trianalab/pacto/v4/pkg/fleet/...",
-	"github.com/trianalab/pacto/v4/pkg/graph/...",
-	"github.com/trianalab/pacto/v4/pkg/impact/...",
-	"github.com/trianalab/pacto/v4/pkg/managedres/...",
-	"github.com/trianalab/pacto/v4/pkg/memberlink/...",
-	"github.com/trianalab/pacto/v4/pkg/oci/...",
-	"github.com/trianalab/pacto/v4/pkg/ociindex", // exact: its registry adapter subpackage needs oras
-	"github.com/trianalab/pacto/v4/pkg/orgindex/...",
-	"github.com/trianalab/pacto/v4/pkg/refusal/...",
-	"github.com/trianalab/pacto/v4/pkg/otelobserver/...",
-	"github.com/trianalab/pacto/v4/pkg/probe/...",
-	"github.com/trianalab/pacto/v4/pkg/producer/...",
-	"github.com/trianalab/pacto/v4/pkg/readiness/...",
-	"github.com/trianalab/pacto/v4/pkg/reconcile/...",
-	"github.com/trianalab/pacto/v4/pkg/runrecord",       // exact: its registry subpackage needs oras
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats", // exact: the registry subpackage stays outside
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts/...",
-	"github.com/trianalab/pacto/v4/pkg/schemax/...",
-	"github.com/trianalab/pacto/v4/pkg/semver/...",
-	"github.com/trianalab/pacto/v4/pkg/validation/...",
-	"github.com/trianalab/pacto/v4/pkg/vuln/...",
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager/...",
-	"github.com/trianalab/pacto/v4/pkg/wrapgen/...",
+	"github.com/trianalab/pacto/v5/internal/fleetgen",
+	"github.com/trianalab/pacto/v5/pkg/adapterkit/...",
+	"github.com/trianalab/pacto/v5/pkg/backstage/...",
+	"github.com/trianalab/pacto/v5/pkg/block/...",
+	"github.com/trianalab/pacto/v5/pkg/catalog/...",
+	"github.com/trianalab/pacto/v5/pkg/contract/...",
+	"github.com/trianalab/pacto/v5/pkg/contractview/...",
+	"github.com/trianalab/pacto/v5/pkg/dashboard/...",
+	"github.com/trianalab/pacto/v5/pkg/delivery/...",
+	"github.com/trianalab/pacto/v5/pkg/detect/...",
+	"github.com/trianalab/pacto/v5/pkg/envoffering/...",
+	"github.com/trianalab/pacto/v5/pkg/evidence/...",
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope/...",
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest/...",
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog/...",
+	"github.com/trianalab/pacto/v5/pkg/externalid/...",
+	"github.com/trianalab/pacto/v5/pkg/finding/...",
+	"github.com/trianalab/pacto/v5/pkg/fleet/...",
+	"github.com/trianalab/pacto/v5/pkg/graph/...",
+	"github.com/trianalab/pacto/v5/pkg/impact/...",
+	"github.com/trianalab/pacto/v5/pkg/managedres/...",
+	"github.com/trianalab/pacto/v5/pkg/memberlink/...",
+	"github.com/trianalab/pacto/v5/pkg/oci/...",
+	"github.com/trianalab/pacto/v5/pkg/ociindex", // exact: its registry adapter subpackage needs oras
+	"github.com/trianalab/pacto/v5/pkg/orgindex/...",
+	"github.com/trianalab/pacto/v5/pkg/refusal/...",
+	"github.com/trianalab/pacto/v5/pkg/otelobserver/...",
+	"github.com/trianalab/pacto/v5/pkg/probe/...",
+	"github.com/trianalab/pacto/v5/pkg/producer/...",
+	"github.com/trianalab/pacto/v5/pkg/readiness/...",
+	"github.com/trianalab/pacto/v5/pkg/reconcile/...",
+	"github.com/trianalab/pacto/v5/pkg/runrecord",       // exact: its registry subpackage needs oras
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats", // exact: the registry subpackage stays outside
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts/...",
+	"github.com/trianalab/pacto/v5/pkg/schemax/...",
+	"github.com/trianalab/pacto/v5/pkg/semver/...",
+	"github.com/trianalab/pacto/v5/pkg/validation/...",
+	"github.com/trianalab/pacto/v5/pkg/vuln/...",
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager/...",
+	"github.com/trianalab/pacto/v5/pkg/wrapgen/...",
 }
 
 // forbiddenPrefixes are import-path prefixes a core package may never reach.
@@ -101,12 +101,12 @@ var forbiddenPrefixes = []string{
 // Evidence Server's HTTP DTO: no registry client, no credentials, no referrers
 // enumeration of their own.
 var evidenceConsumers = []string{
-	"github.com/trianalab/pacto/v4/pkg/dashboard/...",
-	"github.com/trianalab/pacto/v4/internal/fleetsrc/...",
+	"github.com/trianalab/pacto/v5/pkg/dashboard/...",
+	"github.com/trianalab/pacto/v5/internal/fleetsrc/...",
 }
 
 func TestEvidenceConsumersNeverReachTheRegistryStore(t *testing.T) {
-	const store = "github.com/trianalab/pacto/v4/internal/evidenceoci"
+	const store = "github.com/trianalab/pacto/v5/internal/evidenceoci"
 	for _, pkg := range evidenceConsumers {
 		for _, dep := range deps(t, pkg) {
 			if dep == store || strings.HasPrefix(dep, "oras.land/") {
@@ -122,10 +122,10 @@ func TestEvidenceConsumersNeverReachTheRegistryStore(t *testing.T) {
 // server or a cluster, that answer becomes a property of one delivery mechanism
 // instead of a property of the contracts.
 var catalogForbidden = []string{
-	"github.com/trianalab/pacto/v4/internal/mcp",
-	"github.com/trianalab/pacto/v4/internal/cli",
-	"github.com/trianalab/pacto/v4/pkg/dashboard",
-	"github.com/trianalab/pacto/v4/integrations/",
+	"github.com/trianalab/pacto/v5/internal/mcp",
+	"github.com/trianalab/pacto/v5/internal/cli",
+	"github.com/trianalab/pacto/v5/pkg/dashboard",
+	"github.com/trianalab/pacto/v5/integrations/",
 	"github.com/trianalab/pacto/integrations/",
 	"k8s.io/",
 	"sigs.k8s.io/",
@@ -136,18 +136,18 @@ var catalogForbidden = []string{
 // through the caller-supplied Resolver port instead, which is what keeps the
 // catalog model reusable and keeps its tests hermetic.
 var catalogAllowedPacto = map[string]bool{
-	"github.com/trianalab/pacto/v4/pkg/catalog":  true,
-	"github.com/trianalab/pacto/v4/pkg/contract": true,
+	"github.com/trianalab/pacto/v5/pkg/catalog":  true,
+	"github.com/trianalab/pacto/v5/pkg/contract": true,
 	// The leaves pkg/contract parses with: no registry, network or delivery
 	// mechanism in any of them.
-	"github.com/trianalab/pacto/v4/pkg/boundio": true,
-	"github.com/trianalab/pacto/v4/pkg/digest":  true,
-	"github.com/trianalab/pacto/v4/pkg/k8sname": true,
-	"github.com/trianalab/pacto/v4/pkg/semver":  true,
+	"github.com/trianalab/pacto/v5/pkg/boundio": true,
+	"github.com/trianalab/pacto/v5/pkg/digest":  true,
+	"github.com/trianalab/pacto/v5/pkg/k8sname": true,
+	"github.com/trianalab/pacto/v5/pkg/semver":  true,
 }
 
 func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
-	for _, dep := range deps(t, "github.com/trianalab/pacto/v4/pkg/catalog/...") {
+	for _, dep := range deps(t, "github.com/trianalab/pacto/v5/pkg/catalog/...") {
 		for _, bad := range catalogForbidden {
 			if strings.HasPrefix(dep, bad) {
 				t.Errorf("boundary violation: the catalog core reaches %q (prefix %q); catalog semantics must not depend on a delivery mechanism", dep, bad)
@@ -178,8 +178,8 @@ func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
 // pkg/fleet is absent from catalogAllowedPacto, so the catalog cannot reach the
 // fleet either. This is the half that was unguarded.
 func TestTheFleetNeverReachesTheCatalog(t *testing.T) {
-	const catalogRoot = "github.com/trianalab/pacto/v4/pkg/catalog"
-	for _, dep := range deps(t, "github.com/trianalab/pacto/v4/pkg/fleet/...") {
+	const catalogRoot = "github.com/trianalab/pacto/v5/pkg/catalog"
+	for _, dep := range deps(t, "github.com/trianalab/pacto/v5/pkg/fleet/...") {
 		if dep == catalogRoot || strings.HasPrefix(dep, catalogRoot+"/") {
 			t.Errorf("boundary violation: pkg/fleet reaches %q; a frozen contract-catalog session is declaration-only knowledge and must never be readable as operational fleet truth", dep)
 		}
@@ -209,8 +209,8 @@ func TestTheFleetNeverReachesTheCatalog(t *testing.T) {
 //     way to tell which one the user is reading.
 func TestEvidenceAndFindingNeverImportEachOther(t *testing.T) {
 	const (
-		evidencePkg = "github.com/trianalab/pacto/v4/pkg/evidence"
-		findingPkg  = "github.com/trianalab/pacto/v4/pkg/finding"
+		evidencePkg = "github.com/trianalab/pacto/v5/pkg/evidence"
+		findingPkg  = "github.com/trianalab/pacto/v5/pkg/finding"
 	)
 	for _, c := range []struct{ from, to, why string }{
 		{evidencePkg, findingPkg, "a collector records what it observed, never a verdict about it"},
@@ -238,10 +238,10 @@ func deps(t *testing.T, pkg string) []string {
 // Kubernetes names) that import no other Pacto package, so the domain model
 // may build on them without inverting the layering.
 var leafPackages = []string{
-	"github.com/trianalab/pacto/v4/pkg/boundio",
-	"github.com/trianalab/pacto/v4/pkg/digest",
-	"github.com/trianalab/pacto/v4/pkg/k8sname",
-	"github.com/trianalab/pacto/v4/pkg/semver",
+	"github.com/trianalab/pacto/v5/pkg/boundio",
+	"github.com/trianalab/pacto/v5/pkg/digest",
+	"github.com/trianalab/pacto/v5/pkg/k8sname",
+	"github.com/trianalab/pacto/v5/pkg/semver",
 }
 
 // TestContractIsTheLeaf keeps pkg/contract the domain layer every other
@@ -249,7 +249,7 @@ var leafPackages = []string{
 // Pacto package but the rule leaves, which reach none, or the layering
 // inverts and an import cycle is one edit away.
 func TestContractIsTheLeaf(t *testing.T) {
-	const self = "github.com/trianalab/pacto/v4/pkg/contract"
+	const self = "github.com/trianalab/pacto/v5/pkg/contract"
 	for _, dep := range deps(t, self) {
 		if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != self && !slices.Contains(leafPackages, dep) {
 			t.Errorf("boundary violation: pkg/contract reaches %q; the domain model imports no other Pacto package", dep)
@@ -268,7 +268,7 @@ func TestContractIsTheLeaf(t *testing.T) {
 // library leaf: it reads a decoded workload object, so a folder reader that
 // must never reach a cluster may share it with the cluster source.
 func TestWorkloadShapeReadsNoCluster(t *testing.T) {
-	const self = "github.com/trianalab/pacto/v4/pkg/workloadshape"
+	const self = "github.com/trianalab/pacto/v5/pkg/workloadshape"
 	for _, dep := range deps(t, self) {
 		for _, bad := range []string{"k8s.io/", "sigs.k8s.io/", "github.com/trianalab/pacto/"} {
 			if strings.HasPrefix(dep, bad) && dep != self {
@@ -282,11 +282,11 @@ func TestWorkloadShapeReadsNoCluster(t *testing.T) {
 // every layer (pkg/delivery, pkg/publish, internal/*, the WASM demo and the
 // operator) imports the catalog without a cycle.
 func TestRefusalIsALeaf(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "github.com/trianalab/pacto/v4/pkg/refusal").CombinedOutput()
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "github.com/trianalab/pacto/v5/pkg/refusal").CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, out)
 	}
-	if got := strings.TrimSpace(string(out)); got != "github.com/trianalab/pacto/v4/pkg/refusal" {
+	if got := strings.TrimSpace(string(out)); got != "github.com/trianalab/pacto/v5/pkg/refusal" {
 		t.Errorf("boundary violation: pkg/refusal reaches %q; it imports only the standard library", got)
 	}
 }
@@ -296,7 +296,7 @@ func TestRefusalIsALeaf(t *testing.T) {
 // pkg/block reaching pkg/delivery, internal/* or an adapter would invert
 // the layering (one validator, called from every layer).
 func TestBlockImportsNoDelivery(t *testing.T) {
-	const mod = "github.com/trianalab/pacto/v4/"
+	const mod = "github.com/trianalab/pacto/v5/"
 	for _, dep := range deps(t, mod+"pkg/block/...") {
 		for _, bad := range []string{mod + "pkg/delivery", mod + "internal/", mod + "pkg/wrapgen", mod + "pkg/managedres", "github.com/trianalab/pacto/integrations/"} {
 			if strings.HasPrefix(dep, bad) {
@@ -310,8 +310,8 @@ func TestBlockImportsNoDelivery(t *testing.T) {
 // programs: a pkg/* -> internal/* edge would compile here and fail for every
 // outside caller, and drag the CLI's wiring into the public API.
 func TestPublicPackagesNeverReachInternal(t *testing.T) {
-	for _, dep := range deps(t, "github.com/trianalab/pacto/v4/pkg/...") {
-		if strings.HasPrefix(dep, "github.com/trianalab/pacto/v4/internal/") {
+	for _, dep := range deps(t, "github.com/trianalab/pacto/v5/pkg/...") {
+		if strings.HasPrefix(dep, "github.com/trianalab/pacto/v5/internal/") {
 			t.Errorf("boundary violation: a pkg/* package reaches %q; public packages must not depend on internal/*", dep)
 		}
 	}
@@ -335,7 +335,7 @@ func TestCorePackagesHaveNoKubernetesOrIntegrationDeps(t *testing.T) {
 // never a Kubernetes client, an integration or the CLI's internal packages,
 // so the operator's promoter computes the join states the hub's surfaces do.
 func TestDeliveryRecordIsKubernetesFree(t *testing.T) {
-	const mod = "github.com/trianalab/pacto/v4/"
+	const mod = "github.com/trianalab/pacto/v5/"
 	for _, dep := range deps(t, mod+"pkg/deliveryrecord/...") {
 		for _, bad := range []string{"k8s.io/", "sigs.k8s.io/", "github.com/trianalab/pacto/integrations/", mod + "integrations/", mod + "internal/"} {
 			if strings.HasPrefix(dep, bad) {
@@ -352,7 +352,7 @@ func TestDeliveryRecordIsKubernetesFree(t *testing.T) {
 // k8s.io/klog, the logger pkg/signing's sigstore dependencies log through,
 // is allowed.
 func TestInferredContractIsKubernetesFree(t *testing.T) {
-	const mod = "github.com/trianalab/pacto/v4/"
+	const mod = "github.com/trianalab/pacto/v5/"
 	for _, dep := range deps(t, mod+"pkg/inferredcontract") {
 		if strings.HasPrefix(dep, "k8s.io/klog/") {
 			continue
@@ -372,7 +372,7 @@ func TestInferredContractIsKubernetesFree(t *testing.T) {
 // that drafts from a cluster. internal/ci, which plans a repository for a CI
 // run, is held to the same fence.
 func TestDiscoverReadsNoClusterOrRuntime(t *testing.T) {
-	const mod = "github.com/trianalab/pacto/v4/"
+	const mod = "github.com/trianalab/pacto/v5/"
 	forbidden := []string{"k8s.io/", "sigs.k8s.io/", mod + "internal/k8sclient", mod + "internal/runtimewatch", mod + "pkg/runtimefacts", mod + "internal/fleetsrc", mod + "internal/pactify"}
 	for _, pkg := range []string{"internal/discover", "internal/ci"} {
 		for _, dep := range deps(t, mod+pkg) {

@@ -11,8 +11,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/internal/discover"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/internal/discover"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // buildOptionalFrom is the first pactoVersion whose publish.artifacts[].build

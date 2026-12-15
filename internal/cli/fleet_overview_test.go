@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 func overviewJSON(t *testing.T, args ...string) fleet.Overview {

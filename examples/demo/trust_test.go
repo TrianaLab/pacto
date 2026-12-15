@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // trustItems are the trust operations in alice's inbox.

@@ -11,8 +11,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/examples/story"
-	"github.com/trianalab/pacto/v4/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // This file is the COMPOSE surface: the same scenario, projected onto a few

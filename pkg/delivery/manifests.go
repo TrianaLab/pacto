@@ -16,13 +16,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/anypath"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/anypath"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/digest"
 )
 
 // GateManifests refuses a promote whose deploy artifact reaches outside the
@@ -194,7 +194,11 @@ func ManifestTargetOf(stage StageObject, applier map[string]any, ks []Kustomizat
 	switch refKind(ref) {
 	case ApplierHelmRelease:
 		t.HelmRelease = ref.Name
-		t.judgeApplier("HelmRelease "+ref.Name, anypath.String(applier, "spec", "targetNamespace"), present(applier, []string{"spec", "postRenderers"}))
+		var renders []string
+		if !PodLabelsOnly(anypath.Get(applier, "spec", "postRenderers")) {
+			renders = present(applier, []string{"spec", "postRenderers"})
+		}
+		t.judgeApplier("HelmRelease "+ref.Name, anypath.String(applier, "spec", "targetNamespace"), renders)
 	case ApplierArgoCD:
 		transforms := present(applier, []string{"spec", "source", "helm"}, []string{"spec", "source", "kustomize"}, []string{"spec", "source", "plugin"},
 			[]string{"spec", "source", "directory", "jsonnet"})

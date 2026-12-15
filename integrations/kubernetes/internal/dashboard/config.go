@@ -157,6 +157,12 @@ type Config struct {
 	// public-good Sigstore.
 	TrustedRootConfigMap string
 
+	// AgentAccessConfigMap names the ConfigMap, in the operator namespace,
+	// the agent-access reconciler writes the grant it applied from OCI to
+	// (<deployment>-agent-access): /mcp narrows each identity it names to
+	// the tools it lists. Empty: no grant narrows a tool.
+	AgentAccessConfigMap string
+
 	// FulcioURL, RekorURL and TimestampURL are the Sigstore a person's
 	// declaration is signed with in the dashboard; empty: public-good Sigstore.
 	FulcioURL    string

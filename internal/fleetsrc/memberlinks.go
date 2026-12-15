@@ -3,7 +3,7 @@ package fleetsrc
 import (
 	"context"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // memberLinkSource carries the hub's member link facts into a snapshot. It

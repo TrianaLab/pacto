@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const recordManifest = "kind: Deployment\nmetadata:\n  name: newsletter\nspec:\n  env:\n    - name: WORKER_URL\n"

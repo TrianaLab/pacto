@@ -17,12 +17,12 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 func ptr(f float64) *float64 { return &f }
@@ -176,6 +176,18 @@ func TestWrapHelmReleaseDraft(t *testing.T) {
 		map[string]any{"type": "FromCompositeFieldPath", "fromFieldPath": "spec.image.tag", "toFieldPath": "spec.forProvider.values.image.tag"},
 	})
 	eq(t, "docs name the release", strings.Contains(string(d.Files[docsFile]), "shop/web"), true)
+	eq(t, "summary names the source", c.Service.Summary, "Wrapped from the Helm release web in shop, as it runs today")
+}
+
+// TestWrapSummaryNamesSourceNamespace: an objects wrap names the namespace
+// its objects run in, which the offering shows as its origin.
+func TestWrapSummaryNamesSourceNamespace(t *testing.T) {
+	d, _ := Generate(objectsSource(t), []Choice{{Path: "deployment-web.spec.replicas", Tier: schemax.TierTunable, Minimum: ptr(1)}})
+	eq(t, "summary", validBundle(t, d).Service.Summary, "Wrapped from the Kubernetes objects of web in shop, as they run today")
+	long := &wrap{src: Source{Kind: KindObjects, Name: strings.Repeat("a", 200), Namespace: "shop"}}
+	eq(t, "a name too long", long.summary(), "Wrapped from a workload in shop, as they run today")
+	odd := &wrap{src: Source{Kind: KindHelm, Name: "web", Namespace: "shop\nx"}}
+	eq(t, "no Kubernetes namespace", odd.summary(), "Wrapped from a running workload, as it runs today")
 }
 
 // eq fails the test when got is not want.

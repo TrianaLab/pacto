@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/anypath"
+	"github.com/trianalab/pacto/v5/pkg/anypath"
 )
 
 // The origins of an [Engine] value: observed is what the cloud reports in

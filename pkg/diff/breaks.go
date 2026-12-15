@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // diffBreaks compares the breaks two versions announce, each keyed by its

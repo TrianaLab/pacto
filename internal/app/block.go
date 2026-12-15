@@ -9,26 +9,28 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/internal/producerpkg"
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/orgindex"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/semver"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/internal/producerpkg"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
@@ -65,7 +67,51 @@ func blockFacts(ctx context.Context) block.Facts {
 	bc := BlockCallerOf(ctx)
 	f := bc.Facts
 	f.Map = bc.Map
+	f.Flows, f.FlowsRead = observedFlows(bc.Declare.Fleet)
 	return f
+}
+
+// callSources are the kinds of fleet source that observe calls between
+// services.
+var callSources = []string{fleet.SourceKindMira, fleet.SourceKindMesh, fleet.SourceKindTraces, fleet.SourceKindOTLPReceiver}
+
+// observedFlows are the calls snap observed between services, one per
+// environment they ran in (none known: one with no environment), each saying
+// whether a contract declares it, and whether a source that observes calls
+// was read: without one, no call is known to run.
+func observedFlows(snap *fleet.FleetSnapshot) ([]block.Flow, bool) {
+	if snap == nil || !slices.ContainsFunc(snap.Sources, func(s fleet.SourceState) bool {
+		return slices.Contains(callSources, s.Kind) && s.Status != fleet.SourceUnavailable
+	}) {
+		return nil, false
+	}
+	name := func(k fleet.ServiceKey) string {
+		if rec := snap.Services[k]; rec != nil {
+			return rec.Name
+		}
+		return string(k)
+	}
+	declared := map[[2]fleet.ServiceKey]bool{}
+	for _, rel := range snap.Relationships {
+		if rel.Provenance == fleet.ProvenanceDeclared || rel.Provenance == fleet.ProvenanceDeclaredObserved {
+			declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}] = true
+		}
+	}
+	var out []block.Flow
+	for _, rel := range snap.Relationships {
+		if rel.Provenance != fleet.ProvenanceObserved && rel.Provenance != fleet.ProvenanceDeclaredObserved {
+			continue
+		}
+		f := block.Flow{From: name(rel.FromService), To: name(rel.ToService), Declared: declared[[2]fleet.ServiceKey{rel.FromService, rel.ToService}]}
+		envs := snap.CallEnvironments(rel)
+		if envs == nil {
+			envs = []string{""} // where it ran is unknown
+		}
+		for _, f.Environment = range envs {
+			out = append(out, f)
+		}
+	}
+	return out, true
 }
 
 // errNoPlatformMap is why availability is unknown when the caller names no
@@ -103,11 +149,17 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 // advertises one. A missing list (blocks.publishers and blocks.catalogs
 // empty) is an empty one, read; an unread detection or an operator that
 // advertises none leaves Read false, so an import waits for a person.
+// Whether the cluster's CNI enforces FQDN egress policies comes from the
+// same detection, with or without a trust list.
 func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
-	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	return block.Facts{Read: true, Trust: d.Trust}
+	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	if d.Trust != nil {
+		f.Read, f.Trust = true, d.Trust
+	}
+	return f
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -118,9 +170,11 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
 			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
 		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
-		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
+		block.KindAdoption: adoptionPlanner{s}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}, s},
 		block.KindAgentAccess: agentAccessPlanner{documentPlanner{block.KindAgentAccess}, s}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses, s},
 		block.KindPlacement: placementPlanner{documentPlanner{block.KindPlacement}, s}, block.KindClusterMember: memberPlanner{},
+		block.KindCatalog:   catalogDocPlanner{documentPlanner{block.KindCatalog}, s},
+		block.KindStage:     stagePlanner{documentPlanner{block.KindStage}, s},
 		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
 }
 
@@ -199,6 +253,14 @@ type BlockCaller struct {
 	// with the caller's own kube credentials (the CLI's kubeconfig, a stdio
 	// MCP server's); nil on the HTTP surfaces, which refuse a live test.
 	LiveCluster adapterkit.LiveCluster
+	// Bundle, when set, is pacto push's or pacto publish's write of the
+	// folder's bundle, which a service change with no start or edit plans.
+	Bundle *BundleWrite
+	// StarterImport marks the installation's own import of the starter
+	// catalog (pacto block starter): a catalog start then keeps every entry
+	// whose repository holds any version, so what the platform published
+	// under a name always wins over the catalog's.
+	StarterImport bool
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as
@@ -212,6 +274,9 @@ type BlockSeen struct {
 	Catalog []CatalogPublished
 	// Environment is what an environment plan read and decided.
 	Environment *EnvironmentPlan
+	// Pushed and Published are what a bundle write's engine did.
+	Pushed    *PushResult
+	Published *publish.Result
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
@@ -341,14 +406,14 @@ func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle,
 
 // Head is the digest of repo's newest version, "" when the registry holds
 // no such repository or no version in it, read through the registry the
-// caller's declare engine writes to.
+// caller's declare engine writes to. A preview's revision is never the head.
 func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
 		return "", err
 	}
-	tag := semver.Newest(tags)
+	tag := semver.Newest(block.WithoutPreviews(tags))
 	if tag == "" {
 		return "", nil
 	}
@@ -363,15 +428,15 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 }
 
 // Previous is the pinned reference of the newest version of r's repository
-// below r's version, no digest when none is, read through the registry the
-// caller's declare engine writes to.
+// below r's version that no preview published, no digest when none is, read
+// through the registry the caller's declare engine writes to.
 func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
 	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, r.Repo)
 	if err != nil {
 		return block.Ref{}, err
 	}
-	for _, t := range semver.Filter(tags) {
+	for _, t := range semver.Filter(block.WithoutPreviews(tags)) {
 		if semver.Compare(t, r.Version) >= 0 {
 			continue
 		}
@@ -403,6 +468,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Kind == block.KindSettings {
 		return g.s.settingsHistory(ctx, q)
+	}
+	if q.Kind == block.KindCatalog {
+		return g.s.importedCatalogs(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool

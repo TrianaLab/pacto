@@ -129,6 +129,9 @@ spec:
             {{- if dig "trustedRoot" "" $pubs }}
             - --publishers-trusted-root=/etc/pacto/publishers/trusted_root.json
             {{- end }}
+            {{- if include "pacto-operator.delivery.ownerPolicy" . }}
+            - --owner-policy=/etc/pacto/publishers/owner-policy.json
+            {{- end }}
             {{- with dig "policy" "" $pubs }}
             - --publishers-policy={{ . }}
             - --publishers-policy-signers=/etc/pacto/publishers/policy-signers.yaml

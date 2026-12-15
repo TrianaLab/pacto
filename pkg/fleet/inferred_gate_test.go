@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // callsCart is orders 1.1.0 declaring a dependency named like the inferred

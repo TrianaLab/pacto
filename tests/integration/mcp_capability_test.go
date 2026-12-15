@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 )
 
 // TestMCPCapabilityInvokesLiveEndpoint exercises the full agent-capability path:

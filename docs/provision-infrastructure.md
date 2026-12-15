@@ -101,7 +101,8 @@ policies:
   successor.
 - `service.offering` lists it on the dashboard's Offerings page.
 
-Publish each version with `pacto push` or `pacto publish`.
+Plan each version with `pacto block plan offering/<name>` and publish it with
+`pacto block publish`. Consumers pin each published version.
 
 </section>
 <section data-for="wrap" data-kicker="Start: wrapped" markdown>
@@ -131,7 +132,7 @@ choices:
 
 `pacto block plan offering/cache --start wrap:cache.yaml -o json` drafts the
 contract, schema, XRD and Composition, with today's values as defaults.
-Publish them with `pacto publish`. The resources start with
+Publish them with `pacto block publish`. The resources start with
 `managementPolicies: ["Observe"]`, so adopting changes nothing. A difference
 is [refused](refusal-reference.md#provision); once the render matches three reads in a
 row, switching to managed is a planned `provision` update, and the workload
@@ -311,9 +312,16 @@ A Failed resource leaves the service's compliance unchanged and raises
 
 Each status shows the provider's external reference, such as
 `databases/orders-production`. The adapter delivers connection details as a
-ConfigMap or Secret, and on Kubernetes the consumer's Pacto binds it with
-`spec.target.configBindings`; the operator checks that the object exists,
-never its values. An offering that gives no keys needs no binding: its report
+ConfigMap or Secret. On Kubernetes, bind it to the configuration with
+`set_bindings` on the consumer's service block (`pacto_edit` or
+`pacto_block_plan`) and publish the new revision; its Pacto resource carries
+the binding:
+
+```json
+{"set_bindings": {"configurations": [{"configuration": "database", "kind": "Secret", "name": "orders-database"}]}}
+```
+
+The operator checks that the object exists, never its values. An offering that gives no keys needs no binding: its report
 decides ([connection secrets](contract-reference/index.md#connection-secrets)).
 
 </section>

@@ -20,7 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // uninstallLog collects the lines Uninstall logs.
@@ -335,5 +335,48 @@ func TestUninstallStopsWithContext(t *testing.T) {
 	cancel()
 	if _, err := u.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// TestUninstallDeletesStageBlocks: the hook deletes the Stage a Stage
+// block created, by the UID the private state records, and keeps one
+// created again since and every other Stage.
+func TestUninstallDeletesStageBlocks(t *testing.T) {
+	stage := func(name string, uid types.UID) *dv1.Stage {
+		return &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments", Name: name, UID: uid}}
+	}
+	b, err := json.Marshal(managedState{StageBlocks: []stageBlock{{Block: "a", Namespace: "payments", Name: "a", UID: "ua"},
+		{Block: "b", Namespace: "payments", Name: "b", UID: "old"}}})
+	must(t, err)
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: delivery.PlacementsConfigMap}, Data: map[string]string{stateKey: string(b)}}
+	c := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(cm, stage("a", "ua"), stage("b", "new"), stage("hand", "uh")).Build()
+	u, _ := uninstallOf(c, time.Second)
+	rep, err := u.Run(context.Background())
+	must(t, err)
+	exists := func(name string) bool {
+		return c.Get(context.Background(), types.NamespacedName{Namespace: "payments", Name: name}, &dv1.Stage{}) == nil
+	}
+	if exists("a") || !exists("b") || !exists("hand") || strings.Join(rep.DeletedStages, ",") != "payments/a" {
+		t.Fatalf("report %+v", rep)
+	}
+}
+
+// TestUninstallKeepsAStageBlockItCannotDelete: a Stage block whose Stage is
+// gone is skipped, and a Stage the API refuses to delete is kept and said.
+func TestUninstallKeepsAStageBlockItCannotDelete(t *testing.T) {
+	b, err := json.Marshal(managedState{StageBlocks: []stageBlock{{Block: "gone", Namespace: "payments", Name: "gone", UID: "ug"},
+		{Block: "a", Namespace: "payments", Name: "a", UID: "ua"}}})
+	must(t, err)
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: delivery.PlacementsConfigMap}, Data: map[string]string{stateKey: string(b)}}
+	c := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(cm, &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments", Name: "a", UID: "ua"}}).
+		WithInterceptorFuncs(interceptor.Funcs{Delete: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.DeleteOption) error {
+			if _, ok := o.(*dv1.Stage); ok {
+				return errors.New("delete refused")
+			}
+			return c.Delete(ctx, o, opts...)
+		}}).Build()
+	u, l := uninstallOf(c, time.Second)
+	if deleted := u.deleteStageBlocks(context.Background()); len(deleted) != 0 || !strings.Contains(l.all(), "kept the Stage payments/a: delete refused") {
+		t.Fatalf("deleted %v, log %v", deleted, l.lines)
 	}
 }

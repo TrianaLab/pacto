@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // Provisioning attention codes.
@@ -18,6 +18,21 @@ const (
 	codeProvisioningExpiring      = "PROVISIONING_EXPIRING"
 	codeProvisioningNotReady      = "PROVISIONING_NOT_READY"
 )
+
+// provisionFixes reports whether a provision Operation fixes the item code
+// raised for st where the provider's adapter runs: it re-provisions a failed
+// resource, renews an expiring one and re-applies one that differs from its
+// request. A stale or not-ready report waits on the provider, an unwired
+// Secret is a workload edit and a wrapped workload stays observe-only.
+func provisionFixes(code string, st ProvisioningStatus) bool {
+	switch code {
+	case codeProvisioningFailed, codeProvisioningExpiring:
+		return true
+	case codeProvisioningNonconformant:
+		return st.Conformance == conformanceMismatch && st.Wrap == ""
+	}
+	return false
+}
 
 // expiringWindow is how long before its expiry a resource raises
 // PROVISIONING_EXPIRING as a warning. ponytail: one fixed window; a
@@ -105,6 +120,9 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	}
 	it.Label = consumer.Name + ": " + providerName + where + state
 	it.Reason, it.NextStep = provisioningAttentionReason(st, k.hidden, where), provisioningNextStep(st, k.hidden)
+	if !k.hidden && provisionFixes(it.Code, st) {
+		it.NextAction = provisionAction(consumer.Name, st.Environment)
+	}
 	return it, true
 }
 

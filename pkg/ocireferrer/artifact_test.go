@@ -9,7 +9,7 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 func open(t *testing.T, opts testutil.ReferrersOptions) (*httptest.Server, string) {

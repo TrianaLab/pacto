@@ -11,7 +11,7 @@ import (
 
 	"k8s.io/client-go/rest"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 func TestEgressGatewayFlagValidation(t *testing.T) {

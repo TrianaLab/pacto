@@ -15,7 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 )
 
 // Bounds of the stateful /mcp sessions a live server opens for agents that

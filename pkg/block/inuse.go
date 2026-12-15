@@ -9,8 +9,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // maxPlaces is the most places an in-use refusal names.
@@ -39,6 +39,10 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 	switch {
 	case err != nil:
 		return unreadUses(code, r, err)
+	case len(uses) > 0 && c.Kind == KindCatalog:
+		return refusal.New(code, r.String(), places(uses)+" come from "+r.String()+" and are in use; re-sign them as your own first")
+	case routesStillUse(uses, path.Base(r.Repo)) != "":
+		return refusal.New(code, r.String(), routesStillUse(uses, path.Base(r.Repo))+" ("+places(uses)+"): move them to another gateway or remove them first")
 	case len(uses) > 0:
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
 	}
@@ -157,12 +161,16 @@ func folded(intent, base, facts string) string {
 
 // factsOf is the digest of the facts change c is decided from, "" when it
 // reads none: what uses the block a removal names, and the installation
-// facts the values of an edit that fills a block are checked against. A
-// uses answer that cannot be read is the in-use refusal.
-func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, *refusal.Refusal) {
+// facts the values of an edit that fills a block are checked against, and
+// the digest each gateway a service plan's routes name was pinned at. A
+// uses answer that cannot be read is the in-use refusal; a gateway that
+// cannot be read, its refusal.
+func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *refusal.Refusal) {
+	c := p.Change
 	var read struct {
-		Uses  *[]Use `json:"uses,omitempty"`
-		Facts *Facts `json:"facts,omitempty"`
+		Uses     *[]Use            `json:"uses,omitempty"`
+		Facts    *Facts            `json:"facts,omitempty"`
+		Gateways map[string]string `json:"gateways,omitempty"`
 	}
 	if removes(c) && !keeps(spec, c) && spec.InUse != nil {
 		uses, err := spec.InUse(ctx, k, removedRef(c))
@@ -175,7 +183,14 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, 
 		f := k.facts(ctx)
 		read.Facts = &f
 	}
-	if read.Uses == nil && read.Facts == nil {
+	gw := k.gateways(ctx, p)
+	if len(gw.refusals) > 0 {
+		return "", &gw.refusals[0]
+	}
+	if len(gw.pins) > 0 {
+		read.Gateways = gw.pins
+	}
+	if read.Uses == nil && read.Facts == nil && read.Gateways == nil {
 		return "", nil
 	}
 	data, _ := json.Marshal(read) // plain values; marshalling cannot fail
@@ -191,7 +206,7 @@ func digestOf(data []byte) string {
 func (k *Kernel) seal(ctx context.Context, spec KindSpec, p *Plan) error {
 	base, r := k.head(ctx, p.Change)
 	if r == nil {
-		p.FactsDigest, r = k.factsOf(ctx, spec, p.Change)
+		p.FactsDigest, r = k.factsOf(ctx, spec, *p)
 	}
 	if r != nil {
 		p.Refusals = append(p.Refusals, *r)
@@ -212,7 +227,7 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (P
 	if r != nil {
 		return p, r
 	}
-	facts, r := k.factsOf(ctx, spec, p.Change)
+	facts, r := k.factsOf(ctx, spec, p)
 	if r != nil {
 		return p, r
 	}
@@ -245,3 +260,7 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (P
 func stale(why string) *refusal.Refusal {
 	return refusal.New(refusal.PlanStale, "plan", why+": plan the change again and review the new plan")
 }
+
+// Places names uses as an in-use refusal does, for a planner that refuses
+// a removal inside a document (a ladder the platform map drops).
+func Places(uses []Use) string { return places(uses) }

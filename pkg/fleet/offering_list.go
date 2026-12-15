@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // Provider lifecycle values on an offering row and the Lifecycle filter (see
@@ -233,7 +233,7 @@ func (q *Query) offeringPublishers(providers []*ServiceRecord) ([]string, int, s
 			continue
 		}
 		sig := revisionSignature(r)
-		if l := PublisherLabel(sig); !slices.Contains(labels, l) {
+		if l := revisionPublisher(r, sig); !slices.Contains(labels, l) {
 			labels = append(labels, l)
 		}
 		if worst == "" || signatureRank[sig.Status] > signatureRank[worst] {
@@ -392,4 +392,17 @@ func (t *PhaseTally) plus(o PhaseTally) {
 	t.Deleting += o.Deleting
 	t.Unknown += o.Unknown
 	t.ReadyUnsigned += o.ReadyUnsigned
+}
+
+// ImportedFrom is every service of the snapshot whose newest readable
+// revision was imported from catalog (its import record names it), sorted.
+func (q *Query) ImportedFrom(catalog string) []ServiceKey {
+	var out []ServiceKey
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		r := newestReadable(q.revisionsOf(q.snap.Services[k]))
+		if r != nil && r.Provenance != nil && r.Provenance.Import != nil && r.Provenance.Import.Catalog == catalog {
+			out = append(out, k)
+		}
+	}
+	return out
 }

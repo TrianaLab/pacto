@@ -282,6 +282,8 @@ plugins:
         producers.md: contract-reference/index.md#producers
         restore-a-backup.md: provision-infrastructure.md#restore-a-backup
         share-building-blocks.md: contract-reference/index.md#share-building-blocks
+        block-secrets.md: contract-reference/index.md#block-secrets
+        integrations/kubernetes/change-recorder.md: integrations/kubernetes/delivery-operations.md#change-recorder
 
 # Assemble first-party integration docs into this one root site at build time.
 # Manifest-driven discovery via integrations/*/integration.yaml; see the hook.
@@ -317,6 +319,8 @@ extra_javascript:
 # Pages a Reference entry links instead of listing (#494: eight Reference entries).
 not_in_nav: |
   /changelog.md
+  /network-policies.md
+  /preview-a-change.md
   /maintainers/
   /integrations/kubernetes/helm-reference.md
   /integrations/kubernetes/crd-reference.md

@@ -19,8 +19,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 // MaxStatusEgress caps status.observedEgress; more externals than this make the coverage partial.

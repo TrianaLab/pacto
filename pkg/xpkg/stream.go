@@ -21,7 +21,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // MaxEntry is the most bytes one file read out of a package or an archive

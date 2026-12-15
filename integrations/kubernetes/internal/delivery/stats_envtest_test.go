@@ -33,7 +33,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // statsResult is what concluding a freeze left: the operation's status, the

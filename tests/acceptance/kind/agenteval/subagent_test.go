@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/agenteval/transcript"
 )
 
 // subagentEval is testEval on the subagent path: the canary of every task

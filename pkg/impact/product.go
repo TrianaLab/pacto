@@ -7,9 +7,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // Product-impact bounds. Every list in a [Product] is bounded; consumers are

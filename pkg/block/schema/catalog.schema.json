@@ -1,0 +1,13 @@
+{
+  "$comment": "One catalog this installation imports: its name, its OCI reference and the keyless identity and issuer its signature must carry. A catalog is a list, never an authority: each entry is still judged by the publishers the installation trusts. The catalogs the trust list names (blocks.catalogs) stay; an imported one is read beside them.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-pacto-tier": "sensitive-person",
+  "required": ["name", "ref", "identity", "issuer"],
+  "properties": {
+    "name": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "The catalog's name, the one each block imported from it carries."},
+    "ref": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^(oci://)?[^\\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$", "description": "The catalog's OCI reference."},
+    "identity": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The keyless identity its signature must carry."},
+    "issuer": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The OIDC issuer of that identity."}
+  }
+}

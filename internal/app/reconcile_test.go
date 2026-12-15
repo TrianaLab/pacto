@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/otelobserver"
-	"github.com/trianalab/pacto/v4/pkg/reconcile"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/otelobserver"
+	"github.com/trianalab/pacto/v5/pkg/reconcile"
 )
 
 func TestObservedFromEdges_DomainScopedAndUnresolved(t *testing.T) {

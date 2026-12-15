@@ -23,7 +23,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 type tarErrWriter struct{}
@@ -332,7 +332,7 @@ func buildTestTar(t *testing.T) *bytes.Buffer {
 
 func TestExtractTar_NestedFile(t *testing.T) {
 	buf := buildTestTar(t)
-	fsys, err := extractTar(buf)
+	fsys, err := ExtractTar(buf) // the exported reader template_skeleton uses
 	if err != nil {
 		t.Fatalf("extractTar() error: %v", err)
 	}

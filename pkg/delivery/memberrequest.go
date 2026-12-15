@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // A member request is a person's signed ask, pushed by a hub to a member's

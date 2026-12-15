@@ -1,6 +1,6 @@
 package productview
 
-import "github.com/trianalab/pacto/v4/pkg/fleet"
+import "github.com/trianalab/pacto/v5/pkg/fleet"
 
 // The fleet map's groups and node pages carry keys, never entity references,
 // so they travel as fleet facts: a node page of 1000 stays within its byte

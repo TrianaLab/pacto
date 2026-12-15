@@ -14,25 +14,25 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"k8s.io/client-go/rest"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/authn"
-	"github.com/trianalab/pacto/v4/internal/fleetsrc"
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/graph"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/fleetsrc"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d deps) *cobra.Command {
@@ -214,6 +214,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				CORSOrigin: corsOrigin,
 				Fleet:      managerFleetProvider(mgr),
 				Published:  managerPublished(mgr),
+				Changed:    mgr.Changed,
 				Impact:     impactProviderForFleet(svc, identity.auth.Local(), fopts.Provenance),
 				AcceptPlan: dashboardAcceptPlan(svc, fopts.Provenance.Trust),
 				// The shared agent prompts, the text the MCP prompts give.
@@ -275,6 +276,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 		openCostTokenEnv+"; the cost data sources published under --registry join without this flag (repeatable; also PACTO_DASHBOARD_OPENCOST)")
 	cmd.Flags().String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_DASHBOARD_EXTERNAL_CATALOG)")
 	cmd.Flags().String("owner-policy", "", "the mounted owner policy (the chart's declare block as policy.json) that decides who may set a service owner (also PACTO_DASHBOARD_OWNER_POLICY)")
+	cmd.Flags().String("agent-access", "", "with --mcp: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists (also PACTO_DASHBOARD_AGENT_ACCESS)")
 	cmd.Flags().String("oidc-issuer-url", "", "OpenID Connect issuer people sign in with before the dashboard shows anything; every view then shows what the signed-in person's Kubernetes RBAC lets them read, and every action runs as them (also PACTO_DASHBOARD_OIDC_ISSUER_URL; the client secret comes from PACTO_DASHBOARD_OIDC_CLIENT_SECRET)")
 	cmd.Flags().String("oidc-client-id", "", "OpenID Connect client id of the dashboard")
 	cmd.Flags().String("oidc-redirect-url", "", "the dashboard's /auth/callback as browsers reach it (https)")
@@ -328,6 +330,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.opencost", cmd.Flags().Lookup("opencost"))
 	_ = v.BindPFlag("dashboard.external-catalog", cmd.Flags().Lookup("external-catalog"))
 	_ = v.BindPFlag("dashboard.owner-policy", cmd.Flags().Lookup("owner-policy"))
+	_ = v.BindPFlag("dashboard.agent-access", cmd.Flags().Lookup("agent-access"))
 	_ = v.BindPFlag("dashboard.registry", cmd.Flags().Lookup("registry"))
 	_ = v.BindPFlag("dashboard.declare-registry-config", cmd.Flags().Lookup("declare-registry-config"))
 	_ = v.BindPFlag("dashboard.drafts-ttl", cmd.Flags().Lookup("drafts-ttl"))

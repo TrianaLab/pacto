@@ -24,7 +24,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 
-	"github.com/trianalab/pacto/v4/pkg/netguard"
+	"github.com/trianalab/pacto/v5/pkg/netguard"
 )
 
 // sigstoreAudience is the audience Fulcio requires of a login's ID token: the

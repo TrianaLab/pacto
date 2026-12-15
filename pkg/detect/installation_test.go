@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // installation is a configured registry with a stats repository outside it.
@@ -274,6 +274,19 @@ func TestResultDeclared(t *testing.T) {
 	if d := (Result{Installation: &Installation{Blocks: &block.Trust{Sources: block.SourceSettings{AllowedHosts: hosts}}}}).Declared("x"); d.Trust == nil ||
 		!slices.Equal(d.Trust.Sources.AllowedHosts, hosts) {
 		t.Errorf("sources.allowedHosts declared %+v", d.Trust)
+	}
+}
+
+// TestDeclaredReadsCNIAndScanAge: a served Cilium network policy API is a
+// CNI that enforces FQDN egress, one the cluster does not serve is none; a
+// scan age in Go duration syntax is declared, any other is none.
+func TestDeclaredReadsCNIAndScanAge(t *testing.T) {
+	// A served Cilium network policy API is a CNI that enforces FQDN
+	// egress; one the cluster does not serve is none.
+	for served, want := range map[bool]bool{true: true, false: false} {
+		if d := (Result{Installation: &Installation{}, Entries: []Entry{CiliumFQDN(served, nil)}}).Declared("x"); d.FQDNEgress != want {
+			t.Errorf("served %v: FQDN egress %v", served, d.FQDNEgress)
+		}
 	}
 	for adv, want := range map[string]time.Duration{"72h": 72 * time.Hour, "7d": 0, "-1h": 0} {
 		if d := (Result{Installation: &Installation{ScanMaxAge: adv}}).Declared("x"); d.ScanMaxAge != want {

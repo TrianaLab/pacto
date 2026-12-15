@@ -23,13 +23,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/semver"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // Bounds of the watch's memos: how long a failed signature read and a failed
@@ -76,6 +77,10 @@ type Publishers struct {
 	// Resync is how long one listing of a repository is reused.
 	Resync time.Duration
 	Now    func() time.Time
+	// OwnerPolicy is the installation's owner policy (the chart's declare
+	// block), nil when none is mounted: who may accept a vulnerability
+	// exception for a service, as the clients judge it.
+	OwnerPolicy *delivery.OwnerPolicy
 
 	mu       sync.Mutex
 	policies map[string]delivery.PublisherPolicy // verified in this process, by digest
@@ -283,6 +288,7 @@ func (r *StageReconciler) registryReady(ctx context.Context, stage *dv1.Stage) (
 		return notReady(delivery.ReadyReasonPublisherUnverifiable, why), r.writePublisher(ctx, stage, b, rejudge(svc, stage.Status.Publisher, b, r.Now().UTC().Format(time.RFC3339)), why)
 	}
 	verdicts, err := p.watch(ctx, reg, tm, svc, repo, b)
+	verdicts = stageVerdicts(verdicts, stage.Spec.Environment)
 	if err != nil {
 		why := "the registry " + repo + " cannot be listed (" + err.Error() + "), so no version is published until it can"
 		return notReady(delivery.ReadyReasonRegistryUnreadable, why), r.writePublisher(ctx, stage, b, rejudge(svc, stage.Status.Publisher, b, r.Now().UTC().Format(time.RFC3339)), why)
@@ -308,6 +314,16 @@ func (r *StageReconciler) registryReady(ctx context.Context, stage *dv1.Stage) (
 		return want, nil
 	}
 	return want, r.raiseNamed(ctx, stage, ask.name, *ask.spec)
+}
+
+// stageVerdicts is verdicts without the revisions a preview published that
+// may not run in env (block.PreviewEligible): a Stage judges, publishes and
+// offers a preview's revision only in the preview's own environment.
+// ponytail: previews still take places in the MaxWatchedTags window; one
+// sorts below the release it previews, so only releases older than it,
+// already judged, can fall out.
+func stageVerdicts(verdicts []delivery.PublisherVerdict, env string) []delivery.PublisherVerdict {
+	return slices.DeleteFunc(verdicts, func(v delivery.PublisherVerdict) bool { return !block.PreviewEligible(v.Version, env) })
 }
 
 // watchedRepo is the repository the Stage's registry watch reads: the one it

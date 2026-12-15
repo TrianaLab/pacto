@@ -34,16 +34,18 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/discovery"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/ucond"
-	"github.com/trianalab/pacto/v4/pkg/validation"
-	"github.com/trianalab/pacto/v4/pkg/vuln"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ucond"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 // Flux and Pacto kinds the promoter reads through unstructured objects, so the
@@ -246,6 +248,35 @@ func (d *Discovery) due() bool {
 	return true
 }
 
+// Kind is the group versions whose APIs serve kind, and whether discovery
+// could tell: a discovery that failed with nothing found is unknown. A
+// cached client is invalidated on a miss as Serves does. A nil d tells
+// nothing.
+func (d *Discovery) Kind(kind string) ([]schema.GroupVersion, bool) {
+	if d == nil {
+		return nil, false
+	}
+	gvs, known := kindFrom(d.Client, kind)
+	cached, ok := d.Client.(discovery.CachedDiscoveryInterface)
+	if len(gvs) > 0 || !ok || !d.due() {
+		return gvs, known
+	}
+	cached.Invalidate()
+	return kindFrom(d.Client, kind)
+}
+
+func kindFrom(dc discovery.DiscoveryInterface, kind string) ([]schema.GroupVersion, bool) {
+	_, lists, err := dc.ServerGroupsAndResources()
+	var out []schema.GroupVersion
+	for _, l := range lists {
+		gv, _ := schema.ParseGroupVersion(l.GroupVersion)
+		if slices.ContainsFunc(l.APIResources, func(r metav1.APIResource) bool { return r.Kind == kind && !strings.Contains(r.Name, "/") }) {
+			out = append(out, gv)
+		}
+	}
+	return out, len(out) > 0 || err == nil
+}
+
 func servesFrom(dc discovery.DiscoveryInterface, group string, match func(string, metav1.APIResource) bool) (served, known bool) {
 	_, lists, err := dc.ServerGroupsAndResources()
 	for _, l := range lists {
@@ -305,8 +336,9 @@ type applier interface {
 	src() *source
 	// target names where the promoter writes the version, for messages.
 	target() string
-	// setDigest writes digest and asks the applier to reconcile now.
-	setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error
+	// setDigest writes digest, the service version it carries ("" when
+	// unread), and asks the applier to reconcile now.
+	setDigest(ctx context.Context, c client.Client, digest, version string, now time.Time) error
 	// applied reports whether the applier applied digest (Cluster.applied).
 	applied(ctx context.Context, c Cluster, ns, digest string) (ok, failed bool, msg string, err error)
 	// mediated is the Mediated condition of a labelled applier.
@@ -457,19 +489,37 @@ func (a *source) host() string {
 // source). The other two writes are the source switches of a declared
 // application, adoptSource and releaseSource, each behind its own promoter
 // exception in the delivery admission policies.
-func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
+func (a fluxApplier) setDigest(ctx context.Context, c client.Client, digest, version string, now time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
-		"metadata": map[string]any{"annotations": map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}},
+		"metadata": promotedMeta(a.source, digest, version, map[string]string{"reconcile.fluxcd.io/requestedAt": now.Format(time.RFC3339Nano)}),
 		"spec":     map[string]any{"ref": map[string]any{"digest": digest}},
 	})
 }
 
 // setDigest sets spec.source.targetRevision and asks Argo CD to refresh.
-func (a argoApplier) setDigest(ctx context.Context, c client.Client, digest string, _ time.Time) error {
+func (a argoApplier) setDigest(ctx context.Context, c client.Client, digest, version string, _ time.Time) error {
 	return mergePatch(ctx, c, a.obj, map[string]any{
-		"metadata": map[string]any{"annotations": map[string]string{"argocd.argoproj.io/refresh": "normal"}},
+		"metadata": promotedMeta(a.source, digest, version, map[string]string{"argocd.argoproj.io/refresh": "normal"}),
 		"spec":     map[string]any{"source": map[string]any{"targetRevision": digest}},
 	})
+}
+
+// promotedMeta is the metadata a digest write patches onto src's object:
+// annotations, and on an object Pacto created (managed-by=pacto) the rest
+// of the labelling contract (26c) for the version it now points at, the
+// source annotation <repo>@<digest> and the block-version label when the
+// version was read and is a valid label value. An object Pacto did not
+// create keeps its labels: Pacto only writes its digest.
+func promotedMeta(src *source, digest, version string, annotations map[string]string) map[string]any {
+	out := map[string]any{"annotations": annotations}
+	if src.obj.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy {
+		return out
+	}
+	annotations[block.AnnotationSource] = src.repo + "@" + digest
+	if version != "" && len(k8svalidation.IsValidLabelValue(version)) == 0 {
+		out["labels"] = map[string]string{block.LabelBlockVersion: version}
+	}
+	return out
 }
 
 func mergePatch(ctx context.Context, c client.Client, obj client.Object, patch map[string]any) error {

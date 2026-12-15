@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/discover"
+	"github.com/trianalab/pacto/v5/internal/discover"
 )
 
 // gitRevision is the commit HEAD points at in the git checkout that holds

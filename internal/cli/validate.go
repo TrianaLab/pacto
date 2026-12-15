@@ -1,13 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -68,6 +69,9 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if !result.Valid {
 				failed = fmt.Errorf("validation failed with %d error(s)", len(result.Errors))
 			}
+			if agentPromptAsked(cmd) {
+				return cmp.Or(printAgentPrompts(cmd, validateAsks(result)), failed)
+			}
 			if format == "json" {
 				return printJSONExit(cmd, result, failed)
 			}
@@ -80,6 +84,7 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.Flags().Bool("closure", false, "also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once")
 	cmd.Flags().String("profile", "", "the installation profile the contract is checked for: observe, govern or platform, and namespace beside it for scope namespace, comma separated; under platform an offering reference that names no digest is an error, under the others a warning")
 	addOverrideFlags(cmd)
+	addAgentPromptFlag(cmd)
 
 	return cmd
 }

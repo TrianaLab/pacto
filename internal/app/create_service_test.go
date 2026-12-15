@@ -19,26 +19,26 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 
 	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/orgindex"
-	"github.com/trianalab/pacto/v4/pkg/override"
-	"github.com/trianalab/pacto/v4/pkg/plugin"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/override"
+	"github.com/trianalab/pacto/v5/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // pgSchema is the closed provisioning schema of the postgresql offering:
@@ -1780,5 +1780,24 @@ func TestBlockPlanVariables(t *testing.T) {
 	cp := seen.DeclarePlan.Create
 	if p3.IntentDigest == p4.IntentDigest || !strings.Contains(cp.InitCLI, "--variables "+CreateVariablesFile) || cp.VariablesFile != "replicas: 4\n" {
 		t.Fatalf("%s %s %+v", p3.IntentDigest, p4.IntentDigest, cp)
+	}
+}
+
+// TestCreatePreview: a preview's revision takes no name, and a create a
+// preview runs plans the preview's prerelease with its environment, at an
+// intent digest of its own; the create planned again is unchanged by it.
+func TestCreatePreview(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	reviewed, _ := e.plan(t, e.createReq(t))
+	e.publishBundle(t, e.host+"/acme/invoices", "0.1.0-preview.ab", e.invoicesBaseline("0.1.0-preview.ab", ""), nil)
+	req := e.createReq(t)
+	req.Preview, req.PreviewEnvironments = "cd", []any{map[string]any{"name": "preview-cd", "lifetime": "temporary", "expires": "2026-12-13T14:00:00Z",
+		"offering": map[string]any{"ref": "oci://r/vcluster@sha256:ab", "compatibility": "^2.0.0"}}}
+	pv, d := e.plan(t, req)
+	if pv.Version != "0.1.0-preview.cd" || !strings.Contains(string(d.Contract()), "preview-cd") || pv.IntentDigest == reviewed.IntentDigest {
+		t.Fatalf("%+v\n%s", pv, d.Contract())
+	}
+	if again, _ := e.plan(t, e.createReq(t)); again.IntentDigest != reviewed.IntentDigest || again.Version != firstDeclaration {
+		t.Fatalf("%+v", again)
 	}
 }

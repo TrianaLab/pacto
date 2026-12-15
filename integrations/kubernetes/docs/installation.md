@@ -159,7 +159,11 @@ helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
 
 It fails when another Crossplane runs. Turning it off removes the core and
 keeps its CRDs and claims. The [first-party adapter](../../provision-infrastructure.md#read-the-plan)
-writes the claims of installed XRDs and never Secrets.
+writes the claims of installed XRDs and never Secrets. It reads Gateways,
+HTTPRoutes, GRPCRoutes, NetworkPolicies, Certificates and DNSEndpoints, so
+each report names the objects a composite composed with one condition each,
+and gets the `cilium` and `calico-node` DaemonSets by name, the evidence a
+NetworkPolicy is enforced.
 
 ### Gateway, certificates and DNS
 
@@ -261,7 +265,12 @@ The operator then pushes the cluster's signed target snapshot to
 `<registry>/pacto-targets` and inferred contracts to `pacto-inferred`, signed
 with the Secret `pacto-operator-installation-key`. Give `pacto-targets` its own
 read ACL: it reads every namespace's Pacto status. The delivery namespace
-(`pacto-delivery`) is for cluster admins only.
+(`pacto-delivery`) is for cluster admins only. On first install a Job imports
+the starter catalog's canonical offerings into `<registry>`, signed with the
+installation key, and keeps every offering you already published under the
+same name. After an upgrade the newer catalog waits as a pending draft a
+person publishes. `starterCatalog.import=false` turns it off; see
+[What a fresh install holds](../../contract-reference/index.md#what-a-fresh-install-holds).
 
 | Registry | Credential |
 |---|---|
@@ -351,39 +360,38 @@ kubectl create clusterrolebinding pacto-metrics-reader \
 
 ## Bind your first contract
 
-The dashboard publishes its own contract, so you can bind a real one without
-pushing anything. Save this as `pacto-dashboard.yaml`:
+A `Pacto` resource points at a published contract and at the Service and
+workload to observe. It is an output of the service block, so nobody writes
+one with `kubectl`: admission refuses it with `WrittenOutsideBlock`. The
+operator applies one for itself, the dashboard and the Evidence Server, each
+pinned to the bundle of the running version (`selfContracts`; empty turns it
+off). For your services, one of two paths writes it:
 
-```yaml
-apiVersion: pacto.trianalab.io/v1
-kind: Pacto
-metadata:
-  name: pacto-dashboard
-  namespace: pacto-operator-system
-spec:
-  contractRef:
-    oci: ghcr.io/trianalab/pacto/dashboard-contract
-  target:
-    serviceName: pacto-dashboard
-    interfaceBindings:
-      - interface: http-api
-        servicePort: 3000
-```
+- **A service whose version ships a deploy artifact** carries its Pacto
+  resource inside that artifact (`pacto init --delivery` writes
+  `delivery/pacto.yaml`), and what applies the version applies it.
+- **A service published only through its block** gets one in each environment
+  it is placed in, written by the promoter from the block's `bindings.yaml`
+  against the accepted version. It creates no Stage: Pacto checks the service
+  and delivers nothing.
+
+Set the bindings through the service block with `set_bindings` (`pacto_edit`
+or `pacto_block_plan` take the same field), then a person publishes the plan:
 
 ```bash
-kubectl apply -f pacto-dashboard.yaml
-kubectl get pactos -n pacto-operator-system
+pacto block plan service/orders --registry reg.example/acme \
+  --set=set_bindings='{"interfaces": [{"interface": "http-api", "servicePort": "3000"}],
+    "configurations": [{"configuration": "default", "kind": "ConfigMap", "name": "orders-config"}]}'
 ```
 
-```text
-NAME              STATUS    SERVICE           VERSION   ERRORS   WARNINGS   LAST RECONCILED   AGE
-pacto-dashboard   Unknown   pacto-dashboard   3.2.1     0        0          19s               30s
-```
-
-`Unknown` with zero errors means nothing contradicted the contract and some
-claims could not be observed. `kubectl describe pacto pacto-dashboard -n
-pacto-operator-system` names each one; [Contract bindings](contract-bindings.md)
-shows how to bind the rest.
+An interface has no port until a binding says which Service port serves it.
+That is Kubernetes knowledge, so the platform-agnostic contract leaves it to
+`bindings.yaml`. **`Unknown` is the expected first result** of a Pacto
+resource with no bindings: nothing contradicts the contract, but the operator
+cannot observe what it declares. `kubectl describe pacto <name>` names each
+finding. See [Contract bindings](contract-bindings.md) for each binding, and
+[Runtime observations](runtime-observations.md) for how a finding maps to a
+status.
 
 </section>
 <section data-for="upgrade" data-kicker="Upgrade" markdown>
@@ -465,9 +473,45 @@ and checks the chart's schema. A key marked `x-pacto-tier: sensitive-person`
 reads `SettingNeedsPerson`: only a person publishes it. The publish pushes the
 next `settings-<n>` tag, or refuses a moved plan with `PlanStale`. The
 operator applies the newest verified declaration to the ConfigMap
-`<deployment>-settings` and restarts for a key marked `x-pacto-restart`. When
-Argo CD or Flux applies Pacto, the plan prints the snippets to commit instead.
+`<deployment>-settings` and restarts for a key marked `x-pacto-restart`.
 To roll back, plan an earlier one with `--start revision:<digest>`.
+
+The settings block still wins when a GitOps tool applies Pacto's own Helm
+release: Git holds no setting. `--detected` lets the plan see the tool. The
+operator also pushes the values to `<registry>/pacto-settings-values:values`,
+a one-layer OCI artifact that holds `values.yaml`. Wire the tool once, and
+every published change reaches the release with no `helm upgrade`. Flux reads
+the ConfigMap, which the operator labels `reconcile.fluxcd.io/watch: Enabled`;
+keep the HelmRelease in the release namespace:
+
+```yaml
+spec:
+  valuesFrom:
+    - kind: ConfigMap
+      name: pacto-operator-settings
+      valuesKey: values.yaml
+```
+
+Argo CD reads the values artifact as a second source of the Application:
+
+```yaml
+spec:
+  sources:
+    - repoURL: oci://ghcr.io/trianalab/pacto/charts
+      chart: pacto-operator
+      targetRevision: <chart version>
+      helm:
+        valueFiles: [$values/values.yaml]
+    - repoURL: oci://ghcr.io/acme/pacto-settings-values
+      targetRevision: values
+      ref: values
+```
+
+The plan's `gitOpsPath` and the ConfigMap's state name the wiring. A release
+that `helm` applies by hand takes the keys the operator applies itself; for
+the others, such as `profile`, the state names the `helm upgrade` a person
+runs. The dashboard's Settings page shows the same form, the plan, its code
+and keys that need a second person.
 
 </section>
 <section data-for="docker" data-kicker="Standalone" markdown>

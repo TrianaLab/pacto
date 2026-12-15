@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/logging"
 )
 
 // Plugin execution limits. They bound a buggy or hostile plugin:

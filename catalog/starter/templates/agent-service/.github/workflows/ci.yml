@@ -8,4 +8,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: go run github.com/trianalab/pacto/v4/cmd/pacto@latest check .
+      - run: go run github.com/trianalab/pacto/v5/cmd/pacto@latest check .

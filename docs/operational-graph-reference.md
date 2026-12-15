@@ -764,7 +764,7 @@ installation's default approvers for routing only, which grants no right. The
 Overview tile "Services and external systems with no owner" counts both kinds
 of `unowned` item.
 
-`nextAction` names the operation that fixes an item, `{verb, tool, cli}`:
+`nextAction` names the operation that fixes an item, `{verb, tool, args, cli}`:
 `cli` is the command a person runs (always set) and `tool` the MCP tool,
 named only when the answering server registers it.
 
@@ -783,6 +783,13 @@ named only when the answering server registers it.
   A claimed one's `INFERRED_PROVIDER` carries `edit-contract`, to point the
   ranges at the claimed contract, and one a service you cannot see claims
   carries none.
+- `provision` (`pacto_delivery_operation_plan` with `args` `{type, namespace, stage}`,
+  `pacto delivery plan --type provision --stage <stage> -n <ns>`) on
+  `PROVISIONING_FAILED`, `PROVISIONING_EXPIRING` and a resource that differs
+  from its request. The tool and `args` appear only when an MCP server that
+  serves delivery finds the one Stage of the service in that environment;
+  otherwise `cli` is `pacto delivery status --service <name>`, which lists
+  the Stages.
 - `accept` and `approve-cluster` are reserved verbs.
 
 Pacto infers it from the item's code, beside the `nextStep` prose. It grants
@@ -2505,7 +2512,7 @@ A provider adapter reports the state of a resource with the
 `ResourceProvisioned` observation kind. The report is about the consumer's
 contract revision, and its observation subject is the consumer's
 `configuration` or `dependency` that asked for the resource. Decoding rejects
-any key beyond these eleven:
+any key beyond these:
 
 | Key | Meaning |
 |-----|---------|
@@ -2519,6 +2526,7 @@ any key beyond these eleven:
 | `connectionSecret` | Optional. The name of the Secret, in the consumer's namespace, that holds the resource's connection keys, for an offering that gives its keys to the workload. Resources reads `wired: yes` when a workload of the consumer references it, `no` when the workloads were read and none does (a provisioning attention item) and `unknown` when they could not be read in full. A name, never a value. |
 | `expiresAt` | Optional. When the resource stops being usable unless renewed (RFC 3339), such as a certificate's end of validity. Within 14 days of it the resource raises `PROVISIONING_EXPIRING` as a warning, and as an error once past. |
 | `reason` | Optional. Why the resource is not Ready, in the provider's words: at most 256 printable bytes, and a URL with credentials is rejected. A `Failed` report's reason reaches its attention item, and a current `Requested` or `Provisioning` report with a reason raises `PROVISIONING_NOT_READY` naming it. |
+| `objects` | Optional. At most 32 native objects the resource composed, each with `kind` (`Claim` for the resource itself, `Gateway`, `HTTPRoute`, `GRPCRoute`, `NetworkPolicy`, `Certificate` or `DNSEndpoint`), `name` (`namespace/name`), `hash` (`sha256:` of its spec) and one `condition` with its `status` (`True`, `False` or `Unknown`): `Programmed` for a Gateway, `Accepted` then `ResolvedRefs` for a route (the first that is not `True`), `Enforced` for a NetworkPolicy, `Ready` for a Certificate and the claim, `Synced` for a DNSEndpoint. A NetworkPolicy reads `Enforced` `True` only when the provider found a running CNI that implements NetworkPolicy (Cilium or Calico), and `Unknown` otherwise. The first-party Crossplane adapter watches these kinds when the cluster serves them and reports again when a condition or a spec changes. |
 | `cluster` | Optional. On the report of an environment whose offering produces a cluster, that cluster's identity once Ready: `uid`, `oidcIssuer`, `memberKeyID` and `kubeconfigSecret` (namespace/name of the Secret holding its kubeconfig, which Pacto names and never reads). Every field is required, at most 253 printable bytes with no space, and a URL with credentials is rejected ([Keys, chart and kubeconfig of a produced cluster](integrations/kubernetes/delivery-setup.md#keys-chart-and-kubeconfig-of-a-produced-cluster)). |
 
 Any other outcome carries no payload; the observation's
@@ -3535,6 +3543,18 @@ scan, a stale scan or only unsigned evidence holds the promote for a person,
 who can [accept the unknown](how-pacto-works.md#what-unknown-means).
 A rejection beats a hold, and nobody approves a rejection.
 
+A Stage is a building block. Change its gate through the same plan and
+publish as any other block, and the promoter applies the newest signed Stage
+from `<registry>/pacto-stages`:
+
+```bash
+pacto block plan stage/payments-production --registry ghcr.io/acme \
+  --set spec.gates.vulnerabilities.minSeverity=critical
+```
+
+Only a person publishes it; an agent writes a draft. The same limits on a
+ladder step are a gate block of type `vulnerability`.
+
 ### Exceptions { #exceptions }
 
 The service's owner accepts one vulnerability until a date, at most 30 days
@@ -3551,8 +3571,9 @@ draft a person accepts. The exception is attached to the newest published
 version and covers that version only: a later version needs its own. An
 expired exception covers nothing. The promoter and every client read the same
 exceptions, and only from a person the installation's
-`delivery.identities` signers name. The promoter reads no owner policy, so
-there only the declared owner accepts.
+`delivery.identities` signers name. Under the chart's `declare` owner policy
+the promoter and every client also count a member of the owner's team, or of
+the team the bundle's record attests when the contract declares no owner.
 
 ### Refusal codes { #refusal-codes }
 

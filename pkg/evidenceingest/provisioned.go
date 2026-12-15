@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/boundio"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/boundio"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // ProvisionedReader reads the provisioning reports of the Evidence Servers at

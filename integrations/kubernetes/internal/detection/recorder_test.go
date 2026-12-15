@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 func TestParseRecorderState(t *testing.T) {

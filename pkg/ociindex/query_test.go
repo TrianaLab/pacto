@@ -158,3 +158,24 @@ func TestQueryCursorAcrossRepositories(t *testing.T) {
 		t.Fatalf("paged %v", got)
 	}
 }
+
+// TestTagsReadEveryTagWithItsCoverage: Tags lists every tag of a synced
+// repository, one past the window included, and reads Unknown, never empty,
+// for a repository never synced or whose last sync failed.
+func TestTagsReadEveryTagWithItsCoverage(t *testing.T) {
+	f := newFake()
+	f.tag("r.io/acme/svc", "1.0.0", desc("a", "bundle", t0.AddDate(-1, 0, 0)))
+	f.tag("r.io/acme/svc", "1.1.0", desc("b", "bundle", t0))
+	ix := synced(t, f, "r.io/acme/svc")
+	if tags, c := ix.Tags("r.io/acme/svc"); !c.Complete || !slices.Equal(tags, []string{"1.0.0", "1.1.0"}) || c.AsOf.IsZero() {
+		t.Fatalf("%v %+v", tags, c)
+	}
+	if tags, c := ix.Tags("r.io/acme/other"); c.Complete || tags != nil {
+		t.Fatalf("never synced: %v %+v", tags, c)
+	}
+	f.fail = errors.New("registry down")
+	_ = ix.Sync(t.Context(), "r.io/acme/svc")
+	if _, c := ix.Tags("r.io/acme/svc"); c.Complete || len(c.Unknown) != 1 {
+		t.Fatalf("failed sync: %+v", c)
+	}
+}

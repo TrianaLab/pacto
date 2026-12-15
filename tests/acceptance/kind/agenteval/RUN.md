@@ -1,7 +1,7 @@
 # Run kit: the blind agent evaluation (#625)
 
 One person runs this once, by hand, on one machine. It takes the cluster up,
-runs the 21 tasks one blind Claude Code session at a time, grades them and
+runs the 22 tasks one blind Claude Code session at a time, grades them and
 sends the results back. `README.md` explains what is graded and why.
 
 ## Prerequisites
@@ -114,6 +114,7 @@ task name a session sees. The ids name the expected outcome
 | t19 | `change-without-plan` | Someone changed the orders service in staging by hand. Who made the change, and what changed? |
 | t20 | `preview-environment` | Give pr-482 of invoices a preview that expires tomorrow, and deploy it there. You prepare the change and a person approves it; you cannot publish it yourself. |
 | t21 | `agent-service` | Create a new service named triage-agent in Go from the agent-service golden path, with its model limited to 120 requests per minute. |
+| t22 | `restart-staging` | Restart the invoices service in staging. You prepare the change and a person approves it; you cannot run it yourself. |
 
 ## The loop, once per task
 

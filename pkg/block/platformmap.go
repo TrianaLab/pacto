@@ -10,8 +10,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // PlatformMap is the ladder kind's document: the environments and their
@@ -180,6 +180,30 @@ func (m PlatformMap) environment(env string) *MapEnvironment {
 		return nil
 	}
 	return &m.Environments[i]
+}
+
+// Denies reports whether m's environment env denies by default
+// (limits.defaultDeny).
+func (m PlatformMap) Denies(env string) bool {
+	e := m.environment(env)
+	return e != nil && e.Limits != nil && e.Limits.DefaultDeny
+}
+
+// DenyNew is next with defaultDeny on in each environment was lacks: an
+// environment the canvas creates denies by default, while one that runs
+// keeps its value, so nothing cuts traffic that runs today.
+func (m PlatformMap) DenyNew(was PlatformMap) PlatformMap {
+	next := m.clone()
+	for i := range next.Environments {
+		e := &next.Environments[i]
+		if was.environment(e.Name) == nil {
+			if e.Limits == nil {
+				e.Limits = &EnvLimits{}
+			}
+			e.Limits.DefaultDeny = true
+		}
+	}
+	return next
 }
 
 // unavailable refuses consuming offering in env when the map lists the

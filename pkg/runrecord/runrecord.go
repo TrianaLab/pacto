@@ -13,8 +13,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/strictjson"
 )
 
 const (

@@ -334,14 +334,14 @@ go.yaml.in/yaml/v2 v2.4.5: Apache-2.0, text 76
   source https://proxy.golang.org/go.yaml.in/yaml/v2/@v/v2.4.5.zip
 go.yaml.in/yaml/v3 v3.0.5: Apache-2.0, text 77
   source https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.5.zip
-golang.org/x/crypto v0.59.0: BSD, text 1
-  source https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip
+golang.org/x/crypto v0.60.0: BSD, text 1
+  source https://proxy.golang.org/golang.org/x/crypto/@v/v0.60.0.zip
 golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e: BSD, text 1
   source https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20261014143641-f0251eb4aa3e.zip
 golang.org/x/mod v0.42.0: BSD, text 1
   source https://proxy.golang.org/golang.org/x/mod/@v/v0.42.0.zip
-golang.org/x/net v0.62.0: BSD, text 1
-  source https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip
+golang.org/x/net v0.64.0: BSD, text 1
+  source https://proxy.golang.org/golang.org/x/net/@v/v0.64.0.zip
 golang.org/x/oauth2 v0.38.0: BSD, text 1
   source https://proxy.golang.org/golang.org/x/oauth2/@v/v0.38.0.zip
 golang.org/x/sync v0.25.0: BSD, text 1

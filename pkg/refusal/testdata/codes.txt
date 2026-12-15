@@ -101,13 +101,19 @@ DependencyRangeBroken
 GuaranteeUnmet
 ConsumerPolicyFailed
 RangePolicyFailed
+SecretInBlock
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
 ObjectNotLabeled
+WrittenOutsideBlock
 RenderDiffers
 ConnectionContainerAmbiguous
 ConnectionContainersUnread
+NoPortForPolicy
+NoEgressTarget
+EgressUnenforceable
+WouldDenyObservedFlow
 OfferingNotAccepted
 DestructiveNeedsPerson
 ProviderCannotSatisfy
@@ -158,6 +164,8 @@ TargetNotAllowed
 OverlayWidens
 ApplierOverlap
 ReplicasNeedPersistence
+PublicGatewayWithoutTLS
+RoutePortNotAnInterface
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -284,6 +292,7 @@ CallFailed
 CursorExpired
 CursorInvalid
 FeedbackRateLimited
+ToolNotGranted
 FederationCycle
 FederationDepthExceeded
 ALLOWED_LIST_UNCHECKED
@@ -298,3 +307,6 @@ ADAPTER_PARTIAL_COVERAGE
 EXTENSION_NOT_APPLIED
 OFFERING_NOT_PORTABLE
 COMPOSITES_UNCHECKED
+STAGE_UNREAD
+STAGE_HAND_WRITTEN
+PLACEMENT_HAND_WRITTEN

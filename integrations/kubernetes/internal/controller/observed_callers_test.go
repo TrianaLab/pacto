@@ -24,7 +24,7 @@ import (
 	pactov1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/nodeagent"
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestReconcile_ObservedCallersCoverage writes the caller coverage with the

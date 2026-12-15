@@ -83,8 +83,10 @@ release. Give each member a push credential without delete as
 Flux verifies the default member chart's keyless signature, and
 `--chart-digest sha256:<digest>` pins it so that moving its tag changes
 nothing. A mirror passed with `--chart` gets no signature check, so pin it.
-Argo CD checks no chart signature, and the command warns about it: install
-members through Flux to pin and verify the chart.
+Argo CD checks no chart signature. Without `--chart-digest` it pulls the
+chart by version, and the command warns about it. With `--chart-digest` the
+ApplicationSet pulls the chart as a native OCI source at that digest, which
+needs Argo CD 3.1 or later.
 
 </section>
 <section data-for="member-to-reg" data-kicker="Snapshot" markdown>

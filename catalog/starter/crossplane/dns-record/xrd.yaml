@@ -24,7 +24,7 @@ spec:
           properties:
             spec:
               type: object
-              required: [name, type, target]
+              required: [name, type]
               properties:
                 name:
                   type: string
@@ -41,9 +41,10 @@ spec:
                     - {rule: self == oldSelf, message: type is set once}
                 target:
                   type: string
-                  description: The address, host or text the record points to.
-                  pattern: "^[!-~]+( [!-~]+)*$"
+                  description: The address, host or text the record points to; empty, the gateway whose dns.record names this resource points it at its address.
+                  pattern: "^([!-~]+( [!-~]+)*)?$"
                   maxLength: 255
+                  default: ""
                 extensions:
                   type: object
                   description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.

@@ -39,6 +39,26 @@ tests:
       - notExists:
           path: rules
 
+  - it: the adapter watches the native objects a composite composes and reads only the known enforcing CNIs' DaemonSets, never writing either
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    documentIndex: 2
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [gateway.networking.k8s.io], resources: [gateways, httproutes, grpcroutes], verbs: [get, list, watch]}
+      - contains:
+          path: rules
+          content: {apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, list, watch]}
+      - contains:
+          path: rules
+          content: {apiGroups: [cert-manager.io], resources: [certificates], verbs: [get, list, watch]}
+      - contains:
+          path: rules
+          content: {apiGroups: [externaldns.k8s.io], resources: [dnsendpoints], verbs: [get, list, watch]}
+      - contains:
+          path: rules
+          content: {apiGroups: [apps], resources: [daemonsets], resourceNames: [cilium, calico-node], verbs: [get]}
+
   - it: the adapter ServiceAccount may never create a Secret or a ConfigMap
     template: templates/idp/crossplane-adapter-rbac.yaml
     documentIndex: 5

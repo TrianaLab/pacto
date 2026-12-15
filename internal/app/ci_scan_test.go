@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // scannedService publishes payments 1.0.0 with syft and grype on PATH and

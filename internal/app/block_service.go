@@ -4,16 +4,20 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"strconv"
 
-	"github.com/trianalab/pacto/v4/internal/pactify"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// servicePlanner plans the service kind: a new contract drafted as pacto
+// servicePlanner plans the service kind: pacto push's and pacto publish's
+// write of a folder's bundle (the caller's Bundle), a new contract drafted as pacto
 // init drafts it (start scratch), a workload declared from the cluster
 // (start workload), an external system claimed (start external), both
 // through the declare engine, the ranges a service accepts (edit accept)
@@ -23,8 +27,11 @@ type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	w := BlockCallerOf(ctx).Bundle
 	switch {
-	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c):
+	case w != nil && c.Start == nil && c.Edit == nil:
+		return planBundle(ctx, pl.s, *w)
+	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
 			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
 	case editsRevision(c):
@@ -49,8 +56,11 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if err := FolderOnly(p.Change.Start); err != nil {
-		return block.Ref{}, err
+	if w := BlockCallerOf(ctx).Bundle; w != nil && p.Change.Start == nil && p.Change.Edit == nil {
+		return publishBundle(ctx, pl.s, *w, p)
+	}
+	if p.Change.Start.Name() == "scratch" {
+		return publishScratch(ctx, pl.s, p, a)
 	}
 	if editsRevision(p.Change) {
 		return publishRevisionEdit(ctx, pl.s, p, a)
@@ -69,16 +79,14 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	return block.ParseRef(cmp.Or(res.Record, res.Draft)), nil
 }
 
-// FolderOnly refuses a service start whose plan only a folder publishes:
-// a new contract from scratch, whose files a person writes, reviews and
-// publishes with pacto publish. A draft server answers it at plan time in
-// place of a draft, so it never stores one no person can publish.
-func FolderOnly(s *block.Start) error {
-	if s.Name() != "scratch" {
-		return nil
+// publishScratch publishes the new contract p drafted, planned again so
+// what is signed is what was reviewed.
+func publishScratch(ctx context.Context, s *Service, p block.Plan, a block.Approval) (block.Ref, error) {
+	d, err := planScratch(ctx, s, p.Change)
+	if err != nil {
+		return block.Ref{}, err
 	}
-	return refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: "+
-		"write the plan's files, review them, then run pacto publish in that folder")
+	return publishNew(ctx, s, p, d, a, "the new contract")
 }
 
 // accepts says c is an accept edit: its ranges are set, even empty when
@@ -114,14 +122,15 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 // serviceRequest is the caller's declare request for c: the workload it
 // names, or the external system it claims under c's name and owner.
 func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := BlockCallerOf(ctx).Declare
+	req := withPreview(BlockCallerOf(ctx).Declare, c)
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "workload":
 		req.Service = *c.Start.Workload
 	case "external":
 		x := c.Start.External
-		req.Service, req.Name, req.Owner, req.Offering = fleet.ExternalSubjectPrefix+x.Identity, c.Name, cmp.Or(c.Owner, req.Owner), x.Offering
+		req.Service, req.Name, req.Owner, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, cmp.Or(c.Owner, req.Owner), x.Offering, x.Interfaces
+		return req, block.CheckInterfaces("start.external.interfaces", x.Interfaces)
 	default:
 		return req, block.NoStart(c)
 	}
@@ -133,8 +142,25 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 // no folder at all; with the folder c's scratch start names, the files pacto
 // init would add to it. The intent digest names every file of the draft.
 func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
-	dir := c.Start.Scratch.Dir
-	if dir == "" {
+	p, err := draftScratch(ctx, s, c)
+	if err != nil || c.Preview == "" {
+		return p, err
+	}
+	p.Files[DefaultContractPath] = previewContract(p.Files[DefaultContractPath], c.Preview, previewEnvironments(c))
+	p.Declarations, p.IntentDigest = p.Files[DefaultContractPath], filesDigest(p.Files)
+	return p, nil
+}
+
+// draftScratch is planScratch's draft before any preview.
+func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
+	dir, ifaces := c.Start.Scratch.Dir, c.Start.Scratch.Interfaces
+	switch {
+	case dir != "" && len(ifaces) > 0:
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.interfaces", "a scratch start reads its interfaces from the folder dir names, or names them inline with no dir: pass one of them")
+	case dir == "":
+		if err := block.CheckInterfaces("start.scratch.interfaces", ifaces); err != nil {
+			return block.Plan{}, err
+		}
 		return blankContract(c)
 	}
 	r, err := s.Init(ctx, InitOptions{Dir: dir, Name: c.Name, Owner: c.Owner, Registry: c.Registry, Plan: true})
@@ -147,17 +173,28 @@ func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, e
 			files[f.Path] = []byte(f.Content)
 		}
 	}
+	var nc struct {
+		PactoVersion string `yaml:"pactoVersion"`
+		Service      struct {
+			Version string `yaml:"version"`
+		} `yaml:"service"`
+	}
+	_ = yaml.Unmarshal(files[DefaultContractPath], &nc) // Init writes a contract that parses; the kind's suite judges the draft
+	// The contract parsed, so its root and service are mappings setYAML sets.
+	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"service", "version"}, cmp.Or(nc.Service.Version, firstVersion))
+	files[DefaultContractPath], _ = setYAML(files[DefaultContractPath], []string{"pactoVersion"}, cmp.Or(nc.PactoVersion, contract.Current()))
 	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }
 
 // blankContract is the smallest contract that publishes and delivers: the
-// service's declared name, which publishing needs, and its owner team,
-// which delivery needs, in flow style on two lines.
+// schema version and the service's declared name and first version, which
+// publishing needs, and its owner team, which delivery needs, in flow style,
+// with the interfaces the scratch start names inline.
 func blankContract(c block.Change) (block.Plan, error) {
 	if !contract.ValidServiceName(c.Name) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "a new contract names its service: a lower-case name of letters, digits and dashes")
 	}
-	fields := "name: " + c.Name
+	fields := "name: " + c.Name + ", version: " + firstVersion
 	switch {
 	case c.Owner == "":
 	case !contract.ValidSlug(c.Owner):
@@ -165,6 +202,29 @@ func blankContract(c block.Change) (block.Plan, error) {
 	default:
 		fields += ", owner: {team: " + c.Owner + "}"
 	}
-	files := map[string][]byte{DefaultContractPath: []byte("service:\n  {" + fields + "}\n")}
+	entries, files := inlineInterfaces(c.Name, c.Start.Scratch.Interfaces)
+	files[DefaultContractPath] = []byte("pactoVersion: \"" + contract.Current() + "\"\nservice: {" + fields + "}\n" + entries)
 	return block.Plan{Name: c.Name, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// inlineInterfaces is the interfaces[] of a contract that names ifaces
+// inline, as YAML that follows the contract's other keys ("" for none), and
+// a blank spec file for each, by path: an OpenAPI document with no paths for
+// http, a proto3 file with no services for grpc.
+func inlineInterfaces(service string, ifaces []block.InlineInterface) (string, map[string][]byte) {
+	files := map[string][]byte{}
+	if len(ifaces) == 0 {
+		return "", files
+	}
+	out := "interfaces:\n"
+	for _, f := range ifaces {
+		typ := block.InlineProtocols[f.Protocol]
+		ref, spec := "interfaces/"+f.Name+".yaml", "openapi: \"3.0.0\"\ninfo: {title: "+service+"-"+f.Name+", version: \"0.1.0\"}\npaths: {}\n"
+		if typ == contract.InterfaceTypeGRPC {
+			ref, spec = "interfaces/"+f.Name+".proto", "syntax = \"proto3\";\n"
+		}
+		files[ref] = []byte(spec)
+		out += "  - {name: " + f.Name + ", type: " + typ + ", ref: " + ref + ", port: " + strconv.Itoa(f.Port) + "}\n"
+	}
+	return out, files
 }

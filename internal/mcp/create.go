@@ -18,12 +18,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/internal/pactify"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/ignore"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/ignore"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // fileOps is what the create, edit and check paths write files and encode YAML
@@ -188,6 +188,11 @@ type EditInput struct {
 	AddConfigProperties []ConfigProperty `json:"add_config_properties"`
 	SetMetadata         map[string]any   `json:"set_metadata"`
 	RemoveMetadata      []string         `json:"remove_metadata"`
+
+	// SetBindings replaces bindings.yaml (contract.BindingsFile), where the
+	// running service's pieces are on a Kubernetes platform; empty removes
+	// it.
+	SetBindings *contract.Bindings `json:"set_bindings"`
 
 	DryRun bool `json:"-"`
 }
@@ -678,12 +683,26 @@ func editFiles(dir string, m map[string]any, input EditInput) (map[string][]byte
 		}
 		files[rel] = data
 	}
+	if input.SetBindings != nil {
+		changes = append(changes, setBindings(files, *input.SetBindings))
+	}
 	gone := slices.DeleteFunc(before, func(name string) bool { return slices.Contains(configNames(m), name) })
 	envChanges, err := environmentFiles(dir, m, input, gone, files)
 	if err != nil {
 		return nil, nil, err
 	}
 	return files, append(append(changes, envChanges...), orphanEnvironmentFiles(envsBefore, declaredEnvironments(m), files)...), nil
+}
+
+// setBindings writes b as bindings.yaml into files, or marks the file for
+// removal when b is empty, and says which.
+func setBindings(files map[string][]byte, b contract.Bindings) string {
+	if b.Service == "" && b.Workload == nil && len(b.Interfaces) == 0 && len(b.Configurations) == 0 {
+		files[contract.BindingsFile] = nil
+		return "removed " + contract.BindingsFile
+	}
+	files[contract.BindingsFile], _ = yaml.Marshal(b) // plain structs always marshal
+	return "set " + contract.BindingsFile
 }
 
 // orphanEnvironmentFiles marks for removal (a nil entry in files) each file

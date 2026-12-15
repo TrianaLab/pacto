@@ -18,25 +18,26 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/internal/discover"
-	"github.com/trianalab/pacto/v4/internal/pactify"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/externalid"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/inferredcontract"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/semver"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/internal/discover"
+	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // DeclareRequest is one declare run: the workload to declare (name, ns/name
@@ -132,12 +133,21 @@ type DeclareRequest struct {
 	// run.pacto.external.offering and never as the service's own offering, so a claim
 	// never lists the system as a provider of the offering.
 	Offering string
+	// Interfaces are set only on a claim: the interfaces the external
+	// system exposes, each with its port and protocol, written with a blank
+	// spec each.
+	Interfaces []block.InlineInterface
 	// Fleet is the fleet the offering's providers are read from; nil reads
 	// the offerings published under Registry.
 	Fleet *fleet.FleetSnapshot
 	// Create creates Service from a golden path: its first version, a
 	// declaration with no workload behind it.
 	Create *CreateFrom
+	// Preview and PreviewEnvironments are set only on a new service a
+	// preview runs (withPreview): the declaration publishes as the
+	// preview's prerelease with those environments added (previewContract).
+	Preview             string
+	PreviewEnvironments []any
 	// Adapter is set only on an acceptance as an adapter (D17): the
 	// inferred offering From names is drafted as an adapter of the canonical
 	// interface Adapter.Implements pins, under Service's name, and no
@@ -559,8 +569,15 @@ func (pl *declarePlanner) externalSource(ctx context.Context) error {
 	if offering != "" {
 		raw += "metadata:\n  " + fleet.ExternalOfferingMetadataKey + ": " + discover.Quote(offering) + "\n"
 	}
+	entries, files := inlineInterfaces(name, pl.req.Interfaces)
+	files[DefaultContractPath] = []byte(raw + entries)
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion()}, Fields: []contract.Inferred{}}
-	return pl.writeFile(DefaultContractPath, []byte(raw))
+	for path, data := range files {
+		if err := pl.writeFile(path, data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // inferredRepo reports whether repo is under a pacto-inferred segment.
@@ -755,6 +772,7 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	if err != nil {
 		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
+	tags = block.WithoutPreviews(tags) // a preview's revision is never a baseline
 	pl.tags = tags
 	if len(semver.Filter(tags)) == 0 {
 		return nil
@@ -1132,6 +1150,9 @@ func (pl *declarePlanner) finish(ctx context.Context, raw []byte, rec *contract.
 	}
 	// ponytail: raw parsed as a contract, so it decodes and service is a mapping.
 	raw, _ = contract.SetServiceVersion(raw, version)
+	if pl.req.Preview != "" {
+		raw, version = previewContract(raw, pl.req.Preview, pl.req.PreviewEnvironments), block.PreviewVersion(version, "", pl.req.Preview)
+	}
 	d, err := pl.pack(raw, rec)
 	if err != nil {
 		return nil, err

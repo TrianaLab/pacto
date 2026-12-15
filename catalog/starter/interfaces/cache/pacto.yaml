@@ -5,7 +5,7 @@
 pactoVersion: "2.6"
 service:
   name: cache
-  version: 1.0.0
+  version: 1.1.0
   summary: A Redis-protocol cache per service with an eviction policy and optional persistence, on any adapter
   owner:
     team: platform
@@ -22,6 +22,7 @@ interface:
       - {path: port, required: true}
       - {path: passwordSecretName, required: true}
   conditions: [Ready]
+  network: {port: 6379, protocol: TCP}
   creates:
     - {group: source.toolkit.fluxcd.io}
     - {group: helm.toolkit.fluxcd.io}

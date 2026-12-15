@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/cmd/gencatalogpack/catalogsrc"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 )
 
 // TestGencatalogpackRunsRender: gencatalogpack check runs suite check 9 on

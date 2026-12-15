@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const fuzzNodes = 6

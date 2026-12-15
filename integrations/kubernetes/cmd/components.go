@@ -8,13 +8,17 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/adapterworkload"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
@@ -22,9 +26,12 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/flagx"
-	"github.com/trianalab/pacto/v4/pkg/kubecluster"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/selfobserve"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/starterimport"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/flagx"
+	"github.com/trianalab/pacto/v5/pkg/kubecluster"
 )
 
 // wiring is what the operator's components share. addComponents builds its first block once; the table fills
@@ -90,6 +97,68 @@ var components = []operatorComponent{
 	{"producer installer", func(fs *flag.FlagSet, o *options) { bindInstallerFlags(fs, &o.producerInstaller) },
 		writing(func(w *wiring) error { return addProducerInstaller(w.mgr, w.o, w.namespace, w.evidenceCfg) })},
 	{"node agent", nil, writing(func(w *wiring) error { return addNodeAgent(w.mgr, w.o, w.namespace) })},
+	{"self-observation", func(fs *flag.FlagSet, o *options) {
+		fs.StringVar(&o.selfContracts, "self-contracts", "",
+			"Registry prefix of Pacto's own contract bundles (ghcr.io/trianalab/pacto): the operator applies a Pacto "+
+				"in its namespace for itself, the dashboard and the Evidence Server at the versions that run. Empty: off")
+	}, func(w *wiring) error { return w.mgr.Add(selfObserver(w.mgr.GetClient(), w.o, w.namespace)) }},
+	// Profile observe writes nothing to the registry but its own records: the catalog copy is a write.
+	{"starter catalog", bindStarterFlags, writing((*wiring).addStarterImport)},
+}
+
+// bindStarterFlags registers the starter catalog import's flags.
+func bindStarterFlags(fs *flag.FlagSet, o *options) {
+	fs.BoolVar(&o.starter.enabled, "starter-catalog-import", false,
+		"Import the starter catalog into --registry once per Pacto version: a Job runs pacto block starter "+
+			"from the dashboard image, signed with the installation key; after an upgrade the newer catalog "+
+			"waits as a pending draft a person publishes")
+	fs.StringVar(&o.starter.ref, "starter-catalog-ref", "",
+		"The catalog pack the import copies, as <repository>:<version>, such as a mirror. "+
+			"Empty: the Pacto starter catalog of the bundled version")
+	fs.StringVar(&o.starter.trustConfigMap, "starter-catalog-trust-configmap", "",
+		"ConfigMap in the operator namespace whose "+starterimport.TrustKey+" is the PEM public key "+
+			"the catalog at --starter-catalog-ref is signed with. Empty: the Pacto release workflow's signature")
+}
+
+// addStarterImport adds the Job that imports the starter catalog, when --starter-catalog-import is set and the
+// installation has a registry and an installation key to sign with.
+func (w *wiring) addStarterImport() error {
+	o := w.o
+	deploy := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	switch {
+	case !o.starter.enabled:
+		return nil
+	case o.registry == "" || deploy == "" || dashboardImage == "":
+		setupLog.Info("Starter catalog import is off: it needs registry, OPERATOR_DEPLOYMENT_NAME " +
+			"and a build with a dashboard image")
+		return nil
+	}
+	return w.mgr.Add(&starterimport.Importer{Client: w.mgr.GetClient(), Config: starterimport.Config{
+		Namespace: w.namespace, Deployment: deploy, ServiceAccount: os.Getenv("OPERATOR_SERVICE_ACCOUNT"),
+		Image:    dashboardImage,
+		Registry: o.registry, Ref: o.starter.ref, TrustConfigMap: o.starter.trustConfigMap,
+		RegistrySecret: o.dashboardDeclare.DeclareRegistrySecret, Insecure: w.insecureRegistries,
+		PullSecrets: o.imagePullSecrets, OwnerRef: w.ownerRef}})
+}
+
+// selfObserver is the Observer of the operator's own components. A dev build, a component that is off or an
+// empty --self-contracts leaves its Pacto out (and removes one an earlier start applied).
+func selfObserver(c client.Client, o *options, namespace string) *selfobserve.Observer {
+	ref := func(on bool, repo, tag string) string {
+		if !on || o.selfContracts == "" || tag == "" || tag == "dev" {
+			return ""
+		}
+		return strings.TrimSuffix(o.selfContracts, "/") + "/" + repo + ":" + tag
+	}
+	image, _, _ := strings.Cut(dashboardImage[strings.LastIndex(dashboardImage, "/")+1:], "@")
+	_, dashTag, _ := strings.Cut(image, ":")
+	operator := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	return &selfobserve.Observer{Client: c, Namespace: namespace, Components: []selfobserve.Component{
+		{Service: "pacto-operator", Deployment: operator, Contract: ref(operator != "", "operator-contract", version)},
+		{Service: dashboard.Name, Deployment: dashboard.Name,
+			Contract: ref(o.enableDashboard, "dashboard-contract", dashTag)},
+		{Service: evidence.Name, Deployment: evidence.Name, Contract: ref(o.enableEvidence, "evidence-contract", version)},
+	}}
 }
 
 // writing skips add under profile observe.
@@ -183,7 +252,7 @@ func (w *wiring) addDashboard() error {
 		BackstageURL:          o.dashboardBackstageURL,
 		BackstageToken:        o.dashboardBackstageToken,
 		StatsRegistry:         o.dashboardStatsRegistry,
-		Badges:                o.dashboardBadges,
+		Badges:                dashboardBadges(w.mgr.GetAPIReader(), o, w.namespace),
 		Index:                 dashboardIndex(o.dashboardIndex, w.inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
@@ -203,6 +272,10 @@ func (w *wiring) addDashboard() error {
 	if w.detector != nil {
 		dashCfg.DetectedConfigMap = w.detector.Name
 	}
+	// The agent-access reconciler runs under the same conditions (addAgentAccess).
+	if d := os.Getenv("OPERATOR_DEPLOYMENT_NAME"); o.registry != "" && d != "" && !o.readOnly() {
+		dashCfg.AgentAccessConfigMap = d + "-agent-access"
+	}
 	dashCfg.Auth.ExtraScopes = o.dashboardExtraScopes
 	if err := dashCfg.Validate(); err != nil {
 		return fmt.Errorf("invalid dashboard configuration: %w", err)
@@ -220,6 +293,20 @@ func (w *wiring) addDashboard() error {
 		return fmt.Errorf("failed to add dashboard reconciler: %w", err)
 	}
 	return nil
+}
+
+// dashboardBadges are the owners and services whose badges the dashboard
+// serves: those the newest applied settings declaration (from OCI) sets at
+// dashboard.badges, else the --dashboard-badges the chart rendered. The key
+// is x-pacto-restart, so a published change rolls the operator, which
+// applies the dashboard with it.
+func dashboardBadges(r client.Reader, o *options, namespace string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if b, ok := settings.AppliedList(ctx, r, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), "dashboard.badges"); ok {
+		return b
+	}
+	return o.dashboardBadges
 }
 
 // addEvidence validates the Evidence Server configuration, hands it to the provider adapter and adds the

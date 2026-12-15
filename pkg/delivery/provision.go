@@ -14,14 +14,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // MaxProvisionChanges is the most resource changes one provision plan
@@ -102,6 +102,12 @@ type ProvisionChange struct {
 	// runs (a wrapped workload or an observed producer), whatever its state
 	// type: a removal never deletes what Pacto adopted. Delete otherwise.
 	DeletionPolicy string `json:"deletionPolicy" enum:"Orphan,Delete" doc:"Orphan for a stateful offering, whose data outlives a delete, and for one that adopts a workload that already runs, which a removal never deletes; Delete otherwise"`
+	// DeletesNamespace is true on a person's retire of an environment
+	// created temporary: once the adapter deletes the composite, the
+	// promoter deletes the environment's namespace, which Pacto created,
+	// with every volume claim in it.
+	// +optional
+	DeletesNamespace bool `json:"deletesNamespace,omitempty" doc:"True on a person's retire of an environment created temporary: the promoter then deletes the environment's namespace, which Pacto created, with every volume claim in it"`
 	// Wrap is manage on the update that moves a wrapped workload from
 	// observe-only to managed, planned only once the provider's newest
 	// verified report says its render matches what runs.
@@ -445,6 +451,9 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 			continue
 		}
 		req, why := renderRequest(claim, r, env)
+		if req != nil {
+			interfacePorts(req.values, req.doc, c.Interfaces)
+		}
 		if why != "" {
 			unknown = append(unknown, why)
 		}
@@ -506,6 +515,27 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
 	}
 	return req, ""
+}
+
+// interfacePorts sets, in values, the sibling each root property of doc
+// closed with x-pacto-interface names to the port of the interface of
+// ifaces its value names: a route's port derives from the interface it
+// serves. A name no interface with a port answers sets nothing; the check
+// refuses it (RoutePortNotAnInterface).
+func interfacePorts(values map[string]any, doc any, ifaces []contract.Interface) {
+	root, _ := doc.(map[string]any)
+	props, _ := root["properties"].(map[string]any)
+	for k, node := range props {
+		n, _ := node.(map[string]any)
+		sibling, ok := schemax.Interface(n)
+		name, set := values[k].(string)
+		if !ok || !set {
+			continue
+		}
+		if i := slices.IndexFunc(ifaces, func(x contract.Interface) bool { return x.Name == name && x.Port > 0 }); i >= 0 {
+			values[sibling] = ifaces[i].Port
+		}
+	}
 }
 
 // claimValues is what claim sets in env: its values with env's over them.

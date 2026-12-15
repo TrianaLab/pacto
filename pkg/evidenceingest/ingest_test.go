@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/graph"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 const keyID = "env-a-2026"
@@ -907,9 +907,11 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 	}
 
 	expires := fixedNow().Add(72 * time.Hour).UTC()
+	objects := []evidence.ProvisionedObject{{Kind: "Certificate", Name: "orders/db-tls", Hash: "sha256:" + strings.Repeat("c", 64),
+		Condition: evidence.ConditionReady, Status: evidence.ConditionTrue}}
 	stated := evidence.NewResourceProvisioned(evidence.SubjectRef{Kind: "configuration", Name: "db"},
 		evidence.ProvisionedObservation{Provider: "acme-db", ExternalRef: "orders-db", Phase: evidence.PhaseReady, Environment: "production",
-			UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending"},
+			UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending", Objects: objects},
 		evidence.Provenance{Collector: "platform-adapter", DetectedAt: fixedNow().Add(-time.Minute)})
 	set := provisionedSet("ghcr.io/a/orders/production/db", before, stated)
 	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 2, "e2", set)); err != nil {
@@ -930,7 +932,7 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 	want := ProvisioningDTO{Subject: "ghcr.io/a/orders/production/db", Service: "orders", Domain: "ghcr.io/a", Digest: "sha256:" + strings.Repeat("b", 64),
 		ContractRef: ordersRef, Producer: "env-a", ProducerKeyID: "env-a-2026", Kind: "configuration", Name: "db", Environment: "production",
 		Provider: "acme-db", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed", EvidenceAt: before, AcceptedAt: fixedNow(),
-		UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending"}
+		UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending", Objects: objects}
 	if len(body.Provisioning) != 1 || !reflect.DeepEqual(body.Provisioning[0], want) {
 		t.Errorf("provisioning = %+v, want %+v", body.Provisioning, want)
 	}

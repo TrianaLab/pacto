@@ -1,9 +1,9 @@
 package app
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/wrapgen"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
 
 // BlockPlanDoc is a plan as pacto block plan prints it under -o json and

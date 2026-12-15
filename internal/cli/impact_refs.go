@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // pinVisibleRef maps a reference an HTTP caller names onto a revision in the

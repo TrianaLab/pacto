@@ -3,7 +3,7 @@ package block
 import (
 	"encoding/json"
 
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // secretRef is the schema a writeOnly parameter takes in an input schema:

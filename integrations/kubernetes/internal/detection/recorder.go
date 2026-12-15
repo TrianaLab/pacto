@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 // ParseRecorderState reads the --idp-recorder value the chart rendered under

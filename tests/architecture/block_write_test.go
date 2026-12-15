@@ -13,19 +13,20 @@ import (
 var blockWrites = map[string][]string{"publish": {"Apply", "ApplyDraft"}, "delivery": {"SignAcceptance", "SignAcceptanceDraft"}}
 
 // legacyWrites are the engine entry points of internal/app a surface
-// called before the kernel, to plan and write a declaration or an
-// acceptance.
-var legacyWrites = []string{"Declare", "PlanDeclare", "Accept", "AcceptPlan"}
+// called before the kernel, to plan and write a declaration, an acceptance
+// or a folder's bundle (pacto push and pacto publish, now PushBlock and
+// PublishBlock).
+var legacyWrites = []string{"Declare", "PlanDeclare", "Accept", "AcceptPlan", "Push", "Publish"}
 
 // legacyWriteCallers are the surfaces that still call those entry points
 // directly, each with why it may until the story named removes it.
 var legacyWriteCallers = map[string]string{
 	"internal/cli/dashboard_declare.go": "the dashboard Declare panel's routes; they leave this list when the " +
-		"panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+		"panel plans and publishes through /api/block/plan and /api/block/publish (#649 phase M15s)",
 	"internal/cli/dashboard_accept.go": "the dashboard Accept panel's routes; they leave this list when the " +
-		"panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+		"panel plans and publishes through /api/block/plan and /api/block/publish (#649 phase M15s)",
 	"internal/cli/dashboard_create_service.go": "the dashboard Create service panel's routes; they leave this " +
-		"list when the panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+		"list when the panel plans and publishes through /api/block/plan and /api/block/publish (#649 phase M15s)",
 }
 
 // blockFile says rel is the kernel or one of its planners.

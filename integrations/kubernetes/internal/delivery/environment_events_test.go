@@ -19,7 +19,7 @@ import (
 	cevent "sigs.k8s.io/controller-runtime/pkg/event"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 var stageCreated = time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)

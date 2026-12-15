@@ -90,8 +90,8 @@ var marketplaceColors = []string{"white", "yellow", "blue", "green", "orange", "
 
 func marketplaceProblems(d actionDoc) []string {
 	var p []string
-	if d.Name != "Pacto" {
-		p = append(p, fmt.Sprintf("name %q, want Pacto (the Marketplace listing name)", d.Name))
+	if d.Name != "Pacto Contract CI" {
+		p = append(p, fmt.Sprintf("name %q, want Pacto Contract CI (the Marketplace listing name)", d.Name))
 	}
 	if d.Description == "" || len(d.Description) > 125 {
 		p = append(p, fmt.Sprintf("description has %d characters, want 1 to 125", len(d.Description)))
@@ -128,6 +128,7 @@ func TestActionMetadataIsMarketplaceReady(t *testing.T) {
 	}
 	for name, m := range map[string][]byte{
 		"long description": mutate(t, b, "description: Plan every", "description: "+strings.Repeat("x", 120)+" Plan every"),
+		"renamed":          mutate(t, b, "name: Pacto Contract CI\n", "name: Pacto\n"),
 		"unknown icon":     mutate(t, b, "icon: shield", "icon: rocket-ship"),
 		"unknown colour":   mutate(t, b, "color: purple", "color: pink"),
 		"undescribed":      mutate(t, b, "    description: Name of the artifact that holds the plan JSON\n", ""),

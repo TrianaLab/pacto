@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
-	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/kind/infrainventory"
 )
 
 // fakeKubectl answers kubectl by its joined arguments; an argument line it

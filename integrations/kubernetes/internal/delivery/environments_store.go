@@ -19,7 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // stateStore is the private state in PlacementsConfigMap and the objects it records Pacto created: it reads and
@@ -60,6 +60,9 @@ func (ps stateStore) writeState(ctx context.Context, s managedState) error {
 	}
 	b, _ := json.Marshal(s) // ponytail: plain strings: Marshal cannot fail
 	patch := client.MergeFrom(cm.DeepCopy())
+	if cm.Data == nil { // a ConfigMap with no data reads back with a nil map
+		cm.Data = map[string]string{}
+	}
 	cm.Data[stateKey] = string(b)
 	return ps.client.Patch(ctx, cm, patch)
 }

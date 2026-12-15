@@ -216,6 +216,36 @@ func TestRequiredContextsCanAlwaysReport(t *testing.T) {
 	}
 }
 
+// TestRequiredContextsRunInTheMergeQueue: the merge queue waits for every
+// required context on its queued merge commit. A workflow that produces one
+// but lacks a merge_group trigger never reports there, and every queued pull
+// request times out of the queue.
+func TestRequiredContextsRunInTheMergeQueue(t *testing.T) {
+	wfs := loadGateWorkflows(t)
+	for _, ctx := range slices.Sorted(maps.Keys(requiredContexts)) {
+		file := requiredContexts[ctx]
+		if !hasTrigger(wfs[file].On, "merge_group") {
+			t.Errorf("%s produces the required context %q but has no merge_group trigger, so the merge queue waits on it forever", file, ctx)
+		}
+	}
+	if hasTrigger("pull_request", "merge_group") || !hasTrigger(map[string]any{"merge_group": nil}, "merge_group") || !hasTrigger([]any{"merge_group"}, "merge_group") {
+		t.Error("hasTrigger misreads an on: block")
+	}
+}
+
+func hasTrigger(on any, event string) bool {
+	switch v := on.(type) {
+	case string:
+		return v == event
+	case []any:
+		return slices.ContainsFunc(v, func(x any) bool { return fmt.Sprint(x) == event })
+	case map[string]any:
+		_, ok := v[event]
+		return ok
+	}
+	return false
+}
+
 // TestOciindexBudgetsSkipTheVersionPR: the 1M-referrer index budgets take up
 // to 30 minutes, so they run nightly and on dispatch only, never on the
 // Version PR path through which ci.yml calls layout-full.yml.
@@ -276,8 +306,8 @@ func TestFullLayoutMatrixGatesTheRelease(t *testing.T) {
 	if caller == "" {
 		t.Fatal("no ci.yml job calls layout-full.yml, so the Version PR can merge (and release) without the full matrix")
 	}
-	if !strings.Contains(jobs[caller].If, "startsWith(github.head_ref, 'changeset-release/')") {
-		t.Errorf("ci.yml job %q must run only on the changesets Version PR (if: startsWith(github.head_ref, 'changeset-release/')), got %q", caller, jobs[caller].If)
+	if jobs[caller].If != "needs.changes.outputs.version_pr == 'true'" {
+		t.Errorf("ci.yml job %q must run only on the changesets Version PR (if: needs.changes.outputs.version_pr == 'true'), got %q", caller, jobs[caller].If)
 	}
 	if !slices.Contains(gateNeeds(wfs["ci.yml"].Jobs["required"]), caller) {
 		t.Errorf("ci.yml job %q is not in required.needs, so a red full matrix would not hold the release", caller)

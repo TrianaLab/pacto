@@ -52,10 +52,10 @@ test('an environment row says where it runs and who confirmed it in its tooltip'
   const inTest = page.locator('[data-testid="env-cell"][data-stage="test/payments"]');
   await inTest.getByRole('button', { name: 'Where payments runs in test' }).click();
   await expect(inTest.getByTestId('env-placement').locator('.help-body')).toContainText('placement observed (Argo CD Application test/payments already runs it)');
-  // A Stage a person wrote is marked as one.
+  // A Stage a Stage block applied is marked as one.
   const orders = page.locator('[data-testid="env-cell"][data-stage="prod/orders"]');
   await orders.getByRole('button', { name: 'Where orders runs in prod' }).click();
-  await expect(orders.getByTestId('env-placement').locator('.help-body')).toContainText('From a Stage a person wrote.');
+  await expect(orders.getByTestId('env-placement').locator('.help-body')).toContainText('From a Stage block.');
 });
 
 test('an unplaced environment says why in the collapsed details', async ({ page }) => {

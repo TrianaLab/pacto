@@ -8,10 +8,10 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // BlockDrafts is the pending agent drafts the dashboard's /mcp stores
@@ -222,7 +222,7 @@ func (s *Server) publishDraft(ctx context.Context, st BlockDrafts, w BlockWriter
 		if sw, err = s.declareWorkload(ctx, in.ServiceKey); err != nil {
 			return nil, err
 		}
-		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p)
+		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p, "")
 	}
 	if err != nil {
 		return nil, blockError(err)

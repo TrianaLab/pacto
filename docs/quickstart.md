@@ -59,10 +59,10 @@ GitHub token and run it again.
 ### Via Go or from source
 
 ```bash
-go install github.com/trianalab/pacto/v4/cmd/pacto@latest
+go install github.com/trianalab/pacto/v5/cmd/pacto@latest
 ```
 
-This needs Go 1.27.4 or later and installs no plugins. `make build` in a clone
+This needs Go 1.27.5 or later and installs no plugins. `make build` in a clone
 does the same with the version stamped in.
 
 ### Update and uninstall { #uninstall }
@@ -247,6 +247,10 @@ helm install pacto-operator ./pacto-operator \
   --namespace pacto-operator-system --create-namespace \
   -f pacto-operator/values-quickstart.yaml
 ```
+
+The install also imports the
+[starter catalog](contract-reference/index.md#what-a-fresh-install-holds)'s
+offerings into the in-cluster registry.
 
 To sign in, point `pacto-dex` at your machine, forward both Services and read
 the password of `admin@example.com`:

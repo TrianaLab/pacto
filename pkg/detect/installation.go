@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // MaxPushes caps the push prefixes an installation advertises.
@@ -165,6 +165,7 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
 		d.ScanMaxAge = age
 	}
+	d.FQDNEgress = slices.ContainsFunc(r.Entries, func(e Entry) bool { return e.Kind == "cilium-fqdn" && e.Completeness != Unknown })
 	return d
 }
 

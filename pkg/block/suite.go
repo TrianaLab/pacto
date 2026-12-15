@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/semver"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // The verdicts of a suite check and of a report.
@@ -68,7 +68,8 @@ type SuiteCheck struct {
 
 // suite is the block conformance suite, in order. Check 9 renders the
 // block's fixtures against its committed golden, not run without a
-// renderer. Check 10 checks the block's own suite files are
+// renderer. Check 15 scans every file the block carries for a credential,
+// so an import or a catalog copy refuses one as a publish does. Check 10 checks the block's own suite files are
 // in the bundle; Pacto never runs them. Checks 11 to 14 render, re-apply, roll back and label-check through the
 // kernel's ports, not run without them.
 var suite = []SuiteCheck{
@@ -86,6 +87,7 @@ var suite = []SuiteCheck{
 	{n: 12, name: "re-apply", judge: reapplyCheck},
 	{n: 13, name: "rollback", judge: rollbackCheck},
 	{n: 14, name: "labels", judge: labelsCheck},
+	{n: 15, name: "no secrets", run: secretsCheck},
 }
 
 // Test runs the conformance suite on the block r pins, and starts the
@@ -351,7 +353,7 @@ func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
 }
 
 // sensitiveCheck: no writeOnly node holds a default, enum, example or
-// const, and no bundle file holds a URL that carries a credential.
+// const.
 func sensitiveCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	eachNode(b, func(path string, m map[string]any) {
@@ -361,13 +363,7 @@ func sensitiveCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 			}
 		}
 	})
-	for _, name := range slices.Sorted(maps.Keys(b.Files)) {
-		tokens := strings.FieldsFunc(string(b.Files[name]), func(r rune) bool { return strings.ContainsRune(" \t\r\n\"',", r) })
-		if slices.ContainsFunc(tokens, schemax.SensitiveValue) {
-			out = append(out, *refusal.New(refusal.ParameterSensitive, name, name+" holds a URL that carries a credential"))
-		}
-	}
-	return out
+	return out // a credential in a file is check 15's (secretsCheck), the one scanner
 }
 
 // outputsCheck: outputs name keys only, never a value, every external

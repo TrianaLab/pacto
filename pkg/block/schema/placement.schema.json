@@ -5,6 +5,7 @@
   "x-pacto-tier": "sensitive-person",
   "required": ["environment", "target"],
   "properties": {
+    "adopts": {"type": "string", "maxLength": 71, "pattern": "^sha256:[a-f0-9]{64}$", "description": "The digest of a placement policy pushed by hand at the tag placement beside the delivery policy that this block adopts. Absent, the policy stays as it is."},
     "environment": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "The environment of the platform map that runs here."},
     "target": {"type": "object", "additionalProperties": false, "description": "A cluster member, with an optional namespace, or an environment offering.", "properties": {
       "cluster": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "description": "The cluster member."},

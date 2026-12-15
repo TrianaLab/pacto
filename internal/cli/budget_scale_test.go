@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"runtime"
 	"slices"
@@ -17,21 +18,23 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestAgentBudgetCLI: every CLI twin of an MCP fleet read, with
 // --output-format json, answers within its row of the budget table: its
-// output size and its time as the median of 5 after one warm-up, over one
+// output size and its time as the fastest of 7 after one warm-up, over one
 // generated snapshot whose build is excluded: at 3000 services always, at
-// 10000 with PACTO_SCALE_FULL=1. It runs through make test-fleet-budgets,
+// 10000 with PACTO_SCALE_FULL=1. The time budget is multiplied by the
+// machine factor (testutil.BudgetFactor); the byte budget is exact. It runs through make test-fleet-budgets,
 // never under the race detector.
 func TestAgentBudgetCLI(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	sizes := []int{3000}
 	if os.Getenv("PACTO_SCALE_FULL") == "1" {
 		sizes = append(sizes, 10000)
@@ -45,14 +48,15 @@ func TestAgentBudgetCLI(t *testing.T) {
 		for _, args := range cliBudgetCalls(t, q) {
 			row := cliBudgetRow(t, args)
 			var size int
-			took := medianRun(func() func() { return cliBudgetRun(t, args, &size) })
+			took := fastestRun(func() func() { return cliBudgetRun(t, args, &size) })
 			t.Logf("n=%d %v: %v, %d bytes", n, args, took.Round(time.Millisecond), size)
 			limit := time.Duration(row.MS3000) * time.Millisecond
 			if n > 3000 {
 				limit = time.Duration(row.MS10000) * time.Millisecond
 			}
+			limit = testutil.ScaleBudget(limit, factor)
 			if took > limit || size > row.Bytes {
-				t.Errorf("n=%d %v: %v and %d bytes, budget %v and %d", n, args, took, size, limit, row.Bytes)
+				t.Errorf("n=%d %v: %v and %d bytes, budget %v (×%.2f) and %d", n, args, took, size, limit, factor, row.Bytes)
 			}
 		}
 	}
@@ -139,22 +143,23 @@ func cliBudgetRun(t *testing.T, args []string, size *int) func() {
 	}
 }
 
-// medianRun times the steady state of the read prepare returns: once to warm
-// up, then the median of 5. prepare builds each run's fixture and the
+// fastestRun times the steady state of the read prepare returns: once to
+// warm up, then the fastest of 7. prepare builds each run's fixture and the
 // garbage of earlier reads is collected before the clock starts, so neither
-// is charged to the read.
-func medianRun(prepare func() func()) time.Duration {
+// is charged to the read. A loaded runner only ever adds time to a run, so
+// the fastest is the closest reading of the work the read does; a read that
+// does more work is slower on every run, so a regression still fails.
+func fastestRun(prepare func() func()) time.Duration {
 	prepare()()
-	times := make([]time.Duration, 5)
-	for i := range times {
+	fastest := time.Duration(math.MaxInt64)
+	for range 7 {
 		run := prepare()
 		runtime.GC()
 		start := time.Now()
 		run()
-		times[i] = time.Since(start)
+		fastest = min(fastest, time.Since(start))
 	}
-	slices.Sort(times)
-	return times[2]
+	return fastest
 }
 
 // TestAgentBudgetEnvironmentPlan: pacto_block_plan of an environment
@@ -166,6 +171,7 @@ func medianRun(prepare func() func()) time.Duration {
 // planner reads, so the plan creates nothing; its cost is the scan of every
 // declaration, and reading the offering bundle of a live one adds one pull.
 func TestAgentBudgetEnvironmentPlan(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	sizes := []int{3000}
 	if os.Getenv("PACTO_SCALE_FULL") == "1" {
 		sizes = append(sizes, 10000)
@@ -188,7 +194,7 @@ func TestAgentBudgetEnvironmentPlan(t *testing.T) {
 		session := sessionOn(t, server)
 		args := map[string]any{"kind": string(block.KindEnvironmentOffering), "name": "pr-1"}
 		var size int
-		took := medianRun(func() func() {
+		took := fastestRun(func() func() {
 			return func() {
 				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
 				if err != nil || res.IsError {
@@ -203,8 +209,9 @@ func TestAgentBudgetEnvironmentPlan(t *testing.T) {
 		if n > 3000 {
 			limit = time.Duration(row.MS10000) * time.Millisecond
 		}
+		limit = testutil.ScaleBudget(limit, factor)
 		if took > limit || size > row.Bytes {
-			t.Errorf("n=%d pacto_block_plan %v: %v and %d bytes, budget %v and %d", n, args, took, size, limit, row.Bytes)
+			t.Errorf("n=%d pacto_block_plan %v: %v and %d bytes, budget %v (×%.2f) and %d", n, args, took, size, limit, factor, row.Bytes)
 		}
 	}
 }

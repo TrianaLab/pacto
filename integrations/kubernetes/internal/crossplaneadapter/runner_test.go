@@ -45,16 +45,17 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 const (
@@ -576,7 +577,9 @@ func TestRunnerReportsAConflictWithAnotherManager(t *testing.T) {
 	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); got != int64(25) || u.GetAnnotations()[AnnotationIntentSeq] != "1" {
 		t.Fatalf("another manager's change was overwritten: %+v", u)
 	}
-	if r := e.reports(); r[len(r)-1].Outcome != evidence.Insufficient {
+	// The refused change is reported Insufficient; the edited spec then
+	// reports again with its new hash.
+	if r := e.reports(); len(r) != 3 || r[1].Outcome != evidence.Insufficient || r[2].Outcome != evidence.Observed {
 		t.Fatalf("reports %+v", r)
 	}
 	if !e.logged("not overwritten") || !e.logged(`conflict with \"kubectl-edit\"`) || !e.logged(".spec.storageGB") {
@@ -638,7 +641,9 @@ func TestRunnerReportsGapBeyondListingCap(t *testing.T) {
 func TestRunnerReportsInsufficientForForeignManager(t *testing.T) {
 	existing := render(t, change(delivery.ProvisionUpdate), "staging", 1)
 	existing.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: FieldManager}})
-	existing.SetAnnotations(map[string]string{AnnotationIntentSeq: "1", "argocd.argoproj.io/tracking-id": "app:database.acme.io/PostgreSQLInstance:team-billing/x"})
+	existing.SetAnnotations(map[string]string{AnnotationIntentSeq: "1"})
+	ctl := true
+	existing.SetOwnerReferences([]metav1.OwnerReference{{Kind: "Release", Name: "db", Controller: &ctl}})
 	e := newAdapterEnv(t, existing)
 	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
 	e.tick()
@@ -772,6 +777,28 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) { return offeringBundle("{"), nil }
 		},
 		"does not exist": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Action = delivery.ProvisionUpdate },
+		// An offering pushed around the block kernel carrying a credential
+		// (assembled here, so no file holds one) is never applied.
+		// An exception beside it counts for nothing unless a person the
+		// policy trusts to approve signed the offering.
+		"no person the installation trusts to approve signed it": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.SecretApprover = func(context.Context, string, string) string { return "" }
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				key := "AKIA" + "Q3EGRTN5" + "UVWXYZ23"
+				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: " + key + "\n")}
+				b.FS.(fstest.MapFS)[block.SecretExceptionsFile] = &fstest.MapFile{Data: []byte("exceptions:\n- file: values.yaml\n  fingerprint: " +
+					block.SecretFingerprint(key) + "\n  until: \"" + time.Now().AddDate(0, 0, 7).Format(time.DateOnly) + "\"\n  reason: fixture\n")}
+				return b, nil
+			}
+		},
+		"SecretInBlock": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
+				return b, nil
+			}
+		},
 		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
 				b := offeringBundle(offeringSchemaJSON)
@@ -1557,5 +1584,18 @@ func TestReportSignsTheDigestOfATaggedRevision(t *testing.T) {
 	e.tick()
 	if got := e.reports(); len(got) != 1 {
 		t.Fatalf("reports %+v", got)
+	}
+}
+
+// TestRunnerSecretApprover: the runner asks its approver for the repository
+// and digest a bundle reference pins, and with none wired nobody approves.
+func TestRunnerSecretApprover(t *testing.T) {
+	var got string
+	r := &Runner{SecretApprover: func(_ context.Context, repo, digest string) string { got = repo + " " + digest; return "ana@acme.io" }}
+	if who := r.approver(t.Context(), "reg.io/acme/pg@sha256:a")(); who != "ana@acme.io" || got != "reg.io/acme/pg sha256:a" {
+		t.Errorf("%q %q", who, got)
+	}
+	if who := (&Runner{}).approver(t.Context(), "reg.io/acme/pg@sha256:a")(); who != "" {
+		t.Errorf("no approver wired: %q", who)
 	}
 }

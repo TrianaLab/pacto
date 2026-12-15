@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // Route is one HTTPRoute parent: the route's namespace and the Gateway it

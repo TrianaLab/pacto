@@ -18,10 +18,10 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // errDown is what every backend of the failing world answers.
@@ -293,8 +293,19 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // Merging main's ForeignWriter into the code enum every tool repeats added
 // 0.6 KB. Merging 515-S12 (ReplicasNeedPersistence in the code enum every
 // tool repeats, and its other tool changes) over that measures 493.2 KB, so
-// the ceiling leaves about 0.8 KB of headroom.
-const toolsListCeiling = 494_000
+// the ceiling leaves about 0.8 KB of headroom. Lane G2's WrittenOutsideBlock,
+// in the code enum every tool repeats, measures 494.5 KB; Lane G4's
+// ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
+// that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
+// The canvas gateway codes PublicGatewayWithoutTLS and
+// RoutePortNotAnInterface, in the code enum every tool repeats, over the
+// secret scan's SecretInBlock measure 499.5 KB; the canvas network codes
+// NoPortForPolicy, NoEgressTarget, EgressUnenforceable and
+// WouldDenyObservedFlow and pacto_block_plan's origin measure 504.0 KB; the
+// canvas's ordered publish (intent_digests, resume_from and change_set on
+// pacto_block_publish) and inline interfaces in the start keys over that
+// measure 505.0 KB; the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 505_900
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -621,5 +632,19 @@ func TestUncataloguedRefusalStaysInSchema(t *testing.T) {
 	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
 	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "FutureCode: m") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestCallFailedKeepsAKnownCode: a failure worded "Code: why" with a code
+// from the catalog keeps that code; CallFailed in the prefix stays CallFailed.
+func TestCallFailedKeepsAKnownCode(t *testing.T) {
+	if r := failed("pacto_block_publish", string(refusal.SecretInBlock)+": values.yaml line 3"); r.Code != refusal.SecretInBlock || r.Path != "pacto_block_publish" {
+		t.Fatalf("%+v", r)
+	}
+	if r := failed("pacto_fleet_get", string(refusal.CallFailed)+": down"); r.Code != refusal.CallFailed {
+		t.Fatalf("%+v", r)
+	}
+	if r := failed("pacto_fleet_get", "NotACode: down"); r.Code != refusal.CallFailed {
+		t.Fatalf("%+v", r)
 	}
 }

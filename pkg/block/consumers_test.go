@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // pathVersions is a golden path published at 1.0.0, 1.1.0 and 2.0.0.

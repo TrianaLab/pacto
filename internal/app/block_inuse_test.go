@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // usesSnapshot is a fleet where orders accepts pay ^1.0.0 (1.0.0 only, the
@@ -190,6 +191,33 @@ func TestOfferingInUseReadsPastCatalogAdapters(t *testing.T) {
 	_, err := e.svc.BlockKernel().PlanChange(t.Context(), block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: e.prefix(),
 		Action: block.ActionDelete})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingInUse || !strings.Contains(r.Message, "in use by invoices") {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockUsesCountsTheRoutesBehindAGateway: the routes whose
+// values.gateway names a gateway service are its uses, each naming its
+// route; a service with no contract read routes nothing, and deleting
+// the gateway is refused with the routes counted.
+func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
+	snap := usesSnapshot()
+	edge, shop, blank := fleet.NewServiceKeyDomain("reg.io/acme", "edge-gw"), fleet.NewServiceKey("shop"), fleet.NewServiceKey("blank")
+	route := func(name, gw string) contract.Configuration {
+		return contract.Configuration{Name: name, Values: map[string]any{"gateway": gw}}
+	}
+	snap.Services[edge] = &fleet.ServiceRecord{Key: edge, Name: "edge-gw"}
+	snap.Services[shop] = &fleet.ServiceRecord{Key: shop, Name: "shop", Revisions: []fleet.RevisionKey{"s1"}}
+	snap.Services[blank] = &fleet.ServiceRecord{Key: blank, Name: "blank", Revisions: []fleet.RevisionKey{"b1"}}
+	snap.Revisions["s1"] = &fleet.ContractRevision{Key: "s1", ServiceKey: shop, Version: "1.0.0",
+		Contract: &contract.Contract{Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}}
+	snap.Revisions["b1"] = &fleet.ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	uses, err := NewService(nil, nil).blockUses(ctx, block.KindService, block.Ref{Repo: "reg.io/acme/edge-gw"})
+	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop route route-a", Route: "route-a"}, {Service: "shop", Place: "shop route route-b", Route: "route-b"}}) {
+		t.Fatalf("%+v %v", uses, err)
+	}
+	_, err = NewService(nil, nil).BlockKernel().PlanChange(ctx, block.Change{Kind: block.KindService, Name: "edge-gw", Registry: "reg.io/acme", Action: block.ActionDelete})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, "2 routes still use edge-gw (shop route route-a and shop route route-b)") {
 		t.Fatal(err)
 	}
 }

@@ -6,8 +6,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // producerWrites is the object kinds the producer installer writes.
@@ -80,6 +81,9 @@ func listedWhere(ctx context.Context, k *Kernel, kind Kind, registry string, mat
 // under registry: a producer under platform/producers, any other kind at
 // its name.
 func repoOf(kind Kind, registry, name string) string {
+	if ref, ok := strings.CutPrefix(name, contract.OCIScheme); ok { // a block named by its own reference
+		return ParseRef(ref).Repo
+	}
 	if kind == KindProducer {
 		return producer.Repository(registry, name)
 	}

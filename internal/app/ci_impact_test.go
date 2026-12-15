@@ -19,14 +19,14 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/registry"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // planWith plans the root against the registry with the fleet sources fo.
@@ -620,5 +620,24 @@ func TestCILinkedWorkloadsAloneNeverClear(t *testing.T) {
 	}
 	if want := "--detected " + detected + " (linked workloads only)"; !slices.Contains(p.ConsumerSources, want) {
 		t.Errorf("consumer sources %q, want %q", p.ConsumerSources, want)
+	}
+}
+
+// TestCIImpactThatFailsIsUnverified: an impact the analysis refuses leaves
+// the row unverified with the cause, never cleared. Here a hidden view
+// meets a baseline with no contract to place (the OnResolved hook drops
+// it), which the analysis refuses as a revision it cannot see.
+func TestCIImpactThatFailsIsUnverified(t *testing.T) {
+	t.Parallel()
+	e := newCIRepo(t)
+	e.additiveReports(t)
+	fo := FleetOptions{LocalRoots: []string{t.TempDir()}, extraSources: []fleet.Source{fleet.NewMemorySource("hidden", "argument",
+		&fleet.Collection{Limitations: []fleet.Limitation{{Code: fleet.LimitationHiddenByPermissions}}})}}
+	p, res, err := e.svc.CIPlan(context.Background(), CIOptions{Root: e.root, Registry: e.host + "/acme", Fleet: fo,
+		OnResolved: func(string) func(old, new *contract.Bundle) {
+			return func(old, _ *contract.Bundle) { old.Contract = nil }
+		}})
+	if r := row(t, p, "reports"); err != nil || len(res) != 0 || r.Impact.Gate != impact.GateUnverified || !strings.HasPrefix(r.Impact.Text, "unverified (impact: ") {
+		t.Fatalf("row = %+v, %v", r.Impact, err)
 	}
 }

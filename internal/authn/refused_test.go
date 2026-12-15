@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/logging"
 )
 
 // logged returns a request whose context logs into logs.

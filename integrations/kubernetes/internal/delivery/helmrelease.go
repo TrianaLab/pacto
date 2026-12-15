@@ -18,7 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 var gvkHelmRelease = schema.GroupVersionKind{Group: "helm.toolkit.fluxcd.io", Version: "v2", Kind: "HelmRelease"}
@@ -44,8 +44,8 @@ func (a helmReleaseApplier) target() string {
 }
 
 // setDigest is the Flux OCIRepository write, on the chart source.
-func (a helmReleaseApplier) setDigest(ctx context.Context, c client.Client, digest string, now time.Time) error {
-	return fluxApplier{a.chart}.setDigest(ctx, c, digest, now)
+func (a helmReleaseApplier) setDigest(ctx context.Context, c client.Client, digest, version string, now time.Time) error {
+	return fluxApplier{a.chart}.setDigest(ctx, c, digest, version, now)
 }
 
 // refusedApplier is an applier object the promoter reads no further and
@@ -121,7 +121,11 @@ func (a helmReleaseApplier) mediated(context.Context, Cluster, string, delivery.
 		return notMediated("ApplierUnscoped", "HelmRelease "+name+" sets no serviceAccountName, so Flux installs each version with "+
 			"helm-controller's own rights (cluster-admin in a default install) and a version can grant itself anything"), nil
 	}
-	if set := setPaths(a.hr.Object, []string{"spec"}, helmReleaseOverrides); len(set) > 0 {
+	overrides := helmReleaseOverrides
+	if renders, _, _ := unstructured.NestedFieldNoCopy(a.hr.Object, "spec", "postRenderers"); delivery.PodLabelsOnly(renders) {
+		overrides = overrides[:2] // Pacto's pod labels change no object but its pods' labels
+	}
+	if set := setPaths(a.hr.Object, []string{"spec"}, overrides); len(set) > 0 {
 		return notMediated("ApplierOverrides", "HelmRelease "+name+" sets "+strings.Join(set, ", ")), nil
 	}
 	return pointerOnly, nil

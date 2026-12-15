@@ -1,6 +1,6 @@
 package dashboard
 
-import "github.com/trianalab/pacto/v4/pkg/fleet"
+import "github.com/trianalab/pacto/v5/pkg/fleet"
 
 // notMissing are the limitations a namespace-scoped source can carry that
 // mean no record is missing: its scope, the SOURCE_PARTIAL Build derives from

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // usesPort answers uses, or err, and records what it was asked.
@@ -74,6 +74,13 @@ func TestInUseNilKeepsRefusal(t *testing.T) {
 	k := NewKernel(Options{Uses: (&usesPort{}).read})
 	r := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
 	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check yet what uses a block of kind ladder") {
+		t.Fatal(r)
+	}
+	// A catalog in use names the blocks that came from it.
+	cat := specOf(KindCatalog)
+	k = NewKernel(Options{Uses: (&usesPort{uses: []Use{{Place: "offering pg"}}}).read})
+	if r := k.inUse(t.Context(), cat, Change{Kind: KindCatalog, Name: "starter", Registry: "reg.io/acme", Action: ActionDelete}); r == nil ||
+		r.Code != refusal.CatalogInUse || !strings.Contains(r.Message, "offering pg come from") {
 		t.Fatal(r)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
@@ -340,5 +347,31 @@ func TestGateInUseNamesItsPlaces(t *testing.T) {
 	}
 	if _, err := del("window", nil); codeOf(err) != refusal.BlockInUse || !strings.Contains(err.Error(), "the platform map was not read") {
 		t.Fatalf("no map: %v", err)
+	}
+}
+
+// TestLadderAndPlacementDeleteInUse: deleting a ladder a service follows is
+// LadderInUse, and a placement whose environment the map still lists is
+// EnvironmentInUse, at plan and again at publish; with nothing using either
+// the delete reaches the planner (the conformance rows ladder in use and
+// placement in use).
+func TestLadderAndPlacementDeleteInUse(t *testing.T) {
+	for kind, code := range map[Kind]refusal.Code{KindLadder: refusal.LadderInUse, KindPlacement: refusal.EnvironmentInUse} {
+		uses := &usesPort{uses: []Use{{Service: "orders"}}}
+		pl := &fakePlanner{}
+		k := NewKernel(Options{Planners: map[Kind]Planner{kind: pl}, Uses: uses.read})
+		del := Change{Kind: kind, Name: "web", Registry: "reg.io/acme", Action: ActionDelete}
+		if _, err := k.PlanChange(t.Context(), del); codeOf(err) != code || !strings.Contains(err.Error(), "in use by orders") || uses.kinds[0] != kind {
+			t.Fatal(kind, err, uses.kinds)
+		}
+		uses.uses = nil
+		p, err := k.PlanChange(t.Context(), del)
+		if err != nil || len(pl.changes) != 1 {
+			t.Fatal(kind, err)
+		}
+		uses.uses = []Use{{Service: "billing"}}
+		if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != code || !strings.Contains(err.Error(), "billing") {
+			t.Fatal(kind, err)
+		}
 	}
 }

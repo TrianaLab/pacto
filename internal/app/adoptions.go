@@ -12,8 +12,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // AdoptionsQuery narrows the adoption list: one namespace (every one when
@@ -181,7 +181,7 @@ func (d *Delivery) readAdoptionNamespace(ctx context.Context, ns string, n *adop
 // revertLine is how to revert step, in the words of the adoption plan.
 func revertLine(step delivery.AdoptionStep) string {
 	if step == delivery.AdoptionOCI {
-		return "remove the annotation; Pacto plans the return to the recorded source"
+		return "publish a revert; Pacto plans the return to the recorded source"
 	}
-	return "remove the annotation; the gate stops"
+	return "publish a revert; the gate stops"
 }

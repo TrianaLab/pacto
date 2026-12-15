@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // renderReport tests b with render as the golden renderer.

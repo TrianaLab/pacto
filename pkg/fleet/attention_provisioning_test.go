@@ -1,8 +1,10 @@
 package fleet
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -272,5 +274,62 @@ func TestProvisioningNotReadyNamesReason(t *testing.T) {
 	}
 	if items := provisioningItems(t, hiddenMailFleet(t, "", mailReport(notReady))); len(items) != 0 {
 		t.Errorf("hidden items = %+v", items)
+	}
+}
+
+// TestResolveStagesFindsNone: no finder, an item with no action and a
+// Stage the finder does not find leave every action as it was.
+func TestResolveStagesFindsNone(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed)}))
+	items := provisioningItems(t, q)
+	ResolveStages(t.Context(), items, nil)
+	ResolveStages(t.Context(), append(items, AttentionItem{}), func(context.Context, string, string) (string, string, bool) { return "", "", false })
+	if a := items[0].NextAction; a.Args != nil || a.stage == nil {
+		t.Errorf("a Stage nobody found completed the action: %+v", a)
+	}
+}
+
+// TestProvisionNextAction: a failed resource's fix is a provision Operation
+// on the Stage of its consumer in its environment. The call names its tool
+// only once ResolveStages found that Stage, with the exact arguments; a
+// Stage nobody found, a server without the tool, a hidden provider and a
+// stale report name none.
+func TestProvisionNextAction(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed)}))
+	all := func(string) bool { return true }
+	items := provisioningItems(t, q)
+	if a := items[0].NextAction; a == nil || a.Verb != "provision" || a.CLI != "pacto delivery status --service notifier" {
+		t.Fatalf("action = %+v", a)
+	}
+	unresolved := slices.Clone(items)
+	KeepServedTools(unresolved, all)
+	if a := unresolved[0].NextAction; a.Tool != "" || a.Args != nil || a.CLI == "" {
+		t.Errorf("a Stage nobody found named a tool: %+v", a)
+	}
+	var asked [][2]string
+	items = append(items, items[0]) // the same Stage twice is asked once
+	ResolveStages(t.Context(), items, func(_ context.Context, service, env string) (string, string, bool) {
+		asked = append(asked, [2]string{service, env})
+		return "shop", "notifier-prod", true
+	})
+	KeepServedTools(items, all)
+	want := &NextAction{Verb: "provision", Tool: "pacto_delivery_operation_plan", CLI: "pacto delivery plan --type provision --stage notifier-prod -n shop",
+		Args: &OperationArgs{Type: "delivery.pacto.trianalab.io/provision", Namespace: "shop", Stage: "notifier-prod"}}
+	if !slices.Equal(asked, [][2]string{{"notifier", "production"}}) || !reflect.DeepEqual(items[0].NextAction, want) || !reflect.DeepEqual(items[1].NextAction, want) {
+		t.Errorf("asked %v, action %+v", asked, items[0].NextAction)
+	}
+	KeepServedTools(items, NoTools)
+	if a := items[0].NextAction; a.Tool != "" || a.Args != nil {
+		t.Errorf("a server without the tool named it: %+v", a)
+	}
+	if items := provisioningItems(t, hiddenMailFleet(t, "", mailReport(failed))); items[0].NextAction != nil {
+		t.Errorf("a hidden provider's item carries %+v", items[0].NextAction)
+	}
+	stale := NewQuery(provisioningSnap(t, 2*time.Hour, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(staleAt)}))
+	if items := provisioningItems(t, stale); items[0].NextAction != nil {
+		t.Errorf("a stale report carries %+v", items[0].NextAction)
+	}
+	if provisionAction("x", "") != nil {
+		t.Error("an unknown environment made an action")
 	}
 }

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // adapterPlanner plans a brownfield adapter (D17): the inferred offering
@@ -76,6 +76,12 @@ func adapterRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 	var implements string
 	if c.Edit != nil {
 		implements, _ = c.Edit.Set["implements"].(string)
+		for key := range c.Edit.Set {
+			if key != "implements" {
+				return DeclareRequest{}, refusal.New(refusal.ArgumentInvalid, "edit."+key,
+					"an adapter drafted from an inferred offering sets only implements: publish it, then edit its mapping with edit and no start")
+			}
+		}
 	}
 	if implements == "" {
 		return DeclareRequest{}, refusal.New(refusal.ArgumentInvalid, "edit.implements",

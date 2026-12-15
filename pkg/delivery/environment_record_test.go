@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/envoffering"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
 )
 
 // TestProvisionIntentStagelessOnlyForEnvironment: an intent with no Stage

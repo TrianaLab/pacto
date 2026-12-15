@@ -13,11 +13,11 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/blockdraft"
-	draftstore "github.com/trianalab/pacto/v4/pkg/blockdraft/registry"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // The budget rows are timed without the race detector (budget_scale_test.go).
@@ -27,6 +27,7 @@ import (
 // the last page of 20, and one draft whole: the listing seeks from today's
 // anchor and fetches each draft once per server.
 func TestAgentBudgetBlockDrafts(t *testing.T) {
+	factor := testutil.BudgetFactor(t)
 	h := testutil.NewReferrersRegistry(testutil.ReferrersOptions{TagsLink: true})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -52,7 +53,7 @@ func TestAgentBudgetBlockDrafts(t *testing.T) {
 	row := budgetRow(t, "mcp", "pacto_block_drafts")
 	for _, a := range []map[string]any{{}, {"cursor": last}, {"id": id}} {
 		var size int
-		took := medianOf(func() {
+		took := fastestOf(func() {
 			res, err := s.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_drafts", Arguments: a})
 			if err != nil || res.IsError {
 				t.Fatalf("%v: %v %s", a, err, contentText(res))
@@ -60,8 +61,8 @@ func TestAgentBudgetBlockDrafts(t *testing.T) {
 			size = answerBytes(res)
 		})
 		t.Logf("pacto_block_drafts %v: %v, %d bytes", a, took.Round(time.Millisecond), size)
-		if limit := row.ms(3000); took > limit || size > row.Bytes {
-			t.Errorf("pacto_block_drafts %v: %v and %d bytes, budget %v and %d", a, took, size, limit, row.Bytes)
+		if limit := testutil.ScaleBudget(row.ms(3000), factor); took > limit || size > row.Bytes {
+			t.Errorf("pacto_block_drafts %v: %v and %d bytes, budget %v (×%.2f) and %d", a, took, size, limit, factor, row.Bytes)
 		}
 	}
 }

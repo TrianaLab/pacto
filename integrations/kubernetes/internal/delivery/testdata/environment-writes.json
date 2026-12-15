@@ -126,6 +126,23 @@
     "create OCIRepository production/payments-production",
     "create OCIRepository staging/payments-staging"
   ],
+  "TestBindingsWaitForAPersonAndNeverOverwrite": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestBindingsWriteThePactoResourceOfACheckedOnlyService": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create Pacto invoices-staging/invoices",
+    "delete Pacto invoices-staging/invoices",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update Pacto invoices-staging/invoices"
+  ],
   "TestChartLadderOnlySeedsThePlatformMap": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -187,6 +204,27 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
+  "TestDefaultDenyCreatesTheServiceNetwork": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create HelmRelease production/payments-production",
+    "create HelmRelease staging/payments-staging",
+    "create NetworkPolicy staging/payments-dns",
+    "create NetworkPolicy staging/payments-to-fraud",
+    "create NetworkPolicy staging/payments-to-ledger-api",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding production/payments-deployer",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount production/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "delete NetworkPolicy staging/payments-to-fraud",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "update NetworkPolicy staging/payments-to-ledger-api"
+  ],
   "TestDeployerOnlyAfterConfirmation": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
@@ -231,10 +269,11 @@
     "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging",
     "patch:application/merge-patch+json *v1.Stage payments-staging/payments-staging"
   ],
-  "TestDomainlessHandWrittenStageNeverDuplicated": [
+  "TestDomainlessStageBlockStageNeverDuplicated": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
-    "create *v1.Stage payments-production/payments-production"
+    "create *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestEnsureAppliersRepairsTamperedRoot": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -461,16 +500,12 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "update status *v1.Stage payments-staging/payments-staging"
   ],
-  "TestHandWrittenStageNeverTouched": [
+  "TestHandWrittenStageRefusedUntilAdopted": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
-    "create *v1.Stage payments-production/payments-production",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
-  ],
-  "TestHandWrittenStageRowIsPlaced": [
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
-    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestIDPNeverSelectsAnUnservedApplier/cannot_tell": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -541,6 +576,9 @@
     "create *v1.SubjectAccessReview /",
     "create *v1.SubjectAccessReview /",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestLadderRepositoryNobodyWroteReadsInFull": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
   ],
   "TestManagedHelmReleaseStampsTheEnvironment": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -629,6 +667,7 @@
     "create *v1.Namespace /team-a-dev",
     "create LimitRange team-a/pacto-staging",
     "create NetworkPolicy team-a/pacto-staging",
+    "create NetworkPolicy team-a/pacto-staging-dns",
     "create ResourceQuota team-a/pacto-staging"
   ],
   "TestNamespaceListForbiddenIsPartial": [
@@ -869,7 +908,7 @@
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
-  "TestReconcilerUpdatesOnlyOwnedFields": [
+  "TestReconcilerRestoresDerivedFieldsKeepsApproval": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "create *v1.Stage payments-production/payments-production",
@@ -887,6 +926,10 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
+  ],
+  "TestRefusedIndexEntriesNamedWithinABound": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
   "TestRefusedIndexEntryNeverUsed": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
@@ -1175,6 +1218,52 @@
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
   ],
+  "TestStageBlockAndHandWrittenStagesNeverTouched": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage payments-production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestStageBlockApplierIsCreated": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "delete Kustomization staging/payments-staging",
+    "delete OCIRepository staging/payments-staging",
+    "delete Stage staging/payments-staging",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
+  "TestStageBlockApplierOfAnotherKindSaysWhy": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization production/payments-production",
+    "create OCIRepository production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestStageBlockNamingAnotherApplierCreatesNothing": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.Stage production/payments-production",
+    "create Kustomization production/payments-production",
+    "create OCIRepository production/payments-production",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
   "TestStagesOnlyBesideAnAdoptedApplier": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
@@ -1189,6 +1278,11 @@
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements"
+  ],
+  "TestSyncNetworkLeavesForeignPolicies": [
+    "create NetworkPolicy staging/payments-to-ledger",
+    "delete NetworkPolicy staging/payments-to-ledger",
+    "update NetworkPolicy staging/payments-to-ledger"
   ],
   "TestSyncRootRefSkipsGoneOrReplacedPointer": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",

@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/impact"
 )
 
 // addPolicyFlag adds the repeatable --policy flag of pacto impact and pacto ci.

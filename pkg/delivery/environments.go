@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -10,10 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/anypath"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
 )
 
 // The provenance of an installation ladder rung.
@@ -383,13 +386,18 @@ func PlacementAnnotations(source string, p Placement) map[string]string {
 // StagePlacement reads back, for display, where a Stage's environment and
 // placement come from: the environment source and placement Pacto wrote on a
 // Stage it labelled ManagedLabel, and who confirmed the placement. managed is
-// false for any other Stage, which a person wrote. Ownership never rests on
+// false for any other Stage: a Stage block's (labelled block.LabelBlock)
+// reads stage-block, any other hand-written. Ownership never rests on
 // it: anyone who may edit a Stage may write these, so they are claims, and a
 // provenance or source outside the known values reads unknown (empty for the
 // source).
 func StagePlacement(meta ObjectMeta) (source string, p Placement, confirmedBy string, managed bool) {
 	if meta.Labels[ManagedLabel] != ManagedBy {
-		return PlacementFromStage, Placement{Namespace: meta.Namespace, Provenance: PlacementDeclared, Source: PlacementFromStage}, "", false
+		from := PlacementFromHandWritten
+		if meta.Labels[block.LabelBlock] != "" {
+			from = PlacementFromStage
+		}
+		return from, Placement{Namespace: meta.Namespace, Provenance: PlacementDeclared, Source: from}, "", false
 	}
 	a := meta.Annotations
 	p = Placement{Namespace: meta.Namespace, Provenance: a[managedPrefix+"placement-provenance"],
@@ -488,6 +496,13 @@ type FluxApplierInput struct {
 	Chart, Insecure                 bool
 	Publisher                       PublisherIdentity
 	TrustedRootSecret               string
+	// PodLabels, in an environment that denies by default, are the labels
+	// every pod a chart renders carries (block.PodLabels), which the
+	// HelmRelease adds through a postRenderer.
+	// ponytail: a Kustomization's patches are the connection patch's
+	// (wireConnections), so manifests set the labels themselves; add a
+	// second patch entry when the mediation check reads more than one.
+	PodLabels map[string]string
 }
 
 // TrustedRootSecretName is the Secret Pacto writes, in each namespace it
@@ -495,12 +510,17 @@ type FluxApplierInput struct {
 // pointer's trusted root from its own namespace.
 const TrustedRootSecretName = "pacto-trusted-root"
 
+// TrustedRootFrom is the block.AnnotationFrom of the trusted root Secret:
+// the installation setting that writes it, whichever service shares it.
+const TrustedRootFrom = "settings/delivery.publishers.trustedRoot"
+
 // TrustedRootObject is the Secret TrustedRootSecretName in namespace holding
-// root, the public Sigstore trusted root, under the key Flux reads.
+// root, the public Sigstore trusted root, under the key Flux reads,
+// annotated TrustedRootFrom.
 func TrustedRootObject(namespace string, root []byte) map[string]any {
 	return map[string]any{"apiVersion": "v1", "kind": "Secret",
 		"metadata": map[string]any{"name": TrustedRootSecretName, "namespace": namespace,
-			"labels": map[string]any{ManagedLabel: ManagedBy}},
+			"labels": map[string]any{ManagedLabel: ManagedBy}, "annotations": map[string]any{block.AnnotationFrom: TrustedRootFrom}},
 		"data": map[string]any{"trusted_root.json": base64.StdEncoding.EncodeToString(root)}}
 }
 
@@ -524,14 +544,17 @@ const (
 // The pointer verifies the accepted publisher's keyless signature, over plain
 // HTTP when the input says its registry is insecure, and against the
 // trusted root in TrustedRootSecret when one is set; the applier runs as
-// deployerName in its own namespace, and a Kustomization orphans what it
-// applied when it is deleted.
+// deployerName in its own namespace, a Kustomization orphans what it
+// applied when it is deleted, and each object is annotated
+// block.AnnotationFrom service/<service>. With PodLabels a HelmRelease
+// adds them to every pod its chart renders.
 func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 	name := in.Service + "-" + in.Environment
 	meta := func() map[string]any {
 		labels := map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": in.Service,
 			managedPrefix + "environment": in.Environment, ApplyRefLabel: name}
-		return map[string]any{"name": name, "namespace": in.Namespace, "labels": labels}
+		return map[string]any{"name": name, "namespace": in.Namespace, "labels": labels,
+			"annotations": map[string]any{block.AnnotationFrom: block.NodeID(block.KindService, in.Service)}}
 	}
 	pointer := map[string]any{"interval": "1m", "url": "oci://" + strings.TrimPrefix(in.URL, "oci://"), "suspend": true,
 		"verify": map[string]any{"provider": "cosign", "matchOIDCIdentity": []any{map[string]any{
@@ -555,10 +578,43 @@ func FluxApplierObjects(in FluxApplierInput) []map[string]any {
 		applier["sourceRef"], applier["path"], applier["prune"], applier["deletionPolicy"] = source, "./", true, "Orphan"
 	}
 	applier["commonMetadata"] = EnvironmentMetadata(in.Environment)
+	if in.PodLabels != nil && in.Chart {
+		applier["postRenderers"] = podLabelRenderers(in.PodLabels)
+	}
 	return []map[string]any{
 		{"apiVersion": fluxSourceAPI, "kind": "OCIRepository", "metadata": meta(), "spec": pointer},
 		{"apiVersion": api, "kind": kind, "metadata": meta(), "spec": applier},
 	}
+}
+
+// podLabelRenderers is the one postRenderer Pacto writes on a HelmRelease:
+// kustomize patches that add labels to every pod template.
+func podLabelRenderers(labels map[string]string) []any {
+	return []any{map[string]any{"kustomize": map[string]any{"patches": block.PodLabelPatches(labels)}}}
+}
+
+// PodLabelsOnly reports whether v, a HelmRelease's spec.postRenderers, is
+// only the postRenderer Pacto writes for a default-deny environment, which
+// changes nothing but the labels of the pods: what runs is still the
+// pointer's.
+func PodLabelsOnly(v any) bool {
+	var first map[string]any
+	list, _ := v.([]any)
+	if len(list) != 1 {
+		return false
+	}
+	patches, _ := anypath.Get(list[0], "kustomize", "patches").([]any)
+	if len(patches) == 0 || json.Unmarshal([]byte(anypath.String(patches[0], "patch")), &first) != nil {
+		return false
+	}
+	labels := map[string]string{}
+	got, _ := anypath.Get(first, "spec", "template", "metadata", "labels").(map[string]any)
+	for k, l := range got {
+		labels[k], _ = l.(string)
+	}
+	want, _ := json.Marshal(podLabelRenderers(labels))
+	have, _ := json.Marshal(v) // decoded JSON always marshals
+	return bytes.Equal(have, want)
 }
 
 // EnvironmentMetadata is the commonMetadata of the Kustomization or
@@ -580,13 +636,15 @@ func EnvironmentMetadata(environment string) map[string]any {
 // who can publish a version could have a ClusterRoleBinding applied with no
 // person asked.
 func DeployerObjects(service, namespace, clusterRole string) []map[string]any {
-	return boundAccount(deployerName(service), namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": service})
+	return boundAccount(deployerName(service), namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy, managedPrefix + "service": service},
+		block.NodeID(block.KindService, service))
 }
 
 // boundAccount is the ServiceAccount name in namespace and its RoleBinding
-// to clusterRole, both labelled labels.
-func boundAccount(name, namespace, clusterRole string, labels map[string]any) []map[string]any {
-	meta := map[string]any{"name": name, "namespace": namespace, "labels": labels}
+// to clusterRole, both labelled labels and annotated block.AnnotationFrom
+// from.
+func boundAccount(name, namespace, clusterRole string, labels map[string]any, from string) []map[string]any {
+	meta := map[string]any{"name": name, "namespace": namespace, "labels": labels, "annotations": map[string]any{block.AnnotationFrom: from}}
 	return []map[string]any{
 		{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": meta},
 		{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": maps.Clone(meta),
@@ -600,10 +658,11 @@ func boundAccount(name, namespace, clusterRole string, labels map[string]any) []
 // (EnvironmentNamespaceOf).
 const InstallerAccount = "pacto-composition-installer"
 
-// InstallerObjects are the installer identity of the environment namespace
-// ns: InstallerAccount and its RoleBinding to clusterRole, which reaches ns
-// alone. The promoter binds it with bind on that one ClusterRole, never
-// escalate.
-func InstallerObjects(namespace, clusterRole string) []map[string]any {
-	return boundAccount(InstallerAccount, namespace, clusterRole, map[string]any{ManagedLabel: ManagedBy})
+// InstallerObjects are the installer identity of environment's namespace
+// (EnvironmentNamespaceOf): InstallerAccount and its RoleBinding to
+// clusterRole, which reaches that namespace alone, annotated
+// block.AnnotationFrom environment/<environment>. The promoter binds it
+// with bind on that one ClusterRole, never escalate.
+func InstallerObjects(environment, clusterRole string) []map[string]any {
+	return boundAccount(InstallerAccount, EnvironmentNamespaceOf(environment), clusterRole, map[string]any{ManagedLabel: ManagedBy}, "environment/"+environment)
 }

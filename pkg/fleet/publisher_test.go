@@ -143,4 +143,32 @@ func TestOfferingImportedFields(t *testing.T) {
 	if strings.Join(r.ImportedFrom, ",") != "a.example/blocks/pg-ha@sha256:1,acme-platform" {
 		t.Errorf("row importedFrom = %v", r.ImportedFrom)
 	}
+	if got := q.ImportedFrom("acme-platform"); len(got) != 2 {
+		t.Errorf("services imported from acme-platform = %v", got)
+	}
+}
+
+// TestStarterCatalogPublisher: a provider whose current revision was copied
+// from the Pacto starter catalog reads as its publisher on the offering
+// page and row, whoever signed the copy; any other catalog keeps its
+// signer's label.
+func TestStarterCatalogPublisher(t *testing.T) {
+	var revs []RawRevision
+	for _, c := range []struct{ name, catalog string }{{"pg", StarterCatalog}, {"pg-eu", "acme-platform"}} {
+		r := ociRev(acme, svc24(c.name, "1.0.0", "postgresql"), nil)
+		r.Provenance = &BundleProvenance{Source: "oci", Signature: BundleSignature{Status: SignatureVerified, Signer: "a@x"},
+			Import: &BlockImport{Catalog: c.catalog, Source: "ghcr.io/trianalab/pacto/starter-catalog/" + c.name + "@sha256:1"}}
+		revs = append(revs, r)
+	}
+	q := buildDomainSnap(t, "oci", &Collection{Revisions: revs})
+	byLabel := map[string]OfferingProvider{}
+	for _, p := range offeringData(t, q, "postgresql").Providers.Items {
+		byLabel[p.Service.Label] = p
+	}
+	if byLabel["pg"].Publisher != PublisherStarterCatalog || byLabel["pg-eu"].Publisher != "a@x" {
+		t.Errorf("publishers = %q, %q", byLabel["pg"].Publisher, byLabel["pg-eu"].Publisher)
+	}
+	if r := offeringRows(t, q, EntityFilter{})["postgresql"]; strings.Join(r.Publishers, ",") != "Pacto starter catalog,a@x" {
+		t.Errorf("row publishers = %v", r.Publishers)
+	}
 }

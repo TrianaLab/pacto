@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 const acme = "ghcr.io/acme"
@@ -765,5 +765,29 @@ func TestOfferingUseProvisioning_RunningRevision(t *testing.T) {
 	u, _ := use(t, NewQuery(provisioningSnap(t, 0, mixed, old)), "orders", "postgresql", RelationshipConfigRef)
 	if len(u.Provisioning) != 1 || !strings.HasSuffix(u.Provisioning[0].Reason, "1.3.0 has no report yet") {
 		t.Errorf("mixed targets: %+v", u.Provisioning)
+	}
+}
+
+// TestProvisioningRecordCarriesObjects: a signed report's native objects
+// reach the status that speaks for the use; an invalid object, or objects
+// on a report that is not Observed, drop the record.
+func TestProvisioningRecordCarriesObjects(t *testing.T) {
+	obj := evidence.ProvisionedObject{Kind: "HTTPRoute", Name: "orders/web", Hash: "sha256:" + strings.Repeat("a", 64),
+		Condition: evidence.ConditionResolvedRefs, Status: evidence.ConditionTrue}
+	with := func(r *RawProvisioning) { r.Objects = []evidence.ProvisionedObject{obj} }
+	u, _ := use(t, NewQuery(provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(with)})), "orders", "postgresql", RelationshipConfigRef)
+	if st := u.Provisioning[0]; len(st.Objects) != 1 || st.Objects[0] != obj {
+		t.Fatalf("status = %+v", st)
+	}
+	for name, mod := range map[string]func(*RawProvisioning){
+		"invalid object": func(r *RawProvisioning) { r.Objects = []evidence.ProvisionedObject{{Kind: "Pod"}} },
+		"unobserved objects": func(r *RawProvisioning) {
+			with(r)
+			r.Outcome, r.Phase, r.Provider, r.ExternalRef = "Failed", "", "", ""
+		},
+	} {
+		if snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(mod)}); len(snap.Provisioning) != 0 {
+			t.Errorf("%s: record kept", name)
+		}
 	}
 }

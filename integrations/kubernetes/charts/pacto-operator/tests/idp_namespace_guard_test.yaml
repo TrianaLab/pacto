@@ -221,3 +221,11 @@ tests:
     template: templates/delivery/namespace-guard.yaml
     set: {platform.namespaceGuard.enabled: false}
     asserts: [{hasDocuments: {count: 0}}]
+
+  - it: leaves a composite of the Pacto catalog to composite-writes, which answers WrittenOutsideBlock
+    template: templates/delivery/namespace-guard.yaml
+    asserts:
+      - contains:
+          path: spec.matchConditions
+          content: {name: not-a-catalog-composite, expression: "request.resource.group != 'catalog.pacto.trianalab.io'"}
+        documentIndex: 0

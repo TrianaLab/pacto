@@ -37,8 +37,13 @@
 #      blocked by checkout, which runs only in the member and names it with
 #      the member's display name;
 #   5. a record by bob, who has no grant, is not counted;
-#   6. a new installation key reads pending with "the key changed";
-#   7. alice's removal reads removed and the member's targets are gone: the
+#   6. an agent's `kubectl scale` on the hub and on the member is recorded
+#      outside a plan by each cluster's change recorder (#624), the record-only
+#      webhook every install carries: the hub's registry holds both records,
+#      each naming the agent, the cluster and the environment, and the
+#      member's record is applied once its recorder reads the change back;
+#   7. a new installation key reads pending with "the key changed";
+#   8. alice's removal reads removed and the member's targets are gone: the
 #      hub's `pacto impact` neither reads nor counts the member.
 # shellcheck disable=SC2016  # the jq filters name jq variables such as $k
 set -euo pipefail
@@ -180,7 +185,7 @@ section "SCENARIO 1: the member publishes and the hub lists it pending"
 helm install pacto-operator "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set dashboard.enabled=false \
   --wait --timeout 180s >/dev/null
 kubectl --context "$CTX_M" create ns "$APP_NS" --dry-run=client -o yaml | kubectl --context "$CTX_M" apply -f - >/dev/null
-kubectl --context "$CTX_M" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" --context "$CTX_M" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata:
@@ -278,7 +283,7 @@ pass "pacto fleet lists no target of the pending member"
 
 impact_is 'has("gate")' || { hub_impact >&2; fail "the hub's pacto impact gave no answer"; }
 G0="$(hub_impact | jq -r .gate)"
-kubectl --context "$CTX_M" apply -f - >/dev/null <<YAML
+kubectl "${HAND[@]}" --context "$CTX_M" apply -f - >/dev/null <<YAML
 apiVersion: pacto.trianalab.io/v1
 kind: Pacto
 metadata:
@@ -336,7 +341,15 @@ if out="$(sign swap $(alice) -key "sha256:$K1" -public-key "$P1" 2>&1)"; then
   fail "joinsign signed for sha256:$K1 while the snapshot names sha256:$(key_id): $out"
 fi
 grep -q ClusterKeyMismatch <<<"$out" || fail "the refusal does not say ClusterKeyMismatch: $out"
-join_tags() { curl -fsS -u "puller:$PULL_PW" "http://$REG/v2/acme/pacto-targets/tags/list" | jq -r '[.tags[]? | select(startswith("stream-"))] | length'; }
+# join_tags — the stream tags in pacto-targets other than each cluster's
+# change recorder stream (<uid>/pacto-targets/outside-plan), which every
+# install writes from its first recorded change.
+anchor_of() { printf 'stream-%s' "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"; }
+join_tags() {
+  curl -fsS -u "puller:$PULL_PW" "http://$REG/v2/acme/pacto-targets/tags/list" | jq -r \
+    --arg h "$(anchor_of "$H_UID/pacto-targets/outside-plan")" --arg m "$(anchor_of "$M_UID/pacto-targets/outside-plan")" \
+    '[.tags[]? | select(startswith("stream-") and (startswith($h) or startswith($m) | not))] | length'
+}
 [ "$(join_tags)" = 0 ] || fail "the refused approval left a join stream in $REG/acme/pacto-targets"
 member_op delete secret "$KEY_SECRET" >/dev/null
 member_op apply -f "$SAVED" >/dev/null
@@ -371,7 +384,55 @@ sign bob -approver oidc:bob@acme.test -email bob@acme.test -key "sha256:$K1" -pu
 always 5 row_is '.state == "approved" and .approver == "oidc:alice@acme.test"' || fail "bob's record decided: $(member_row)"
 pass "bob's newer record is not counted: $M_UID stays approved by alice"
 
-section "SCENARIO 6: a new installation key reads pending"
+section "SCENARIO 6: an agent's kubectl edit on the hub and on the member is recorded outside a plan"
+AGENT=system:serviceaccount:agents:deployer
+# outside_plan UID — the index annotations of cluster UID's outside-plan
+# records in the registry the hub reads, one JSON object per line. The
+# stream's anchor tag is stream-<sha256 of "<uid>/pacto-targets/outside-plan">.
+outside_plan() {
+  local tag d
+  tag="$(anchor_of "$1/pacto-targets/outside-plan")"
+  d="$(curl -fsSI -u "puller:$PULL_PW" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    "http://$REG/v2/acme/pacto-targets/manifests/$tag" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}')"
+  [ -n "$d" ] || return 0
+  curl -fsS -u "puller:$PULL_PW" "http://$REG/v2/acme/pacto-targets/referrers/$d" | jq -c '.manifests[]?.annotations // {}'
+}
+# recorded UID CLUSTER_NAME ACTION — cluster UID recorded the agent's replica
+# edit of ledger with ACTION, naming the agent, the cluster and production.
+recorded() {
+  outside_plan "$1" | jq -se --arg a "$AGENT" --arg c "$2" --arg act "$3" 'any(.[];
+    ."io.pacto.action" == $act and ."io.pacto.actor" == $a and ."io.pacto.object" == "Deployment eu-payments/ledger"
+    and ."io.pacto.cluster" == $c and ."io.pacto.environment" == "production")' >/dev/null
+}
+for ctx in "$CTX_H" "$CTX_M"; do
+  kubectl --context "$ctx" create ns "$APP_NS" --dry-run=client -o yaml | kubectl --context "$ctx" apply -f - >/dev/null
+  kubectl --context "$ctx" -n "$APP_NS" create rolebinding agent-edit --clusterrole=edit --user="$AGENT" --dry-run=client -o yaml \
+    | kubectl --context "$ctx" apply -f - >/dev/null
+  kubectl --context "$ctx" -n "$APP_NS" apply -f - >/dev/null <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger
+  labels: {delivery.pacto.trianalab.io/environment: production}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ledger}}
+  template:
+    metadata: {labels: {app: ledger}}
+    spec: {containers: [{name: ledger, image: "$OP_IMG"}]}
+YAML
+  kubectl --context "$ctx" -n "$APP_NS" --as="$AGENT" scale deployment ledger --replicas=2 >/dev/null \
+    || fail "the agent could not scale ledger in $ctx: the recorder must never refuse a write"
+done
+detected_on() { kubectl --context "$1" -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null; }
+H_NAME="$(detected_on "$CTX_H" | jq -r '.clusterName // .cluster')"
+M_REC="$(detected_on "$CTX_M" | jq -r '.clusterName // .cluster')"
+eventually 40 recorded "$H_UID" "$H_NAME" outsidePlanAttempted || { outside_plan "$H_UID" >&2; fail "the hub recorded no outside-plan edit by $AGENT"; }
+eventually 40 recorded "$M_UID" "$M_REC" outsidePlanAttempted || { outside_plan "$M_UID" >&2; fail "the member recorded no outside-plan edit by $AGENT"; }
+eventually 40 recorded "$M_UID" "$M_REC" outsidePlanApplied || { outside_plan "$M_UID" >&2; fail "the member's record of $AGENT's edit was not marked applied"; }
+pass "$AGENT's replica edit reads outside a plan on production/$H_NAME and production/$M_REC, the member's applied"
+
+section "SCENARIO 7: a new installation key reads pending"
 member_op delete secret "$KEY_SECRET" >/dev/null
 republish
 K3="$(key_id)"
@@ -382,7 +443,7 @@ eventually 40 row_is '.state == "pending" and (.reason | contains("the key chang
 }
 pass "$M_UID reads pending: $(member_row | jq -r .reason)"
 
-section "SCENARIO 7: alice removes the member and its targets go"
+section "SCENARIO 8: alice removes the member and its targets go"
 # shellcheck disable=SC2046
 sign remove $(alice) -remove -key "sha256:$K3" -public-key "$P3" || fail "joinsign could not remove $M_UID"
 eventually 40 row_is '.state == "removed"' || { member_row >&2; fail "$M_UID does not read removed"; }

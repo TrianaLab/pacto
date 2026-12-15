@@ -35,7 +35,7 @@
 #      copy's digest is A's;
 #   4. held: rogue-cache, listed by a catalog B reads but signed by C, is
 #      held with BlockPublisherNotTrusted and nothing is copied; an overlay
-#      that widens is refused with OverlayWidens;
+#      that adds a property or loosens a tier is refused with OverlayWidens;
 #   5. agent: pacto_block_plan on B's /mcp, as a ServiceAccount agent, is
 #      refused ExecuteNeedsStdio: an import reads the registry with B's
 #      credentials, which an HTTP caller would borrow;
@@ -236,7 +236,13 @@ echo "  BlockPublisherNotTrusted: Next: $(jq -r '.refusals[0].cli' <<<"$rogue")"
 echo '{"properties":{"replicas":{"type":"integer"}}}' > "$WORK/widen.json"
 widen="$(plan_b offering/team-cache --start import:a/team-cache --registry "$REG_HOST/acme/offerings" --overlay "$WORK/widen.json")"
 [ "$(codes "$widen")" = OverlayWidens ] || fail "a widening overlay was not refused with OverlayWidens: $widen"
-pass "rogue-cache (signed by C, listed by catalog c) is held with BlockPublisherNotTrusted and its manifest is not in B; a widening overlay is refused OverlayWidens"
+# class is a contract-tier field of A's schema: an overlay that marks it
+# tunable loosens a tier, which is widening too (conformance row "overlay
+# loosens a tier").
+echo '{"properties":{"class":{"x-pacto-tier":"tunable"}}}' > "$WORK/loosen.json"
+loosen="$(plan_b offering/team-cache --start import:a/team-cache --registry "$REG_HOST/acme/offerings" --overlay "$WORK/loosen.json")"
+[ "$(codes "$loosen")" = OverlayWidens ] || fail "an overlay that loosens a tier was not refused with OverlayWidens: $loosen"
+pass "rogue-cache (signed by C, listed by catalog c) is held with BlockPublisherNotTrusted and its manifest is not in B; overlays that add a property or loosen a tier are refused OverlayWidens"
 
 section "STEP 5 (agent): pacto_block_plan on B's /mcp refuses the import as outside the agent's view"
 TIMING_PHASE=agent

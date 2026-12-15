@@ -16,9 +16,9 @@ tests:
     asserts:
       - hasDocuments: {count: 0}
 
-  - it: renders the ServiceAccount, ClusterRole, binding and Job as pre-delete hooks
+  - it: renders the ServiceAccount, ClusterRole, binding, private-state Role and binding and Job as pre-delete hooks
     asserts:
-      - hasDocuments: {count: 4}
+      - hasDocuments: {count: 6}
       - equal: {path: kind, value: ServiceAccount}
         documentIndex: 0
       - equal: {path: kind, value: ClusterRole}
@@ -26,7 +26,7 @@ tests:
       - equal: {path: kind, value: ClusterRoleBinding}
         documentIndex: 2
       - equal: {path: kind, value: Job}
-        documentIndex: 3
+        documentIndex: 5
       - equal:
           path: metadata.annotations["helm.sh/hook"]
           value: pre-delete
@@ -56,7 +56,7 @@ tests:
         documentIndex: 2
 
   - it: keeps only the Job so its log stays readable, in the release namespace
-    documentIndex: 3
+    documentIndex: 5
     asserts:
       - equal:
           path: metadata.annotations
@@ -71,7 +71,7 @@ tests:
       - equal: {path: spec.template.spec.serviceAccountName, value: d-pacto-operator-delivery-uninstall}
 
   - it: waits 2m by default, bounded by the wait plus 60 seconds, and keeps namespaces
-    documentIndex: 3
+    documentIndex: 5
     asserts:
       - equal: {path: spec.activeDeadlineSeconds, value: 180}
       - equal:
@@ -82,7 +82,7 @@ tests:
             - --delivery-namespace=pacto-delivery
 
   - it: passes the wait it is given
-    documentIndex: 3
+    documentIndex: 5
     set:
       delivery.uninstall.wait: 1h30s
     asserts:
@@ -95,7 +95,7 @@ tests:
             - --delivery-namespace=pacto-delivery
 
   - it: keeps the 2m default for values from a chart without delivery.uninstall
-    documentIndex: 3
+    documentIndex: 5
     set:
       delivery.uninstall: null
     asserts:
@@ -104,7 +104,7 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --wait=2m
 
-  - it: grants only operation release by default
+  - it: grants only operation release and the delete of the Stages a Stage block created by default
     documentIndex: 1
     asserts:
       - equal:
@@ -113,6 +113,9 @@ tests:
             - apiGroups: [delivery.pacto.trianalab.io]
               resources: [operations]
               verbs: [get, list, patch]
+            - apiGroups: [delivery.pacto.trianalab.io]
+              resources: [stages]
+              verbs: [delete]
 
   - it: with deleteNamespaces also grants namespace delete and the private state, and asks for it
     set:
@@ -125,6 +128,9 @@ tests:
             - apiGroups: [delivery.pacto.trianalab.io]
               resources: [operations]
               verbs: [get, list, patch]
+            - apiGroups: [delivery.pacto.trianalab.io]
+              resources: [stages]
+              verbs: [delete]
             - apiGroups: [""]
               resources: [namespaces]
               verbs: [get, delete]

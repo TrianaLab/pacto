@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // notACapability are the only operations that are no agent capability.
-var notACapability = []string{"health", "metrics", "refresh", "fleet-snapshot", "session"}
+var notACapability = []string{"health", "metrics", "refresh", "fleet-snapshot", "session", "connect"}
 
 // agentPath is one entry of testdata/agent-paths.yaml.
 type agentPath struct {

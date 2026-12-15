@@ -6,7 +6,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 )
 
 func main() { fmt.Println(detect.FluxInstallHint) }

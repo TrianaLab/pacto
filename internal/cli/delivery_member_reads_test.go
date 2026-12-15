@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/authn"
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // hubMembers reads the members of e's hub as the dashboard does.
@@ -160,10 +160,20 @@ func TestRefusalsListMemberRefusals(t *testing.T) {
 	if out, _, err := runRoot(t, e.d, nil, "delivery", "refusals", "--registry", e.repo); err != nil || !strings.Contains(out, `"cluster": "us-prod"`) {
 		t.Errorf("%v %s", err, out)
 	}
+	// --agent-prompt turns each coded refusal into its fix_problem prompt.
+	expect(t, refusalPrompts(t, e.d, e.repo), "the member refusals made no prompt each")
 	// So does pacto delivery environments --registry, per environment.
 	if out, _, err := runRoot(t, e.d, nil, "delivery", "environments", "--service", "billing", "--registry", e.repo); err != nil || !strings.Contains(out, `"members": [`) {
 		t.Errorf("%v %s", err, out)
 	}
+}
+
+// refusalPrompts reports whether pacto delivery refusals --agent-prompt
+// over the hub repo prints one fix_problem prompt per member refusal.
+func refusalPrompts(t *testing.T, d deps, repo string) bool {
+	t.Helper()
+	out, _, err := runRoot(t, d, nil, "delivery", "refusals", "--registry", repo, "--agent-prompt")
+	return err == nil && strings.HasPrefix(out, "Fix a problem Pacto reported\n") && strings.Contains(out, "on member eu-prod") && strings.Count(out, "\n---\n") == 1
 }
 
 // TestRefusalsMembersUnread: no records and no members is no answer;

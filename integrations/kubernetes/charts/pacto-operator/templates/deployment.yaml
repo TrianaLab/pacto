@@ -41,14 +41,15 @@ spec:
             {{- end }}
           args:
             {{- include "pacto-operator.controllerArgs" . | nindent 12 }}
-          {{- include "pacto-operator.ports" (dict "metrics" (and .Values.metrics.enabled .Values.metrics.service.port)) | nindent 10 }}
+          {{- $recorder := include "pacto-operator.changeRecorder" . }}
+          {{- include "pacto-operator.ports" (dict "metrics" (and .Values.metrics.enabled .Values.metrics.service.port) "webhook" $recorder) | nindent 10 }}
           {{- include "pacto-operator.probes" dict | nindent 10 }}
           {{- include "pacto-operator.securityContext" (dict "ctx" . "values" .Values) | nindent 10 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           {{- $hubCA := and (include "pacto-operator.member" .) .Values.hub.caConfigMap }}
           {{- $recorderKey := include "pacto-operator.delivery.pinSigner" . }}
-          {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey $blocks }}
+          {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey $blocks $recorder }}
           volumeMounts:
             {{- if include "pacto-operator.ownerPolicy.mounted" . }}
             - name: owner-policy
@@ -70,8 +71,13 @@ spec:
               mountPath: /etc/pacto/blocks
               readOnly: true
             {{- end }}
+            {{- if $recorder }}
+            - name: change-recorder
+              mountPath: /etc/pacto/change-recorder
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey $blocks }}
+      {{- if or (include "pacto-operator.ownerPolicy.mounted" .) $hubCA $recorderKey $blocks $recorder }}
       volumes:
         {{- if include "pacto-operator.ownerPolicy.mounted" . }}
         - name: owner-policy
@@ -92,6 +98,16 @@ spec:
         - name: blocks
           configMap:
             name: {{ include "pacto-operator.fullname" . }}-blocks
+        {{- end }}
+        {{- if $recorder }}
+        - name: change-recorder
+          secret:
+            secretName: {{ include "pacto-operator.fullname" . }}-change-recorder-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
         {{- end }}
       {{- end }}
       {{- with include "pacto-operator.scheduling" .Values | trim }}

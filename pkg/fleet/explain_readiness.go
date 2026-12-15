@@ -3,8 +3,8 @@ package fleet
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/readiness"
 )
 
 // ExplainReadiness is a service's readiness as explain says it: the facts of

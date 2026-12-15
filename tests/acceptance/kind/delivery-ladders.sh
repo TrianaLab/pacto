@@ -281,9 +281,9 @@ kubectl --kubeconfig "$KC" config rename-context "$(kubectl --kubeconfig "$KC" c
 plan="$(KUBECONFIG="$KC" reg "$PACTO" block plan placement/sandbox --values "$WORK/placements/sandbox.yaml" --registry "$REG_HOST/acme" -o json 2>"$WORK/plan.err")" \
   || { cat "$WORK/plan.err" >&2; fail "pacto block plan placement/sandbox failed: $plan"; }
 jq -e '(.refusals // []) == [] and ([.detail.objects.objects[] | select(.namespace == "team-a" or .kind == "Namespace") | .kind] | sort)
-  == ["Namespace", "NetworkPolicy", "ResourceQuota"]' <<<"$plan" >/dev/null \
-  || fail "the plan does not render team-a, its quota and default deny: $(jq -c '{refusals, notes, detail}' <<<"$plan" 2>/dev/null || echo "$plan")"
+  == ["Namespace", "NetworkPolicy", "NetworkPolicy", "ResourceQuota"]' <<<"$plan" >/dev/null \
+  || fail "the plan does not render team-a, its quota, default deny and kube-dns allow: $(jq -c '{refusals, notes, detail}' <<<"$plan" 2>/dev/null || echo "$plan")"
 jq -e '[.detail.objects.objects[].state] | all(. != "missing")' <<<"$plan" >/dev/null \
   || fail "the plan does not read what the promoter created: $(jq -c .detail.objects <<<"$plan")"
-pass "pacto block plan placement/sandbox renders team-a, its quota and default deny, and reads each on $CNAME"
+pass "pacto block plan placement/sandbox renders team-a, its quota, default deny and kube-dns allow, and reads each on $CNAME"
 kill "$REG_PF_PID" 2>/dev/null || true

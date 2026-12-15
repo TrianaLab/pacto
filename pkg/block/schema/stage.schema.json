@@ -1,0 +1,385 @@
+{
+  "$comment": "A Stage (kind id stage): one service in one environment, the Stage object the promoter applies. The block's name is the Stage's name; spec is the operator's Stage spec, its gates included.",
+  "additionalProperties": false,
+  "properties": {
+    "adopts": {
+      "description": "The uid of a Stage written by hand that this block adopts: the promoter applies the block over that Stage only. Absent, a Stage of this name written by hand stays as it is.",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "namespace": {
+      "description": "The namespace the Stage lives in.",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "type": "string"
+    },
+    "spec": {
+      "additionalProperties": false,
+      "description": "Spec is one service in one environment. Its environment must be a DNS\nlabel of at most 63 characters, as in the contract, when the Stage is\ncreated and is fixed afterwards; a Stage created before that rule keeps\nits environment. The rules sit on the Stage, never on StageSpec, which\nan Operation's status.policy also copies.",
+      "properties": {
+        "applyRef": {
+          "additionalProperties": false,
+          "description": "ApplyRef is the object the promoter points at a version: a Flux\nOCIRepository (it sets spec.ref.digest) or an Argo CD Application (it\nsets spec.source.targetRevision). Nothing else is ever written on it.",
+          "properties": {
+            "kind": {
+              "description": "Kind is OCIRepository (Flux, the default), Application (Argo CD, with\nan OCI source and automated sync) or HelmRelease (Flux: the promoter\nwrites the chart digest on the OCIRepository its spec.chartRef names).",
+              "enum": [
+                "OCIRepository",
+                "Application",
+                "HelmRelease"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "approval": {
+          "additionalProperties": false,
+          "description": "ApprovalPolicy can only raise the approval floor, never lower it.",
+          "properties": {
+            "always": {
+              "description": "Always holds every promote for a human, whatever the contracts say.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "autonomy": {
+          "additionalProperties": false,
+          "description": "AutonomyPolicy tunes when Pacto proposes the next level.",
+          "properties": {
+            "proposeAfter": {
+              "default": 10,
+              "description": "ProposeAfter is how many qualifying promotions earn a proposal.",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "candidates": {
+          "additionalProperties": false,
+          "description": "Candidates says where new versions come from. At most one of registry,\nociRepositoryRef, upstreamStage and upstreamRecords is set, so the version\noffered and the version judged come from the same source; a Stage that sets\nnone is not Ready and never promotes.",
+          "properties": {
+            "ociRepositoryRef": {
+              "additionalProperties": false,
+              "description": "OCIRepositoryRef is a Flux OCIRepository the promoter only reads: the\ncandidate is the @sha256: part of its status.artifact.revision.",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "registry": {
+              "additionalProperties": false,
+              "description": "Registry is the promoter's own registry watch: a new version tag is\na candidate once its Sigstore signature comes from a publisher the\npromoter's publisher rule accepts (delivery.publishers).",
+              "properties": {
+                "repository": {
+                  "description": "Repository (host/path) is the repository watched; empty watches the\nrepository the Stage's applier takes versions from.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "upstreamRecords": {
+              "additionalProperties": false,
+              "description": "UpstreamRecords offers what a Stage in another cluster verified, read\nfrom its signed records: the promoter must trust the key that signs\nthat stream (promoter.upstreamTrust), or it offers nothing.",
+              "properties": {
+                "repository": {
+                  "description": "Repository (host/path) is the upstream recorder's streams repository.",
+                  "type": "string"
+                },
+                "stream": {
+                  "description": "Stream is the upstream Stage's stream id, <clusterID>/<namespace>/<name>:\nits status.stream.id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository",
+                "stream"
+              ],
+              "type": "object"
+            },
+            "upstreamStage": {
+              "additionalProperties": false,
+              "description": "UpstreamStage offers that Stage's verified digests minus its failed ones.",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "deadlines": {
+          "additionalProperties": false,
+          "description": "Deadlines override the operation type's defaults (Go durations).",
+          "properties": {
+            "approval": {
+              "type": "string"
+            },
+            "execution": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "environment": {
+          "description": "Environment is the environment the Stage delivers to, such as prod.\nA promote matches it against the environments the version's contract\ndeclares (environments[].name): a contract that declares environments\nmust declare this one, with values that satisfy its configuration\nschemas, or the promote waits for a person (pacto.environment). It\nalso places the Pactos and Stages a change's consumers run on, and\nselects the values the applier may apply: values-<environment>.yaml or\noverlays/<environment>. It is fixed at creation.",
+          "type": "string"
+        },
+        "gates": {
+          "additionalProperties": false,
+          "description": "Gates configures the Stage's gates. The pre-gates are fixed by the operation\ntype; the Pacto contract check always verifies, beside the Stage's checks.",
+          "properties": {
+            "errorBudget": {
+              "additionalProperties": false,
+              "description": "ErrorBudget opts the Stage into pacto.errorbudget. Absent, the gate\nis off.",
+              "properties": {
+                "min": {
+                  "description": "Min is the percent of the error budget that must remain.",
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "source": {
+                  "description": "Source names the provider of delivery.gates.providers to read. Empty\nreads the configured SLO source (prometheus, grafana or openslo),\nelse a mira provider that sets an objective.",
+                  "maxLength": 253,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "min"
+              ],
+              "type": "object"
+            },
+            "impact": {
+              "additionalProperties": false,
+              "description": "ImpactGate tunes pacto.impact.",
+              "properties": {
+                "declaredConsumersOnly": {
+                  "description": "DeclaredConsumersOnly says every consumer of the service has a\ncontract Pacto can see, so a breaking change no Pacto depends on ships\nwithout a person. Off by default: a service with no contract can still call it, so\na breaking change with no consumer in sight waits for a person to accept\nthe unknown.",
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "verify": {
+              "additionalProperties": false,
+              "description": "VerifyGates configures what runs after a version is applied.",
+              "properties": {
+                "checks": {
+                  "description": "Checks are this Stage's own verify gates, run beside the Pacto contract\ncheck: a health provider set in delivery.gates.providers, or the built-in\npacto.runtime claim gate.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "GateCheck is one verify gate a Stage runs.",
+                    "properties": {
+                      "name": {
+                        "description": "Name is the gate id its verdicts carry, unique on the Stage.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "params": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Params are the provider's settings (thresholds, filters).",
+                        "maxProperties": 50,
+                        "propertyNames": {
+                          "maxLength": 253,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "provider": {
+                        "description": "Provider is a gate provider set in delivery.gates.providers, or\npacto.runtime. A Stage cannot name a URL: providers are operator\nconfiguration.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "requireObservedModel": {
+                        "description": "RequireObservedModel makes an eval check Unknown unless its runner\nsays which model answered (observedModel) and the contract declares\nan external dependency with a version to compare it with. A model the\nrunner names that no such version matches fails the check either way.",
+                        "type": "boolean"
+                      },
+                      "suite": {
+                        "description": "Suite names a check the version's contract ships (its checks[].name)\nfor an eval provider to run; without it the provider runs the only check\nthe version ships. A version whose contract ships no check of that name,\nor with no suite ships none or more than one, is held for a person\nbefore it ships.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "suiteDigest": {
+                        "description": "SuiteDigest pins the suite's bytes (\"sha256:\" and 64 hex digits). A\nversion whose suite has another digest changed its own exam: it is held\nfor a person before it ships, and an eval check of it is Unknown.",
+                        "pattern": "^sha256:[a-f0-9]{64}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "provider"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 16,
+                  "type": "array"
+                },
+                "recheck": {
+                  "description": "Recheck is how often the verify gates run again on the version the\nStage runs once it shipped (a Go duration, default 1m). A confirmed Fail\nrolls it back; Unknown never does.",
+                  "type": "string"
+                },
+                "window": {
+                  "description": "Window is how long the verify gates may stay Unknown before the\noperation is held for a human (a Go duration, default 5m). Re-checks\nafter release judge the same length of time.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "vulnerabilities": {
+              "additionalProperties": false,
+              "description": "Vulnerabilities opts the Stage into pacto.vulnerabilities. Absent, the\ngate is off.",
+              "properties": {
+                "maxScanAge": {
+                  "description": "MaxScanAge is how old a scan may be, as a Go duration such as 72h\n(default the installation's vulnerabilities.scanMaxAge).",
+                  "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                  "type": "string"
+                },
+                "minSeverity": {
+                  "description": "MinSeverity is the lowest severity that refuses a promote (default\nthe installation's vulnerabilities.severityThreshold). A finding of\nunknown severity meets every threshold.",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "waves": {
+              "additionalProperties": false,
+              "description": "Waves opts the Stage into pacto.waves. Absent, the gate is off.",
+              "properties": {
+                "sizes": {
+                  "description": "Sizes are how many targets the waves up to each one cover, for every\nwave but the last, which covers them all: a count such as \"1\" or a\npercentage such as \"25%\". Empty splits the targets evenly.",
+                  "items": {
+                    "pattern": "^([1-9][0-9]{0,3}|[1-9][0-9]?%)$",
+                    "type": "string"
+                  },
+                  "maxItems": 19,
+                  "type": "array"
+                },
+                "wait": {
+                  "description": "Wait is how long a wave waits after the waves before it verified, as\na Go duration (default none).",
+                  "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                  "type": "string"
+                },
+                "waves": {
+                  "description": "Waves is how many waves the targets split into.",
+                  "maximum": 20,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "waves"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "records": {
+          "additionalProperties": false,
+          "description": "RecordsPolicy says whether automation may move the Stage while its records\ncannot be written.",
+          "properties": {
+            "required": {
+              "description": "Required holds every promote or rollback an agent or the promoter\nraises for a person to approve while the recorder is not writing this\nStage's records (RecordStoreReady is not True) or more than five of\nits operations wait for a record (MaxRecordsPending).",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "service": {
+          "additionalProperties": false,
+          "description": "ServiceRef is the Pacto ServiceID a Stage delivers: the domain-qualified\nservice name its contracts declare.",
+          "properties": {
+            "domain": {
+              "description": "Domain is the registry and organisation scope (empty for the default).",
+              "type": "string"
+            },
+            "name": {
+              "description": "Name is the contract's service.name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "startLevel": {
+          "default": "observe",
+          "description": "StartLevel is where a new Stage begins. It is read once, when\nstatus.level is empty; after that only an autonomy operation moves the\nlevel. Creating a Stage is an admin action, so any level is accepted, and\na Stage whose status is lost seeds back to this level. Only observe and\nadvise keep Pacto from shipping without a person.",
+          "enum": [
+            "observe",
+            "advise",
+            "auto-nonbreaking",
+            "autonomous"
+          ],
+          "type": "string"
+        },
+        "workload": {
+          "additionalProperties": false,
+          "description": "Workload is the workload the service runs as, in the Stage's namespace:\nthe one object pacto.contract and pacto.runtime may judge. The Pacto\nresource ships inside every version and names its own target, so\nwithout this a version could point its own check at a decoy. Empty is\nthe Deployment named spec.service.name.",
+          "properties": {
+            "kind": {
+              "description": "Kind is the workload kind, such as Deployment or StatefulSet.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "name": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "applyRef",
+        "environment",
+        "service"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "namespace",
+    "spec"
+  ],
+  "type": "object",
+  "x-pacto-tier": "sensitive-person"
+}

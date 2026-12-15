@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 )
 
 // clusterRecord is a runtime record about subject, accepted in cluster.

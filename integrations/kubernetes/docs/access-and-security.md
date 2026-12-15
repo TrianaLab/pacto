@@ -188,6 +188,12 @@ helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
 
 Every fleet answer is then `partial`. [RBAC](rbac.md) lists every rule.
 
+The [change recorder](delivery-operations.md#change-recorder) pushes its
+records to the same `<registry>/pacto-targets` with the same credential and
+installation key. It adds no Role, ClusterRole or binding: it reads an object
+back only with the reads the operator already holds, and its webhook
+configuration always allows and fails open.
+
 ### What detection reads and writes {#what-detection-reads-and-writes}
 
 | Rule | Where |
@@ -216,7 +222,8 @@ and keeps every package.
 ### Environment namespaces { #environment-namespaces }
 
 Each environment Pacto provisions runs its cluster in its own namespace,
-`pacto-env-<environment>`, which the promoter creates. Its admin kubeconfig
+`pacto-env-<environment>`, which the promoter creates and deletes only on a
+[temporary retire](delivery-setup.md#what-retires-and-what-orphans). Its admin kubeconfig
 stays there, where Pacto reads no Secret. The composition's releases run as
 `pacto-composition-installer`, which the promoter binds there to the
 `<release>-composition-installer` ClusterRole, so no environment's installer
@@ -331,6 +338,9 @@ plans and checks it.
 | `approval` | The author is the user who creates it; agents and ServiceAccounts may not approve |
 | `pointer` | Only the promoter or break-glass moves a labelled pointer's digest |
 | `status` | Only the promoter writes a Stage's or an Operation's status |
+| `stage-writes` | Only the promoter writes a Stage, from its [Stage block](delivery-setup.md#publish-a-stage) or a placement (`WrittenOutsideBlock`); break-glass and `system:masters` may too, and the GitOps controllers, the namespace controller, the garbage collector and the uninstall hook may only delete one |
+| `pacto-writes` | Only what applies a published service version writes a Pacto resource: the GitOps controllers, Flux's helm-controller, a Pacto-created applier's `<service>-deployer` and the operator. An inline contract is refused unless `delivery.admissionPolicies.allowInlineContracts` is `true`, for development |
+| `composite-writes`, `block-composite-writes` | Where the Crossplane provider adapter runs, only the adapter, Crossplane core, the promoter and break-glass write a composite of the Pacto catalog group, or one of any group the adapter labels `pacto.trianalab.io/block` (`WrittenOutsideBlock`). A GitOps tool delivers blocks, never the objects a block owns |
 
 ### When a policy is missing {#when-a-policy-is-missing}
 

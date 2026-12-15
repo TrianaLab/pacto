@@ -16,12 +16,12 @@ import (
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // pushDir pushes the bundle in dir, its pacto.yaml with old replaced by
@@ -60,10 +60,10 @@ func TestRunAttestsAnAdapterProof(t *testing.T) {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(authn.DefaultKeychain, host)
 	starter := filepath.Join("..", "..", "..", "..", "catalog", "starter")
-	const upstream = "oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.0.0"
+	const upstream = "oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.1.0"
 	id := pushDir(t, host, "acme/interfaces/postgresql", filepath.Join(starter, "interfaces", "postgresql"), "", "")
 	ad := pushDir(t, host, "acme/adapters/postgresql/cloudnativepg", filepath.Join(starter, "adapters", "postgresql", "cloudnativepg"),
-		upstream, "oci://registry.acme.test/acme/interfaces/postgresql:1.0.0@"+id)
+		upstream, "oci://registry.acme.test/acme/interfaces/postgresql:1.1.0@"+id)
 	const subject = "https://github.com/acme/platform/.github/workflows/adapters.yml@refs/heads/main"
 	rootFile := filepath.Join(t.TempDir(), "trusted_root.json")
 	if err := run(t.Context(), testutil.New(t), rootFile, host, subject, "https://token.actions.githubusercontent.com", "https://github.com/acme/platform",

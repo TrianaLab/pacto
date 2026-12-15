@@ -76,7 +76,7 @@ the one step:
 
 | Old step | With `pacto ci` |
 | --- | --- |
-| `curl -fsSL .../get-pacto.sh \| bash` | The `trianalab/pacto` action and the GitLab component install a pinned Pacto release and check its sha256 |
+| `curl -fsSL .../get-pacto.sh \| bash` | The `trianalab/pacto` action and the GitLab template install a pinned Pacto release and check its sha256 |
 | `pacto validate .` | Every `pacto.yaml` under the root is validated as part of the plan |
 | `pacto diff oci://ghcr.io/acme/contracts/my-service .` | Each service is compared with its last published version; `CLASSIFICATION` shows the result. With the action's defaults a `BREAKING` change with consumers reads `unverified` and passes with a warning, where `pacto diff` failed; `fail-on: unverified` keeps the check red |
 | `continue-on-error: true` on the diff before the first publish | A service with no published version plans as a first publish |
@@ -132,9 +132,14 @@ picks one when the repository has both or neither.
     --8<-- "examples/ci/gitlab/.gitlab-ci.yml"
     ```
 
-    The component adds a `pacto-plan` job to the `test` stage and a
+    The template, `integrations/gitlab/pacto.yml` in the `trianalab/pacto`
+    repository, adds a `pacto-plan` job to the `test` stage and a
     `pacto-publish` job to the `deploy` stage, which builds with
-    Docker-in-Docker and needs a runner that allows privileged jobs.
+    Docker-in-Docker and needs a runner that allows privileged jobs. It
+    installs its release of Pacto; run `pacto ci init` again to move the pin.
+    A self-managed instance that blocks `raw.githubusercontent.com` copies
+    the template, at the commit the include names, into a project and
+    includes it from there.
 
 === "Other CI systems"
 
@@ -160,7 +165,7 @@ The workflow grants nothing (`permissions: {}`), so a pull-request run never
 holds `packages: write` or `id-token: write`. Add a scheduled caller with
 `command: scan` to rescan published versions from their signed SBOMs, so the scans a Stage's
 [vulnerability gate](operational-graph-reference.md#vulnerabilities) reads stay fresh.
-Inputs, outputs and moving from the retired `TrianaLab/pacto-actions` are in
+Inputs, outputs and moving from the archived `TrianaLab/pacto-actions` are in
 [the GitHub action reference](integrations/kubernetes/delivery-setup.md#the-github-action).
 
 </section>
@@ -428,7 +433,7 @@ folder shows and signs it; see [Publish from CI](integrations/kubernetes/deliver
 - One publish runs per repository at a time; a version lost to a concurrent
   run is planned again.
 - The publisher identity is your repository on its default branch: the
-  action signs as your own workflow, and versions the retired pacto-actions
+  action signs as your own workflow, and versions the archived pacto-actions
   reusable workflow signed keep verifying.
 - Publishing never turns delivery on: a cluster rolls out a published version
   only once you set up [delivery](how-pacto-works.md#stages-and-records).
@@ -501,7 +506,7 @@ pacto ci --stats-file pacto-run.json --stats-context repository,run-url,ref
 pacto stats publish pacto-run.*.json
 ```
 
-Opt in with `dashboard.badges` and copy the snippet. The `ci-plan`, `completeness` and `match` badges read `checked`, `blocked` or `unknown`, and `completeness` a percentage below 100%. What Pacto cannot observe reads `unknown`, never `checked`.
+Opt in with `dashboard.badges` in the installation's settings block, which a person publishes ([change settings](integrations/kubernetes/installation.md#change-settings)); a local `pacto dashboard --badges` takes the same list. Then copy the snippet. The `ci-plan`, `completeness` and `match` badges read `checked`, `blocked` or `unknown`, and `completeness` a percentage below 100%. What Pacto cannot observe reads `unknown`, never `checked`.
 
 </section>
 </div>

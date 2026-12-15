@@ -7,8 +7,8 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/pkg/catalog"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/catalog"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // Resource URIs for the catalog discovery surface. They are fixed, so a client

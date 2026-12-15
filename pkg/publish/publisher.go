@@ -11,8 +11,8 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // maxVerdictReason bounds a verdict reason that embeds a registry or
@@ -43,6 +43,33 @@ func PolicyVerifier(p signing.Policy) BundleVerifier {
 func SignersOf(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string) ([]delivery.PublisherIdentity, error) {
 	signers, _, err := signersOf(ctx, reg, root, tlog, repo, digest, isSignPredicate)
 	return signers, err
+}
+
+// SecretApprover is who may grant the secret exceptions repo@digest
+// carries: a keyless signer of its Pacto signature, verified under the
+// trusted root of the person signer the policy lists for the signer's
+// issuer (as signing.VerifyPerson verifies a person's record), whom
+// signing.PersonApprover lets approve as a person. "" when nothing
+// verifies, every signer is an agent, a workload or from an issuer the
+// policy has no signer for, or the artifact is signed with a key, which
+// names nobody.
+func SecretApprover(ctx context.Context, reg Registry, repo, digest string, p delivery.ClassPolicy) string {
+	for _, s := range p.Signers {
+		tm, err := root.NewTrustedRootFromJSON([]byte(s.TrustedRoot))
+		if err != nil {
+			continue
+		}
+		signers, _ := SignersOf(ctx, reg, tm, false, repo, digest)
+		for _, signer := range signers {
+			if signer.Issuer != s.Issuer {
+				continue
+			}
+			if id, err := signing.PersonApprover(signer, p); err == nil {
+				return id.User
+			}
+		}
+	}
+	return ""
 }
 
 // ProvenancePredicates are the statements whose keyless signer names where

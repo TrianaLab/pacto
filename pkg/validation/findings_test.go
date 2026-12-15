@@ -3,7 +3,7 @@ package validation
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 func TestValidationResult_Findings(t *testing.T) {

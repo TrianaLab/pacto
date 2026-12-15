@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 const provCommit = "0123456789abcdef0123456789abcdef01234567"

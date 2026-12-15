@@ -3,7 +3,7 @@ package update
 import (
 	"fmt"
 
-	"github.com/trianalab/pacto/v4/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/plugin"
 )
 
 const pluginsRepo = "TrianaLab/pacto-plugins"

@@ -5,7 +5,7 @@ import (
 
 	"k8s.io/client-go/dynamic"
 
-	"github.com/trianalab/pacto/v4/pkg/xpkg"
+	"github.com/trianalab/pacto/v5/pkg/xpkg"
 )
 
 // DroppedInUse is xpkg.DroppedInUse for the package pkg (pinned), pulled

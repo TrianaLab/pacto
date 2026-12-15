@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // invoicesYAML is invoices at version, with summary when set.
@@ -365,5 +365,42 @@ func TestRevisionEditUnplacedTemporaryEnvironmentNoted(t *testing.T) {
 	if n := e.svc.unplacedNotes(t.Context(), "reg.io/a@b", d); len(n) != 1 || !strings.Contains(n[0].Message, "is unknown") ||
 		!strings.Contains(n[0].Message, "fleet: none") {
 		t.Fatalf("unread map: %+v", n)
+	}
+}
+
+// TestScratchPublishes: a new contract from scratch publishes from its
+// plan, as every other start does: signed by the caller at the version its
+// draft pins (1.0.0 when it pins none), while its files keep the reviewed
+// intent digest. A repository that already holds that version is
+// VersionConflict and writes nothing.
+func TestScratchPublishes(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	c := block.Change{Kind: block.KindService, Name: "ledger", Owner: "team-ledger", Start: &block.Start{Scratch: &block.Scratch{}}}
+	p, err := pl.Plan(ctx, c)
+	if err != nil || !strings.Contains(string(p.Declarations), "version: 1.0.0") {
+		t.Fatalf("%s %v", p.Declarations, err)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{})
+	if err != nil || ref.Repo != e.registry+"/ledger" || ref.Version != "1.0.0" || ref.Digest == "" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	b, err := e.reg.Pull(t.Context(), ref.Repo+"@"+ref.Digest)
+	if err != nil || b.Contract.Service.Name != "ledger" || b.Contract.Service.Owner.Team != "team-ledger" {
+		t.Fatalf("the published contract: %+v %v", b, err)
+	}
+	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.VersionConflict) {
+		t.Fatalf("a second publish: %v", err)
+	}
+	stale := p
+	stale.IntentDigest = "sha256:other"
+	if _, err := pl.Publish(ctx, stale, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("a draft that changed since review: %v", err)
+	}
+	noReg := WithBlockCaller(t.Context(), BlockCaller{})
+	if _, err := pl.Publish(noReg, p, block.Approval{}); !isRefusal(err, refusal.NoRegistry) {
+		t.Fatalf("no registry: %v", err)
 	}
 }

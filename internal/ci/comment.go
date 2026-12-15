@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/internal/mdsafe"
-	"github.com/trianalab/pacto/v4/pkg/impact"
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/internal/mdsafe"
+	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // CommentMarker starts the sticky pull request comment, so a later run finds

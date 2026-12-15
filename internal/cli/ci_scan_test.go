@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v5/internal/app"
 )
 
 // TestCIScanCommand: pacto ci scan walks the root and says, as text or JSON,

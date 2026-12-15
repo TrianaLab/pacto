@@ -1033,6 +1033,13 @@ spec:
                               required:
                               - secret
                               type: object
+                            deletesNamespace:
+                              description: |-
+                                DeletesNamespace is true on a person's retire of an environment
+                                created temporary: once the adapter deletes the composite, the
+                                promoter deletes the environment's namespace, which Pacto created,
+                                with every volume claim in it.
+                              type: boolean
                             deletionPolicy:
                               description: |-
                                 DeletionPolicy is Orphan for a stateful offering, whose data outlives
@@ -2889,6 +2896,13 @@ spec:
                               required:
                               - secret
                               type: object
+                            deletesNamespace:
+                              description: |-
+                                DeletesNamespace is true on a person's retire of an environment
+                                created temporary: once the adapter deletes the composite, the
+                                promoter deletes the environment's namespace, which Pacto created,
+                                with every volume claim in it.
+                              type: boolean
                             deletionPolicy:
                               description: |-
                                 DeletionPolicy is Orphan for a stateful offering, whose data outlives

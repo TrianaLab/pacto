@@ -11,22 +11,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 // The kinds of the objects other than Stages Pacto creates from the
@@ -151,9 +153,13 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 	if len(r.TrustedRoot) > 0 {
 		in.TrustedRootSecret = delivery.TrustedRootSecretName
 	}
+	in.PodLabels = e.podLabels
 	objs := delivery.FluxApplierObjects(in)
 	if why := r.Cluster.unserved(objs); why != "" {
 		return delivery.ApplyRef{}, why
+	}
+	if why := r.syncNetwork(ctx, st, svc, e); why != "" {
+		return delivery.ApplyRef{}, why // the policies come before the workload they allow
 	}
 	if !p.Confirm || st.state.confirmed(p.Namespace, name) {
 		if why := r.ensureDeployer(ctx, &st.state, svc, p.Namespace); why != "" {
@@ -174,6 +180,89 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 		return delivery.ApplyRef{Kind: delivery.ApplierHelmRelease, Name: name}, ""
 	}
 	return delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: name}, ""
+}
+
+// networkOf is, where the platform map's environment env denies by
+// default, the labels the pods of c's service carry and its NetworkPolicies
+// (block.Network), each offering and adapter read from the registry; nil
+// elsewhere. What the policies cannot render the service's plan refused,
+// so here it renders what it can.
+func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, c *contract.Contract, env string) (map[string]string, []block.Object) {
+	if st.platform == nil || !st.platform.Denies(env) {
+		return nil, nil
+	}
+	in, _ := block.ReadNetwork(c, env, func(ref, file string) ([]byte, error) {
+		b, err := r.Cluster.Registry().Pull(ctx, contract.TrimOCIScheme(ref))
+		if err != nil {
+			return nil, err
+		}
+		data, _ := fs.ReadFile(b.FS, file) // a file the bundle lacks reads as none
+		return data, nil
+	})
+	objs, _, _ := block.Network(in)
+	return block.PodLabels(in), objs
+}
+
+// kindNetworkPolicy is the kind of the NetworkPolicies Pacto keeps for a
+// service where its environment denies by default.
+const kindNetworkPolicy = "NetworkPolicy"
+
+// syncNetwork keeps the NetworkPolicies of svc in e, an environment whose
+// Flux objects Pacto creates, as the service's edges render them now
+// (e.network): it creates each one missing, restores the spec, labels and
+// annotations of each one it created that differs, and deletes each one it
+// created that no edge renders any more. It never touches a NetworkPolicy
+// it did not create. It returns why one could not be kept, "" otherwise.
+// networking.k8s.io/v1 is served by every cluster.
+func (r *EnvironmentReconciler) syncNetwork(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv) string {
+	ns, env := e.row.Placement.Namespace, e.row.Environment
+	kept := map[string]bool{}
+	for _, o := range e.network {
+		want := &unstructured.Unstructured{Object: o}
+		want.SetNamespace(ns)
+		kept[want.GetName()] = true
+		if why := r.ensurePolicy(ctx, st, svc, env, want); why != "" {
+			return why
+		}
+	}
+	for _, o := range slices.Clone(st.state.Objects) {
+		if o.Kind != kindNetworkPolicy || o.Service != svc.Name || o.Domain != svc.Domain || o.Environment != env || o.Namespace != ns || kept[o.Name] {
+			continue
+		}
+		if err := r.store().deleteOwned(ctx, o); err != nil {
+			return "the " + kindNetworkPolicy + " " + o.Name + " in " + ns + " could not be deleted: " + err.Error()
+		}
+		st.state.drop(o)
+	}
+	return ""
+}
+
+// ensurePolicy creates want, or restores its spec, labels and annotations
+// on the one of that name Pacto created.
+func (r *EnvironmentReconciler) ensurePolicy(ctx context.Context, st *placementState, svc delivery.ServiceRef, env string, want *unstructured.Unstructured) string {
+	what := kindNetworkPolicy + " " + want.GetName() + " in " + want.GetNamespace()
+	cur := &unstructured.Unstructured{}
+	cur.SetGroupVersionKind(want.GroupVersionKind())
+	err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(want), cur)
+	switch {
+	case apierrors.IsNotFound(err):
+		return r.store().createOwned(ctx, &st.state, want, kindNetworkPolicy, svc, env)
+	case err != nil:
+		return "the " + what + " could not be read: " + err.Error()
+	case !st.state.owns(cur.GetUID()):
+		return "a " + what + " not created by Pacto exists"
+	}
+	next := cur.DeepCopy()
+	next.Object["spec"] = want.Object["spec"]
+	next.SetLabels(merged(next.GetLabels(), merged(pactoLabels(svc, env), want.GetLabels())))
+	next.SetAnnotations(merged(next.GetAnnotations(), want.GetAnnotations()))
+	if equality.Semantic.DeepEqual(next.Object, cur.Object) {
+		return ""
+	}
+	if err := r.Client.Update(ctx, next); err != nil {
+		return "the " + what + " could not be updated: " + err.Error()
+	}
+	return ""
 }
 
 // ensureDeployer creates the deployer identity of svc in ns: the account
@@ -286,8 +375,8 @@ func (r *EnvironmentReconciler) syncRootRef(ctx context.Context, o managedObject
 // block, its service and its environment. An object every service shares
 // (a trusted root) names no service, and one every environment shares no
 // environment.
-// ponytail: no block-version label: a pointer moves from version to version
-// with each promote, so the version is the digest the Stage shows.
+// A pointer carries no version until its first promote: each digest write
+// then sets its block-version label and source annotation (promotedMeta).
 func pactoLabels(svc delivery.ServiceRef, environment string) map[string]string {
 	out := map[string]string{block.LabelManagedBy: block.ManagedBy}
 	if svc.Name != "" {
@@ -321,7 +410,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 		return err
 	}
 	appliers := s.fluxObjects(stage.Namespace, stage.Name)
-	if !s.owns(stage.UID) || len(appliers) == 0 || s.confirmed(stage.Namespace, stage.Name) {
+	if !s.created(stage.UID) || len(appliers) == 0 || s.confirmed(stage.Namespace, stage.Name) {
 		return nil
 	}
 	by := countedApprover(op)
@@ -366,7 +455,7 @@ func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s, _, err := r.store().readPrivate(ctx)
-	if err != nil {
+	if err != nil || !s.created(stage.UID) {
 		return err
 	}
 	for _, o := range s.fluxObjects(stage.Namespace, stage.Name) {
@@ -416,9 +505,11 @@ func (r *EnvironmentReconciler) wireKustomization(ctx context.Context, stage *dv
 	return mergePatch(ctx, r.Client, u, map[string]any{"spec": spec})
 }
 
-// manages says whether the promoter is on and stage is a Stage it manages.
+// manages says whether the promoter is on and stage is a Stage it manages:
+// one a placement or a Stage block created. The labels only filter; the
+// private state's UIDs decide (managedState.created).
 func (r *EnvironmentReconciler) manages(stage *dv1.Stage) bool {
-	return r != nil && !r.Off && stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy
+	return r != nil && !r.Off && (stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy || stage.Labels[block.LabelBlock] != "")
 }
 
 // countedApprover is who gave the operation's last approval, "" when it has

@@ -240,6 +240,7 @@
         "go": [
           "cmd/pacto",
           "tests/acceptance/kind/hostile",
+          "tests/acceptance/kind/laddersign",
           "tests/acceptance/kind/oidclogin",
           "tests/acceptance/kind/vulnsign"
         ],
@@ -256,6 +257,7 @@
           "tests/acceptance/kind/delivery.sh",
           "tests/acceptance/kind/fixtures/identity/**",
           "tests/acceptance/kind/hostile/**",
+          "tests/acceptance/kind/laddersign/**",
           "tests/acceptance/kind/oidclogin/**",
           "tests/acceptance/kind/vulnsign/**"
         ]
@@ -454,17 +456,32 @@
       },
       "gitops-argocd-sync": {
         "go": [
-          "cmd/pacto"
+          "cmd/pacto",
+          "tests/acceptance/kind/gitserver",
+          "tests/acceptance/kind/keylesssign"
         ],
         "paths": [
+          "tests/acceptance/kind/adoption-lib.sh",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/gitops-argocd-sync.sh"
+          "tests/acceptance/kind/fixtures/gitserver/**",
+          "tests/acceptance/kind/gitops-argocd-sync.sh",
+          "tests/acceptance/kind/gitserver/**",
+          "tests/acceptance/kind/keylesssign/**"
         ]
       },
       "gitops-flux": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/gitserver",
+          "tests/acceptance/kind/keylesssign"
+        ],
         "paths": [
+          "tests/acceptance/kind/adoption-lib.sh",
           "tests/acceptance/kind/fixtures/gitops/**",
-          "tests/acceptance/kind/gitops-flux.sh"
+          "tests/acceptance/kind/fixtures/gitserver/**",
+          "tests/acceptance/kind/gitops-flux.sh",
+          "tests/acceptance/kind/gitserver/**",
+          "tests/acceptance/kind/keylesssign/**"
         ]
       },
       "gitops-kargo": {
@@ -732,6 +749,23 @@
           "tests/acceptance/kind/security-attacks.sh"
         ]
       },
+      "starter-catalog": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "integrations/kubernetes/Dockerfile",
+          "release/mirror/push.sh",
+          "tests/acceptance/kind/delivery-lib.sh",
+          "tests/acceptance/kind/idp-catalog-lib.sh",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/starter-catalog.sh"
+        ]
+      },
       "upgrade": {
         "paths": [
           "integrations/kubernetes/Dockerfile",
@@ -895,7 +929,8 @@
         "scenarios": [
           "reconcile",
           "evidence",
-          "export-helm"
+          "export-helm",
+          "starter-catalog"
         ]
       },
       {

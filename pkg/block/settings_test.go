@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 var update = flag.Bool("update", false, "regenerate schema/settings.schema.json from the chart")
@@ -229,6 +229,10 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}, refusal.ParameterOutOfRange, "values.bundle"},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"1", "25%"}, "wait": "30m"}, "", ""},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"0"}}, refusal.ParameterOutOfRange, "values.sizes.0"},
+		// The vulnerability gate is a gate type of its own, as on a Stage.
+		{map[string]any{"type": "vulnerability", "minSeverity": "critical", "maxScanAge": "168h"}, "", ""},
+		{map[string]any{"type": "vulnerability", "minSeverity": "severe"}, refusal.ParameterOutOfRange, "values.minSeverity"},
+		{map[string]any{"type": "vulnerability", "maxScanAge": "7 days"}, refusal.ParameterOutOfRange, "values.maxScanAge"},
 	} {
 		got := CheckDocument(t.Context(), policyDocument, tc.values)
 		if tc.code == "" && len(got) == 0 {

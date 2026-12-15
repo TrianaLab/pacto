@@ -12,10 +12,10 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // conformanceDir holds the cross-layer conformance table and its fixtures.
@@ -34,6 +34,7 @@ var conformancePaths = map[string][]string{
 	"offering not accepted":                                    {"offerings[postgresql]"},
 	"offering acceptance unknown":                              {"offerings[postgresql]"},
 	"public route without TLS":                                 {"values.tls"},
+	"public gateway without TLS":                               {"values.tls"},
 	"UI exposed without login":                                 {"values.ui.login"},
 	"replicas without persistence":                             {"values.persistence"},
 	"offering schema open":                                     {"values"},
@@ -94,6 +95,7 @@ var mcpElsewhere = map[string]string{
 	"environment offering produces no cluster": "internal/app TestConformanceCheck",
 	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
+	"catalog in use":                           "internal/app TestCatalogDocumentPlan",
 	"source in use":                            "internal/app TestSourceDeleteInUse",
 	"member in use":                            "internal/app TestMemberPlan",
 	// A federated read answers in pacto_fleet_status, never a block plan.
@@ -107,6 +109,7 @@ var mcpElsewhere = map[string]string{
 	"setting needs a person":          "TestSettingsRowsOverMCP",
 	"gate declaration open":           "TestSettingsRowsOverMCP",
 	"placement in a system namespace": "TestSettingsRowsOverMCP",
+	"stage gate out of range":         "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

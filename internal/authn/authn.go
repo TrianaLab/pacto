@@ -33,7 +33,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"k8s.io/client-go/rest"
 
-	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/logging"
 )
 
 // RESTConfig is the cluster config a caller's request runs with: the

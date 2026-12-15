@@ -20,9 +20,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestOwnWorkloadNeverRefusesItsNamespace: the service's own workload, here
@@ -43,17 +43,18 @@ func TestOwnWorkloadNeverRefusesItsNamespace(t *testing.T) {
 	}
 }
 
-// TestDomainlessHandWrittenStageNeverDuplicated: a hand-written Stage that
+// TestDomainlessStageBlockStageNeverDuplicated: a Stage block's Stage that
 // names no domain (as pacto init --delivery wrote them) is the service's in
 // any domain, so Pacto creates no second Stage beside it and chains the next
 // environment to it.
-func TestDomainlessHandWrittenStageNeverDuplicated(t *testing.T) {
+func TestDomainlessStageBlockStageNeverDuplicated(t *testing.T) {
 	pe := twoRungs(t, nil)
-	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments-staging", Name: "payments"},
+	hand := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "payments-staging", Name: "payments", UID: "uid-hand"},
 		Spec: delivery.StageSpec{Service: delivery.ServiceRef{Name: "payments"}, Environment: "staging"}}
 	if err := pe.c.Create(t.Context(), hand); err != nil {
 		t.Fatal(err)
 	}
+	pe.writeState(t, managedState{StageBlocks: []stageBlock{{Block: "payments", Namespace: hand.Namespace, Name: hand.Name, UID: hand.UID}}})
 	v := pe.pass(t)
 	if pe.has(t, &dv1.Stage{}, "payments-staging", "payments-staging") {
 		t.Fatal("a second Stage beside the hand-written one")

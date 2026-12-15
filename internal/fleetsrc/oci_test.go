@@ -18,9 +18,9 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // fakeStore is an oci.BundleStore for the source tests.
@@ -929,5 +929,27 @@ func TestOCISourceOwnerRightsHook(t *testing.T) {
 	}
 	if col.Revisions[0].Provenance.OwnerRight == nil || col.Revisions[1].Provenance.OwnerRight != nil {
 		t.Errorf("stamps = %+v %+v", col.Revisions[0].Provenance, col.Revisions[1].Provenance)
+	}
+}
+
+// TestPinnedRefsReadTagsThroughTheIndex (#637 27j): an untagged reference
+// resolves on the tags the shared index answers; an index that cannot
+// answer the repository completely leaves the listing to the store.
+func TestPinnedRefsReadTagsThroughTheIndex(t *testing.T) {
+	store := &fakeStore{tags: map[string][]string{"r.io/acme/svc": {"1.0.0"}}}
+	var asked []string
+	index := func(_ context.Context, repo string) ([]string, bool) {
+		asked = append(asked, repo)
+		return []string{"1.0.0", "2.0.0"}, repo == "r.io/acme/svc"
+	}
+	if got := pinnedRefs(t.Context(), indexedLister{store, index}, "oci://r.io/acme/svc"); len(got) != 1 || got[0] != "r.io/acme/svc:2.0.0" {
+		t.Fatalf("through the index: %v", got)
+	}
+	store.tags["r.io/acme/other"] = []string{"3.0.0"}
+	if got := pinnedRefs(t.Context(), indexedLister{store, index}, "r.io/acme/other"); len(got) != 1 || got[0] != "r.io/acme/other:3.0.0" {
+		t.Fatalf("an incomplete index: %v", got)
+	}
+	if len(asked) != 2 || asked[0] != "r.io/acme/svc" {
+		t.Fatalf("asked the index for %v", asked)
 	}
 }

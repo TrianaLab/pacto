@@ -47,6 +47,14 @@
     "",
     "Namespace whose host-network pods are taken not to call workloads, so they leave a Service's caller coverage complete (repeatable). kube-system and the other cluster namespaces and the node agent's are always ignored."
   ],
+  "change-recorder-cert-dir": [
+    "",
+    "The directory of the change recorder webhook's serving certificate (tls.crt, tls.key). Set, every replica serves the record-only webhook on :9443/record-change and records each write made outside a plan to \u003cregistry\u003e/pacto-targets, signed with the installation key; needs --registry."
+  ],
+  "change-recorder-own-namespaces": [
+    "",
+    "Comma-separated namespaces of Pacto's own controllers, whose writes the change recorder leaves out: they have their own records."
+  ],
   "chart-version": [
     "",
     "The chart version this operator was installed with, advertised in the detected ConfigMap so a generated member install pins the same chart."
@@ -125,7 +133,7 @@
   ],
   "dashboard-badges": [
     "",
-    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none."
+    "Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. The dashboard.badges the applied settings declaration sets wins over it."
   ],
   "dashboard-cpu-limit": [
     "",
@@ -321,7 +329,7 @@
   ],
   "delivery-policy-configmap": [
     "",
-    "namespace/name of the ConfigMap holding the delivery identity policy (policy.json), whose approver signers verify member requests."
+    "namespace/name of the ConfigMap holding the approver signers (policy.json, the delivery identity policy or, with delivery off, the chart's \u003crelease\u003e-approver-signers) that verify member requests and the published settings declarations, agent-access grants and adoption steps."
   ],
   "egress-gateway-logs": [
     "",
@@ -635,9 +643,25 @@
     "cluster",
     "Where Pacto acts, the scope the chart rendered: cluster, or namespace (only the watched namespaces); advertised beside the level in the detected ConfigMap."
   ],
+  "self-contracts": [
+    "",
+    "Registry prefix of Pacto's own contract bundles (ghcr.io/trianalab/pacto): the operator applies a Pacto in its namespace for itself, the dashboard and the Evidence Server at the versions that run. Empty: off"
+  ],
   "stabilization-window": [
     "2m0s",
     "The stabilization window duration for compliance assertions before they trigger a false condition. Assertions must remain unsatisfied for this entire window before being considered a failure."
+  ],
+  "starter-catalog-import": [
+    "false",
+    "Import the starter catalog into --registry once per Pacto version: a Job runs pacto block starter from the dashboard image, signed with the installation key; after an upgrade the newer catalog waits as a pending draft a person publishes"
+  ],
+  "starter-catalog-ref": [
+    "",
+    "The catalog pack the import copies, as \u003crepository\u003e:\u003cversion\u003e, such as a mirror. Empty: the Pacto starter catalog of the bundled version"
+  ],
+  "starter-catalog-trust-configmap": [
+    "",
+    "ConfigMap in the operator namespace whose trust.pem is the PEM public key the catalog at --starter-catalog-ref is signed with. Empty: the Pacto release workflow's signature"
   ],
   "terraform-state": [
     "",

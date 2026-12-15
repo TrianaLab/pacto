@@ -9,18 +9,33 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/anypath"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/anypath"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
-// Scratch starts a block from nothing: Dir is the folder a person wrote.
-type Scratch struct{ Dir string }
+// Scratch starts a block from nothing: Dir is the folder a person wrote,
+// or, with no folder, Interfaces are the interfaces the new service
+// exposes, each with only its port and protocol.
+type Scratch struct {
+	Dir        string
+	Interfaces []InlineInterface
+}
+
+// InlineInterface is one interface a new service or an external system
+// exposes, named with only its port and protocol (http or grpc): the draft
+// writes a blank spec for it.
+type InlineInterface struct {
+	Name     string `json:"name"`
+	Port     int    `json:"port"`
+	Protocol string `json:"protocol"`
+}
 
 // WrapSource is a workload that already runs, as the caller read it, and
 // the values a person chose to expose: a Helm release (Kind "helm": Chart,
@@ -42,9 +57,12 @@ type WrapChoice struct {
 	Sensitive        bool
 }
 
-// ExternalRef is an external system a service block claims: its identity
-// and the offering it is meant to join.
-type ExternalRef struct{ Identity, Offering string }
+// ExternalRef is an external system a service block claims: its identity,
+// the offering it is meant to join and the interfaces it exposes.
+type ExternalRef struct {
+	Identity, Offering string
+	Interfaces         []InlineInterface
+}
 
 // Start is where a block's first draft comes from; exactly one is set.
 type Start struct {
@@ -134,7 +152,8 @@ type Edit struct {
 
 // Change is one change to a block: its kind and name, the registry it is
 // published under, the version and owner a person sets, where its draft
-// starts or what edit it makes, and for whom an agent runs it.
+// starts or what edit it makes, for whom an agent runs it and the surface
+// that drew it.
 type Change struct {
 	Kind           Kind
 	Name, Registry string
@@ -143,7 +162,17 @@ type Change struct {
 	Start          *Start
 	Edit           *Edit
 	OnBehalfOf     string
+	// Origin is the surface that drew the change, OriginCanvas or "": an
+	// environment a canvas ladder change adds denies by default.
+	Origin string
+	// Preview, on a service edit or a new service, is the preview the
+	// revision runs in: it publishes as a prerelease of that preview
+	// (PreviewVersion), with the preview's environment its edit adds.
+	Preview string
 }
+
+// OriginCanvas is the Origin of a change the dashboard's canvas drew.
+const OriginCanvas = "canvas"
 
 // Affected is one consumer a change reaches and why.
 type Affected struct {
@@ -170,7 +199,12 @@ type Plan struct {
 	// Files are the draft's other files, by path, when it writes more than
 	// its declarations (a wrapped workload's schema and composition), and
 	// Params the parameter schema it drafts, nil when it drafts none.
-	Files       map[string][]byte
+	Files map[string][]byte
+	// Content is what the artifact carries beyond its declarations and
+	// files when the planner writes more than it drafts (a folder's whole
+	// bundle on pacto push and pacto publish): the secret scan reads it,
+	// nothing else does.
+	Content     map[string][]byte
 	Params      schemax.Doc
 	Diff        diff.Result
 	Impact      []Affected
@@ -213,10 +247,13 @@ func (p Plan) Grade() string {
 }
 
 // Approval is who publishes a plan: a person signs, an agent writes a
-// draft on behalf of OnBehalfOf that a person accepts.
+// draft on behalf of OnBehalfOf that a person accepts. ChangeSet, when
+// set, groups the publish with the others of one action (a canvas publish
+// of several blocks) in the audit records the surfaces write.
 type Approval struct {
 	Agent      bool
 	OnBehalfOf string
+	ChangeSet  string
 }
 
 // Planner plans and publishes the changes of one kind.
@@ -437,16 +474,14 @@ type Kernel struct {
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
 
 // planner is kind's planner and row; a kind with no row or no planner is
-// ArgumentInvalid, naming the kinds that have both. A pending row is
-// ArgumentInvalid too, naming the story that fills it: no planner plans it,
-// even one registered for it.
+// ArgumentInvalid, naming the kinds that have both. A pending row counts as
+// one with no planner, even one registered for it (tests/architecture's
+// block guard keeps every row filled).
 func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	var names []string
 	for _, s := range Kinds() {
-		if s.Kind == kind && s.Pending != "" {
-			return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", "kind "+string(kind)+" is not available yet: story "+s.Pending+" fills it")
-		}
 		p, ok := k.o.Planners[s.Kind]
+		ok = ok && s.Pending == ""
 		if ok && s.Kind == kind {
 			return p, s, nil
 		}
@@ -534,13 +569,24 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	if err != nil {
 		return planned, err
 	}
-	k.producerImpact(ctx, &planned)
 	if !removes(c) {
+		if refused := k.scanPlan(&planned); len(refused) > 0 {
+			return secretRefused(planned, refused), &refused[0]
+		}
+	}
+	k.producerImpact(ctx, &planned)
+	k.routesBehind(ctx, &planned)
+	if !removes(c) {
+		gw := k.gateways(ctx, planned)
+		planned.Impact = append(planned.Impact, gw.impact...)
+		planned.Refusals = append(planned.Refusals, gw.refusals...)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
 		planned.Render, refused = k.renderOf(ctx, planned)
 		planned.Refusals = append(planned.Refusals, refused...)
+		k.planNetwork(ctx, &planned)
+		annotateFrom(planned.Render, NodeID(planned.Kind, planned.Name))
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
 		}
@@ -572,7 +618,11 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	if rerr != nil {
 		return []refusal.Refusal{*rerr}
 	}
-	if b.Kind != c.Kind || b.Name != c.Name {
+	kind := c.Kind
+	if kind == KindEnvironmentOffering {
+		kind = KindOffering // an environment offering is published as the offering it is
+	}
+	if b.Kind != kind || b.Name != c.Name {
 		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
 			" block named "+c.Name+" cannot be published there")}
 	}
@@ -763,17 +813,33 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 }
 
 // Publish writes p through its kind's planner: a person's approval signs,
-// an agent's writes a draft. A plan with refusals, or with no intent
+// an agent's writes a draft. An approval whose change set id is malformed
+// (CheckChangeSet) writes nothing. A plan with refusals, or with no intent
 // digest, writes nothing; an object its render writes without the block's
 // labels is ObjectNotLabeled; an offering's producers are checked again, a
 // delete or retire is checked for uses again, and a plan whose block head
 // moved since it was planned is PlanStale, so two plans from the same head cannot both publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
+	if err := CheckChangeSet(a.ChangeSet); err != nil {
+		return Ref{}, err
+	}
 	if len(p.Refusals) > 0 {
 		return Ref{}, &p.Refusals[0]
 	}
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
+	}
+	if !removes(p.Change) {
+		// The scan runs again on what is written: a plan file can be
+		// edited between plan and publish, and an exception expires.
+		// Only a person grants an exception: an agent's publish counts none.
+		approve := func() string { return "the person who publishes the plan" }
+		if a.Agent {
+			approve = nil
+		}
+		if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
+			return Ref{}, &refused[0]
+		}
 	}
 	pl, spec, err := k.planner(p.Kind)
 	if err != nil {

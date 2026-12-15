@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // TestEvidenceGatesMatchFrontend: the CLI's Checked label and the

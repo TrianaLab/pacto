@@ -8,9 +8,9 @@
 package block
 
 import (
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Kind names what a block is. Kinds are data: each is a row of Kinds().
@@ -37,6 +37,9 @@ const (
 	// one interface. Neither is consumed: consumers reference an offering.
 	KindInterface Kind = "interface"
 	KindAdapter   Kind = "adapter"
+	// KindStage is one Stage: a service in one environment and its gates,
+	// the object the promoter applies from the Stage's signed declaration.
+	KindStage Kind = "stage"
 )
 
 // SchemaSource is where a kind's schema of truth lives, read at the exact
@@ -87,6 +90,9 @@ type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
 	Revision                    string `json:",omitempty"`
+	// Route is the configuration of Service that routes through the
+	// gateway service the use is of, "" for any other use.
+	Route string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing
@@ -234,6 +240,11 @@ type Facts struct {
 	// offering name; nil when unread (the platform map, 511-S9), which
 	// leaves an environment without a producer unknown.
 	Availability map[string][]string
+	// Placements is the members each environment is placed on, by
+	// environment name; nil when the installation's placements were not
+	// read, which leaves install suggestions to the members a producer
+	// names (DM-33).
+	Placements map[string][]string
 	// Allowed are the lists of the installation the values target; nil when
 	// none was read, which leaves every field closed against one unchecked.
 	Allowed *validation.AllowedLists
@@ -241,6 +252,14 @@ type Facts struct {
 	// environment makes available; nil when none was read, which leaves
 	// every environment unjudged.
 	Map *PlatformMap
+	// Flows are the calls between services the installation observed, and
+	// FlowsRead whether any were read: with none read, the calls default
+	// deny would deny are a partial list.
+	Flows     []Flow
+	FlowsRead bool
+	// FQDNEgress says the cluster's CNI enforces FQDN egress policies, so
+	// an external dependency with no cidrs is that policy's to allow.
+	FQDNEgress bool
 }
 
 // InstalledProducer is one package a member's inventory reports installed,

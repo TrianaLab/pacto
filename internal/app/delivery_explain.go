@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // Explain reads one operation and its Stage and explains them. The Stage may

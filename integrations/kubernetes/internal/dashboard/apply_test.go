@@ -859,6 +859,25 @@ func TestApplyMountsTrustedRoot(t *testing.T) {
 	}
 }
 
+// /mcp narrows agent identities to the tools of the grant the agent-access
+// reconciler applied, mounted optional from its ConfigMap.
+func TestApplyMountsAgentAccessGrant(t *testing.T) {
+	cfg := Config{Enabled: true, Image: "img:v1", Namespace: "test-ns", AgentAccessConfigMap: "pacto-operator-agent-access"}
+	if e := envByName(podSpec(cfg))["PACTO_DASHBOARD_AGENT_ACCESS"]; e.Value == nil || *e.Value != "/etc/pacto/agent-access/values.yaml" {
+		t.Errorf("env %+v", e)
+	}
+	deploy := deploymentAC(cfg).(*appsv1ac.DeploymentApplyConfiguration)
+	vol := slices.ContainsFunc(deploy.Spec.Template.Spec.Volumes, func(v corev1ac.VolumeApplyConfiguration) bool {
+		return *v.Name == "agent-access" && v.ConfigMap != nil && *v.ConfigMap.Name == cfg.AgentAccessConfigMap && *v.ConfigMap.Optional
+	})
+	if !vol {
+		t.Error("no optional agent-access volume")
+	}
+	if _, ok := envByName(podSpec(Config{Image: "i", Namespace: "n"}))["PACTO_DASHBOARD_AGENT_ACCESS"]; ok {
+		t.Error("no grant ConfigMap, no PACTO_DASHBOARD_AGENT_ACCESS")
+	}
+}
+
 // The linker writes linked.json into the detection ConfigMap; the dashboard
 // reads it from beside detected.json.
 func TestDetectedVolumeMountsLinkedKey(t *testing.T) {

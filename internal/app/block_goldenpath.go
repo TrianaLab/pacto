@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // goldenPathPlanner plans the golden-path kind: a service created from the
@@ -167,7 +167,7 @@ func withOriginRule(m block.PlatformMap, rule block.MapAssignment) block.Platfor
 // the values c's edit sets per offering (values: offering -> values;
 // environments: environment -> offering -> values).
 func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := BlockCallerOf(ctx).Declare
+	req := withPreview(BlockCallerOf(ctx).Declare, c)
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "inferred":

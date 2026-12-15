@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // HostedFiles reads the files of the producer artifact repo@digest.

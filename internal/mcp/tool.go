@@ -13,9 +13,9 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	"github.com/trianalab/pacto/v4/pkg/capability"
-	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/capability"
+	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // addTool registers one of Pacto's own tools. It goes through the generic
@@ -288,6 +288,9 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 		if note.snapshotID != "" {
 			attrs = append(attrs, "snapshotId", note.snapshotID)
 		}
+		if note.changeSet != "" {
+			attrs = append(attrs, "changeSet", note.changeSet)
+		}
 		logging.Audit(ctx, "mcp tool call", attrs...)
 		return res, out, err
 	}
@@ -326,8 +329,9 @@ func sessionOf(req *mcpsdk.CallToolRequest) string {
 
 // callNote collects what a handler learns about the call for its audit line.
 // contentID is the ContentID of the unrestricted snapshot the call read,
-// which its next cursor pins.
-type callNote struct{ snapshotID, contentID string }
+// which its next cursor pins; changeSet the change set a block publish
+// belongs to.
+type callNote struct{ snapshotID, contentID, changeSet string }
 
 type callNoteKey struct{}
 

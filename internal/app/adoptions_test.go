@@ -13,7 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // gatedApp is the Application ns/name declaring the impact gate.
@@ -75,7 +75,7 @@ func TestAdoptionsPartialWhenKindUnlistable(t *testing.T) {
 	if l.Completeness != "partial" || !slices.Equal(l.Unlisted, []string{"Kustomizations in payments"}) || l.Reason != "" {
 		t.Fatalf("%+v", l)
 	}
-	if len(l.Adoptions) != 1 || l.Adoptions[0].Step != delivery.AdoptionGate || l.Adoptions[0].Stage != "" || l.Adoptions[0].Revert != "remove the annotation; the gate stops" {
+	if len(l.Adoptions) != 1 || l.Adoptions[0].Step != delivery.AdoptionGate || l.Adoptions[0].Stage != "" || l.Adoptions[0].Revert != "publish a revert; the gate stops" {
 		t.Fatalf("%+v", l.Adoptions)
 	}
 }

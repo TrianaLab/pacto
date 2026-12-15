@@ -20,13 +20,13 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/pkg/anypath"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/anypath"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 // documentPlanner plans a kind of the installation's own (settings, gate,
@@ -44,10 +44,14 @@ type DocumentPlan struct {
 	// Base is the digest of the newest settings declaration the change is
 	// diffed against, "" when none was published; RollbackOf the digest of
 	// the declaration a rollback publishes again; OwnedBy the GitOps tool
-	// that applies Pacto's own release, whose plan is the change as code.
+	// that applies Pacto's own release, which reads the published values
+	// from OCI through the operator (OCIOps): the declaration still wins.
 	Base       string `json:"base,omitempty"`
 	RollbackOf string `json:"rollbackOf,omitempty"`
 	OwnedBy    string `json:"ownedBy,omitempty"`
+	// GitOpsPath is, with OwnedBy, how that tool reads the chart keys the
+	// operator writes from the published declaration.
+	GitOpsPath string `json:"gitOpsPath,omitempty"`
 	// Level is what a change of profile does, nil when it keeps the level.
 	Level *LevelChange `json:"level,omitempty"`
 	// WouldHold is, for a gate, how many changes it would hold now; nil
@@ -113,11 +117,23 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 // offering an environment stops listing while a service there still uses
 // it and EnvironmentInUse for an environment the map drops while something
 // there still does (uses reads who uses an offering; an unreadable answer
-// is never "not in use").
+// is never "not in use"). An environment a canvas change adds
+// (block.OriginCanvas) denies by default (limits.defaultDeny); one that
+// runs keeps its value.
 type ladderPlanner struct {
 	documentPlanner
 	uses func(context.Context, block.Kind, block.Ref) ([]block.Use, error)
 	s    *Service
+}
+
+// denyNew is e with defaultDeny on in each environment its values add to
+// installed; values that are no platform map stay as they are, for the
+// document check to refuse.
+func denyNew(e block.Edit, installed block.PlatformMap) *block.Edit {
+	if next, err := block.ParsePlatformMap(e.Values); err == nil && e.Values != nil {
+		e.Values = next.DenyNew(installed).Values()
+	}
+	return &e
 }
 
 // Plan is the document plan of c, with the map checked and the offerings
@@ -140,6 +156,9 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		edit.Values, edit.Set = next.Values(), nil
 		c.Edit = &edit
 	}
+	if c.Origin == block.OriginCanvas && c.Edit != nil {
+		c.Edit = denyNew(*c.Edit, installed)
+	}
 	out, err := p.plan(ctx, c, was)
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
@@ -159,7 +178,27 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		}
 	}
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
+	p.laddersUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
+}
+
+// laddersUsed appends LadderInUse for each ladder of was that next drops
+// while a service still follows it (blockUses over the installed map); an
+// unreadable answer is never "not in use".
+func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, next block.PlatformMap, out *block.Plan) {
+	for _, l := range was.Ladders {
+		if slices.ContainsFunc(next.Ladders, func(n block.MapLadder) bool { return n.Name == l.Name }) {
+			continue
+		}
+		at := "ladders." + l.Name
+		uses, err := p.uses(ctx, block.KindLadder, block.Ref{Repo: path.Join(registry, l.Name)})
+		switch {
+		case err != nil:
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "who follows ladder "+l.Name+" could not be read ("+refusal.Cause(ctx, err)+"), so it stays"))
+		case len(uses) > 0:
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+		}
+	}
 }
 
 // Publish signs the platform map as the caller (a person: every key of the
@@ -170,7 +209,11 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 	if err != nil {
 		return block.Ref{}, err
 	}
-	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+	// The planned map, a set applied: never Edit.Values, which a set-only
+	// change leaves nil.
+	var values map[string]any
+	_ = yaml.Unmarshal(fresh.Declarations, &values) // the plan marshalled it
+	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
 }
 
 // environmentsUsed appends EnvironmentInUse for each environment of was
@@ -204,8 +247,11 @@ type policyPlanner struct {
 // A delete or retire, which the kernel only lets through when no ladder
 // step references the gate, plans the empty declaration that removes it.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() == "import" {
+		return p.importGate(ctx, c)
+	}
 	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
-		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
+		return removalPlan(c), nil
 	}
 	out, err := p.documentPlanner.Plan(ctx, c)
 	if err != nil || len(out.Refusals) > 0 {
@@ -381,7 +427,10 @@ func (p policyPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 		fresh.Detail = d
 	}
 	var values map[string]any // a removal publishes the empty declaration
-	if pl.Change.Edit != nil {
+	switch {
+	case pl.Change.Start.Name() == "import":
+		_ = yaml.Unmarshal(fresh.Declarations, &values) // the imported values the fresh plan read, as it marshalled them
+	case pl.Change.Edit != nil:
 		values = pl.Change.Edit.Values
 	}
 	return p.s.publishDeclaration(ctx, st, values, fresh.Detail.(DocumentPlan), a)
@@ -437,8 +486,9 @@ func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r bloc
 // settingsPlanner plans and publishes the installation's settings: the
 // document plan diffed against the newest signed declaration in
 // <registry>/pacto-settings, a revision:<digest> start that plans an
-// earlier declaration's values again (a rollback), the change as code when
-// a GitOps tool applies Pacto's own release, and a publish that signs the
+// earlier declaration's values again (a rollback), the path by which a
+// GitOps tool that applies Pacto's own release reads the published values,
+// and a publish that signs the
 // declaration as the caller.
 type settingsPlanner struct {
 	documentPlanner
@@ -501,7 +551,7 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	if rel := BlockCallerOf(ctx).Release; rel != nil {
 		if m, ok := workloadmanager.GitOps(*rel); ok {
 			d.OwnedBy = m.Product + " " + m.OwnerKind + " " + path.Join(m.OwnerNamespace, m.OwnerName)
-			out.Declarations = settingsAsCode(*rel, d, values)
+			d.GitOpsPath = delivery.SettingsGitOpsPath(m.Product, rel.Namespace, rel.Name, oci.InstallationRepository(cmp.Or(c.Registry, "<registry>"), oci.SettingsValuesRepository))
 		}
 	}
 	out.Detail = d
@@ -567,25 +617,10 @@ func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change
 	return values, dgst, nil
 }
 
-// settingsAsCode is the change as code to commit where the GitOps tool
-// reads Pacto's release: the keys it changes, the whole values document
-// and the snippet for each tool that may apply it.
-func settingsAsCode(rel workloadmanager.Object, d DocumentPlan, values map[string]any) []byte {
-	release := cmp.Or(rel.Annotations["meta.helm.sh/release-name"], rel.Name)
-	ns := cmp.Or(rel.Annotations["meta.helm.sh/release-namespace"], rel.Namespace)
-	code, _ := yaml.Marshal(map[string]any{ // decoded values always marshal
-		"ownedBy": d.OwnedBy, "changed": d.Changed, "values": values,
-		"helm":   "helm upgrade " + release + " oci://ghcr.io/trianalab/charts/pacto-operator -n " + ns + " --reuse-values -f settings.yaml",
-		"flux":   map[string]any{"spec": map[string]any{"values": values}},
-		"argocd": map[string]any{"spec": map[string]any{"source": map[string]any{"helm": map[string]any{"valuesObject": values}}}},
-	})
-	return code
-}
-
 // Publish signs the settings the plan names as the caller and pushes them
 // as the next settings-<n>: planned again, so the plan publishes only while
-// nothing moved. A release a GitOps tool applies publishes nothing (the
-// plan is the code to commit there), a key that needs a person is
+// nothing moved. A release a GitOps tool applies is published the same
+// way (the tool reads the values from OCI through the operator), a key that needs a person is
 // SettingNeedsPerson unless a person signs, and an unsigned declaration is
 // never written.
 func (p settingsPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
@@ -595,9 +630,6 @@ func (p settingsPlanner) Publish(ctx context.Context, pl block.Plan, a block.App
 	}
 	d := fresh.Detail.(DocumentPlan)
 	st := settingsStore(pl.Change.Registry)
-	if d.OwnedBy != "" {
-		return block.Ref{}, refusal.New(refusal.SourceOwnedByParent, "settings", d.OwnedBy+" applies Pacto's release: commit the plan's declarations there; Pacto published nothing")
-	}
 	var values map[string]any
 	_ = yaml.Unmarshal(fresh.Declarations, &values) // the values the fresh plan read, as it marshalled them
 	return p.s.publishDeclaration(ctx, st, values, d, a)
@@ -652,6 +684,12 @@ func declarationTags(ctx context.Context, r *remote.Repository, prefix string) (
 		return nil, nil
 	}
 	return tags, err
+}
+
+// removalPlan is the plan of a document kind's delete or retire: the empty
+// declaration that removes block c, which its Publish writes.
+func removalPlan(c block.Change) block.Plan {
+	return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}
 }
 
 // settingsHistory is one page of the settings declarations of q's

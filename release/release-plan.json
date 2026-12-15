@@ -3,7 +3,7 @@
     "core": {
       "artifacts": [
         {
-          "coordinate": "github.com/trianalab/pacto/v4",
+          "coordinate": "github.com/trianalab/pacto/v5",
           "kind": "go-module",
           "tag": "v4.6.1",
           "unit": "core"
@@ -84,6 +84,24 @@
           "unit": "delivery-image"
         },
         {
+          "coordinate": "ghcr.io/trianalab/pacto/operator-contract",
+          "kind": "oci-image",
+          "tag": "6.6.0",
+          "unit": "operator-contract-bundle"
+        },
+        {
+          "coordinate": "ghcr.io/trianalab/pacto/promoter-contract",
+          "kind": "oci-image",
+          "tag": "6.6.0",
+          "unit": "promoter-contract-bundle"
+        },
+        {
+          "coordinate": "ghcr.io/trianalab/pacto/evidence-contract",
+          "kind": "oci-image",
+          "tag": "6.6.0",
+          "unit": "evidence-contract-bundle"
+        },
+        {
           "kind": "docs",
           "unit": "k8s-docs",
           "version": "6.6.0"
@@ -91,11 +109,11 @@
       ],
       "assertNoReplace": true,
       "compatibility": {
-        "pactoCore": ">=4.0.0"
+        "pactoCore": ">=5.0.0"
       },
       "goModPin": {
-        "module": "github.com/trianalab/pacto/v4",
-        "version": "v4.6.1"
+        "module": "github.com/trianalab/pacto/v5",
+        "version": "v5.0.0"
       },
       "tags": [
         "integrations/kubernetes/v7.0.0"
@@ -117,6 +135,7 @@
     "kubernetes:operator-image",
     "kubernetes:operator-chart",
     "kubernetes:delivery-image",
+    "kubernetes:contract-bundles",
     "kubernetes:docs"
   ],
   "schema": "pacto-release-plan/v1"

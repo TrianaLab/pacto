@@ -15,6 +15,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -23,7 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // DefaultRetireAfter is how long an environment that stopped being desired
@@ -240,6 +241,10 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 		return corev1.SchemeGroupVersion.WithKind(kind)
 	case kindRoleBinding:
 		return rbacv1.SchemeGroupVersion.WithKind(kind)
+	case kindPacto:
+		return gvkPacto
+	case kindNetworkPolicy:
+		return networkingv1.SchemeGroupVersion.WithKind(kind)
 	}
 	return fluxGVK(kind)
 }

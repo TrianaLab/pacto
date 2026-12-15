@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
 
 // OTLP SpanKind values that denote an outbound call (the span's peer is a

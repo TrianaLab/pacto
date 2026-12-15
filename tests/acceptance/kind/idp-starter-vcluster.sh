@@ -222,7 +222,7 @@ pass "inside the virtual cluster: pacto-operator $CHART_VER Available, Envoy Gat
 
 section "delete_keeps_volume: deleting the XR uninstalls both releases and keeps the volume"
 TIMING_PHASE=delete_keeps_volume
-kubectl -n "$APP_NS" delete "$XRD" "$XR_NAME" --wait=false >/dev/null
+kubectl "${HAND[@]}" -n "$APP_NS" delete "$XRD" "$XR_NAME" --wait=false >/dev/null
 hr_gone() { ! kubectl -n "$APP_NS" get helmreleases.helm.toolkit.fluxcd.io "$1" >/dev/null 2>&1; }
 eventually 200 hr_gone "$XR_NAME-member" || fail "the member HelmRelease was never uninstalled"
 eventually 200 hr_gone "$XR_NAME-vcluster" || fail "the vcluster HelmRelease was never uninstalled"

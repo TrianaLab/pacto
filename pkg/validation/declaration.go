@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 )
 
 // declarationStage keeps a declaration's record and pacto.yaml in step: every
@@ -29,7 +29,7 @@ func declarationStage(result *ValidationResult, c *contract.Contract, rec *contr
 	for _, dep := range c.Dependencies {
 		declared["dependencies["+dep.Name+"].compatibility"] = dep.Compatibility
 	}
-	accepted := make(map[string]bool, len(d.Accepted)+len(d.Requested))
+	accepted := map[string]bool{} // no size hint: a sum of two lengths is an allocation size CodeQL cannot bound
 	for _, l := range []struct {
 		verb string
 		list []contract.InferredAcceptance

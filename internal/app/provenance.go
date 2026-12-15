@@ -14,15 +14,15 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	"github.com/trianalab/pacto/v4/pkg/textcap"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/textcap"
 )
 
 // provenanceRegistry is the registry access a provenance check needs.
@@ -227,7 +227,7 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 	return res
 }
 
-// importOf is the newest accepted import record among refs, read within
+// importOf is the newest accepted or copied import record among refs, read within
 // one registry call's time; nil when none is attached or it cannot be read.
 // ponytail: an unread record shows no import; the copy's own signature
 // check still speaks for the bytes.
@@ -243,7 +243,7 @@ func (p *ProvenanceChecker) importOf(ctx context.Context, repo string, refs []fl
 	}
 	cctx, cancel := context.WithTimeout(ctx, provenanceCallTimeout)
 	defer cancel()
-	a, err := newestAcceptance(cctx, p.reg, repo, digests)
+	a, err := newestAcceptance(cctx, p.reg, repo, digests, importAccepted, importCopied)
 	if err != nil || a.State == "" {
 		return nil
 	}

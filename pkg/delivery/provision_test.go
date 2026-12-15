@@ -10,12 +10,12 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 const pgSchema = `{"type":"object","additionalProperties":false,"properties":{
@@ -469,6 +469,29 @@ func TestDeletionPolicyAdoption(t *testing.T) {
 	} {
 		if c, _ := classifyChange(nil, &tc.r); c.DeletionPolicy != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, c.DeletionPolicy, tc.want)
+		}
+	}
+}
+
+// TestInterfacePortsFillTheRoutePort: a route's port derives from the
+// interface it names: the sibling x-pacto-interface names takes that
+// interface's port, over a port the values set; a name no interface with a
+// port answers, an unset field and a field with no keyword set nothing.
+func TestInterfacePortsFillTheRoutePort(t *testing.T) {
+	doc := map[string]any{"properties": map[string]any{
+		"interface": map[string]any{"x-pacto-interface": "port"}, "host": map[string]any{}}}
+	ifaces := []contract.Interface{{Name: "api", Port: 9090}, {Name: "docs"}}
+	for name, tc := range map[string]struct {
+		values map[string]any
+		port   any
+	}{
+		"named":   {map[string]any{"interface": "api", "port": 8080}, 9090},
+		"no port": {map[string]any{"interface": "docs", "port": 8080}, 8080},
+		"unset":   {map[string]any{"host": "a.b"}, nil},
+	} {
+		interfacePorts(tc.values, doc, ifaces)
+		if tc.values["port"] != tc.port {
+			t.Errorf("%s: port %v, want %v", name, tc.values["port"], tc.port)
 		}
 	}
 }

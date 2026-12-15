@@ -21,15 +21,15 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch/evalsink"
-	"github.com/trianalab/pacto/v4/internal/runtimewatch/kubesink"
-	"github.com/trianalab/pacto/v4/pkg/evidence"
-	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch/evalsink"
+	"github.com/trianalab/pacto/v5/internal/runtimewatch/kubesink"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 type nopCollector struct{}

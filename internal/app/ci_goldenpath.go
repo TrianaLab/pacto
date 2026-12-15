@@ -9,13 +9,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // maxUpgradeSample bounds the services behind a golden path whose upgrade
@@ -203,8 +203,8 @@ func (s *Service) upgradeSides(ctx context.Context, snap *fleet.FleetSnapshot, s
 	if err != nil {
 		return nil, nil, nil, false
 	}
-	b, errB := skeletonFiles(base.FS, skeleton)
-	t, errT := skeletonFiles(theirs, skeleton)
+	b, errB := s.skeletonFiles(ctx, base.FS, skeleton, nil, false)
+	t, errT := s.skeletonFiles(ctx, theirs, skeleton, nil, false)
 	return b, t, copiedFiles(mine.FS), errB == nil && errT == nil
 }
 

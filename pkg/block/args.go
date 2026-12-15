@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"path"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // AcceptArg is one dependency range a change accepts, as the block tools
@@ -39,13 +39,16 @@ type ChangeArgs struct {
 	OnBehalfOf string         `json:"on_behalf_of"`
 	// AcceptVulnerability is the vulnerability a service owner accepts.
 	AcceptVulnerability *AcceptVulnerability `json:"accept_vulnerability"`
+	// Origin is the surface that drew the change: canvas, or empty.
+	Origin string `json:"origin"`
 }
 
 // startArgs is a change's start: exactly one key, each the
 // kernel's start of the same name.
 type startArgs struct {
 	Scratch *struct {
-		Dir string `json:"dir"`
+		Dir        string            `json:"dir"`
+		Interfaces []InlineInterface `json:"interfaces"`
 	} `json:"scratch"`
 	Workload   *string     `json:"workload"`
 	Inferred   *string     `json:"inferred"`
@@ -54,8 +57,9 @@ type startArgs struct {
 	Catalog    *string     `json:"catalog"`
 	Import     *string     `json:"import"`
 	External   *struct {
-		Identity string `json:"identity"`
-		Offering string `json:"offering"`
+		Identity   string            `json:"identity"`
+		Offering   string            `json:"offering"`
+		Interfaces []InlineInterface `json:"interfaces"`
 	} `json:"external"`
 	UpgradeOrigin *struct {
 		To string `json:"to"`
@@ -67,7 +71,7 @@ type startArgs struct {
 }
 
 // StartKeys are the keys a start takes, as the tool documents them.
-const StartKeys = "scratch {dir}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
+const StartKeys = "scratch {dir} or {interfaces: [{name, port, protocol}]}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering, interfaces}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
 
 // startOf is the kernel start raw names: nil for none, a refusal for an
 // unknown key or more than one start.
@@ -90,10 +94,10 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	}
 	s := &Start{Workload: a.Workload, Wrap: a.Wrap, Inferred: ref(a.Inferred), GoldenPath: ref(a.GoldenPath), Catalog: ref(a.Catalog), Import: ref(a.Import)}
 	if a.Scratch != nil {
-		s.Scratch = &Scratch{Dir: a.Scratch.Dir}
+		s.Scratch = &Scratch{Dir: a.Scratch.Dir, Interfaces: a.Scratch.Interfaces}
 	}
 	if a.External != nil {
-		s.External = &ExternalRef{Identity: a.External.Identity, Offering: a.External.Offering}
+		s.External = &ExternalRef{Identity: a.External.Identity, Offering: a.External.Offering, Interfaces: a.External.Interfaces}
 	}
 	if a.UpgradeOrigin != nil {
 		s.UpgradeOrigin = ref(&a.UpgradeOrigin.To)
@@ -132,7 +136,10 @@ func (a ChangeArgs) goldenPathOptions(start *Start) error {
 // no known key or more than one.
 func (a ChangeArgs) Change() (Change, error) {
 	c := Change{Kind: Kind(a.Kind), Name: a.Name, Registry: a.Registry, Version: a.Version, Owner: a.Owner,
-		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf}
+		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf, Origin: a.Origin}
+	if a.Origin != "" && a.Origin != OriginCanvas {
+		return c, refusal.New(refusal.ArgumentInvalid, "origin", "origin is "+OriginCanvas+" or empty, never "+a.Origin)
+	}
 	start, err := startOf(a.Start)
 	if err != nil {
 		return c, err

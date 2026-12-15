@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/predicate"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/predicate"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // The signed settings declaration: the installation's whole values
@@ -99,7 +101,9 @@ func SignSettings(ctx context.Context, s Signer, d SettingsDeclaration) ([]byte,
 
 // OpenDeclaration verifies the declaration bundle of kind ("" for the
 // settings) with verify and returns it, once its subject is the digest of
-// its values: one that declares another kind is refused.
+// its values: one that declares another kind is refused, and so is one
+// whose values carry a credential (block.SecretInBlock), so a declaration
+// pushed around the block kernel is never applied with a secret in it.
 func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) error) (SettingsDeclaration, error) {
 	var st SettingsStatement
 	if _, err := openStatement(bundle, PredicateSettings, &st); err != nil {
@@ -114,6 +118,9 @@ func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) erro
 	want := settingsSubject(st.Predicate.Values)[0]
 	if len(st.Subject) != 1 || st.Subject[0].Name != want.Name || st.Subject[0].Digest["sha256"] != want.Digest["sha256"] {
 		return SettingsDeclaration{}, errors.New("its subject is not the digest of the values it carries")
+	}
+	if r := block.RefuseSecrets(block.ScanSecrets(map[string][]byte{"settings.yaml": []byte(st.Predicate.Values)}, time.Now(), nil)); r != nil { // a declaration carries no exception
+		return SettingsDeclaration{}, r
 	}
 	return st.Predicate, nil
 }
@@ -134,4 +141,26 @@ func NewestTag(tags []string, prefix string) (string, int) {
 		}
 	}
 	return newest, high
+}
+
+// SettingsValuesTag tags the values of the newest verified settings
+// declaration the operator pushes to <registry>/pacto-settings-values, the
+// artifact a GitOps tool that applies Pacto's release reads.
+const SettingsValuesTag = "values"
+
+// SettingsGitOpsPath is how the GitOps tool product ("Argo CD" or "Flux")
+// that applies Pacto's release reads the settings Pacto publishes (OCIOps),
+// so a published change reaches the release with no helm upgrade and no
+// Git commit. The operator applies the newest verified declaration to the
+// <deployment>-settings ConfigMap, which Flux watches through a
+// HelmRelease's valuesFrom, and pushes its values to valuesRepo (an OCI
+// repository) at SettingsValuesTag, which Argo CD reads as a values source.
+func SettingsGitOpsPath(product, namespace, deployment, valuesRepo string) string {
+	if product == "Argo CD" {
+		return "the Application reads the chart values from a second source {repoURL: oci://" + valuesRepo + ", targetRevision: " +
+			SettingsValuesTag + ", ref: values} with helm.valueFiles [$values/values.yaml], which the operator pushes from the signed declaration in OCI; Git holds no setting"
+	}
+	return "a Flux HelmRelease reads the chart keys from spec.valuesFrom [{kind: ConfigMap, name: " + deployment +
+		"-settings, valuesKey: values.yaml}] in " + namespace + ", which the operator writes from the signed declaration in OCI and Flux watches, " +
+		"so a published change upgrades the release; Git holds no setting"
 }

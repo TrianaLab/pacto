@@ -8,15 +8,17 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // guardedKs is the Kustomization applying the payments OCIRepository,
@@ -259,4 +261,26 @@ func TestMediatedHelmReleaseUnchanged(t *testing.T) {
 	if err1 != nil || err2 != nil || x != y || x.Reason != "PointerOnly" {
 		t.Fatalf("%+v %+v %v %v", x, y, err1, err2)
 	}
+	// Pacto's pod labels of a default-deny environment leave it mediated;
+	// any other postRenderer overrides what runs.
+	labels := delivery.FluxApplierObjects(delivery.FluxApplierInput{Chart: true, PodLabels: map[string]string{"a": "b"}})[1]["spec"].(map[string]any)["postRenderers"]
+	_ = unstructured.SetNestedField(a.hr.Object, runtime.DeepCopyJSONValue(jsonValue(t, labels)), "spec", "postRenderers")
+	if m, _ := (Cluster{}).mediated(t.Context(), ns, delivery.StageSpec{}, a); m.Reason != "PointerOnly" {
+		t.Fatalf("pod labels: %+v", m)
+	}
+	_ = unstructured.SetNestedSlice(a.hr.Object, []any{map[string]any{"kustomize": map[string]any{}}}, "spec", "postRenderers")
+	if m, _ := (Cluster{}).mediated(t.Context(), ns, delivery.StageSpec{}, a); m.Reason != "ApplierOverrides" {
+		t.Fatalf("another postRenderer: %+v", m)
+	}
+}
+
+// jsonValue is v as the apiserver decodes it.
+func jsonValue(t *testing.T, v any) any {
+	t.Helper()
+	var out any
+	raw, _ := json.Marshal(v)
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

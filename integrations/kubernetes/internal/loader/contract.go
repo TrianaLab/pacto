@@ -20,7 +20,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // LoadResult contains the parsed contract, raw bytes, and bundle filesystem.
@@ -62,6 +62,13 @@ type Option func(*Loader)
 // configuration refs with kc instead of NewOCIPuller's default chain.
 func WithKeychain(kc authn.Keychain) Option {
 	return func(l *Loader) { l.oci.keychain = kc }
+}
+
+// WithSecretApprover makes the Loader honour a secret exception in a bundle
+// it pulls only when approve names the person who signed it
+// (settingsdecl.SecretApprover); without it no exception counts.
+func WithSecretApprover(approve func(ctx context.Context, repo, digest string) string) Option {
+	return func(l *Loader) { l.oci.secretApprover = approve }
 }
 
 // Keychain is the keychain l pulls with for auth (nil: its own), for a client

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
 
 // imgRepo is the image repository the reader tests attach evidence to.

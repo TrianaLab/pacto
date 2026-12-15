@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // MaxPlacementRevisions caps the revisions listed per environment group.

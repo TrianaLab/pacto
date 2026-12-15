@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // diffEnvironments reports environments added and removed by name and, for an

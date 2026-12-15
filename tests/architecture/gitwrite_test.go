@@ -271,7 +271,7 @@ func TestGitExportOnlyFromLocalSurfaces(t *testing.T) {
 }
 
 func TestGitExportScannerFlags(t *testing.T) {
-	const module = "github.com/trianalab/pacto/v4"
+	const module = "github.com/trianalab/pacto/v5"
 	imp := "import \"" + module + "/internal/gitexport\"\n"
 	cases := []struct {
 		name, rel, src string

@@ -16,15 +16,15 @@ import (
 	"k8s.io/client-go/rest"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/internal/k8sclient"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/contractview"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/doc"
-	"github.com/trianalab/pacto/v4/pkg/graph"
-	"github.com/trianalab/pacto/v4/pkg/lock"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contractview"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/doc"
+	"github.com/trianalab/pacto/v5/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // Service is the application service container. It holds injected dependencies
@@ -56,6 +56,12 @@ type Service struct {
 	// for suite check 9 (gencatalogpack's crossplane render); nil leaves
 	// the check not run.
 	BlockRender block.RenderFunc
+	// RegistryIndex makes the fleet's registry sources read a repository's
+	// tags through one shared registry index (pkg/ociindex) over the
+	// environment's credentials, synced by delta, instead of listing it on
+	// every build. The pacto binary sets it; a Service over a test store
+	// leaves it off and lists through its store.
+	RegistryIndex bool
 
 	// sys holds the side effects the methods reach for; read it through env.
 	sys sysDeps
@@ -91,6 +97,9 @@ type fleetState struct {
 	// and the last collection of each live source read through it, so a
 	// long-running process serves an unreachable cluster stale.
 	k8sLast sync.Map
+	// revisions is the registry index the fleet's registry sources read
+	// tags through, so a long-running process syncs it by delta.
+	revisions revisionIndex
 }
 
 // sysDeps are the clock, filesystem, entropy and network the Service touches. A

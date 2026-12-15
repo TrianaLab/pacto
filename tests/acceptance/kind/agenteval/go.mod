@@ -1,16 +1,16 @@
 // The blind agent evaluation is its own module, so the model SDK it needs
 // never enters Pacto's root go.mod: Pacto does not depend on an LLM to build,
 // test or release. It runs once, locally (README.md); no pipeline builds it.
-module github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval
+module github.com/trianalab/pacto/v5/tests/acceptance/kind/agenteval
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.17.0
 	github.com/google/go-containerregistry v0.22.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/opencontainers/image-spec v1.1.1
-	github.com/trianalab/pacto/v4 v4.0.0
+	github.com/trianalab/pacto/v5 v5.0.0
 	k8s.io/api v0.37.2
 	k8s.io/apimachinery v0.37.2
 	k8s.io/client-go v0.37.2
@@ -101,9 +101,9 @@ require (
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
@@ -122,4 +122,4 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 )
 
-replace github.com/trianalab/pacto/v4 => ../../../..
+replace github.com/trianalab/pacto/v5 => ../../../..

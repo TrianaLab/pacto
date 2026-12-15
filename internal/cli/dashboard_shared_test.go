@@ -23,7 +23,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 	"k8s.io/client-go/tools/cache"
 
-	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/authn"
 )
 
 var (

@@ -35,13 +35,13 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
-	"github.com/trianalab/pacto/v4/pkg/signing"
-	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 const deliveryNS = "pacto-delivery"
@@ -494,6 +494,21 @@ func TestLadderRecordFloodBounded(t *testing.T) {
 	le.pass(t)
 	if got := len(le.reviews) - n; got != 1 {
 		t.Fatalf("reviews this pass %d, want bob's only", got)
+	}
+}
+
+// TestLadderRepositoryNobodyWroteReadsInFull: an approvals repository no
+// ladder record was ever written to (the registry answers NAME_UNKNOWN) is
+// a ladder read in full with no record, never a partial pass. The promoter
+// raises the delete of an environment nothing declares only after a pass
+// read in full, so a missing repository stalled every person's retire once
+// approver signers were configured (found on #654, kind
+// environment-offerings-lifecycle).
+func TestLadderRepositoryNobodyWroteReadsInFull(t *testing.T) {
+	le := newLadderEnv(t)
+	le.r.LadderRepository = le.reg.host + "/acme/never-written-approvals"
+	if v := le.pass(t); v.Completeness != fleet.CompletenessComplete || v.LadderUnread != "" || len(v.Confirmed) != 0 {
+		t.Fatalf("view %+v", v)
 	}
 }
 

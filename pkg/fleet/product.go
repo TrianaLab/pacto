@@ -2,15 +2,16 @@ package fleet
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
 )
 
 // ProductSchemaVersion is the wire version of the product-oriented dashboard API
@@ -1267,9 +1268,77 @@ type AttentionItem struct {
 // MCP tool that performs it and the CLI command a person runs. The caller's
 // own permissions still decide whether the operation happens.
 type NextAction struct {
-	Verb string `json:"verb" enum:"edit-contract,declare,accept,claim,approve-cluster" doc:"The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster"`
-	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_block_plan" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
-	CLI  string `json:"cli" doc:"The CLI command a person runs for this step"`
+	Verb string `json:"verb" enum:"edit-contract,declare,accept,claim,approve-cluster,provision" doc:"The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster. provision plans a provision Operation on the Stage of the item's service, which re-provisions, renews or resizes its resources where the provider's adapter runs"`
+	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_block_plan,pacto_delivery_operation_plan" doc:"The MCP tool that performs the operation, set only when the server answering registers it and, with args, only when Pacto knows the exact call"`
+	// Args are the exact arguments of the tool call, when the call needs
+	// more than the item names.
+	Args *OperationArgs `json:"args,omitempty" doc:"The exact arguments of the tool call, set with tool when the call needs more than the item names; never a kubectl command"`
+	CLI  string         `json:"cli" doc:"The CLI command a person runs for this step"`
+	// stage is the service and environment whose Stage a provision runs
+	// on, until ResolveStages finds it; an action that still holds one
+	// names no tool.
+	stage *provisionStage
+}
+
+// OperationArgs are the arguments of a pacto_delivery_operation_plan call,
+// named as the tool names them.
+type OperationArgs struct {
+	Type      string `json:"type" doc:"The operation type"`
+	Namespace string `json:"namespace" doc:"The namespace of the Stage"`
+	Stage     string `json:"stage" doc:"The Stage"`
+}
+
+// provisionStage is the service and environment a provision action's Stage
+// delivers.
+type provisionStage struct{ service, environment string }
+
+// provisionType is the provision operation type the delivery API plans.
+const provisionType = "delivery.pacto.trianalab.io/provision"
+
+// provisionAction is the action of an item a provision Operation fixes: one
+// on the Stage that delivers service in environment, a call ResolveStages
+// completes. Until then a person lists the service's Stages first.
+func provisionAction(service, environment string) *NextAction {
+	if environment == "" {
+		return nil
+	}
+	return &NextAction{Verb: "provision", Tool: "pacto_delivery_operation_plan", CLI: "pacto delivery status --service " + service,
+		stage: &provisionStage{service, environment}}
+}
+
+// ResolveStages completes the provision action of every item whose Stage
+// stage finds, given the service and environment, into the exact operation
+// call, asking stage once per service and environment; a nil stage finds
+// none. An action stage does not find keeps no tool: KeepServedTools clears
+// it. It replaces each completed action with a copy.
+func ResolveStages(ctx context.Context, items []AttentionItem, stage func(ctx context.Context, service, environment string) (namespace, name string, ok bool)) {
+	if stage == nil {
+		return
+	}
+	type found struct {
+		ns, name string
+		ok       bool
+	}
+	seen := map[provisionStage]found{}
+	for i := range items {
+		a := items[i].NextAction
+		if a == nil || a.stage == nil {
+			continue
+		}
+		f, asked := seen[*a.stage]
+		if !asked {
+			f.ns, f.name, f.ok = stage(ctx, a.stage.service, a.stage.environment)
+			seen[*a.stage] = f
+		}
+		if !f.ok {
+			continue
+		}
+		c := *a
+		c.stage = nil
+		c.Args = &OperationArgs{Type: provisionType, Namespace: f.ns, Stage: f.name}
+		c.CLI = "pacto delivery plan --type provision --stage " + f.name + " -n " + f.ns
+		items[i].NextAction = &c
+	}
 }
 
 // editContract is the action of every item whose next step is a contract
@@ -1314,13 +1383,14 @@ func (d *EntityDetail) KeepServedTools(served func(string) bool) {
 // CLI and the dashboard.
 func NoTools(string) bool { return false }
 
-// keepServed is a with its tool cleared when served does not register it.
+// keepServed is a with its tool cleared when served does not register it
+// or its call is not exact yet (a Stage nobody found).
 func (a *NextAction) keepServed(served func(string) bool) *NextAction {
-	if a == nil || a.Tool == "" || served(a.Tool) {
+	if a == nil || a.Tool == "" || served(a.Tool) && a.stage == nil {
 		return a
 	}
 	c := *a
-	c.Tool = ""
+	c.Tool, c.Args = "", nil
 	return &c
 }
 

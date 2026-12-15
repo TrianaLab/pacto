@@ -17,14 +17,14 @@ import (
 	"k8s.io/client-go/rest"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v5/internal/app"
 
-	"github.com/trianalab/pacto/v4/pkg/dashboard"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 )
 
 // installHub is a hub whose pending member eu-prod publishes, and whose
@@ -90,6 +90,10 @@ func TestClusterInstallChartDigest(t *testing.T) {
 	out, errOut, err := runRoot(t, e.d, nil, "cluster", "install", "--from", "flux", "--detected", det, "--chart-digest", chartDigest)
 	if err != nil || !strings.Contains(out, "digest: "+chartDigest+"\n") || strings.Contains(out, "tag: 4.6.0") || strings.Contains(errOut, "warning") {
 		t.Fatalf("flux --chart-digest %v %q %q", err, out, errOut)
+	}
+	out, errOut, err = runRoot(t, e.d, nil, "cluster", "install", "--from", "argocd", "--detected", det, "--chart-digest", chartDigest)
+	if err != nil || !strings.Contains(out, "targetRevision: "+chartDigest+"\n") || strings.Contains(errOut, "by version") {
+		t.Fatalf("argocd --chart-digest %v %q %q", err, out, errOut)
 	}
 }
 

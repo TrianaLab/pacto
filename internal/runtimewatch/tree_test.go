@@ -19,7 +19,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 var treeNow = time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)

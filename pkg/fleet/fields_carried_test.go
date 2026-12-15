@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 const carriedDigest = "sha256:7c1d2e3f4a5b6c7d8e9f00112233445566778899aabbccddeeff001122334455"

@@ -190,6 +190,10 @@ Controller arguments derived from values
 {{- else }}
 - --metrics-bind-address=0
 {{- end }}
+{{- if include "pacto-operator.changeRecorder" . }}
+- --change-recorder-cert-dir=/etc/pacto/change-recorder
+- --change-recorder-own-namespaces={{ include "pacto-operator.changeRecorder.ownNamespaces" . | fromYamlArray | join "," }}
+{{- end }}
 {{- if or .Values.controller.watchNamespaces .Values.controller.watchNamespace }}
 - --watch-namespaces={{ include "pacto-operator.watchNamespaces" . | fromYamlArray | join "," }}
 {{- end }}
@@ -201,6 +205,18 @@ Controller arguments derived from values
 {{- end }}
 {{- with .Values.registry }}
 - --registry={{ . }}
+{{- end }}
+{{- with .Values.selfContracts }}
+- --self-contracts={{ . }}
+{{- end }}
+{{- if include "pacto-operator.starterImport" . }}
+- --starter-catalog-import
+{{- with .Values.starterCatalog.ref }}
+- --starter-catalog-ref={{ . }}
+{{- end }}
+{{- if .Values.starterCatalog.trustKey }}
+- --starter-catalog-trust-configmap={{ include "pacto-operator.fullname" . }}-starter-catalog
+{{- end }}
 {{- end }}
 {{- with .Values.installationKeyAlgorithm }}{{ if ne . "ed25519" }}
 - --installation-key-algorithm={{ . }}
@@ -272,8 +288,10 @@ Controller arguments derived from values
 {{- with (dig "environments" list $allow) }}
 - --member-allow-environments={{ join "," . }}
 {{- end }}
-- --delivery-policy-configmap={{ include "pacto-operator.delivery.namespace" . }}/pacto-delivery-identities
 - --recorded-ttl={{ .Values.delivery.recorder.operationTTL }}
+{{- end }}
+{{- with include "pacto-operator.approverPolicy" . }}
+- --delivery-policy-configmap={{ . }}
 {{- end }}
 {{- if include "pacto-operator.delivery.pinSigner" . }}
 - --recorder-trust-file=/etc/pacto/member-recorder/pin-signer.yaml
@@ -850,6 +868,11 @@ ports:
     containerPort: {{ .metrics }}
     protocol: TCP
   {{- end }}
+  {{- if .webhook }}
+  - name: webhook
+    containerPort: 9443
+    protocol: TCP
+  {{- end }}
   - name: health
     containerPort: 8081
     protocol: TCP
@@ -1232,6 +1255,15 @@ Whether the level is observe: read-only, so every rule that writes outside the
 release namespace is left out. Named profileObserve because $observe in
 clusterrole.yaml is the namespace auto-observe feature.
 */}}
+{{/*
+Whether the operator imports the starter catalog on install: starterCatalog.import
+with a registry to copy it into, never under profile observe, which writes
+nothing to the registry beyond its own records.
+*/}}
+{{- define "pacto-operator.starterImport" -}}
+{{- if and (dig "import" true (.Values.starterCatalog | default dict)) .Values.registry (not (include "pacto-operator.profileObserve" .)) }}true{{ end }}
+{{- end }}
+
 {{- define "pacto-operator.profileObserve" -}}
 {{- if eq (include "pacto-operator.level" .) "observe" }}true{{ end }}
 {{- end }}
@@ -1675,6 +1707,20 @@ release whose values predate delivery.remote takes them too.
 {{- end }}
 
 {{/*
+namespace/name of the ConfigMap whose approver signers (policy.json) verify
+a published settings declaration, agent-access grant, adoption step or
+member request, wherever a registry is set: with delivery on, delivery's
+identity policy (member-intake-rbac.yaml grants its read); with delivery
+off, <fullname>-approver-signers (approver-signers.yaml), built from
+delivery.identities.signers alone.
+*/}}
+{{- define "pacto-operator.approverPolicy" -}}
+{{- if include "pacto-operator.memberStreams" . }}{{ include "pacto-operator.delivery.namespace" . }}/pacto-delivery-identities
+{{- else if .Values.registry }}{{ .Release.Namespace }}/{{ include "pacto-operator.fullname" . }}-approver-signers
+{{- end }}
+{{- end }}
+
+{{/*
 Whether the join block lists the Stages that record a stream: delivery
 renders with a registry. The operator then reads Stages (the member-intake
 ClusterRole).
@@ -1697,6 +1743,35 @@ Whether a cluster-scoped need remains, so the ClusterRole renders: no
 namespace list, the node agent, the dashboard with delivery on, a member or
 the adoption namespace selector.
 */}}
+{{/*
+Whether the change recorder is installed: changeRecorder.enabled with a
+registry its records go to. A namespace-scoped install (scope namespace)
+renders no cluster-scoped object, so no webhook configuration either.
+*/}}
+{{- define "pacto-operator.changeRecorder" -}}
+{{- if and .Values.changeRecorder.enabled .Values.registry (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The namespaces of Pacto's own controllers, whose writes the change recorder
+leaves out: the release, delivery and node agent namespaces.
+*/}}
+{{- define "pacto-operator.changeRecorder.ownNamespaces" -}}
+{{- list .Release.Namespace .Values.delivery.namespace .Values.nodeAgent.namespace | compact | uniq | toYaml }}
+{{- end }}
+
+{{/*
+A CEL expression true for a request a service account in those namespaces
+makes.
+*/}}
+{{- define "pacto-operator.changeRecorder.ownMatch" -}}
+{{- $out := list }}
+{{- range include "pacto-operator.changeRecorder.ownNamespaces" . | fromYamlArray }}
+{{- $out = append $out (printf "request.userInfo.username.startsWith('system:serviceaccount:%s:')" .) }}
+{{- end }}
+{{- join " || " $out }}
+{{- end }}
+
 {{- define "pacto-operator.clusterScoped" -}}
 {{- if or (not (include "pacto-operator.watchNamespaces" . | fromYamlArray)) .Values.nodeAgent.enabled (and (include "pacto-operator.dashboardEnabled" .) (include "pacto-operator.dashboardDeliveryNamespace" .)) (include "pacto-operator.member" .) (include "pacto-operator.namespaceGuard" .) (dig "gate" "namespaceSelector" "" (.Values.adoption | default dict)) }}true{{ end }}
 {{- end }}

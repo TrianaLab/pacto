@@ -21,7 +21,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/runtimefacts"
+	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
 )
 
 // ProcFS is the slice of the host /proc the scanner reads. fs.FS has no

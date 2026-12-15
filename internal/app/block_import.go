@@ -15,17 +15,17 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/diff"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // What an import writes beside the bytes it copies, and the publisher's
@@ -45,6 +45,10 @@ const (
 	// person accepts by importing again.
 	importAccepted = "accepted"
 	importDraft    = "draft"
+	// importCopied is the record a catalog publish attaches to each bundle
+	// it copied or rewrote: where it came from, shown and never an
+	// acceptance.
+	importCopied = "copied"
 	// trustedBySettings and trustedByRun say who trusted the signer.
 	trustedBySettings = "blocks.publishers"
 	trustedByRun      = "this run"
@@ -104,7 +108,7 @@ type importDraftOf struct {
 }
 
 // importPlanner is the import start of a consumed kind (offering, golden
-// path): a block of that kind another installation published, copied by
+// path, environment offering, a canonical interface and its adapters): a block of that kind another installation published, copied by
 // digest after its signer was judged against the publishers this
 // installation trusts for the kind and the suite ran here.
 type importPlanner struct {
@@ -142,7 +146,14 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 // declarations are the acceptance; the files add the overlay.
 func (s *Service) importEntry(ctx context.Context, kind block.Kind, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
 	j, refused := s.judgeImport(ctx, ref, kind)
-	if len(refused) == 0 && j.b.Kind != kind {
+	switch {
+	case len(refused) > 0 || j.b.Kind == kind:
+	case kind == block.KindEnvironmentOffering && j.b.Kind == block.KindOffering:
+		// An environment offering is an offering that produces a cluster.
+		if !producesCluster(j.b) {
+			refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is an offering that produces no cluster: import it with pacto block plan offering/<name> --start import:"+ref.String())}
+		}
+	default:
 		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is a "+string(j.b.Kind)+
 			" block: import it with pacto block plan "+string(j.b.Kind)+"/<name> --start import:"+ref.String())}
 	}
@@ -256,7 +267,7 @@ func (s *Service) judgeImport(ctx context.Context, ref block.Ref, kind block.Kin
 		return j, []refusal.Refusal{*re}
 	}
 	j.b = b
-	j.report = k.Test(ctx, src, block.TestOptions{})
+	j.report = k.Test(block.WithSecretApprover(ctx, s.secretApprover(ctx, src)), src, block.TestOptions{})
 	j.verdict = b.Provenance.Verdict
 	var out []refusal.Refusal
 	for _, c := range j.report.Checks {
@@ -265,6 +276,26 @@ func (s *Service) judgeImport(ctx context.Context, ref block.Ref, kind block.Kin
 		}
 	}
 	return j, out
+}
+
+// secretApprover is who may grant the secret exceptions src carries: a
+// person the installation signer policy lets approve, whose keyless
+// signature on src verifies (publish.SecretApprover). The policy is the one
+// the caller's signing read, else the one the cluster serves; with none read
+// nobody grants an exception, whatever signed src. Suite check 15 asks it
+// only when an exception names a finding.
+func (s *Service) secretApprover(ctx context.Context, src block.Ref) block.SecretApprover {
+	return func() string {
+		caller := BlockCallerOf(ctx)
+		policy := caller.Declare.Signing.Policy
+		if policy == nil && caller.Declare.Dynamic != nil {
+			policy, _, _ = readSignerPolicy(ctx, caller.Declare.Dynamic)
+		}
+		if policy == nil {
+			return ""
+		}
+		return publish.SecretApprover(ctx, s.store(caller.Declare), src.Repo, src.Digest, *policy)
+	}
 }
 
 // pinImport is ref pinned to the digest its tag names now; a ref with
@@ -424,7 +455,7 @@ func (s *Service) unsignedAccepted(ctx context.Context, repo, digest string) boo
 // personAccepted is the acceptance referrer d of repo, and whether it is
 // accepted and signed by a person (personSigned).
 func (s *Service) personAccepted(ctx context.Context, reg publish.Registry, repo, d string, tm *root.TrustedMaterial) (importAcceptance, bool, error) {
-	acc, err := newestAcceptance(ctx, reg, repo, []string{d})
+	acc, err := newestAcceptance(ctx, reg, repo, []string{d}, importAccepted)
 	if err != nil || acc.State != importAccepted {
 		return acc, false, err
 	}
@@ -694,10 +725,10 @@ func (s *Service) newestPersonAccepted(ctx context.Context, reg publish.Registry
 	return best, nil
 }
 
-// newestAcceptance is the newest accepted import among the acceptance
-// referrers digests of repo, at most maxImportReferrers of them read; the
-// zero acceptance when none is accepted. An agent's draft never is.
-func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, digests []string) (importAcceptance, error) {
+// newestAcceptance is the newest import record in one of states among the
+// acceptance referrers digests of repo, at most maxImportReferrers of them
+// read; the zero acceptance when none is. An agent's draft never is.
+func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, digests []string, states ...string) (importAcceptance, error) {
 	var best importAcceptance
 	for _, d := range digests[:min(len(digests), maxImportReferrers)] {
 		raw, _, err := reg.Layer(ctx, repo, d)
@@ -705,7 +736,7 @@ func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, di
 			return importAcceptance{}, err
 		}
 		var a importAcceptance
-		if json.Unmarshal(raw, &a) == nil && a.State == importAccepted && a.AcceptedAt > best.AcceptedAt {
+		if json.Unmarshal(raw, &a) == nil && slices.Contains(states, a.State) && a.AcceptedAt > best.AcceptedAt {
 			best = a
 		}
 	}
@@ -743,16 +774,23 @@ func isImportType(artifactType string) bool {
 	return artifactType == blockAcceptanceType || artifactType == blockOverlayType
 }
 
-// canonicalPlanner plans the interface and adapter kinds: a block another
+// canonicalPlanner plans the interface and adapter kinds: a brand-new one
+// (start scratch, planCanonicalScratch), a block another
 // installation published, imported by digest (start import), or a signed
 // catalog copied into the registry with every interface, adapter and
 // offering it lists (start catalog), and an adapter drafted from an
-// inferred offering (start inferred, adapterPlanner).
+// inferred offering (start inferred, adapterPlanner), and an edit of a
+// published revision (edit paths, with no start or a revision start).
 type canonicalPlanner struct{ importPlanner }
 
 // Plan plans c through the engine its start names.
 func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if editsCanonical(c) {
+		return planCanonicalEdit(ctx, pl.s, c)
+	}
 	switch c.Start.Name() {
+	case "scratch":
+		return planCanonicalScratch(c)
 	case "import":
 		return pl.importPlanner.Plan(ctx, c)
 	case "catalog":
@@ -765,9 +803,19 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 	return block.Plan{}, block.NoStart(c)
 }
 
-// Publish copies the imported block or the catalog p planned.
+// Publish copies the imported block or the catalog p planned, or publishes
+// the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsCanonical(p.Change) {
+		return publishCanonicalEdit(ctx, pl.s, p, a)
+	}
 	switch p.Change.Start.Name() {
+	case "scratch":
+		d, err := planCanonicalScratch(p.Change)
+		if err != nil {
+			return block.Ref{}, err
+		}
+		return publishNew(ctx, pl.s, p, d, a, "the new "+string(p.Change.Kind))
 	case "import":
 		return pl.importPlanner.Publish(ctx, p, a)
 	case "catalog":

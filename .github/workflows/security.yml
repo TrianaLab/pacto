@@ -22,6 +22,8 @@ name: Security
 on:
   pull_request:
     branches: [main]
+  # The merge queue runs every required check again on the queued merge commit.
+  merge_group:
   push:
     branches: [main]
   schedule:
@@ -32,7 +34,8 @@ permissions:
 
 concurrency:
   group: security-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Each queued merge commit has its own ref; never cancel one from here.
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   govulncheck:
@@ -61,13 +64,13 @@ jobs:
           (cd integrations/kubernetes && govulncheck -format sarif -tags kms ./...) > govulncheck-k8s.sarif
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: govulncheck.sarif
           category: govulncheck
       - name: Upload operator module SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: govulncheck-k8s.sarif
           category: govulncheck-k8s
@@ -160,7 +163,7 @@ jobs:
             "local/scan:${{ github.sha }}"
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: trivy.sarif
           category: ${{ matrix.image == 'cli' && 'trivy-image' || format('trivy-image-{0}', matrix.image) }}

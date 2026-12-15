@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // codesOf is the codes of refused, in order.
@@ -202,6 +202,12 @@ func TestNameTakenByAnotherBlock(t *testing.T) {
 	broken := (&fakeRegistry{}).add(svc)
 	broken.err = errors.New("unreadable")
 	if err := plan(broken, KindOffering); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatal(err)
+	}
+	// An environment offering is published as the offering it is: its
+	// offering's repository is its own.
+	offering := (&fakeRegistry{}).add(Block{Ref: pinned("reg.io/acme/pg"), Kind: KindOffering, Name: "pg"})
+	if err := plan(offering, KindEnvironmentOffering); err != nil {
 		t.Fatal(err)
 	}
 }

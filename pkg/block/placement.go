@@ -9,7 +9,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // Placement is a placement document: one target of one environment. An
@@ -109,7 +109,9 @@ func (m PlatformMap) CheckPlacement(p Placement) []refusal.Refusal {
 // carries from its limits, labelled with the labelling contract (block
 // placement/<name>, environment e): the namespace with its labels and
 // node selector, a ResourceQuota, a LimitRange and a default-deny
-// NetworkPolicy, each only when the limits set it. A target with no namespace carries none.
+// NetworkPolicy over ingress and egress with the kube-dns egress every pod
+// keeps, each only when the limits set it, and each annotated
+// AnnotationFrom placement/<name>. A target with no namespace carries none.
 func EnvironmentObjects(name string, m PlatformMap, p Placement) []Object {
 	ns := p.Target.Namespace
 	e := m.environment(p.Environment)
@@ -153,9 +155,13 @@ func EnvironmentObjects(name string, m PlatformMap, p Placement) []Object {
 		out = append(out, obj("v1", "LimitRange", ns, nil, map[string]any{"limits": limits}))
 	}
 	if l.DefaultDeny {
+		dns := obj("networking.k8s.io/v1", "NetworkPolicy", ns, nil,
+			map[string]any{"podSelector": map[string]any{}, "policyTypes": []any{"Egress"}, "egress": []any{dnsEgress()}})
+		dns["metadata"].(map[string]any)["name"] = "pacto-" + e.Name + "-dns"
 		out = append(out, obj("networking.k8s.io/v1", "NetworkPolicy", ns, nil,
-			map[string]any{"podSelector": map[string]any{}, "policyTypes": []any{"Ingress", "Egress"}}))
+			map[string]any{"podSelector": map[string]any{}, "policyTypes": []any{"Ingress", "Egress"}}), dns)
 	}
+	annotateFrom(out, NodeID(KindPlacement, name))
 	return out
 }
 

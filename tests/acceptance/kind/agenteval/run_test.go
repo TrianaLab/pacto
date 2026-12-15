@@ -19,7 +19,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
 )
 
 const fakeInstructions = "Pacto fleet server: read before you write."

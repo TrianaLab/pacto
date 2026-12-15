@@ -23,9 +23,9 @@ import (
 
 	orasregistry "oras.land/oras-go/v2/registry"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // Scheme is the only accepted subject scheme: a subject is a remote contract

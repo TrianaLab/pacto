@@ -50,6 +50,7 @@ func TestAdmitDay2ClosedParameters(t *testing.T) {
 		{"rotate needs claim and key", OperationSpec{Type: TypeRotateSecret, Params: Params{Claim: "db"}}, "ParameterRequired"},
 		{"break-glass role from the fixed list", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "cluster-admin", Minutes: 10}}, "ParameterOutOfRange"},
 		{"break-glass within the window", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "edit", Minutes: 61}}, "ParameterOutOfRange"},
+		{"break-glass no shorter than the apiserver's shortest token", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "edit", Minutes: 9}}, "ParameterOutOfRange"},
 		{"break-glass only in the Stage's namespace", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "kube-system", Role: "edit", Minutes: 10}}, "ParameterOutOfRange"},
 		{"break-glass ok", OperationSpec{Type: TypeBreakGlass, Reason: "incident", Params: Params{Namespace: "shop", Role: "edit", Minutes: 10}}, ""},
 		{"a promote is not day-2", OperationSpec{Type: TypePromote, Params: Params{Replicas: int32p(1)}}, ""},

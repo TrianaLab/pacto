@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"gopkg.in/yaml.v3"
 )
 
@@ -38,6 +38,8 @@ var upstreamValues = []string{
 	"RuntimeDefault", "Unconfined", "Localhost", "OnRootMismatch",
 	"Merge", "Strict", "Default", "Unmasked",
 	"Prefix", "Exact", "ImplementationSpecific",
+	// NetworkPolicy port protocols (an interface's network.protocol).
+	"TCP", "UDP", "SCTP",
 	// DNS record types.
 	"A", "AAAA", "CNAME", "TXT",
 	// Composition names a class selects: Kubernetes object names (DNS-1123).
@@ -51,6 +53,7 @@ var upstreamValues = []string{
 	"external-dns",
 	// Crossplane provider API groups the chart refuses as a member grant.
 	"secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io",
+	"OCIRepository", "Application", "HelmRelease", // the applier kinds a Stage block's applyRef names
 }
 
 // releasedValues shipped in a released pactoVersion (2.4 or older) before
@@ -59,6 +62,7 @@ var upstreamValues = []string{
 var releasedValues = []string{
 	"backup-recovery", "ci-cd", "code-quality", "incident-response", "not-done",
 	"at-least-once", "at-most-once", "per-key",
+	"auto-nonbreaking", // the Stage autonomy level the delivery CRD released, which a Stage block's startLevel names
 }
 
 // identifierRoots are the files that hold values a user writes in YAML or

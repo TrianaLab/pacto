@@ -161,7 +161,7 @@ spec:
   startLevel: advise
   gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
 YAML
-  } | kubectl -n "$A" apply -f - >/dev/null
+  } | kubectl "${HAND[@]}" -n "$A" apply -f - >/dev/null
   eventually 120 reconciled "$A" invoices || fail "$A/invoices was never reconciled: $(kubectl -n "$A" get helmrelease invoices -o jsonpath='{.status.conditions}')"
   eventually 60 applier_is "$A" invoices "flux/Adopted/HelmRelease $A/invoices/helm-controller labels" \
     || fail "$A/invoices did not adopt its HelmRelease: $(kubectl -n "$A" get stage invoices -o jsonpath='{.status.applier}')"
@@ -219,7 +219,7 @@ spec:
   startLevel: advise
   gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
 YAML
-  } | kubectl -n "$C" apply -f - >/dev/null
+  } | kubectl "${HAND[@]}" -n "$C" apply -f - >/dev/null
   eventually 60 reconciled "$C" invoices || fail "$C/invoices was never reconciled"
   eventually 60 ready_reason_is "$C" invoices ApplierConflict \
     || fail "$C/invoices is Ready $(ready_reason "$C" invoices), want ApplierConflict: $(kubectl -n "$C" get stage invoices -o jsonpath='{.status.applier}')"
@@ -258,7 +258,7 @@ spec:
   startLevel: advise
   gates: {impact: {declaredConsumersOnly: true}, verify: {window: 3m}}
 YAML
-  } | kubectl -n "$F" apply -f - >/dev/null
+  } | kubectl "${HAND[@]}" -n "$F" apply -f - >/dev/null
   eventually 60 ready_reason_is "$F" invoices ApplierUnreadable || fail "$F/invoices is Ready $(ready_reason "$F" invoices), want ApplierUnreadable"
   eventually 60 published_in "$F" invoices "$V1" || fail "chart 0.1.0 was never verified as published in $F"
   OPF=invoices-foreign

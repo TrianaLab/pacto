@@ -38,6 +38,10 @@ rules:
   - apiGroups: [delivery.pacto.trianalab.io]
     resources: [operations]
     verbs: [get, list, patch]
+  # The Stages a Stage block created, by the UID the private state records.
+  - apiGroups: [delivery.pacto.trianalab.io]
+    resources: [stages]
+    verbs: [delete]
   {{- if $delete }}
   - apiGroups: [""]
     resources: [namespaces]
@@ -60,10 +64,9 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ .Release.Namespace }}
-{{- if $delete }}
 ---
 # The promoter's private state, the only record of the namespaces Pacto
-# created and their UIDs.
+# created and the Stages a Stage block created, with their UIDs.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -96,7 +99,6 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ .Release.Namespace }}
-{{- end }}
 ---
 apiVersion: batch/v1
 kind: Job

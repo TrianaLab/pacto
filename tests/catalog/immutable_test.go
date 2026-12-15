@@ -19,9 +19,9 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
-	"github.com/trianalab/pacto/v4/pkg/catalogpack"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // TestCatalogImmutable: gencatalogpack check, the PR gate, passes a pack
@@ -51,12 +51,12 @@ func TestCatalogImmutable(t *testing.T) {
 		return string(out), 0
 	}
 
-	if out, code := check(host+"/pacto", host); code != 0 || !strings.Contains(out, "absent    "+host+"/pacto/catalog/bucket:2.0.0") {
+	if out, code := check(host+"/pacto", host); code != 0 || !strings.Contains(out, "absent    "+host+"/pacto/catalog/bucket:2.1.0") {
 		t.Fatalf("nothing published: exit %d\n%s", code, out)
 	}
 
 	img, _ := random.Image(64, 1)
-	ref, err := name.ParseReference(host+"/pacto/catalog/bucket:2.0.0", name.Insecure)
+	ref, err := name.ParseReference(host+"/pacto/catalog/bucket:2.1.0", name.Insecure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +64,8 @@ func TestCatalogImmutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code := check(host+"/pacto", host)
-	if code != 1 || !strings.Contains(out, "conflict  "+host+"/pacto/catalog/bucket:2.0.0") || !strings.Contains(out, "raise each entry's version") {
-		t.Fatalf("bucket 2.0.0 published with other bytes: exit %d\n%s", code, out)
+	if code != 1 || !strings.Contains(out, "conflict  "+host+"/pacto/catalog/bucket:2.1.0") || !strings.Contains(out, "raise each entry's version") {
+		t.Fatalf("bucket 2.1.0 published with other bytes: exit %d\n%s", code, out)
 	}
 
 	closed := httptest.NewServer(quietRegistry())
@@ -79,7 +79,7 @@ func TestCatalogImmutable(t *testing.T) {
 // TestCatalogPassesTheBlockSuite: every bundle entry of the built pack
 // passes the block conformance suite (no check fails; check 1 stays not
 // run, as no signature is verified at build), and an entry that changes to
-// carry a credential in a file fails check 5.
+// carry a credential in a file fails check 15 (no secrets).
 func TestCatalogPassesTheBlockSuite(t *testing.T) {
 	built, err := source(t).Build(t.Context(), "registry.test/acme", "1.2.0", t.TempDir(), fakeXpkg)
 	if err != nil {
@@ -112,7 +112,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 		built.Bundles[e.Path()] = changed
 		built.Pack.Entries[i].Ref = e.Repo() + "@" + d
 	}
-	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 5 (sensitive) [ParameterSensitive] docs/leak.md") {
+	if _, err := built.Test(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "bucket: check 15 (no secrets) [SecretInBlock] docs/leak.md:1") {
 		t.Fatalf("a credential in bucket's files: %v", err)
 	}
 }

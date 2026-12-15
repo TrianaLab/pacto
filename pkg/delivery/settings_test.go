@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // keyed is a signer and the verifier of its key.
@@ -113,5 +114,21 @@ func TestDeclarationTagIsSigned(t *testing.T) {
 		if got := delivery.TagSeq(tag); got != n {
 			t.Errorf("TagSeq(%q) = %d, want %d", tag, got, n)
 		}
+	}
+}
+
+// TestDeclarationRefusesSecret: a signed declaration whose values carry a
+// credential is never opened, so the operator applies no declaration
+// pushed around the block kernel with a secret in it (Lane K item 4).
+func TestDeclarationRefusesSecret(t *testing.T) {
+	s, verify := keyed(t)
+	token := "ghp_" + strings.Repeat("aB3dE6gH9k", 3) + "Mn1pQ2" // assembled, so no file holds one
+	b, err := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: "backup:\n  token: " + token + "\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = delivery.OpenDeclaration(b, "", verify)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.SecretInBlock || strings.Contains(err.Error(), token) {
+		t.Fatalf("a declaration carrying a token: %v", err)
 	}
 }

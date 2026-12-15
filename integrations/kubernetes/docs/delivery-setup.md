@@ -525,7 +525,8 @@ A dropped rung is never proposed again.
 For each rung, the promoter places the service in the first namespace that
 applies:
 
-1. The namespace of a hand-written Stage of the service for that environment.
+1. The namespace of the service's [Stage block](#publish-a-stage) for that
+   environment; a hand-written Stage refuses it until adopted.
 2. A rule of the signed [placement policy](#the-placement-policy) (declared).
 3. Where a Pacto of the service runs, when its contract comes from the same
    repository and team (inferred, observed once an applier runs it).
@@ -552,7 +553,7 @@ before it as `upstreamStage`. Each carries the label
 `delivery.pacto.trianalab.io/managed-by=pacto` and annotations with its
 placement. Pacto sets `startLevel` and `approval` only when it creates the
 Stage: an applier labelled for it starts autonomous with every promote held
-for a person, and any other starts at `observe`. Pacto never touches a
+for a person, and any other starts at `observe`. Pacto never writes over a
 hand-written Stage, whatever its labels say: it acts only on the objects its
 private state records it created.
 
@@ -672,8 +673,8 @@ A Stage Pacto created is retired `delivery.environments.retireAfter` (default
 `168h`) after its environment leaves the installation ladder or the contract,
 or a temporary environment passes its `expires`. Retiring deletes the Stage,
 the Flux objects Pacto created for it and, once the service has no Stage left
-in that namespace, its deployer account. Pacto never deletes a namespace or a
-workload, and a pass that read the index or the ladder records only in part
+in that namespace, its deployer account. Pacto deletes no workload, and a
+namespace only on a [temporary retire](#what-retires-and-what-orphans); a pass that read the index or the ladder records only in part
 retires nothing.
 
 The promoter reports `EnvironmentCreated` and `EnvironmentDeleted` once for
@@ -809,7 +810,8 @@ one recorder key.
 The member chart is pulled from OCI by digest only: set
 `platform.member.chartDigest` on the hub. Without it the vcluster composition
 composes nothing (`MemberChartUnpinned`). Each composite lives in its own
-namespace, `pacto-env-<environment>`, with the admin kubeconfig and its copy
+namespace, `pacto-env-<environment>`, which the promoter creates and deletes
+only on a [temporary retire](#what-retires-and-what-orphans), with the admin kubeconfig and its copy
 `<environment>-kubeconfig`; Pacto reads no Secret there. Who may write in that
 namespace is in
 [Environment namespaces](access-and-security.md#environment-namespaces). An
@@ -937,13 +939,14 @@ production. Every other delete is a retire and waits for a person
 |---|---|
 | Expiry | Orphaned (`deletionPolicy: Orphan`): no data is removed |
 | Retire, offering declares no state | Deleted (propagation Background) |
-| Retire, created `lifetime: temporary` | Deleted, stateful offerings included |
+| Retire, created `lifetime: temporary` | Deleted with its namespace, stateful offerings included |
 | Retire, stateful and `persistent` or no lifetime | Orphaned: its data stays |
 
-For a temporary stateful environment the plan names the declared data and
-warns that the offering's retention policy may keep volume claims in
-`pacto-env-<environment>`. After the composite is gone the produced cluster
-leaves the hub as a member.
+The plan of a temporary retire names the data, the namespace and its volume
+claims. While the composite deletes, the promoter deletes the namespace,
+retained claims included, and admission holds it to namespaces it created.
+One still terminating past ten minutes raises `NamespaceNotRetired`. An
+expiry keeps it. The produced cluster leaves the hub as a member.
 
 Every code above is in the [refusal reference](../../refusal-reference.md#provision).
 For the provision Operation itself, see
@@ -1049,7 +1052,52 @@ it to `<registry>/pacto-placements`. Only a person publishes one. The
 promoter of the cluster named in `target.cluster` reads it and places every
 service of that environment in `target.namespace`, as a declared placement.
 When a placement cannot be read or does not verify, the placement of that
-environment reads unknown until it does.
+environment reads unknown until it does. A placement policy pushed by hand at
+the tag `placement` is named by the plan (`PLACEMENT_HAND_WRITTEN`); set
+`adopts` to its digest to adopt it into the block.
+
+#### Publish a Stage { #publish-a-stage }
+
+A Stage is a block too. `pacto block plan stage/<name>` takes the Stage's
+namespace and spec, or one gate set over the newest one, such as
+`--set spec.gates.vulnerabilities.minSeverity=critical`.
+`pacto block publish stage/<name>` signs it as you and pushes it to
+`<registry>/pacto-stages`; only a person publishes one. The promoter creates
+the Stage, labelled with the block and its version, on the `startLevel` the
+block declares, and applies each newer declaration over it. The start level is
+fixed once the Stage exists: a newer one is reported, and an autonomy operation
+moves the level. A Stage written by hand stays as it is: the plan says
+so (`STAGE_HAND_WRITTEN`), and the promoter adopts it only when the document's
+`adopts` names its uid. A person's `--action delete` deletes the Stage the
+block created, and is refused with `BlockInUse` while an operation on that
+Stage is open.
+
+Admission holds every Stage to its block: only the promoter writes one
+(`stage-writes` in [the admission policies](access-and-security.md#admission-policies)).
+The promoter owns every field of a Stage block's Stage, so a direct write is
+put back on its next pass. On a Stage it creates from a placement it puts back
+the fields the placement derives and keeps the approval the autonomy ramp lifts. A block no longer
+published at all retires its Stage, and `helm uninstall` deletes the Stages
+blocks created.
+
+#### Appliers
+
+The Flux objects the promoter creates are an output of the service block:
+it derives them from the deploy artifact of the accepted version, signed in
+OCI, and admission lets only the promoter or break-glass change them. A
+Stage block names its applier in `spec.applyRef`. When the block and its
+`applyRef` are both named `<service>-<environment>`, the promoter creates
+those Flux objects suspended, the first promote unsuspends them and the
+block's retirement deletes them. An applier a GitOps tool
+already runs, such as an Argo CD Application or a Flux Kustomization, keeps
+applying from Git. The managed Stage beside it starts at observe and moves
+nothing until a person raises its level with an operation. To switch that
+applier to OCI, plan its adoption
+([From GitOps to OCIOps](#from-gitops-to-ociops)).
+
+The platform map's `maxLifetime` (such as `14d`) caps temporary
+environments. The promoter retires one once that time has passed since its
+first Stage was created, even when the contract's `expires` is later.
 
 The platform map's `maxLifetime` (such as `14d`) caps temporary
 environments. The promoter retires one once that time has passed since its
@@ -2792,8 +2840,10 @@ consumers, so label the Pactos it runs with
 
 Keep Argo CD or Flux. Pacto stops them shipping changes that break a
 consumer, and moves delivery to signed artifacts when you are ready. Each
-step is a declaration you commit next to one application, which the operator
-reconciles and which removing reverts. Pacto never writes Git.
+step is a declaration a person publishes, signed, to
+`<registry>/pacto-adoptions`. The operator applies it to one application's
+annotations, and a published revert undoes it. Git holds no declaration and
+Pacto never writes Git.
 
 OCIOps means Argo CD or Flux still applies the application, but from its
 signed OCI bundle, pinned by digest, instead of a Git branch. Pacto moves the
@@ -2802,14 +2852,15 @@ person's approval.
 
 ### The three steps { #ociops-three-steps }
 
-| Step | What you commit | What changes |
+| Step | What you publish | What changes |
 |---|---|---|
 | Observe | Nothing: install with `--set profile=observe` | Pacto reads the cluster and writes nothing outside its namespace |
 | Gate | `pacto.trianalab.io/gate: impact` | A render or a reconcile that breaks a consumer stops |
 | OCI | `pacto.trianalab.io/delivery: oci` | A person approves the switch of the source to the signed bundle |
 
-The annotations go on an Argo CD Application, a Flux Kustomization or a Flux
-HelmRelease:
+The operator sets the step's annotation on an Argo CD Application, a Flux
+Kustomization or a Flux HelmRelease, with the tag of the declaration it
+applied (`pacto.trianalab.io/adoption-tag`):
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -2821,19 +2872,21 @@ metadata:
     pacto.trianalab.io/delivery: oci
 ```
 
+Admission refuses both annotations from anyone but the operator
+(`WrittenOutsideBlock`), so a hand edit or a Git manifest cannot set them.
 The OCI step keeps the gate. Any other value is refused with
 `AdoptionDeclarationInvalid`, and the object stays gated. The chart values
 `adoption.gate.selector` and `adoption.gate.namespaceSelector` declare the
-gate for many objects at once. Only the annotation declares the OCI step,
-because a source switch belongs next to its application. Once the ladder
+gate for many objects at once. Only a published declaration declares the
+OCI step, because a source switch belongs to one application. Once the ladder
 places the service, the object gets a managed Stage
 ([adopted applications](#adopted-applications)). Start with
 [Pacto with Argo CD](#pacto-with-argo-cd) or [Pacto with Flux](#pacto-with-flux).
 
 ### Preview a step { #ociops-preview-a-step }
 
-`pacto block plan` prints the declaration to commit and the plan it produces,
-and changes nothing:
+`pacto block plan` prints the declaration and the plan it produces, and
+changes nothing:
 
 ```console
 $ pacto block plan adoption/payments -n payments --step oci
@@ -2846,11 +2899,14 @@ plan          Stage payments-staging
   impact      clear
   approval    1 person (production follows in its own Stage)
 applier       Argo CD (unchanged)
-revert        remove the annotation; Pacto plans the return to the git source
+revert        publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source
 asOf 2026-11-24T10:07:12Z  completeness complete
 ```
 
-`-o patch` prints the patch alone, and `--out` writes it to a file. An agent
+A person publishes the step with `pacto block publish` and the same
+arguments, `--registry` and the plan's `--intent`. An agent's publish is
+refused with `SettingNeedsPerson`. `-o patch` prints the annotation patch the
+operator applies, and `--out` writes it to a file. An agent
 calls `pacto_block_plan` with `{"kind": "adoption", "name": "payments"}` and
 gets the same plan. The dashboard shows every declared application and its
 step in the Adoption block of the Environments view.
@@ -2859,18 +2915,18 @@ step in the Adoption block of the Environments view.
 
 | Question | GitOps alone | With Pacto (gate, then OCI) |
 |---|---|---|
-| Where you review | The pull request | The pull request that commits the declaration, then the plan and objects diff on the Operation |
-| How you roll back | Revert the commit | `pacto delivery undo`, a rollback Operation, or remove the declaration |
+| Where you review | The pull request | The plan of the step a person publishes, then the plan and objects diff on the Operation |
+| How you roll back | Revert the commit | `pacto delivery undo`, a rollback Operation, or a published revert |
 | When Pacto is down | Nothing changes | Argo CD or Flux keeps the last approved digest; views read `paused` with `asOf` |
 | How you audit | Git history | Signed records per Stage and `pacto delivery history` |
 | Air-gapped mirrors | A Git mirror | A registry mirror that keeps digests and signatures |
-| How agents stay safe | Repository permissions | Agents draft; a person commits and approves |
+| How agents stay safe | Repository permissions | Agents draft; a person publishes and approves |
 | Git credentials for Pacto | Not applicable | None |
 
 #### Where you review { #ociops-where-you-review }
 
-You review twice. The declaration is a pull request in the repository that
-holds the application, reviewed like any other change. Once it is applied,
+You review twice. The declaration is a plan a person reviews and publishes,
+signed, to OCI. Once the operator applies it,
 the switch is an Operation of type `delivery.pacto.trianalab.io/adopt` on the
 managed Stage beside the application. Its plan names the source it leaves,
 the signed digest it moves to, the impact verdict and an
@@ -2884,7 +2940,7 @@ Every later promote and rollback shows the same plan and diff.
 A version that misbehaves rolls back like any delivered version:
 `pacto delivery undo` or a rollback Operation, see
 [Cancel and roll back](delivery-operations.md#cancel-and-roll-back).
-To leave OCIOps, remove `pacto.trianalab.io/delivery: oci`. Pacto raises a
+To leave OCIOps, publish a revert (`--step revert`). Pacto raises a
 `delivery.pacto.trianalab.io/release` Operation that restores the source it
 recorded when the switch was approved, and it waits for a person like the
 switch did. The source to return to lives in the operator's private state,
@@ -2923,7 +2979,7 @@ trust config file you mount.
 #### How agents stay safe { #ociops-how-agents-stay-safe }
 
 An agent drafts. `pacto_block_plan` returns the declaration and the plan and
-writes nothing; a person commits the declaration. Only the promoter raises an
+writes nothing; a person publishes the declaration. Only the promoter raises an
 adopt or a release Operation, and each needs one person's approval whatever
 the Stage's autonomy, so an agent's approval never counts toward it. The
 intent digest binds the exact source switch. An admission policy refuses
@@ -2931,7 +2987,8 @@ anyone else who adds the `apply-ref` label with an `oci://` source.
 
 #### Why Pacto needs no Git write credential { #ociops-no-git-write-credential }
 
-The declaration is the only change in Git, and a person commits it. The
+Git holds no declaration: a person publishes it to OCI and the operator
+writes its annotations, narrowed by admission policies to those keys. The
 switch and the revert are writes to the Application, Kustomization or
 HelmRelease in the cluster, made by the promoter's account and narrowed by
 admission policies to the source fields. When a parent in Git applies the
@@ -2983,7 +3040,16 @@ newer operator's target snapshot, so it reads `TARGET_SNAPSHOT_INVALID` and
 answers `unverified` on every change: it fails closed and never lets a change
 through.
 
-Then commit the declaration:
+Then plan the step and have a person listed in `delivery.identities.signers`
+publish it, with delivery on or off:
+
+```bash
+pacto block plan adoption/payments -n payments --step gate --registry ghcr.io/acme
+pacto block publish adoption/payments -n payments --step gate --registry ghcr.io/acme --intent sha256:...
+```
+
+The operator applies the signed declaration as this annotation on the
+Application:
 
 ```yaml
 metadata:
@@ -2991,8 +3057,7 @@ metadata:
     pacto.trianalab.io/gate: impact
 ```
 
-`pacto block plan adoption/payments -n payments --step gate --out
-payments-gate.yaml` writes that patch for you. To gate many Applications at
+To gate many Applications at
 once, set `adoption.gate.selector` to a label selector, or
 `adoption.gate.namespaceSelector` to a namespace label selector. A namespace
 match gates every Application there whatever its annotations say.
@@ -3010,7 +3075,7 @@ trust as current judges the render, so an unreadable channel never removes a
 gate.
 
 When the gate changes, the operator sets `argocd.argoproj.io/refresh: hard`
-on the live Application once, never in Git, so Argo CD drops a render it
+on the live Application once so Argo CD drops a render it
 cached before the gate. The declaration takes effect within one snapshot
 interval. The Application's line on the service page and the Adoption block
 read the verdict with its `asOf`: `clear`, `blocked` or `unverified`. Argo
@@ -3025,7 +3090,8 @@ the plugin and reads `GateNotReachable`; give it the
 The OCI step switches the Application's source to the signed deploy bundle
 of the version it runs now, and Argo CD keeps applying. It needs
 [Pacto delivery](#install) on, with the installation ladder and an accepted
-publisher. Commit `pacto.trianalab.io/delivery: oci`.
+publisher. Publish the `oci` step the same way (`--step oci`); the operator
+sets `pacto.trianalab.io/delivery: oci`.
 
 The operator creates the managed Stage beside the Application and raises an
 adopt Operation that waits for one person. The plan names the source switch,
@@ -3039,8 +3105,8 @@ The AppProject must allow the OCI repository in `sourceRepos`, or the plan
 refuses with `SourceNotAllowedByProject`. A version with no signed bundle
 refuses with `NoSignedBundle`; publish it with `pacto ci --publish`.
 
-To go back, remove the annotation. Pacto raises a release Operation that
-restores the Git source it recorded and waits for a person.
+To go back, publish a revert (`--step revert`). Pacto raises a release
+Operation that restores the Git source it recorded and waits for a person.
 
 #### Applications in any namespace { #argo-cd-any-namespace }
 
@@ -3062,18 +3128,19 @@ the plan reads the source unchanged, and Pacto only creates the Stage.
 
 | Question | Answer |
 |---|---|
-| Where you review | The pull request with the annotation, then the adopt Operation's plan and objects diff |
-| How you roll back | `pacto delivery undo`, or remove the annotation to return to Git |
+| Where you review | The plan of the step a person publishes, then the adopt Operation's plan and objects diff |
+| How you roll back | `pacto delivery undo`, or publish a revert to return to Git |
 | When Pacto is down | Argo CD keeps the approved digest and stays Synced; nothing promotes |
 | How you audit | `pacto delivery history --stage <stage>` lists the signed records |
 | Air-gapped mirrors | Mirror the bundles with their signatures; the Application reads the mirror |
 | How agents stay safe | `pacto_block_plan` writes nothing; adopt and release need a person |
-| Git write credential | None: you commit the annotation, Pacto writes only the Application |
+| Git write credential | None: a person publishes the step to OCI, Pacto writes only the Application |
 
 ### Limits { #argo-cd-limits }
 
-- An annotation or label gate can be removed by whoever edits the
-  Application. Use `adoption.gate.namespaceSelector` for a gate they cannot
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by
+  whoever edits the Application. Use `adoption.gate.namespaceSelector` for a gate they cannot
   remove.
 - A plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and
   keeps gating every Application it discovers. `declared` needs the image the
@@ -3102,9 +3169,16 @@ helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --set profile=govern --set adoption.flux.gate=true
 ```
 
-Then commit `pacto.trianalab.io/gate: impact` on the Kustomization or
-HelmRelease. `pacto block plan adoption/payments -n payments --kind
-Kustomization --step gate` prints the patch to commit.
+Then plan the step and have a person listed in `delivery.identities.signers`
+publish it, with delivery on or off:
+
+```bash
+pacto block plan adoption/payments -n payments --kind Kustomization --step gate --registry ghcr.io/acme
+pacto block publish adoption/payments -n payments --kind Kustomization --step gate --registry ghcr.io/acme --intent sha256:...
+```
+
+The operator applies the signed declaration as the annotation
+`pacto.trianalab.io/gate: impact` on the Kustomization or HelmRelease.
 
 The operator judges the contracts the object applies, as
 `pacto impact --running` does. While the verdict reads `blocked`, or
@@ -3119,7 +3193,8 @@ declared objects. `adoption.gate.selector` and
 
 The OCI step points the object at the signed deploy bundle of the version it
 runs now, and Flux keeps applying. It needs [Pacto delivery](#install) on,
-with the installation ladder and an accepted publisher. Commit
+with the installation ladder and an accepted publisher. Publish the `oci`
+step the same way (`--step oci`); the operator sets
 `pacto.trianalab.io/delivery: oci`.
 
 The operator creates the managed Stage beside the object and raises an adopt
@@ -3130,8 +3205,8 @@ repoints the Kustomization's `sourceRef` (a HelmRelease's `chartRef`) to it.
 Later versions move as promotes. After the switch the promoter holds a
 blocked version instead of suspending the object.
 
-To go back, remove the annotation. Pacto raises a release Operation that
-waits for a person, repoints the object to its Git source and deletes the
+To go back, publish a revert (`--step revert`). Pacto raises a release
+Operation that waits for a person, repoints the object to its Git source and deletes the
 OCIRepository it created.
 
 #### When a parent applies the object { #flux-parent }
@@ -3146,13 +3221,13 @@ and Pacto only creates the Stage.
 
 | Question | Answer |
 |---|---|
-| Where you review | The pull request with the annotation, then the adopt Operation's plan and objects diff |
-| How you roll back | `pacto delivery undo`, or remove the annotation to return to Git |
+| Where you review | The plan of the step a person publishes, then the adopt Operation's plan and objects diff |
+| How you roll back | `pacto delivery undo`, or publish a revert to return to Git |
 | When Pacto is down | Flux keeps the approved digest; a hold stays until Pacto lifts it or a person resumes the object |
 | How you audit | `pacto delivery history --stage <stage>` lists the signed records |
 | Air-gapped mirrors | Mirror the bundles with their signatures; the OCIRepository reads the mirror |
 | How agents stay safe | `pacto_block_plan` writes nothing; adopt and release need a person |
-| Git write credential | None: you commit the annotation, Pacto writes only the Flux objects |
+| Git write credential | None: a person publishes the step to OCI, Pacto writes only the Flux objects |
 
 ### Limits { #flux-limits }
 
@@ -3160,8 +3235,9 @@ and Pacto only creates the Stage.
   lands: the gate stops the next reconcile. Catch a breaking change earlier
   with [`pacto impact`](../../how-pacto-works.md#check-a-change-before-it-ships)
   in the pull request.
-- An annotation or label gate can be removed by whoever edits the object.
-  Use `adoption.gate.namespaceSelector` for a gate they cannot remove.
+- Admission refuses the gate and delivery annotations from anyone but the
+  operator (`WrittenOutsideBlock`), but a label gate can be removed by
+  whoever edits the object. Use `adoption.gate.namespaceSelector` for a gate they cannot remove.
 - A HelmRelease whose chart comes from `spec.chart` (a HelmChart) cannot
   move to OCI.
 
@@ -4011,7 +4087,7 @@ cosign 3 writes one, so `cosign verify` and Flux's `spec.verify` both check it.
 |---|---|---|
 | none, or no `publish` section | A short-lived certificate for the CI identity the OIDC token names | The identity rule and GitLab's `id_tokens` are in [Signing](#publish-from-ci-signing). `--sign-key` signs a derived section with a key |
 | `key: cosign.key` | A PEM private key file | A cosign key is decrypted with `COSIGN_PASSWORD` |
-| `kms: awskms:///alias/ci` | A KMS key | `awskms://`, `gcpkms://`, `azurekms://` or `hashivault://`, with that cloud's usual credentials. The key must be ECDSA P-256, Ed25519 or RSA PKCS#1 v1.5 with SHA-256: Pacto refuses RSA-PSS and SHA-384 or SHA-512 keys. The released `pacto` binaries leave cloud KMS out to stay small: build one with `go install -tags kms github.com/trianalab/pacto/v4/cmd/pacto@<version>`, or one provider's tag (`kms_aws`, `kms_gcp`, `kms_azure`, `kms_hashivault`). The error names the build to use |
+| `kms: awskms:///alias/ci` | A KMS key | `awskms://`, `gcpkms://`, `azurekms://` or `hashivault://`, with that cloud's usual credentials. The key must be ECDSA P-256, Ed25519 or RSA PKCS#1 v1.5 with SHA-256: Pacto refuses RSA-PSS and SHA-384 or SHA-512 keys. The released `pacto` binaries leave cloud KMS out to stay small: build one with `go install -tags kms github.com/trianalab/pacto/v5/cmd/pacto@<version>`, or one provider's tag (`kms_aws`, `kms_gcp`, `kms_azure`, `kms_hashivault`). The error names the build to use |
 | `keyless: true` | A short-lived certificate from public-good Fulcio | The OIDC token comes from `SIGSTORE_ID_TOKEN` or GitHub Actions (`id-token: write`) |
 
 A signature goes to the public transparency log unless `transparencyLog:
@@ -4550,12 +4626,14 @@ nothing, and a safe change shrinks it to one line. A check run named Pacto
 carries the verdict, and `pacto ci comment` renders the same comment from the
 plan JSON.
 
-#### Builds and the retired pacto-actions
+#### Builds and the archived pacto-actions
 
 A service built with ko, Jib or buildpacks runs `command: setup`, its build
 and `command: publish` in a job of its own.
 
-`TrianaLab/pacto-actions` is retired; its releases keep working. Replace its
+`TrianaLab/pacto-actions` is archived and gets no new release; use
+`trianalab/pacto@v5` on GitHub and the [GitLab template](../../ci.md#add-pacto-to-your-pipeline)
+on GitLab. Its old releases keep working. Replace its
 caller with the one `pacto ci init` writes: its inputs and secrets become
 action inputs of the same name, `comment: true` becomes the default
 `comment: auto`, and a composite `validate`, `diff`, `doc` or `impact` step

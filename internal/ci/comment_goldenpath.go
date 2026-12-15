@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/internal/mdsafe"
-	"github.com/trianalab/pacto/v4/pkg/words"
+	"github.com/trianalab/pacto/v5/internal/mdsafe"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxUsageNames bounds the service names a usage or conflict cell lists.

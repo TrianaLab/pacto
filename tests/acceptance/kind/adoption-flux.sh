@@ -2,10 +2,11 @@
 # shellcheck disable=SC2329 # poll helpers are invoked by name, which shellcheck cannot see
 # Kind acceptance for the declarative, staged adoption of one Flux
 # Kustomization (#632): payments, applied by a Kustomization from a Git
-# repository, moves to its signed bundle and back through
-# pacto.trianalab.io/delivery: oci, which the operator reconciles and which
-# removing reverts, with Flux applying throughout and every write following a
-# person's approval record.
+# repository, moves to its signed bundle and back through adoption steps alice
+# publishes, signed, to <registry>/pacto-adoptions: the operator applies each
+# to the Kustomization's annotations (admission refuses them from anyone
+# else, WrittenOutsideBlock), with Flux applying throughout and every write
+# following a person's approval record.
 #
 # The Git host is tests/acceptance/kind/gitserver (go-git clones it over smart
 # HTTP); payments 1.4.0 is published with pacto ci --publish and signed
@@ -13,15 +14,16 @@
 # trusted root the chart is given. Flux is the upstream install, pinned.
 #
 # Legs, in order:
-#   gate      pacto.trianalab.io/gate: impact lands in the signed adoptions
+#   gate      the published gate step (pacto.trianalab.io/gate: impact; a
+#             hand-written one is refused) lands in the signed adoptions
 #             statement; a clear gate holds nothing (the held reconcile of a
 #             breaking change is gitops-flux.sh's)
-#   oci_apply pacto.trianalab.io/delivery: oci raises one adopt that waits;
+#   oci_apply the published oci step raises one adopt that waits;
 #             alice approves; Pacto creates the pointer OCIRepository at the
 #             signed digest, verifying the publisher against the trusted root
 #             Secret it put in the Stage namespace (R-18), and repoints the
 #             Kustomization, which Flux keeps applying
-#   revert    removing the annotation raises a release that waits; alice
+#   revert    the published revert step raises a release that waits; alice
 #             approves; the Kustomization reads its GitRepository again and
 #             the pointer is gone
 set -euo pipefail
@@ -58,7 +60,7 @@ dump_adoption_flux() {
   kubectl -n "$GIT_NS" logs deploy/gitserver --tail=100 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_adoption_flux; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_adoption_flux; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; kill "${SS_PID:-}" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 for t in oras jq helm curl openssl git; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
 
@@ -165,6 +167,9 @@ kubectl create clusterrole adoption-planner --verb=list --resource=pactos.pacto.
 kubectl create clusterrolebinding adoption-planner --clusterrole=adoption-planner --user=alice --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n "$APP_NS" --as=alice)" = yes ]; }
 eventually 60 may_approve || fail "edit in $APP_NS does not let alice create an Approval"
+# alice signs every adoption step against a private Sigstore the operator
+# takes as an approver signer.
+adoption_signer_up
 pass "Pacto runs the installation ladder with delivery on and Flux"
 
 section "LEG gate: pacto.trianalab.io/gate: impact lands in the signed adoptions statement"
@@ -176,7 +181,11 @@ adoptions() {
   oras blob fetch --plain-http --output - "${ADOPTIONS_TAG%:*}@$layer" 2>/dev/null | jq -r '.dsseEnvelope.payload' | base64 -d | jq -c '.predicate'
 }
 stated() { adoptions | jq -c --arg n "$APP_NS" '[.adoptions[]? | select(.object.kind == "Kustomization" and .object.namespace == $n and .object.name == "payments")][0] // {}'; }
-kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/gate=impact --overwrite >/dev/null
+if out="$(kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/gate=impact --overwrite 2>&1)"; then
+  fail "a hand-written gate annotation was admitted"
+fi
+grep -q WrittenOutsideBlock <<<"$out" || fail "a hand-written gate annotation was refused, but not WrittenOutsideBlock: $out"
+adopt_step Kustomization "$APP_NS" payments gate impact/
 republish
 gated() { stated | jq -e '.step == "gate"' >/dev/null; }
 eventually 60 gated || fail "the adoptions statement does not list the Kustomization at the gate: $(stated)"
@@ -184,9 +193,9 @@ not_held() { [ -z "$(ks_json | jq -r '.metadata.annotations["pacto.trianalab.io/
 always 15 not_held || fail "a gate with nothing breaking held the Kustomization: $(ks_json | jq -c '{a: .metadata.annotations, s: .spec.suspend}')"
 pass "gate: the signed statement lists the Kustomization at the gate (verdict $(stated | jq -r '.gate // "none"')) and nothing holds it"
 
-section "LEG oci_apply: pacto.trianalab.io/delivery: oci raises one adopt; alice approves"
+section "LEG oci_apply: the published oci step raises one adopt; alice approves"
 STAGE=payments-staging
-kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/delivery=oci --overwrite >/dev/null
+adopt_step Kustomization "$APP_NS" payments oci impact/oci
 DECLARED="$(ks_spec)"
 eventually 90 has_switch_op "$APP_NS" "$STAGE" adopt || fail "no adopt was raised: $(adoption_of Kustomization "$APP_NS" payments) $(adopted_cond "$APP_NS" "$STAGE")"
 OP="$(switch_op "$APP_NS" "$STAGE" adopt)"
@@ -224,8 +233,8 @@ eventually 90 on_digest || fail "Flux never applied the signed bundle: $(ks_json
 kubectl -n "$APP_NS" get deploy payments >/dev/null || fail "the workload payments is gone after the switch"
 pass "oci_apply: Flux applies $P140 through the pointer, which named the trusted root Secret $root, after approval $APPROVAL"
 
-section "LEG revert: removing the annotation raises a release that waits; alice approves"
-kubectl -n "$APP_NS" annotate kustomization payments pacto.trianalab.io/delivery- >/dev/null
+section "LEG revert: the published revert step raises a release that waits; alice approves"
+adopt_step Kustomization "$APP_NS" payments revert impact/
 eventually 90 has_switch_op "$APP_NS" "$STAGE" release || fail "no release was raised: $(adoption_of Kustomization "$APP_NS" payments) $(adopted_cond "$APP_NS" "$STAGE")"
 ROP="$(switch_op "$APP_NS" "$STAGE" release)"
 on_pointer() { [ "$(ks_source)" = "OCIRepository/$STAGE:./" ]; }
@@ -240,5 +249,5 @@ echo "  write: Kustomization $APP_NS/payments -> $(ks_source), after approval $R
 eventually 90 ks_ready || fail "Flux is not Ready on Git after the release: $(ks_json | jq -c '.status.conditions')"
 pass "revert: $ROP returned payments to its GitRepository and deleted the pointer, after approval $RAPPROVAL"
 
-kill "$REG_PF_PID" "${GIT_PF_PID:-}" 2>/dev/null || true
+kill "$REG_PF_PID" "${GIT_PF_PID:-}" "${SS_PID:-}" 2>/dev/null || true
 echo "ADOPTION FLUX PASS"

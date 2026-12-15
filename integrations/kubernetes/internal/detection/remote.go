@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
-	"github.com/trianalab/pacto/v4/pkg/detect"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
-	"github.com/trianalab/pacto/v4/pkg/managedres"
-	"github.com/trianalab/pacto/v4/pkg/managedres/cloud"
+	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/managedres"
+	"github.com/trianalab/pacto/v5/pkg/managedres/cloud"
 )
 
 // defaultHTTP is the client of the state and inventory reads.

@@ -1,6 +1,6 @@
 package validation
 
-import "github.com/trianalab/pacto/v4/pkg/contract"
+import "github.com/trianalab/pacto/v5/pkg/contract"
 
 // ValidationResult aggregates errors and warnings from all validation layers.
 type ValidationResult struct {

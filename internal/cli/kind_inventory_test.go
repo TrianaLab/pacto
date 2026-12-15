@@ -10,9 +10,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v4/internal/app"
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // inventoryCell is one surface of a kind: the names it lists (one name may
@@ -48,7 +48,7 @@ type inventoryRow struct {
 
 // inventoryWaits are the stories still merging that a pending cell may
 // name; C7 empties the list once they are in.
-var inventoryWaits = []string{"#600"}
+var inventoryWaits = []string{"#600", "#649"}
 
 func kindInventory(t *testing.T) map[string]inventoryRow {
 	t.Helper()

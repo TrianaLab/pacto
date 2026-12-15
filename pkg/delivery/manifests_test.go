@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // tgz is a gzipped tar of files, in name order.
@@ -208,6 +208,11 @@ func TestInspectTargetNamespaceAndApplierTransforms(t *testing.T) {
 	tg = ManifestTargetOf(stage, map[string]any{"spec": map[string]any{"postRenderers": []any{}, "targetNamespace": "prod"}}, nil, nil)
 	if len(tg.Refused) != 0 || strings.Join(tg.Unread, "|") != "HelmRelease payments transforms the artifact: spec.postRenderers" {
 		t.Fatalf("helm target %+v", tg)
+	}
+	// Pacto's own pod labels of a default-deny environment transform nothing else.
+	tg = ManifestTargetOf(stage, map[string]any{"spec": map[string]any{"postRenderers": podLabelRenderers(map[string]string{"a": "b"}), "targetNamespace": "prod"}}, nil, nil)
+	if len(tg.Refused) != 0 || len(tg.Unread) != 0 {
+		t.Fatalf("pod labels %+v", tg)
 	}
 	stage.Spec.ApplyRef = ApplyRef{Kind: ApplierArgoCD, Name: "payments"}
 	tg = ManifestTargetOf(stage, map[string]any{"spec": map[string]any{"destination": map[string]any{"namespace": "x"},

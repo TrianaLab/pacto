@@ -16,7 +16,7 @@ import (
 	"k8s.io/client-go/openapi"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // helmReleasePath is the OpenAPI v3 discovery path of the HelmRelease API Pacto applies charts through.

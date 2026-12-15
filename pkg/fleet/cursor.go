@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // A cursor pins the snapshot it was issued against: a server keeps the last

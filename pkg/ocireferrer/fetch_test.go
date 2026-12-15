@@ -7,7 +7,7 @@ import (
 
 	"oras.land/oras-go/v2/errdef"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 // TestFetchReadsOneLayerArtifact: Fetch answers the payload of an artifact

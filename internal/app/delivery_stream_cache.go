@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v4/internal/boundedmap"
+	"github.com/trianalab/pacto/v5/internal/boundedmap"
 )
 
 // StreamCache keeps verified record streams by what fixes their content: the

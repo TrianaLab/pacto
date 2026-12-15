@@ -15,16 +15,22 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
 
-	"github.com/trianalab/pacto/v4/internal/testutil"
-	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // TestPushSignKeyAcceptsKeygenSeed: --sign-key takes the seed `pacto evidence
 // keygen` writes, and the pushed digest verifies with its public key; a key
 // that cannot be read fails before anything is pushed.
 func TestPushSignKeyAcceptsKeygenSeed(t *testing.T) {
+	// The process prober caches a host's referrers mode: a fresh one keeps an
+	// earlier test's registry on a reused port from deciding this one's.
+	old := ocireferrer.Probes
+	ocireferrer.Probes = &ocireferrer.Prober{}
+	t.Cleanup(func() { ocireferrer.Probes = old })
 	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")

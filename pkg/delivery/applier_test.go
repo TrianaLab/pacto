@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
 var applierNow = time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)

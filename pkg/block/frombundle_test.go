@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // draftDecl is the pacto.yaml an inferred offering's accept would publish:
@@ -95,5 +95,18 @@ func TestFromBundleKinds(t *testing.T) {
 	if gp.Kind != KindGoldenPath || svc.Kind != KindService || len(svc.Requires) != 1 || !strings.Contains(byRef.ParamsUnread, "takes its schema") ||
 		!strings.Contains(two.ParamsUnread, "2 configurations") || none.Params != nil || none.ParamsUnread != "" {
 		t.Fatalf("%+v\n%+v\n%+v\n%+v\n%+v", gp, svc, byRef, two, none)
+	}
+}
+
+// TestFromBundleRecordsWrapOrigin: an offering whose producers file adopts
+// what runs (a wrap's draft) reads as wrapped, on every surface that shows
+// a block's origin; any other offering records no origin of its own.
+func TestFromBundleRecordsWrapOrigin(t *testing.T) {
+	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "web", Version: "0.1.0", Offering: "web"}}
+	if b := FromBundle(Ref{Repo: "reg.io/acme/web"}, c, map[string][]byte{ProducersFile: []byte("adopts: true\n")}); b.Provenance.Origin != OriginWrapped {
+		t.Fatalf("a wrap's draft: %+v", b.Provenance)
+	}
+	if b := FromBundle(Ref{Repo: "reg.io/acme/web"}, c, nil); b.Provenance.Origin != "" {
+		t.Fatalf("no producers file: %+v", b.Provenance)
 	}
 }

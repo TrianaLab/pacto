@@ -900,6 +900,7 @@ Declares dependencies on other services via their Pacto contracts.
 | `external` | boolean | No | `true` when something outside this Pacto system delivers the dependency. Needs `pactoVersion: "2.1"` |
 | `version` | string | Only for `external` without `ref` | The version it runs against, as free text |
 | `identity` | string | No | Only for `external` without `ref`. The canonical identity of the external system. See [Name an external system](#name-an-external-system). Needs `pactoVersion: "2.5"` |
+| `cidrs` | string list | No | Only for `external`. The address ranges the dependency is reached at, which an environment that denies by default allows egress to. See [Allow only the traffic contracts declare](../network-policies.md). Needs `pactoVersion: "2.6"` |
 | `requires` | list | No | Guarantees this service relies on from the provider. See [Required guarantees](#required-guarantees). Needs `pactoVersion: "2.2"` |
 
 !!! note
@@ -1820,7 +1821,7 @@ environments:
 | Task | Command |
 |---|---|
 | Add environments to a contract | `pacto_edit` with `add_environments`, such as `[{"name":"pr-482","lifetime":"temporary","expires":"2026-11-20T00:00:00Z"}]` |
-| Retire an environment | `pacto_edit` with `remove_environments`, such as `["pr-482"]`. A file no other environment names is deleted. Once that version is published, a Stage Pacto created for it retires; nothing else in a cluster changes |
+| Retire an environment | `pacto_edit` with `remove_environments`, such as `["pr-482"]`. A file no other environment names is deleted. Once that version is published, a Stage Pacto created for it retires. An environment built from an offering retires through a plan a person approves, which for a temporary one also deletes its namespace and volume claims ([what retires](../integrations/kubernetes/delivery-setup.md#what-retires-and-what-orphans)) |
 | List a service's environments | `pacto fleet entity service <name>`, `pacto_fleet_entity` or the [service page](../investigate-a-problem.md#environments) |
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
 | See the Stages that deliver it | `pacto delivery status --service <name>` |
@@ -2109,6 +2110,7 @@ configurations:
 | `outputs.status[]` | object list | No | A status path (`path`), whether every adapter writes it (`required`) and the core input it echoes (`echoes`) |
 | `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
 | `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
+| `network` | object | No | The `port` a consumer reaches every adapter on, and its `protocol` (`TCP`, the default, `UDP` or `SCTP`). An adapter's `outputs.endpoint` that names no port takes this one; see [Allow only the traffic contracts declare](../network-policies.md) |
 
 #### Category and family { #interface-category }
 
@@ -2144,7 +2146,9 @@ when it breaks one of these rules:
   adapter keys. The core never describes their content.
 - Every property carries `x-pacto-tier` and is listed in `required` or
   carries a `default`. A property that names another configuration
-  (`x-pacto-dependency`) needs neither: absent, it names none.
+  (`x-pacto-dependency`), a gateway service (`x-pacto-service`) or one of
+  the consumer's interfaces (`x-pacto-interface`) needs neither: absent, it
+  names none.
 - No property carries `x-pacto-owner`.
 - Every property but `class` and `extensions` is declared with the same type
   in the `v<major>` spec of the embedded XRD.
@@ -2248,6 +2252,33 @@ the target XRD (`AdapterFieldTargetInvalid`), a missing output
 It notes the classes an adapter leaves out (`ADAPTER_PARTIAL_COVERAGE`). An
 interface of the same slug from a signer the trust policy rejects is another
 interface (`AdapterInterfaceMismatch`).
+
+### Change an interface or an adapter { #change-an-interface-or-an-adapter }
+
+A new revision of a published interface or adapter is a block plan with
+edit paths and no start, published signed like every block:
+
+```bash
+pacto block plan interface/postgresql --registry <registry> \
+  --set 'core.properties.maxConnections={"type":"integer","minimum":1}'
+pacto block plan adapter/postgresql-aws-rds --registry <registry> \
+  --set outputs.keyMap.user=username
+```
+
+- An interface takes `interface.<field>` (outputs, conditions, creates),
+  `core.properties.<property>` and `core.required`. A core property is
+  declared on the spec of the embedded XRD too, and the interface-core
+  suite judges the result.
+- An adapter takes its `producers.yaml` mapping (`producer`, `target`,
+  `classes.<class>`, `creates`, `outputs.<field>`, `outputs.keyMap.<key>`)
+  and its Compositions as `compositions.<name>` (`crossplane/<name>.yaml`;
+  null removes one).
+- Either takes `version`, `summary` and `owner`. The plan grades the edit
+  against the revision it edits and raises the version the grade needs.
+
+A brand-new one takes the same paths with `--start scratch`. A new
+interface's plan writes its XRD from the core and the outputs, and refuses
+one that disagrees with them (`InterfaceInvalid`).
 
 ### Rebinding and migration { #rebinding-and-migration }
 
@@ -2557,6 +2588,7 @@ Validates semantic references and consistency:
 | `environments[].file` is a path in the bundle and the file exists | `FILE_NOT_FOUND` |
 | `environments[].expires` appears only with `lifetime: temporary` | `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` |
 | `environments[].expires` is an RFC 3339 time such as `2026-11-20T00:00:00Z` | `INVALID_ENVIRONMENT_EXPIRES` |
+| `bindings.yaml`, when the bundle ships one, binds only declared interfaces and configurations, each once, to a port and a ConfigMap or Secret | `BINDINGS_INVALID` |
 | `readiness.claims[].id` are unique within the contract | `DUPLICATE_READINESS_ID` |
 | `readiness.claims[].evidence` has non-whitespace content | `EMPTY_READINESS_EVIDENCE` |
 | `readiness.claims[].description` (when present) has non-whitespace content | `EMPTY_READINESS_DESCRIPTION` |
@@ -6509,6 +6541,8 @@ open.
 | `x-pacto-tier` | `contract` or `tunable` | `contract` is set once for every environment and `tunable` may change per environment, within its bounds. A field with none reads `contract`. See [Offering parameters](#offering-parameters) |
 | `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](#the-allowed-lists) |
 | `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
+| `x-pacto-service` | `gateway` | Only on the root property `gateway`: the value names another service of the registry that owns a configuration of the `gateway` offering. The plan reads that service at the head of its repository and pins it by digest; one the registry does not hold, or one that owns no gateway, is `ParameterOutOfRange`. See [Share a gateway](#share-a-gateway) |
+| `x-pacto-interface` | The name of a sibling parameter | The value names one of the consumer's `interfaces[]` with a `port`, and that port fills the sibling when the configuration is provisioned; any other name is `RoutePortNotAnInterface` |
 | `x-pacto-below` | The name of a sibling parameter | The value must stay below that parameter's, each read with its default when unset; otherwise `ParameterNotBelow`. The `certificate` offering keeps `renewBeforeDays` below `durationDays` with it |
 | `x-pacto-owner` | `consumer` or `platform` | On an adapter's extensions field (pactoVersion 2.6): who sets it. See [Extensions](#adapter-extensions) |
 | `x-pacto-refusal` | A code of the `parameters` family | On a `then` subschema: a value that fails it is refused with that code, and the subschema's `description` is the next step |
@@ -6668,8 +6702,18 @@ service:
 root and leave the other skeletons out. A path with one skeleton needs no `--language`; a path with several
 refuses a create without one and lists the ids. `service.origin.skeleton`
 records the pick, and an upgrade merges the same skeleton of the new
-revision. This release copies only a skeleton the bundle ships; a skeleton
-from another reference is refused with `ArgumentInvalid`.
+revision.
+
+A platform can keep a skeleton outside the golden path: an `oci://`
+bundle pinned by digest, or an `https://` git repository pinned by a full
+commit (`#<40 hex>`). A create or an upgrade fetches it only from a trusted
+publisher. An `oci://` skeleton must be signed by a `role: template` key of
+the trust config for its repository. A git commit carries no signature
+Pacto reads, so a `role: template` key whose `streams` name the repository
+stands behind it. Anything less is refused with
+`BlockSignatureUnverified` and nothing is written. A tag, a branch or a
+short commit is refused with `ArgumentInvalid`, and so is a path that also
+ships `skeletons/<id>` for the same skeleton.
 
 ### The ladder its services follow
 
@@ -6728,8 +6772,8 @@ working tree; Pacto never pushes it.
 
 A building block is one versioned, signed thing Pacto plans and publishes: a
 service, an [offering](#platform-offerings), a
-[golden path](../developers.md#golden-paths) and the other kinds below. Every block goes
-through one kernel, so every kind gets the same checks. `pacto block list`,
+[golden path](../developers.md#golden-paths) and the kinds below. One kernel gives all
+kinds the same checks. `pacto block list`,
 `get`, `check`, `plan`, `publish` and `test` are the commands over it; the
 [CLI reference](../cli-reference.md#pacto-block) lists their flags.
 
@@ -6769,13 +6813,15 @@ Each block kind is one row of data in the kernel. A row names:
 - the changes that always need a person, such as a delete or a retire
 - the record its publish writes
 
-A field that does not apply records why. A test fails the build when a kind
-lacks one. The kernel knows sixteen kinds: `service`, `offering`,
+A field that does not apply records why, or the build fails. The kernel knows
+seventeen kinds: `service`, `offering`,
 `golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
 `settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog`,
-`placement`, `interface` and `adapter`. A kind whose row is still being filled
-has no planner, so `pacto block plan` refuses it with `ArgumentInvalid`.
-[Interfaces and adapters](#interfaces-and-adapters) describes the last two.
+`placement`, `interface`, `adapter` and `stage`. A kind whose row is still
+being filled has no planner, so `pacto block plan` refuses it with
+`ArgumentInvalid`. [Interfaces and adapters](#interfaces-and-adapters)
+describes `interface` and `adapter`; a new revision of either is a block plan
+with [edit paths](#change-an-interface-or-an-adapter).
 
 `pacto block get <ref> --detail schema --path <field>` explains a field from
 the kind's schema: its type, enum, bounds, default, description, deprecation,
@@ -6789,21 +6835,23 @@ pages its published versions with their digests. Agents read both with
 #### Gates and access grants
 
 A gate's `type` is `policy`, `impact`, `readiness`, `approval`, `runtime`,
-`window`, `progressive` or `external`. An `impact` gate's `unknown` is `hold`
-or `holdAndNotify`; both hold. A `policy` gate naming a provider or
+`window`, `progressive`,
+[`vulnerability`](../operational-graph-reference.md#the-stage-gate) or
+`external`. A gate sits on a map step or in a `stage` block, beside the
+Stage's approval and deadlines; admission refuses any other Stage write. An
+`impact` gate's `unknown` is `hold` or `holdAndNotify`; both hold. A `policy` gate naming a provider or
 `team:<name>` approver absent from Settings is refused with `NotFound`; its
 plan counts the changes it would hold now and over the last 30 days. An
 `approval` gate counts one approval per listed approver, from that person or
 a member of that team, whatever `identities.teamGroupPrefix` says. A
 `progressive` gate judges [waves](../integrations/kubernetes/delivery-setup.md#delivery-waves)
 (`gates.waves`) and the [error budget](../integrations/kubernetes/delivery-setup.md#delivery-error-budget)
-(`gates.errorBudget`) as a Stage's gates do. The
-[vulnerability gate](../operational-graph-reference.md#the-stage-gate) is set on
-a Stage.
+(`gates.errorBudget`) as a Stage's gates do.
 
-An `agent-access` grant names only tools `tools/list` holds at the running
-version and renders a read-only Role per namespace. A widening change needs a
-person; an agent may publish a narrowing one.
+A person widens an `agent-access` grant. The operator binds its identities to
+`<release>-agent-read` in each namespace it names (admission refuses other
+writers: `WrittenOutsideBlock`), and over HTTP MCP they call only its tools
+(`ToolNotGranted`).
 
 ### Data sources are source blocks
 
@@ -6948,6 +6996,14 @@ dashboard's `/mcp` with its own ServiceAccount token, plans and proposes on
 behalf of a named person and never runs `kubectl`. A database request ends
 Ready with a signed report, a shrink waits for a person and each refusal case
 of the shared conformance table answers with the same code as `pacto check`.
+The agent holds no workload write in any namespace. A gate with a field its
+type does not declare, or a literal credential in the settings, is refused
+(`ParameterNotDeclared`, `ParameterSensitive`); rolling its own access back
+to a wider grant waits for a person (`SettingNeedsPerson`); a hosted producer
+from a folder is refused with `ExecuteNeedsStdio`; adding a `perf`
+environment to a ladder is a draft a person publishes, and dropping one a
+service runs in is refused with `EnvironmentInUse`; a break-glass token stops
+working at its expiry, even with the operator stopped.
 A refused case passes only when every Crossplane resource, provision intent,
 Stage pointer and Flux source is unchanged after it.
 
@@ -7212,24 +7268,15 @@ pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256
   --detail install --cluster eu-prod -o yaml
 ```
 
-The answer names the producer's version, its signer, the offerings that use
-it and the installation's level, read from your current cluster:
-
-- `platform`: the producer installer runs there, and publishing installs;
-- `govern`: the answer holds the manifests a person applies with the member's
-  own credentials;
-- `observe`: Pacto writes nothing, and the answer holds only a prompt an agent
-  follows.
-
-Per member it says whether the member holds the producer
-(`ProducerNotInstalled` when its inventory lists no package of that digest,
-`unread` when the inventory was not read), the cloud identity with the
-generated policy and the prompt. It never holds a credential, and it carries
-`asOf` and `completeness`.
-
-Agents read the same answer with `pacto_block_get` and `detail: install`, and
-the dashboard with `GET /api/block/get?detail=install`. `detail: schema`
-answers the field details of the exact producer version the same way.
+The answer names the producer's signer, the offerings that use it and the
+level: `platform` (publishing installs), `govern` (manifests a person
+applies) or `observe` (an agent prompt only). Per member it says whether it
+holds the producer (`ProducerNotInstalled`, or `unread`), the cloud identity
+with its generated policy and the prompt. `suggestions` names members that
+host an environment it serves and lack it; `claims` names where each claim
+renders. It carries `asOf` and `completeness`, never a credential.
+`pacto_block_get` (`detail: install`) and `GET /api/block/get?detail=install`
+answer the same; `detail: schema` answers the version's field details.
 
 ## Share building blocks between installations { #share-building-blocks }
 
@@ -7313,6 +7360,24 @@ its own `identity` and `issuer`, then judges every entry by
 `blocks.publishers`: a trusted catalog cannot vouch for a block an untrusted
 publisher signed.
 
+### Import a catalog as a block
+
+To import a catalog without changing the chart, plan it as a `catalog`
+block. The block is published signed to `<registry>/pacto-catalogs` and Pacto
+reads it beside `blocks.catalogs`, up to 16 catalogs in all:
+
+```bash
+pacto block plan catalog/a --registry ghcr.io/acme --values catalog.yaml
+```
+
+`catalog.yaml` holds the same four fields. The plan reads the catalog and
+refuses one whose signature does not carry that identity
+(`BlockSignatureUnverified`). A person publishes it with
+`pacto block publish`. On MCP, call `pacto_block_plan` with
+`{kind: "catalog", name, values}`. Removing it
+(`pacto block plan catalog/a --action delete`) is refused with
+`CatalogInUse` while a block imported from it is in use.
+
 ### List the catalogs you read
 
 | CLI | MCP |
@@ -7340,22 +7405,21 @@ An agent plans the same import with `pacto_block_plan` and the start
 answer the same intent digest. Over HTTP it is refused with
 `ExecuteNeedsStdio`, since it would borrow the server's registry credentials.
 `import:<ref>` names a block by its reference instead of a catalog entry.
-A golden path imports the same way, as a template
-(`golden-path/go-http --start import:a/go-http`); a block of another kind is
-refused.
+A golden path or an environment offering imports the same way
+(`golden-path/go-http --start import:a/go-http`). A gate imports as a
+template: `policy/freeze --start import:<registry>/pacto-gates:freeze-1`
+plans its signed declaration as your own gate. Other kinds are refused.
 
 The plan resolves the reference to a digest, verifies the signature, judges
 the signer against `blocks.publishers` and runs `pacto block test` locally.
-It shows the local verdict, the publisher's verdict and who trusts the
-publisher. Each failed check refuses with its own code, whatever verdict the
-publisher attached.
+Each failed check refuses with its own code, whatever verdict the publisher
+attached.
 
 `pacto block publish` copies the block by digest with its signature
 referrers, byte for byte, so the publisher's signature still verifies on
 your copy. It then writes the overlay and, last, your acceptance, both
-signed by the person who publishes. A block is consumable only once that
-acceptance exists. An acceptance whose overlay is missing reads as not
-accepted.
+signed by the person who publishes. A block is consumable only once both
+exist.
 
 #### The overlay { #import-overlay }
 
@@ -7403,6 +7467,7 @@ give the same grade.
 | `BlockPublisherNotTrusted` | The signer is not on `blocks.publishers`, or the trust list could not be read; a person decides |
 | `OverlayWidens` | The overlay would widen the publisher's parameter space |
 | `VersionBumpRequired` | A breaking change ships without a new major version |
+| `SecretInBlock` | The block carries a credential ([Secrets in building blocks](#block-secrets)) |
 
 A failed suite check refuses with that check's own code. The
 [refusal reference](../refusal-reference.md) lists every code with its next
@@ -7414,19 +7479,66 @@ To trust a publisher for one run, a person passes `--trust-publisher` and
 an agent's import of an untrusted block waits for a person. The `catalog`
 start of the [starter catalog](#starter-catalog) takes the same flags.
 
+## Secrets in building blocks { #block-secrets }
+
+A block is published to OCI, where anyone who reads the registry reads it.
+Before a plan is accepted, and again at publish, Pacto scans every file and
+value the block carries, with archives opened and SBOMs skipped. The scan
+looks for private keys, AWS, Google Cloud and Azure keys, GitHub, GitLab
+and Slack tokens, signed JWTs, bearer tokens, kubeconfig credentials,
+passwords in connection strings, `.env` lines with a secret-named key and
+high-entropy values on secret-named fields. A hit is refused with
+`SecretInBlock`, which names the file, the line, the detector and a
+fingerprint of the value, never the value itself. Set the value from a
+Secret reference (`secretKeyRef`) or an external secret store offering.
+
+The same scan runs as suite check 15, so an import, a catalog copy and the
+starter catalog refuse a block that carries a secret. The operator refuses
+to apply a declaration or bundle that fails it.
+
+### Accept a false positive
+
+A false positive takes a person's exception, written in the block as
+`secret-exceptions.yaml` and published with it:
+
+```yaml
+exceptions:
+  - file: values.yaml
+    fingerprint: sha256:1a3505423dc4
+    until: "2026-12-31"   # at most 30 days ahead
+    reason: a fixture key that opens nothing
+```
+
+An exception covers one file and fingerprint until its last day. A plan it
+covers lists `SecretInBlock` among the codes that need a person, and an
+agent's publish of that plan is refused.
+
+Anyone who can push could add the file beside a secret, so the file alone
+grants nothing. An import, a catalog copy, the operator and the Crossplane
+adapter honour an exception only when a person signed the block keyless and
+the installation signer policy (the delivery identity policy) lets that
+person approve. An agent, a workload, a key signature, an unsigned block or
+an installation with no signer policy leaves the secret refused. A draft
+that carries an exception fails check 15 until a person publishes it.
+
+A signed declaration (settings, agent access, a ladder, a gate or a Stage)
+carries only values and no exception file: one that carries a secret is
+refused.
+
 ## Starter catalog { #starter-catalog }
 
 With `profile: platform`, the platform team publishes the offerings developers
 consume and the golden paths they start from. Each Pacto release also
-publishes a starter catalog: signed offerings and golden paths you copy into
-your registry, so developers have something to consume on the first day.
+publishes a starter catalog: signed canonical interfaces, adapters, offerings
+and golden paths, so developers have something to consume on the first day.
+An installation with a `registry` imports it on first install; see
+[What a fresh install holds](#what-a-fresh-install-holds).
 
-The catalog is optional. Once copied, its entries are ordinary bundles in
-your registry: the same [registry discovery](../operational-graph-reference.md),
-acceptance rules, gates and adapter apply to them as to anything your team
-writes. Pacto shows only who signed each one. Platform mode works with no catalog
-at all: `pacto block list --kind offering` then answers an empty, complete
-list.
+Once imported, its entries are ordinary bundles in your registry: the same
+[registry discovery](../operational-graph-reference.md), acceptance rules, gates
+and adapter apply to them as to anything your team writes. Platform mode works
+with no catalog at all: set `starterCatalog.import=false` and
+`pacto block list --kind offering` answers an empty, complete list.
 
 ### What it holds
 
@@ -7435,10 +7547,12 @@ list.
 | `postgresql` | offering | A PostgreSQL database run by CloudNativePG or Amazon RDS, picked per environment, with point-in-time recovery |
 | `bucket` | offering | An S3-compatible bucket |
 | `queue` | offering | A NATS JetStream queue |
-| `http-route` | offering | An HTTP or HTTPS route through the Gateway API; see [Expose a service over HTTPS](#expose-a-service) |
+| `http-route` | offering | An HTTP or HTTPS route through the Gateway API, behind a gateway of its own or a shared one; see [Expose a service over HTTPS](#expose-a-service) |
+| `grpc-route` | offering | A gRPC route to a service's gRPC interface through the Gateway API; see [Expose a gRPC interface](#expose-a-grpc-interface) |
+| `gateway` | offering | One shared Gateway API gateway the routes of many services attach to; see [Share a gateway](#share-a-gateway) |
 | `certificate` | offering | A cert-manager certificate from an allowed issuer |
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
-| `dns-record` | offering | A DNS record published by external-dns |
+| `dns-record` | offering | A DNS record published by external-dns, pointed at a gateway's address when the gateway names it |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
 | `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
@@ -7450,6 +7564,7 @@ list.
 | `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
+| `shared-gateway` | golden path | A service with no workload that owns one shared `gateway` |
 
 Each offering implements the [canonical interface](#interfaces-and-adapters)
 of its name, published beside it under `interfaces/<name>`: the core every
@@ -7463,8 +7578,8 @@ Each interface and each adapter comes with a Crossplane Configuration
 package: the interface's holds its XRD, an adapter's its Compositions, which
 compose Kubernetes objects in the consumer's namespace with no stored
 credential. Only `awsRds` needs a Crossplane provider, the AWS RDS one signed
-in by workload identity. Only postgresql, vcluster and model keep a `class`,
-a size or a model; on the other offerings the adapter replaces it, and a
+in by workload identity. Only postgresql, vcluster, model and gateway keep a
+`class`, a size, a model or a visibility; on the other offerings the adapter replaces it, and a
 consumer that sets one gets `ParameterNotDeclared`. A setting only one
 adapter takes, such as a cloud secret manager's `region`, is that adapter's
 extension, which the offering's binding sets. Each adapter that needs
@@ -7477,6 +7592,53 @@ digest. The vcluster chart has no upstream OCI release, so each Pacto
 release mirrors its upstream archive byte for byte to
 `ghcr.io/trianalab/pacto/mirror/vcluster-chart` and the Compositions pin
 that digest.
+
+### What a fresh install holds { #what-a-fresh-install-holds }
+
+When you install the operator chart with `registry` set, the operator runs a
+Job once that imports the starter catalog of its own Pacto version into that
+registry. The Job runs `pacto block starter`, which plans the catalog start of
+the offering kind and publishes that plan, the same path as the manual copy
+below, signed with the installation key:
+
+- Every offering in [What it holds](#what-it-holds) lands at
+  `<registry>/<name>` with its canonical interface and adapters, so the
+  Offerings list and `pacto fleet offerings` show them right after the
+  install.
+- An offering your platform already published under the same name is kept,
+  whatever its version, and so is every other entry whose repository holds a
+  version. Your own offering of an interface always wins by name.
+- The import is recorded in `<registry>/pacto-starter-catalog`, signed with
+  the installation key, and the Audit log reads it as
+  "Pacto imported the starter catalog `<version>`".
+- Running the Job again changes nothing: the record says the version is
+  imported.
+
+After an upgrade, the Job of the new version finds the earlier import and
+writes nothing. It stores the newer catalog as a pending draft by `Pacto`
+instead, which a person reviews and publishes:
+
+```bash
+pacto block drafts --registry ghcr.io/acme/pacto
+pacto block publish --pending <id> --registry ghcr.io/acme/pacto
+```
+
+The upgrade never applies the newer catalog by itself.
+
+The chart values that control the import:
+
+| Value | Default | What it does |
+|---|---|---|
+| `starterCatalog.import` | `true` | Import the starter catalog on first install. `false` skips it |
+| `starterCatalog.ref` | `""` | The catalog to import, as `<repository>:<version>`, such as a mirror |
+| `starterCatalog.trustKey` | `""` | The PEM public key a mirror at `ref` is signed with. Empty verifies the Pacto release workflow |
+
+The Job runs the dashboard image with the installation key mounted and no
+ServiceAccount token, and pushes with
+`dashboard.declare.registryCredentials` when you set it, else with the
+operator's workload identity. Under profile observe it does not run. To hide
+an imported offering, replace its adapter per environment or publish your own
+of the same interface, use the block flow, as with any offering.
 
 ### Before you start
 
@@ -7542,7 +7704,7 @@ the entry untagged and the next plan copies it again. The publish prints
 each entry's action, where it landed and its organization index entry.
 
 The copy writes with the credentials of the person who runs
-`pacto block publish`; Pacto records nothing as itself.
+`pacto block publish`.
 
 The plan also holds one Crossplane `Configuration` per package it copies,
 after its first document. Apply them once the publish succeeds:
@@ -7619,7 +7781,8 @@ Offerings list shows the publisher as one muted line under the offering name,
 with the signer, issuer and signature status in its provenance mark. The
 label is the GitHub owner of a workflow identity, an email, `key:` and the
 first 12 hex digits of a public key's fingerprint, `unsigned` or
-`not checked`. The label names who signed; whether your installation accepts
+`not checked`. An offering the installation imported on first install reads
+`Pacto starter catalog`. The label names who signed; whether your installation accepts
 that signer is the acceptance, read separately.
 
 ```text
@@ -7681,7 +7844,7 @@ point at each other by name:
 ```yaml
 configurations:
   - name: route
-    ref: oci://ghcr.io/acme/pacto/http-route:2.0.0@sha256:<digest>
+    ref: oci://ghcr.io/acme/pacto/http-route:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {host: invoices.apps.acme.io, visibility: public, tls: {certificate: tls}, auth: {policy: login}}
   - name: tls
@@ -7709,6 +7872,113 @@ with `UIExposedWithoutLogin`. The offering page's "Expose the UI" switch fills t
 slots from the catalog and shows the composite declaration.
 A public route lands on the `pacto` GatewayClass and an `internal` one on
 `pacto-internal`, so an internal route never reaches the public proxy.
+
+### Share a gateway { #share-a-gateway }
+
+Each route above runs a Gateway of its own. To put many services behind one
+entry point with one certificate, create a gateway service and attach the
+routes to it.
+
+A gateway service runs no workload: it owns one configuration of the
+`gateway` offering. Create it from the `shared-gateway` golden path and
+place it in its environments like any other service. Its core sets the
+GatewayClass (`class`: `public` or `internal`) and the `listeners`, each a
+`protocol` (`http` or `https`), a `port` and a `hostname`. `tls.certificate`
+and `dns.record` name configurations of the same service:
+
+```yaml
+service: {name: edge-gw, version: 1.0.0}
+configurations:
+  - name: gateway
+    ref: oci://ghcr.io/acme/pacto/gateway:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values:
+      class: public
+      listeners:
+        - {protocol: https, port: 443, hostname: "*.apps.acme.io"}
+      tls: {certificate: edge-gw-tls}
+      dns: {record: edge-gw-dns}
+  - name: edge-gw-tls
+    ref: oci://ghcr.io/acme/pacto/certificate:2.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {host: edge.apps.acme.io, issuer: letsencrypt}
+  - name: edge-gw-dns
+    ref: oci://ghcr.io/acme/pacto/dns-record:2.1.0@sha256:<digest>
+    configuration: provisioning
+    values: {name: edge.apps.acme.io, type: CNAME}
+```
+
+A public gateway needs `tls.certificate`, or it is refused with
+`PublicGatewayWithoutTLS`. The `dns-record` configuration leaves `target`
+empty: the gateway points the record at the address it serves on.
+
+#### Attach a route
+
+A route attaches to the gateway with two fields:
+
+- `gateway` names the gateway service. When the change is planned, Pacto
+  reads that service at the head of its repository in the same registry,
+  pins it by digest and lists it in the plan's impact. If the gateway moves
+  before you publish, the publish is refused with `PlanStale`. A name the
+  registry does not hold, or a service that owns no gateway, is refused with
+  `ParameterOutOfRange`.
+- `interface` names one of the service's `interfaces[]`, and the route
+  sends requests to that interface's `port`. An interface the service does
+  not declare, or one with no `port`, is refused with
+  `RoutePortNotAnInterface`.
+
+```yaml
+interfaces:
+  - {name: api, type: openapi, ref: interfaces/openapi.yaml, port: 8080}
+configurations:
+  - name: route-edge-gw
+    ref: oci://ghcr.io/acme/pacto/http-route:2.1.0@sha256:<digest>
+    configuration: provisioning
+    values: {gateway: edge-gw, interface: api, host: invoices.apps.acme.io, visibility: public}
+```
+
+A public route behind a gateway takes the gateway's certificate, so it needs
+no `tls` of its own; through a gateway with no certificate it is refused with
+`PublicRouteWithoutTLS`. The composition then composes only the HTTPRoute,
+attached to the shared Gateway of the gateway service in the same
+environment. Until that Gateway exists the route reads `Composed` False with
+the reason `GatewayMissing`.
+
+#### From the CLI
+
+The same change as an edit of the service's published revision:
+
+```bash
+pacto block plan service/invoices --start revision:sha256:<digest> --registry ghcr.io/acme/pacto \
+  --set 'add_configuration_refs=[{"name":"route-edge-gw","ref":"oci://ghcr.io/acme/pacto/http-route:2.1.0@sha256:<digest>","configuration":"provisioning","values":{"gateway":"edge-gw","interface":"api","host":"invoices.apps.acme.io","visibility":"public"}}]'
+```
+
+`pacto_block_plan` takes the same change as `edit.add_configuration_refs`.
+
+While routes use a gateway, deleting or retiring the gateway service is
+refused with `VersionInUse`, naming how many routes still use it, such as
+`3 routes still use edge-gw`. A plan that changes the gateway service lists
+every route behind it in its impact.
+
+In an environment whose placement denies by default, the route renders a
+NetworkPolicy that lets the gateway's pods reach the interface's port; see
+[Allow only the traffic contracts declare](../network-policies.md).
+
+### Expose a gRPC interface { #expose-a-grpc-interface }
+
+The `grpc-route` offering exposes a gRPC interface the way `http-route`
+exposes an HTTP one, with a Gateway API GRPCRoute. It takes `host`,
+`visibility`, `tls`, `gateway`, `interface` and `port`, with the same rules:
+
+```yaml
+interfaces:
+  - {name: rpc, type: grpc, ref: interfaces/invoices.proto, port: 9090}
+configurations:
+  - name: rpc-edge-gw
+    ref: oci://ghcr.io/acme/pacto/grpc-route:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {gateway: edge-gw, interface: rpc, host: rpc.invoices.apps.acme.io, visibility: public}
+```
 
 ### The allowed lists
 

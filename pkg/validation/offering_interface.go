@@ -9,11 +9,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v4/pkg/adapterkit"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/finding"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // interfaceFindings adds to result each InterfaceRefusals of c, with its
@@ -105,11 +105,16 @@ func coreFindings(core map[string]any) []string {
 }
 
 // namesOnly reports whether node, a core field, names other configurations
-// and nothing else: a dependency, or an object each of whose fields is a
-// dependency or carries a default (a tls slot, a ui block). Absent, it
+// and nothing else: a dependency, a gateway service (x-pacto-service), an
+// interface of the consumer (x-pacto-interface), or an object each of
+// whose fields is a dependency or carries a default (a tls slot, a ui
+// block). Absent, it
 // names none and its fields keep their defaults: one meaning everywhere.
 func namesOnly(node map[string]any) bool {
-	if _, dependency := schemax.Dependency(node); dependency {
+	_, dependency := schemax.Dependency(node)
+	_, service := schemax.Service(node)
+	_, iface := schemax.Interface(node)
+	if dependency || service || iface {
 		return true
 	}
 	props, _ := node["properties"].(map[string]any)

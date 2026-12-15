@@ -10,8 +10,9 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // AllowedLists are the lists of the installation an environment targets,
@@ -317,4 +318,37 @@ func AllowedValues(doc, values any, list string) []AllowedValue {
 // and with a trailing dot removed.
 func SameHost(a, b string) bool {
 	return strings.EqualFold(strings.TrimSuffix(a, "."), strings.TrimSuffix(b, "."))
+}
+
+// checkInterfaceRefs refuses each inline value of cfg for a root property
+// of r's offering schema closed with x-pacto-interface that names none of
+// c's interfaces with a port, or one of a type the route does not send to
+// (a gRPC route to a grpc interface, an HTTP route to any other,
+// schemax.RouteFits): RoutePortNotAnInterface, naming the interfaces that
+// fit. The port of the one it names fills the sibling the
+// keyword names when the claim renders (delivery).
+func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract, cfg contract.Configuration, r ResolvedConfigRef) {
+	doc, offering, _ := offeringDoc(r)
+	if !offering {
+		return
+	}
+	props, _ := asMap(doc)["properties"].(map[string]any)
+	var fit []string
+	for _, i := range c.Interfaces {
+		if i.Port > 0 && schemax.RouteFits(r.Offering.Service.Offering, i.Type) {
+			fit = append(fit, i.Name)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(props)) {
+		name, set := cfg.Values[k].(string)
+		if _, ok := schemax.Interface(asMap(props[k])); !ok || !set || slices.Contains(fit, name) {
+			continue
+		}
+		next := "declare an interface with a port in interfaces[] and name it here"
+		if len(fit) > 0 {
+			next = "name one of " + strings.Join(fit, ", ")
+		}
+		res.AddError(path, string(refusal.RoutePortNotAnInterface), "configuration "+cfg.Name+": "+k+": "+name+
+			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next)
+	}
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // docPlanner drafts the producer declaration doc.
@@ -145,5 +145,16 @@ func TestKindSuiteJudgeIsNotRunAtPlan(t *testing.T) {
 	p := Plan{Change: Change{Kind: KindProducer}}
 	if got := NewKernel(Options{}).checkDraft(t.Context(), KindSpec{Suite: []SuiteCheck{{n: 99}}}, &p); got != nil {
 		t.Fatal(got)
+	}
+}
+
+// TestRepoOfAReference: a block named by its own oci:// reference is
+// published at that reference's repository, whatever the registry.
+func TestRepoOfAReference(t *testing.T) {
+	if got := repoOf(KindInterface, "reg.io/acme", "oci://reg.io/acme/interfaces/postgresql"); got != "reg.io/acme/interfaces/postgresql" {
+		t.Fatalf("repoOf = %q", got)
+	}
+	if got := repoOf(KindService, "reg.io/acme", "invoices"); got != "reg.io/acme/invoices" {
+		t.Fatalf("repoOf = %q", got)
 	}
 }

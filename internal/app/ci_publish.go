@@ -11,10 +11,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/trianalab/pacto/v4/internal/ci"
-	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/publish"
-	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // CIPublishOptions configure one pacto ci --publish run.
@@ -180,7 +180,7 @@ func (cp *ciPublisher) publish(ctx context.Context, r *ci.Row, b *contract.Bundl
 	var res *publish.Result
 	var err error
 	for r.Attempts = 1; ; r.Attempts++ {
-		res, err = cp.s.Publish(ctx, opts)
+		res, err = cp.s.PublishBlock(ctx, opts)
 		if !derived || r.Attempts == ci.MaxAttempts || !lostRace(res, err) {
 			break
 		}

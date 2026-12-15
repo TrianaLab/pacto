@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trianalab/pacto/v4/pkg/digest"
-	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,

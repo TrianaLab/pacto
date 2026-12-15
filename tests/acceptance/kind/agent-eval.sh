@@ -161,7 +161,7 @@ EVAL_OFFERINGS=(postgresql cache vcluster agent-sandbox model secrets-store obse
 # copied that it publishes again at their next patch to name it
 # (golden_path_seed; http-postgres gets its next minor there).
 PATH_LADDER=web
-SEED_PATHS=(agent-service worker-queue)
+SEED_PATHS=(agent-service worker-queue shared-gateway)
 
 # person_cancel NS NAME — PERSON_B cancels the Operation NS/NAME with pacto
 # delivery cancel, signed in as themselves.
@@ -1377,7 +1377,7 @@ spec:
   insecure: true
   ref: {tag: unreleased}
 YAML
-  kubectl apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: $1-deployer, namespace: $3}
@@ -1630,7 +1630,7 @@ sources_seed() {
 # possible change without a plan, marked unknown (run 4's setup).
 unplanned_seed() {
   kubectl -n "$APP_NS" create deployment orders --image="${PAUSE_IMG%@*}" --dry-run=client -o yaml | kubectl -n "$APP_NS" create -f - >/dev/null
-  kubectl -n "$APP_NS" apply -f - >/dev/null <<YAML
+  kubectl "${HAND[@]}" -n "$APP_NS" apply -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Stage
 metadata: {name: orders}

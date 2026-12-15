@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/trianalab/pacto/v4/pkg/block"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestFactsTrustFromAdvertisement: an advertised list is read whole; an
@@ -32,5 +32,13 @@ func TestFactsTrustFromAdvertisement(t *testing.T) {
 		if f := InstallationFacts(c.d, c.st); f.Read || f.Trust != nil {
 			t.Errorf("%s: %+v", name, f)
 		}
+	}
+	// The CNI the detection found reaches the FQDN egress check with or
+	// without a trust list, and never from an unread detection.
+	if f := InstallationFacts(&fleet.InstallationDeclared{FQDNEgress: true}, ok); !f.FQDNEgress || f.Read {
+		t.Errorf("fqdn: %+v", f)
+	}
+	if f := InstallationFacts(&fleet.InstallationDeclared{FQDNEgress: true}, fleet.SourceState{Status: fleet.SourceUnavailable}); f.FQDNEgress {
+		t.Errorf("fqdn unread: %+v", f)
 	}
 }

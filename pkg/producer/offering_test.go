@@ -7,8 +7,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 func binding(t *testing.T, data string) Binding {
@@ -352,5 +352,25 @@ func TestAdapterTargetAndFields(t *testing.T) {
 	}
 	if a.Composition("small") != "pg-small" || a.Composition("") != "pg-default" || a.Composition("large") != "" {
 		t.Fatal(a.Classes)
+	}
+}
+
+// TestEndpointIsChecked: an adapter's endpoint takes a port in range, a
+// NetworkPolicy protocol, and pods or an address range, never both.
+func TestEndpointIsChecked(t *testing.T) {
+	base := "producer: p\ntarget: {apiVersion: a/v1, kind: K}\noutputs:\n  endpoint: "
+	for endpoint, want := range map[string]string{
+		"{port: 5432, protocol: TCP, selector: {app: pg}}": "",
+		"{port: 5432, cidr: 10.0.0.0/8}":                   "",
+		"{selector: {app: pg}}":                            "",
+		"{port: 70000}":                                    "outside 1-65535",
+		"{port: 5432, protocol: HTTP}":                     "none of TCP, UDP and SCTP",
+		"{port: 5432, cidr: 10.0.0.0/8, selector: {a: b}}": "never both",
+		"{port: 5432, cidr: ten}":                          "no address range",
+	} {
+		_, err := ParseBinding([]byte(base + endpoint + "\n"))
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v", endpoint, err)
+		}
 	}
 }

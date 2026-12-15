@@ -1,0 +1,91 @@
+# The promoter's namespace delete: it renders only where the promoter
+# provisions environments, and refuses every namespace delete by the promoter
+# but an environment namespace pacto-env-<name> labelled managed-by=pacto.
+# internal/admission/offeringonly runs it on a real apiserver: a labelled
+# pacto-env-* namespace is admitted, an unlabelled one and any other namespace
+# are refused.
+suite: delivery namespace retire admission
+templates:
+  - templates/delivery/namespace-retire-admission.yaml
+release:
+  name: d
+  namespace: pacto-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing with delivery and environments but outside profile platform
+    set:
+      delivery.enabled: true
+      delivery.environments.enabled: true
+      delivery.flux.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing under platform with delivery.environments.provision off
+    set:
+      profile: platform
+      delivery.environments.provision: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders nothing under platform with scope namespace
+    set:
+      profile: platform
+      scope: namespace
+      controller.watchNamespaces: [payments]
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: under platform it admits the promoter's delete only of a labelled pacto-env-* namespace
+    set:
+      profile: platform
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicy
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: d-pacto-operator-delivery-promoter-namespace-delete
+        documentIndex: 0
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+        documentIndex: 0
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: [""]
+              apiVersions: ["*"]
+              operations: [DELETE]
+              resources: [namespaces]
+        documentIndex: 0
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "^oldObject\\.metadata\\.name\\.startsWith\\('pacto-env-'\\) && has\\(oldObject\\.metadata\\.labels\\) && 'delivery\\.pacto\\.trianalab\\.io/managed-by' in oldObject\\.metadata\\.labels && oldObject\\.metadata\\.labels\\['delivery\\.pacto\\.trianalab\\.io/managed-by'\\] == 'pacto'$"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].message
+          pattern: "^ControllerOutOfBounds: the promoter deletes only an environment namespace pacto-env-<name> labelled"
+        documentIndex: 0
+      - equal:
+          path: kind
+          value: ValidatingAdmissionPolicyBinding
+        documentIndex: 1
+      - equal:
+          path: spec
+          value:
+            policyName: d-pacto-operator-delivery-promoter-namespace-delete
+            validationActions: [Deny]
+        documentIndex: 1
