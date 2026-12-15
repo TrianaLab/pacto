@@ -25,7 +25,7 @@ await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer(
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agent prompt for this page'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); isPrompt(await clip(), 'palette page');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'fix all in scope'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(500); isPrompt(await clip(), 'palette scope');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agents: what'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok(await p.isVisible('.agt'), 'palette -> Agents'); await p.keyboard.press('Escape');
-await p.evaluate(() => document.querySelector('.nu a').focus()); await p.keyboard.press('a'); await p.waitForTimeout(200); isPrompt(await clip(), 'key a');
+await p.evaluate(() => document.querySelector('#todo-rail .mq-main').focus()); /* a to do rail item: a copies its prompt (or the page's) */ await p.keyboard.press('a'); await p.waitForTimeout(200); isPrompt(await clip(), 'key a');
 await p.click('#user-btn'); await p.click('#user-menu >> text=Connect an agent'); await p.waitForTimeout(200); ok(await p.isVisible('#cn-body'), 'User menu -> Connect an agent'); await p.keyboard.press('Escape');
 } catch (e) { crash(e); }
 try { await p.goto(BASE + (ENV.REAL ? '#/build/new?goal=offer&use=redis&step=4' : '#/build/new?goal=offer&use=cache&step=4')); await p.waitForTimeout(800); /* the retired wizard had its own Copy YAML; the create flow's YAML copy is Code */
