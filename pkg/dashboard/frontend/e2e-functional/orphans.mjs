@@ -30,7 +30,7 @@ const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
 const p = await ctx.newPage();
-const drawn = () => p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000 });
+const drawn = () => p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 });
 await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
 await drawn();
 

@@ -67,7 +67,9 @@ export async function open(page: Page, hash: string, { as = '' }: { as?: string 
   await settled(page);
 }
 export async function settled(page: Page) {
-  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60_000, polling: 100 });
+  // the demo draws its heading before its engine boots (boot.js sets __pactoServe once it answers; a live dashboard runs no
+  // boot.js): a heading alone is not a settled page
+  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; const w = window as unknown as { __pactoServe?: unknown; __pactoReady?: unknown }; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof w.__pactoServe === 'function' || w.__pactoReady === undefined); }, null, { timeout: 60_000, polling: 100 });
 }
 export const view = (page: Page): Locator => page.locator('main .view.on').first();
 export const title = (page: Page) => view(page).locator('h1').first();

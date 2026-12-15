@@ -47,11 +47,11 @@ test.describe('search hands focus to the page', () => {
 
 test.describe('permissions', () => {
   test.skip(!!process.env.BASE_URL, 'the browser demo switches persona by ?as=; live Kind signs in its own user');
-  // every route, in two halves: one walk of them all runs past a test's budget on a loaded CI runner
-  for (const half of [0, 1]) test(`[UC-AGENT] edge: as pay-agent, no publish, approve or reset control is enabled on any route and the badge stays (part ${half + 1} of 2)`, async ({ page }) => {
+  // every route, in four parts: each page boots the demo's engine, and half of them ran past a test's budget on a loaded CI runner
+  for (const half of [0, 1, 2, 3]) test(`[UC-AGENT] edge: as pay-agent, no publish, approve or reset control is enabled on any route and the badge stays (part ${half + 1} of 4)`, async ({ page }) => {
     test.setTimeout(600_000);
     const enabled: string[] = [];
-    for (const r of ROUTES.filter((_, i) => i % 2 === half)) {
+    for (const r of ROUTES.filter((_, i) => i % 4 === half)) {
       await page.goto(`?live=0&as=pay-agent&n=${r.id}${r.dashboard}`);
       await settled(page);
       await expect(page.locator('#acting-as'), r.id).toHaveText('Acting as pay-agent (agent)');

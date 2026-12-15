@@ -3680,76 +3680,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Change owner > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
    "eff": "text+ctl+tip"
@@ -3822,38 +3752,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Deprecate service *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: deprecate s",
-     "Close",
-     "Deprecate service"
-    ],
-    "headings": [
-     "Deprecate service *",
-     "Impact #"
-    ]
-   }
-  },
-  "button:Deprecate service > button:Agent prompt: Prepare this deletion: deprecate s": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Deprecate service > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Deprecate service > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Deprecate service > button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Details": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -3888,7 +3786,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -3919,14 +3817,6 @@
    "eff": "nav+text+ctl"
   },
   "button:Metadata and extensions# keys": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -3961,65 +3851,6 @@
   "button:Readinessnot *": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Remove request *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Remove request * * of *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: remove requ",
-     "Close",
-     "Remove request *"
-    ],
-    "headings": [
-     "Impact #",
-     "Remove request * * of *"
-    ]
-   }
-  },
-  "button:Remove request * > button:Agent prompt: Prepare this deletion: remove requ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Remove request * > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Remove request * > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Remove request * > button:Remove request *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Retire version *.#": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version *.# * *.#",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire vers",
-     "Close"
-    ],
-    "headings": [
-     "Consumers *",
-     "Retire version *.# * *.#"
-    ]
-   }
-  },
-  "button:Retire version *.# > button:Agent prompt: Prepare this deletion: retire vers": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Retire version *.# > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Retire version *.# > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Revision (a published version) * *.# rev": {
    "kind": "button",
@@ -4345,6 +4176,10 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:*: pick * for *": {
+   "kind": "button",
+   "eff": "nav+text"
   }
  },
  "contract@390": {
@@ -4429,76 +4264,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Change owner > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
    "eff": "text+ctl+scroll+tip"
@@ -4571,38 +4336,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Deprecate service *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: deprecate s",
-     "Close",
-     "Deprecate service"
-    ],
-    "headings": [
-     "Deprecate service *",
-     "Impact #"
-    ]
-   }
-  },
-  "button:Deprecate service > button:Agent prompt: Prepare this deletion: deprecate s": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Deprecate service > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Deprecate service > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Deprecate service > button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Details": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -4637,7 +4370,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -4671,14 +4404,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:More actions": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Only problems": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -4710,65 +4435,6 @@
   "button:Readinessnot *": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Remove request *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Remove request * * of *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: remove requ",
-     "Close",
-     "Remove request *"
-    ],
-    "headings": [
-     "Impact #",
-     "Remove request * * of *"
-    ]
-   }
-  },
-  "button:Remove request * > button:Agent prompt: Prepare this deletion: remove requ": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Remove request * > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Remove request * > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Remove request * > button:Remove request *": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Retire version *.#": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version *.# * *.#",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire vers",
-     "Close"
-    ],
-    "headings": [
-     "Consumers *",
-     "Retire version *.# * *.#"
-    ]
-   }
-  },
-  "button:Retire version *.# > button:Agent prompt: Prepare this deletion: retire vers": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Retire version *.# > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Retire version *.# > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Revision (a published version) * *.# rev": {
    "kind": "button",
@@ -5094,6 +4760,10 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:*: pick * for *": {
+   "kind": "button",
+   "eff": "nav+text"
   }
  },
  "delivery-autonomy@1440": {
@@ -13529,29 +13199,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Agent prompt: Make the running * conform to its",
-     "Close",
-     "Open the contract"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Agent prompt: Make the running * conform to its": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
   "button:Full screen": {
    "kind": "button",
    "eff": "text"
@@ -13646,29 +13293,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Agent prompt: Make the running * conform to its",
-     "Close",
-     "Open the contract"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Agent prompt: Make the running * conform to its": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Fix > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
   },
   "button:Full screen": {
    "kind": "button",
@@ -38296,18 +37920,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -38585,6 +38205,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -38915,18 +38549,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -39204,6 +38834,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
