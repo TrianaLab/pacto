@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import MeQueueHTML from '../map/MeQueueHTML.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, type AttInput } from './attention.svelte.ts';
+import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 
 // the store holds what each case scripts; nothing reads the network behind it
@@ -157,5 +157,20 @@ describe('the one attention count', () => {
     expect(target.textContent).toContain('what to fix is unknown');
     expect(target.textContent).not.toContain('Nothing to decide');
     unmount(q);
+  });
+});
+
+// cold test 3, M21: the to-do badge flipped between 28 and 29: a read that failed for one poll dropped its items. A failed
+// read keeps what the last poll of the same scope read, so only a real change moves the count.
+describe('a read that fails keeps the last answer', () => {
+  it('keeps the findings, the waiting changes and the CI gap a failed read would drop', () => {
+    const f = { severity: 'error', category: 'non-compliant', summary: 's', entity: { key: 'service:a', kind: 'service', label: 'a' }, service: 'a' } as never;
+    const prev: AttInput = { agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: ['x', 'y'] }, known: { decide: true, fix: true } };
+    const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false } };
+    const k = keepKnown(prev, next);
+    expect(attentionOf(k)!.total).toBe(attentionOf(prev)!.total);
+    expect(k.known).toEqual({ decide: true, fix: true });
+    const real: AttInput = { ...prev, findings: [], known: { decide: true, fix: true } };
+    expect(attentionOf(keepKnown(prev, real))!.total, 'an answered read moves the count').toBe(attentionOf(prev)!.total - 1);
   });
 });

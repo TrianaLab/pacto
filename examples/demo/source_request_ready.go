@@ -5,6 +5,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -25,8 +26,10 @@ import (
 //
 // The Secret is the one the offering's own producers file declares for the
 // claim (claimSecret), so the result page names what the connection panel
-// named before anything was created.
-func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change) []fleet.RawProvisioning {
+// named before anything was created. at is when the adapter reported: the
+// time of its turn, never the time the tab loaded, so a page never says
+// "as of" a moment before the request was made.
+func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change, at time.Time) []fleet.RawProvisioning {
 	raw, _ := json.Marshal(c.Edit.Set) // decoded JSON values always encode
 	var a requestArgs
 	if json.Unmarshal(raw, &a) != nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
@@ -66,7 +69,7 @@ func requestReady(q *fleet.Query, rev fleet.RawRevision, c block.Change) []fleet
 			out = append(out, fleet.RawProvisioning{Service: ct.Service.Name, Digest: rev.Digest, Kind: u.kind, Name: u.name,
 				Environment: env, Provider: u.name, ExternalRef: name, ConnectionSecret: claimSecret(q, u.ref, env, name),
 				Phase: string(evidence.PhaseReady), Outcome: string(evidence.Observed), Producer: demoAdapter, ProducerKeyID: demoAdapter + "-4b2a9c1e",
-				ObservedAt: demoNow(), Verified: true})
+				ObservedAt: at, Verified: true})
 		}
 	}
 	return out

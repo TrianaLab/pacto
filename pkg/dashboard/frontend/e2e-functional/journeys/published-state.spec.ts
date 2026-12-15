@@ -22,7 +22,8 @@ async function publishOffering(page: Page, offering: string) {
   const text = await d.locator('[data-cf-version]').innerText();
   await d.locator('[data-cf-publish]').click();
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
-  return /goes from ([\d.]+) to ([\d.]+)/.exec(text)?.slice(1) ?? [];
+  const m = / ([\d.]+) follows ([\d.]+),/.exec(text); // M8: '<svc> <to> follows <from>, the newest published'
+  return m ? [m[2], m[1]] : [];
 }
 
 test.describe('UC-SERVICE-BUILD', () => {
@@ -34,8 +35,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(named(page, SVC).last()).toBeVisible({ timeout: 30_000 });
     // C1: the picker lists the service's own environments and says what it scopes
     await expect(view(page).locator('[data-cb-envsel] option')).toHaveText(['test', 'prod']);
-    await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('a change reaches test and prod');
-    await expect(view(page).locator('[data-cb-envwhy]')).toHaveAttribute('title', /reaches every environment payments-webhooks runs in: test and prod/);
+    // cold test 3 C2: the picker scopes what the drawing shows, and one sentence beside it says where a change lands
+    await expect(view(page).locator('.cb-envp')).toContainText('Show what runs in');
+    await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('A change you publish reaches test and prod.');
+    await expect(view(page).locator('.cb-head h1')).not.toContainText(' in ');
     const [from, to] = await publishOffering(page, 'postgresql');
     expect(from && to, 'the review names the version it goes from and to').toBeTruthy();
 
@@ -59,7 +62,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
-    await expect(d.locator('[data-cf-version]'), 'the base is the version just published').toContainText(`goes from ${to} to `);
+    await expect(d.locator('[data-cf-version]'), 'the base is the version just published').toContainText(` follows ${to},`);
     await d.locator('summary', { hasText: 'Show the change (YAML)' }).click();
     await expect(d.locator('[data-cf-yaml="diff"]'), 'a diff against the published file').toContainText('+ ');
     await d.locator('[data-cf-whole]').check();

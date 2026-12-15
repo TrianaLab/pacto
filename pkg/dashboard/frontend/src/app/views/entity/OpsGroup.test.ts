@@ -150,7 +150,7 @@ describe('the day-2 operations dialog', () => {
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     expect(propose).not.toHaveBeenCalled();
-    expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy gate');
+    expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy check');
   });
 
   it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
@@ -243,5 +243,72 @@ describe('backupLabel', () => {
     expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');
     expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (CNPG backup p-base)');
     expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(Other x)');
+  });
+});
+
+// Cold test 3 (B3, C3, C6, M9, M10): a data box's Restore and Back up now speak plain words, list only the box's own
+// backups, name the button by what happens, clear a prediction whose inputs changed and say a refusal in full with its fix.
+describe('a data box\'s restore and backup dialogs', () => {
+  const box = async (runs: unknown[] = [], plan: unknown = { predicted: 'Rejected', conflicts: ['x'] }) => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', pointInTimeDays: 7, pointInTimeVia: 'Cluster.postgresql.cnpg.io prod-db retentionPolicy 7d',
+      snapshots: [{ name: 'payments-data-0600', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs } as never);
+    const p = vi.spyOn(api, 'deliveryPlan').mockResolvedValue(plan as never);
+    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
+    flushSync(); await settle();
+    return { open: async (id: string) => { (app as unknown as { openOp: (id: string) => void }).openOp(id); await settle(); return document.querySelector('[role=dialog]')!; }, plan: p };
+  };
+
+  it('lists only the box\'s own backups, never the namespace\'s others (C3)', async () => {
+    const { open } = await box([]);
+    const opts = [...(await open('restore')).querySelectorAll<HTMLOptionElement>('select[data-opf=snap] option')];
+    expect(opts.map((o) => o.textContent), 'a database with no run yet offers no other database\'s backup').toEqual(['no backup of database yet']);
+  });
+
+  it('speaks plain words: no installation level, operation type, gate or cluster object, and the time with its timezone (C6)', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    const t = [...d.querySelectorAll(':scope > *:not(details)')].map((e) => e.textContent).join(' '); // the Code block keeps the command
+    for (const jargon of ['govern', 'delivery.pacto.trianalab.io', 'restore gate', 'Cluster.postgresql.cnpg.io', 'retentionPolicy']) expect(t, jargon).not.toContain(jargon);
+    expect(t).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(t).toMatch(/Any moment in the last 7 days/);
+  });
+
+  it('names the button by what happens, and says when a person approves it as it is proposed (C6)', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }],
+      { intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', result: 'Unknown', message: 'replaces Deployment payments', citation: { code: 'DestructiveNeedsPerson' } }] });
+    const d = await open('restore');
+    expect(d.querySelector('.actions .btn.primary')!.textContent).toBe('Restore');
+    d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(ui.act?.msg).toMatch(/a person approves it/);
+  });
+
+  it('clears the prediction once the restore\'s inputs change (M9)', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(d.textContent).toContain('predicted');
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    expect(d.textContent, 'a verdict about the backup no longer stands for a point in time').not.toContain('predicted');
+  });
+
+  it('says a refusal in full with its plain sentence and its fix, in the dialog and the toast (B3)', async () => {
+    const { open } = await box([], { predicted: 'Rejected', verdicts: [{ gate: 'pacto.backup', result: 'Fail', message: 'configuration database is not in payments 1.7.0, the version running in prod',
+      citation: { code: 'BackupNotAllowed', meaning: 'Pacto checked the backup against the version running in the environment and that version has no such database', next: 'deliver the version that adds database to prod first, then back it up' } }] });
+    const d = await open('backup');
+    expect(d.querySelector('.kv')!.textContent, 'Back up now names its impact, in the word database (M10)').toMatch(/impact\s*A backup of database is taken now in prod/);
+    expect(d.textContent).not.toContain('data box');
+    expect(d.querySelector('.actions .btn.primary')!.textContent).toBe('Back up now');
+    d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    const t = d.textContent!;
+    expect(t).toContain('that version has no such database');
+    expect(t).toContain('To fix: deliver the version that adds database to prod first, then back it up');
+    expect(ui.toast).toBe('Not possible: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up');
   });
 });

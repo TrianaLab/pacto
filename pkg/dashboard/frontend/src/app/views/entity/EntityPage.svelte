@@ -33,14 +33,11 @@
   // the one view for this answer; TypeScript cannot pair a union of views with a union of models, so the pairing the
   // map above checks is widened here
   const drawn = $derived(model && model.kind !== 'nocontract' ? { V: VIEWS[model.kind] as Component<{ m: Drawn }>, m: model } : null);
-  // a service this tab just created that nothing runs yet: its page opens with the confirmation and the next step
-  // (cold test 2, C12), and the fleet's own sections below it
-  const fresh = $derived(noun === 'service' && model?.kind === 'service' && (model.undelivered || !model.targets.length) ? createdNamed(name) : null);
   const href = (e: ProductEntityRef) => appHref(e.href, { parentService: e.parentService ?? e.label });
 </script>
 
 {#if missing}<NotYet />
-{:else if drawn}{#if fresh}<ViewCreated c={fresh} banner />{/if}<drawn.V m={drawn.m} />
+{:else if drawn}<drawn.V m={drawn.m} />
 {:else if model?.kind === 'nocontract'}<Crumb parts={[[name, '#/services/' + encodeURIComponent(name)], ['Contract']]} /><PageHeader title="{name} has no contract yet" /><div class="empty"><b>No contract describes {name}</b>Pacto infers it from what runs. Declare it to publish its first contract.<a class="btn primary" href="#/services/{encodeURIComponent(name)}?declare=1">Describe it in a contract</a></div>
 {:else if candidates.length}<Crumb parts={[[name]]} /><PageHeader title="{plural(candidates.length, 'entity', 'entities')} named {name}" /><ul class="rows" aria-label="Entities named {name}">{#each candidates as e (e.key)}<li><a class="t1" href={href(e)}>{e.label}</a><span class="s">{e.secondary ?? e.kind}</span></li>{/each}</ul>
 {:else if noun === 'service' && createdNamed(name)}<ViewCreated c={createdNamed(name)!} />

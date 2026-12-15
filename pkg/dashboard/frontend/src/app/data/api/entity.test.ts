@@ -72,6 +72,9 @@ describe('the entity data', () => {
     expect(s.headline).toBe(s.dims.contract.r);
     // a dimension the server does not report is unknown, never fine
     expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'valid' }] } as never)!.dims.health.s).toBe('unknown');
+    // a contract with no readiness section passed its check: it is valid, never unknown (cold test 3, C3)
+    expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'the contract is valid' }, { name: 'readiness', state: 'unknown', code: 'MISSING_READINESS', reason: 'the contract declares no readiness' }] } as never)!.dims.contract)
+      .toEqual({ s: 'ok', r: 'the contract is valid' });
   });
   it('a dependency error turns Dependencies red: a finding the page lists never reads Can\'t tell or fine on the strip', () => {
     const s = withFindings(statusOf(es as never), [{ dim: 'deps', sev: 'err', text: 'payments-service accepts postgresql ^16.0.0, which excludes 17.0.0', pk: 'range:payments-service' }])!;
@@ -565,7 +568,11 @@ describe('the frame on every entity page', () => {
     expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
-    for (const a of ['Request a resource', 'View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
+    // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
+    expect(b).not.toContain('Request a resource');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent).toBe('Try in a temporary environment');
+    expect(document.querySelector('[data-svc-try]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&try=1');
+    for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
     // History: the Audit log about it
     unmount(app!); app = undefined; document.body.innerHTML = '';

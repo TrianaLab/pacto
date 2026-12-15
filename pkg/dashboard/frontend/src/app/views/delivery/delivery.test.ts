@@ -443,7 +443,12 @@ describe('Delivery pages', () => {
   it('zooms to one environment with its Audit log section folded in the card', async () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
-    expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod Environment · 2 targets');
+    // the card counts what the map counts, its Stages, and lists them in sight, each linked to its service (cold test 3, C13)
+    const n = document.querySelectorAll('.mt-card [data-env-stage]').length;
+    expect(n, 'its Stages are listed outside the folds').toBeGreaterThan(0);
+    expect(document.querySelector('.mt-card [data-env-stage]')!.closest('details'), 'in sight').toBeNull();
+    expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe(`prod Environment · ${n} ${n === 1 ? 'Stage' : 'Stages'}`);
+    expect(document.querySelector<HTMLAnchorElement>('.mt-card [data-env-stage] a')!.getAttribute('href')).toMatch(/^#\/services\//);
     expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
     // the environment never borrows a moving change's service for its Operations (#600 M15l): each Stage holds its own
     expect(document.querySelector('.mt-card .ops')).toBeNull();

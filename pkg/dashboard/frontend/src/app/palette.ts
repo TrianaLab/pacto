@@ -10,7 +10,7 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 // the person join them from the Delivery inbox (data layer).
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
-  A('Build: Path to production, offerings, golden paths', '#/build?home=1', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  A('Build: Path to production, offerings, golden paths', '#/build', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Start a new service', '#/offerings?tab=start', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
   A('Create an environment', '#/build/path?focus=new:env', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
   A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),

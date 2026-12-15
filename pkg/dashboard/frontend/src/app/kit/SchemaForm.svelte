@@ -48,19 +48,24 @@
 
   // What a person needs to fill a free field (#452 Lane M item 10): its label in plain words, the unit its name carries,
   // one line of help, a placeholder with a real example, what it allows in plain words and its default.
-  const UNITS: [RegExp, string][] = [[/Gi$/, 'GiB'], [/GiB$/, 'GiB'], [/Mi$/, 'MiB'], [/MiB$/, 'MiB'], [/KiB$/, 'KiB'], [/Millis$/, 'thousandths of a CPU'], [/Minutes$/, 'minutes'], [/Hours$/, 'hours'], [/Days$/, 'days'], [/Seconds$/, 'seconds'], [/Percent$/, '%'], [/Ratio$/, 'from 0 to 1'], [/GB$/, 'GB'], [/Size$/, '']];
+  const UNITS: [RegExp, string][] = [[/Gi$/, 'GiB'], [/GiB$/, 'GiB'], [/Mi$/, 'MiB'], [/MiB$/, 'MiB'], [/KiB$/, 'KiB'], [/Millis$/, '1000 = one CPU'], [/Minutes$/, 'minutes'], [/Hours$/, 'hours'], [/Days$/, 'days'], [/Seconds$/, 'seconds'], [/Percent$/, '%'], [/Ratio$/, 'from 0 to 1'], [/GB$/, 'GB'], [/Size$/, '']];
   export function unitOf(k: string): string { const leaf = k.split('.').pop() ?? k; return UNITS.find(([re]) => re.test(leaf))?.[1] ?? ''; }
   // the short names a person reads in capitals (cpuMillis reads "CPU", egressCIDRs "Egress CIDRs")
   const ACRONYMS = new Set(['api', 'cpu', 'dns', 'gpu', 'http', 'https', 'id', 'ip', 'oidc', 'tls', 'ttl', 'ui', 'uri', 'url', 'wal']);
+  // network words a newcomer does not know, in plain ones (cold test 3, M24)
+  const PLAIN: Record<string, string> = { egress: 'outbound', ingress: 'inbound', cidrs: 'address ranges', cidr: 'address range' };
   export function labelOf(k: string): string {
     const leaf = (k.split('.').pop() ?? k).replace(/(Gi|GiB|Mi|MiB|KiB|Millis|Minutes|Hours|Days|Seconds|Percent|Ratio|GB)$/, '');
     const ws = leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').trim().split(/\s+/).filter(Boolean)
-      .map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : /[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase()));
+      .map((w) => PLAIN[w.toLowerCase()] ?? (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : /[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase()));
     const w = ws.join(' ');
     return w ? w[0].toUpperCase() + w.slice(1) : k;
   }
   // a label inside a sentence: its first letter small, unless it is a short name in capitals
-  const inSentence = (l: string) => (/^[A-Z]{2}/.test(l) ? l : l[0].toLowerCase() + l.slice(1));
+  export const inSentence = (l: string) => (/^[A-Z]{2}/.test(l) ? l : l[0].toLowerCase() + l.slice(1));
+  // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
+  const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off' };
+  export const valueWords = (v: string) => WORDS[v] ?? v;
   const BY_FORMAT: Record<string, string> = { duration: '15m', hostname: 'api.example.com', 'idn-hostname': 'api.example.com', uri: 'https://api.example.com', email: 'team@example.com', 'date-time': '2026-12-31T10:00:00Z', ipv4: '10.0.0.1', cidr: '10.0.0.0/16', cron: '0 3 * * *', size: '10Gi' };
   const BY_NAME: [RegExp, string][] = [[/cidr/i, '10.0.0.0/16'], [/schedule|cron/i, '0 3 * * *'], [/host|domain/i, 'api.example.com'], [/url|endpoint/i, 'https://collector.example.com:4317'], [/duration|ttl|timeout|interval/i, '15m'], [/version/i, '16'], [/name$/i, 'orders'], [/email/i, 'team@example.com'], [/size|storage|memory/i, '10Gi'], [/issuer/i, 'letsencrypt-prod'], [/class/i, 'small']];
   // the placeholder: the schema's example, its default, else an example for its format or its name
@@ -183,7 +188,8 @@
       : t === 'integer' || t === 'number' ? `A number${unit ? ` of ${unit}` : ''}.`
       : `${l.required ? 'Required' : 'Optional'}: type the value your service needs.`;
     const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
-    const doms = ds?.length ? `Allowed domains: ${ds.slice(0, -1).join(', ')}${ds.length > 1 ? ' and ' : ''}${ds.at(-1)}.` : '';
+    // a description that names every allowed domain already (the server adds them) says them once (cold test 3 M4)
+    const doms = ds?.length && !ds.every((d) => desc.includes(d)) ? `Allowed domains: ${ds.slice(0, -1).join(', ')}${ds.length > 1 ? ' and ' : ''}${ds.at(-1)}.` : '';
     return [own, doms, allows ? `Allows ${allows}.` : '', tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''].filter(Boolean).join(' ');
   }
 </script>

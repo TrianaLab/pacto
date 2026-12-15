@@ -171,6 +171,9 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals, check: null });
     expect(el.querySelector('select[name="p.issuer"]'), 'the allowed issuers are a list').not.toBeNull();
     expect(el.querySelector('[data-sf-help="host"]')!.textContent).toContain('Allowed domains: example.com and apps.example.org.');
+    // cold test 3 M4: a description that already names the allowed domains (the server's) says them once
+    const twice = show({ schema: { type: 'object', properties: { host: { ...schema.properties!.host, description: 'The host the certificate names. The installation allows hosts under example.com, apps.example.org.' } } }, vals: held({}), check: null });
+    expect(twice.querySelector('[data-sf-help="host"]')!.textContent).not.toContain('Allowed domains:');
     const host = el.querySelector<HTMLInputElement>('input[name="p.host"]')!;
     for (const [v, bad] of [['api.example.com', false], ['EXAMPLE.com.', false], ['web.apps.example.org', false], ['*.example.com', true], ['api.evil.com', true], ['notexample.com', true]] as const) {
       host.value = v; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
@@ -181,7 +184,9 @@ describe('SchemaForm', () => {
   });
 
   it('finds a unit, a label and an example for any field name', () => {
-    expect([unitOf('cpuMillis'), unitOf('retentionDays'), unitOf('plain')]).toEqual(['thousandths of a CPU', 'days', '']);
+    expect([unitOf('cpuMillis'), unitOf('retentionDays'), unitOf('plain')]).toEqual(['1000 = one CPU', 'days', '']);
+    // plain words for network jargon in parameter names (cold test 3, M24)
+    expect([labelOf('egressCIDRs'), labelOf('ingressCidrs'), labelOf('cpuMillis')]).toEqual(['Outbound address ranges', 'Inbound address ranges', 'CPU']);
     expect([labelOf('backup.retentionDays'), labelOf('max_context_tokens')]).toEqual(['Retention', 'Max context tokens']);
     expect([exampleOf('schedule', {}), exampleOf('n', { type: 'integer', minimum: 2 }), exampleOf('n', { type: 'number' }), exampleOf('x', {}), exampleOf('x', { default: 3 })]).toEqual(['0 3 * * *', '2', '1', 'a value', '3']);
     expect(allowsOf({ minimum: 1 })).toBe('at least 1');

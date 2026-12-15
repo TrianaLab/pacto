@@ -6,8 +6,9 @@ import (
 )
 
 // Parameter is one field a consumer sets in an offering's configuration: its
-// dot-notation path, type, tier (see [TierAt]), whether its parent object
-// requires it and the bounds its schema declares. A sensitive field (one that
+// dot-notation path, type, tier (see [TierAt]), whether a consumer must set
+// it (its parent object requires it, and so does every object above it) and
+// the bounds its schema declares. A sensitive field (one that
 // is writeOnly, holds a writeOnly node or sits under a writeOnly object) has
 // no Default and no Enum, since either can hold its value. Allowed is the
 // installation list the field is closed against (see [Allowed]), "" for none.
@@ -49,13 +50,14 @@ func Parameters(doc any) []Parameter {
 		return nil
 	}
 	var out []Parameter
-	paramWalk(root, root, nil, false, &out)
+	paramWalk(root, root, nil, false, true, &out)
 	return out
 }
 
 // paramWalk appends the parameters under node, at path, to out. masked is
-// true under a writeOnly object.
-func paramWalk(root, node map[string]any, path []string, masked bool, out *[]Parameter) {
+// true under a writeOnly object; req is false under an optional object, whose
+// fields no consumer must set.
+func paramWalk(root, node map[string]any, path []string, masked, req bool, out *[]Parameter) {
 	props, _ := node["properties"].(map[string]any)
 	required, _ := node["required"].([]any)
 	keys := make([]string, 0, len(props))
@@ -71,10 +73,10 @@ func paramWalk(root, node map[string]any, path []string, masked bool, out *[]Par
 		p := append(slices.Clip(path), k)
 		m := masked || sub["writeOnly"] == true
 		if _, nested := sub["properties"].(map[string]any); nested && isObject(sub["type"]) {
-			paramWalk(root, sub, p, m, out)
+			paramWalk(root, sub, p, m, req && slices.Contains(required, any(k)), out)
 			continue
 		}
-		*out = append(*out, parameter(root, sub, p, slices.Contains(required, any(k)), m || HoldsWriteOnly(sub)))
+		*out = append(*out, parameter(root, sub, p, req && slices.Contains(required, any(k)), m || HoldsWriteOnly(sub)))
 	}
 }
 

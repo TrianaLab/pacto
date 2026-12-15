@@ -287,13 +287,18 @@ describe('the neighbourhood scales', () => {
 
 describe('IsoStage', () => {
   const sc = () => build('nested-ladder', fx['nested-ladder']);
-  it('opens the Models list, scrolls it without zooming the scene and closes it with Escape', () => {
+  it('opens the Legend, scrolls it without zooming the scene and closes it with Escape', () => {
     const host = stage(sc);
     const btn = host.querySelector<HTMLButtonElement>('[data-iso-leg]')!;
     btn.click(); flushSync();
     const leg = host.querySelector('.iso-leg')!;
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     expect(leg.querySelectorAll('li[data-kind]').length).toBeGreaterThan(25);
+    // cold test 3 M19: it is the Legend, and each relation draws the line the scene draws for it
+    expect(btn.textContent).toBe('Legend');
+    expect(leg.querySelector('h2')!.textContent).toBe('Legend');
+    expect([...leg.querySelectorAll('.edges .iso-e')].every((e) => e.querySelector('svg path.flw'))).toBe(true);
+    expect(leg.querySelector('.edges .iso-e.draft'), 'not published yet has its own line').not.toBeNull();
     const before = host.querySelector('.vp')!.getAttribute('transform');
     const w = new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }); leg.dispatchEvent(w); flushSync();
     expect(w.defaultPrevented).toBe(false);
@@ -337,6 +342,17 @@ describe('IsoStage', () => {
     host.querySelector('.iso-stage')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(up).toBe(2);
     expect(host.querySelector('[data-iso-lv="3"]')!.getAttribute('aria-current')).toBe('step');
+  });
+});
+
+// a platform's engraved name never sits where a platform in front of it draws over it (cold test 3, M12: "prod" over
+// "NO DOMAIN" on the service page)
+describe('platform names and the platforms in front', () => {
+  it('moves a name off a face the platform in front covers', () => {
+    const L = scene({ label: 't', nodes: [], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'no domain' }, { x: 0, y: 3, w: 6, d: 3, h: 1.5, label: 'prod' }] });
+    const back = L.plats.find((p) => p.name?.text === 'no domain' || p.title === 'no domain')!;
+    expect(back.name, 'its left face is covered, so it goes on the right face').not.toBeNull();
+    expect(back.name!.m, 'on the right face').toMatch(/^matrix\(\.866,-\.5/);
   });
 });
 

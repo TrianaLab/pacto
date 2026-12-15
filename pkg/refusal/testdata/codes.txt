@@ -129,6 +129,7 @@ BindingNeedsPerson
 ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
+BackupNotAllowed
 ProviderConfigMissing
 StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson

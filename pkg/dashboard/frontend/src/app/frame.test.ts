@@ -90,6 +90,13 @@ describe('Frame', () => {
     } finally { location.hash = was; }
   });
 
+  it('fills no sidebar item but the one you are on, so a hovered item never reads as a second active one (cold test 3, M20)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${process.cwd()}/src/app/styles.css`, 'utf8');
+    const hover = css.match(/\.side a:hover\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(hover, 'hover changes the text only').not.toMatch(/background/);
+  });
+
   it('holds who you are in the User menu: profile, theme, Pacto mode, Connect an agent and the Glossary (#600 M16 phase 3)', () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
     flushSync();
@@ -236,6 +243,18 @@ describe('Frame', () => {
     expect(document.querySelector('[data-taint]')).toBeNull();
     expect(document.querySelector('.codeview')!.textContent).toBe('name: "<img src=x data-taint>"');
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Code: <img src=x data-taint>');
+    closeDialog();
+  });
+
+  it('says in plain words who applies the code and what the agent line is, and names no source for a draft (cold test 3 C12)', async () => {
+    await import('./CodeDialog.svelte');
+    app = mount(Frame, { target: document.body, props });
+    openDialog({ kind: 'code', code: { title: 'Build a', ref: '', cmd: 'pacto block plan service/a', mcp: 'pacto_block_plan', files: [{ name: 'changes.yaml', kind: 'draft', text: '# none' }] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
+    const t = document.querySelector('#dlg-root')!.textContent ?? '';
+    expect(t).not.toMatch(/\bOCI\b|GitOps|operator|Read from/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent).toMatch(/an AI agent/);
     closeDialog();
   });
 });

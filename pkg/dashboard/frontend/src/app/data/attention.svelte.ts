@@ -233,12 +233,23 @@ export function newTodoNote(was: readonly AttItem[] | null, now: readonly AttIte
   const fresh = now.filter((x) => !was.some((y) => y.key === x.key));
   return fresh.length ? `New to-do on Home: ${fresh.map((x) => x.title).join('; ')}` : '';
 }
+// keepKnown: a read that failed this poll keeps what the last poll of the same scope read, so the count moves only when an
+// answer changes, never because one read missed (cold test 3, M21: the badge flipped between 28 and 29)
+export function keepKnown(prev: AttInput, next: AttInput): AttInput {
+  const pk = prev.known ?? { decide: true, fix: true }, nk = next.known ?? { decide: true, fix: true };
+  return { ...next,
+    ...(nk.fix ? {} : { findings: prev.findings }),
+    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions }),
+    ciGap: next.ciGap ?? prev.ciGap,
+    known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
+}
 // loadAttention reads the scope the address shows into the store (the frame calls it on every poll)
 let seq = 0;
 export async function loadAttention(sq: Sq, label: string) {
-  const my = ++seq; const input = await readInput(sq, label);
+  const my = ++seq; const read = await readInput(sq, label);
   if (my !== seq) return;
   const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
+  const input = att.input && att.sk === sk ? keepKnown(att.input, read) : read;
   // a key read back as gone is no longer pending; one still listed stays hidden until it leaves the answers
   const live = new Set([...input.decisions.map((d) => d.key), ...input.drafts.map((d) => d.key)]);
   att.acted = att.acted.filter((k) => live.has(k));

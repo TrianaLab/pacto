@@ -43,8 +43,17 @@ func TestBackupHandsTheAdapterOneBackupChange(t *testing.T) {
 // rejected before any gate.
 func TestBackupRefusedOrUnknown(t *testing.T) {
 	p := planOf(backupIn(pgSchema, &RestoreParams{Configuration: "database"}))
-	if v := verdictOf(t, p, GateBackup); v.Result != Fail || v.Citation["code"] != string(refusal.RestoreNotAllowed) || p.Predicted != PredictRejected {
+	if v := verdictOf(t, p, GateBackup); v.Result != Fail || v.Citation["code"] != string(refusal.BackupNotAllowed) || p.Predicted != PredictRejected {
 		t.Fatalf("no backup kept: %+v", v)
+	}
+	// a configuration the running version lacks (the version that adds it is
+	// not delivered yet) is a backup refusal of its own, which names the
+	// version that runs and what to do, never a restore code or a cut digest
+	p = planOf(backupIn(pgRestoreSchema, &RestoreParams{Configuration: "cache"}))
+	if v := verdictOf(t, p, GateBackup); v.Citation["code"] != string(refusal.BackupNotAllowed) ||
+		v.Message != "configuration cache is not in invoices 0.3.0, the version running in staging" ||
+		v.Citation["next"] != "deliver the version that adds cache to staging first, then back it up" || strings.Contains(v.Message, "…") {
+		t.Fatalf("not delivered: %+v", v)
 	}
 	in := backupIn(pgRestoreSchema, nil)
 	in.RunningWhy = "no Pacto"

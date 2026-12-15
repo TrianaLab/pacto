@@ -44,7 +44,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('.cf-sents'), 'Review and publish says the request in one sentence, with the environments').toContainText(`${NO_PG} gets a ${OFFER} database in`);
-    await expect(d.locator('[data-cf-version]'), 'and the version it goes to').toContainText(/goes from|first version/, { timeout: 20_000 });
+    await expect(d.locator('[data-cf-version]'), 'and the version it goes to').toContainText(/ follows \d|first version/, { timeout: 20_000 });
     await expect(d.locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
     const pub = d.locator('[data-cf-publish]');
     await expect(pub).toBeEnabled({ timeout: 15_000 });
@@ -87,7 +87,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     for (const h of hrefs) expect(h, 'each Request opens the service\'s builder with it added').toMatch(new RegExp(`^#/services/${NO_PG}\\?edit=1&add=`));
     for (const h of hrefs.slice(0, 3)) {
       await open(page, h);
-      await expect(view(page).locator('.cb-root.embedded'), `${h} opens the builder`).toBeVisible({ timeout: 30_000 });
+      await expect(view(page).locator('.cb-root'), `${h} opens the builder`).toBeVisible({ timeout: 30_000 });
       await expect(view(page).locator('[data-cb-pverr]'), `${h} is refused nowhere`).toHaveCount(0);
       await expect(view(page).locator('pre.code').filter({ visible: true }), `${h} shows no YAML outside its fold`).toHaveCount(0);
     }
@@ -151,6 +151,8 @@ test.describe('UC-GP-CREATE', () => {
     // the fleet holds it the moment it is published (cold test 2, B3): its own page, not the tab's created note
     await expect(view(page).locator('h1')).toHaveText('e2e-new-svc');
     await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
+    const [hb, cb] = await Promise.all([view(page).locator('h1').boundingBox(), view(page).locator('[data-created]').boundingBox()]);
+    expect(cb!.y, 'the confirmation sits under the title, not above the breadcrumb (cold test 3, M12)').toBeGreaterThan(hb!.y + hb!.height);
     await expect(view(page).locator('[data-created-next]'), 'and its next step in the browser').toHaveAttribute('href', '#/services/e2e-new-svc?edit=1');
     await expect(view(page).locator('[data-created]'), 'no step it was never given').not.toContainText('push the repository');
     expect(n, 'in 4 clicks or fewer').toBeLessThanOrEqual(4);
@@ -162,6 +164,22 @@ test.describe('UC-GP-CREATE', () => {
     await expect(view(page).getByLabel('Name (required)')).toBeVisible();
     await expect(view(page).getByLabel('Repository (optional)')).toHaveAttribute('placeholder', /registry\.example\.com\//);
     await expect(view(page).locator('[data-gp-comes]')).toBeVisible();
+  });
+  test('[UC-GP-CREATE] edge: M24 the golden paths heading sits on its sentence, the name starts empty with an example, the repository example fits and the environments note is no fourth column', async ({ page }) => {
+    await open(page, '#/offerings?tab=start');
+    const gap = await view(page).locator('.gp-h').evaluate((h) => h.querySelector('p')!.getBoundingClientRect().top - h.querySelector('h2')!.getBoundingClientRect().bottom);
+    expect(gap, 'no large gap under the heading').toBeLessThan(12);
+    await open(page, `#/golden-paths/${GP}/create`);
+    const nm = view(page).getByLabel('Name (required)');
+    await expect(nm).toHaveValue('');
+    await expect(nm).toHaveAttribute('placeholder', 'e.g. orders-api');
+    const repo = view(page).getByLabel('Repository (optional)');
+    const fits = await repo.evaluate((i: HTMLInputElement) => { const c = document.createElement('canvas').getContext('2d')!; const st = getComputedStyle(i); c.font = `${st.fontSize} ${st.fontFamily}`; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight); });
+    expect(fits, 'the repository example is shown whole').toBe(true);
+    const note = view(page).locator('.gp-ladder');
+    await expect(note).toBeVisible();
+    const [nb, fb] = await Promise.all([note.boundingBox(), view(page).locator('.card .form').first().boundingBox()]);
+    expect(nb!.y, 'the environments note sits under the fields').toBeGreaterThanOrEqual(fb!.y + fb!.height - 1);
   });
   test('[UC-GP-CREATE] happy: the golden path\'s database is an option, turned off before creating (cold test 2, C11)', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}/create`);

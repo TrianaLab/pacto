@@ -92,7 +92,7 @@ which supersedes it, and the environment stays. A later end needs no person.
 		},
 	}
 	f := cmd.Flags()
-	f.StringArrayVar(&p.plans, "plan", nil, "a reviewed plan pacto block plan -o json printed; repeat it for more")
+	f.StringArrayVar(&p.plans, "plan", nil, planFileUsage+"; repeat it for more")
 	f.StringArrayVar(&p.discard, "discard", nil, "end a preview: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringArrayVar(&p.extend, "extend", nil, "extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")

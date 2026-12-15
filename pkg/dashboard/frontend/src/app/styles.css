@@ -61,7 +61,7 @@ button, input { font: inherit; color: inherit; }
 .side { background: var(--c-surface); border-right: 1px solid var(--c-border); padding: var(--sp-3) var(--sp-2); font-size: var(--text-sm); }
 .side h4 { margin: var(--sp-5) var(--sp-2) var(--sp-2); font: 600 var(--text-sm)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .side a { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); color: var(--c-text); text-decoration: none; }
-.side a:hover { background: var(--c-surface-hover); }
+.side a:hover { color: var(--c-accent); } /* text only: a filled hover read as a second active item (cold test 3, M20) */
 .side a[aria-current] { background: var(--c-accent-bg); box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); } .side a[aria-current='true'] { background: none; } /* a page inside the section: its mark only (cold test 2, M8) */
 .side a svg { flex: none; color: var(--c-text-2); }
 .side .count { margin-left: auto; font-size: var(--text-xs); padding: 0 7px; border-radius: var(--radius-pill); color: var(--c-err); background: var(--c-err-bg); border: 1px solid var(--c-err-border); }
@@ -329,7 +329,11 @@ pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.
 .fld textarea { height: auto; min-height: 80px; padding: var(--sp-2); appearance: none; } /* a themed field, never the browser look (its light surface is white too) */
 .form { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(26ch, 100%), 1fr)); }
 /* a schema form spans the request form and lays its fields in columns, never one tall column beside an empty area (cold test C4) */
-.form > [data-schemaform] { grid-column: 1 / -1; }
+.form > [data-schemaform], .form > .fld.wide { grid-column: 1 / -1; }
+/* the golden-path form and list (cold test 3, M24): a heading sits on its sentence, the repository field is wide enough for its example */
+.gp-h > * { margin: 0; } .form .gp-repo { grid-column: span 2; } @media (max-width: 767px) { .form .gp-repo { grid-column: auto; } }
+/* an input a choice made inapplicable reads as off (the backup list once a point in time is picked) */
+.fld select:disabled, .fld input:disabled { opacity: .5; cursor: not-allowed; }
 fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
 fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
 .sf-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
@@ -842,7 +846,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .has-pending { box-shadow: var(--shadow-inset-3px-0-0-var-c-accent); } .changed { margin: 0 0 6px; font-size: var(--text-xs); color: var(--c-accent); font-weight: var(--weight-semibold); }
 #dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: 76vh; overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
 #dlg-root .dlg h2 { margin: 0; font: 700 1.3rem var(--font-display); } #dlg-root .drawer-bg { z-index: var(--z-dialog-bg); }
-#toast { display: flex; gap: 10px; align-items: center; }
+#toast { display: flex; gap: 10px; align-items: center; max-inline-size: min(560px, calc(100vw - 32px)); overflow-wrap: anywhere; } /* a long reason wraps, never runs off the screen */
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer, or above the drawer's footer where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-inline-end: calc(min(620px, 100vw) + 16px); }
@@ -989,7 +993,7 @@ body.me-mode .mapwrap.has-q { grid-template-columns: minmax(300px, 400px) minmax
 .minib a { display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); text-decoration: none; color: var(--c-text); min-block-size: 44px; font-size: var(--text-sm); } .minib a:hover { border-color: var(--c-accent); }
 #ov-cov { margin-bottom: var(--sp-3); }
 .builtby { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); }
-.agentline { margin: 0; font-size: var(--text-xs); color: var(--c-text-3); } .agentline .k { font-size: var(--text-sm); margin-right: 4px; } .agentline .mono { color: var(--c-text-2); }
+.agentline { margin: 0; font-size: var(--text-xs); color: var(--c-text-3); } .agentline .cli-why { font: 400 var(--text-xs) var(--font-sans); font-variant-caps: normal; letter-spacing: 0; text-transform: none; } .agentline .k { font-size: var(--text-sm); margin-right: 4px; } .agentline .mono { color: var(--c-text-2); }
 .canvas { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background-image: linear-gradient(30deg, var(--iso-grid) 1px, transparent 1px), linear-gradient(150deg, var(--iso-grid) 1px, transparent 1px); background-size: 28px 16px; }
 .cv-band { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 12px; border: 1.5px dashed var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text); text-decoration: none; font-size: var(--text-sm); }
 a.cv-band.top { border-style: solid; border-color: var(--c-accent-border); } a.cv-band:hover { border-color: var(--c-accent); }
@@ -1906,7 +1910,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-svg { position: relative; display: block; inline-size: 100%; block-size: 100%; cursor: grab; } /* top (IsoStage) puts the drawing under the controls row */
 .iso-svg.drag { cursor: grabbing; }
 /* face classes carry no ancestor: <use> instances are matched inside their own shadow tree */
-:is(.qt, .ql, .qr, .qta, .qla, .qra, .qh) { stroke: var(--me, var(--iso-edge)); stroke-width: .7; stroke-linejoin: round; stroke-dasharray: var(--md, none); }
+:is(.qt, .ql, .qr, .qta, .qla, .qra, .qh) { stroke: var(--me, var(--iso-edge)); stroke-width: var(--iso-sw, .7); stroke-linejoin: round; stroke-dasharray: var(--md, none); }
 .qt { fill: var(--iso-top); } .ql { fill: var(--iso-l); } .qr { fill: var(--iso-r); }
 .qta { fill: var(--iso-qta); }
 .qla { fill: var(--iso-qla); }
@@ -1974,7 +1978,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-e { --ec: var(--c-edge); }
 .iso-e.calls { --ec: var(--c-accent); } .iso-e.called { --ec: var(--c-warn); } .iso-e.consumes { --ec: var(--c-info); }
 .iso-e.provisions { --ec: var(--c-text-3); } .iso-e.delivers { --ec: var(--c-ok); } .iso-e.breaking { --ec: var(--c-err); }
-.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.inferred { opacity: .7; } .iso-e.inferred .flw { stroke-dasharray: 1 4; }
+.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred { opacity: .7; } .iso-e.inferred .flw { stroke-dasharray: 1 4; }
 @keyframes iso-flow { to { stroke-dashoffset: -24; } }
 @media (prefers-reduced-motion: reduce) { .iso-e.on .flw, .iso-e.hot .flw { animation: none; } }
 .iso-mk path { stroke: none; fill: var(--ec); }
@@ -1997,7 +2001,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-leg .states { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .iso-leg .edges { display: grid; grid-template-columns: 1fr; gap: var(--iso-2); font-size: var(--text-xs); color: var(--c-text-2); }
 .iso-leg .edges span { display: flex; align-items: center; gap: var(--sp-2); }
-.iso-leg .edges i { inline-size: 26px; block-size: 0; border-top: 2px dashed var(--ec); } .iso-leg .edges .inferred i { border-top-style: dotted; }
+.iso-leg .edges svg { flex: none; } .iso-leg .edges .flw { animation: none; }
 .iso-leg-x { position: sticky; inset-block-start: 0; float: right; }
 .iso-leg ul.side { grid-template-columns: 1fr; margin-block-end: var(--sp-2); } .iso-leg .side li { grid-template-columns: auto 1fr; justify-items: start; text-align: start; column-gap: var(--sp-2); } .iso-leg .side li small { grid-column: 2; }
 .iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
@@ -2053,6 +2057,8 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .home-skel i { display: block; block-size: 44px; border-radius: var(--radius-sm); background: var(--c-surface-raised); animation: skel-pulse 1.4s ease-in-out infinite; }
 .home-skel .skel-map { block-size: 420px; }
 @keyframes skel-pulse { 50% { opacity: .5; } }
+/* any page but Home while it reads (cold test 3, M21): shown after a beat, so a quick page never flashes it */
+.page-loading { animation: mtin .2s .3s both; }
 @media (prefers-reduced-motion: reduce) { .home-skel i { animation: none; } }
 .mq-i .mq-why:not(.mq-keeps) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Build (#600 M16 phase 9): the job cards, Getting started, the sticky unsaved changes bar, the '+' insert and the diamond on a step */
@@ -2094,6 +2100,9 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pl { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
+.cb-pi .cb-pl .cb-tag { margin-inline-start: var(--sp-1); } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
+.cb-pi .iso-mini { --iso-edge: var(--c-text-2); --iso-sw: 2.4; } /* the Add list's models read on both themes (M3) */
+.cb-svcmore { margin: 0 0 var(--sp-1); }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
 .cb-count { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
 .cb-conn input { inline-size: 100%; }
@@ -2110,10 +2119,10 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .db-runs { list-style: none; margin: 0; padding: 0; }
 
 /* the canvas route is an app layout: the page never scrolls, the room takes every pixel below one header row */
-main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
-.page:has(.cb-root:not(.embedded)) { gap: 0; }
+/* (both doors: Build a service and the service page's Change, cold test 3 C1) */
+main:has(.cb-root) { padding-block: var(--sp-2) 0; }
+.page:has(.cb-root) { gap: 0; }
 .cb-root { display: flex; flex-direction: column; gap: var(--sp-2); block-size: calc(100dvh - var(--cb-top) - var(--sp-2)); min-block-size: 0; }
-.cb-root.embedded { block-size: min(720px, calc(100dvh - 120px)); }
 /* the builder's start list (Build a service with no service yet) and the service page's Edit link */
 .cb-startl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .cb-startl .cb-pi { flex-direction: column; align-items: flex-start; gap: 0; text-align: start; }
@@ -2129,8 +2138,8 @@ main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
 .cb-helpw:hover .cb-tip, .cb-tip.on { display: block; }
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
 .cb-envp { display: inline-flex; align-items: center; gap: var(--sp-1); } .cb-envp select { min-block-size: 32px; }
-.cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(240px, 300px); gap: var(--sp-2); }
-.cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); }
+.cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(260px, 340px); gap: var(--sp-2); }
+.cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); }
 .cb-app.np.ns { grid-template-columns: minmax(0, 1fr); }
 .cb-pal, .cb-side { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); min-block-size: 0; font-size: var(--text-sm); }
@@ -2140,6 +2149,13 @@ main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
 .cb-hint { margin: 0; }
 .cb-room { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden; }
+/* the panel toggles say their state with a check, never the accent: one highlighted item in the toolbar (cold test 3 M19) */
+.cb-tools .cb-tg[aria-pressed="true"] { color: var(--c-text); border-color: var(--c-border-strong); background: none; }
+.cb-tools .cb-tg[aria-pressed="true"]::before { content: "✓ "; }
+.cb-blkacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 0; }
+.cb-pvbadge { font-size: var(--text-sm); color: var(--c-text-2); }
+.cb-issuers { margin: 0; padding-inline-start: var(--sp-4); }
+.cb-rename > summary { cursor: pointer; }
 .cb-tools { display: flex; flex: 1 1 auto; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; } .cb-tools .btn { white-space: nowrap; }
 .cb-iso .iso-ui.tl { inset-inline-end: var(--sp-3); max-inline-size: none; flex-wrap: nowrap; }
 /* a model's port shows on hover, focus, selection and as a target */
@@ -2154,13 +2170,19 @@ main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-e .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */
 .iso-port { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; cursor: crosshair; }
+/* cold test 3: the selected connection stands out in the accent colour, solid; the ring to connect from shows on every
+   block in the edit mode, larger; the tooltip there is small; a new connection is said next to its block */
+.iso-e.sel .flw { stroke: var(--c-accent); stroke-dasharray: none; stroke-width: 4; } .iso-e.sel .ch { stroke: var(--c-accent-bg); stroke-width: 10; }
+.iso-port { opacity: .55; stroke-width: 2.5; }
+.iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
+.cb-flash { position: absolute; z-index: var(--z-float); transform: translateX(-50%); max-inline-size: 260px; margin: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-accent-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); box-shadow: var(--shadow-md); color: var(--c-text); font-size: var(--text-sm); pointer-events: none; }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
 .cb-status { flex: 1 1 240px; min-inline-size: 0; display: flex; align-items: center; justify-content: flex-end; font-size: var(--text-sm); }
 .cb-status > p { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; } /* a status wraps, never cut off (cold test 2 M4) */
 .cb-st-err { color: var(--c-err); }
 .cb-muted { margin: 0; }
-@media (max-width: 1100px) { .cb-root, .cb-root.embedded { block-size: auto; } .cb-app, .cb-app.np, .cb-app.ns { grid-template-columns: minmax(0, 1fr); } .cb-room { order: -1; } .cb-stage { flex: none; block-size: 60dvh; } .cb-pal, .cb-side { max-block-size: 60dvh; } .cb-head { flex-wrap: wrap; } .cb-tools { flex-wrap: wrap; } }
+@media (max-width: 1100px) { .cb-root { block-size: auto; } .cb-app, .cb-app.np, .cb-app.ns { grid-template-columns: minmax(0, 1fr); } .cb-room { order: -1; } .cb-stage { flex: none; block-size: 60dvh; } .cb-pal, .cb-side { max-block-size: 60dvh; } .cb-head { flex-wrap: wrap; } .cb-tools { flex-wrap: wrap; } }
 .cb-room .cb-bar { position: static; margin: 0; box-shadow: none; border-top: 1px solid var(--c-border); padding: var(--sp-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .cb-room .cb-bar > .actions { margin: 0; flex: none; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }

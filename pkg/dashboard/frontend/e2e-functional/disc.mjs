@@ -18,7 +18,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
     if (w < 1000) { await p.click('#menu-btn'); await p.waitForTimeout(200); }
     await p.click('.side a[data-route=build]'); await p.waitForTimeout(500);
     /* once the platform map is published Build opens on Path to production (#600 M16 phase 9): its crumb is Build's home, with Create */
-    if (!(await p.locator('#app [data-createm]').count())) { await p.click('#app a[href="#/build?home=1"]'); await p.waitForTimeout(500); }
+    if (!(await p.locator('#app [data-createm]').count())) { await p.click('#app a[href="#/build"]'); await p.waitForTimeout(500); }
     await openCreate(p, '#app'); await p.waitForTimeout(500); out.push(`${w} ${r} nav + Create ▾ -> New offering: ${await isChooser(p)}`);
   }
   for (const term of ['create', 'block', 'golden path', 'build']) {

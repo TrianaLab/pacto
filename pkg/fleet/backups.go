@@ -48,6 +48,16 @@ type BackupsView struct {
 	Runs          []BackupRun   `json:"runs" doc:"The backup runs of the data box, newest first, at most 20"`
 	Range         *BackupRange  `json:"range" doc:"The range a restore can return to; null when no backup is kept"`
 	Unread        string        `json:"unread,omitempty" doc:"Why Pacto cannot tell the runs or the restores"`
+	// NotDelivered is set when the version running in Environment lacks
+	// the data box: no run, range or action belongs to it there yet.
+	NotDelivered *BackupsNotDelivered `json:"notDelivered,omitempty" doc:"Set when the version running in the environment does not have the data box yet: the newest version adds it and is not delivered there. No run or range is read"`
+}
+
+// BackupsNotDelivered names the version that adds a data box and the one
+// that runs instead in the environment.
+type BackupsNotDelivered struct {
+	Version string `json:"version" doc:"The newest version, which adds the data box"`
+	Running string `json:"running" doc:"The version running in the environment, which does not have it"`
 }
 
 // BackupPolicy is the configuration of a backup offering attached to a data
@@ -109,6 +119,9 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		return v, nil
 	}
 	v.Environment, v.Namespace = q.backupTarget(s, bq.Environment)
+	if v.NotDelivered = q.notDelivered(s, rev, v.Environment, bq.Configuration); v.NotDelivered != nil {
+		return v, nil
+	}
 	switch {
 	case v.Namespace == "":
 		v.Unread = s.Name + " runs in no namespace Pacto knows, so its backups cannot be read"
@@ -130,6 +143,31 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 	}
 	v.Range = backupRange(v.Runs, v.Restore, days, now)
 	return v, nil
+}
+
+// notDelivered names rev's version and the one running in env when that
+// one lacks configuration box: rev adds it and is not delivered there.
+// Nil when the running revision has it or Pacto cannot tell which runs.
+// What runs is the one revision every target in env is linked to, by
+// digest or by version, as the service page names what each environment
+// runs: one lifecycle for both.
+func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box string) *BackupsNotDelivered {
+	var run *ContractRevision
+	for _, k := range s.Targets {
+		t := q.snap.Targets[k]
+		if t == nil || t.Environment != env {
+			continue
+		}
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || run != nil && run.Key != r.Key {
+			return nil
+		}
+		run = r
+	}
+	if run == nil || slices.ContainsFunc(run.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box }) {
+		return nil
+	}
+	return &BackupsNotDelivered{Version: rev.Version, Running: run.Version}
 }
 
 // backupPolicy is the policy attached to configuration box of rev: the

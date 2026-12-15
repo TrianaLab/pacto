@@ -10,7 +10,7 @@ service:
   name: secrets-store
   version: 2.1.0
   offering: secrets-store
-  summary: Secrets from OpenBao or a cloud secret manager, synced into the service's namespace by External Secrets Operator
+  summary: Secrets from the platform's secret manager, kept in sync next to the service
   owner:
     team: platform
   implements:

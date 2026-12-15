@@ -105,7 +105,7 @@ export const kindOfOffering = (n: string) => (/postgres|mysql|database|rds/.test
 export type Q = [number, number][];
 const rectQ = (x: number, y: number, w: number, h: number): Q => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const aabb = (q: Q) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of q) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
-export const sat = (A: Q, B: Q) => { for (const Qd of [A, B]) for (let i = 0; i < 4; i++) { const [x1, y1] = Qd[i], [x2, y2] = Qd[(i + 1) % 4]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } if (a1 <= b0 || b1 <= a0) return false; } return true; };
+export const sat = (A: Q, B: Q) => { for (const Qd of [A, B]) for (let i = 0; i < Qd.length; i++) { const [x1, y1] = Qd[i], [x2, y2] = Qd[(i + 1) % Qd.length]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } if (a1 <= b0 || b1 <= a0) return false; } return true; };
 function Occ() { const L: { q: Q; b: number[]; id?: string }[] = []; return { add(q: Q, id?: string) { L.push({ q, b: aabb(q), id }); }, hit(q: Q, ignore?: string) { const b = aabb(q); for (const o of L) { if (o.id != null && o.id === ignore) continue; if (o.b[0] >= b[2] || o.b[2] <= b[0] || o.b[1] >= b[3] || o.b[3] <= b[1]) continue; if (sat(o.q, q)) return true; } return false; }, all: L }; }
 const grow = (q: Q, m = 3): Q => [[q[0][0] - m, q[0][1] - m], [q[1][0] + m, q[1][1] - m], [q[2][0] + m, q[2][1] + m], [q[3][0] - m, q[3][1] + m]];
 const autoPath = (a: number[], b: number[]) => (Math.abs(a[0] - b[0]) < 1e-6 || Math.abs(a[1] - b[1]) < 1e-6 ? [a, b] : [a, [b[0], a[1]], b]); // x first, then y
@@ -114,6 +114,8 @@ const PH = 0.5; // platform thickness: deep enough for the engraved name
 /* ── Scene input ── */
 export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
+  // stw: the state in the page's own words, for the tooltip (the builder's 'Not published yet' instead of Unknown)
+  stw?: string;
   key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
@@ -193,12 +195,16 @@ export function scene(sc: Scene): Layout {
   const NQ = nodes.map((n) => { const [sx, sy] = P(n.x ?? 0, n.y ?? 0, n.z || 0); const s = n.scale || 1; const q = rectQ(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s); vbq.push(q); if (labels) occ.add(q, 'n' + n.id); return { sx, sy, s }; });
   // 2. platform names on a stretch of a side face that no conduit crosses
   const crosses = (p: IPlat) => { const L: number[] = [], R: number[] = []; const fy = p.y + p.d, rx = p.x + p.w; for (const { pp } of EP) for (let k = 1; k < pp.length; k++) { const [x1, y1] = pp[k - 1], [x2, y2] = pp[k]; if ((y1 - fy) * (y2 - fy) < 0 || Math.abs(y1 - fy) < 1e-6) { const x = y1 === y2 ? null : x1 + ((fy - y1) * (x2 - x1)) / (y2 - y1); if (x === null) L.push(-1e9); else if (x >= p.x && x <= rx) L.push(x - p.x); } if ((x1 - rx) * (x2 - rx) < 0) { const y = y1 + ((rx - x1) * (y2 - y1)) / (x2 - x1); if (y >= p.y && y <= fy) R.push(fy - y); } } return { L, R }; };
-  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = engW(txt, p.big) + 4; const Lu = Lpx / U;
+  // a platform's outline on screen: a name on a face another platform draws over is hidden (cold test 3, M12)
+  const hull = (p: IPlat): Q => { const zt = p.z || 0, zb = zt - (p.h ?? PH); return [P(p.x, p.y, zt), P(p.x + p.w, p.y, zt), P(p.x + p.w, p.y, zb), P(p.x + p.w, p.y + p.d, zb), P(p.x, p.y + p.d, zb), P(p.x, p.y + p.d, zt)]; };
+  const inside = (o: IPlat, p: IPlat) => o.x >= p.x && o.y >= p.y && o.x + o.w <= p.x + p.w && o.y + o.d <= p.y + p.d; // a platform standing on p
+  const ahead = (p: IPlat) => plats.filter((o) => o !== p && o.x + o.y > p.x + p.y && !inside(o, p)).map(hull);
+  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const front = ahead(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = engW(txt, p.big) + 4; const Lu = Lpx / U;
     for (const [face, len, list] of [['l', p.w, cr.L], ['r', p.d, cr.R]] as const) for (let u = 0.3; u + Lu <= len - 0.15; u += 0.25) {
       if (list.some((c) => c > u - 0.35 && c < u + Lu + 0.35)) continue;
       const S = face === 'l' ? P(p.x + u, p.y + p.d, z) : P(p.x + p.w, p.y + p.d - u, z); const dx = 0.866 * Lpx, dy = (face === 'l' ? 0.5 : -0.5) * Lpx;
       const q: Q = [[S[0], S[1] - 11 * fs], [S[0] + dx, S[1] + dy - 11 * fs], [S[0] + dx, S[1] + dy + 1], [S[0], S[1] + 1]];
-      if (occ.hit(q)) continue; occ.add(q); vbq.push(q);
+      if (occ.hit(q) || front.some((f) => sat(f, q))) continue; occ.add(q); vbq.push(q);
       return { cls: 'eng' + (p.big ? ' big' : ''), m: `matrix(.866,${face === 'l' ? '.5' : '-.5'},0,1,${f1(S[0])},${f1(S[1])})`, text: txt };
     } return null; };
   const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {

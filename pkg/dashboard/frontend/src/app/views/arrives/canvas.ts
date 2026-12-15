@@ -3,11 +3,13 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
+import { labelOf, unitOf, inSentence, valueWords } from '../../kit/SchemaForm.svelte';
 
 // a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
 // or an environment of the platform map
@@ -218,11 +220,12 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   }
   // a published offering with changed values is written again: removed and added back with them in the same edit
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
-    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering);
+    // (with the names the app reads its keys under, so a value change keeps them and a rename marks it changed, cold test 3 B5)
+    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering), env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
     if (!t?.changed || !o) continue;
     const cfgs = (requestEdit(o, t.values ?? {}).add_configuration_refs as Record<string, unknown>[] | undefined) ?? [];
     push('remove_configuration_refs', t.name);
-    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name });
+    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
   }
   // what was detached here leaves the service on publish
   for (const g of (c.gone ?? []).filter((x) => x.from === s.id)) push(g.kind === 'dep' ? 'remove_dependencies' : 'remove_configuration_refs', g.name);
@@ -320,8 +323,10 @@ export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
   return { code: 'ValuesMissing', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map(plainKey))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
 }
 // whether a block runs today, in plain words: only a published block a target runs does
-export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean }): string {
+// undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does
+export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean; undelivered?: string }): string {
   if (!o.pub) return 'A draft: nothing runs until you publish';
+  if (o.undelivered) return `Published in ${o.undelivered}, not delivered yet`;
   if (o.running) return 'It runs today';
   return o.claimed ? 'Requested: it is created where its service runs' : 'Published, not running yet';
 }
@@ -336,7 +341,9 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
 export function withGateways(s: Sch, gws: readonly string[]): Sch {
   if (!gws.length || !s.properties?.gateway) return s;
-  return { ...s, properties: { ...s.properties, gateway: { ...s.properties.gateway, enum: [...gws] } } };
+  // the gateway first: the fields it covers depend on it (cold test 3, C8)
+  const { gateway, ...rest } = s.properties;
+  return { ...s, properties: { gateway: { ...gateway, enum: [...gws] }, ...rest } };
 }
 // the version a plan publishes: service.version in its declarations; '' when they name none
 export const versionOf = (decl: string) => /^service:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*["']?([^\s"']+)/m.exec(decl)?.[1] ?? '';
@@ -416,7 +423,18 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: s
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
-  return { title: `Build ${name}`, ref: `service-builder/${name}`, cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+  return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+}
+
+// The selected block's own code (cold test 3 C12): its definition as the builder holds it, then the change its service
+// makes, in the shared Code view
+export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[]): ReturnType<typeof codeOf> {
+  const own = n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '') : n, on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id);
+  const def = n.kind === 'offering'
+    ? { name: n.name, offering: n.offering, ...(own ? { usedBy: own.name } : {}), ...(on ? { attachedTo: on.to === 'env' ? c.env : node(c, on.to)?.name } : {}), values: n.values ?? {} }
+    : { name: n.name, ...(n.owner ? { owner: n.owner } : {}), interfaces: n.ports ?? [] };
+  const mine = cs.filter((x) => x.name === own?.name), k = codeOf(own?.name ?? n.name, mine);
+  return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: n.pub ? 'published block' : 'draft block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
 }
 
 // ── geometry: free positions and edges routed around boxes ──
@@ -445,7 +463,18 @@ const len = (ps: Pt[]) => ps.reduce((n, p, i) => (i ? n + Math.abs(p.x - ps[i - 
 // trying a bend in the middle, then bends through the gaps beside every obstacle, and keeps the shortest that is clear
 // (the straightest one when none is).
 // ponytail: a few candidate bends, not a full visibility graph; a room so packed none is clear draws the shortest
-export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
+// soft: what it keeps off when it can (cold test 3 M14): name plates, and the connections drawn before it, which it would
+// cross; the clear way with the fewest of them wins, the shorter on a tie
+export type Soft = { rects?: readonly Rect[]; paths?: readonly Pt[][] };
+// does segment a-b cross segment c-d at a right angle (both axis-aligned)
+const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
+  const hv = a.y === b.y && c.x === d.x ? [[a, b], [c, d]] : a.x === b.x && c.y === d.y ? [[c, d], [a, b]] : null;
+  if (!hv) return false;
+  const [h, v] = hv;
+  return v[0].x > Math.min(h[0].x, h[1].x) && v[0].x < Math.max(h[0].x, h[1].x) && h[0].y > Math.min(v[0].y, v[1].y) && h[0].y < Math.max(v[0].y, v[1].y);
+};
+const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).filter((r) => segHits(ps[i - 1], p, r, 0)).length + (soft.paths ?? []).reduce((m, q) => m + q.filter((x, j) => j > 0 && crosses(ps[i - 1], p, q[j - 1], x)).length, 0) : 0, 0);
+export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: Soft = {}): Pt[] {
   const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
   const obs = obstacles.filter((r) => !same(r, a) && !same(r, b));
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -462,7 +491,8 @@ export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
     for (const y of ys) cands.push([s, { x: s.x, y }, { x: e.x, y }, e]);
     for (const x of [Math.min(a.x, b.x) - 18, Math.max(a.x + a.w, b.x + b.w) + 18, ...obs.flatMap((r) => [r.x - 14, r.x + r.w + 14])]) cands.push([s, { x: s.x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, { x: e.x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, e]);
   }
-  const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => len(p) - len(q));
+  const score = new Map(cands.map((p) => [p, penalty(p, soft)]));
+  const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => score.get(p)! - score.get(q)! || len(p) - len(q));
   return clear[0] ?? cands[0];
 }
 // ── the isometric room: models on whole cells of a ground, spaced so a route runs between them ──
@@ -507,8 +537,9 @@ export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   if (!node(c, sid)) { c.nodes.forEach((n, i) => (at[n.id] = at2(Math.floor(i / 4) * CELL, ((i % 4) - 1.5) * 2))); return at; }
   at[sid] = { x: 0, y: 0 };
   for (const { ids, sx, sy } of scopeSides(c, sid)) {
-    const cols = Math.ceil(Math.sqrt(ids.length));
-    ids.forEach((id, i) => (at[id] = { x: sx * (CELL + STEP * (i % cols)), y: sy * (CELL + STEP * Math.floor(i / cols)) }));
+    // square shells, so the block a side gets next never moves one already there (cold test 3 C11): the i-th stands on
+    // shell s = floor(sqrt(i)), down its outer column then back along its outer row
+    ids.forEach((id, i) => { const s = Math.floor(Math.sqrt(i)), j = i - s * s, [col, row] = j <= s ? [s, j] : [2 * s - j, s]; at[id] = { x: sx * (CELL + STEP * col), y: sy * (CELL + STEP * row) }; });
   }
   return at;
 }
@@ -526,8 +557,9 @@ export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>, moved
   });
 }
 // the nearest free cell to p: none of the other models within a cell of it
+// (cold test 3 C11: within three cells a model and its plate touch the other, so a drop there moves on)
 export function freeCell(p: Pt, others: readonly Pt[]): Pt {
-  const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 2 && Math.abs(o.y - q.y) < 2);
+  const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 3 && Math.abs(o.y - q.y) < 3);
   const r = { x: Math.round(p.x), y: Math.round(p.y) };
   for (let d = 0; d < 60; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [-d + Math.abs(dx), d - Math.abs(dx)]) { const q = { x: r.x + dx, y: r.y + dy }; if (!busy(q)) return q; }
   return r;
@@ -536,11 +568,21 @@ export function freeCell(p: Pt, others: readonly Pt[]): Pt {
 // by 30 and back
 // ponytail: the drawn height of a model hides the ground behind it (toward -x and -y), so its footprint reaches 1.3
 // cells back and 0.7 in front; a route that keeps out of it never runs behind a model on screen
-const GS = 30, BACK = 1.3 * GS, FRONT = 0.7 * GS;
-export function groundRoute(a: Pt, b: Pt, others: readonly Pt[]): number[][] {
-  const end = (p: Pt): Rect => ({ x: p.x * GS - FRONT, y: p.y * GS - FRONT, w: 2 * FRONT, h: 2 * FRONT });
+// The route ends at the base of the block it goes to (cold test 3 M5: 0.4 cell from its middle, where every model's foot
+// stands), so an arrow never stops short of it on the ground. A model's name plate floats above it on screen, which is
+// the ground behind it toward -x and -y (about 1.9 cells back, 1.5 either side): o.plates are the models whose plates a
+// route keeps off when it can, o.paths the routes drawn before it, in cells.
+const GS = 30, BACK = 1.3 * GS, FRONT = 0.7 * GS, FOOT = 0.4 * GS, PL = 1.9 * GS, PLH = 1.5 * GS;
+export function groundRoute(a: Pt, b: Pt, others: readonly Pt[], o: { plates?: readonly Pt[]; paths?: readonly number[][][] } = {}): number[][] {
+  const end = (p: Pt, r: number): Rect => ({ x: p.x * GS - r, y: p.y * GS - r, w: 2 * r, h: 2 * r });
   const ob = (p: Pt): Rect => ({ x: p.x * GS - BACK, y: p.y * GS - BACK, w: BACK + FRONT, h: BACK + FRONT });
-  return routeEdge(end(a), end(b), others.map(ob)).map((p) => [p.x / GS, p.y / GS]);
+  const plate = (p: Pt): Rect => ({ x: p.x * GS - PL - PLH, y: p.y * GS - PL - PLH, w: 2 * PLH, h: 2 * PLH });
+  const soft = { rects: (o.plates ?? []).map(plate), paths: (o.paths ?? []).map((q) => q.map(([x, y]) => ({ x: x * GS, y: y * GS }))) };
+  const r = routeEdge(end(a, FRONT), end(b, FRONT), others.map(ob), soft);
+  // the last leg runs on to the block's foot
+  const [p, q] = r.slice(-2), at = (v: number, c: number) => (v === c ? c : v < c ? c - FOOT : c + FOOT);
+  if (p && q) r[r.length - 1] = p.x === q.x ? { x: q.x, y: at(q.y, b.y * GS) } : { x: at(q.x, b.x * GS), y: q.y };
+  return r.map((p) => [p.x / GS, p.y / GS]);
 }
 
 // Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now
@@ -559,11 +601,19 @@ export function envSuggest(cfg: string, key: string): string {
   return k.startsWith(p + '_') ? k : `${p}_${k}`;
 }
 // M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
-const UNIT: [RegExp, string][] = [[/Gi$/, ' GiB'], [/Mi$/, ' MiB'], [/Days$/, ' days'], [/Hours$/, ' hours'], [/Minutes$/, ' minutes']];
+// C7 (cold test 3): a backup's schedule comes first, in words; its method in plain words; a database's own retention is
+// its write-ahead log, said once beside what a backup block adds (the agent help's "no second backup"). Every other
+// default reads with the label and unit the settings form shows (SchemaForm), its value in words.
+const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fileCopy: 'as file copies', databaseNative: "with the database's own backups" };
 export function youGet(o: Pick<Off, 'tune'>): string {
-  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').map(([k, v]) => {
-    const leaf = k.split('.').pop() ?? k, u = UNIT.find(([re]) => re.test(leaf));
-    return `${(u ? leaf.replace(u[0], '') : leaf).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()} ${v}${u?.[1] ?? ''}`;
+  const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
+  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
+    const leaf = k.split('.').pop() ?? k;
+    if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
+    if (leaf === 'method' && METHOD[v]) return METHOD[v];
+    if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
+    if (leaf === 'backupRetentionDays') return `its own write-ahead log kept ${v} days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)`;
+    return `${inSentence(labelOf(k))} ${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
   }).join(', ');
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first
@@ -595,15 +645,18 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
   for (const cfg of cfgs) {
     const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
     if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
+    if (n && !n.values) n.values = {}; // a draft saved before boxes held their values
     if (n || !known(cfg.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true });
+    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, values: {} });
     c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const d of deps) {
-    const id = `use:${svc.name}:${d.name}`;
+    // the claim has its own id (cold test 3 C12): one shared with its box made selecting the box open the connection
+    const id = `use:${svc.name}:${d.name}`, eid = `usec:${svc.name}:${d.name}`, was = c.edges.find((x) => x.id === id);
+    if (was) was.id = eid;
     if (c.nodes.some((x) => x.id === id) || cfgs.some((x) => x.offering === d.offering) || owned((x) => x.offering === d.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true });
-    c.edges.push({ id, kind: 'claim', from: svc.id, to: id, pub: true });
+    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true, values: {} });
+    c.edges.push({ id: eid, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const cfg of cfgs) for (const u of cfg.uses) {
     const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
@@ -619,3 +672,12 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
   const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
   return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
 }
+
+// A certificate's issuer, said and picked from its name (cold test 3 C4): an internal issuer for a block the app reaches
+// inside the cluster, a public one for a host people open, the only one when the installation allows one.
+// ponytail: the installation's allowed list names issuers without a description, so the hint reads the name; give each
+// allowed issuer a description in the installation list when a name says nothing.
+const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/i;
+export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
+  : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';
+export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) => (issuers.length === 1 ? issuers[0] : issuers.find((i) => (inCluster ? INTERNAL : PUBLIC).test(i)) ?? '');

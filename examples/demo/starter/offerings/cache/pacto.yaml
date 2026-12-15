@@ -8,7 +8,7 @@ service:
   name: cache
   version: 2.1.0
   offering: cache
-  summary: Valkey caches served from the service's namespace, with an eviction policy and optional persistence
+  summary: A fast in-memory cache of its own for each service, recommended for new services, with an eviction policy and optional persistence
   owner:
     team: platform
   implements:

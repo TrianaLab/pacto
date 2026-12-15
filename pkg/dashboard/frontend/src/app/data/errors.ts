@@ -15,3 +15,4 @@ export const whyText = (e: unknown) => messageOf(e);
 export const refusalOf = (e: unknown): Refusal => e instanceof ApiError
   ? e.status === 404 && !e.code ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}) }
   : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'Unknown', message: messageOf(e) };
+

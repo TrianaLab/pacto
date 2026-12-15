@@ -9,7 +9,7 @@ service:
   name: observability
   version: 2.1.0
   offering: observability
-  summary: An OTLP endpoint and auto-instrumentation per service through the OpenTelemetry Operator
+  summary: Traces, metrics and logs of a service, collected without changing its code
   owner:
     team: platform
   implements:

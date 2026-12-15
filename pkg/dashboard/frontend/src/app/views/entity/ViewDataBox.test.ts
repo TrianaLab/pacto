@@ -1,0 +1,34 @@
+// A data box's page (#452 Lane M item 9; cold test 3, B3 and C7): its Backups heading says the schedule in words, and a
+// box the version running in the environment does not have yet offers no Back up now or Restore: it says which version to
+// deliver first and links to where delivery happens.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ViewDataBox from './ViewDataBox.svelte';
+import { api } from '../../../lib/api.ts';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const route = { path: '/services/payments/data/database', seg: ['services', 'payments', 'data', 'database'], query: new URLSearchParams() };
+const policy = { offering: 'backup', configuration: 'nightly', schedule: '0 2 * * *', retention: '14d', kind: 'databaseNative' };
+const page = (backups: Record<string, unknown>) => {
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+  const t = document.createElement('div'); document.body.append(t);
+  apps.push(mount(ViewDataBox, { target: t, props: { route, box: { service: 'payments', name: 'database', offering: 'postgresql', ref: 'r', envs: ['prod'], backups: { service: 'payments', configuration: 'database', restore: ['snapshot'], runs: [], range: null, policy, ...backups } as never } } }));
+  flushSync(); return t;
+};
+
+describe('a data box\'s page', () => {
+  it('says the schedule in words before anything else, and the retention in days', () => {
+    expect(page({}).querySelector('#db-bk-h')!.textContent).toBe('Backups nightly: every day at 02:00 UTC, kept 14 days');
+  });
+  it('offers no Back up now or Restore while the version that adds the box is not delivered, and says what to do', () => {
+    const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } });
+    expect(t.querySelector<HTMLButtonElement>('[data-db-backup-now]')!.disabled).toBe(true);
+    expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(true);
+    const a = t.querySelector<HTMLAnchorElement>('[data-db-deliver]')!;
+    expect(a.textContent).toBe('Deliver 1.9.0 to prod first');
+    expect(a.getAttribute('href')).toBe('#/stages/payments/prod');
+    expect(t.querySelector('[data-db-notdelivered]')!.textContent).toContain('prod runs payments 1.7.0, which does not have database yet');
+    expect(t.querySelector('[data-db-range]'), 'no range belongs to a box that does not run').toBeNull();
+  });
+});

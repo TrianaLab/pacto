@@ -14,25 +14,23 @@ import (
 )
 
 // unhinted is every tool text names that served lacks and hinted does not
-// follow with where it runs.
+// mark notServedHere.
 func unhinted(text, hinted string, served map[string]bool) []string {
 	var out []string
-	for _, sentence := range sentenceEnds.Split(text, -1) {
-		for _, n := range toolNameRE.FindAllString(sentence, -1) {
-			saysWhere := strings.Contains(hinted, "does not serve "+n+":") || strings.Contains(sentence, "pacto mcp --")
-			if isPactoTool(n) && !served[n] && !saysWhere && !slices.Contains(out, n) {
-				out = append(out, n)
-			}
+	for _, n := range toolNameRE.FindAllString(text, -1) {
+		if isPactoTool(n) && !served[n] && !strings.Contains(hinted, n+notServedHere) && !slices.Contains(out, n) {
+			out = append(out, n)
 		}
 	}
 	return out
 }
 
-// TestDefaultServerNamesNoUnservedToolWithoutHint (cold test r2 B6): the
-// server pacto mcp builds by default serves no fleet, impact or delivery
-// tool, so every tool description, prompt, instruction and the agent
-// context that names one also says where it runs: an agent cannot restart
-// its own server, so the person must read the flags from the agent.
+// TestDefaultServerNamesNoUnservedToolWithoutHint (cold test r2 B6, r3
+// C14): the server pacto mcp builds by default serves no fleet, impact or
+// delivery tool, so every tool description, prompt, instruction and the
+// agent context that names one marks it not served here, and the
+// instructions carry the one restart line: an agent cannot restart its own
+// server, so the person must read the flags from the agent.
 func TestDefaultServerNamesNoUnservedToolWithoutHint(t *testing.T) {
 	ctx := context.Background()
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "stdio", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true}}))

@@ -79,7 +79,9 @@ export function statusOf(es: EntityStatus | undefined): Status | null {
   const part = (n: string): Dim | null => { const p = es.parts!.find((x) => x.name === n); return p ? { s: tone(p.state), r: p.reason || '' } : null; };
   const none: Dim = { s: 'unknown', r: 'Pacto does not report this yet' };
   const c = part('contract'), rd = part('readiness');
-  const dims = { contract: c && rd ? worse(c, rd) : c || rd || none, runtime: part('runtime') || none, deps: part('dependencies') || none, health: part('health') || none };
+  // a readiness section the contract does not declare says nothing about whether the contract is valid
+  const rdOf = es.parts!.find((x) => x.name === 'readiness')?.code === 'MISSING_READINESS' ? null : rd;
+  const dims = { contract: c && rdOf ? worse(c, rdOf) : c || rdOf || none, runtime: part('runtime') || none, deps: part('dependencies') || none, health: part('health') || none };
   return finish(dims);
 }
 // withFindings: the service's own findings worsen the dimension they are about (a dependency error turns Dependencies

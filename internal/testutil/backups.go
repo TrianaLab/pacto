@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"io/fs"
 	"path"
 	"strings"
 	"testing"
@@ -54,5 +55,31 @@ func CanonicalBackups(t testing.TB, configs string) *fleet.Collection {
 		strings.NewReplacer("$PG", CanonicalOfferingRef, "$BK", offRef, "$IF", CanonicalInterfaceRef, "$QU", queueRef).Replace(configs)
 	col.Revisions[5].Bundle = mapBundle(t, yml, fstest.MapFS{})
 	col.Revisions = append(col.Revisions, rev(iface, ifaceRef), rev(offering, offRef), rev(queue, queueRef))
+	return col
+}
+
+// CanonicalBackupsUndelivered is CanonicalBackups where orders 1.1.0, the
+// newest revision, adds the configurations, while orders' one target,
+// labelled environment staging, runs 1.0.0, which declares only queue and lost: the data
+// box is published and not delivered yet.
+func CanonicalBackupsUndelivered(t testing.TB) *fleet.Collection {
+	t.Helper()
+	col := CanonicalBackups(t, "")
+	next := col.Revisions[5]
+	raw, err := fs.ReadFile(next.Bundle.FS, "pacto.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dgst := canonicalDigest("e", "e")
+	next.Bundle = mapBundle(t, strings.Replace(string(raw), "version: 1.0.0", "version: 1.1.0", 1), fstest.MapFS{})
+	next.Digest, next.RequestedRef, next.ResolvedRef = dgst, "oci://registry.acme.io/orders@"+dgst, "oci://registry.acme.io/orders@"+dgst
+	col.Revisions[5].Bundle = mapBundle(t, "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0, owner: {team: shop}}\nconfigurations:\n"+
+		strings.Replace(CanonicalBackupsConfigs[strings.Index(CanonicalBackupsConfigs, "  - {name: queue"):], "$QU", "oci://registry.acme.io/catalog/queue@"+canonicalDigest("9", "9"), 1), fstest.MapFS{})
+	col.Revisions = append(col.Revisions, next)
+	for i, tg := range col.Targets {
+		if tg.Service == "orders" {
+			col.Targets[i].Labels = map[string]string{fleet.TargetEnvironmentLabel: "staging"}
+		}
+	}
 	return col
 }

@@ -132,7 +132,7 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 		if strings.HasPrefix(got, "Read "+agentContextURI) {
 			_, got, _ = strings.Cut(got, "\n\n")
 		}
-		if !strings.HasPrefix(got, remoteInstructions) {
+		if !strings.HasPrefix(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
 			t.Errorf("%s: instructions do not open with the remote text: %q", name, got)
 		}
 	}

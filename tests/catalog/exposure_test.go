@@ -294,8 +294,14 @@ func lists(domains, issuers, idps []string) string {
 	return listsWithModels(domains, issuers, idps, nil)
 }
 
-// listsWithModels is lists with the models list.
+// listsWithModels is lists with the models list, and backups the one
+// storage location allowed.
 func listsWithModels(domains, issuers, idps, models []string) string {
+	return listsWith(domains, issuers, idps, models, []string{"backups"})
+}
+
+// listsWith is the installation's lists with every list named.
+func listsWith(domains, issuers, idps, models, locations []string) string {
 	var p strings.Builder
 	for _, n := range idps {
 		p.WriteString("    - {name: " + n + ", issuer: 'https://idp.acme.io', clientID: pacto, clientSecretName: " + n + "-oidc, clientSecretKey: secret, namespaces: [team-a]}\n")
@@ -308,7 +314,13 @@ func listsWithModels(domains, issuers, idps, models []string) string {
 	}
 	return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + allowedName + ", namespace: " + allowedNS + "}\ndata:\n" +
 		"  domains: |\n" + list(domains) + "  issuers: |\n" + list(issuers) + "  identityProviders: |\n" + cmp.Or(p.String(), "    []\n") +
-		"  models: |\n" + list(models)
+		"  models: |\n" + list(models) + "  storageLocations: |\n" + list(locations)
+}
+
+// backupXR is a Backup into storage location loc, composed by velero.
+func backupXR(loc string) string {
+	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: orders-backups-prod, namespace: team-a}\n" +
+		"spec: {method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: " + loc + ", crossplane: {compositionRef: {name: velero}}}"
 }
 
 func modelXR(class string) string {
@@ -449,6 +461,8 @@ func TestCompositionsEnforceAllowedLists(t *testing.T) {
 		{"certificate host", "HostNotAllowed", renderCase{pkg: "certificate", composition: "issued", xr: certificateXR("invoices.example.com", "e2e-ca"), required: []string{acmeLists}}},
 		{"issuer", "IssuerNotAllowed", renderCase{pkg: "certificate", composition: "issued", xr: certificateXR("invoices.apps.acme.io", "self-signed"), required: []string{acmeLists}}},
 		{"model", "ClassNotOffered", renderCase{pkg: "model", composition: "claude-sonnet-4-5", xr: modelXR("claude-sonnet-4-5"), required: []string{acmeLists}}},
+		{"storage location", "StorageLocationNotAllowed", renderCase{pkg: "backup", composition: "velero", xr: backupXR("offsite"), required: []string{acmeLists}}},
+		{"unread storage locations", "AllowedListsUnread", renderCase{pkg: "backup", composition: "velero", xr: backupXR("backups")}},
 		{"identity provider", "IdentityProviderNotAllowed", renderCase{pkg: "oidc-auth", composition: "oidc", xr: oidcXR("team-a", "github"), required: []string{acmeLists, clientSecret("corp"), securityPolicyAPI}}},
 		{"unread lists", "AllowedListsUnread", renderCase{pkg: "http-route", composition: "gateway", xr: routeXR("invoices.apps.acme.io", "internal")}},
 	}
@@ -514,12 +528,6 @@ func TestAllowedListsGoAndCompositionAgree(t *testing.T) {
 			if got := goAnswer(c); got != c.Want {
 				t.Fatalf("the checker answers %s, the table %s", got, c.Want)
 			}
-			if c.List == schemax.AllowedStorageLocations {
-				// ponytail: no composition re-checks a storage location (Velero
-				// refuses one it does not have); add the velero adapter's
-				// re-check and its render here when one is wanted.
-				return
-			}
 			rc, object := compositionCase(c)
 			r := render(t, rc)
 			if c.Want == "pass" {
@@ -573,10 +581,10 @@ func compositionCase(c allowedCase) (renderCase, string) {
 		if c.List == list {
 			return *c.Allowed
 		}
-		return map[string][]string{schemax.AllowedDomains: {"apps.acme.io"}, schemax.AllowedIssuers: {"e2e-ca"}, schemax.AllowedIdentityProviders: {"corp"}, schemax.AllowedModels: {"granite-3-1-8b"}}[list]
+		return map[string][]string{schemax.AllowedDomains: {"apps.acme.io"}, schemax.AllowedIssuers: {"e2e-ca"}, schemax.AllowedIdentityProviders: {"corp"}, schemax.AllowedModels: {"granite-3-1-8b"}, schemax.AllowedStorageLocations: {"backups"}}[list]
 	}
 	if c.Allowed != nil {
-		required = append(required, listsWithModels(allowed(schemax.AllowedDomains), allowed(schemax.AllowedIssuers), allowed(schemax.AllowedIdentityProviders), allowed(schemax.AllowedModels)))
+		required = append(required, listsWith(allowed(schemax.AllowedDomains), allowed(schemax.AllowedIssuers), allowed(schemax.AllowedIdentityProviders), allowed(schemax.AllowedModels), allowed(schemax.AllowedStorageLocations)))
 	}
 	switch c.List {
 	case schemax.AllowedIssuers:
@@ -592,6 +600,8 @@ func compositionCase(c allowedCase) (renderCase, string) {
 	case schemax.AllowedModels:
 		// The value is the class, so the composition named after it.
 		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: required}, "AIGatewayRoute"
+	case schemax.AllowedStorageLocations:
+		return renderCase{pkg: "backup", composition: "velero", xr: backupXR(c.Value), required: required}, "Schedule"
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }

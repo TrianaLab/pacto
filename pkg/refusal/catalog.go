@@ -180,6 +180,9 @@ const (
 	ProducerNotInstalled Code = "ProducerNotInstalled"
 	SandboxInProduction  Code = "SandboxInProduction"
 	RestoreNotAllowed    Code = "RestoreNotAllowed"
+	// BackupNotAllowed: a backup names a configuration the running version
+	// lacks, or one whose offering keeps no backup.
+	BackupNotAllowed Code = "BackupNotAllowed"
 	// ProviderConfigMissing and StaticCredentialsRefused: an environment
 	// target maps to a ProviderConfig that does not exist, or that holds
 	// static keys an installation under profile platform does not allow
@@ -639,7 +642,8 @@ var catalog = []Entry{
 	{Code: BindingNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the offering binding against the version it edits and it introduces a composite kind no adapter of the offering wrote, or changes the adapter or platform values of an environment that hosts production (or environments Pacto could not read), which only a person decides", Next: "a person publishes the plan: pacto block publish offering/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
 	{Code: ProducerNotInstalled, Family: FamilyProvision, Meaning: "Pacto checked the packages a member reports installed and the producer it needs there is not among them", Next: "pacto block get <producer> --detail install --cluster <member>", MCP: "pacto_block_get"},
 	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
-	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
+	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and the version running in the environment has no such database, its offering keeps no backup or offers no such snapshot or point in time, or it targets an existing namespace other than the one the backup came from", Next: "deliver the version that adds the database first, or restore into the namespace the backup came from or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
+	{Code: BackupNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the backup against the version running in the environment and that version has no such database, or its offering keeps no backup", Next: "deliver the version that adds the database to the environment first, or name a database whose offering keeps a backup: pacto delivery plan --type backup", MCP: opPlan},
 	{Code: ProviderConfigMissing, Family: FamilyProvision, Meaning: "Pacto checked the ProviderConfig an environment target maps to and the installation does not have it", Next: "ask a platform admin to create ProviderConfig '<name>' with federated identity", MCP: "pacto_fleet_get"},
 	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile platform refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in platform.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
 	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},

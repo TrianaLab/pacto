@@ -44,6 +44,17 @@ describe('Home', () => {
     flushSync();
   };
 
+  it('says how many data sources did not answer, linked to Data sources, so the sidebar dot has its words (cold test 3, M21)', async () => {
+    const { frame } = await import('../../data/frame.svelte.ts');
+    frame.sources = { current: 10, total: 12, down: 2 };
+    try {
+      show(mapAnswer('s1', {} as never), attention());
+      const a = document.querySelector<HTMLAnchorElement>('[data-src-tally]')!;
+      expect(a.textContent).toBe('2 of 12 data sources did not answer');
+      expect(a.getAttribute('href')).toBe('#/sources');
+    } finally { frame.sources = null; }
+  });
+
   it('fills the tiles, the answer and the rail from the server', () => {
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));

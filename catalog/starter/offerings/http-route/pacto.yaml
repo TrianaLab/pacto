@@ -9,7 +9,7 @@ service:
   name: http-route
   version: 2.1.0
   offering: http-route
-  summary: HTTP and HTTPS routes to a service through the Gateway API
+  summary: Sends HTTP and HTTPS traffic from a gateway to a service, under a host name
   owner:
     team: platform
   implements:

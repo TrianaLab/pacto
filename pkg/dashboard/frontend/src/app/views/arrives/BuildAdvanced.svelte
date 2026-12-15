@@ -51,7 +51,7 @@
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
 </script>
 
-<Crumb parts={[['Build', '#/build?home=1'], ['Advanced']]} />
+<Crumb parts={[['Build', '#/build'], ['Advanced']]} />
 <PageHeader title="Advanced">{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}

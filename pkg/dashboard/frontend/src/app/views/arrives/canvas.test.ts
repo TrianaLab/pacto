@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -289,6 +289,10 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(w.edit.remove_configuration_refs).toEqual(['db']);
     expect((w.edit.add_configuration_refs[0] as { name: string }).name).toBe('db');
     expect(sentencesOf(c)).toContain('a writes db again with its new values');
+    // B5: a published connection renamed is written again with its names, and a value change keeps them
+    claim.env = { uri: 'DB_URL' };
+    const r = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
+    expect((r.edit.add_configuration_refs[0] as { env?: Record<string, string> }).env).toEqual({ uri: 'DB_URL' });
     removeEdge(c, claim.id); removeEdge(c, call.id);
     const x = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
     expect(x.edit.remove_dependencies).toEqual(['b']);
@@ -347,6 +351,8 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(runWords({ pub: true, running: false })).toBe('Published, not running yet');
     expect(runWords({ pub: true, running: false, claimed: true })).toBe('Requested: it is created where its service runs');
     expect(runWords({ pub: false, running: false })).toBe('A draft: nothing runs until you publish');
+    // cold test 3, C3: a block of a version published and not delivered never runs today, though its service does
+    expect(runWords({ pub: true, running: true, undelivered: '1.9.0' })).toBe('Published in 1.9.0, not delivered yet');
   });
 
   it('C1/B6: Other services lists shared gateways first, and never a name an offering carries or a raw key', () => {
@@ -355,9 +361,11 @@ describe('the canvas model (#452 Lane M)', () => {
   });
 
   it('B6: a route\'s gateway field picks from the shared gateways', () => {
-    const s = { type: 'object', properties: { gateway: { type: 'string' }, host: { type: 'string' } } };
+    const s = { type: 'object', properties: { host: { type: 'string' }, gateway: { type: 'string' } } };
     expect(withGateways(s, ['edge-gateway']).properties!.gateway.enum).toEqual(['edge-gateway']);
     expect(withGateways(s, []).properties!.gateway.enum).toBeUndefined();
+    // cold test 3, C8: the gateway comes first in the form, since what it covers depends on it
+    expect(Object.keys(withGateways(s, ['edge-gateway']).properties!)[0]).toBe('gateway');
   });
 
   it('B3/C5: reads the version a plan publishes; C2: fills in the Secret name', () => {
@@ -411,8 +419,59 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'backupRetentionDays', kind: 'range', def: '7' },
       { k: 'note', kind: 'any' },
     ] as never });
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, backup retention 7 days');
+    // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, its own write-ahead log kept 7 days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)');
+    // a backup's schedule in words first, never raw cron, and its method in plain words
+    const bk = off('backup', 'backup', { tune: [
+      { k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy'], def: 'csiSnapshot' },
+      { k: 'retentionDays', kind: 'range', def: '30' },
+      { k: 'schedule', kind: 'any', def: '0 2 * * *' },
+    ] as never });
+    expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, as volume snapshots, retention 30 days');
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
+  });
+
+  it('M15 (cold test 3): a default reads with its unit and in words, as the settings form labels it', () => {
+    const cache = off('cache', 'keyValue', { tune: [
+      { k: 'evictionPolicy', kind: 'enum', vals: ['allkeys-lru', 'noeviction'], def: 'allkeys-lru' },
+      { k: 'memoryMiB', kind: 'range', def: '256' },
+      { k: 'persistence', kind: 'any', def: 'false' },
+      { k: 'cpuMillis', kind: 'range', def: '500' },
+    ] as never });
+    expect(youGet(cache)).toBe('eviction policy least recently used keys first, memory 256 MiB, persistence off, 0.5 CPU');
+  });
+
+  it('C11 (cold test 3): a block added to a side keeps every block already there in its place', () => {
+    const c = empty(), a = svc(c, 'a');
+    const was: Record<string, { x: number; y: number }> = {};
+    for (let i = 0; i < 12; i++) {
+      edge(connect(c, a.id, offering(c, `db-${i}`, 'postgresql').id, PAIRS));
+      const at = scopeLayout(c, a.id);
+      for (const [id, p] of Object.entries(was)) expect(at[id], `db-${i} added`).toEqual(p);
+      for (const n of c.nodes) was[n.id] = at[n.id];
+    }
+  });
+
+  it('C11 (cold test 3): a dropped block lands clear of every other model, never on its footprint', () => {
+    const p = freeCell({ x: 2, y: 1 }, [{ x: 0, y: 0 }]);
+    expect(Math.max(Math.abs(p.x), Math.abs(p.y)), 'three cells or more from it').toBeGreaterThanOrEqual(3);
+  });
+
+  it('M5 (cold test 3): a connection ends at the block it goes to, never short of it', () => {
+    for (const [a, b] of [[{ x: 10, y: 4 }, { x: 4, y: 4 }], [{ x: 0, y: 0 }, { x: 0, y: 6 }], [{ x: 4, y: 4 }, { x: 0, y: 0 }]]) {
+      const r = groundRoute(a, b, []), [x, y] = r.at(-1)!;
+      expect(Math.hypot(x - b.x, y - b.y), JSON.stringify([a, b])).toBeLessThanOrEqual(0.45);
+    }
+  });
+
+  it('M14 (cold test 3): a connection keeps off the name plates and the connections drawn before it when it can', () => {
+    // from (0,0) to (6,6) the straight bend crosses a line drawn before at (3,3); a way round it does not
+    const r = groundRoute({ x: 0, y: 0 }, { x: 6, y: 6 }, [], { paths: [[[2, 3], [4, 3]]] });
+    const xs = (q: number[][]) => q.some((p, i) => i > 0 && q[i - 1][0] === p[0] && p[0] > 2 && p[0] < 4 && Math.min(q[i - 1][1], p[1]) < 3 && Math.max(q[i - 1][1], p[1]) > 3);
+    expect(xs(r), `it crosses the line drawn before: ${JSON.stringify(r)}`).toBe(false);
+    // a model at (2,6) holds its name plate above it on screen, over the ground around (0,4)
+    const plate = groundRoute({ x: 0, y: 0 }, { x: 0, y: 8 }, [], { plates: [{ x: 2, y: 6 }] });
+    expect(plate.some(([x]) => x !== 0), 'it bends around the plate').toBe(true);
   });
 
   it('C4: suggests the certificate host from what it goes on and the allowed domains', () => {
@@ -515,6 +574,17 @@ describe('seedRevision', () => {
     seedRevision(c, c.nodes[0], [{ name: 'db', offering: 'postgresql', uses: [] }, { name: 'x', offering: 'unknown', uses: [] }], [{ name: 'cache', offering: 'cache' }], (o) => o !== 'unknown');
     expect(c.nodes.map((n) => n.id)).toEqual(['stage:svc', 'box:svc:db', 'use:svc:cache']);
   });
+  it('C12: a claim never shares its id with the block it claims, so selecting the box shows the box, also in a draft saved before', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
+    seedRevision(c, c.nodes[0], [], [{ name: 'cache', offering: 'cache' }], () => true);
+    const ids = new Set(c.nodes.map((n) => n.id));
+    expect(c.edges.filter((e) => ids.has(e.id))).toEqual([]);
+    const old: Canvas = { env: 'test', scope: 'svc', nodes: [...c.nodes], edges: [{ id: 'use:svc:cache', kind: 'claim', from: 'stage:svc', to: 'use:svc:cache', pub: true }] };
+    seedRevision(old, old.nodes[0], [], [{ name: 'cache', offering: 'cache' }], () => true);
+    expect(old.edges.map((e) => e.id)).toEqual(['usec:svc:cache']);
+    // its box holds a values object of its own, so a value typed in its form is kept (the form writes into it)
+    expect(c.nodes.filter((n) => n.kind === 'offering').every((n) => n.values && typeof n.values === 'object')).toBe(true);
+  });
 });
 
 describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 9)', () => {
@@ -531,5 +601,31 @@ describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 
     const s = src['./ServiceBuilder.svelte'];
     expect(s).not.toMatch(/data-cb-restore|Restore…|Back up now/);
     expect(s).toMatch(/href=\{boxHref\([^)]*\)\} data-cb-mark/);
+  });
+});
+
+describe('a certificate\'s issuer (cold test 3 C4)', () => {
+  it('defaults to the internal issuer for an in-cluster target, the public one for a host people open, the only one when there is one', () => {
+    expect(defaultIssuer(['internal-ca', 'public-ca'], true)).toBe('internal-ca');
+    expect(defaultIssuer(['internal-ca', 'public-ca'], false)).toBe('public-ca');
+    expect(defaultIssuer(['corp'], true)).toBe('corp');
+    expect(defaultIssuer(['a', 'b'], true), 'no telling which: the person picks').toBe('');
+  });
+  it('gives each option one line', () => {
+    expect(issuerHint('internal-ca')).toMatch(/inside the platform/);
+    expect(issuerHint('public-ca')).toMatch(/browsers/);
+    expect(issuerHint('corp')).toMatch(/platform team/);
+  });
+});
+
+describe('a block\'s own code (cold test 3 C12)', () => {
+  it('shows the selected box\'s definition, then the change its service makes', () => {
+    const c = empty(); const a = svc(c, 'a', { pub: true }); const db = offering(c, 'orders-db', 'postgresql');
+    edge(connect(c, a.id, db.id, PAIRS));
+    const k = blockCodeOf(c, db, changesOf(c, OFFS, {}).now);
+    expect(k.title).toBe('orders-db');
+    expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
+    expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
+    expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\ninterfaces: []');
   });
 });

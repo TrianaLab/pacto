@@ -1,8 +1,8 @@
 <script lang="ts">
   // #/build, the Build home (#600 M16 phase 9): what do you want to do? Three job cards with live counts (Path to production,
   // Offer something to teams, Golden paths), a Getting started checklist until the first publish of the platform map, and
-  // Advanced (every block, the code, an agent). Until that first publish Build opens here; afterwards it opens on Path to
-  // production, and the crumb back to Build (?home=1) still lands here.
+  // Advanced (every block, the code, an agent). Sidebar Build always opens here, before and after the first publish
+  // (cold test 3, C13).
   import PageHeader from '../../PageHeader.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import CreateMenu from './CreateMenu.svelte';
@@ -12,10 +12,9 @@
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
-  let { route, map = null, cat = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: unknown } = $props();
+  let { map = null, cat = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: unknown } = $props();
   // the platform map is published once the registry holds its document
   const published = $derived(!!map?.doc);
-  $effect(() => { if (published && !route.query.get('home')) location.replace('#/build/path'); });
   const unk = 'unknown';
   const found = $derived(cat ? cat.offerings.filter((o) => o.prov === 'inferred').length : null);
   const gates = $derived(map ? map.ladders.reduce((n, l) => n + Object.values(l.gates).flat().filter((g) => g.block).length, 0) : null);

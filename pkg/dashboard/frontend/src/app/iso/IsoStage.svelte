@@ -1,7 +1,7 @@
 <script lang="ts">
   // mount() and legend() (#600 M15e): one isometric scene in one SVG; zoom (wheel, buttons, keys),
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
-  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
+  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, fits, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
@@ -16,7 +16,7 @@
     crumb?: string; up?: string; level?: number; onLevel?: (l: number) => void; onUp?: () => void;
     // a drill on a platform or a pick on a model that redraws the scene in place
     onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
-    // more controls of the page the stage stands in, after Models (the fleet view's Full screen)
+    // more controls of the page the stage stands in, after Legend (the fleet view's Full screen)
     tools?: Snippet;
     // the edit mode (the canvas of Build): models drag on the ground, a model's port connects, palette items drop
     edit?: IsoEdit;
@@ -38,7 +38,7 @@
   let svgEl = $state<SVGSVGElement>();
   let tlEl = $state<HTMLDivElement>();
   let vb = $state<number[]>([0, 0, 100, 100]);
-  // top: where the drawing starts below the controls, however they wrap; the Models and side panels start there too
+  // top: where the drawing starts below the controls, however they wrap; the Legend and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
   let lod = $state('');
   let dragging = $state(false);
@@ -67,11 +67,29 @@
   const touch = () => { touched = !!edit; };
   // what Fit did, said to a screen reader (a scene already framed shows no change)
   let framedSay = $state('');
-  const reframe = () => { touched = false; vb = L.vb; fit(); framedSay = `Every model shows, ${sc.nodes.length}.`; };
+  const reframe = () => { touched = false; vb = L.vb; fit(); if (svgEl) scale = scaleOf(vb); framedSay = `Every model shows, ${sc.nodes.length}.`; };
   // a scene already framed in the edit mode keeps the camera while what it draws still fits (cold test 2 C6: a publish
   // re-framed the drawing until its labels were too small to read)
+  // cold test 3 C11: in the edit mode a scene that outgrows the camera zooms out no further than EDIT_MIN px per unit
+  // (labels stay readable): past it the camera keeps its scale and moves to show what it can of the new scene; and a
+  // stage that shrinks or grows (the status under it wraps) keeps the scale, cropping round the middle
+  const EDIT_MIN = 0.9;
+  let scale = 0;
+  const scaleOf = (b: readonly number[]) => { const sr = svgEl!.getBoundingClientRect(); return Math.min(sr.width / b[2], sr.height / b[3]); };
+  const keepScale = (cur: readonly number[], v: readonly number[], s: number) => {
+    const sr = svgEl!.getBoundingClientRect(), w = sr.width / s, h = sr.height / s;
+    const at = (o: number, size: number, vo: number, vs: number) => (vs <= size ? Math.min(Math.max(o, vo + vs - size), vo) : vo + vs / 2 - size / 2);
+    return [at(cur[0] + cur[2] / 2 - w / 2, w, v[0], v[2]), at(cur[1] + cur[3] / 2 - h / 2, h, v[1], v[3]), w, h];
+  };
   $effect(() => {
-    const v = L.vb; if (touched || (edit && framed && fits(untrack(() => vb), v))) return; vb = v; framed = !!sc.nodes.length;
+    if (!edit || !svgEl) return;
+    const ro = new ResizeObserver(() => { if (scale && svgEl!.getBoundingClientRect().height > 0) { const cur = untrack(() => vb); vb = keepScale(cur, cur, scale); } });
+    ro.observe(svgEl); return () => ro.disconnect();
+  });
+  $effect(() => {
+    const v = L.vb; if (touched || (edit && framed && fits(untrack(() => vb), v))) return;
+    if (edit && framed && svgEl && scale && scaleOf(v) < EDIT_MIN) { vb = keepScale(untrack(() => vb), v, Math.max(EDIT_MIN, Math.min(scale, scaleOf(untrack(() => vb))))); return; }
+    vb = v; framed = !!sc.nodes.length;
     requestAnimationFrame(() => {
       if (!svgEl) return;
       top = (tlEl?.offsetHeight ?? 32) + 20;
@@ -79,7 +97,7 @@
         if (!svgEl) return;
         const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
-        fit();
+        fit(); if (edit) scale = scaleOf(vb);
       });
     });
   });
@@ -116,8 +134,12 @@
   }
   let noclick = false;
   const tipAt = (n: INode | null, cx = 0, cy = 0) => { if (!n) { tip = null; return; } const r = host.getBoundingClientRect(); tip = { n, x: cx - r.left + 14, y: cy - r.top + 14 }; };
+  // cold test 3 C11 M2: in the edit mode the tooltip stands beside the model it names (its plate included), never under the
+  // pointer, and hides while a model, a connection or an item of the Add list is dragged
+  const tipBy = (g: Element, n: INode) => { const b = g.getBoundingClientRect(); tipAt(n, b.right - 6, b.top + b.height / 2 - 20); tipL = b.left - host.getBoundingClientRect().left; };
+  let tipL = 0;
   // the tooltip stays inside the stage once its size is known
-  $effect(() => { if (!tip || !tipEl) return; const r = host.getBoundingClientRect(); const x = Math.max(4, Math.min(tip.x, r.width - tipEl.offsetWidth - 8)), y = Math.max(4, Math.min(tip.y, r.height - tipEl.offsetHeight - 8)); tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; });
+  $effect(() => { if (!tip || !tipEl) return; const r = host.getBoundingClientRect(); const x = Math.max(4, edit && tip.x + tipEl.offsetWidth > r.width - 8 ? tipL - tipEl.offsetWidth - 8 : Math.min(tip.x, r.width - tipEl.offsetWidth - 8)), y = Math.max(4, Math.min(tip.y, r.height - tipEl.offsetHeight - 8)); tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; });
   $effect(() => {
     const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
     let wheelT = 0;
@@ -129,6 +151,7 @@
       if (!edit || e.button) return;
       const t = e.target as Element, g = t.closest<SVGElement>('.iso-n[data-i]'); if (!g) return;
       const n = sc.nodes[+g.dataset.i!]; e.stopPropagation();
+      tip = null;
       if (t.closest('.iso-port') && edit.connect) { link = { n, x: n.x ?? 0, y: n.y ?? 0, at: toWorld(e) }; return; }
       mv = { n, x: e.clientX, y: e.clientY, nx: n.x ?? 0, ny: n.y ?? 0, lx: n.x ?? 0, ly: n.y ?? 0, moved: false };
     }, { capture: true });
@@ -143,18 +166,18 @@
       if (mv?.moved) { edit?.move(mv.n, mv.lx, mv.ly, true); noclick = true; setTimeout(() => (noclick = false)); }
       mv = null;
     });
-    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => e.preventDefault()); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
+    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
     on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || mv || link || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
     on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; touch(); } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
-    on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; tipAt(n, e.clientX, e.clientY); hot = n.id ?? null; });
-    on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
+    on(host, 'pointerover', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (!g) return; const n = sc.nodes[+g.dataset.i!]; hot = n.id ?? null; if (edit) { if (!mv && !link) tipBy(g, n); } else tipAt(n, e.clientX, e.clientY); });
+    on(host, 'pointermove', (e: PointerEvent) => { const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g && !drag?.moved && !edit) tipAt(sc.nodes[+g.dataset.i!], e.clientX, e.clientY); });
     on(host, 'pointerout', (e: PointerEvent) => { if ((e.target as Element).closest('.iso-n') && !(e.relatedTarget as Element | null)?.closest?.('.iso-n')) { tip = null; hot = null; } });
     // a model that takes keyboard focus outside the visible drawing pans into its middle first, so focus is never off
     // screen; a pointer press never pans, or the drawing moves under the cursor and the click lands elsewhere
     let press = false;
     on(host, 'pointerdown', () => { press = true; setTimeout(() => (press = false)); }, { capture: true });
-    on(host, 'focusin', (e: FocusEvent) => { const pl = (e.target as Element).closest('.iso-p'); if (pl && !press) panTo(pl); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; if (!press) panTo(g); const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); hot = n.id ?? null; } });
+    on(host, 'focusin', (e: FocusEvent) => { const pl = (e.target as Element).closest('.iso-p'); if (pl && !press) panTo(pl); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); if (g) { const n = sc.nodes[+g.dataset.i!]; if (!press) panTo(g); if (edit) { if (!press) tipBy(g, n); } else { const b = g.getBoundingClientRect(); tipAt(n, b.right, b.top); } hot = n.id ?? null; } });
     on(host, 'click', act);
     on(host, 'keydown', (e: KeyboardEvent) => {
       const t = e.target as Element;
@@ -200,20 +223,20 @@
       {#each L.edges as e, i (i)}{#if e.lb}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><g class="lb" class:hide={e.lb.hide}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g></g>{/if}{/each}
       {#each L.nodes as o (o.i)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class={o.cls} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="6"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
+        <g class={o.cls} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
       {/each}
       {#if link}<polyline class="iso-ghost" points="{sp(link.x, link.y)} {sp(link.at[0], link.at[1])}" />{/if}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
-  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button>{@render tools?.()}</div>
+  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Legend</button>{@render tools?.()}</div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
   <p class="iso-note" title={sc.note || ''} hidden={leg || !!sideList}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%{framedSay ? `. ${framedSay}` : ''}</span>
-  <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
+  <div class="iso-tip" class:sm={!!edit} hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{n.stw ?? ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
-  {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
+  {#if leg}<section class="iso-leg" aria-label="Legend of the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the legend">✕</button><h2>Legend</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
     <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li><IsoMini kind="service" st={s} />{ST_WORD[s]}</li>{/each}</ul>
-    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
+    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved'], ['calls draft', 'not published yet']] as [c, l] (c)}<span class="iso-e {c}"><svg width="34" height="8" aria-hidden="true"><path class="flw" d="M2 4H32" /></svg>{l}</span>{/each}</div>
     {#each fam as [f, ks] (f)}<h3>{f}</h3><ul>{#each ks as [kk, m] (kk)}<li data-kind={kk}><IsoMini kind={kk} /><b>{m[0]}</b><small>{m[1]}</small></li>{/each}</ul>{/each}</section>{/if}
 </div>
