@@ -8,7 +8,7 @@ service:
   name: backup
   version: 2.1.0
   offering: backup
-  summary: Scheduled backups of one data store by Velero, as CSI snapshots, file copies or database-native backups
+  summary: Backs up a database or a volume on a schedule, so you can restore it later
   owner:
     team: platform
   implements:
