@@ -37,7 +37,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
 export function svcCommands(n: string): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
   return [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, `${b}&find=database`, 'add database resource postgres postgresql cache queue bucket request offering'),
-    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships')];
+    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships'),
+    // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
+    A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 export const asksRestore = (text: string) => /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)/i.test(text);

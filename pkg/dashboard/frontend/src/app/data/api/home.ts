@@ -306,7 +306,7 @@ let palSeq = 0;
 // each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
-  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote' }));
+  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote deliver' }));
   palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
 }
 // The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
