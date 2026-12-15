@@ -148,3 +148,13 @@ func TestJoinsOn(t *testing.T) {
 		t.Fatalf("%+v %v", opts, err)
 	}
 }
+
+// TestNewBlockCallerStageReadsTheCluster: a Stage plan reads the cluster it
+// runs against, so it can tell a Stage of the same name written by hand.
+func TestNewBlockCallerStageReadsTheCluster(t *testing.T) {
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	bc, err := NewBlockCaller(t.Context(), NewService(nil, nil), DeclareRequest{}, block.Change{Kind: block.KindStage, Name: "web-prod"}, RunTrust{}, nil, dyn)
+	if err != nil || bc.Objects == nil {
+		t.Fatalf("a Stage plan reads no cluster: %v %+v", err, bc.Objects)
+	}
+}
