@@ -6,7 +6,6 @@ import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
 import { plural } from '../../kit/kit.ts';
-import { codeWords } from '../../data/codeWords.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 export { FAMILY, FAMILY_TITLE, type Family };
@@ -80,11 +79,12 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
     ['In force on the revision', `${plural(a.exceptions, 'exception')} and ${plural(vexSum(a.vex), 'VEX statement')}, none of them for ${a.id}`]);
   facts.push(['Seen by', it.source || 'not stated']);
   const names = [svcOf(it), it.provider?.label, it.entity?.label, it.caller?.label].filter((x): x is string => !!x);
-  // a code the shared map knows reads in its plain sentence and fix (cold test 3, C9)
-  const w = codeWords(it.code || '', it.summary || '', svcOf(it));
+  // the reason and next step are the finding catalog's sentence and fix (pkg/finding words.go), which the CLI and MCP read too;
+  // a contract edit opens the service builder
+  const svc = svcOf(it);
   return {
-    family, title: FAMILY_TITLE[family], sentence: w?.say ?? sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
-    next: w?.fix ?? (it.nextStep || ''), fixTo: w?.to ?? '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
+    family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
+    next: it.nextStep || '', fixTo: it.nextAction?.verb === 'edit-contract' && svc ? `#/services/${encodeURIComponent(svc)}?edit=1` : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
 // a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)

@@ -13,8 +13,9 @@ describe('causeOf', () => {
   });
 
   // cold test 3, C9: a provisioning finding reads as a plain sentence and one fix, never the provider's own words or a timestamp
-  it('says a code the shared map knows in its plain sentence, with its fix and where it is done', () => {
-    const it0 = { severity: 'warning', category: 'provisioning', code: 'PROVISIONING_NONCONFORMANT', service: 'pay', label: 'pay: cache in default is Ready', summary: 'Workload does not read its connection Secret', reason: 'cache reported Ready in default, signed, as of 2026-12-15T05:15:18Z', nextStep: 'resize or delete follows a provision Operation where the adapter runs' } as never;
+  // the words come from the API: pkg/finding's catalog sets reason and nextStep (TestProvisioningCaseWords)
+  it('says the catalog sentence and fix the API sends, and opens the service builder for a contract edit', () => {
+    const it0 = { severity: 'warning', category: 'provisioning', code: 'PROVISIONING_NONCONFORMANT', service: 'pay', label: 'pay: cache in default is Ready', summary: 'Workload does not read its connection Secret', reason: 'The resource is ready, and no workload of pay reads its connection Secret yet: the version that runs does not use it.', nextStep: 'Deliver the version of pay that uses the resource, or map the keys of its Secret in the service builder.', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
     const c = causeOf(it0, []);
     expect(c.sentence).toMatch(/no workload of pay reads its connection Secret/);
     expect(c.sentence).not.toMatch(/2026-/);

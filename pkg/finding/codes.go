@@ -429,6 +429,7 @@ type CodeInfo struct {
 	Category Category `json:"category"`
 	Severity Severity `json:"severity"`
 	Optional bool     `json:"optional,omitempty"`
+	Words
 }
 
 // Registry returns every registry row, sorted by code with the required row
@@ -436,10 +437,12 @@ type CodeInfo struct {
 func Registry() []CodeInfo {
 	out := make([]CodeInfo, 0, len(registry)+len(optionalSeverity))
 	for c, m := range registry {
-		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity})
+		w, _ := WordsOf(c)
+		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity, Words: w})
 	}
 	for c, m := range optionalSeverity {
-		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity, Optional: true})
+		w, _ := WordsOf(c)
+		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity, Optional: true, Words: w})
 	}
 	// Stable, so the required row (appended first) stays ahead of the optional one.
 	slices.SortStableFunc(out, func(a, b CodeInfo) int { return strings.Compare(string(a.Code), string(b.Code)) })
