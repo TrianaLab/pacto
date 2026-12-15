@@ -275,12 +275,14 @@ func TestMemberAnswerAfterDropClosesQuietly(t *testing.T) {
 		defer close(answered)
 		return Answer{}
 	})
+	exited := make(chan struct{})
+	m.answered = func() { close(exited) }
 	done := make(chan struct{})
 	go func() { defer close(done); _, _ = m.session(context.Background(), hubURL(t, srv.URL)) }()
 	<-out
 	<-done
 	<-answered
-	time.Sleep(50 * time.Millisecond) // the late answer's failed send closes the socket
+	<-exited // the late answer's failed send closed the socket
 }
 
 func TestPingIntervalIs30s(t *testing.T) {
