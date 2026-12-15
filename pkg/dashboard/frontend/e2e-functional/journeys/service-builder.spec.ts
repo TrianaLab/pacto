@@ -4,7 +4,7 @@
 // connection, preview with Extend and publish, and start a new service from a golden path. Each journey counts its clicks;
 // a layout pass checks both themes at three sizes, and a geometry pass checks the drawing.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, signInAgain } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, signInAgain, inMore } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
@@ -325,6 +325,46 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('h1')).toHaveText('Build a service');
     await expect(view(page).getByText(/Reading payments-new-service/)).toHaveCount(0);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: a service created from scratch and published, which nobody uses, retires and is gone everywhere', async ({ page }) => {
+    const NAME = 'e2e-retire-svc';
+    // in-page navigation: a reload would start a new tab, without what this one published
+    const go = async (hash: string) => { await page.evaluate((h) => { location.hash = h; }, hash); await settled(page); };
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await view(page).locator('[data-cb-name-input]').fill(NAME); await view(page).locator('[data-cb-name-input]').press('Tab');
+    await view(page).locator('[data-cb-owner]').fill('payments'); await view(page).locator('[data-cb-owner]').press('Tab');
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await go(`#/services/${NAME}`);
+    await expect(view(page).locator('h1')).toHaveText(NAME);
+    await inMore(page, `[data-del^="retire"]`);
+    const dlg = page.locator('#dlg-root .dlg');
+    await expect(dlg, 'nobody uses it, so the retire plans with no refusal').toContainText('Nothing uses it.', { timeout: 15_000 });
+    await expect(dlg.locator('[role=alert]'), 'no VersionInUse for a consumer that does not exist').toHaveCount(0);
+    await publishes(page, dlg.locator('[data-act-del]:enabled'));
+    await expect(dlg.locator('[role=status]').last()).toContainText(`${NAME} 0.1.0`, { timeout: 15_000 });
+    await expect(page.locator('#dlg-root .dlg'), 'one dialog: the removal never opens a second confirm').toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await go(`#/services/${NAME}`);
+    await expect(view(page)).toContainText(`No service named ${NAME}`);
+    await expect(page.getByText(`Reading ${NAME}`)).toHaveCount(0);
+    await go('#/');
+    // Done today keeps what you did (the publish); the fleet Home draws lists it no more
+    await expect.poll(() => page.evaluate((n) => { const m = document.querySelector('main')!.cloneNode(true) as Element; m.querySelectorAll('.mq-done').forEach((e) => e.remove()); return m.textContent!.includes(n); }, NAME), { message: 'Home lists it no more' }).toBe(false);
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially(NAME, { delay: 20 });
+    await page.waitForTimeout(800);
+    await expect(page.locator(`#sres [role=option][data-h="#/services/${NAME}"]`), 'search finds it no more').toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await go(`#/audit?q=${NAME}`);
+    await expect(view(page), 'the Audit log keeps the retire').toContainText('retired', { timeout: 15_000 });
+    await expect(page.getByText(`Reading ${NAME}`), 'no panel waits on a read of it').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: a name that is not a service says so and keeps the picker', async ({ page }) => {

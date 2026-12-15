@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -29,5 +30,28 @@ func TestCreatedServiceContractIsValid(t *testing.T) {
 		if p.Name == fleet.PartContract && p.State != fleet.PartOK {
 			t.Fatalf("contract part = %+v", p)
 		}
+	}
+}
+
+// TestCreatedServiceRetires: a service a person created and nobody uses
+// retires cleanly, and the version leaves the fleet the tab reads.
+func TestCreatedServiceRetires(t *testing.T) {
+	_, w := reachDemo(t)
+	c := newDemoCreator(func(*http.Request) string { return story.Alice.User })
+	c.tab = newTab(w.fold, w, w.delivery, func(err error) { t.Error(err) })
+	text := "pactoVersion: \"2.6\"\nservice:\n  name: refund-notifier\n  version: 0.1.0\n  owner:\n    team: payments\n"
+	if err := c.fold("refund-notifier", text, story.Alice.User); err != nil {
+		t.Fatal(err)
+	}
+	retire := block.Change{Kind: block.KindService, Name: "refund-notifier", Action: block.ActionRetire, Version: "0.1.0"}
+	if gone, err := c.tab.onRetire(retire, story.Alice.User); !gone || err != nil {
+		t.Fatalf("retire: gone=%v %v", gone, err)
+	}
+	l, err := w.fold.cur.Load().Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Name: "refund-notifier", Limit: 5})
+	if err != nil || len(l.Entities) != 0 {
+		t.Fatalf("the retired service is still in the fleet: %+v %v", l.Entities, err)
+	}
+	if gone, _ := c.tab.onRetire(block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire, Version: "2.1.0"}, story.Alice.User); gone {
+		t.Fatal("a version the story's own fleet holds left it")
 	}
 }

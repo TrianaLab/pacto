@@ -552,6 +552,12 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 // live host would write.
 func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool, error) {
 	folds := w.tab != nil && w.tab.onRevision != nil
+	if c := now.Change; w.tab != nil && w.tab.onRetire != nil && c.Kind == block.KindService && c.Action == block.ActionRetire {
+		// a version the tab published itself leaves the fleet it reads: nothing else holds it
+		if gone, err := w.tab.onRetire(c, who); gone || err != nil {
+			return block.Ref{Repo: c.Registry + "/" + c.Name, Version: c.Version}, false, err
+		}
+	}
 	fix := fixesRange(now.Change)
 	switch {
 	case w.tab.stores(now):

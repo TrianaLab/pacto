@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -262,7 +263,14 @@ func demoUses(q func() *fleet.Query) func(context.Context, block.Kind, block.Ref
 			domain, name := fleet.ParseServiceKey(key)
 			r.Repo = path.Join(domain, name)
 		}
-		return fleet.BlockUses(q().SnapshotForSerialization(), kind, r)
+		uses, err := fleet.BlockUses(q().SnapshotForSerialization(), kind, r)
+		if kind == block.KindService && errors.Is(err, fleet.ErrReadInPart) {
+			// the tab's fleet is read in part by design (its story shows a mirror's partial answer), yet it holds every
+			// service there is: the consumers it shows are all of them, so VersionInUse names one that exists and a
+			// service nobody uses retires cleanly
+			err = nil
+		}
+		return uses, err
 	}
 }
 

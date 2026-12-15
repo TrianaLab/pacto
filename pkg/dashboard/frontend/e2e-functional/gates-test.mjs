@@ -49,7 +49,7 @@ if (ENV.REAL) {
   // pat (team platform) may delete a gate block: refused with BlockInUse naming the place
   await go('#/build/path?focus=gb:check'.replace('#', '&as=pat#'));
   await p.click('.mt-card .actions button:has-text("Delete")'); await p.locator('#dlg-root .callout').first().waitFor({ timeout: 15000 }).catch(() => {});
-  { const c = await p.locator('#dlg-root .callout').first().innerText().catch(() => ''); ok(/BlockInUse/.test(c) && /in use by ladders\./.test(c) && !(await p.locator('#dlg-root [data-act^="del:"]').count()), `deleting a gate in use is refused with BlockInUse naming the place, and offers no delete (${c.slice(0, 90)})`); }
+  { const c = await p.locator('#dlg-root .callout').first().innerText().catch(() => ''); ok(/BlockInUse/.test(c) && /in use by ladders\./.test(c) && !(await p.locator('#dlg-root [data-act-del]').count()), `deleting a gate in use is refused with BlockInUse naming the place, and offers no delete (${c.slice(0, 90)})`); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   // the gate's verdicts: the zoom's Audit log section, the events about the gate and the way to the Audit log
   await p.click('.mt-card .aud-fold summary'); await p.waitForTimeout(1500);

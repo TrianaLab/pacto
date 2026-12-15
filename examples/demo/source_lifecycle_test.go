@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
+	"maps"
 	"net/http"
 	"os"
+	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +18,8 @@ import (
 // TestDemoServiceLifecycle: the tab's kernel plans the Deprecate, Retire
 // and Delete claim dialogs of a service page from its current revision, as
 // the app's planner does from the newest published one: retiring a version
-// some consumer accepts alone is VersionInUse naming it, and a publish
+// some consumer accepts alone is VersionInUse naming it, a version nobody
+// uses retires though the tab's fleet is read in part, and a publish
 // answers what a live host answers.
 func TestDemoServiceLifecycle(t *testing.T) {
 	partners, err := NewEmbedSource(os.DirFS("partners"))
@@ -28,11 +33,26 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	q := fleet.NewQuery(snap)
 	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
 	retire := block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire, Version: "2.1.0"}
-	// The tab's fleet is read in part (a pending cluster), so who uses the
-	// version is unknown, never "nobody".
+	// The tab's fleet is read in part by design and holds every service
+	// there is: VersionInUse names the consumer that exists, never a gap.
 	_, _, err = w.Plan(nil, nil, retire)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.Contains(r.Message, "could not be read") {
-		t.Fatalf("retire: want VersionInUse, unread: %v", err)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.Contains(r.Message, "checkout") || strings.Contains(r.Message, "could not be read") {
+		t.Fatalf("retire: want VersionInUse naming checkout: %v", err)
+	}
+	if fleet.ReadGap(snap) == "" {
+		t.Fatal("the tab's fleet is no longer read in part: this test proves nothing")
+	}
+	uses := demoUses(func() *fleet.Query { return q })
+	free := ""
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		domain, name := fleet.ParseServiceKey(key)
+		if u, err := fleet.BlockUses(snap, block.KindService, block.Ref{Repo: path.Join(domain, name)}); len(u) == 0 && errors.Is(err, fleet.ErrReadInPart) {
+			free = name
+			break
+		}
+	}
+	if u, err := uses(nil, block.KindService, block.Ref{Repo: "demo.pacto.local/" + free}); free == "" || len(u) != 0 || err != nil {
+		t.Fatalf("a service nobody uses (%q): %+v %v", free, u, err)
 	}
 	deprecate := block.Change{Kind: block.KindService, Name: "payments", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": "2026-12-03"}}}
 	p, _, err := w.Plan(nil, nil, deprecate)

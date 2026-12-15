@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -12,6 +13,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
+
+// ErrReadInPart is the error BlockUses answers, alone, when the fleet it
+// read holds no fault of its own but was read in part: who uses the block
+// beyond what it shows is unknown.
+var ErrReadInPart = errors.New("the fleet was read in part")
 
 // BlockUses is who uses the block r names in snap, the in-use answer of
 // the block kernel: the consumers of an offering's providers, or of a
@@ -27,7 +33,7 @@ import (
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		gapErr = errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = fmt.Errorf("%w (%s)", ErrReadInPart, gap)
 	}
 	uses, err := blockUses(snap, kind, r)
 	return uses, cmp.Or(err, gapErr)

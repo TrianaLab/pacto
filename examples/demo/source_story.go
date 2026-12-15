@@ -216,6 +216,15 @@ func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
 }
 
+// personRetired records in the Audit log that who retired service's
+// version.
+func (w *storyWorld) personRetired(who, service, version string) error {
+	if w == nil {
+		return nil
+	}
+	return w.audit.append(storyAuditRegistry+service, version, auditDemoDesc(storyAuditRegistry+service, version, auditContract, "retired", who, service, "", w.stamp(time.Now())), auditlog.VerdictVerified)
+}
+
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
 // refusal of it: one refused entry about the proposed bundle, citing the
 // code the kernel refused it with, the first code impact's one emitter
@@ -565,6 +574,19 @@ func (f *demoFolder) delivered(env, service, ref string) error {
 	f.runs[env+"/"+service] = ref
 	f.readyIn(env, service, ref, time.Now().UTC())
 	return f.fold()
+}
+
+// retire drops the revision of service at version the tab published (a
+// person created it in the tab), reporting whether it held one; the caller
+// refolds. A revision of the story's own fleet stays: the tab drops only
+// what it published.
+func (f *demoFolder) retire(service, version string) bool {
+	n := len(f.story)
+	f.story = slices.DeleteFunc(f.story, func(r fleet.RawRevision) bool {
+		c := r.Bundle.Contract
+		return c.Service.Name == service && c.Service.Version == version
+	})
+	return len(f.story) < n
 }
 
 // publish refolds with one more published revision.
