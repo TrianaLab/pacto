@@ -92,12 +92,15 @@ test.describe('UC-HOME', () => {
 test.describe('UC-HOME layout', () => {
   // #600 M16 phase 13d: a page that fits the screen fills it exactly (the shell is the viewport tall); the screen-reader
   // only text that follows the app (#live-sum) once added one pixel of page scroll on every such page
+  // the full-screen map (13e) is the map alone and the screen tall: it once scrolled by the list and the fold under it
   test('[UC-HOME] edge: a page that fits the screen adds no page scroll, not even one pixel', async ({ page }) => {
     for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
       await page.setViewportSize(vp);
-      await open(page, '#/services/no-such-service');
-      await expect(title(page)).toBeVisible();
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), { message: `scroll height at ${vp.width}x${vp.height}` }).toBe(0);
+      for (const r of ['#/services/no-such-service', '#/?full=1']) {
+        await open(page, r);
+        await expect(title(page)).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight), { message: `scroll height of ${r} at ${vp.width}x${vp.height}` }).toBe(0);
+      }
     }
   });
   for (const [name, wrap] of [['answers late', 'late'], ['fails once', 'fail']] as const) {

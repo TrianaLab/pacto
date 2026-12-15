@@ -127,14 +127,15 @@
     </div>
   </section>
   {/snippet}
-  {#if fleet || fs}<Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>{/if}
+  {#if fleet && !fs}<Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>{/if}
 
 <FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
   <OvChip {hash} />
   <div class="modebar" id="modebar" hidden={!sec && !gaps} role="status">{#if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
-  <MapList {map} {group} clusters={extra.clusters} {hash} />
+  <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
+  {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
   {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
   {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if extra.wins}Last 24 h: {stopped ? `${plural(stopped, 'breaking change')} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
