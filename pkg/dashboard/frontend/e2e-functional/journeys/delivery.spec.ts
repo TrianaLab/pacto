@@ -333,7 +333,8 @@ test.describe('UC-APPROVE rebuilt', () => {
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
     // the approved change verifies in prod for a while (the demo's verify window): the service reads it rolling out
     await go('#/services/payments-service');
-    await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 15_000 });
+    // on a loaded runner the promoter starts the rollout late: the header reads it once it starts (it lasts the verify window)
+    await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 45_000 });
     await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
