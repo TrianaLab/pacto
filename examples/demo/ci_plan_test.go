@@ -200,7 +200,9 @@ func commitFixture(t *testing.T) string {
 	if err := os.CopyFS(root, os.DirFS("ci-plan")); err != nil {
 		t.Fatal(err)
 	}
-	const date = "2026-11-14T00:00:00Z"
+	// The commit is a day old so its 30-day break acceptance never expires
+	// under the test; stable() masks the date and commit in the golden.
+	date := fixtureDate().Format(time.RFC3339)
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "commit.gpgsign=false", "commit", "-q", "-m", "ci-plan fixture"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = root
@@ -353,7 +355,7 @@ func checkLedger(t *testing.T, p *ci.Plan, res *impact.Result, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "expires 2026-12-14 (commit " + string(out[:12]) + " + 30d, inferred)"
+	want := "expires " + fixtureDate().AddDate(0, 0, 30).Format(time.DateOnly) + " (commit " + string(out[:12]) + " + 30d, inferred)"
 	if notes := strings.Join(row.Notes, "\n"); !strings.Contains(notes, want) || !strings.Contains(notes, "accepted for reports ("+reportsOwner) {
 		t.Fatalf("ledger notes %q, want %q", row.Notes, want)
 	}
@@ -386,8 +388,14 @@ func onlyInvoicesOwnerUnverified(lims []fleet.Limitation) bool {
 
 // stable is the summary with the registry host and root as docs show them,
 // and every digest and time, which change on each run, as placeholders.
+// fixtureDate is yesterday at midnight UTC, the fixture commit's date.
+func fixtureDate() time.Time {
+	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+}
+
 func stable(s, host, root string) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, host, "ghcr.io"), root, "ci-plan")
+	s = regexp.MustCompile(`expires \d{4}-\d{2}-\d{2} \(commit [0-9a-f]{12} `).ReplaceAllString(s, "expires <date> (commit <commit> ")
 	s = regexp.MustCompile(`sha256:[0-9a-f]{64}`).ReplaceAllString(s, "<digest>")
 	return regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`).ReplaceAllString(s, "<time>")
 }
