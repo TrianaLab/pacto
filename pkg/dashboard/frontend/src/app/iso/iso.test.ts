@@ -347,6 +347,27 @@ describe('IsoStage', () => {
 
 // a platform's engraved name never sits where a platform in front of it draws over it (cold test 3, M12: "prod" over
 // "NO DOMAIN" on the service page)
+describe('labels at a minimum size (cold test 3, M12)', () => {
+  const sc = (): Scene => ({ label: 't', plats: [{ x: -1.5, y: -1.5, w: 10, d: 3, label: 'payments' }], edges: [{ a: [0, 0], b: [7, 0], label: 'accepts ^1.0.0', cls: 'calls' }],
+    nodes: [{ kind: 'service', name: 'payments-router', x: 0, y: 0, state: 'ok' }, { kind: 'service', name: 'payments-worker', x: 3.5, y: 0, state: 'ok' }, { kind: 'service', name: 'ledger', x: 7, y: 0, state: 'ok' }] });
+  it('draws every label larger by the factor asked, and lays it out at that size', () => {
+    const one = scene(sc()), big = scene(sc(), 1.5);
+    const pl = big.nodes.find((n) => n.n.name === 'ledger')!.plate!;
+    expect(pl.tf).toMatch(/ scale\(1\.5\)$/);
+    expect(one.nodes.find((n) => n.n.name === 'ledger')!.plate!.tf).not.toMatch(/scale/);
+    expect(big.edges[0].lb!.tf, 'a line label too').toMatch(/^matrix\(1\.5,0,0,1\.5,/);
+    expect(big.plats[0].name?.m ?? '', 'a platform name too').toMatch(/^matrix\(1\.299,/);
+  });
+  it('hides a label that would touch another at the larger size, never overlaps it', () => {
+    const one = scene(sc()), big = scene(sc(), 1.8);
+    const shown = (L: ReturnType<typeof scene>) => L.nodes.filter((n) => n.plate && !n.plate.cls.includes('hide')).length;
+    expect(shown(one)).toBe(3);
+    expect(shown(big)).toBeLessThan(3);
+    const labels = big.occ.filter((o) => !o.id);
+    for (const a of labels) for (const b of big.occ) if (a !== b && sat(a.q, b.q)) throw new Error('a label overlaps');
+  });
+});
+
 describe('platform names and the platforms in front', () => {
   it('moves a name off a face the platform in front covers', () => {
     const L = scene({ label: 't', nodes: [], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'no domain' }, { x: 0, y: 3, w: 6, d: 3, h: 1.5, label: 'prod' }] });
