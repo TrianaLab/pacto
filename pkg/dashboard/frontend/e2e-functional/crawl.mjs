@@ -157,6 +157,9 @@ async function endState(p) {
   for (let i = 0; i < 24; i++) { if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  // a write a dialog ends in place (a draft withdrawn) says so in its status line, with no toast
+  const st = await p.evaluate(() => [...document.querySelectorAll('#dlg-root [role=status], main .view.on [role=status]')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join('\n')).catch(() => '');
+  if (SIGNED.test(st) && !UNSIGNED.test(st)) return 'signed';
   // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the baseline's
   // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
   // toast, a plan's verdicts or an audit row is not a refusal of this write

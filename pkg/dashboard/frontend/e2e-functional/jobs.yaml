@@ -272,7 +272,7 @@ jobs:
       - offerings
       - services
     starters:
-      story: 510-S10 the platform builder
+      story: the starter catalog
       names:
         - http-route
         - certificate

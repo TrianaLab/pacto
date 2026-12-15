@@ -1746,10 +1746,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Remove imported * *: the platform team rev": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Why?": {
    "kind": "button",
    "eff": "text"
@@ -1819,6 +1815,18 @@
    "eff": "nav"
   },
   "link:Sources# signed versions": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Ask for this change": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Ask to remove imported * *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "link:Offering bucketclosed parameters, fixed or tunab": {
    "kind": "link",
    "eff": "nav"
   }
@@ -1857,10 +1865,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Remove imported * *: the platform team rev": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Why?": {
    "kind": "button",
    "eff": "text"
@@ -1930,6 +1934,18 @@
    "eff": "nav"
   },
   "link:Sources# signed versions": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Ask for this change": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Ask to remove imported * *": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "link:Offering bucketclosed parameters, fixed or tunab": {
    "kind": "link",
    "eff": "nav"
   }
@@ -1986,10 +2002,6 @@
   "button:Fit": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:Remove from the fleet *: the platform team revie": {
    "kind": "button",
@@ -2114,6 +2126,10 @@
   "link:Show signature * of *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "cluster@390": {
@@ -2168,10 +2184,6 @@
   "button:Fit": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:Remove from the fleet *: the platform team revie": {
    "kind": "button",
@@ -2292,6 +2304,10 @@
   "link:Show signature * of *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "compare@1440": {
@@ -2380,75 +2396,9 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
@@ -2522,37 +2472,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Deprecate service *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: deprecate s",
-     "Close",
-     "Deprecate service"
-    ],
-    "headings": [
-     "Deprecate service *",
-     "Impact #"
-    ]
-   }
-  },
-  "button:Deprecate service > button:Agent prompt: Prepare this deletion: deprecate s": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Deprecate service > button:Close": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Deprecate service > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Deprecate service > button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Details": {
    "kind": "button",
@@ -2588,7 +2510,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -2619,14 +2541,6 @@
    "eff": "nav+text+ctl"
   },
   "button:Metadata and extensions# keys": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -2694,32 +2608,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Retire version #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version # * #",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire vers",
-     "Close"
-    ],
-    "headings": [
-     "Consumers *",
-     "Retire version # * #"
-    ]
-   }
-  },
-  "button:Retire version # > button:Agent prompt: Prepare this deletion: retire vers": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Retire version # > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Retire version # > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Revision (a published version) * # rev": {
    "kind": "button",
@@ -3149,75 +3040,9 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
@@ -3291,37 +3116,9 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Deprecate service *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: deprecate s",
-     "Close",
-     "Deprecate service"
-    ],
-    "headings": [
-     "Deprecate service *",
-     "Impact #"
-    ]
-   }
-  },
-  "button:Deprecate service > button:Agent prompt: Prepare this deletion: deprecate s": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Deprecate service > button:Close": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Deprecate service > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Deprecate service > button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Details": {
    "kind": "button",
@@ -3357,7 +3154,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -3390,14 +3187,6 @@
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:More actions": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Only problems": {
    "kind": "button",
@@ -3463,32 +3252,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Retire version #": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version # * #",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire vers",
-     "Close"
-    ],
-    "headings": [
-     "Consumers *",
-     "Retire version # * #"
-    ]
-   }
-  },
-  "button:Retire version # > button:Agent prompt: Prepare this deletion: retire vers": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Retire version # > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Retire version # > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Revision (a published version) * # rev": {
    "kind": "button",
@@ -10156,10 +9922,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Service Domain unknown # dependencies, Unknown": {
    "kind": "button",
    "eff": "tip"
@@ -10267,6 +10029,10 @@
   "link:✕*": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "domain@390": {
@@ -10321,10 +10087,6 @@
   "button:Fit": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:Service Domain unknown # dependencies, Unknown": {
    "kind": "button",
@@ -10429,6 +10191,10 @@
   "link:✕*": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "external-changes@1440": {
@@ -10533,10 +10299,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -10647,6 +10409,10 @@
   "link:Impact of a change": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "external@390": {
@@ -10691,10 +10457,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -10805,6 +10567,10 @@
   "link:Impact of a change": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "golden-path-create@1440": {
@@ -10851,7 +10617,7 @@
   },
   "button:Publish #": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "text"
   },
   "button:Start from your terminal instead": {
    "kind": "button",
@@ -10928,23 +10694,28 @@
    "eff": "value",
    "editable": true
   },
-  "text:Name": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Repository": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "text:VariablesOne name=value a line, checked against ": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "text:Name (required)Lowercase letters, digits and das": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "text:Repository (optional)Where its contract is store": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "toggle:postgresql": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
   }
  },
  "golden-path-create@390": {
@@ -10991,7 +10762,7 @@
   },
   "button:Publish #": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "text"
   },
   "button:Start from your terminal instead": {
    "kind": "button",
@@ -11068,23 +10839,28 @@
    "eff": "value",
    "editable": true
   },
-  "text:Name": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Repository": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
   "text:VariablesOne name=value a line, checked against ": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "text:Name (required)Lowercase letters, digits and das": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "text:Repository (optional)Where its contract is store": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "toggle:postgresql": {
+   "kind": "toggle",
+   "eff": "value",
+   "editable": true
   }
  },
  "golden-path@1440": {
@@ -11284,10 +11060,6 @@
    "kind": "button",
    "eff": "text+ctl+tip"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -11429,6 +11201,10 @@
   "select:Add an offering": {
    "kind": "select",
    "eff": "disabled"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "golden-path@390": {
@@ -11624,10 +11400,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -11769,6 +11541,10 @@
   "select:Add an offering": {
    "kind": "select",
    "eff": "disabled"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "golden-paths@1440": {
@@ -11945,18 +11721,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -12124,6 +11896,20 @@
    "eff": "value",
    "editable": true,
    "suggest": 10
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "graph@390": {
@@ -12240,18 +12026,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -12415,6 +12197,20 @@
    "eff": "value",
    "editable": true,
    "suggest": 10
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "home-env@1440": {
@@ -12737,18 +12533,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -12947,10 +12739,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Open staging on the Delivery map: its panel, gat": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Parcel carrier: # consumer, unclaimed": {
    "kind": "link",
    "eff": "nav"
@@ -13046,6 +12834,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -13372,18 +13174,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -13582,10 +13380,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Open staging on the Delivery map: its panel, gat": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Parcel carrier: # consumer, unclaimed": {
    "kind": "link",
    "eff": "nav"
@@ -13681,6 +13475,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -15441,25 +15249,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
-     "Close",
-     "Open the contract"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Fix > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -16101,25 +15890,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
-     "Close",
-     "Open the contract"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -16819,18 +16589,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -17108,6 +16874,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -17434,18 +17214,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -17723,6 +17499,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -18049,18 +17839,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -18342,6 +18128,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -18668,18 +18468,14 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
+     "Agent prompt: Resolve on *: Its range excludes ",
      "Close",
-     "Open the contract"
+     "Review and publish (#)"
     ],
     "headings": [
      "Fix *"
     ]
    }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -18957,6 +18753,20 @@
    "suggest": 10
   },
   "text:Search services, teams and domains": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Fix > button:Agent prompt: Resolve on *: Its range excludes ": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Fix > text:Versions of postgresql * accepts": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -19514,10 +19324,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -19667,6 +19473,10 @@
   "link:Who breaks if every provider of * goes down at o": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "offering@390": {
@@ -19739,10 +19549,6 @@
   "button:Fit": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:More actions": {
    "kind": "button",
@@ -19889,6 +19695,10 @@
   "link:Who breaks if every provider of * goes down at o": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "offerings@1440": {
@@ -21140,10 +20950,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Owner (team) * dri, Breaking": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -21198,6 +21004,10 @@
   "link:Home": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "person@390": {
@@ -21205,10 +21015,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Owner (team) * dri, Breaking": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -21263,6 +21069,10 @@
   "link:Home": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "repository@1440": {
@@ -21700,10 +21510,6 @@
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:Only problems": {
    "kind": "button",
@@ -22301,10 +22107,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Only problems": {
    "kind": "button",
    "eff": "nav"
@@ -22876,6 +22678,10 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "button:Details": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-changes@390": {
@@ -23083,6 +22889,10 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "button:Details": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-declare@1440": {
@@ -23286,8 +23096,8 @@
     "headings": [
      "Emergency access * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23328,13 +23138,13 @@
     "buttons": [
      "Agent prompt: Freeze * in production through Pa",
      "Cancel",
-     "Request approval"
+     "Freeze"
     ],
     "headings": [
      "Freeze * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23352,10 +23162,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Freeze > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -23368,12 +23174,12 @@
     "buttons": [
      "Agent prompt: Promote * in production through P",
      "Cancel",
-     "Request approval"
+     "Promote"
     ],
     "headings": [
      "Promote * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23391,10 +23197,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Restart": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -23403,13 +23205,13 @@
     "buttons": [
      "Agent prompt: Restart * in production through P",
      "Cancel",
-     "Request approval"
+     "Restart"
     ],
     "headings": [
      "Restart * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23424,10 +23226,6 @@
    "eff": "none"
   },
   "button:Restart > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -23475,13 +23273,13 @@
     "buttons": [
      "Agent prompt: Rotate secret * in production thr",
      "Cancel",
-     "Request approval"
+     "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23499,10 +23297,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
    "kind": "toggle",
    "eff": "value",
@@ -23516,13 +23310,13 @@
     "buttons": [
      "Agent prompt: Scale * in production through Pac",
      "Cancel",
-     "Request approval"
+     "Scale"
     ],
     "headings": [
      "Scale * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23537,10 +23331,6 @@
    "eff": "none"
   },
   "button:Scale > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -23572,13 +23362,13 @@
     "buttons": [
      "Agent prompt: Unfreeze * in production through ",
      "Cancel",
-     "Request approval"
+     "Unfreeze"
     ],
     "headings": [
      "Stage",
      "Unfreeze * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23593,10 +23383,6 @@
    "eff": "none"
   },
   "button:Unfreeze > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Unfreeze > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -23708,6 +23494,26 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:Freeze > button:Freeze": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Restart > button:Restart": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Rotate secret > button:Rotate secret": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Scale > button:Scale": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Unfreeze > button:Unfreeze": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-declare@390": {
@@ -23911,8 +23717,8 @@
     "headings": [
      "Emergency access * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23953,13 +23759,13 @@
     "buttons": [
      "Agent prompt: Freeze * in production through Pa",
      "Cancel",
-     "Request approval"
+     "Freeze"
     ],
     "headings": [
      "Freeze * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -23977,10 +23783,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Freeze > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -23993,12 +23795,12 @@
     "buttons": [
      "Agent prompt: Promote * in production through P",
      "Cancel",
-     "Request approval"
+     "Promote"
     ],
     "headings": [
      "Promote * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24016,10 +23818,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Restart": {
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
@@ -24028,13 +23826,13 @@
     "buttons": [
      "Agent prompt: Restart * in production through P",
      "Cancel",
-     "Request approval"
+     "Restart"
     ],
     "headings": [
      "Restart * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24049,10 +23847,6 @@
    "eff": "none"
   },
   "button:Restart > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -24100,13 +23894,13 @@
     "buttons": [
      "Agent prompt: Rotate secret * in production thr",
      "Cancel",
-     "Request approval"
+     "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24124,10 +23918,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
    "kind": "toggle",
    "eff": "value",
@@ -24141,13 +23931,13 @@
     "buttons": [
      "Agent prompt: Scale * in production through Pac",
      "Cancel",
-     "Request approval"
+     "Scale"
     ],
     "headings": [
      "Scale * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24162,10 +23952,6 @@
    "eff": "none"
   },
   "button:Scale > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -24197,13 +23983,13 @@
     "buttons": [
      "Agent prompt: Unfreeze * in production through ",
      "Cancel",
-     "Request approval"
+     "Unfreeze"
     ],
     "headings": [
      "Stage",
      "Unfreeze * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24218,10 +24004,6 @@
    "eff": "none"
   },
   "button:Unfreeze > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Unfreeze > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -24333,6 +24115,26 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:Freeze > button:Freeze": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Restart > button:Restart": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Rotate secret > button:Rotate secret": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Scale > button:Scale": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Unfreeze > button:Unfreeze": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-inferred@1440": {
@@ -24536,8 +24338,8 @@
     "headings": [
      "Emergency access * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24578,13 +24380,13 @@
     "buttons": [
      "Agent prompt: Freeze * in production through Pa",
      "Cancel",
-     "Request approval"
+     "Freeze"
     ],
     "headings": [
      "Freeze * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24602,10 +24404,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Freeze > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Promote": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -24614,12 +24412,12 @@
     "buttons": [
      "Agent prompt: Promote * in production through P",
      "Cancel",
-     "Request approval"
+     "Promote"
     ],
     "headings": [
      "Promote * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24637,10 +24435,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Restart": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -24649,13 +24443,13 @@
     "buttons": [
      "Agent prompt: Restart * in production through P",
      "Cancel",
-     "Request approval"
+     "Restart"
     ],
     "headings": [
      "Restart * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24670,10 +24464,6 @@
    "eff": "none"
   },
   "button:Restart > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -24721,13 +24511,13 @@
     "buttons": [
      "Agent prompt: Rotate secret * in production thr",
      "Cancel",
-     "Request approval"
+     "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24745,10 +24535,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
    "kind": "toggle",
    "eff": "value",
@@ -24762,13 +24548,13 @@
     "buttons": [
      "Agent prompt: Scale * in production through Pac",
      "Cancel",
-     "Request approval"
+     "Scale"
     ],
     "headings": [
      "Scale * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24783,10 +24569,6 @@
    "eff": "none"
   },
   "button:Scale > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -24818,13 +24600,13 @@
     "buttons": [
      "Agent prompt: Unfreeze * in production through ",
      "Cancel",
-     "Request approval"
+     "Unfreeze"
     ],
     "headings": [
      "Stage",
      "Unfreeze * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -24839,10 +24621,6 @@
    "eff": "none"
   },
   "button:Unfreeze > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Unfreeze > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -24922,6 +24700,26 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:Freeze > button:Freeze": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Restart > button:Restart": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Rotate secret > button:Rotate secret": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Scale > button:Scale": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Unfreeze > button:Unfreeze": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service-inferred@390": {
@@ -25125,8 +24923,8 @@
     "headings": [
      "Emergency access * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25167,13 +24965,13 @@
     "buttons": [
      "Agent prompt: Freeze * in production through Pa",
      "Cancel",
-     "Request approval"
+     "Freeze"
     ],
     "headings": [
      "Freeze * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25191,10 +24989,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Freeze > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Promote": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -25203,12 +24997,12 @@
     "buttons": [
      "Agent prompt: Promote * in production through P",
      "Cancel",
-     "Request approval"
+     "Promote"
     ],
     "headings": [
      "Promote * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25226,10 +25020,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Restart": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -25238,13 +25028,13 @@
     "buttons": [
      "Agent prompt: Restart * in production through P",
      "Cancel",
-     "Request approval"
+     "Restart"
     ],
     "headings": [
      "Restart * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25259,10 +25049,6 @@
    "eff": "none"
   },
   "button:Restart > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -25310,13 +25096,13 @@
     "buttons": [
      "Agent prompt: Rotate secret * in production thr",
      "Cancel",
-     "Request approval"
+     "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25334,10 +25120,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
    "kind": "toggle",
    "eff": "value",
@@ -25351,13 +25133,13 @@
     "buttons": [
      "Agent prompt: Scale * in production through Pac",
      "Cancel",
-     "Request approval"
+     "Scale"
     ],
     "headings": [
      "Scale * in production",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25372,10 +25154,6 @@
    "eff": "none"
   },
   "button:Scale > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -25407,13 +25185,13 @@
     "buttons": [
      "Agent prompt: Unfreeze * in production through ",
      "Cancel",
-     "Request approval"
+     "Unfreeze"
     ],
     "headings": [
      "Stage",
      "Unfreeze * in production",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -25428,10 +25206,6 @@
    "eff": "none"
   },
   "button:Unfreeze > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Unfreeze > button:Request approval": {
    "kind": "button",
    "eff": "text"
   },
@@ -25511,6 +25285,26 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:Freeze > button:Freeze": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Restart > button:Restart": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Rotate secret > button:Rotate secret": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Scale > button:Scale": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Unfreeze > button:Unfreeze": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "service@1440": {
@@ -25931,10 +25725,6 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -26309,10 +26099,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Request a resource": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Runtime details live in your observability tool;": {
    "kind": "link",
    "eff": "external"
@@ -26341,15 +26127,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:production: no Stage delivers it; open its targe": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:record": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:staging: no Stage delivers it; open its target": {
    "kind": "link",
    "eff": "nav"
   },
@@ -26390,6 +26168,10 @@
    "eff": "value",
    "editable": true,
    "suggest": 10
+  },
+  "link:Open the builder: make a change and * it in a te": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "service@390": {
@@ -26810,10 +26592,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27188,10 +26966,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Request a resource": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Runtime details live in your observability tool;": {
    "kind": "link",
    "eff": "external"
@@ -27216,15 +26990,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:production: no Stage delivers it; open its targe": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:record": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:staging: no Stage delivers it; open its target": {
    "kind": "link",
    "eff": "nav"
   },
@@ -27265,6 +27031,10 @@
    "eff": "value",
    "editable": true,
    "suggest": 10
+  },
+  "link:Open the builder: make a change and * it in a te": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "settings@1440": {
@@ -27628,10 +27398,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Namespaces# namespaces read": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27739,6 +27505,10 @@
   "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "source@390": {
@@ -27778,10 +27548,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Namespaces# namespaces read": {
    "kind": "button",
    "eff": "text+ctl"
@@ -27889,6 +27655,10 @@
   "link:Show signature * of * #": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "sources-connect@1440": {
@@ -28623,8 +28393,8 @@
     "headings": [
      "Emergency access * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -28743,13 +28513,13 @@
     "buttons": [
      "Agent prompt: Freeze * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Freeze"
     ],
     "headings": [
      "Freeze * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -28767,17 +28537,9 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Freeze > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Gate check +# Select to open the gates of this l": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:More actions": {
    "kind": "button",
@@ -28791,13 +28553,13 @@
     "buttons": [
      "Agent prompt: Promote * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Promote"
     ],
     "headings": [
      "Promote * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -28815,10 +28577,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Promotions# changes up to * · # failed or refuse": {
    "kind": "button",
    "eff": "text+ctl"
@@ -28831,13 +28589,13 @@
     "buttons": [
      "Agent prompt: Restart * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Restart"
     ],
     "headings": [
      "Restart * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -28854,10 +28612,6 @@
   "button:Restart > button:Code": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Roll back": {
    "kind": "button",
@@ -28903,13 +28657,13 @@
     "buttons": [
      "Agent prompt: Rotate secret * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -28926,10 +28680,6 @@
   "button:Rotate secret > button:Code": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
    "kind": "toggle",
@@ -28952,13 +28702,13 @@
     "buttons": [
      "Agent prompt: Scale * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Scale"
     ],
     "headings": [
      "Scale * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -28975,10 +28725,6 @@
   "button:Scale > button:Code": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Scale > select:Reverts after": {
    "kind": "select",
@@ -29087,6 +28833,14 @@
   "link:Show signature * of *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Freeze > button:Freeze": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "stage@390": {
@@ -29217,8 +28971,8 @@
     "headings": [
      "Emergency access * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -29337,13 +29091,13 @@
     "buttons": [
      "Agent prompt: Freeze * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Freeze"
     ],
     "headings": [
      "Freeze * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -29361,17 +29115,9 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Freeze > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Gate check +# Select to open the gates of this l": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:More actions": {
    "kind": "button",
@@ -29385,13 +29131,13 @@
     "buttons": [
      "Agent prompt: Promote * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Promote"
     ],
     "headings": [
      "Promote * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -29409,10 +29155,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Promote > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
-  },
   "button:Promotions# changes up to * · # failed or refuse": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -29425,13 +29167,13 @@
     "buttons": [
      "Agent prompt: Restart * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Restart"
     ],
     "headings": [
      "Restart * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -29448,10 +29190,6 @@
   "button:Restart > button:Code": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Restart > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Roll back": {
    "kind": "button",
@@ -29497,13 +29235,13 @@
     "buttons": [
      "Agent prompt: Rotate secret * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -29520,10 +29258,6 @@
   "button:Rotate secret > button:Code": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Rotate secret > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Rotate secret > toggle:Restart the # consumers that read it after the r": {
    "kind": "toggle",
@@ -29546,13 +29280,13 @@
     "buttons": [
      "Agent prompt: Scale * in * through Pacto",
      "Cancel",
-     "Request approval"
+     "Scale"
     ],
     "headings": [
      "Scale * in *",
      "Stage",
+     "how it runs",
      "impact",
-     "level",
      "recorded",
      "who may run it"
     ]
@@ -29569,10 +29303,6 @@
   "button:Scale > button:Code": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Scale > button:Request approval": {
-   "kind": "button",
-   "eff": "text+ctl+focus+toast"
   },
   "button:Scale > select:Reverts after": {
    "kind": "select",
@@ -29681,6 +29411,14 @@
   "link:Show signature * of *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Freeze > button:Freeze": {
+   "kind": "button",
+   "eff": "text+ctl+focus+toast"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "target@1440": {
@@ -30037,10 +29775,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Next page": {
    "kind": "button",
    "eff": "nav+text+scroll"
@@ -30232,6 +29966,10 @@
   "link:✕*#blocked: jsonkit # carries it (crit": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "vulnerability@390": {
@@ -30432,10 +30170,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Next page": {
    "kind": "button",
    "eff": "nav+text+scroll"
@@ -30623,6 +30357,10 @@
   "link:✕*#blocked: jsonkit # carries it (crit": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "x-add-cluster-found@1440": {
@@ -32461,70 +32199,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Ask for this change": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Ask to deprecate service *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Ask to remove request * of *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Ask to retire version * * *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
@@ -32624,7 +32301,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -32657,10 +32334,6 @@
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:Only problems": {
    "kind": "button",
@@ -33086,70 +32759,9 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Ask for this change": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Ask to deprecate service *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Ask to remove request * of *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Ask to retire version * * *": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
@@ -33249,7 +32861,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -33282,10 +32894,6 @@
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:Only problems": {
    "kind": "button",
@@ -33727,75 +33335,9 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
@@ -33869,37 +33411,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Deprecate service *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: deprecate s",
-     "Close",
-     "Deprecate service"
-    ],
-    "headings": [
-     "Deprecate service *",
-     "Impact #"
-    ]
-   }
-  },
-  "button:Deprecate service > button:Agent prompt: Prepare this deletion: deprecate s": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Deprecate service > button:Close": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Deprecate service > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Deprecate service > button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Details": {
    "kind": "button",
@@ -33935,7 +33449,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -33966,14 +33480,6 @@
    "eff": "nav+text+ctl"
   },
   "button:Metadata and extensions# keys": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -34041,32 +33547,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Retire version *.#": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version *.# * *.#",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire vers",
-     "Close"
-    ],
-    "headings": [
-     "Consumers *",
-     "Retire version *.# * *.#"
-    ]
-   }
-  },
-  "button:Retire version *.# > button:Agent prompt: Prepare this deletion: retire vers": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Retire version *.# > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Retire version *.# > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Revision (a published version) * *.# rev": {
    "kind": "button",
@@ -34392,6 +33875,10 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:*: pick * for *": {
+   "kind": "button",
+   "eff": "nav+text"
   }
  },
  "x-contract-dep@390": {
@@ -34476,75 +33963,9 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (*)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, Unknown": {
    "kind": "button",
@@ -34618,37 +34039,9 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Deprecate service *",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: deprecate s",
-     "Close",
-     "Deprecate service"
-    ],
-    "headings": [
-     "Deprecate service *",
-     "Impact #"
-    ]
-   }
-  },
-  "button:Deprecate service > button:Agent prompt: Prepare this deletion: deprecate s": {
-   "kind": "button",
-   "eff": "none"
-  },
   "button:Deprecate service > button:Close": {
    "kind": "button",
    "eff": "none"
-  },
-  "button:Deprecate service > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Deprecate service > button:Deprecate service": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Details": {
    "kind": "button",
@@ -34684,7 +34077,7 @@
   },
   "button:Fit": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "none"
   },
   "button:Full screen": {
    "kind": "button",
@@ -34717,14 +34110,6 @@
   "button:Metadata and extensions# keys": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:More actions": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Only problems": {
    "kind": "button",
@@ -34790,32 +34175,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Retire version *.#": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Retire version *.# * *.#",
-    "buttons": [
-     "Agent prompt: Prepare this deletion: retire vers",
-     "Close"
-    ],
-    "headings": [
-     "Consumers *",
-     "Retire version *.# * *.#"
-    ]
-   }
-  },
-  "button:Retire version *.# > button:Agent prompt: Prepare this deletion: retire vers": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Retire version *.# > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Retire version *.# > button:Code": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Revision (a published version) * *.# rev": {
    "kind": "button",
@@ -35141,6 +34503,10 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
+  },
+  "button:*: pick * for *": {
+   "kind": "button",
+   "eff": "nav+text"
   }
  },
  "x-delivery-env@1440": {
@@ -37520,25 +36886,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
-     "Close",
-     "Open the contract"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Fix > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -38246,25 +37593,6 @@
   "button:Fit the whole fleet": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Fix": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Fix *",
-    "buttons": [
-     "Agent prompt: Resolve on *: Readiness is b",
-     "Close",
-     "Open the contract"
-    ],
-    "headings": [
-     "Fix *"
-    ]
-   }
-  },
-  "button:Fix > button:Agent prompt: Resolve on *: Readiness is b": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
   },
   "button:Fix > button:Close": {
    "kind": "button",
@@ -43950,75 +43278,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (optional)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, *": {
    "kind": "button",
@@ -44137,10 +43399,6 @@
   "button:List the open advisories and the exceptions in f": {
    "kind": "button",
    "eff": "nav+text+ctl"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:More actions": {
    "kind": "button",
@@ -44437,10 +43695,6 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Request a resource": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Runtime details live in your observability tool;": {
    "kind": "link",
    "eff": "external"
@@ -44458,10 +43712,6 @@
    "eff": "nav"
   },
   "link:me…medium": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:production: no Stage delivers it; open its targe": {
    "kind": "link",
    "eff": "nav"
   },
@@ -44690,75 +43940,9 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Change owner": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Change owner *",
-    "buttons": [
-     "+ Add a contact route",
-     "Agent prompt: Change the owner and contact route",
-     "Close",
-     "Nothing to publish",
-     "Remove contact #"
-    ],
-    "headings": [
-     "Change owner *",
-     "Contact routes #"
-    ]
-   }
-  },
-  "button:Change owner > button:+ Add a contact route": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > button:Agent prompt: Change the owner and contact route": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Change owner > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Change owner > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Change owner > button:Remove contact #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Change owner > select:Contact # kind": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > select:Contact # purpose": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Change owner > text:Contact # value": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Directly responsible person (optional)": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Change owner > text:Team": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
   },
   "button:Cluster member this cluster, *": {
    "kind": "button",
@@ -44877,10 +44061,6 @@
   "button:List the open advisories and the exceptions in f": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
-  },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
   },
   "button:More actions": {
    "kind": "button",
@@ -45177,10 +44357,6 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Request a resource": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:Runtime details live in your observability tool;": {
    "kind": "link",
    "eff": "external"
@@ -45194,10 +44370,6 @@
    "eff": "nav"
   },
   "link:main": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:production: no Stage delivers it; open its targe": {
    "kind": "link",
    "eff": "nav"
   },
@@ -47410,10 +46582,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:dev# ladder · # Stage": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
   "button:prod": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -47426,17 +46594,9 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:production# ladder · # Stage": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
-  },
   "button:staging": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
-  },
-  "button:staging# ladders · # Stage": {
-   "kind": "button",
-   "eff": "nav+text+ctl+focus"
   },
   "button:test": {
    "kind": "button",
@@ -48755,11 +47915,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "select:Add placement": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
   "text:CPU for all services together": {
    "kind": "text",
    "eff": "value",
@@ -48810,6 +47965,15 @@
   },
   "toggle:Stop traffic from other namespaces": {
    "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Add the cluster": {
+   "kind": "button",
+   "eff": "text+scroll"
+  },
+  "select:Add a cluster": {
+   "kind": "select",
    "eff": "value",
    "editable": true
   }
@@ -49141,11 +48305,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "select:Add placement": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
   "text:CPU for all services together": {
    "kind": "text",
    "eff": "value",
@@ -49196,6 +48355,15 @@
   },
   "toggle:Stop traffic from other namespaces": {
    "kind": "toggle",
+   "eff": "value",
+   "editable": true
+  },
+  "button:Add the cluster": {
+   "kind": "button",
+   "eff": "text+scroll"
+  },
+  "select:Add a cluster": {
+   "kind": "select",
    "eff": "value",
    "editable": true
   }
@@ -49399,10 +48567,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Move prod earlier": {
    "kind": "button",
    "eff": "text"
@@ -49533,6 +48697,10 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "x-build-ladder@1440": {
@@ -49734,10 +48902,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Models": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
   "button:Move prod earlier": {
    "kind": "button",
    "eff": "text"
@@ -49868,6 +49032,10 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Legend": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+focus"
   }
  },
  "x-build-gate@390": {

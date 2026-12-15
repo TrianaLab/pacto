@@ -26,11 +26,12 @@ const pick = (tab, id) => async (p) => { await p.click(`[data-cftab="${tab}"]`);
 if (ENV.REAL) W.splice(0, W.length,
   ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
   ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
-  ['offering request (claim)', real('#/offerings/postgresql/request?for=invoices'), null, null],
+  // an offering's Request opens the service builder with the offering to add, which the UC-SERVICE-BUILD journeys walk
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
   ['offering from an interface', '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
-  ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, null],
+  // a golden path asks the new service's name before it publishes
+  ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, async (p) => { const n = p.locator('#app input[aria-required="true"]').first(); await n.fill('walk-gp-svc'); await n.press('Tab'); }],
   // Path to production as alice, who may not publish the platform map: a rename on a ladder, then Ask for this change
   ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-name]').first().fill('web-x'); await p.locator('.mt-card [data-ld-name]').first().press('Tab'); }],
   ['gate', '#/build/path?focus=env%3Aprod%2Fgate%3Atest%3Eprod%3Atest%3Eprod', null, async (p) => { const s = p.locator('.mt-card [data-gsel]').first(); await s.evaluate((e) => { e.value = [...e.options].find((o) => o.value && !o.disabled)?.value; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.locator('.mt-card [data-gadd]').first().click(); }],
@@ -51,7 +52,7 @@ await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]])
     if (/step=done|step=7\b|js=4|\/create\?step=6|^#\/offerings\/requests\//.test(h0) || (await p.locator('#app .peak, #app .del-st, #app .cf-done').count())) break;
     if (ENV.REAL && /goal=offer/.test(h0) && /step=2/.test(h0) && (await p.locator('[data-cff="version"]').count()) && !(await p.locator('[data-cff="version"]').inputValue())) { await p.fill('[data-cff="version"]', '9.9.9'); await p.press('[data-cff="version"]', 'Tab'); }
     if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cff="owner"]').count()) && !(await p.locator('[data-cff="owner"]').inputValue())) { await p.fill('[data-cff="owner"]', 'payments'); await p.keyboard.press('Escape'); await p.locator('[data-cff="owner"]').blur(); }
-    if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cfadapter="default"]').count()) && !(await p.locator('[data-cfadapter="default"]').inputValue())) await p.locator('[data-cfadapter="default"]').selectOption({ index: 1 });
+    if (ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && (await p.locator('[data-cfadapter="default"]').count()) && !(await p.locator('[data-cfadapter="default"]').inputValue())) await p.locator('[data-cfadapter="default"]').evaluate((e) => { e.value = e.options[1]?.value ?? ''; e.dispatchEvent(new Event('change', { bubbles: true })); }); /* a native select behind the kit's dropdown */
     if (ENV.REAL && /goal=agent/.test(h0) && /step=3/.test(h0)) { const id = p.locator('.cf-form input:visible').first(); if (await id.count() && !(await id.inputValue())) { await id.fill('oidc:agent@acme.example'); await id.press('Tab'); } }
     if (!ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && !(await p.locator('[data-cfenv]:checked').count())) { await p.click('[data-cfenv="staging"]'); await p.waitForTimeout(300); } /* an offering needs one environment */
     let el = null; for (const s of PRIMARY) { const l = p.locator(s).filter({ visible: true }).first(); if (await l.count()) { el = l; break; } }
@@ -67,8 +68,8 @@ await Promise.all((W).map((v0) => [v0]).map(async ([[name, start, seed, first]])
   ok(!stuck && done && !errs.length, `${name}: ${path.length - 1} steps → ${end}${stuck ? ' · ' + stuck : ''}${errs.length ? ' · errors ' + errs.join(' | ') : ''}`);
   } catch (e) { ok(false, `${name}: crashed ${e.message.split('\n')[0]}`); } await p.context().close(); })); /* parallel: each iteration has its own page */
 // delete: the ⋯ menu's lifecycle dialog confirms and leaves a status with undo
-{ const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(8000); try { await open(p, BASE + '&as=pat' + (ENV.REAL ? real('#/offerings/dns-record') : '#/offerings/dns-record')); /* pat (team platform) may delete an offering */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
-  if (await p.locator('#app .ph .ovm > button').count()) { await p.click('#app .ph .ovm > button'); await p.click('.ovm-i:has-text("Delete offering")'); } else await p.click('#app .ph .ph-del:has-text("Delete offering")'); await p.waitForTimeout(300);
+{ const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(8000); try { await open(p, BASE + '&as=pat' + (ENV.REAL ? real('#/build/offer/dns-record') : '#/offerings/dns-record')); /* pat (team platform) may delete an offering, on its Build page */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
+  if (await p.locator('#app .ph button[aria-label="More actions"]').count()) { await p.click('#app .ph button[aria-label="More actions"]'); await p.click('.ovm-i:has-text("Delete offering")'); } else await p.click('#app .ph .ph-del:has-text("Delete offering")'); await p.waitForTimeout(300);
   // the real build: the demo fleet is read in part (registry-mirror), so what uses an offering is unknown and the delete is refused
   // with OfferingInUse at its impact step, which is that dialog's honest end (unknown is never "nothing uses it")
   const refused = ENV.REAL && (await p.locator('#dlg-root .dlg .callout.err b.mono').filter({ hasText: 'OfferingInUse' }).waitFor({ timeout: 4000 }).then(() => true, () => false));

@@ -564,7 +564,7 @@ jobs:
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
   # compared with controls-baseline.json) on 48 shards (on 24, once every publish asked a fresh sign-in, three ran past the 35 minutes), the journey
-  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2, and the detector suite
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 8 (on 2, both ran past the 35 minutes), and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 8 (on six, each
   # ran 50 minutes or more once the demo's story ran at every boot, and one ran past the step's budget). The journeys run the use cases the change can alter
@@ -628,8 +628,14 @@ jobs:
           - { leg: crawl, shard: 46, of: 48 }
           - { leg: crawl, shard: 47, of: 48 }
           - { leg: crawl, shard: 48, of: 48 }
-          - { leg: journeys, shard: 1, of: 2 }
-          - { leg: journeys, shard: 2, of: 2 }
+          - { leg: journeys, shard: 1, of: 8 }
+          - { leg: journeys, shard: 2, of: 8 }
+          - { leg: journeys, shard: 3, of: 8 }
+          - { leg: journeys, shard: 4, of: 8 }
+          - { leg: journeys, shard: 5, of: 8 }
+          - { leg: journeys, shard: 6, of: 8 }
+          - { leg: journeys, shard: 7, of: 8 }
+          - { leg: journeys, shard: 8, of: 8 }
           - { leg: detectors, shard: 1, of: 8 }
           - { leg: detectors, shard: 2, of: 8 }
           - { leg: detectors, shard: 3, of: 8 }

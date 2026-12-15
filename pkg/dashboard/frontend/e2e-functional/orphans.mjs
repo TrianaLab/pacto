@@ -39,13 +39,16 @@ const seen = new Set(['#/']), shapes = new Map(), queue = ['#/'];
 let opened = 0;
 while (queue.length && opened < MAX && [...want].some((v) => !reached.has(v))) {
   const h = queue.shift();
-  try { await p.evaluate((x) => { location.hash = x; }, h.slice(1)); await p.waitForTimeout(150); await drawn(); } catch { continue; }
+  try { await p.evaluate((x) => { location.hash = x; }, h.slice(1)); await p.waitForTimeout(150); await drawn();
+    // a section that reads on its own (a service's Data) draws its links once its read ends
+    await p.waitForFunction(() => ![...document.querySelectorAll('main .view.on [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 3000 }).catch(() => {}); } catch { continue; }
   opened++;
   const links = await p.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#/"]')].map((a) => a.getAttribute('href')))]);
   for (const l of links) {
     if (seen.has(l)) continue; seen.add(l);
     const a = areaOf(l); if (!reached.has(a)) reached.set(a, `${l} (on ${h})`);
-    const s = shapeOf(l), n = shapes.get(s) || 0;
+    // a few pages of each shape per area that links them: a service with data is sampled from the offering it requests
+    const s = `${shapeOf(l)}|${areaOf(h)}`, n = shapes.get(s) || 0;
     if (n < 3) { shapes.set(s, n + 1); queue.push(l); }
   }
 }

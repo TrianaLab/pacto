@@ -16,8 +16,8 @@ const go = async (h) => { for (let i = 0; ; i++) { try { await p.goto(BASE + '&n
 const tc = (x) => p.evaluate((q) => document.querySelector(q)?.textContent ?? '', x);
 const NAME = 'blobstore'; p.setDefaultTimeout(8000);
 // The real build (REAL=1): the catalog is the fleet's. The picker, its groups, reasons and search run on the demo's
-// offerings; a block drafted or published in the builder and the starter offerings a demo cannot have arrive with the
-// platform builder, as jobs.yaml's starters block says, so they are asserted absent: nothing in the catalog is invented.
+// offerings; a block drafted or published in the builder arrives with the platform builder, and the starter offerings
+// jobs.yaml's starters block names ship with the starter catalog, so each is shown.
 if (ENV.REAL) {
   const yaml = (await import(NM + 'js-yaml/index.js')).default; const { N } = await import('./names.mjs');
   const S = yaml.load(fs.readFileSync(new URL('./jobs.yaml', import.meta.url), 'utf8')).jobs.find((j) => j.job === 'cat-test').starters;
@@ -30,14 +30,14 @@ if (ENV.REAL) {
     const na = p.locator('details[data-not-available]'); await na.locator('summary').click().catch(() => {});
     ok((await p.locator('.offcards article.muted').count()) === 0 && (await na.locator('li.muted').count()) >= 1 && (await na.locator('[data-request]').count()) === 0, 'inferred offerings are muted, for review only, never requestable');
     ok((await p.getAttribute('.off-foot a', 'href')) === '#/build/offer', 'a new offering is made in Build (Manage offerings in Build)');
-    ok(S.names.every((n) => !cardNames.includes(n)), `starter offerings arrive with ${S.story}: none of ${S.names.join(', ')} is shown`);
-    // Request a resource from a service opens these cards, each Request carrying the service
-    await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards article', { timeout: 20000 });
+    ok(S.names.every((n) => cardNames.includes(n)), `the starter offerings arrive with ${S.story}: each of ${S.names.join(', ')} is shown`);
+    // Offerings for a service opens these cards, each Request opening the service's builder with the offering to add
+    await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards article', { timeout: 45000 });
     const hrefs = await p.locator('.offcards [data-request]').evaluateAll((A) => A.map((a) => a.getAttribute('href')));
-    ok(hrefs.length === cardNames.length && hrefs.every((h) => h.endsWith(`/request?for=${encodeURIComponent(svc)}`)), `for a service, every card's Request carries it (${hrefs.length})`);
+    ok(hrefs.length === cardNames.length && hrefs.every((h) => h.startsWith(`#/services/${encodeURIComponent(svc)}?edit=1&add=`)), `for a service, every card's Request opens its builder (${hrefs.length})`);
     await p.screenshot({ path: ENV.ART + '/freemove/picker-1440.png', fullPage: true });
     { const ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `offerings for a service, axe: ${ax.violations.map((v) => v.id).join(',') || 0}`); const r = await p.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `offerings for a service, visual detectors: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`); }
-    await p.click('.offcards [data-request="postgresql"]'); await p.waitForTimeout(600); { const h = await p.evaluate(() => location.hash); ok(/\/offerings\/postgresql\/request/.test(h) && (await p.inputValue('[data-ciform] input[name="svc"]')) === svc, `Request opens the request with ${svc} picked`); }
+    await p.click('.offcards [data-request="postgresql"]'); await p.waitForTimeout(600); { const h = await p.evaluate(() => location.hash); ok(h.startsWith(`#/services/${svc}?edit=1`), `Request opens the builder of ${svc} (${h})`); }
     for (const theme of ['light', 'dark']) for (const [w, h] of [[390, 844], [1024, 800]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const pp = await c.newPage(); pp.on('pageerror', (e) => errs.push(e.message));
       await pp.goto(BASE + '&theme=' + theme + `#/offerings?tab=add&for=${svc}`); await pp.waitForSelector('.offcards article', { timeout: 20000 }).catch(() => {}); await pp.waitForTimeout(400);
       const ax = await new AxeBuilder({ page: pp }).include('#app').analyze(); ok(!ax.violations.length, `offerings for a service axe ${theme} ${w}: ${ax.violations.map((v) => v.id).join(',') || 0}`);
