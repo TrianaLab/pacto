@@ -6,7 +6,7 @@ import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../../lib/api.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/api/findings.ts';
 import { plural } from '../../kit/kit.ts';
-import { codeWords } from '../../data/errors.ts';
+import { codeWords } from '../../data/codeWords.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 export { FAMILY, FAMILY_TITLE, type Family };

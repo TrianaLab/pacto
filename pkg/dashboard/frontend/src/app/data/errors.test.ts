@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ApiError } from '../../lib/api.ts';
-import { refusalOf, whyText, codeWords } from './errors.ts';
+import { refusalOf, whyText } from './errors.ts';
+import { codeWords } from './codeWords.ts';
 
 describe('refusalOf and whyText (frontend-16)', () => {
   it('reads an API refusal by its code, else its status', () => {
