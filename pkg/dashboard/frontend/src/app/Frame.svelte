@@ -3,7 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
+  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
@@ -82,21 +82,13 @@
     const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
     if (set) void set(id, false).then((err) => err && toast(`Switching person failed: ${err}`));
   }
-  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin): sign in again as the same
-  // person, or switch to another, in the shared dialog; then the page goes on at the address that asked
-  let signinReq = $state<{ hash: string; fresh: boolean } | null>(null);
+  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin), over the dialog it was
+  // asked from (SignInDialog)
   $effect(() => {
-    const f = (e: Event) => { signinReq = (e as CustomEvent<{ hash: string; fresh: boolean }>).detail; openDialog({ kind: 'custom', label: signinReq.fresh ? 'Simulated sign-in' : 'Switch person', body: signinDlg }); };
+    const f = (e: Event) => openDialog({ kind: 'signin', req: (e as CustomEvent<SignInReq>).detail, under: ui.dialog });
     window.addEventListener('pacto:signin', f);
     return () => window.removeEventListener('pacto:signin', f);
   });
-  function signinPick(id: string) {
-    const r = signinReq;
-    closeDialog();
-    const go = () => { if (r?.hash && location.hash !== r.hash) location.hash = r.hash; };
-    const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
-    if (id && set) void set(id, !!r?.fresh).then(go, go); else go();
-  }
   const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
   const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
   // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page and leaves the address clean
@@ -218,7 +210,6 @@
   }
 </script>
 
-{#snippet signinDlg()}{#if signinReq}{@const r = signinReq}<div id="pacto-signin" data-testid="demo-signin"><h2 tabindex="-1">{r.fresh ? 'Simulated sign-in' : 'Switch person'}</h2><p class="more">{r.fresh ? 'A real install sends you to your company login, and Pacto signs with the identity it returns.' : 'Each person here is already signed in, and a person on the asked team decides with that sign-in.'}</p><div class="actions">{#if r.fresh}<button type="button" class="btn primary" value={actingAs()} data-testid="demo-signin-submit" onclick={() => signinPick(actingAs())}>Sign in again as {actingAs()}</button>{:else}{#each people() as [id, name, who] (id)}<button type="button" class="btn" value={id} data-testid="demo-persona-{id}" aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => signinPick(id)}>{name}</button>{/each}{/if}<button type="button" class="btn" data-testid="demo-signin-cancel" onclick={() => signinPick('')}>Cancel</button></div></div>{/if}{/snippet}
 
 <svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
 
@@ -280,6 +271,7 @@
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
   {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
+  {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>

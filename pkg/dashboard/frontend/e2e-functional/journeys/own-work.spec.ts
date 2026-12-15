@@ -4,7 +4,7 @@
 // what you published in the tab. New data that arrives while you type in a field waits in the top bar and never covers
 // the page.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes } from './lib';
 
 const SVC = 'payments-webhooks', ENV = 'test';
 const BUILD = `#/build/service/${SVC}?env=${ENV}`;
@@ -23,7 +23,7 @@ async function publish(page: Page) {
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
-  await d.locator('[data-cf-publish]').click();
+  await publishes(page, d.locator('[data-cf-publish]'));
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
 }
 // the golden paths Start a new service counts

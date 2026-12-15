@@ -4,7 +4,7 @@
 // connection, preview with Extend and publish, and start a new service from a golden path. Each journey counts its clicks;
 // a layout pass checks both themes at three sizes, and a geometry pass checks the drawing.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, signInAgain } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
@@ -77,7 +77,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d).toContainText(`${SVC} gets a postgresql database`);
     await expect(d, 'C2: the name is said once').not.toContainText('as postgresql');
     await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
-    await c.click(d.locator('[data-cf-publish]'));
+    await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
     expect(c.n(), 'in at most 4 clicks').toBeLessThanOrEqual(4);
@@ -169,7 +169,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
     await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
-    await d.locator('[data-cf-publish]').click();
+    await publishes(page, d.locator('[data-cf-publish]'));
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
     await expect(r, 'the words of the review').toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway.', { timeout: 20_000 });
@@ -287,7 +287,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
-    await d.locator('[data-cf-publish]').click();
+    await publishes(page, d.locator('[data-cf-publish]'));
     const msg = view(page).locator('[data-cb-msg]');
     await expect(msg).toContainText('Published what the temporary environment ran', { timeout: 30_000 });
     await expect(msg, 'it says what became of the temporary environment').toContainText(/is removed|keeps running/);
@@ -309,7 +309,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Create service e2e-gp-svc from a golden path');
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
-    await c.click(d.locator('[data-cf-publish]'));
+    await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     expect(c.n(), 'in at most 3 clicks').toBeLessThanOrEqual(3);
   });
@@ -338,8 +338,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await d.locator('[data-declf="owner"]').fill('payments');
     await d.locator('[data-declare-plan]').click();
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.getByRole('dialog').locator('[data-declare-done]')).toContainText('Published', { timeout: 10_000 });
     await page.keyboard.press('Escape');
     await go(BUILD); await ready(page);
@@ -536,7 +535,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
-    await d.locator('[data-cf-publish]').click();
+    await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
@@ -667,7 +666,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const before = await vb();
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await d.locator('[data-cf-publish]').click({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'), { timeout: 20_000 });
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(800);
     expect(Math.abs((await vb()) - before), 'the zoom stays where it was').toBeLessThanOrEqual(0.02);

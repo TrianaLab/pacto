@@ -7,6 +7,7 @@
   // whichever way it is drawn; a published connection can be detached and a published offering's values changed. Every
   // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import { untrack } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -599,7 +600,8 @@
   async function publishPreviewed() {
     if (!pv) return;
     try {
-      const r = await api.blockPublishSet({ changes: pvChanges as never, changeSet: pv.changeSet });
+      const r = await publishSigned(pvChanges as { intentDigest?: string }[], () => api.blockPublishSet({ changes: pvChanges as never, changeSet: pv!.changeSet }));
+      if (!r) return;
       const bad = r.steps?.find((x) => x.status === 'failed');
       if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
       markPublished(c, []); saveCanvas($state.snapshot(c) as Canvas); flow.reset();

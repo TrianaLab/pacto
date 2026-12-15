@@ -10,6 +10,8 @@ export type CodeSpec = { title: string; ref: string; digest?: string; cmd: strin
 export type AgentTool = [tool: string, what: string, scope: string];
 export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string };
 
+// a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it
+export type SignInReq = { hash: string; fresh: boolean; done?: (ok: boolean) => void };
 export type Dialog =
   | { kind: 'help' }
   | { kind: 'glossary'; term?: string }
@@ -18,6 +20,7 @@ export type Dialog =
   | { kind: 'prompt'; spec: PromptSpec }
   | { kind: 'code'; code: CodeSpec; file?: number }
   | { kind: 'act'; id: string; plan: ActionPlan }
+  | { kind: 'signin'; req: SignInReq; under: Dialog | null }
   | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
 
 // act is the toast of an action just confirmed, with its Undo

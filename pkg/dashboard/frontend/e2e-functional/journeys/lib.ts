@@ -178,3 +178,17 @@ export async function opensDialog(page: Page, button: Locator) {
   await expect(d).toBeVisible();
   return d;
 }
+
+// signInAgain completes the fresh sign-in every publish asks for (cold test 2, M10): the demo's Simulated sign-in, then
+// the publish goes on. A live dashboard signs in its own way, so there it only answers the dialog when one opens.
+export async function signInAgain(page: Page) {
+  const s = page.locator('#pacto-signin');
+  if (LIVE && !(await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) return;
+  await s.getByRole('button', { name: /^Sign in again/ }).click({ timeout: 15_000 });
+  await expect(s).toBeHidden();
+}
+// publishes(page, button): click a publish button and sign in again, as every publish asks
+export async function publishes(page: Page, button: Locator, o?: Parameters<Locator['click']>[0]) {
+  await button.click(o);
+  await signInAgain(page);
+}

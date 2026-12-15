@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf } from '../../data/errors.ts';
   import Impl from '../offerings/Impl.svelte';
   // Build's How it is built of one offering (#600 M16 phase 13b-2): the read-only drawing (offerings/Impl) with its editors.
@@ -43,7 +44,7 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { done = await api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)); }
+    try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)); }
     catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: 'adapter binding', name, goal: `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the adapter binding of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the binding with pacto_block_plan and the offering edit paths.', 'Check each adapter conforms and the portability lines it reports.', 'Stop before publishing: a person signs the binding.'] }));

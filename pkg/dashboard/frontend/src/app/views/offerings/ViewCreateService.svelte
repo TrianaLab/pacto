@@ -156,9 +156,7 @@
     {#if error}<p class="callout warn" role="alert">{error}</p>{/if}
     {#if sensitive.length && !refusals.length}<p class="callout warn" role="alert" data-testid="create-sensitive-files">Sensitive files a person reviews before signing (CI, code owners, a Dockerfile or a secret reference): {#each sensitive as n, i (n)}{i ? ', ' : ''}<bdi class="mono">{n}</bdi>{/each}. Read them under Code, then Publish again.</p>{/if}
     {#if refusals.length}<ul class="callout warn" role="alert">{#each refusals as r, i (i)}<li><b class="mono">{r.code}</b> {r.message}{#if r.closest}{' '}(closest: {r.closest}){/if}</li>{/each}</ul>{/if}
-    <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div>
-    <!-- why this publish may open a sign-in when a change to a published service does not (cold test 3 M23) -->
-    <p class="more" data-gp-signs>Publishing signs the first contract of the new service as you, so Pacto may ask you to sign in again first.</p></div>
+    <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>
   <details class="md"><summary>Start from your terminal instead</summary><pre class="code">{t.instantiate?.cli ?? ''}</pre></details>
   <Cli s={t.instantiate?.cli ?? ''} mcp={t.instantiate?.mcp} />
 {/if}

@@ -813,7 +813,7 @@ export function installSettingsActs() {
   if (setActs) return;
   setActs = true;
   const plan = actions.plan, confirm = actions.confirm;
-  const planned = new Map<string, { values: Record<string, unknown>; intent: string }>();
+  const planned = new Map<string, { values: Record<string, unknown>; intent: string; ticket?: string }>();
   const P = 'settings-rollback:';
   actions.plan = async (id) => {
     if (!id.startsWith(P)) return plan(id);
@@ -826,7 +826,7 @@ export function installSettingsActs() {
     let refused: string | undefined;
     try {
       const p = await api.blockPlan({ kind: 'settings', values });
-      planned.set(id, { values, intent: p.intentDigest ?? '' });
+      planned.set(id, { values, intent: p.intentDigest ?? '', ticket: p.signTicket });
       if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
     } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
     return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
@@ -835,7 +835,10 @@ export function installSettingsActs() {
     if (!id.startsWith(P)) return confirm(id);
     const x = planned.get(id);
     if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
-    const r = await api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent });
+    // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+    const m = await import('../freshSignIn.ts');
+    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent }));
+    if (!r) return { said: m.NOT_SIGNED };
     window.dispatchEvent(new Event('pacto:refresh'));
     return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : publishedSaid(r.ref) };
   };

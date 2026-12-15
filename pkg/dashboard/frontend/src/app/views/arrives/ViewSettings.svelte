@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import Term from '../../kit/Term.svelte';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import { W } from '../../kit/words.ts';
@@ -99,8 +100,9 @@
   async function publish() {
     pubErr = '';
     try {
-      published = await api.blockPublish({ kind: 'settings', values: values(), intentDigest: plan?.intentDigest ?? '' });
-      edits = {}; reset();
+      const p = plan, r = await publishSigned([p], () => api.blockPublish({ kind: 'settings', values: values(), intentDigest: p?.intentDigest ?? '' }));
+      if (!r) return;
+      published = r; edits = {}; reset();
       fresh = await readSettingsDecl();
     } catch (e) { pubErr = errOf(e); }
   }

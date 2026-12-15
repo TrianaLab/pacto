@@ -5,7 +5,7 @@
 // A service created from a golden path is found by search the moment it is published, marked not delivered yet, and lands
 // in its owner team's domain on Home.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, api, LIVE } from './lib';
+import { test, expect, open, view, settled, api, LIVE, publishes, signInAgain } from './lib';
 
 const SVC = 'payments-webhooks';
 const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n[data-name^="${prefix}"]`);
@@ -20,7 +20,7 @@ async function publishOffering(page: Page, offering: string) {
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   const text = await d.locator('[data-cf-version]').innerText();
-  await d.locator('[data-cf-publish]').click();
+  await publishes(page, d.locator('[data-cf-publish]'));
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
   const m = / ([\d.]+) follows ([\d.]+),/.exec(text); // M8: '<svc> <to> follows <from>, the newest published'
   return m ? [m[2], m[1]] : [];
@@ -138,8 +138,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const owner = view(page).getByLabel(/^Owner/).first();
     if (await owner.count()) await owner.fill('payments');
     await view(page).locator('[data-gpub]').click();
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page).toHaveURL(new RegExp(`#/services/${name}`), { timeout: 15_000 });
     await page.keyboard.press('Control+k');
     await page.locator('#sq').fill(name);

@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { type Page } from '@playwright/test';
-import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act } from './lib';
+import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act, publishes, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -76,7 +76,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Ladder main: test → staging → prod');
     await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
-    await c.click(d.locator('[data-cf-publish]'));
+    await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(page.locator('[data-cf-result]'), 'the publish answers').toBeVisible({ timeout: 15_000 });
     expect(c.n(), 'J2 in 12 clicks or fewer').toBeLessThanOrEqual(12);
     // what the publish changed, read on every page that draws the ladder
@@ -119,7 +119,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await expect(d).toContainText(/approval check/);
     await expect(d, 'no other ladder changes').not.toContainText(/Ladder (eu|eu-us|edge):/);
     await expect(d.locator('[data-cf-publish]')).toBeEnabled({ timeout: 15_000 });
-    await c.click(d.locator('[data-cf-publish]'));
+    await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(page.locator('[data-cf-result]')).toBeVisible({ timeout: 15_000 });
     expect(c.n(), 'in 12 clicks or fewer').toBeLessThanOrEqual(12);
     // afterwards, on Build and Delivery: main reads test > staging > prod, prod's approval is team platform's, eu unchanged
@@ -401,7 +401,7 @@ test.describe('M16 phase 11', () => {
     await expect(view(page)).toContainText(/draft and propose changes; a person approves each one/);
     const pub = view(page).getByRole('button', { name: /^(Publish|Send for approval|Request approval|Approve and publish)$/ }).first();
     await expect(pub).toBeEnabled({ timeout: 20_000 });
-    await pub.click(); // 4
+    await publishes(page, pub); // 4
     await expect(view(page)).toContainText(/Published|Sent for approval|approval|draft/i, { timeout: 20_000 });
   });
   test('[UC-AGENT-DRAFTS] happy: "Review pay-agent\'s draft and approve it" takes 2 clicks or fewer from Home', async ({ page }) => {
@@ -412,7 +412,7 @@ test.describe('M16 phase 11', () => {
     await item.locator('[data-act^="draft-publish:"]').click(); // 1
     const d = dialog(page);
     await expect(d).toContainText(/→|->/);
-    await d.getByRole('button', { name: /^(Approve and publish|Publish)$/ }).first().click(); // 2
+    await publishes(page, d.getByRole('button', { name: /^(Approve and publish|Publish)$/ }).first()); // 2
     await expect(page.locator('body')).toContainText(/Published|published|signed/i, { timeout: 20_000 });
   });
   test('[UC-OWNERS] happy: "Who leads the payments team?" takes 2 clicks or fewer: search, then the team', async ({ page }) => {

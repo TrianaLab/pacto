@@ -76,10 +76,13 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
       s.plans = plans; s.busy = false;
     },
-    async publish(): Promise<boolean> {
+    // signedIn: the person signed in again for this action already (the step a deletion publishes right after it)
+    async publish(signedIn = false): Promise<boolean> {
       const ps = s.plans;
       if (!ps.length || ps.some((p) => !p.plan?.intentDigest)) return false;
       s.busy = true; const out: BlockPublished[] = [];
+      // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
+      if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan)), () => false))) return (s.busy = false);
       // the ordered publish loads with the one page that uses it (the service builder), never on first load
       if (o.set) return import('./blockSet.ts').then((m) => m.publishSet(s, ps, o.then), (e) => { s.refused = refusalOf(e); s.error = e; s.busy = false; return false; });
       try {
