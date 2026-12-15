@@ -61,7 +61,7 @@ button, input { font: inherit; color: inherit; }
 .side { background: var(--c-surface); border-right: 1px solid var(--c-border); padding: var(--sp-3) var(--sp-2); font-size: var(--text-sm); }
 .side h4 { margin: var(--sp-5) var(--sp-2) var(--sp-2); font: 600 var(--text-sm)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .side a { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); color: var(--c-text); text-decoration: none; }
-.side a:hover { background: var(--c-surface-hover); }
+.side a:hover { color: var(--c-accent); } /* text only: a filled hover read as a second active item (cold test 3, M20) */
 .side a[aria-current] { background: var(--c-accent-bg); box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); } .side a[aria-current='true'] { background: none; } /* a page inside the section: its mark only (cold test 2, M8) */
 .side a svg { flex: none; color: var(--c-text-2); }
 .side .count { margin-left: auto; font-size: var(--text-xs); padding: 0 7px; border-radius: var(--radius-pill); color: var(--c-err); background: var(--c-err-bg); border: 1px solid var(--c-err-border); }
