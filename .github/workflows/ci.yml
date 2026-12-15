@@ -540,15 +540,21 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
-      # own bound with retries: a stalled mirror fails or retries here in
-      # minutes instead of eating the browser acceptance's 35. test-browser's
+      # own 10-minute bound with retries: a stalled mirror fails here instead
+      # of eating the browser acceptance's 35. test-browser's
       # --with-deps then finds them installed.
       - name: Playwright system libraries
         if: matrix.leg != 'layout'
         timeout-minutes: 10
         run: |
           cd pkg/dashboard/frontend && npm ci --ignore-scripts
-          for try in 1 2 3; do timeout 180 npx playwright install-deps chromium webkit && exit 0; echo "attempt $try stalled or failed; retrying"; sleep 10; done
+          # No per-try timeout: killing npx leaves its apt-get holding the dpkg
+          # lock. A failed try waits for any apt-get to finish before the next.
+          for try in 1 2 3; do
+            npx playwright install-deps chromium webkit && exit 0
+            echo "attempt $try failed; retrying"
+            while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
+          done
           exit 1
       - name: Deterministic browser acceptance over the built WASM demo
         timeout-minutes: 35

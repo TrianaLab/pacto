@@ -111,13 +111,17 @@ sc_stage shop production "$SC_PROD_NS"
 
 section "STEP 2 (killed_mid_provision): the provisioners die mid-way and shop still converges"
 sc_ctx queue,bucket hub killed_mid_provision
-P1="$(sc_deliver shop staging "$APP_NS" 0.1.0)"
 JOBS="$(sc_xr_name shop jobs staging)" FILES="$(sc_xr_name shop files staging)"
 exists_not_ready() { [ -n "$(sc_xr "$APP_NS" queues "$JOBS")$(sc_xr "$APP_NS" buckets "$FILES")" ]; }
-eventually 60 exists_not_ready || sc_fail "the adapter wrote neither composite of shop after $P1"
-sc_xr_ready "$APP_NS" queues "$JOBS" && sc_xr_ready "$APP_NS" buckets "$FILES" && sc_fail "both composites read Ready before the kill: nothing was killed mid-provision"
-sc_kill_provisioners
-sc_after_kill
+# The promote waits for both composites before it verifies: they are killed
+# while it waits, once the adapter wrote them and before both read Ready.
+mid_provision() {
+  eventually 60 exists_not_ready || sc_fail "the adapter wrote neither composite of shop"
+  sc_xr_ready "$APP_NS" queues "$JOBS" && sc_xr_ready "$APP_NS" buckets "$FILES" && sc_fail "both composites read Ready before the kill: nothing was killed mid-provision"
+  sc_kill_provisioners
+  sc_after_kill
+}
+P1="$(SC_MID_PROVISION=mid_provision sc_deliver shop staging "$APP_NS" 0.1.0)"
 sc_ctx queue hub killed_mid_provision; sc_ready_within queue hub sc_xr_ready "$APP_NS" queues "$JOBS"
 sc_ctx bucket hub killed_mid_provision; sc_ready_within bucket hub sc_xr_ready "$APP_NS" buckets "$FILES"
 sc_no_duplicates "$APP_NS" shop staging

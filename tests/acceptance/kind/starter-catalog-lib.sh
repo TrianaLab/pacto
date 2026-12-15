@@ -311,6 +311,9 @@ sc_deliver() {
   oras tag --plain-http "$LREG/$(sc_repo "$svc" "$env")@$d" "$ver" >/dev/null || sc_fail "tagging $svc $ver for $env failed"
   eventually 90 published_in "$ns" "$svc-$env" "$d" || sc_fail "$svc $ver never reached status.published of $ns/$svc-$env"
   op="$(wait_op "$ns" "$svc-$env" "$d")"
+  # SC_MID_PROVISION names a function run while the promote waits for the
+  # resources its revision asks for (the verify opens once they read Ready).
+  [ -z "${SC_MID_PROVISION:-}" ] || "$SC_MID_PROVISION" >&2
   APP_NS="$ns" settle "$op" >&2 || sc_fail "the promote $ns/$op of $svc $ver never concluded: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
   [[ "$(outcome "$ns" "$op")" == Succeeded/* ]] || sc_fail "the promote $ns/$op of $svc $ver concluded $(outcome "$ns" "$op"): $(field "$ns" "$op" reason)"
   runs "$ns" "$svc-$env" "$d" || sc_fail "$ns/$svc-$env points at $(pointer "$ns" "$svc-$env"), want $d"

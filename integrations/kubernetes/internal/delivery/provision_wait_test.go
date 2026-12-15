@@ -43,7 +43,7 @@ func waitEnv(t *testing.T, reports *[]fleet.RawProvisioning, why *string) *env {
 }
 
 func dbReport(phase, reason string) fleet.RawProvisioning {
-	return fleet.RawProvisioning{Verified: true, Outcome: string(evidence.Observed), Environment: "prod",
+	return fleet.RawProvisioning{Verified: true, Outcome: string(evidence.Observed), Environment: "prod", Service: "payments", Kind: "configuration", Name: "database",
 		ExternalRef: "PostgreSQL " + ns + "/payments-database-prod", Phase: phase, Reason: reason, ContractRef: waitRevision}
 }
 
@@ -96,10 +96,10 @@ func TestPromoteTimesOutWaitingForItsResources(t *testing.T) {
 	wantOutcome(t, o, delivery.Errored, "ProvisionTimeout")
 }
 
-// TestPromoteFailsWhenItsProvisionIsRefused: a provision of the revision a
-// person or a gate refused concludes the promote ProvisionFailed; a
-// superseded one does not count.
-func TestPromoteFailsWhenItsProvisionIsRefused(t *testing.T) {
+// TestPromoteVerifiesOnceItsProvisionIsRefused: a provision of the revision
+// a person or a gate refused concluded, and nothing more comes: the verify
+// window opens on the version as it runs; a superseded one does not count.
+func TestPromoteVerifiesOnceItsProvisionIsRefused(t *testing.T) {
 	reports, why := []fleet.RawProvisioning{}, ""
 	e := waitEnv(t, &reports, &why)
 	prov := func(name string, outcome delivery.Outcome) {
@@ -111,14 +111,34 @@ func TestPromoteFailsWhenItsProvisionIsRefused(t *testing.T) {
 		must(t, e.c.Status().Update(context.Background(), p))
 	}
 	prov("prov-old", delivery.Superseded)
-	if o := e.drive("p1"); o.Status.Phase != delivery.PhaseVerifying {
-		t.Fatalf("a superseded provision must not end the wait: %s %s", o.Status.Phase, o.Status.Reason)
+	if o := e.drive("p1"); o.Status.Times.VerifyDeadline != "" {
+		t.Fatalf("a superseded provision must not end the wait: %s", o.Status.Message)
 	}
 	prov("prov-1", delivery.Rejected)
-	o := e.drive("p1")
-	wantOutcome(t, o, delivery.Failed, "ProvisionFailed")
-	if !strings.Contains(o.Status.Message, "prov-1") {
-		t.Fatalf("the message must name the refused provision: %s", o.Status.Message)
+	if o := e.drive("p1"); o.Status.Phase != delivery.PhaseVerifying || o.Status.Times.VerifyDeadline == "" {
+		t.Fatalf("a refused provision must open the verify window: %s %s (%s)", o.Status.Phase, o.Status.Reason, o.Status.Message)
+	}
+}
+
+// TestPromoteRunsOnWhatItsRefusedUpdateKeeps: a refused provision whose
+// update leaves the resource serving (its earlier report Ready) lets the
+// promote verify on it.
+func TestPromoteRunsOnWhatItsRefusedUpdateKeeps(t *testing.T) {
+	served := dbReport(string(evidence.PhaseReady), "")
+	served.ContractRef = "oci://reg.example/payments@sha256:c1"
+	reports, why := []fleet.RawProvisioning{served}, ""
+	e := waitEnv(t, &reports, &why)
+	o := e.getOp("p1")
+	o.Status.Plan.Provision.Changes[0].Action = delivery.ProvisionUpdate
+	must(t, e.c.Status().Update(context.Background(), o))
+	p := opObj("prov-1", delivery.TypeProvision, "", waitRevision, bot)
+	p.Spec.Facet = delivery.FacetProvision
+	e.create(p)
+	p = e.getOp("prov-1")
+	p.Status.Phase, p.Status.Outcome, p.Status.Reason = delivery.PhaseConcluded, delivery.Rejected, "GateFailed"
+	must(t, e.c.Status().Update(context.Background(), p))
+	if o := e.drive("p1"); o.Status.Times.VerifyDeadline == "" || o.Status.Phase != delivery.PhaseVerifying {
+		t.Fatalf("a refused update of a serving resource must not hold the verify: %s %s (%s)", o.Status.Phase, o.Status.Reason, o.Status.Message)
 	}
 }
 
