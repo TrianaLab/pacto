@@ -191,16 +191,20 @@ func newCIPlanEnv(t *testing.T) *ciPlanEnv {
 	return e
 }
 
-// commitFixture copies the fixture and commits it once with fixed names and
-// dates, so its commit, and the expiry an undated break gets from it, is the
-// same on every run.
+// fixtureDay is the day the fixture is committed on: yesterday, so the
+// expiry an undated break gets from the commit (30 days on) is always ahead,
+// never a date the test outlives.
+func fixtureDay() time.Time { return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1) }
+
+// commitFixture copies the fixture and commits it once with fixed names on
+// fixtureDay; the golden masks its commit and the expiry it gives.
 func commitFixture(t *testing.T) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "ci-plan")
 	if err := os.CopyFS(root, os.DirFS("ci-plan")); err != nil {
 		t.Fatal(err)
 	}
-	const date = "2026-11-14T00:00:00Z"
+	date := fixtureDay().Format(time.RFC3339)
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "commit.gpgsign=false", "commit", "-q", "-m", "ci-plan fixture"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = root
@@ -353,7 +357,7 @@ func checkLedger(t *testing.T, p *ci.Plan, res *impact.Result, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "expires 2026-12-14 (commit " + string(out[:12]) + " + 30d, inferred)"
+	want := "expires " + fixtureDay().AddDate(0, 0, 30).Format(time.DateOnly) + " (commit " + string(out[:12]) + " + 30d, inferred)"
 	if notes := strings.Join(row.Notes, "\n"); !strings.Contains(notes, want) || !strings.Contains(notes, "accepted for reports ("+reportsOwner) {
 		t.Fatalf("ledger notes %q, want %q", row.Notes, want)
 	}
@@ -389,6 +393,7 @@ func onlyInvoicesOwnerUnverified(lims []fleet.Limitation) bool {
 func stable(s, host, root string) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, host, "ghcr.io"), root, "ci-plan")
 	s = regexp.MustCompile(`sha256:[0-9a-f]{64}`).ReplaceAllString(s, "<digest>")
+	s = regexp.MustCompile(`expires \d{4}-\d{2}-\d{2} \(commit [0-9a-f]{12} \+`).ReplaceAllString(s, "expires <date> (commit <commit> +")
 	return regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`).ReplaceAllString(s, "<time>")
 }
 
