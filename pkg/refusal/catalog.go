@@ -240,6 +240,9 @@ const (
 	// A route whose interface (x-pacto-interface) is none of the service's
 	// interfaces[] with a port.
 	RoutePortNotAnInterface Code = "RoutePortNotAnInterface"
+	// A use naming a service whose allow list does not admit the consumer
+	// in its environment.
+	UseNotAllowed Code = "UseNotAllowed"
 	// A parameter that must stay below another (x-pacto-below) and does not.
 	ParameterNotBelow Code = "ParameterNotBelow"
 	// An offering parameter schema past the size bounds
@@ -678,6 +681,7 @@ var catalog = []Entry{
 	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
 	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
 	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
+	{Code: UseNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the service the value names and its allow list does not admit this service in this environment", Next: "ask the owner of the named service to add the entry, or use \"Ask for access\"", MCP: "pacto_block_plan"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},

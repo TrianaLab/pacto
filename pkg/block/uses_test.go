@@ -247,7 +247,7 @@ func otlpRegistry() *fakeRegistry {
 	return reg.add(Block{Ref: Ref{Repo: "reg.io/acme/collector", Digest: "sha256:col"}, Kind: KindOffering, Name: "collector",
 		Params: schemax.Doc{"properties": map[string]any{"backend": map[string]any{schemax.ServiceKeyword: "otlp"}}}}).
 		add(Block{Ref: Ref{Repo: "reg.io/acme/telemetry-store", Digest: "sha256:obs"}, Kind: KindInterface, Name: "telemetry-store", Files: map[string][]byte{"pacto.yaml": []byte(obsIface)}}).
-		add(svc("obs-platform", obsService("obs-platform", "payments/checkout, payments/checkout@dev", "lgtm"))).
+		add(svc("obs-platform", obsService("obs-platform", "payments/checkout, payments/checkout@dev, payments/checkout@prod", "lgtm"))).
 		add(svc("obs-two", obsService("obs-two", "payments/checkout", "lgtm", "spare")))
 }
 
@@ -347,6 +347,97 @@ func TestUseOfAUserMadeOfferingNeedsNoCode(t *testing.T) {
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
 	if err != nil || len(p.Impact) != 1 || p.Impact[0].Why != "vm serves metrics to configuration scrape of checkout; the plan pins it at sha256:vm" {
 		t.Fatalf("%+v %v", p.Impact, err)
+	}
+}
+
+func TestAllowAnyAdmitsEveryService(t *testing.T) {
+	open := contract.InterfaceServe{Name: "gateway", Allow: contract.ServeAllowAny}
+	if !Admits(open, nil, "edge-gw", "payments", "checkout", "prod", "ops") || !Admits(open, nil, "edge-gw", "", "", "", "") {
+		t.Fatal("allow any refused a service")
+	}
+}
+
+// TestNoAllowServesOnlyItsOwnService: a serves entry with no allow admits
+// only its own service; a use from another is UseNotAllowed at its path.
+func TestNoAllowServesOnlyItsOwnService(t *testing.T) {
+	own := contract.InterfaceServe{Name: "otlp"}
+	if !Admits(own, nil, "checkout", "payments", "checkout", "prod", "prod") || Admits(own, nil, "obs-platform", "payments", "checkout", "prod", "prod") {
+		t.Fatal("no allow admitted another service, or refused its own")
+	}
+	reg := otlpRegistry().
+		add(Block{Ref: Ref{Repo: "reg.io/acme/private-store", Digest: "sha256:priv"}, Kind: KindInterface, Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(obsIface, ", allow: ingest.allow", "", 1))}}).
+		add(Block{Ref: Ref{Repo: "reg.io/acme/obs-private", Digest: "sha256:obs-private"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(
+			strings.ReplaceAll(obsService("obs-private", "payments/checkout", "lgtm"), "telemetry-store:1.0.0@sha256:obs", "private-store:1.0.0@sha256:priv"))}})
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: checkoutService("obs-private")}}, Registry: reg})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.UseNotAllowed || r.Path != "configurations.telemetry.values.backend" {
+		t.Fatalf("%v", err)
+	}
+}
+
+// allowPlan plans checkout, running in envs, with backend over a registry
+// holding obs-x, whose allow list is allow.
+func allowPlan(t *testing.T, allow, backend, envs string) error {
+	t.Helper()
+	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", allow, "lgtm"))}})
+	decl := strings.Replace(checkoutService(backend), "[{name: prod}, {name: dev}]", envs, 1)
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
+	return err
+}
+
+func TestAllowEntryAdmitsSameEnvironment(t *testing.T) {
+	if err := allowPlan(t, "payments/checkout", "obs-x", "[{name: prod}]"); err != nil {
+		t.Fatal(err)
+	}
+	if err := allowPlan(t, "payments/checkout", "obs-x@ops", "[]"); !refusedWith(err, refusal.UseNotAllowed) {
+		t.Fatalf("a consumer with no environment reaching ops: %v", err)
+	}
+}
+
+// TestAllowEntryNeverAdmitsAnotherEnvironment: a same-environment entry
+// never admits a use reaching another environment; an entry naming the
+// consumer's environment does.
+func TestAllowEntryNeverAdmitsAnotherEnvironment(t *testing.T) {
+	if err := allowPlan(t, "payments/checkout", "obs-x@ops", "[{name: dev}]"); !refusedWith(err, refusal.UseNotAllowed) {
+		t.Fatalf("same-environment entry: %v", err)
+	}
+	if err := allowPlan(t, "payments/checkout@dev", "obs-x@ops", "[{name: dev}]"); err != nil {
+		t.Fatalf("entry for dev: %v", err)
+	}
+	if err := allowPlan(t, "payments/checkout@dev, billing/checkout@prod, 7, '*/checkout'", "obs-x@ops", "[{name: dev}, {name: prod}]"); !refusedWith(err, refusal.UseNotAllowed) {
+		t.Fatalf("another domain's entry: %v", err)
+	}
+}
+
+func TestUseNotAllowedMessage(t *testing.T) {
+	err := allowPlan(t, "payments/checkout@dev", "obs-x", "[{name: prod}]")
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Message != "obs-x does not allow payments/checkout in prod" {
+		t.Fatalf("%v", err)
+	}
+	if err := allowPlan(t, "payments/checkout@dev", "obs-x", "[]"); !errors.As(err, &r) || r.Message != "obs-x does not allow payments/checkout" {
+		t.Fatalf("no environment: %v", err)
+	}
+	decl := strings.Replace(checkoutService("obs-x"), ", domain: payments", "", 1)
+	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", "payments/checkout", "lgtm"))}})
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); !errors.As(err, &r) || r.Message != "obs-x does not allow checkout in prod" {
+		t.Fatalf("no domain: %v", err)
+	}
+}
+
+func TestAllowEntryTenant(t *testing.T) {
+	for in, want := range map[string]string{"payments/checkout": "payments.checkout", "payments/checkout@dev": "payments.checkout.dev"} {
+		if e, err := ParseAllowEntry(in); err != nil || e.Tenant() != want {
+			t.Errorf("%s: %+v %v", in, e, err)
+		}
+	}
+	for _, in := range []string{"payments/*", "*/checkout", "payments", "payments/checkout@", "payments/checkout@*", "Payments/checkout"} {
+		if _, err := ParseAllowEntry(in); err == nil {
+			t.Errorf("%s parsed", in)
+		}
 	}
 }
 

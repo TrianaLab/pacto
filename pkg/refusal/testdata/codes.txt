@@ -167,6 +167,7 @@ ApplierOverlap
 ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
+UseNotAllowed
 NoPrincipal
 SelfPrincipal
 NotAPerson

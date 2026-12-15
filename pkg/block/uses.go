@@ -2,6 +2,7 @@ package block
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"path"
@@ -11,6 +12,7 @@ import (
 	mmsemver "github.com/Masterminds/semver/v3"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -117,12 +119,89 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		out.refusals = append(out.refusals, *r)
 		return
 	}
+	if env, ok := admitted(got, u, c, p.Name); !ok {
+		who := cmp.Or(c.Service.Name, p.Name)
+		if c.Service.Domain != "" {
+			who = c.Service.Domain + "/" + who
+		}
+		if env != "" {
+			who += " in " + env
+		}
+		out.refusals = append(out.refusals, *refusal.New(refusal.UseNotAllowed, at, u.Service+" does not allow "+who))
+		return
+	}
 	out.pins[v] = got.digest
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
 	if got.iface.Family == familyGateway && cfg.Values["visibility"] == "public" && got.tls() == "" {
 		out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
 			"route "+cfg.Name+" is public through gateway "+u.Service+", which names no tls.certificate: attach a certificate to "+u.Service+", or make the route internal"))
 	}
+}
+
+// admitted reports whether the serving configuration got admits the
+// consumer c (planned as name) in each environment it runs in, the use u
+// reaching u's environment or the same one; else the first environment it
+// is refused in ("" for a contract that declares none).
+func admitted(got servedConfig, u UseValue, c *contract.Contract, name string) (string, bool) {
+	envs := []string{""}
+	if len(c.Environments) > 0 {
+		envs = envs[:0]
+		for _, e := range c.Environments {
+			envs = append(envs, e.Name)
+		}
+	}
+	for _, env := range envs {
+		if !Admits(got.serve, got.cfg.Values, u.Service, c.Service.Domain, cmp.Or(c.Service.Name, name), env, cmp.Or(u.Environment, env)) {
+			return env, false
+		}
+	}
+	return "", true
+}
+
+// AllowEntry is one entry of an allow list: a service of a domain, and
+// the environment it is admitted from ("" for the same environment as the
+// serving one).
+type AllowEntry struct{ Domain, Service, Environment string }
+
+// ParseAllowEntry reads s, "<domain>/<service>" or
+// "<domain>/<service>@<environment>", each part a DNS label (never *).
+func ParseAllowEntry(s string) (AllowEntry, error) {
+	rest, env, at := strings.Cut(s, "@")
+	domain, svc, _ := strings.Cut(rest, "/")
+	if !k8sname.Label(domain) || !k8sname.Label(svc) || at && !k8sname.Label(env) {
+		return AllowEntry{}, fmt.Errorf("%q is no <domain>/<service> or <domain>/<service>@<environment>", s)
+	}
+	return AllowEntry{Domain: domain, Service: svc, Environment: env}, nil
+}
+
+// Tenant is the tenant ID of e: "<domain>.<service>", or
+// "<domain>.<service>.<environment>" when e names an environment. Loki,
+// Tempo and Mimir accept dots and refuse / and @.
+func (e AllowEntry) Tenant() string {
+	return strings.Join(slices.DeleteFunc([]string{e.Domain, e.Service, e.Environment}, func(s string) bool { return s == "" }), ".")
+}
+
+// Admits reports whether serve, of a configuration of service provider
+// with values, admits service of domain running in consumerEnv to use it
+// in providerEnv: every service when serve.Allow is ServeAllowAny, only
+// provider itself with no Allow, else an entry of the allow list at
+// serve.Allow naming the service, with consumerEnv after @ or, with no @,
+// only when both environments are the same.
+func Admits(serve contract.InterfaceServe, values map[string]any, provider, domain, service, consumerEnv, providerEnv string) bool {
+	switch serve.Allow {
+	case contract.ServeAllowAny:
+		return true
+	case "":
+		return service == provider
+	}
+	list, _ := valueAt(values, strings.Split(serve.Allow, "."))
+	items, _ := list.([]any)
+	return slices.ContainsFunc(items, func(item any) bool {
+		s, _ := item.(string)
+		e, err := ParseAllowEntry(s)
+		return err == nil && e.Domain == domain && e.Service == service &&
+			(e.Environment == "" && consumerEnv == providerEnv || e.Environment != "" && e.Environment == consumerEnv)
+	})
 }
 
 // familyGateway is the interface family whose served name a public route

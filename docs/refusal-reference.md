@@ -197,6 +197,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ReplicasNeedPersistence` | Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server | set persistence: true, so each replica keeps a volume, or keep replicas at 1 | `pacto_check` |
 | `PublicGatewayWithoutTLS` | Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS | name a certificate configuration in tls.certificate, or make the gateway's class internal | `pacto_check` |
 | `RoutePortNotAnInterface` | Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to | name one of the service's interfaces in interface, and give that interface a port | `pacto_check` |
+| `UseNotAllowed` | Pacto checked the service the value names and its allow list does not admit this service in this environment | ask the owner of the named service to add the entry, or use "Ask for access" | `pacto_block_plan` |
 
 ## Delivery
 
