@@ -891,6 +891,29 @@ func TestQuestionWaitsForAReadableState(t *testing.T) {
 	}
 }
 
+// TestPromotePlanWaitsForAReadableState: a promote is never planned without
+// the placement question while the private state cannot be read: the
+// reconcile fails and is retried.
+func TestPromotePlanWaitsForAReadableState(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	var err error
+	for range 5 {
+		if err = e.reconcileOpErr(e.ops()[0].Name); err != nil {
+			break
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "could not be read") || e.ops()[0].Status.Plan != nil {
+		t.Fatalf("planned on an unread state: %v %+v", err, e.ops()[0].Status)
+	}
+}
+
 // TestUnknownPlacementRaisesNoQuestion: while a pass reads the placement of a
 // managed Stage it holds suspended unknown, no promote is raised (it would
 // lack the sentence a later pass asks for) and no approval unsuspends it.

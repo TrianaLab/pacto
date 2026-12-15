@@ -21,6 +21,9 @@ spec:
               name: fixture-quota
             - apiVersion: gateway.envoyproxy.io/v1alpha1
               kind: Backend
+              name: fixture-issuer
+            - apiVersion: gateway.envoyproxy.io/v1alpha1
+              kind: Backend
               name: fixture-provider
             - apiVersion: gateway.envoyproxy.io/v1alpha1
               kind: SecurityPolicy
@@ -107,6 +110,11 @@ spec:
               issuer: https://kubernetes.default.svc.cluster.local
               name: workload
               remoteJWKS:
+                backendRefs:
+                    - group: gateway.envoyproxy.io
+                      kind: Backend
+                      name: fixture-issuer
+                      port: 443
                 uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
     targetRefs:
         - group: gateway.networking.k8s.io
@@ -164,6 +172,34 @@ spec:
           name: http
           port: 80
           protocol: HTTP
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: issuer
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-issuer
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    endpoints:
+        - fqdn:
+            hostname: kubernetes.default.svc.cluster.local
+            port: 443
+    tls:
+        caCertificateRefs:
+            - group: ""
+              kind: ConfigMap
+              name: kube-root-ca.crt
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: Backend

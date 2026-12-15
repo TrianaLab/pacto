@@ -22,7 +22,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
-	"github.com/trianalab/pacto/v5/pkg/digest"
+	ocidigest "github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -143,7 +143,7 @@ func holdForPlacement(p *delivery.Plan, q string) {
 	if p.Floor.Human {
 		p.Question = q + " " + p.Question
 	} else {
-		p.Question = q + " Approve " + digest.Short(p.To) + "? Asked of: " + cmp.Or(strings.Join(p.Floor.Owners, ", "), "any person")
+		p.Question = q + " Approve " + ocidigest.Short(p.To) + "? Asked of: " + cmp.Or(strings.Join(p.Floor.Owners, ", "), "any person")
 	}
 	p.Floor.Human, p.Floor.Decision, p.Predicted = true, delivery.Approve, delivery.PredictHeld
 }
