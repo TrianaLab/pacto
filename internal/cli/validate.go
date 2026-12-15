@@ -70,7 +70,6 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				failed = fmt.Errorf("validation failed with %d error(s)", len(result.Errors))
 			}
 			if agentPromptAsked(cmd) {
-				// a prompt that cannot be printed first, then the validation's own failure
 				return cmp.Or(printAgentPrompts(cmd, validateAsks(result)), failed)
 			}
 			if format == "json" {

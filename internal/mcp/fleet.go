@@ -167,33 +167,6 @@ func deliveryStages(api DeliveryAPI) StageFinder {
 	}
 }
 
-// resolveStages completes the provision actions of items with find, asking
-// once per service and environment.
-func resolveStages(ctx context.Context, items []fleet.AttentionItem, find StageFinder) {
-	if find == nil {
-		return
-	}
-	fleet.ResolveStages(items, onceEach(ctx, find))
-}
-
-// onceEach is find asked at most once per service and environment.
-func onceEach(ctx context.Context, find StageFinder) func(service, environment string) (string, string, bool) {
-	type found struct {
-		ns, stage string
-		ok        bool
-	}
-	seen := map[[2]string]found{}
-	return func(service, environment string) (string, string, bool) {
-		k := [2]string{service, environment}
-		f, ok := seen[k]
-		if !ok {
-			f.ns, f.stage, f.ok = find(ctx, service, environment)
-			seen[k] = f
-		}
-		return f.ns, f.stage, f.ok
-	}
-}
-
 // RunsReader reads the CI run records the caller may see: full is the
 // unrestricted query, view the caller's view of it (nil for an
 // unrestricted caller).
@@ -1300,7 +1273,7 @@ func fleetAttentionHandler(q *fleet.Query, link bool, served func(string) bool, 
 		if err != nil {
 			return nil, nil, err
 		}
-		resolveStages(ctx, res.Items, stages)
+		fleet.ResolveStages(ctx, res.Items, stages)
 		fleet.KeepServedTools(res.Items, served)
 		var v any = res
 		if link {

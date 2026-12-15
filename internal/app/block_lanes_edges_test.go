@@ -71,11 +71,10 @@ func TestCanonicalEditHelpers(t *testing.T) {
 		t.Fatal("a contract that does not parse")
 	}
 	sk := canonicalSkeleton(block.Change{Kind: block.KindInterface, Name: "cache"})
-	sk[DefaultContractPath] = append(sk[DefaultContractPath], []byte("  outputs: {status: [{path: host}]}\n")...)
 	sk[DefaultContractPath] = []byte(strings.Replace(string(sk[DefaultContractPath]), "  xrd: crossplane/xrd.yaml\n", "  xrd: crossplane/xrd.yaml\n  outputs: {status: [{path: host}]}\n", 1))
 	sk[scratchXRD] = []byte("spec: {}\n")
-	if err := xrdStatus(sk); err == nil {
-		t.Fatal("an XRD with no version to declare the output in")
+	if err := xrdStatus(sk); err == nil || !strings.Contains(err.Error(), "serves no version") {
+		t.Fatalf("an XRD with no version to declare the output in: %v", err)
 	}
 	if _, err := publishCanonicalEdit(t.Context(), NewService(nil, nil), block.Plan{Change: block.Change{Kind: block.KindInterface, Name: "cache",
 		Edit: &block.Edit{Set: map[string]any{"summary": "x"}}}}, block.Approval{}); codeOf(err) != refusal.NoRegistry {

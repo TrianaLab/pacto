@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"slices"
 	"sort"
@@ -1377,22 +1378,35 @@ func provisionAction(service, environment string) *NextAction {
 
 // ResolveStages completes the provision action of every item whose Stage
 // stage finds, given the service and environment, into the exact operation
-// call. An action stage does not find keeps no tool: KeepServedTools clears
+// call, asking stage once per service and environment; a nil stage finds
+// none. An action stage does not find keeps no tool: KeepServedTools clears
 // it. It replaces each completed action with a copy.
-func ResolveStages(items []AttentionItem, stage func(service, environment string) (namespace, name string, ok bool)) {
+func ResolveStages(ctx context.Context, items []AttentionItem, stage func(ctx context.Context, service, environment string) (namespace, name string, ok bool)) {
+	if stage == nil {
+		return
+	}
+	type found struct {
+		ns, name string
+		ok       bool
+	}
+	seen := map[provisionStage]found{}
 	for i := range items {
 		a := items[i].NextAction
 		if a == nil || a.stage == nil {
 			continue
 		}
-		ns, name, ok := stage(a.stage.service, a.stage.environment)
-		if !ok {
+		f, asked := seen[*a.stage]
+		if !asked {
+			f.ns, f.name, f.ok = stage(ctx, a.stage.service, a.stage.environment)
+			seen[*a.stage] = f
+		}
+		if !f.ok {
 			continue
 		}
 		c := *a
 		c.stage = nil
-		c.Args = &OperationArgs{Type: provisionType, Namespace: ns, Stage: name}
-		c.CLI = "pacto delivery plan --type provision --stage " + name + " -n " + ns
+		c.Args = &OperationArgs{Type: provisionType, Namespace: f.ns, Stage: f.name}
+		c.CLI = "pacto delivery plan --type provision --stage " + f.name + " -n " + f.ns
 		items[i].NextAction = &c
 	}
 }

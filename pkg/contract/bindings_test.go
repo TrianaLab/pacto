@@ -32,6 +32,7 @@ func TestBindingsReadAndCheck(t *testing.T) {
 		"port out of range":     {Bindings{Interfaces: []InterfaceBinding{{Interface: "api", ServicePort: "70000"}}}, "not a port"},
 		"unknown configuration": {Bindings{Configurations: []ConfigurationBinding{{Configuration: "db", Kind: "Secret", Name: "x"}}}, "no configuration"},
 		"bad kind":              {Bindings{Configurations: []ConfigurationBinding{{Configuration: "app", Kind: "Volume", Name: "x"}}}, "not ConfigMap"},
+		"bound twice":           {Bindings{Configurations: []ConfigurationBinding{{Configuration: "app", Kind: "Secret", Name: "x"}, {Configuration: "app", Kind: "Secret", Name: "y"}}}, "bound twice"},
 		"no name":               {Bindings{Configurations: []ConfigurationBinding{{Configuration: "app", Kind: "Secret"}}}, "names no Secret"},
 		"bad format":            {Bindings{Configurations: []ConfigurationBinding{{Configuration: "app", Kind: "Secret", Name: "x", Format: "toml"}}}, "not yaml or json"},
 		"bad workload":          {Bindings{Workload: &WorkloadBinding{Name: "w", Kind: "Pod"}}, "workload"},
@@ -54,5 +55,16 @@ func TestReadBindingsAndConfigurationEdges(t *testing.T) {
 	b := Bindings{Configurations: []ConfigurationBinding{{Configuration: "c", Kind: "ConfigMap", Name: "x"}, {Configuration: "c", Kind: "ConfigMap", Name: "y"}}}
 	if err := b.checkConfigurations(&Contract{Configurations: []Configuration{{Name: "c"}}}); err == nil || !strings.Contains(err.Error(), "bound twice") {
 		t.Fatalf("bound twice: %v", err)
+	}
+}
+
+// TestReadBindingsRefusesUnreadable: a bindings.yaml that cannot be read or
+// is not YAML is an error, never a bundle without bindings.
+func TestReadBindingsRefusesUnreadable(t *testing.T) {
+	if _, err := ReadBindings(fstest.MapFS{BindingsFile + "/x": {Data: []byte("a")}}); err == nil {
+		t.Error("a bindings.yaml that is a folder reads without an error")
+	}
+	if _, err := ReadBindings(fstest.MapFS{BindingsFile: {Data: []byte("service: [")}}); err == nil || !strings.Contains(err.Error(), BindingsFile) {
+		t.Errorf("malformed bindings.yaml = %v, want an error naming %s", err, BindingsFile)
 	}
 }
