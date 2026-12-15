@@ -318,8 +318,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // reports and pacto_block_get by kind/name) brings it to 531.4 KB. The
 // installation's storage locations (StorageLocationNotAllowed in the code
 // enum every tool repeats and storage-locations on allowedList) bring it to
-// 532.9 KB; the ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 533_400
+// 532.9 KB. A backup's own refusal (BackupNotAllowed in the code enum every
+// tool repeats) brings it to 534.1 KB; the ceiling keeps about 0.5 KB of
+// headroom.
+const toolsListCeiling = 534_600
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

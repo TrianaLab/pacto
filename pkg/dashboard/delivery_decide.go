@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -36,7 +37,26 @@ func (s *Server) deliveryPlan(ctx context.Context, in *planInput) (*planOutput, 
 	if err != nil {
 		return nil, err
 	}
+	wordCodes(p.Verdicts)
 	return &planOutput{Body: p}, nil
+}
+
+// wordCodes sets on every verdict that cites codes the refusal catalog's
+// plain sentence for each (citation.meaning): the catalog is the one place
+// a code is worded, so a page shows it beside the verdict's own fix
+// (citation.next) and keeps no second map.
+func wordCodes(vs []delivery.Verdict) {
+	for i, v := range vs {
+		var words []string
+		for c := range strings.SplitSeq(v.Citation["code"], ",") {
+			if e, ok := refusal.Lookup(refusal.Code(c)); ok {
+				words = append(words, e.Meaning)
+			}
+		}
+		if len(words) > 0 {
+			vs[i].Citation["meaning"] = strings.Join(words, "; ")
+		}
+	}
 }
 
 type proposeOutput struct {
