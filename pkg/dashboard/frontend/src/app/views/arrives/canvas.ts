@@ -360,7 +360,18 @@ export function withDependencies(s: Sch, tune: readonly Tune[], namesOf: (offeri
   return s;
 }
 // the version a plan publishes: service.version in its declarations; '' when they name none
-export const versionOf = (decl: string) => /^service:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*["']?([^\s"']+)/m.exec(decl)?.[1] ?? '';
+// A line scan, never one backtracking regular expression over the whole text (CodeQL js/redos).
+export function versionOf(decl: string): string {
+  let inService = false;
+  for (const line of decl.split('\n')) {
+    if (/^service:\s*$/.test(line)) { inService = true; continue; }
+    if (!inService) continue;
+    if (!/^[ \t]/.test(line)) { if (line.trim()) inService = false; continue; }
+    const m = /^[ \t]+version:[ \t]*["']?([^\s"']+)/.exec(line);
+    if (m) return m[1];
+  }
+  return '';
+}
 // the Secret an offering gives the app, its {name} filled with the configuration's name
 export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}', name);
 // a golden-path draft's name: the team and the template (payments-http-service), never a bare svc
