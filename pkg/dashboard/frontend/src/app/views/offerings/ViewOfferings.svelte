@@ -37,6 +37,8 @@
   const req = $derived(catalog.req ?? { offerings: O.filter(isReq), total: O.filter(isReq).length });
   const can = $derived(req.offerings.map((o) => withFacts(o, facts[o.key])));
   const cannot = $derived(O.filter((o) => !isReq(o)));
+  // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them all
+  const cannotN = $derived(catalog.req ? Math.max(cannot.length, catalog.offTotal - catalog.req.total + catalog.inferredOff) : cannot.length);
   const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
@@ -72,7 +74,7 @@
   {:else if can.length === 0}<div class="empty"><b>Nothing to request yet</b><span>Your platform team offers databases, caches and queues in Build.</span></div>
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   <Pager k="pk" n={req.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />
-  {#if cannot.length}<details class="md" data-not-available={cannot.length}><summary>Not available to you ({fmt(cannot.length)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul></details>{/if}
+  {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and {fmt(cannotN - cannot.length)} more: <span class="mono">pacto fleet entities --kind offering</span></p>{/if}</details>{/if}
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
 <p class="more off-foot">An offering is a database, cache or queue the platform team runs that you can add to a service. Platform team? <a href="#/build/offer">Manage offerings in Build</a></p>

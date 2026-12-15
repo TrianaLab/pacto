@@ -108,6 +108,14 @@ describe('the catalog pages', () => {
     expect([...cards].every((c) => c.querySelector('svg.iso-mdl [class]'))).toBe(true);
     expect(document.querySelector('.pager')?.textContent).toMatch(/1–100 of 200 offerings you can request/);
     expect(document.querySelector('.tabs a')?.textContent, 'the tab counts what the pager pages').toMatch(/200/);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // 300 declared, 2 you can request: two cards and no pager; the fold counts all the rest and names how to list them
+    const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
+    show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
+    expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
+    expect(document.querySelector('.pager')).toBeNull();
+    expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (299)');
+    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more: pacto fleet entities --kind offering');
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
