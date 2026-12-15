@@ -388,6 +388,9 @@ func (q *Query) parameterSpace(p *ConsumableProvider, rev *ContractRevision) exc
 		}
 		p.SchemaPaths = append(p.SchemaPaths, sc.path)
 		for _, sp := range schemax.Parameters(sc.doc) {
+			if sp.Deprecated {
+				continue // kept for what sets it, offered to nobody new (cold test r2 C10)
+			}
 			params = append(params, offeringParameter(sc.cfg, sp))
 			if sp.Path == schemax.ClassProperty && p.ClassesTotal == 0 {
 				p.Classes, p.ClassesTotal, p.ClassesTruncated = classesOf(sp.Enum)

@@ -155,7 +155,7 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
 		f.Read, f.Trust = true, d.Trust
 	}

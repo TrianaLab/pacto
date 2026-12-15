@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // attachEnv is a registry holding a certificate offering whose interface
@@ -22,6 +23,8 @@ import (
 type attachEnv struct {
 	*catEnv
 	set map[string]any
+	// allowed is the installation lists the caller reads, nil for none.
+	allowed *validation.AllowedLists
 }
 
 // attachSchema is a provisioning schema whose property at path names
@@ -78,12 +81,20 @@ func newAttachEnv(t *testing.T) *attachEnv {
 	}
 	svc("invoices", "  - {name: dev}\n  - {name: production}\n")
 	svc("orders", "  - {name: dev}\n")
+	routeSchema := `{"type":"object","properties":{"host":{"type":"string","x-pacto-allowed":"domains"}}}`
+	routeIface := iface("http-route", "route", "", routeSchema)
+	route := "oci://" + reg + "offerings/http-route@" + e.pushFiles(t, reg+"offerings/http-route", "1.0.0", map[string][]byte{
+		DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice: {name: http-route, version: 1.0.0, offering: http-route, owner: {team: platform}, implements: {ref: '" + routeIface + "'}}\n" + core),
+		"core.json":         []byte(routeSchema), "producers.yaml": []byte("{}\n")}, e.vendor)
+	e.pushFiles(t, e.registry+"/web", "1.0.0", map[string][]byte{DefaultContractPath: []byte(
+		"pactoVersion: \"2.6\"\nservice: {name: web, version: 1.0.0, owner: {team: billing}}\nconfigurations:\n" +
+			"  - {name: route, ref: '" + route + "', required: true, values: {host: web.example.com}}\n")}, e.vendor)
 	e.set = map[string]any{"gw2": gw}
 	return e
 }
 
 func (e *attachEnv) ctx(t *testing.T) context.Context {
-	return WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Registry: e.registry, Signing: declareSigning{Key: e.signKey}, Fleet: &fleet.FleetSnapshot{}},
+	return WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Allowed: e.allowed}, Declare: DeclareRequest{Registry: e.registry, Signing: declareSigning{Key: e.signKey}, Fleet: &fleet.FleetSnapshot{}},
 		EditContract: func(_ context.Context, dir string, set map[string]any, _ *fleet.FleetSnapshot) (any, error) {
 			e.set = set
 			raw, err := os.ReadFile(filepath.Join(dir, DefaultContractPath))
@@ -173,5 +184,26 @@ func TestAttachIntoUnreadContract(t *testing.T) {
 	_, _, err := (&Service{}).attachInto(t.Context(), "r/x", bad, map[string]any{"attach": attaching("a", "b")})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid {
 		t.Fatal(err)
+	}
+}
+
+// TestServiceEditRefusesAHostOutsideTheAllowedDomains (cold test r2 C4):
+// with the installation's allowed lists read, a plan whose configuration
+// sets a host outside them is refused with HostNotAllowed at the value and
+// the allowed domains in its message, before anything publishes; with no
+// lists read it plans, and the provision gate judges it.
+func TestServiceEditRefusesAHostOutsideTheAllowedDomains(t *testing.T) {
+	e := newAttachEnv(t)
+	if _, err := e.attach(t, "web", map[string]any{"summary": "web"}); err != nil {
+		t.Fatalf("no lists read: %v", err)
+	}
+	e.allowed = &validation.AllowedLists{Domains: []string{"example.com"}}
+	if _, err := e.attach(t, "web", map[string]any{"summary": "web"}); err != nil {
+		t.Fatalf("an allowed host: %v", err)
+	}
+	e.allowed = &validation.AllowedLists{Domains: []string{"apps.acme.io"}}
+	_, err := e.attach(t, "web", map[string]any{"summary": "web"})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.HostNotAllowed || r.Path != "configurations.route.values.host" || !strings.Contains(r.Message, "use a host under apps.acme.io") {
+		t.Fatalf("got %v", err)
 	}
 }

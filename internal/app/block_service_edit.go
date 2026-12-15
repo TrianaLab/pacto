@@ -266,9 +266,9 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
 		return d, err
 	}
-	nc, err := contract.Parse(bytes.NewReader(d.files[DefaultContractPath]))
+	nc, err := s.allowedValues(ctx, d.repo, d.files)
 	if err != nil {
-		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+		return d, err
 	}
 	d.diff = *diff.Compare(ctx, b.Contract, nc, b.FS, mapFS(d.files))
 	d.from, d.to = b, &contract.Bundle{Contract: nc, FS: mapFS(d.files)}
@@ -349,4 +349,26 @@ func editInFolder(ctx context.Context, caller BlockCaller, name string, files ma
 		return nil, nil, err
 	}
 	return adapterkit.FilesOf(os.DirFS(dir)), detail, nil
+}
+
+// allowedValues is the edited contract in files, refused when one of its
+// configurations sets a value the installation's allowed lists, as the
+// caller read them, leave out: a host outside the allowed domains is
+// HostNotAllowed at the value, its message naming what the list allows
+// (cold test r2 C4). With no lists read it refuses nothing: the provision
+// gate judges the value against its own installation.
+func (s *Service) allowedValues(ctx context.Context, repo string, files map[string][]byte) (*contract.Contract, error) {
+	nc, err := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
+	if err != nil {
+		return nil, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+	}
+	lists := BlockCallerOf(ctx).Facts.Allowed
+	if lists == nil {
+		return nc, nil
+	}
+	refs, _ := validation.ResolveConfigRefs(ctx, nc, mapFS(files), validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + repo)})
+	if rs := validation.AllowedRefusals(nc, refs, lists); len(rs) > 0 {
+		return nil, &rs[0]
+	}
+	return nc, nil
 }

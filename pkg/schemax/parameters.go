@@ -31,6 +31,9 @@ type Parameter struct {
 	// field: the schema's description, its first example and its format.
 	Description, Format string
 	Example             any
+	// Deprecated is a field its schema marks deprecated: kept for what
+	// already sets it, offered to nobody new.
+	Deprecated bool
 }
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
@@ -91,6 +94,7 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 	p.Pattern, _ = node["pattern"].(string)
 	p.Description, _ = node["description"].(string)
 	p.Format, _ = node["format"].(string)
+	p.Deprecated = node["deprecated"] == true
 	if ex, _ := node["examples"].([]any); len(ex) > 0 && !sensitive {
 		p.Example = ex[0]
 	}
