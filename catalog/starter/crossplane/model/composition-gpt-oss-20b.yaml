@@ -176,6 +176,22 @@ spec:
                 - matches: [{headers: [{type: Exact, name: x-ai-eg-model, value: {{ $model }}}]}]
                   backendRefs: [{name: {{ $name }}}]
             ---
+            {{- /* The cluster's issuer, its JWKS read over TLS trusted by the
+                 cluster's own CA (the ConfigMap kube-root-ca.crt every namespace
+                 holds): the API server's certificate is no public one. */}}
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: Backend
+            metadata:
+              name: {{ $name }}-issuer
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: issuer
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              endpoints: [{fqdn: {hostname: kubernetes.default.svc.cluster.local, port: 443}}]
+              tls:
+                caCertificateRefs: [{group: "", kind: ConfigMap, name: kube-root-ca.crt}]
+            ---
             apiVersion: gateway.envoyproxy.io/v1alpha1
             kind: SecurityPolicy
             metadata:
@@ -196,7 +212,9 @@ spec:
                   - name: workload
                     issuer: https://kubernetes.default.svc.cluster.local
                     audiences: [{{ $name }}]
-                    remoteJWKS: {uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks}
+                    remoteJWKS:
+                      uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
+                      backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: {{ $name }}-issuer, port: 443}]
                     claimToHeaders: [{claim: sub, header: x-pacto-caller}]
             ---
             apiVersion: gateway.envoyproxy.io/v1alpha1
