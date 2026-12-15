@@ -321,6 +321,9 @@ type EntityRef struct {
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
+	// Skeleton is, on a golden path row, the shape of the service it starts,
+	// read from its newest readable revision (see [skeletonOf]).
+	Skeleton string `json:"skeleton,omitempty" enum:"http,worker,agent" doc:"On a golden path row: the shape of the service it starts. agent when its newest revision exposes tools (an mcp interface), http when it serves an openapi or grpc interface, worker otherwise. Absent when no revision is readable"`
 	// Category and Family classify an INTERFACE, an ADAPTER (its
 	// interface's) and an OFFERING that implements an interface (its
 	// interface's): the facets the category and family filters read (MQ7).

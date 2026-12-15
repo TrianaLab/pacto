@@ -7003,6 +7003,11 @@ export interface components {
             services?: number;
             /** @enum {string} */
             signature?: "verified" | "unverified" | "unsigned" | "unknown" | "not-checked";
+            /**
+             * @description On a golden path row: the shape of the service it starts. agent when its newest revision exposes tools (an mcp interface), http when it serves an openapi or grpc interface, worker otherwise. Absent when no revision is readable
+             * @enum {string}
+             */
+            skeleton?: "http" | "worker" | "agent";
             /** Format: int64 */
             stale?: number;
             status?: string;
@@ -13196,6 +13201,11 @@ export interface components {
             services?: number;
             /** @enum {string} */
             signature?: "verified" | "unverified" | "unsigned" | "unknown" | "not-checked";
+            /**
+             * @description On a golden path row: the shape of the service it starts. agent when its newest revision exposes tools (an mcp interface), http when it serves an openapi or grpc interface, worker otherwise. Absent when no revision is readable
+             * @enum {string}
+             */
+            skeleton?: "http" | "worker" | "agent";
             /** Format: int64 */
             stale?: number;
             status?: string;
