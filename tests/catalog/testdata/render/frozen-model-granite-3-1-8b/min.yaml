@@ -139,7 +139,7 @@ metadata:
           name: fixture
           uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
 spec:
-    externalName: envoy-pacto-internal-conformance.envoy-gateway-system.svc.cluster.local
+    externalName: envoy-fixture-fixture-conformance.envoy-gateway-system.svc.cluster.local
     ports:
         - name: http
           port: 80
@@ -163,7 +163,7 @@ metadata:
           name: fixture
           uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
 spec:
-    gatewayClassName: pacto-internal
+    gatewayClassName: pacto-models
     listeners:
         - allowedRoutes:
             namespaces:
