@@ -183,6 +183,8 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 		"refused over stdio, which reads it from the signed target snapshots")
 	cmd.Flags().String("agent-access", "", "over HTTP: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists")
 	cmd.Flags().Bool("publish", false, "expose pacto_publish_plan and pacto_publish beside the authoring tools")
+	cmd.Flags().String("registry", "", "the installation's registry, as host/path such as ghcr.io/acme: pacto_block_list, pacto_block_get and pacto_block_plan read it when a call names none, "+
+		"and pacto_capabilities reports it; over HTTP a plan reads only it")
 	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) "+
 		"pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key "+
@@ -287,7 +289,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		m.Blocks = mcpBlocks(cmd, svc, d)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
 		drafts, derr := mcpDrafts(cmd)
-		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), flagString(cmd)("registry"), flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -307,7 +309,8 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 	base.Signing.TrustedRoot, _ = cmd.Flags().GetString("trusted-root")
 	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
 	accept.Signing = base.Signing
-	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+	registry, _ := cmd.Flags().GetString("registry")
+	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Registry: registry, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		req := base
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
 		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
@@ -336,7 +339,7 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
 // publish, no approve. registry is the installation's (the dashboard's
-// --registry), "" for pacto mcp, which has none: a plan reads only it, and
+// --registry, as pacto mcp --registry names it; "" for none): a plan reads only it, and
 // a change that names none plans against it; trust is the trust config
 // file the server was started with (--delivery-trust).
 func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry, trust string, drafts *draftstore.Store) *pactomcp.BlockMode {

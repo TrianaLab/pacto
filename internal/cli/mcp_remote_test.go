@@ -211,7 +211,8 @@ func TestRemoteMCPToolsPerCaller(t *testing.T) {
 	// A person, on the next request: read tools only.
 	w.user = "https://idp#carol"
 	body = post(t, w.h, "good", listTools).Body.String()
-	expect(t, !strings.Contains(body, "pacto_delivery_operation_propose") && strings.Contains(body, "pacto_delivery_get"), "a person's tools are read-only: %s", body)
+	// A description may still name propose, with where it runs: never as a tool.
+	expect(t, !strings.Contains(body, `"name":"pacto_delivery_operation_propose"`) && strings.Contains(body, `"name":"pacto_delivery_get"`), "a person's tools are read-only: %s", body)
 }
 
 func TestRemoteMCPFailuresSayWhy(t *testing.T) {
@@ -915,10 +916,10 @@ func TestScopeQueryOnlyNarrows(t *testing.T) {
 		w.h.ServeHTTP(rec, r)
 		return rec
 	}
-	const propose = "pacto_delivery_operation_propose"
+	const propose = `"name":"pacto_delivery_operation_propose"`
 	expect(t, strings.Contains(at("authoring").Body.String(), propose), "authoring keeps the agent's grant")
 	body := at("read-only").Body.String()
-	expect(t, !strings.Contains(body, propose) && strings.Contains(body, "pacto_delivery_get"), "read-only drops the writes: %s", body)
+	expect(t, !strings.Contains(body, propose) && strings.Contains(body, `"name":"pacto_delivery_get"`), "read-only drops the writes: %s", body)
 	w.user = "https://idp#carol"
 	expect(t, !strings.Contains(at("authoring").Body.String(), propose), "authoring never widens a person's grant")
 	rec := at("admin")

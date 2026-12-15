@@ -11,6 +11,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -31,10 +32,8 @@ func editTool() *mcpsdk.Tool {
 			"The result lists the changes and warnings, such as an owner that is not a bare team name. " +
 			"Dry run or not, it also carries impact (who the edit affects, from the fleet snapshot, absent when this session has none), " +
 			"chain (the steps that carry the edit to running: publish, then a promote on each Stage, naming a tool only when this session serves it) and executor (who acts on the published revision). " +
-			"Run pacto_impact before publishing. " +
-			"Example, a nightly backup of a database: add_configuration_refs [{name: db, ref: <postgresql>, values: {backup: nightly}}, " +
-			"{name: nightly, ref: <backup>, values: {schedule: \"0 2 * * *\", storageLocation: <location>}}]; " +
-			"read an offering's parameters with pacto_block_get detail input_schema. A published service with no folder changes with pacto_block_plan kind service.",
+			block.RuleImpact + " " + block.RuleBackup + " " +
+			"Read an offering's parameters with pacto_block_get detail input_schema. A published service with no folder changes with pacto_block_plan kind service.",
 		InputSchema: inputSchema(map[string]property{
 			"path":                         {Type: "string", Description: "Path to directory containing pacto.yaml (defaults to '.')"},
 			"name":                         {Type: "string", Description: "New service name"},

@@ -32,6 +32,30 @@ type capabilitiesAnswer struct {
 	AsOf      time.Time `json:"asOf"`
 	// Installation is the one answer GET /api/capabilities gives too.
 	Installation fleet.Installation `json:"installation"`
+	// Registry is the registry the block tools read when a call names
+	// none; nil when this server knows none, and RegistrySource then says
+	// to ask the person (cold test r2 B7).
+	Registry       *string `json:"registry"`
+	RegistrySource string  `json:"registrySource"`
+}
+
+// registryUnknown is what pacto_capabilities says of a registry this
+// server does not know.
+const registryUnknown = "unknown here: ask the person for the registry their services are published to (host/path, such as ghcr.io/acme) and pass it as registry, " +
+	"or ask them to restart this server with --registry <host/path>, or with --fleet --detected k8s:<namespace>/<release>-detected to read the installation's"
+
+// registryOf is the registry the block tools of a server with modes m
+// default to and where it comes from: --registry, else the registry the
+// installation inst declares, else none.
+func registryOf(m Modes, inst fleet.Installation) (*string, string) {
+	if m.Blocks != nil && m.Blocks.Registry != "" {
+		r := m.Blocks.Registry
+		return &r, "this server's --registry"
+	}
+	if v := inst.Registry.Value; v != nil && *v != "" {
+		return v, inst.Registry.Source
+	}
+	return nil, registryUnknown
 }
 
 // capabilitiesCaller says who calls and how Pacto knows: user is observed
@@ -66,7 +90,8 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"pacto_publish, a bundle's mutating operations or delivery), caller.writes (whether you may propose and cancel delivery operations, " +
 			"from your class; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
-			"A null installation value is unknown, never a no. Read-only.",
+			"registry is the registry pacto_block_list, pacto_block_get and pacto_block_plan read when a call names none, with registrySource; " +
+			"null when this server knows none, and then ask the person for it. A null installation value is unknown, never a no. Read-only.",
 		InputSchema: map[string]any{"type": "object"},
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		out, err := capabilities(ctx, req, a, m)
@@ -123,6 +148,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	}
 	out.Writes = out.Writes || out.Caller.Writes || localWrites(m)
 	out.Installation = q.Installation(in)
+	out.Registry, out.RegistrySource = registryOf(m, out.Installation)
 	return out, nil
 }
 

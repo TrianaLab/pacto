@@ -153,6 +153,12 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 	return []RuleFinding{{Code: rule.code, Path: at, Message: what + " is outside the installation's allowed " + rule.label + " (" + named + ")", Next: next}}
 }
 
+// AllowedHostsSentence says which domains a host may sit under, as an
+// input schema and the form read it.
+func AllowedHostsSentence(domains []string) string {
+	return "The installation allows hosts under " + strings.Join(domains, ", ") + "."
+}
+
 // hostAllowed reports whether host is one of domains or under one,
 // case-insensitive and with a trailing dot removed; a wildcard is never
 // allowed.
@@ -362,3 +368,38 @@ func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract
 			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next)
 	}
 }
+
+// AllowedRefusals are the inline values of c's configurations, resolved in
+// refs, that lists, the installation's allowed lists, refuse: each with
+// its code (HostNotAllowed, IssuerNotAllowed and the rest of
+// allowedRules) at configurations.<name>.values.<path> and the next step
+// naming what the list allows. A plan refuses with them before anything
+// publishes (cold test r2 C4); nil lists, an unread offering and an
+// allowed value refuse nothing.
+func AllowedRefusals(c *contract.Contract, refs ConfigRefs, lists *AllowedLists) []refusal.Refusal {
+	if lists == nil {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, cfg := range c.Configurations {
+		doc, offering, _ := offeringDoc(refs[cfg.Name])
+		if !offering || len(cfg.Values) == 0 {
+			continue
+		}
+		for _, f := range checkOfferingRules(doc, EffectiveValues(cfg.Values, nil), refs, lists) {
+			if _, closed := allowedCodes[f.Code]; closed {
+				out = append(out, *refusal.New(f.Code, "configurations."+cfg.Name+".values."+strings.Join(f.Path, "."), f.Message+": "+f.Next))
+			}
+		}
+	}
+	return out
+}
+
+// allowedCodes are the codes an installation list refuses with.
+var allowedCodes = func() map[refusal.Code]bool {
+	out := map[refusal.Code]bool{}
+	for _, r := range allowedRules {
+		out[r.code] = true
+	}
+	return out
+}()

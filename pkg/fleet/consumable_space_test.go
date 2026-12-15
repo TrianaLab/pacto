@@ -137,15 +137,6 @@ func TestConsumableSensitiveFieldHasNoValues(t *testing.T) {
 	}
 }
 
-// TestConsumableDeprecatedFieldSaysSo: a field the schema deprecates is
-// marked, so every form leaves it out (cold test 2, C10).
-func TestConsumableDeprecatedFieldSaysSo(t *testing.T) {
-	p := spaceOf(t, csmSpaceRev(`{"type":"object","additionalProperties":false,"properties":{"backup":{"type":"boolean","deprecated":true},"name":{"type":"string"}}}`))
-	if !paramAt(t, p, "backup").Deprecated || paramAt(t, p, "name").Deprecated {
-		t.Errorf("parameters = %+v", p.Parameters)
-	}
-}
-
 func TestConsumableGuaranteesFromInterfaces(t *testing.T) {
 	r := csmRev("pg", "17.0.0", "postgresql", csmRule())
 	r.Bundle.Contract.Interfaces = []contract.Interface{

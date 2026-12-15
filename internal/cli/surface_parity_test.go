@@ -751,7 +751,8 @@ func blockRows() []surfaceRow {
 	return slices.Concat(
 		[]surfaceRow{
 			{"block list", "pacto_block_list", list, ""},
-			{"block get <oci://repo:version@digest | kind/name>", "pacto_block_get.ref", get + "?ref", "a kind/name is looked up in the CLI's registry index; MCP and the dashboard take a pinned ref"},
+			{"block get <oci://repo:version@digest | kind/name>", "pacto_block_get.ref", get + "?ref", "a kind/name is looked up in the registry's index by the CLI and MCP; the dashboard takes a pinned ref"},
+			{"block get --registry", "pacto_block_get.registry", "", "the dashboard reads its own installation's registry"},
 			{"block check [dir", "pacto_block_check.ref", "POST /api/block/check body.ref", whyCheckDoc},
 			{"block plan <kind>[/<name>]", "pacto_block_plan.kind", plan + " body.kind", why},
 			{"", "pacto_block_plan.name", plan + " body.name", why},
@@ -853,7 +854,6 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", whyTestPlan, "accept-unsigned"),
 		alike("block list", "", "", "a Sigstore trusted root on the person's machine that the catalogs' keyless signatures verify under: MCP and the dashboard verify under the root their installation names", "trusted-root"),
 		alike("block get", "", "", "pacto_block_get.provider and GET /api/block/get?provider answer the same setup steps", "setup"),
-		alike("block get", "", "", "a kind/name is looked up in the registry's organization index from the CLI; MCP and the dashboard take a pinned ref", "registry"),
 		alike("block list", "pacto_block_list", "GET /api/block/list", "", "touched", "relation", "q", "environment", "installation"),
 		alike("block plan", "", "", whySchema+"; on the block the start pins", "explain"),
 		alike("block check", "", "", whyProfile, "profile"),

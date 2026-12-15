@@ -114,17 +114,28 @@ the outcome by subscription with the correlation id.
    topic; the notice that the operation concluded carries your
    correlation_id.
 
-"Publish" names more than one step. A change to a service reaches what runs
-in this order:
+"Publish" names more than one step.
 
-1. Plan the change as a block plan, or edit pacto.yaml in a local folder.
-2. A person signs it: an agent's block publish writes a draft, and its
-   acceptCommand is the pacto block publish command the person runs.
-3. When the contract has a publish section, pacto publish builds and pushes
-   its artifacts.
-4. A promote moves the new version onto a Stage, or a provision creates
-   the infrastructure its offerings ask for.
-5. A person approves the operation when its plan asks for one.
+```text
+From a plan to a running change:
+  1. pacto block plan service/<name> checks the change and answers its
+     intent digest.
+  2. pacto block publish --plan publishes the new revision to the
+     registry, signed by you. An agent writes a draft instead, and the
+     person runs its acceptCommand: accepting the draft publishes the
+     revision. pacto publish is only for a checkout whose contract has a
+     publish section (it builds and pushes the artifacts); an edit by
+     reference never needs it.
+  3. A promote puts the new revision on a Stage: pacto delivery plan
+     --stage <stage> --to <version>, then pacto delivery propose with the
+     plan's --intent-digest.
+  4. A provision on that Stage creates what the revision's offerings ask
+     for, such as its database: pacto delivery plan --stage <stage> --type
+     provision, then pacto delivery propose.
+  5. A person approves where a gate asks: pacto delivery approve.
+```
+
+pacto_block_plan answers who a change affects with the plan (impact, or detail.impact on a service edit), so no pacto_impact call follows a plan. After pacto_edit on a local folder, call pacto_impact on the edit before you publish it.
 
 ## Refusals
 

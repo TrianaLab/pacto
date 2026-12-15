@@ -3061,7 +3061,7 @@ export interface components {
             name?: string;
             /** @description The offering's OCI reference, in place of name; it takes compatibility */
             ref?: string;
-            /** @description The values the environment sets on the offering's parameters, such as {"target": "in-cluster"} */
+            /** @description The values the environment sets on the offering's parameters, such as {"class": "vcluster-small"} for the default vcluster, which takes no target */
             values?: {
                 [key: string]: unknown;
             };
@@ -9212,8 +9212,6 @@ export interface components {
             /** @description The provider's configuration the field belongs to */
             configuration: string;
             default?: unknown;
-            /** @description The schema marks the field deprecated: forms leave it out, and the offering keeps it only for older values */
-            deprecated?: boolean;
             /** @description The field's description in its schema */
             description?: string;
             /** @description The allowed values, at most 50 */

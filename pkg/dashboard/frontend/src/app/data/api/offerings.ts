@@ -90,7 +90,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts 
 export function shapeOf(ps: readonly Param[] | null | undefined): { fixed: string[]; tune: Tune[] } {
   const tune: Tune[] = [];
   // a field the schema deprecates is left out: no form offers it (cold test 2, C10)
-  for (const p of (ps ?? []).filter((x) => !x.deprecated)) {
+  for (const p of ps ?? []) {
     const def = p.default == null ? undefined : String(p.default);
     const lo = p.minimum ?? p.exclusiveMinimum, hi = p.maximum ?? p.exclusiveMaximum;
     if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def, p });

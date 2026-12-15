@@ -16,7 +16,7 @@
     },
     "schedule": {
       "type": "string",
-      "description": "When a backup runs, as a five-field cron expression.",
+      "description": "When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.",
       "pattern": "^([0-9*/,-]+ ){4}[0-9*/,-]+$",
       "maxLength": 64,
       "default": "0 2 * * *",
@@ -32,7 +32,7 @@
     },
     "storageLocation": {
       "type": "string",
-      "description": "The Velero backup storage location, the bucket the platform team names for it.",
+      "description": "The name of the Velero backup storage location the platform team created for backups, such as default, the one Velero creates when it is installed: ask the platform team for the names this installation offers.",
       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "maxLength": 63,
       "x-pacto-tier": "contract"

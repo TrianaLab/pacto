@@ -161,6 +161,7 @@
     "snapshotKey": "MCowBQYDK2VwAyEAO2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik=",
     "snapshotKeyID": "339e2ff917630507b6a423b5ce084e285d1fa65d93b3e27a6195d3bbebc9ae23",
     "pushes": ["ghcr.io/acme/pacto-targets", "ghcr.io/acme/pacto-index", "ghcr.io/acme/pacto-inferred"],
-    "lastPush": {"at": "2026-11-16T08:58:00Z", "ref": "ghcr.io/acme/pacto-targets:cluster-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"}
+    "lastPush": {"at": "2026-11-16T08:58:00Z", "ref": "ghcr.io/acme/pacto-targets:cluster-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"},
+    "allowed": {"domains": ["apps.example.io", "shop.example.com"], "issuers": ["internal-ca", "public-ca"]}
   }
 }
