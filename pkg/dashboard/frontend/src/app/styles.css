@@ -2186,6 +2186,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 .cb-room .cb-bar { position: static; margin: 0; box-shadow: none; border-top: 1px solid var(--c-border); padding: var(--sp-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .cb-room .cb-bar > .actions { margin: 0; flex: none; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
+@media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-1); }
 .cb-pvrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
