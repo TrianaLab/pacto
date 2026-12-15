@@ -33,6 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
@@ -804,14 +805,16 @@ func notReady(reason, msg string) delivery.Condition {
 // Flux verified its signature: a version pacto publish published (the
 // registry watch remembers its own, registryReady). The
 // pacto.published gate admits only remembered digests, so a version Flux
-// verified earlier can still be proposed after the tag moved on.
+// verified earlier can still be proposed after the tag moved on. A
+// preview's revision is remembered only in the preview's own environment.
 func (r *StageReconciler) recordPublished(ctx context.Context, stage *dv1.Stage, a *source) error {
 	if a == nil {
 		return nil
 	}
 	d := delivery.RevisionDigest(a.revision)
-	if !a.verified || slices.Contains(stage.Status.Published, d) {
-		return nil
+	tag, _, _ := strings.Cut(a.revision, "@")
+	if !a.verified || slices.Contains(stage.Status.Published, d) || !block.PreviewEligible(tag, stage.Spec.Environment) {
+		return nil // a preview's revision runs only in its own environment
 	}
 	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
 		s.Status.Published = delivery.AddDigest(s.Status.Published, d, delivery.MaxPublished)

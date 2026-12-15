@@ -95,6 +95,11 @@ func TestRefusalAsks(t *testing.T) {
 	if _, err := refusalAsks([]byte("{")); err == nil {
 		t.Error("a broken body made prompts")
 	}
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("agent-prompt", true, "")
+	if err := printDeliveryView(cmd, "refusals", []byte("{")); err == nil {
+		t.Error("--agent-prompt over a broken refusals view printed prompts")
+	}
 }
 
 // TestMCPConfig: pacto mcp config prints the client configuration alone on

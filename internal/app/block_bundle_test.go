@@ -40,3 +40,12 @@ func TestPushBlockPlansThenPublishes(t *testing.T) {
 		t.Fatalf("a moved folder: %v pushed %d", err, pushed)
 	}
 }
+
+// TestBundleContentOfAnUnreadableFolder: a folder that cannot be read gives
+// the secret scan nothing; the engine gives the error.
+func TestBundleContentOfAnUnreadableFolder(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	if got := bundleContent(BundleWrite{Publish: &PublishOptions{Path: missing}}); got != nil {
+		t.Errorf("bundleContent of a missing folder = %v", got)
+	}
+}

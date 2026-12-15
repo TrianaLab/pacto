@@ -214,4 +214,8 @@ func TestSecretApproverNeedsAPolicy(t *testing.T) {
 	if who := SecretApprover(nil, failing)(t.Context(), "reg.io/a", "sha256:a"); who != "" {
 		t.Errorf("unread policy: %q", who)
 	}
+	empty := func(context.Context) (core.ClassPolicy, error) { return core.ClassPolicy{}, nil }
+	if who := SecretApprover(nil, empty)(t.Context(), "reg.io/a", "sha256:a"); who != "" {
+		t.Errorf("a policy that names no signer: %q", who)
+	}
 }

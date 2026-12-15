@@ -297,7 +297,15 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // in the code enum every tool repeats, measures 494.5 KB; Lane G4's
 // ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
 // that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
-const toolsListCeiling = 496_800
+// The canvas gateway codes PublicGatewayWithoutTLS and
+// RoutePortNotAnInterface, in the code enum every tool repeats, over the
+// secret scan's SecretInBlock measure 499.5 KB; the canvas network codes
+// NoPortForPolicy, NoEgressTarget, EgressUnenforceable and
+// WouldDenyObservedFlow and pacto_block_plan's origin measure 504.0 KB; the
+// canvas's ordered publish (intent_digests, resume_from and change_set on
+// pacto_block_publish) and inline interfaces in the start keys over that
+// measure 505.0 KB; the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 505_900
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

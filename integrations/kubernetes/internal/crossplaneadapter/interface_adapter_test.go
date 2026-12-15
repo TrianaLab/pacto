@@ -288,6 +288,12 @@ func TestRunnerRefusesUntrustedAdapterBundle(t *testing.T) {
 		"AdapterInterfaceMismatch: the adapter implements": func() (*contract.Bundle, error) {
 			return adapterBundle("oci://ghcr.io/trianalab/pacto/catalog/interfaces/mysql@sha256:9999999999999999999999999999999999999999999999999999999999999999"), nil
 		},
+		// An adapter pushed around the kernel carrying a credential.
+		"SecretInBlock": func() (*contract.Bundle, error) {
+			b := adapterBundle(ifaceRef)
+			b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
+			return b, nil
+		},
 	} {
 		e := newAdapterEnv(t)
 		e.push(e.key, e.throughAdapter(adapter))
@@ -353,6 +359,20 @@ func TestRunnerAdapterChangesItCannotApply(t *testing.T) {
 	e.tick()
 	if r := e.reports(); len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("pins no digest of the adapter") {
 		t.Fatalf("reports %+v", r)
+	}
+
+	// An adapter pushed around the block kernel carrying a credential
+	// (assembled here, so no file holds one) is never rendered through.
+	e = newAdapterEnv(t)
+	p = e.throughAdapter(func() (*contract.Bundle, error) {
+		b := adapterBundle(ifaceRef)
+		b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
+		return b, nil
+	})
+	e.push(e.key, p)
+	e.tick()
+	if r := e.reports(); e.object() != nil || len(r) != 1 || r[0].Outcome != evidence.Insufficient || !e.logged("SecretInBlock") {
+		t.Fatalf("an adapter carrying a credential: object %v, reports %+v, logs %v", e.object(), r, e.logs)
 	}
 
 	e = newAdapterEnv(t)

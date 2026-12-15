@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -69,10 +70,7 @@ func newValidateCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				failed = fmt.Errorf("validation failed with %d error(s)", len(result.Errors))
 			}
 			if agentPromptAsked(cmd) {
-				if err := printAgentPrompts(cmd, validateAsks(result)); err != nil {
-					return err
-				}
-				return failed
+				return cmp.Or(printAgentPrompts(cmd, validateAsks(result)), failed)
 			}
 			if format == "json" {
 				return printJSONExit(cmd, result, failed)

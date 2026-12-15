@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -247,6 +249,60 @@ func TestLadderPlanSetsEditPaths(t *testing.T) {
 	}
 }
 
+// TestCanvasEnvironmentDeniesByDefault: an environment a canvas change adds
+// denies by default, while one that runs keeps its value and a change from
+// any other surface adds none; values that are no map stay for the
+// document check.
+func TestCanvasEnvironmentDeniesByDefault(t *testing.T) {
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging"}}}}
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return nil, nil }, nil}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed})
+	set := map[string]any{"ladders.web.path": []any{"staging", "qa"}, "environments.qa.upstreams": []any{"staging"}}
+	for origin, want := range map[string]bool{block.OriginCanvas: true, "": false} {
+		p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "web", Registry: "reg.io/acme", Origin: origin, Edit: &block.Edit{Set: set}})
+		var next map[string]any
+		_ = yaml.Unmarshal(p.Declarations, &next)
+		m, _ := block.ParsePlatformMap(next)
+		if err != nil || m.Denies("qa") != want || m.Denies("staging") {
+			t.Fatalf("%q: %s %v", origin, p.Declarations, err)
+		}
+	}
+	e := denyNew(block.Edit{Values: map[string]any{"environments": "qa"}}, installed)
+	if e.Values["environments"] != "qa" {
+		t.Fatalf("%v", e.Values)
+	}
+}
+
+// TestObservedFlows: the calls a fleet observed between services, each
+// saying whether a contract declares it, once a source that observes calls
+// was read; none read is no observation.
+func TestObservedFlows(t *testing.T) {
+	snap := &fleet.FleetSnapshot{Sources: []fleet.SourceState{{Kind: fleet.SourceKindMesh, Status: fleet.SourceAvailable}},
+		Services: map[fleet.ServiceKey]*fleet.ServiceRecord{"svc:web": {Name: "web"}},
+		Relationships: []fleet.Relationship{
+			{FromService: "svc:web", ToService: "orders", Provenance: fleet.ProvenanceObserved},
+			{FromService: "api", ToService: "orders", Provenance: fleet.ProvenanceDeclared},
+			{FromService: "api", ToService: "orders", Provenance: fleet.ProvenanceObserved},
+			{FromService: "jobs", ToService: "orders", Provenance: fleet.ProvenanceDeclaredObserved},
+		}}
+	flows, read := observedFlows(snap)
+	want := []block.Flow{{From: "web", To: "orders"}, {From: "api", To: "orders", Declared: true}, {From: "jobs", To: "orders", Declared: true}}
+	if !read || !slices.Equal(flows, want) {
+		t.Fatalf("%v %v", flows, read)
+	}
+	snap.Sources[0].Status = fleet.SourceUnavailable
+	if _, read := observedFlows(snap); read {
+		t.Fatal("an unavailable mesh observes nothing")
+	}
+	if _, read := observedFlows(nil); read {
+		t.Fatal("no fleet")
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	if f := blockFacts(ctx); f.FlowsRead {
+		t.Fatalf("%+v", f)
+	}
+}
+
 // TestLadderPlanRefusesDroppingAFollowedLadder: a platform map that drops a
 // ladder a service still follows is LadderInUse at ladders.<name>, and so
 // is one whose followers cannot be read; one nobody follows is planned.
@@ -307,6 +363,8 @@ func TestLadderFollowers(t *testing.T) {
 	add("orders", "", true)
 	add("warehouse", "analytics", true)
 	add("ghost", "", false)
+	add("starter", "", true)
+	snap.Services["reg.io/acme/starter"].Template = true // a golden path follows no ladder
 	names := func(uses []block.Use) []string {
 		var out []string
 		for _, u := range uses {

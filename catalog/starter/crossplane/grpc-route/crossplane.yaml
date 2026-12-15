@@ -1,0 +1,13 @@
+# The Configuration package of the grpc-route interface: its XRD, which
+# every grpc-route adapter package depends on.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: grpc-route
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: gRPC routes to a service through the Gateway API
+spec:
+  crossplane:
+    version: ">=v2.0.0"

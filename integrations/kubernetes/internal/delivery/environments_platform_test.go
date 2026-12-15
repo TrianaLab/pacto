@@ -356,7 +356,7 @@ func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 	for _, o := range st.state.Objects {
 		kinds = append(kinds, o.Kind)
 	}
-	if !slices.Equal(kinds, []string{"Namespace", "ResourceQuota", "LimitRange", "NetworkPolicy"}) {
+	if !slices.Equal(kinds, []string{"Namespace", "ResourceQuota", "LimitRange", "NetworkPolicy", "NetworkPolicy"}) {
 		t.Fatalf("recorded %v", kinds)
 	}
 	if q := (&corev1.ResourceQuota{}); !pe.has(t, q, "team-a", "pacto-staging") || q.Spec.Hard.Pods().String() != "20" {
@@ -365,7 +365,10 @@ func TestNamespaceGetsTheEnvironmentLimits(t *testing.T) {
 	if np := (&networkingv1.NetworkPolicy{}); !pe.has(t, np, "team-a", "pacto-staging") || len(np.Spec.PolicyTypes) != 2 {
 		t.Fatalf("network policy %+v", np)
 	}
-	if why := pe.r.ensureNamespace(t.Context(), st, svc, "dev", &delivery.Placement{Namespace: "team-a-dev"}); why != "" || len(st.state.Objects) != 5 {
+	if np := (&networkingv1.NetworkPolicy{}); !pe.has(t, np, "team-a", "pacto-staging-dns") || len(np.Spec.Egress) != 1 {
+		t.Fatalf("kube-dns %+v", np)
+	}
+	if why := pe.r.ensureNamespace(t.Context(), st, svc, "dev", &delivery.Placement{Namespace: "team-a-dev"}); why != "" || len(st.state.Objects) != 6 {
 		t.Fatalf("no limits: %q %+v", why, st.state.Objects)
 	}
 	pe.r.Client = interceptor.NewClient(pe.c, interceptor.Funcs{

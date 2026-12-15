@@ -1,0 +1,193 @@
+package catalog
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+)
+
+const (
+	httpRoutePkg = "adapters/http-route/gateway-api/crossplane"
+	grpcRoutePkg = "adapters/grpc-route/gateway-api/crossplane"
+	gatewayPkg   = "adapters/gateway/gateway-api/crossplane"
+)
+
+// adapterRouteXR is a route XR of kind on the adapter Composition comp,
+// for service invoices in staging, with extra spec fields.
+func adapterRouteXR(kind, comp, extra string) string {
+	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: " + kind + "\nmetadata: {name: invoices-route-staging, namespace: team-a, labels: {pacto.trianalab.io/service: invoices, pacto.trianalab.io/environment: staging}}\n" +
+		"spec: {host: invoices.apps.acme.io, visibility: public, port: 9090" + extra + ", crossplane: {compositionRef: {name: " + comp + "}}}"
+}
+
+// sharedGatewayXR is the Gateway resource of gateway service edge-gw in
+// staging, in namespace edge, with a certificate.
+const sharedGatewayXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Gateway\nmetadata: {name: edge-gw-gateway-staging, namespace: edge, labels: {pacto.trianalab.io/service: edge-gw, pacto.trianalab.io/environment: staging}}\n" +
+	"spec: {listeners: [{protocol: https, port: 443, hostname: '*.apps.acme.io'}], tls: {certificate: edge-tls}}"
+
+// TestRouteRuleTakesTheGatewayCertificate: a public route that names a
+// gateway passes the route's own rule, since it takes the gateway's
+// certificate (the kernel checks the gateway has one); one that names
+// neither a certificate nor a gateway is PublicRouteWithoutTLS, on
+// http-route and grpc-route alike.
+func TestRouteRuleTakesTheGatewayCertificate(t *testing.T) {
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}}
+	for _, name := range []string{"http-route", "grpc-route"} {
+		doc := offeringSchema(t, offering(t, name))
+		codes := func(values map[string]any) []refusal.Code {
+			var out []refusal.Code
+			for _, f := range validation.BlockFindings(doc, values, nil, nil, lists) {
+				out = append(out, refusal.Code(f.Code))
+			}
+			return out
+		}
+		if got := codes(map[string]any{"host": "a.apps.acme.io", "visibility": "public", "gateway": "edge-gw", "interface": "api"}); got != nil {
+			t.Errorf("%s: a public route through a gateway: %v", name, got)
+		}
+		if got := codes(map[string]any{"host": "a.apps.acme.io", "visibility": "public"}); !slices.Equal(got, []refusal.Code{refusal.PublicRouteWithoutTLS}) {
+			t.Errorf("%s: a public route with neither: %v", name, got)
+		}
+	}
+}
+
+// TestGatewayRuleRefusesPublicWithoutTLS: a public gateway with no
+// certificate is PublicGatewayWithoutTLS; an internal one or a public one
+// with a certificate passes.
+func TestGatewayRuleRefusesPublicWithoutTLS(t *testing.T) {
+	doc := offeringSchema(t, offering(t, "gateway"))
+	listeners := []any{map[string]any{"protocol": "http", "port": 80, "hostname": "edge.apps.acme.io"}}
+	codes := func(values map[string]any) []refusal.Code {
+		var out []refusal.Code
+		for _, f := range validation.BlockFindings(doc, values, nil, nil, nil) {
+			if refusal.Code(f.Code) != refusal.DependencyOfferingUnchecked { // no sibling configuration resolves here
+				out = append(out, refusal.Code(f.Code))
+			}
+		}
+		return out
+	}
+	if got := codes(map[string]any{"class": "public", "listeners": listeners}); !slices.Equal(got, []refusal.Code{refusal.PublicGatewayWithoutTLS}) {
+		t.Errorf("a public gateway with no tls: %v", got)
+	}
+	if got := codes(map[string]any{"class": "internal", "listeners": listeners}); got != nil {
+		t.Errorf("an internal gateway: %v", got)
+	}
+	if got := codes(map[string]any{"class": "public", "listeners": listeners, "tls": map[string]any{"certificate": "edge-tls"}}); got != nil {
+		t.Errorf("a public gateway with tls: %v", got)
+	}
+}
+
+// TestRouteCompositionKeepsItsOwnGateway: with gateway unset the
+// http-route and grpc-route adapters compose a Gateway of their own and a
+// route whose parentRef is that Gateway, as before shared gateways.
+func TestRouteCompositionKeepsItsOwnGateway(t *testing.T) {
+	t.Parallel()
+	for kind, c := range map[string]struct{ pkg, comp, route string }{
+		"Route":     {httpRoutePkg, "http-route-gateway-api", "HTTPRoute"},
+		"GRPCRoute": {grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute"},
+	} {
+		r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: adapterRouteXR(kind, c.comp, ", tls: {certificate: invoices-tls}"), required: []string{acmeLists}})
+		gw, route := r.composed["Gateway"], r.composed[c.route]
+		if gw == nil || route == nil || gw["spec"].(map[string]any)["gatewayClassName"] != "pacto" {
+			t.Fatalf("%s composed %v", kind, r.composed)
+		}
+		if refs := route["spec"].(map[string]any)["parentRefs"].([]any); len(refs) != 1 || refs[0].(map[string]any)["name"] != "invoices-route-staging" || refs[0].(map[string]any)["namespace"] != nil {
+			t.Errorf("%s parentRefs %v", kind, refs)
+		}
+	}
+}
+
+// TestRouteCompositionAttachesToTheSharedGateway: with gateway set the
+// adapters compose only the route, whose parentRef is the shared Gateway
+// of the gateway service in the same environment, in its namespace, and
+// whose URL is HTTPS because that gateway has a certificate; with no such
+// Gateway resource they compose nothing and say why.
+func TestRouteCompositionAttachesToTheSharedGateway(t *testing.T) {
+	t.Parallel()
+	for kind, c := range map[string]struct{ pkg, comp, route string }{
+		"Route":     {httpRoutePkg, "http-route-gateway-api", "HTTPRoute"},
+		"GRPCRoute": {grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute"},
+	} {
+		xr := adapterRouteXR(kind, c.comp, ", gateway: edge-gw, interface: api")
+		r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists, sharedGatewayXR}})
+		route := r.composed[c.route]
+		if r.composed["Gateway"] != nil || route == nil {
+			t.Fatalf("%s composed %v", kind, r.composed)
+		}
+		refs := route["spec"].(map[string]any)["parentRefs"].([]any)
+		if ref := refs[0].(map[string]any); len(refs) != 1 || ref["name"] != "edge-gw-gateway-staging" || ref["namespace"] != "edge" {
+			t.Errorf("%s parentRefs %v", kind, refs)
+		}
+		if url, _ := r.xr["status"].(map[string]any)["url"].(string); !strings.HasPrefix(url, "https://") {
+			t.Errorf("%s url %s", kind, url)
+		}
+		render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists}}).refused(t, "GatewayMissing")
+	}
+}
+
+// gatewayXR is a Gateway resource of edge-gw on the gatewayApi Composition
+// comp, with extra spec fields.
+func gatewayXR(comp, extra string) string {
+	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Gateway\nmetadata: {name: edge-gw-gateway-staging, namespace: edge, labels: {pacto.trianalab.io/service: edge-gw, pacto.trianalab.io/environment: staging}}\n" +
+		"spec: {listeners: [{protocol: https, port: 443, hostname: '*.apps.acme.io'}, {protocol: http, port: 80, hostname: edge.apps.acme.io}], tls: {certificate: edge-tls}" + extra +
+		", crossplane: {compositionRef: {name: " + comp + "}}}"
+}
+
+// programmedGateway is the observed Gateway, Programmed at address.
+const programmedGateway = "apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: edge-gw-gateway-staging, namespace: edge, annotations: {crossplane.io/composition-resource-name: gateway}}\n" +
+	"status: {addresses: [{type: Hostname, value: lb.example.net}], conditions: [{type: Programmed, status: 'True', reason: Programmed}]}"
+
+// composedRecord is the DNSRecord edge-dns with no target, composed.
+const composedRecord = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: DNSRecord\nmetadata: {name: edge-dns, namespace: edge}\n" +
+	"spec: {name: edge.apps.acme.io, type: CNAME, target: ''}\nstatus: {conditions: [{type: Composed, status: 'True', reason: Composed}]}"
+
+// TestGatewayCompositionComposesOneSharedGateway: each class composes one
+// Gateway on its GatewayClass with a listener per entry, accepting routes
+// from every namespace, the HTTPS ones serving the certificate; with
+// dns.record, once the Gateway reports an address, a DNSEndpoint pointing
+// the record's name at it; a record not composed holds the gateway, and a
+// listener host outside the allowed domains composes nothing.
+func TestGatewayCompositionComposesOneSharedGateway(t *testing.T) {
+	t.Parallel()
+	for class, gatewayClass := range map[string]string{"public": "pacto", "internal": "pacto-internal"} {
+		comp := "gateway-gateway-api-" + class
+		r := render(t, renderCase{pkg: gatewayPkg, composition: comp, xr: gatewayXR(comp, ""), required: []string{acmeLists}})
+		spec := r.composed["Gateway"]["spec"].(map[string]any)
+		listeners := spec["listeners"].([]any)
+		https := listeners[0].(map[string]any)
+		if spec["gatewayClassName"] != gatewayClass || len(listeners) != 2 || https["name"] != "https-443" ||
+			https["tls"].(map[string]any)["certificateRefs"].([]any)[0].(map[string]any)["name"] != "edge-tls-tls" ||
+			https["allowedRoutes"].(map[string]any)["namespaces"].(map[string]any)["from"] != "All" {
+			t.Errorf("%s: Gateway %v", class, spec)
+		}
+		r = render(t, renderCase{pkg: gatewayPkg, composition: comp, xr: gatewayXR(comp, ", dns: {record: edge-dns}"), required: []string{acmeLists, composedRecord}, observed: programmedGateway})
+		ep := r.composed["DNSEndpoint"]
+		if ep == nil || r.xr["status"].(map[string]any)["address"] != "lb.example.net" {
+			t.Fatalf("%s: composed %v, status %v", class, r.composed, r.xr["status"])
+		}
+		e := ep["spec"].(map[string]any)["endpoints"].([]any)[0].(map[string]any)
+		if e["dnsName"] != "edge.apps.acme.io" || e["recordType"] != "CNAME" || !slices.Equal(e["targets"].([]any), []any{"lb.example.net"}) {
+			t.Errorf("%s: endpoint %v", class, e)
+		}
+		r = render(t, renderCase{pkg: gatewayPkg, composition: comp, xr: gatewayXR(comp, ", dns: {record: edge-dns}"), required: []string{acmeLists}, observed: programmedGateway})
+		if c := r.condition("Composed"); r.composed["DNSEndpoint"] != nil || c == nil || c["reason"] != "DNSRecordMissing" {
+			t.Errorf("%s: a record not composed: %v %v", class, r.composed, c)
+		}
+		outside := lists([]string{"example.com"}, nil, nil)
+		render(t, renderCase{pkg: gatewayPkg, composition: comp, xr: gatewayXR(comp, ""), required: []string{outside}}).refused(t, "HostNotAllowed")
+	}
+}
+
+// TestDNSRecordWithoutTargetComposesNoEndpoint: a record with an empty
+// target composes no DNSEndpoint and reads Composed True, for the gateway
+// that names it to point at its address.
+func TestDNSRecordWithoutTargetComposesNoEndpoint(t *testing.T) {
+	t.Parallel()
+	xr := "apiVersion: catalog.pacto.trianalab.io/v1\nkind: DNSRecord\nmetadata: {name: edge-dns, namespace: edge}\n" +
+		"spec: {name: edge.apps.acme.io, type: CNAME, target: '', crossplane: {compositionRef: {name: dns-record-external-dns}}}"
+	r := render(t, renderCase{pkg: "adapters/dns-record/external-dns/crossplane", composition: "dns-record-external-dns", xr: xr, required: []string{acmeLists, dnsEndpointAPI}})
+	if c := r.condition("Composed"); len(r.composed) != 0 || c == nil || c["status"] != "True" || r.xr["status"].(map[string]any)["record"] != "edge.apps.acme.io CNAME" {
+		t.Fatalf("composed %v, Composed %v, status %v", r.composed, c, r.xr["status"])
+	}
+}

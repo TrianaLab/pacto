@@ -42,7 +42,7 @@ func TestPlacementPlanReturnsTheLimitsAsCode(t *testing.T) {
 		t.Fatalf("no map: %v", err)
 	}
 	p, err := plan(BlockCaller{Map: m}, ns)
-	if err != nil || len(p.Render) != 2 || p.Render[1]["kind"] != "NetworkPolicy" || len(p.Notes) != 1 || p.Notes[0].Code != refusal.LimitsUnchecked ||
+	if err != nil || len(p.Render) != 3 || p.Render[1]["kind"] != "NetworkPolicy" || p.Render[2]["kind"] != "NetworkPolicy" || len(p.Notes) != 1 || p.Notes[0].Code != refusal.LimitsUnchecked ||
 		len(p.NeedsPerson) == 0 {
 		t.Fatalf("%+v %v", p, err)
 	}
@@ -113,7 +113,7 @@ func TestPlacementPlanReportsDrift(t *testing.T) {
 		"spec":     map[string]any{"podSelector": map[string]any{}, "policyTypes": []any{"Egress"}}}}
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), ns, np)
 	d := plan(dyn)
-	if d == nil || len(d.Objects) != 2 || d.Objects[0].State != "same" || d.Objects[1].State != "differs" {
+	if d == nil || len(d.Objects) != 3 || d.Objects[0].State != "same" || d.Objects[1].State != "differs" || d.Objects[2].State != "missing" {
 		t.Fatalf("read: %+v", d)
 	}
 	if d := plan(dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())); d.Objects[0].State != "missing" {

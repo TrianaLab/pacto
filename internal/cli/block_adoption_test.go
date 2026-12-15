@@ -315,3 +315,11 @@ func TestSwitchSideNamesThePublisher(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestAdoptionPatchOfAnotherPlan: -o patch on a plan that adopts nothing
+// prints no patch.
+func TestAdoptionPatchOfAnotherPlan(t *testing.T) {
+	if got := adoptionPatch(block.Plan{Kind: block.KindService}); got != "" {
+		t.Errorf("adoptionPatch of a service plan = %q", got)
+	}
+}

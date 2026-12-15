@@ -19,9 +19,12 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 )
+
+const txnFile = "release/release-transaction.json"
 
 func main() {
 	log.SetFlags(0)
@@ -42,7 +45,14 @@ func main() {
 		log.Fatal(err)
 	}
 	changed := readLines(os.Stdin)
-	ev := event{Name: os.Getenv("GITHUB_EVENT_NAME"), HeadRef: os.Getenv("GITHUB_HEAD_REF")}
+	name := os.Getenv("GITHUB_EVENT_NAME")
+	var headTxn, baseTxn []byte
+	if name == "merge_group" {
+		// A missing file reads as no transaction, as in detect.mjs.
+		headTxn, _ = os.ReadFile(txnFile)
+		baseTxn, _ = exec.Command("git", "show", os.Getenv("MQ_BASE")+":"+txnFile).Output()
+	}
+	ev := event{Name: name, VersionPR: versionPR(name, os.Getenv("GITHUB_HEAD_REF"), headTxn, baseTxn)}
 	idx := &index{}
 	if fullReason(changed, ev, m) == "" {
 		if idx, err = loadIndex("."); err != nil {
@@ -96,6 +106,7 @@ func outputs(r result) [][2]string {
 		{"kind_delivery", fmt.Sprint(slices.Contains(r.KindOwn, "delivery"))},
 		{"vitest_related", strings.Join(r.VitestRelated, " ")},
 		{"dashboard_e2e", js(r.DashboardE2E)},
+		{"version_pr", fmt.Sprint(r.VersionPR)},
 	}
 }
 

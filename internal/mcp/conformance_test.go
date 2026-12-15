@@ -34,6 +34,7 @@ var conformancePaths = map[string][]string{
 	"offering not accepted":                                    {"offerings[postgresql]"},
 	"offering acceptance unknown":                              {"offerings[postgresql]"},
 	"public route without TLS":                                 {"values.tls"},
+	"public gateway without TLS":                               {"values.tls"},
 	"UI exposed without login":                                 {"values.ui.login"},
 	"replicas without persistence":                             {"values.persistence"},
 	"offering schema open":                                     {"values"},

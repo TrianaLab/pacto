@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -99,5 +102,15 @@ func TestImportGate(t *testing.T) {
 	c.Start = &block.Start{Import: &missing}
 	if _, err := k.PlanChange(ctx, c); codeOf(err) != refusal.NotFound {
 		t.Fatalf("unknown tag: %v", err)
+	}
+}
+
+// TestSecretApproverWithNoClusterPolicy: a caller whose signing names no
+// policy reads the cluster's; a cluster that serves none leaves nobody to
+// grant a secret exception.
+func TestSecretApproverWithNoClusterPolicy(t *testing.T) {
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}})
+	if who := NewService(nil, nil).secretApprover(ctx, block.Ref{Repo: "reg.io/acme/pg", Digest: "sha256:aa"})(); who != "" {
+		t.Errorf("approver with no policy read = %q", who)
 	}
 }

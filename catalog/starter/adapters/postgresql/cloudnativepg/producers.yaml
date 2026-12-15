@@ -17,3 +17,6 @@ outputs:
   # The connection Secret every class writes; a consumer's workload reads
   # it (Pacto wires it as a connection).
   secret: "{name}-app"
+  # CloudNativePG labels every instance pod cnpg.io/podRole: instance; a
+  # default-deny environment allows a consumer egress there on 5432.
+  endpoint: {port: 5432, protocol: TCP, selector: {cnpg.io/podRole: instance}}
