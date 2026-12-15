@@ -273,6 +273,9 @@ func demoInitCLI(p dashboard.CreateServicePath, in dashboard.CreateServiceInput)
 	if in.Owner != "" {
 		cmd = append(cmd, "--owner", in.Owner)
 	}
+	if d := p.View.OwnerDomain(in.Owner); d != "" {
+		cmd = append(cmd, "--domain", d)
+	}
 	cmd = append(cmd, "--registry", demoDeclareRegistry)
 	for i, tok := range cmd {
 		cmd[i] = shellquote.Quote(tok)
@@ -291,6 +294,9 @@ func demoCreatePlan(who string, p dashboard.CreateServicePath, in dashboard.Crea
 	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 0.1.0\n", in.Name)
 	if in.Owner != "" {
 		fmt.Fprintf(&b, "  owner:\n    team: %s\n", in.Owner)
+	}
+	if d := p.View.OwnerDomain(in.Owner); d != "" { // as the real create does: the team's one domain
+		fmt.Fprintf(&b, "  domain: %s\n", d)
 	}
 	ref, digest, _ := strings.Cut(p.Ref, "@")
 	fmt.Fprintf(&b, "  origin:\n    ref: %s\n    digest: %s\n", ref, digest)

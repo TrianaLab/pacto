@@ -184,6 +184,22 @@ func TestCreatePlanFromGoldenPath(t *testing.T) {
 	}
 }
 
+// TestCreateLandsInTheOwnersDomain (cold test 2, B3): a create that names
+// its owner team's domain declares it, binds it in the intent and recreates
+// it with init --domain, so the service lands beside its team's services.
+func TestCreateLandsInTheOwnersDomain(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.at()
+	plain, _ := e.plan(t, e.createReq(t))
+	req := e.createReq(t)
+	req.Create.Domain = "billing"
+	p, d := e.plan(t, req)
+	if d.bundle.Contract.Service.Domain != "billing" || p.IntentDigest == plain.IntentDigest ||
+		!strings.Contains(p.Create.InitCLI, " --registry "+e.host+"/acme --domain billing") {
+		t.Fatalf("domain %q init %q intent moved %v", d.bundle.Contract.Service.Domain, p.Create.InitCLI, p.IntentDigest != plain.IntentDigest)
+	}
+}
+
 func TestCreateServiceCarriesReadiness(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.at()

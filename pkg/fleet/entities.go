@@ -586,6 +586,20 @@ func (q *Query) domainsOwned(pred func(contract.Owner) bool) map[string]bool {
 	return out
 }
 
+// OwnerDomain is the business domain a service team creates lands in: the
+// one domain the listed services team owns declare, and "" when they declare
+// none or more than one (a person picks it then).
+func (q *Query) OwnerDomain(team string) string {
+	key := contract.Owner{Team: team}.KeyString()
+	domains := q.domainsOwned(func(o contract.Owner) bool { return o.IsKey(key) })
+	for d := range domains {
+		if len(domains) == 1 {
+			return d
+		}
+	}
+	return ""
+}
+
 // ownersInBusinessDomain are the owners claiming a listed service of domain.
 func (q *Query) ownersInBusinessDomain(domain string) map[string]bool {
 	owners := map[string]bool{}
