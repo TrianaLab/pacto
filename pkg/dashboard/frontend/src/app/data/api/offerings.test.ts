@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, pickPage, serviceChoices } = await import('./offerings.ts');
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, serviceChoices } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -106,31 +106,25 @@ describe('the catalog read', () => {
     expect((await factsOf(['pg-paged'])).get('pg-paged')?.total).toBe(40);
   });
 
-  it('pages the picker past 100 declared offerings, each page marked requestable from one consumable read', async () => {
-    const redis = { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' };
-    entities.mockImplementation(async (p: Record<string, unknown>) => {
-      if (p.consumable) return list([{ ...redis, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } }]);
-      if (p.template || p.declaration) return list([]);
-      return list(p.offset ? [redis] : [pg], { total: 250 });
-    });
-    const one = await pickPage(1);
-    expect([one.page, one.total, one.offerings.map((o) => o.n)]).toEqual([1, 250, ['postgresql']]);
-    const three = await pickPage(3);
-    expect([three.page, three.total, three.offerings.map((o) => [o.n, o.requestable])]).toEqual([3, 250, [['redis', true]]]);
-    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ offset: 200, limit: 100 }));
-    // the consumable rows are read once per snapshot, at the server's largest page
-    expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })]]);
+  it('says where an offering works in one wording, its bindings first and then where it was seen available', () => {
+    const row = (adapters: { environment?: string }[]) => offOf({ kind: 'offering', key: 'cache', label: 'cache', implementation: { interface: { name: 'cache' }, adapters } } as never);
+    expect(worksInText(row([{}, { environment: 'prod' }])), 'a default adapter serves every environment').toBe('Works in every environment');
+    expect(worksInText(row([{ environment: 'test' }, { environment: 'prod' }, { environment: 'prod' }]))).toBe('Works in test · prod');
+    expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
+    expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
+    expect(worksInText({}), 'nothing read is unknown, never none').toBe('Where it works is unknown');
   });
 
-  it('marks an offering past the first 500 consumable rows requestable, paging the consumable read to its total', async () => {
-    const redis = { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' };
-    const row = (k: string) => ({ ...redis, key: k, label: k, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } });
+  it('pages only the offerings you can request, every consumable row read once, so the count and the pager agree', async () => {
+    const row = (k: string, category = 'database') => ({ kind: 'offering', key: k, label: k, owner: 'infra', category, consumable: { providers: [provider], providersTotal: 1, providersTruncated: false } });
     entities.mockImplementation(async (p: Record<string, unknown>) => {
-      if (p.consumable) return p.offset ? list([row('redis')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });
-      if (p.template || p.declaration) return list([]);
-      return list(p.offset ? [redis] : [pg], { total: 250 });
+      if (!p.consumable) return list([]);
+      return p.offset ? list([row('o500', 'cache')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });
     });
-    expect((await pickPage(3)).offerings.map((o) => [o.n, o.requestable])).toEqual([['redis', true]]);
+    const one = await requestablePage(1);
+    expect([one.total, one.offerings.length, one.offerings.every((o) => o.requestable)]).toEqual([501, 100, true]);
+    expect((await requestablePage(6)).offerings.map((o) => o.n)).toEqual(['o500']);
+    expect(await requestablePage(1, 'cache')).toMatchObject({ total: 1, offerings: [{ n: 'o500' }] });
     expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })], [expect.objectContaining({ limit: 500, offset: 500 })]]);
   });
 

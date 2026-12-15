@@ -81,7 +81,7 @@ describe('the catalog pages', () => {
     expect(cards.map((c) => c.querySelector('[data-model]')?.getAttribute('data-model')), 'every card leads with its model, the neutral block where its kind has none').toEqual(['offering-database', 'offering-cache', 'offering']);
     expect(cards.every((c) => c.firstElementChild?.classList.contains('ocard-fig'))).toBe(true);
     expect(cards[0].querySelector('[data-cat]')?.textContent).toBe('database · relational');
-    expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Available in test · prod', 'Where it is available is unknown', null]);
+    expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Works in test · prod', 'Where it works is unknown', null]);
     // what you can choose is folded on the card
     expect(cards[0].querySelector('details.ocard-ch > summary')?.textContent).toBe('What you can choose');
     expect(cards[0].querySelector('details.ocard-ch .shape')).not.toBeNull();
@@ -91,17 +91,23 @@ describe('the catalog pages', () => {
     show('#/offerings?cat=database', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational' })], ifaces } });
     expect([...document.querySelectorAll('.off-filt .off-fam a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database&fam=relational']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
+    // a family reads as words, never the schema's camelCase
+    show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [off({ n: 'redis', key: 'redis', cat: 'cache', fam: 'keyValue' })], ifaces } });
+    expect([...document.querySelectorAll('.off-filt .off-fam a')].map((a) => a.textContent?.trim())).toEqual(['key value']);
+    expect(document.querySelector('[data-cat]')?.textContent).toBe('cache · key value');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings?cat=queue', { catalog: { ...cat, offerings: [], ifaces } });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements queue');
   });
 
   it('pages a catalog of 200 offerings: one page of cards, each with its model, and the pager for the rest (13c)', () => {
     const many = Array.from({ length: 100 }, (_, i) => off({ n: `off-${i}`, key: `off-${i}` }));
-    show('#/offerings', { catalog: { ...cat, offerings: many, offTotal: 200 } });
+    show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many, total: 200 } } });
     const cards = document.querySelectorAll('.offcards > article');
     expect(cards).toHaveLength(100);
     expect([...cards].every((c) => c.querySelector('svg.iso-mdl [class]'))).toBe(true);
-    expect(document.querySelector('.pager')?.textContent).toMatch(/200/);
+    expect(document.querySelector('.pager')?.textContent).toMatch(/1–100 of 200 offerings you can request/);
+    expect(document.querySelector('.tabs a')?.textContent, 'the tab counts what the pager pages').toMatch(/200/);
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
@@ -116,10 +122,10 @@ describe('the catalog pages', () => {
   });
 
   it('Start a new service: each golden path with Start from it, the found ones left to Build (M16 phase 10)', () => {
-    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', sig: '', created: 0, shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
     expect(document.body.textContent).toContain('A golden path is a template for starting a new service.');
-    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create']]);
-    expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the golden path model').toEqual(['golden-path']);
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create'], ['Start from it', '#/golden-paths/agent-service/create']]);
+    expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
   // the demo's postgresql: an enum, a range, a boolean, a nested integer and a sensitive field, with the server's snippet

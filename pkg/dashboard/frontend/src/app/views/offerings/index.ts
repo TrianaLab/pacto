@@ -6,7 +6,7 @@ import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
 import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
 import { readMap } from '../../data/api/arrives.ts';
-import { filteredOfferings, catalogWithFacts, pickPage, withEntries, goldenPath, goldenPathPage, offering, offeringPage, myServices, requestStatus } from '../../data/api/offerings.ts';
+import { requestablePage, catalogWithFacts, withEntries, goldenPath, goldenPathPage, offering, offeringPage, myServices, requestStatus } from '../../data/api/offerings.ts';
 
 import ViewOfferings from './ViewOfferings.svelte';
 import ViewOffering from './ViewOffering.svelte';
@@ -30,15 +30,14 @@ export const pages = [
     },
   }),
   page({
-    // past one page of declared offerings the Offerings tab pages them by the server's offsets (?pk=), as the picker does
+    // the cards are the offerings you can request, paged (?pk=) and filtered by interface category or family (?cat=, ?fam=)
     match: (r) => offerings(r) && !name(r), view: ViewOfferings,
     load: async (r) => {
       const pk = pageParam('pk', Infinity, r.query);
-      // an interface category or family (?cat=, ?fam=) is the server's filter over every page
-      const cat = r.query.get('cat') ?? '', fam = r.query.get('fam') ?? '';
-      const [c, pg, ifaces, f, mine] = await Promise.all([catalogWithFacts(), pk > 1 && !cat && !fam ? pickPage(pk) : null, readInterfaces(), cat || fam ? filteredOfferings(cat, fam) : null, myServices()]);
-      const offs = f ? { offerings: f.offerings, offTotal: f.total } : pg ? { offerings: pg.offerings } : {};
-      return { catalog: { ...c, ...offs, ifaces }, mine };
+      const [c, req, ifaces, mine] = await Promise.all([catalogWithFacts(), requestablePage(pk, r.query.get('cat') ?? '', r.query.get('fam') ?? '').catch(() => null), readInterfaces(), myServices()]);
+      // a card the catalog already read keeps its facts
+      const byKey = new Map(c.offerings.map((o) => [o.key, o]));
+      return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byKey.get(o.key) ?? o) } }, mine };
     },
   }),
   page({

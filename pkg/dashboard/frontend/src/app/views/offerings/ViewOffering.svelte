@@ -30,7 +30,7 @@
   import type { Implementation } from '../../data/api/canonical.ts';
   import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { offeringCode, requestHref, usedByText, withFacts, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -48,8 +48,8 @@
   // each service once, so the table's rows equal Used by (an item per version or environment folds into its service)
   const cs = $derived((d?.consumers.items ?? []).filter((c, i, all) => all.findIndex((x) => x.consumer.label === c.consumer.label) === i).map((c) => ({ ...c, _muted: false })));
   const envs = $derived(d?.availability.byEnvironment ?? []);
-  // where it works, from its bindings: a default adapter serves every environment; otherwise the environments it runs in
-  const worksIn = $derived(page?.d?.entity.implementation?.adapters.some((b) => !b.environment) ? 'every environment' : envs.length ? envs.map((e) => e.environment || 'unnamed environment').join(' · ') : d ? 'no environment yet' : 'unknown');
+  // where it works, in the card's wording: its bindings first, then where it was seen available
+  const works = $derived(o ? worksIn(o) : 'unknown');
   // the offering's 30-day cost in each currency an OpenCost source reports for it (none: every figure Unknown)
   const costAm = $derived((page?.cost?.items ?? []).find((r) => !r.unknown && o && (r.key === o.key || r.key.replace(/^offering:/, '').split('/').pop() === o.n))?.amounts ?? []);
   const costSrc = (cur: string) => (page?.cost?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');
@@ -83,7 +83,7 @@
     {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => t.k).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks)}{:else}<Impl {impl} {name} {asks} />{/if}
     {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto holds, so what teams ask for is its own parameters.`}</p>{/if}
     {#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}
-    {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>Works in: {worksIn}.</p>{/if}
+    {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>{o ? worksInText(o) : 'Where it works is unknown'}.</p>{/if}
     <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="producer" text="producer" /> version drops</h2><p class="more">Which fields the next version drops is unknown until a next version is published: Pacto then compares it with the installed one. Requests keep working on the installed version.</p></section>
     {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}
   {:else if tab === 'history'}
@@ -91,7 +91,7 @@
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
     {#if o.summary}<p class="purpose">{o.summary}</p>{/if}
-    <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => t.k).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{worksIn}</dd>{/if}</dl>
+    <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => t.k).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
     </Fig>{/snippet}
