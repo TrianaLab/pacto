@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -75,25 +75,20 @@
   const reframe = () => { touched = false; vb = L.vb; fit(); if (svgEl) scale = scaleOf(vb); framedSay = `Every model shows, ${sc.nodes.length}.`; };
   // a scene already framed in the edit mode keeps the camera while what it draws still fits (cold test 2 C6: a publish
   // re-framed the drawing until its labels were too small to read)
-  // cold test 3 C11: in the edit mode a scene that outgrows the camera zooms out no further than EDIT_MIN px per unit
-  // (labels stay readable): past it the camera keeps its scale and moves to show what it can of the new scene; and a
-  // stage that shrinks or grows (the status under it wraps) keeps the scale, cropping round the middle
-  const EDIT_MIN = 0.9;
+  // cold test 3 C11: in the edit mode a scene that outgrows the camera after an edit zooms out no further than EDIT_MIN
+  // (geo.ts grown: labels stay readable), and a stage that shrinks or grows (the status under it wraps) keeps the scale
+  // (geo.ts resized). Until the first edit (Scene.fresh) every new scene is framed whole, whatever its scale, so a
+  // newcomer entering a large scope sees all of it as its neighbours and labels are read (the x1000 stress check)
   let scale = 0;
-  const scaleOf = (b: readonly number[]) => { const sr = svgEl!.getBoundingClientRect(); return Math.min(sr.width / b[2], sr.height / b[3]); };
-  const keepScale = (cur: readonly number[], v: readonly number[], s: number) => {
-    const sr = svgEl!.getBoundingClientRect(), w = sr.width / s, h = sr.height / s;
-    const at = (o: number, size: number, vo: number, vs: number) => (vs <= size ? Math.min(Math.max(o, vo + vs - size), vo) : vo + vs / 2 - size / 2);
-    return [at(cur[0] + cur[2] / 2 - w / 2, w, v[0], v[2]), at(cur[1] + cur[3] / 2 - h / 2, h, v[1], v[3]), w, h];
-  };
+  const scaleOf = (b: readonly number[]) => { const sr = svgEl!.getBoundingClientRect(); return scaleIn(sr.width, sr.height, b); };
   $effect(() => {
     if (!edit || !svgEl) return;
-    const ro = new ResizeObserver(() => { if (scale && svgEl!.getBoundingClientRect().height > 0) { const cur = untrack(() => vb); vb = keepScale(cur, cur, scale); } });
+    const ro = new ResizeObserver(() => { const sr = svgEl!.getBoundingClientRect(); if (scale && sr.height > 0) vb = resized(sr.width, sr.height, untrack(() => vb), untrack(() => L.vb), scale); });
     ro.observe(svgEl); return () => ro.disconnect();
   });
   $effect(() => {
-    const v = L.vb; if (touched || (edit && framed && fits(untrack(() => vb), v))) return;
-    if (edit && framed && svgEl && scale && scaleOf(v) < EDIT_MIN) { vb = keepScale(untrack(() => vb), v, Math.max(EDIT_MIN, Math.min(scale, scaleOf(untrack(() => vb))))); return; }
+    const v = L.vb, settled = edit && framed && !sc.fresh; if (touched || (settled && fits(untrack(() => vb), v))) return;
+    if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }
     vb = v; framed = !!sc.nodes.length;
     requestAnimationFrame(() => {
       if (!svgEl) return;

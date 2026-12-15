@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
-import { scene, fits, ladderStack, sat, shapeOf, SHAPE, plateLines, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
@@ -453,5 +453,27 @@ describe('the builder\'s drawing (cold test 2 C6)', () => {
   it('keeps the camera while the new drawing still fits the view', () => {
     expect(fits([0, 0, 100, 100], [10, 10, 50, 50])).toBe(true);
     expect(fits([0, 0, 100, 100], [10, 10, 95, 50])).toBe(false);
+  });
+  // cold test 3 C11 and the x1000 stress: the edit mode's camera, for a stage of 400 x 500 px
+  it('an edit that outgrows the camera zooms out no further than the floor, and never zooms in', () => {
+    // framed at 1 px per unit; the scene doubles: the floor holds and the camera moves
+    expect(scaleIn(400, 500, grown(400, 500, [0, 0, 400, 500], [0, 0, 800, 1000])!)).toBeCloseTo(EDIT_MIN);
+    // a scene that still reads above the floor is framed whole
+    expect(grown(400, 500, [0, 0, 400, 500], [0, 0, 420, 520])).toBeNull();
+    // a scope framed whole on entry under the floor keeps its scale on an edit, never jumps in to the floor
+    expect(scaleIn(400, 500, grown(400, 500, [0, 0, 800, 1000], [0, 0, 900, 1100])!)).toBeCloseTo(0.5);
+  });
+  it('a stage that shrinks keeps a scene shown whole in view, and returns to its scale when it grows back', () => {
+    const scene = [0, 0, 800, 600];
+    // framed at 0.5 in 400 x 500, the stage narrows to 200 x 500: everything still shows, at 0.25
+    const narrow = resized(200, 500, [0, -200, 800, 1000], scene, 0.5);
+    expect(fits(narrow, scene)).toBe(true);
+    expect(scaleIn(200, 500, narrow)).toBeCloseTo(0.25);
+    // wide again: back to the scale it was framed at
+    expect(scaleIn(400, 500, resized(400, 500, narrow, scene, 0.5))).toBeCloseTo(0.5);
+    // a status line wraps under a scene with room to spare: the scale holds
+    expect(scaleIn(400, 460, resized(400, 460, [0, -200, 800, 1000], scene, 0.5))).toBeCloseTo(0.5);
+    // a camera that shows part of the scene (an edit past the floor) keeps its scale whatever the stage does
+    expect(scaleIn(200, 500, resized(200, 500, [0, 0, 400, 500], [0, 0, 900, 900], 1))).toBeCloseTo(1);
   });
 });
