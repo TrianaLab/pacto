@@ -428,6 +428,21 @@ member_platform() {
   vc -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" --dry-run=client -o yaml | vc apply -f - >/dev/null
   eventually 60 vc apply -f "$WORK/cluster-issuer.yaml" >/dev/null || fail "the member's cert-manager never accepted the ClusterIssuer e2e-ca"
   pass "the member's ClusterIssuer e2e-ca is in place"
+  # The member's public proxy Service takes no node ports, which kind's
+  # MetalLB never uses. Envoy Gateway creates that Service by server-side
+  # apply, which vcluster's create redirect (verb create only) does not see,
+  # so vcluster recreates it with the host's cluster IP while Envoy Gateway
+  # writes it too; the virtual API server then keeps the host's node port
+  # allocated with no owner, the syncer cannot copy it back ("provided port
+  # is already allocated") and the Service gets no address, so the Gateway
+  # is not Programmed, until the node-port repair loop frees the port about
+  # ten minutes later: the adapter's ReadyBound.
+  # ponytail: harness-only; a product fix needs vcluster to redirect
+  # server-side applies of Services (loft-sh/vcluster pkg/server/filters/service.go).
+  nodeports() { vc -n "$IDP_NS" patch envoyproxies.gateway.envoyproxy.io pacto --type=merge \
+    -p '{"spec":{"provider":{"kubernetes":{"envoyService":{"allocateLoadBalancerNodePorts":false}}}}}' >/dev/null 2>&1; }
+  eventually 60 nodeports || fail "the member's EnvoyProxy pacto never took allocateLoadBalancerNodePorts false"
+  pass "the member's public proxy Service allocates no node ports"
 }
 # route_up — payments' route and certificate read Ready in the member, a
 # person approving each member promote held for them, and GET
@@ -444,7 +459,7 @@ route_up() {
       member_trust_row
       joinsign_person "approve-$i" member approve-intent -email bob@acme.test -intent "$id"
     fi
-    [ "$i" != 200 ] || fail "payments' route and certificate never read Ready in the member: $(vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>&1 | jq -c '[.items[]? | {k: .kind, n: .metadata.name, c: .status.conditions}]')"
+    [ "$i" != 200 ] || { member_gateway_diag; fail "payments' route and certificate never read Ready in the member: $(vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>&1 | jq -c '[.items[]? | {k: .kind, n: .metadata.name, c: .status.conditions}]')"; }
     sleep 3
   done
   svc="$(vc -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[0].metadata.name}')"
@@ -467,7 +482,7 @@ route_up() {
   waits="$(vc -n "$IDP_NS" logs deploy/pacto-operator-crossplane-adapter 2>/dev/null | grep -E 'waiting for the change|did not read Ready' || true)"
   [ -z "$waits" ] || printf '  adapter: %s\n' "${waits//$'\n'/$'\n'  adapter: }"
   stuck="$(grep -F 'did not read Ready or Failed within the bound' <<<"$waits" || true)"
-  [ -z "$stuck" ] || fail "the member's crossplane adapter waited out its ReadyBound on a change: $stuck; the member's Gateways: $(vc get gateways.gateway.networking.k8s.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", class: .spec.gatewayClassName, addresses: .status.addresses, conditions: [.status.conditions[]? | {type, status, reason, message, lastTransitionTime}], listeners: [.status.listeners[]? | {name, conditions: [.conditions[]? | {type, status, reason, lastTransitionTime}]}]}]'); its Certificates: $(vc get certificates.cert-manager.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, secret: .spec.secretName, conditions: [.status.conditions[]? | {type, status, reason, lastTransitionTime}]}]')"
+  [ -z "$stuck" ] || { member_gateway_diag; fail "the member's crossplane adapter waited out its ReadyBound on a change: $stuck; the member's Gateways: $(vc get gateways.gateway.networking.k8s.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", class: .spec.gatewayClassName, addresses: .status.addresses, conditions: [.status.conditions[]? | {type, status, reason, message, lastTransitionTime}], listeners: [.status.listeners[]? | {name, conditions: [.conditions[]? | {type, status, reason, lastTransitionTime}]}]}]'); its Certificates: $(vc get certificates.cert-manager.io -A -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, secret: .spec.secretName, conditions: [.status.conditions[]? | {type, status, reason, lastTransitionTime}]}]')"; }
   pass "the member's crossplane adapter read every change of payments Ready within its bound"
   # Where the member's operations spent their time, for the run's timing.
   vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null | jq -r '.items[] | "  timeline: \(.metadata.name) \(.spec.type | split("/") | last) created \(.metadata.creationTimestamp) \([.status.conditions[]? | "\(.type)=\(.status) \(.lastTransitionTime) \(.reason)"] | join(", "))"' 2>/dev/null || true
