@@ -254,3 +254,24 @@ func TestFleetReadGaps(t *testing.T) {
 		t.Fatal("an unread service may run anywhere")
 	}
 }
+
+// TestBlockUsesCountsTheRoutesBehindAGateway: the routes whose
+// values.gateway names a gateway service are its uses, each naming its
+// route; a service with no contract read routes nothing.
+func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
+	snap := usesSnap()
+	edge, shop, blank := NewServiceKeyDomain("reg.io/acme", "edge-gw"), NewServiceKey("shop"), NewServiceKey("blank")
+	route := func(name, gw string) contract.Configuration {
+		return contract.Configuration{Name: name, Values: map[string]any{"gateway": gw}}
+	}
+	snap.Services[edge] = &ServiceRecord{Key: edge, Name: "edge-gw"}
+	snap.Services[shop] = &ServiceRecord{Key: shop, Name: "shop", Revisions: []RevisionKey{"s1"}}
+	snap.Services[blank] = &ServiceRecord{Key: blank, Name: "blank", Revisions: []RevisionKey{"b1"}}
+	snap.Revisions["s1"] = &ContractRevision{Key: "s1", ServiceKey: shop, Version: "1.0.0",
+		Contract: &contract.Contract{Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}}
+	snap.Revisions["b1"] = &ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	uses, err := BlockUses(snap, block.KindService, block.Ref{Repo: "reg.io/acme/edge-gw"})
+	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop route route-a", Route: "route-a"}, {Service: "shop", Place: "shop route route-b", Route: "route-b"}}) {
+		t.Fatalf("%+v %v", uses, err)
+	}
+}

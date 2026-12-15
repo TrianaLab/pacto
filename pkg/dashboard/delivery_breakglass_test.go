@@ -45,3 +45,13 @@ func TestBreakGlassReadErrors(t *testing.T) {
 		t.Errorf("unlisted: %d", code)
 	}
 }
+
+// TestBreakGlassListsOpenGrants: a read that lists answers the open grants,
+// none when nothing was granted.
+func TestBreakGlassListsOpenGrants(t *testing.T) {
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	code, body := call(t, http.MethodGet, startDelivery(t, &fakeDelivery{}, auth, true, nil)+"/api/delivery/breakglass", nil)
+	if g, ok := body["grants"].([]any); code != http.StatusOK || !ok || len(g) != 0 {
+		t.Fatalf("%d %s", code, body)
+	}
+}
