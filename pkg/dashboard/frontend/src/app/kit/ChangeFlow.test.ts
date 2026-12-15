@@ -12,7 +12,7 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[] }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[] }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -138,6 +138,19 @@ describe('ChangeFlow', () => {
     const opts = [...dr.querySelectorAll<HTMLInputElement>('[data-cf-from] input[type=radio]')];
     opts[1].click(); flushSync();
     expect(dr.querySelector('[data-cf-gone]')!.textContent, 'warns before the preview goes').toContain('removes the temporary environment pv-1');
+  });
+
+  it('C8: the review button and its reason come from one check: closed, with the reason beside it, never a code', () => {
+    const { q } = put({ sentences: [{ text: 'x' }], blocked: 'http-route needs its host: select it and fill it in.' });
+    expect(q<HTMLButtonElement>('[data-cf-review]')!.disabled).toBe(true);
+    expect(q('[data-cf-blocked]')!.textContent).toBe('http-route needs its host: select it and fill it in.');
+  });
+
+  it('C8: says where a route answers and who must accept it, under What changes', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], notes: ['http-route answers at https://webhooks.apps.example.io/ through edge-gateway.'] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-note]')!.textContent).toBe('http-route answers at https://webhooks.apps.example.io/ through edge-gateway.');
   });
 
   it('C7: one ship action: the review offers to publish exactly what the preview runs instead', async () => {

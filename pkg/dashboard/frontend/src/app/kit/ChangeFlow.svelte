@@ -26,8 +26,8 @@
   // checks: what would be flagged after publishing, said before it (cold test 3, C9): a plain sentence and one fix each;
   // callers: the services that call this one, named in What changes even when none of them needs a change
   export type Check = { code: string; text: string; fix?: string };
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[] };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null, bases = {}, checks = [], callers = [] }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[] };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [] }: Props = $props();
   // one row per sentence: two resources that raise the same check read once
   const warns = $derived(checks.filter((x, i) => checks.findIndex((y) => y.text === x.text) === i));
   let useFrom = $state(false);
@@ -57,7 +57,7 @@
   {#if !n}<p class="empty" data-cf-empty>Nothing to publish</p>{:else}
   <ol class="rows cf-sents" aria-label="The change">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
-  {#if version}<p class="more" data-cf-version>{version}</p>{/if}
+  {#if version}<p class="more" data-cf-version>{version}</p>{/if}{#each notes as x (x)}<p class="more" data-cf-note>{x}</p>{/each}
   <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `It also affects ${andList(reached)}.` : callers.length ? `${andList(callers)} ${callers.length === 1 ? 'calls' : 'call'} ${name}; none of them needs a change.` : 'No other service is affected.'}{grade ? ` ${grade === 'NON_BREAKING' ? 'Nothing that is published breaks.' : grade === 'BREAKING' ? 'It breaks what is published: the services that use it need a change too.' : 'It may break what is published.'}` : ''}{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri="OK"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">{warns.length ? 'Ready to publish. Know this first:' : 'Ready to publish: Pacto checked the change and found no problem.'}</span></li>{/if}{#each warns as w (w.text)}<li data-tri="Warning" data-cf-check={w.code}><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">{w.text}{#if w.fix}{' '}<b>Fix:</b> {w.fix}{/if}</span></li>{/each}</ul>
@@ -75,7 +75,7 @@
     <p class="actions"><a class="btn" href={withQ('#/audit', { q: res.digest || (res.ref.split('/').pop() ?? name), focus: res.digest })} data-cf-audit="1">See in Audit log</a>{#if away(home)}<a class="btn" href={home} data-cf-home="1">Open {name}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
-  <div class="actions"><button type="button" class="btn{n ? ' primary' : ''}" data-cf-review="1" disabled={!n || flow.busy} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</button></div>
+  <div class="actions"><button type="button" class="btn{n ? ' primary' : ''}" data-cf-review="1" disabled={!n || flow.busy || !!blocked} aria-describedby={blocked ? 'cf-blocked' : undefined} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</button>{#if blocked && n}<p class="more" id="cf-blocked" role="status" data-cf-blocked>{blocked}</p>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

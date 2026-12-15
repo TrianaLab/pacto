@@ -336,7 +336,9 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
 export function withGateways(s: Sch, gws: readonly string[]): Sch {
   if (!gws.length || !s.properties?.gateway) return s;
-  return { ...s, properties: { ...s.properties, gateway: { ...s.properties.gateway, enum: [...gws] } } };
+  // the gateway first: the fields it covers depend on it (cold test 3, C8)
+  const { gateway, ...rest } = s.properties;
+  return { ...s, properties: { gateway: { ...gateway, enum: [...gws] }, ...rest } };
 }
 // the version a plan publishes: service.version in its declarations; '' when they name none
 export const versionOf = (decl: string) => /^service:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*["']?([^\s"']+)/m.exec(decl)?.[1] ?? '';

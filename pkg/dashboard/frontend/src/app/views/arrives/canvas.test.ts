@@ -355,9 +355,11 @@ describe('the canvas model (#452 Lane M)', () => {
   });
 
   it('B6: a route\'s gateway field picks from the shared gateways', () => {
-    const s = { type: 'object', properties: { gateway: { type: 'string' }, host: { type: 'string' } } };
+    const s = { type: 'object', properties: { host: { type: 'string' }, gateway: { type: 'string' } } };
     expect(withGateways(s, ['edge-gateway']).properties!.gateway.enum).toEqual(['edge-gateway']);
     expect(withGateways(s, []).properties!.gateway.enum).toBeUndefined();
+    // cold test 3, C8: the gateway comes first in the form, since what it covers depends on it
+    expect(Object.keys(withGateways(s, ['edge-gateway']).properties!)[0]).toBe('gateway');
   });
 
   it('B3/C5: reads the version a plan publishes; C2: fills in the Secret name', () => {
