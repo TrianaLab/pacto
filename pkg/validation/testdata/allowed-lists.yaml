@@ -2,7 +2,8 @@
 # closed with x-pacto-allowed: <list>, the installation's list (absent: no
 # list was read) and what follows: pass, or the code that refuses it. The
 # Go checker and the reference compositions both read this table: a case
-# with a code composes nothing, a pass composes the object.
+# with a code composes nothing, a pass composes the object. No composition
+# re-checks a storage location: the Go checker alone reads those rows.
 cases:
   - {name: host under an allowed domain, list: domains, allowed: [apps.acme.io], value: invoices.apps.acme.io, want: pass}
   - {name: host equal to an allowed domain, list: domains, allowed: [apps.acme.io], value: apps.acme.io, want: pass}
@@ -22,3 +23,7 @@ cases:
   - {name: model outside the list, list: models, allowed: [granite-3-1-8b], value: gpt-oss-20b, want: ClassNotOffered}
   - {name: empty model list, list: models, allowed: [], value: granite-3-1-8b, want: ClassNotOffered}
   - {name: unread model list, list: models, value: granite-3-1-8b, want: ALLOWED_LIST_UNCHECKED}
+  - {name: allowed storage location, list: storage-locations, allowed: [default], value: default, want: pass}
+  - {name: storage location outside the list, list: storage-locations, allowed: [default], value: offsite, want: StorageLocationNotAllowed}
+  - {name: empty storage location list, list: storage-locations, allowed: [], value: default, want: StorageLocationNotAllowed}
+  - {name: unread storage location list, list: storage-locations, value: default, want: ALLOWED_LIST_UNCHECKED}

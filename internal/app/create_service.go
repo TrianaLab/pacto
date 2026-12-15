@@ -672,7 +672,7 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 }
 
 // allowedCodes are the refusals of a value outside an installation list.
-var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed}
+var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed, refusal.StorageLocationNotAllowed}
 
 // checkAllowed checks in's values, once and for each environment the
 // document declares, against the allowed lists of the installation that

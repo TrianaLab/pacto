@@ -417,7 +417,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-name-err]')).toHaveCount(0);
   });
 
-  test('[UC-SERVICE-BUILD] happy: C3 Back up this database puts a backup on it with its schedule and a storage location picked from a list', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] happy: C3 M6 Back up this database puts a backup on it with its schedule and a storage location picked from the installation\'s list', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
@@ -428,6 +428,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-msg]')).toContainText('backs up postgresql');
     const loc = view(page).locator('.cb-side select[name$="storageLocation"]');
     await expect(loc, 'a list with a default').toHaveValue('default');
+    // M6: the choices are the storage locations the installation allows (detected.json), never a guess
+    await expect.poll(() => loc.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean))).toEqual(['default', 'offsite']);
   });
 
   test('[UC-SERVICE-BUILD] happy: B5 a database with a backup links to its page from the builder and the service page, and the palette finds its restore', async ({ page }) => {

@@ -33,7 +33,8 @@ const MaxAllowed = 50
 // AllowedAd is the installation's allowed lists, by name: the values an
 // offering field closed with x-pacto-allowed may take there. They come from
 // the chart values platform.allowed.domains, platform.allowed.issuers and the names of
-// platform.allowed.identityProviders and platform.allowed.models; issuer URLs, client IDs and secret
+// platform.allowed.identityProviders, platform.allowed.models and
+// platform.allowed.storageLocations; issuer URLs, client IDs and secret
 // references stay in the ConfigMap the compositions read. Each list is
 // sorted and holds at most MaxAllowed values on read; an empty list allows
 // nothing.
@@ -42,6 +43,7 @@ type AllowedAd struct {
 	Issuers           []string `json:"issuers,omitempty"`
 	IdentityProviders []string `json:"identityProviders,omitempty"`
 	Models            []string `json:"models,omitempty"`
+	StorageLocations  []string `json:"storageLocations,omitempty"`
 }
 
 // OfferingsAd is what an installation's inferred-offering producer
@@ -156,7 +158,8 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 	d := &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
 		Source: "the operator's installation block in " + source, Identity: inst.SnapshotKeyID}
 	if a := inst.Allowed; a != nil {
-		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models)}
+		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models),
+			StorageLocations: slices.Clone(a.StorageLocations)}
 	}
 	if b := inst.Blocks; b != nil {
 		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs), RequirePostQuantum: b.RequirePostQuantum,
@@ -223,7 +226,7 @@ func sanitizeInstallation(inst *Installation) {
 	}
 	inst.ProviderConfigKinds = cleanAll(inst.ProviderConfigKinds, envoffering.MaxProviderConfigs)
 	if a := inst.Allowed; a != nil {
-		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders, &a.Models} {
+		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders, &a.Models, &a.StorageLocations} {
 			*l = cleanAll(slices.Sorted(slices.Values(*l)), MaxAllowed)
 		}
 	}

@@ -625,13 +625,17 @@
     say(`${b.name} backs up ${n.name}${b.values?.schedule ? `, ${cronWords(b.values.schedule) ? cronWords(b.values.schedule).replace(/^E/, 'e').replace(/^O/, 'o') : `on the schedule ${b.values.schedule} (UTC)`}` : ''}${b.values?.retentionDays ? `, kept ${b.values.retentionDays} days` : ''}. Change it on the right.`);
     sel = b.id;
   }
-  // the storage locations a backup may use: the platform's default first, then the one its catalog shows as an example
-  const storageLocations = (o: Off) => [...new Set(['default', ...o.tune.filter((t) => /storageLocation$/i.test(t.k)).flatMap((t) => [t.def, t.p?.example].filter((x): x is string => typeof x === 'string' && !!x))])];
+  // the storage locations a backup may use: the installation's allowed list when the fleet read one (cold test 2 M6),
+  // else the platform's default first, then the one its catalog shows as an example
+  const storageLocations = (o: Off) => {
+    const ts = o.tune.filter((t) => /storageLocation$/i.test(t.k)), al = ts.flatMap((t) => (t.p?.allowed ?? []).flatMap((a) => a.values));
+    return [...new Set(al.length ? al : ['default', ...ts.flatMap((t) => [t.def, t.p?.example].filter((x): x is string => typeof x === 'string' && !!x))])];
+  };
   // the schema the side panel's form draws: a route's gateway picks from the shared gateways, a storage location from
   // the backup's locations
   // C4: the host a certificate on a block names, suggested from that block and the installation's allowed domains
   const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))]) : ''; };
-  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: 'default' }; } return sc; };
+  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
   // the form checks its values as they are typed (POST /api/block/check), so the review never says OK over an error
   const checkOf = (o: Off) => { const ref = configsOf(o)[0]?.ref; return ref ? (v: Record<string, unknown>) => checkValues(ref, v) : null; };
 </script>

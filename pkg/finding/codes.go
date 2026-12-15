@@ -124,6 +124,7 @@ const (
 	CodeHostNotAllowed              Code = Code(refusal.HostNotAllowed)              // a host outside the installation's allowed domains
 	CodeIssuerNotAllowed            Code = Code(refusal.IssuerNotAllowed)            // an issuer outside the installation's allowed issuers
 	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
+	CodeStorageLocationNotAllowed   Code = Code(refusal.StorageLocationNotAllowed)   // a backup storage location outside the installation's list
 	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
 	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
 	CodePublicGatewayWithoutTLS     Code = Code(refusal.PublicGatewayWithoutTLS)     // a public gateway with no TLS
@@ -275,6 +276,7 @@ var registry = map[Code]codeMeta{
 	CodeHostNotAllowed:                 {CategoryConfigurationViolation, SeverityError},
 	CodeIssuerNotAllowed:               {CategoryConfigurationViolation, SeverityError},
 	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
+	CodeStorageLocationNotAllowed:      {CategoryConfigurationViolation, SeverityError},
 	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
 	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
 	CodePublicGatewayWithoutTLS:        {CategoryConfigurationViolation, SeverityError},

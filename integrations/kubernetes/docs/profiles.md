@@ -310,7 +310,7 @@ digest and is refused over a running install. See
 | `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
 | `platform.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
 | `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; static keys are refused, so grant the zone through `platform.externalDNS.serviceAccountAnnotations` |
-| `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders`, `platform.allowed.models` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
+| `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders`, `platform.allowed.models`, `platform.allowed.storageLocations` | The installation's allowed lists. The operator advertises the names and the provision gate checks them. The chart renders all but `storageLocations` into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
 
 ## Combine scope namespace and platform
 
