@@ -23,3 +23,18 @@ func TestShowcaseValid(t *testing.T) {
 		}
 	}
 }
+
+// TestSummaryWords: a new version says "the chargebacks service", never
+// "chargebacks service service"; a published version keeps its words.
+func TestSummaryWords(t *testing.T) {
+	s, _ := ByName("chargebacks-service")
+	for v, want := range map[string]string{s.Version(0): "The chargebacks service service of the payments domain", s.Version(2): "The chargebacks service of the payments domain"} {
+		b, _, err := s.Bundle(v, "", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Contract.Service.Summary; got != want {
+			t.Errorf("%s: summary %q, want %q", v, got, want)
+		}
+	}
+}
