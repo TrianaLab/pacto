@@ -610,3 +610,19 @@ func TestOfferingRowSummary(t *testing.T) {
 		t.Errorf("summaries = %q / %q", rows["postgresql"].Summary, rows["queue"].Summary)
 	}
 }
+
+// C5 (cold test 3): two providers of one offering with different summaries
+// give the offering row the same summary on every read, the first provider's
+// by service key, never whichever the snapshot's map yields first.
+func TestOfferingRowSummaryStable(t *testing.T) {
+	for range 30 {
+		pg := svc24("pg", "16.1.0", "postgresql")
+		pg.Service.Summary = "Primary relational database"
+		ha := svc24("pg-ha", "1.0.0", "postgresql")
+		ha.Service.Summary = "Highly available PostgreSQL"
+		q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{ociRev(acme, ha, nil), ociRev(acme, pg, nil)}})
+		if got := offeringRows(t, q, EntityFilter{})["postgresql"].Summary; got != "Primary relational database" {
+			t.Fatalf("postgresql summary = %q, want the first provider's by key", got)
+		}
+	}
+}

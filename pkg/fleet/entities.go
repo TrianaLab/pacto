@@ -1049,7 +1049,9 @@ type offeringListMemo struct {
 func (q *Query) buildOfferingList() offeringListMemo {
 	by := map[string]*EntityRef{}
 	facts := q.offeringFactsByName()
-	for _, s := range q.snap.Services {
+	// in key order: the summary is the first declaring provider's on every read (cold test 3, C5)
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		s := q.snap.Services[k]
 		if s.Offering == "" || s.Inferred() {
 			continue
 		}
