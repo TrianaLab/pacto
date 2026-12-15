@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, attachTip, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -446,5 +446,22 @@ describe('the canvas model (#452 Lane M)', () => {
     edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, a.id, d.id, PAIRS));
     const at = scopeLayout(c, a.id);
     expect(Math.abs(at[b.id].x - at[d.id].x)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 9)', () => {
+  it('M1: each offering shows its summary, the same words the Offerings cards show, and a golden path its own', () => {
+    const p = paletteOf([off('postgresql', 'relational', { cat: 'data', summary: 'A managed PostgreSQL database' }), off('redis', 'keyValue')], [{ n: 'http-service', key: 'k', v: '1', prov: 'declared', pub: 'p', sig: '', created: 0, summary: 'An HTTP service' }]);
+    expect(p.map((x) => [x.label, x.sum])).toEqual([['postgresql', 'A managed PostgreSQL database'], ['redis', undefined], ['http-service', 'An HTTP service']]);
+  });
+  it('M1: the attaches tag says in plain words what attaching means and what it goes on', () => {
+    expect(attachTip('certificate', PAIRS)).toMatch(/^It attaches: drag it onto .+, and the platform sets it up there\. No service calls it\.$/);
+    expect(attachTip('postgresql', PAIRS), 'not attachable').toBe('');
+  });
+  it('item 9: the canvas has no restore and no back up now; its backup mark links to the box\'s own page', () => {
+    const src = import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+    const s = src['./ServiceBuilder.svelte'];
+    expect(s).not.toMatch(/data-cb-restore|Restore…|Back up now/);
+    expect(s).toMatch(/href=\{boxHref\([^)]*\)\} data-cb-mark/);
   });
 });
