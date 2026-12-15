@@ -35,6 +35,9 @@ type Slot struct {
 // Slots are the needs and uses of doc, a core schema, following properties
 // at any depth, sorted by Path; nil when it has none.
 func Slots(doc any) []Slot {
+	if d, ok := doc.(Doc); ok {
+		doc = map[string]any(d)
+	}
 	var out []Slot
 	walkSlots(doc, "", &out)
 	slices.SortFunc(out, func(a, b Slot) int { return strings.Compare(a.Path, b.Path) })

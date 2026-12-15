@@ -16,9 +16,10 @@ func TestSlotsReadsNeedsAtAnyDepth(t *testing.T) {
 
 func TestSlotsReadsUsesWithFills(t *testing.T) {
 	got := Slots(decode(t, `{"properties":{"backend":{"type":"string","x-pacto-service":"otlp","x-pacto-fills":{"endpoint":"endpoints.otlp"}},
-"other":{"type":"string","x-pacto-service":"gateway","x-pacto-fills":{"target":3}}}}`))
+"other":{"type":"string","x-pacto-service":"gateway","x-pacto-fills":{"target":3}},
+"plain":{"type":"string","x-pacto-service":"gateway"}}}`))
 	want := []Slot{{Path: "backend", Kind: SlotUse, Serves: "otlp", Fills: map[string]string{"endpoint": "endpoints.otlp"}},
-		{Path: "other", Kind: SlotUse, Serves: "gateway"}}
+		{Path: "other", Kind: SlotUse, Serves: "gateway"}, {Path: "plain", Kind: SlotUse, Serves: "gateway"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
@@ -47,6 +48,9 @@ func TestSlotsIgnoresNonStringKeywords(t *testing.T) {
 func TestSlotsNilForNoSlots(t *testing.T) {
 	if got := Slots(decode(t, `{"properties":{"size":{"type":"integer"}}}`)); got != nil {
 		t.Fatalf("got %+v", got)
+	}
+	if got := Slots(Doc{"properties": map[string]any{"a": map[string]any{"x-pacto-dependency": "bucket"}}}); len(got) != 1 {
+		t.Fatalf("a Doc read %+v", got)
 	}
 	if Slots(nil) != nil || ExtensionSlots("x", nil) != nil {
 		t.Fatal("nil doc read slots")
