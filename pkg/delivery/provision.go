@@ -383,11 +383,12 @@ type request struct {
 	// adapter and adapterDigest name the adapter an implementing offering
 	// binds for the request, and composition the Composition it picks.
 	adapter, adapterDigest, composition string
-	ext                                 map[string]any    // the bound adapter's extensions schema
-	extKey                              string            // the bound adapter's key under extensions
-	dropped                             []string          // the consumer's extension keys of adapters not bound here
-	status                              map[string]string // the XR status path of each status value the adapter reports (intentStatus)
-	filled                              map[string]string // the values its uses filled (fillUses), by value path
+	ext                                 map[string]any            // the bound adapter's extensions schema
+	extKey                              string                    // the bound adapter's key under extensions
+	dropped                             []string                  // the consumer's extension keys of adapters not bound here
+	status                              map[string]string         // the XR status path of each status value the adapter reports (intentStatus)
+	filled                              map[string]string         // the values its uses filled (fillUses), by value path
+	serves                              []contract.InterfaceServe // what the canonical interface it implements serves
 }
 
 // tierAt is the tier of the value at path in r's values: a field under
@@ -535,7 +536,47 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 			out[claim.Configuration] = req // nil when unknown: left out on both sides
 		}
 	}
+	routeBackends(out, c.Service.Domain, c.Service.Name, env)
 	return out, unknown
+}
+
+// routeBackends sets, in each route a serves[].route of another request of
+// reqs names (a part route), backend: the head's claim, the served name and
+// its port, which also replaces the port the route's x-pacto-interface
+// sibling would derive. The flow is one-way, from head to route.
+func routeBackends(reqs map[string]*request, domain, service, env string) {
+	for _, head := range slices.Sorted(maps.Keys(reqs)) {
+		h := reqs[head]
+		if h == nil {
+			continue
+		}
+		for _, s := range h.serves {
+			name, _ := leaf(h.values, s.Route).(string)
+			r := reqs[name]
+			if s.Route == "" || r == nil || name == head {
+				continue
+			}
+			r.values[schemax.BackendProperty] = map[string]any{"claim": ResourceName(domain, service, head, env), "serves": s.Name, "port": s.Port}
+			for _, sibling := range interfaceSiblings(r.doc) {
+				r.values[sibling] = s.Port
+			}
+		}
+	}
+}
+
+// interfaceSiblings are the siblings the root properties of doc closed
+// with x-pacto-interface set the port of.
+func interfaceSiblings(doc any) []string {
+	root, _ := doc.(map[string]any)
+	props, _ := root["properties"].(map[string]any)
+	var out []string
+	for _, node := range props {
+		n, _ := node.(map[string]any)
+		if sibling, ok := schemax.Interface(n); ok {
+			out = append(out, sibling)
+		}
+	}
+	return out
 }
 
 // environment is the entry of rev's contract for env: the one it declares,
@@ -590,6 +631,7 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 	}
 	if r.Interface != nil && r.Interface.Contract != nil {
 		req.status = intentStatus(r.Interface.Contract.Interface, req.binding, req.doc)
+		req.serves = r.Interface.Contract.Interface.Serves
 	}
 	return req, ""
 }

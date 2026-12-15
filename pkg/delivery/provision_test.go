@@ -10,6 +10,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -507,5 +508,40 @@ func TestInterfacePortsFillTheRoutePort(t *testing.T) {
 		if tc.values["port"] != tc.port {
 			t.Errorf("%s: port %v, want %v", name, tc.values["port"], tc.port)
 		}
+	}
+}
+
+// servingStack is lgtmStack with lgtm implementing an interface that
+// serves otlp over grpc on 4317 through the route ingest.route names.
+func servingStack() Revision {
+	rev := composed(c2, lgtmStack)
+	r := rev.ConfigRefs["lgtm"]
+	r.Interface = &adapterkit.Bundle{Contract: &contract.Contract{Interface: &contract.CanonicalInterface{
+		Serves: []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Route: "ingest.route"}, {Name: "spare", Port: 80}}}}}
+	rev.ConfigRefs["lgtm"] = r
+	return rev
+}
+
+// TestPartRouteRendersBackendFromServes: the route lgtm's serves[otlp]
+// names sends to lgtm's claim on the served port.
+func TestPartRouteRendersBackendFromServes(t *testing.T) {
+	reqs, unknown := provisionRequests(servingStack(), "staging")
+	want := map[string]any{"claim": ResourceName("", "invoices", "lgtm", "staging"), "serves": "otlp", "port": 4317}
+	if got := reqs["ingest-route"].values; !reflect.DeepEqual(got["backend"], want) || got["port"] != 4317 || unknown != nil {
+		t.Fatalf("got %+v %v", got, unknown)
+	}
+	if _, set := reqs["ui-route"].values["backend"]; set {
+		t.Fatalf("a route no serves entry names: %+v", reqs["ui-route"].values)
+	}
+}
+
+// TestHeadRouteKeepsInterfacePorts: a route that is no part takes its port
+// from the interface it names, with no backend.
+func TestHeadRouteKeepsInterfacePorts(t *testing.T) {
+	rev := composed(c2, map[string]map[string]any{"route": {"interface": "api"}})
+	rev.Bundle.Contract.Interfaces = []contract.Interface{{Name: "api", Port: 8080}}
+	reqs, _ := provisionRequests(rev, "staging")
+	if got := reqs["route"].values; got["port"] != 8080 || got["backend"] != nil {
+		t.Fatalf("got %+v", got)
 	}
 }

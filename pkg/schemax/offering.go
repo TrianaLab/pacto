@@ -24,6 +24,12 @@ const (
 // (Composition names) an offering provisions.
 const ClassProperty = "class"
 
+// BackendProperty is the route property a part route's rendered values
+// gain: the claim of the head whose serves[].route names the route, the
+// name it serves and that name's port. A route offering that a serves
+// entry may name declares it.
+const BackendProperty = "backend"
+
 // Tier is node's own tier: TierTunable only when node declares exactly
 // "tunable", TierContract otherwise (absent or unknown values close).
 func Tier(node map[string]any) string {

@@ -25,7 +25,8 @@ const partSchema = `{"type":"object","properties":{
   "ingest":{"type":"object","properties":{"route":{"type":"string","x-pacto-dependency":"grpc-route"},"tls":{"type":"string","x-pacto-dependency":"certificate"},
     "hostname":{"type":"string","x-pacto-dependency":"dns-record"}}},
   "tls":{"type":"object","properties":{"certificate":{"type":"string","x-pacto-dependency":"certificate"}}},
-  "auth":{"type":"object","properties":{"policy":{"type":"string","x-pacto-dependency":"oidc-auth"}}}}}`
+  "auth":{"type":"object","properties":{"policy":{"type":"string","x-pacto-dependency":"oidc-auth"}}},
+  "interface":{"type":"string","x-pacto-interface":"port"},"port":{"type":"integer"}}}`
 
 // bucketOutputs is the bucket starter's outputs.
 const bucketOutputs = "outputs: {keys: [AWS_ENDPOINT_URL, BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY], secret: '{name}'}\n"

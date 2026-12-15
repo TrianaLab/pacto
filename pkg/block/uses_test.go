@@ -481,3 +481,62 @@ func TestOfferingSlotsUnread(t *testing.T) {
 		}
 	}
 }
+
+// partRouteRegistry is otlpRegistry with a stack interface serving otlp
+// over grpc through the route its ingest.route names, and route offerings
+// grpc-route and http-route (both declaring backend) and old-grpc (none).
+func partRouteRegistry() *fakeRegistry {
+	route := func(name, digest string, backend bool) Block {
+		props := map[string]any{"interface": map[string]any{schemax.InterfaceKeyword: "port"}}
+		if backend {
+			props[schemax.BackendProperty] = map[string]any{"type": "object"}
+		}
+		return Block{Ref: Ref{Repo: "reg.io/acme/" + digest, Digest: "sha256:" + digest}, Kind: KindOffering, Name: name, Params: schemax.Doc{"properties": props}}
+	}
+	iface := strings.Replace(obsIface, "allow: ingest.allow", "route: ingest.route", 1)
+	return otlpRegistry().add(route("grpc-route", "grpc", true)).add(route("http-route", "http", true)).add(route("grpc-route", "old", false)).
+		add(Block{Ref: Ref{Repo: "reg.io/acme/stack", Digest: "sha256:stack"}, Kind: KindInterface, Files: map[string][]byte{"pacto.yaml": []byte(iface)}})
+}
+
+// planPartRoute plans obs-platform with lgtm, whose ingest.route names
+// ingest-route, a route of the offering at digest with values.
+func planPartRoute(t *testing.T, digest, values string) error {
+	t.Helper()
+	decl := "pactoVersion: \"2.6\"\nservice: {name: obs-platform, version: 1.0.0}\nconfigurations:\n" +
+		"  - {name: lgtm, ref: 'oci://reg.io/acme/stack:1.0.0@sha256:stack', values: {ingest: {route: ingest-route}}}\n" +
+		"  - {name: ingest-route, ref: 'oci://reg.io/acme/" + digest + ":1.0.0@sha256:" + digest + "', values: {" + values + "}}\n"
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: partRouteRegistry()})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "obs-platform", Registry: "reg.io/acme"})
+	return err
+}
+
+func TestPartRouteWithInterfaceIsRefused(t *testing.T) {
+	err := planPartRoute(t, "grpc", "interface: api")
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.ParameterOutOfRange || r.Path != "configurations.ingest-route.values.interface" ||
+		!strings.Contains(r.Message, "this route is part of lgtm and sends to its otlp; remove interface") {
+		t.Fatalf("%v", err)
+	}
+	if err := planPartRoute(t, "grpc", "host: otlp.obs.example.io"); err != nil {
+		t.Fatalf("a part route with no interface: %v", err)
+	}
+}
+
+// TestPartRouteMustFitTheServedProtocol: an http-route named by a grpc
+// serves entry, and a route offering that declares no backend, are refused.
+func TestPartRouteMustFitTheServedProtocol(t *testing.T) {
+	for digest, want := range map[string]string{
+		"http": "this route is part of lgtm and sends to its otlp, which speaks grpc: http-route cannot carry it",
+		"old":  "grpc-route declares no backend to send there",
+	} {
+		err := planPartRoute(t, digest, "")
+		var r *refusal.Refusal
+		if !errors.As(err, &r) || r.Code != refusal.ParameterOutOfRange || r.Path != "configurations.ingest-route.ref" || !strings.Contains(r.Message, want) {
+			t.Errorf("%s: %v", digest, err)
+		}
+	}
+	// A route whose ref does not read is no part route's to refuse.
+	if err := planPartRoute(t, "missing", ""); err != nil && strings.Contains(err.Error(), "part of lgtm") {
+		t.Errorf("unread: %v", err)
+	}
+}

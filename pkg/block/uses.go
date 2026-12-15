@@ -103,7 +103,56 @@ func (k *Kernel) uses(ctx context.Context, p Plan) useRead {
 			}
 		}
 	}
+	out.refusals = append(out.refusals, k.partRoutes(ctx, c)...)
 	return out
+}
+
+// partRoutes refuses each part route of c: a configuration a serves[].route
+// of another configuration's interface names, which sends to what that
+// head serves (the planner renders its backend). It may set no field
+// closed with x-pacto-interface, its offering must carry the served
+// protocol (schemax.RouteFits) and declare the backend it renders.
+func (k *Kernel) partRoutes(ctx context.Context, c *contract.Contract) []refusal.Refusal {
+	var out []refusal.Refusal
+	for _, head := range c.Configurations {
+		for _, s := range k.interfaceOf(ctx, head.Ref).Serves {
+			name, _ := valueAt(head.Values, strings.Split(s.Route, "."))
+			i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool { return cfg.Name == name })
+			if s.Route == "" || i < 0 || name == head.Name {
+				continue
+			}
+			if r := k.partRoute(ctx, head.Name, c.Configurations[i], s); r != nil {
+				out = append(out, *r)
+			}
+		}
+	}
+	return out
+}
+
+// partRoute is why route, a part of head sending to what s serves, is
+// refused; nil when it is not (or its ref does not read: that read is
+// refused on its own).
+func (k *Kernel) partRoute(ctx context.Context, head string, route contract.Configuration, s contract.InterfaceServe) *refusal.Refusal {
+	b, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(route.Ref)))
+	if r != nil {
+		return nil
+	}
+	part := "this route is part of " + head + " and sends to its " + s.Name
+	props, _ := b.Params["properties"].(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(props)) {
+		node, _ := props[name].(map[string]any)
+		if _, ok := schemax.Interface(node); ok && route.Values[name] != nil {
+			return refusal.New(refusal.ParameterOutOfRange, "configurations."+route.Name+".values."+name, part+"; remove "+name)
+		}
+	}
+	at := "configurations." + route.Name + ".ref"
+	if !schemax.RouteFits(b.Name, s.Protocol) {
+		return refusal.New(refusal.ParameterOutOfRange, at, part+", which speaks "+cmp.Or(s.Protocol, "http")+": "+b.Name+" cannot carry it; name a route that carries "+cmp.Or(s.Protocol, "http"))
+	}
+	if props[schemax.BackendProperty] == nil {
+		return refusal.New(refusal.ParameterOutOfRange, at, part+", and "+b.Name+" declares no "+schemax.BackendProperty+" to send there: name a version of it that does")
+	}
+	return nil
 }
 
 // use resolves value v that configuration cfg of service plan p (whose
