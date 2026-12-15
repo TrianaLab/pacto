@@ -87,13 +87,15 @@ func connectionOf(b *producer.Binding, resource, configuration string) *Connecti
 // declare keys and the Secret they land in. An offering that declares none
 // (producer.Binding.UndeclaredOutputs, ConnectionOutputsUndeclared) gives
 // no connection, and neither does one whose outputs are an identity or a
-// secrets-store. unread says why Pacto cannot tell them all, "" when it read
+// secrets-store, nor a part (Parts): its keys reach only its head's
+// adapter. unread says why Pacto cannot tell them all, "" when it read
 // every claim: a revision or an offering that cannot be read never reads as
 // one that gives no connection.
 func Connections(svc ServiceRef, rev Revision, env string) (conns []Connection, unread string) {
 	reqs, unknown := provisionRequests(rev, env)
+	parts := partsOf(reqs)
 	for name, r := range reqs {
-		if r == nil {
+		if r == nil || isPart(parts, name) {
 			continue
 		}
 		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env), name); c != nil {

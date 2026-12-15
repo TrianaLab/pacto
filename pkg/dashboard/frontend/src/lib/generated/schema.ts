@@ -4432,6 +4432,8 @@ export interface components {
             offeringDigest?: string;
             /** @description The repository of the offering contract */
             offeringRepository?: string;
+            /** @description The head configuration this change is a part of; empty for a head */
+            partOf?: string;
             /**
              * @description cluster on the change of an environment, whose offering produces a cluster; empty for every other change
              * @enum {string}
@@ -4448,6 +4450,8 @@ export interface components {
             replaces?: string[] | null;
             /** @description What a restore change brings back and where; absent on every other change */
             restore?: components["schemas"]["Delivery.RestoreParams"];
+            /** @description The heads, sorted, of a part two or more heads need; it folds under none of them */
+            sharedBy?: string[] | null;
             /** @description True when the offering declares stateful state */
             stateful?: boolean;
             /**

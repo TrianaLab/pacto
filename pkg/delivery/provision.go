@@ -99,6 +99,16 @@ type ProvisionChange struct {
 	// gates approved.
 	// +optional
 	Filled map[string]string `json:"filled,omitempty" doc:"The values a use filled from the signed report of the service it names, by value path"`
+	// PartOf is the head configuration this change is a part of
+	// (block.PartsOf), derived from the needs of the revision: it labels
+	// the change and never names the resource.
+	// +optional
+	PartOf string `json:"partOf,omitempty" doc:"The head configuration this change is a part of; empty for a head"`
+	// SharedBy are the heads, sorted, of a part two or more heads need: it
+	// folds under none of them.
+	// +optional
+	// +kubebuilder:validation:MaxItems=8
+	SharedBy []string `json:"sharedBy,omitempty" maxItems:"8" doc:"The heads, sorted, of a part two or more heads need; it folds under none of them"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
@@ -374,6 +384,7 @@ type request struct {
 	// binds for the request, and composition the Composition it picks.
 	adapter, adapterDigest, composition string
 	ext                                 map[string]any    // the bound adapter's extensions schema
+	extKey                              string            // the bound adapter's key under extensions
 	dropped                             []string          // the consumer's extension keys of adapters not bound here
 	status                              map[string]string // the XR status path of each status value the adapter reports (intentStatus)
 	filled                              map[string]string // the values its uses filled (fillUses), by value path
@@ -421,6 +432,8 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	// revision plans nothing; a moved endpoint renders with the next change.
 	fillRequests(from, in.Environment, in.Snapshot)
 	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot)...)
+	fromParts, toParts := partsOf(from), partsOf(to)
+	p.Notes = append(p.Notes, nowPartNotes(in, from, fromParts, toParts)...)
 	for _, name := range unionKeys(from, to) {
 		old, oldSeen := from[name]
 		cur, curSeen := to[name]
@@ -448,7 +461,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
 		}
-		p.Notes = append(p.Notes, connect(&c, cur, name)...)
+		p.Notes = append(p.Notes, connect(&c, cur, name, fromParts, toParts)...)
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
@@ -458,11 +471,18 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	return p
 }
 
-// connect sets the connection change c gives the workload of the
-// configuration name, which cur asks for (nil for a delete), and is the note
-// it gets when its binding reads outputs the offering does not declare.
-func connect(c *ProvisionChange, cur *request, name string) []ProvisionNote {
+// connect labels c with the head it is a part of (PartOf, SharedBy) in the
+// parts of the revision that asks for it (toParts, fromParts for a delete),
+// sets the connection c gives the workload of the configuration name, which
+// cur asks for (nil for a delete), and is the note it gets when its binding
+// reads outputs the offering does not declare. A part gives the workload no
+// connection: its keys reach only its head's adapter.
+func connect(c *ProvisionChange, cur *request, name string, fromParts, toParts block.PartIndex) []ProvisionNote {
 	if cur == nil {
+		c.PartOf, c.SharedBy = fromParts.Head[name], fromParts.Shared[name]
+		return nil
+	}
+	if c.PartOf, c.SharedBy = toParts.Head[name], toParts.Shared[name]; isPart(toParts, name) {
 		return nil
 	}
 	c.Connection = connectionOf(cur.binding, c.Name, name)

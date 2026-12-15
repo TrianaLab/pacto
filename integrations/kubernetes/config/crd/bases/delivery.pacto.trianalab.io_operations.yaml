@@ -1132,6 +1132,12 @@ spec:
                               type: string
                             offeringRepository:
                               type: string
+                            partOf:
+                              description: |-
+                                PartOf is the head configuration this change is a part of
+                                (block.PartsOf), derived from the needs of the revision: it labels
+                                the change and never names the resource.
+                              type: string
                             produces:
                               description: |-
                                 Produces is cluster on the change of an environment, whose offering
@@ -1191,6 +1197,14 @@ spec:
                               required:
                               - configuration
                               type: object
+                            sharedBy:
+                              description: |-
+                                SharedBy are the heads, sorted, of a part two or more heads need: it
+                                folds under none of them.
+                              items:
+                                type: string
+                              maxItems: 8
+                              type: array
                             stateful:
                               type: boolean
                             wrap:
@@ -3052,6 +3066,12 @@ spec:
                               type: string
                             offeringRepository:
                               type: string
+                            partOf:
+                              description: |-
+                                PartOf is the head configuration this change is a part of
+                                (block.PartsOf), derived from the needs of the revision: it labels
+                                the change and never names the resource.
+                              type: string
                             produces:
                               description: |-
                                 Produces is cluster on the change of an environment, whose offering
@@ -3111,6 +3131,14 @@ spec:
                               required:
                               - configuration
                               type: object
+                            sharedBy:
+                              description: |-
+                                SharedBy are the heads, sorted, of a part two or more heads need: it
+                                folds under none of them.
+                              items:
+                                type: string
+                              maxItems: 8
+                              type: array
                             stateful:
                               type: boolean
                             wrap:

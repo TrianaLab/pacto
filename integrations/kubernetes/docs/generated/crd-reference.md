@@ -284,6 +284,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].droppedExtensions` | `[]string` | no |  |  | DroppedExtensions are the extension keys the consumer sets for adapters not bound in this environment, sorted: the change renders without them (EXTENSION_NOT_APPLIED), so a reviewer sees what the environment does not get. |
 | `status.plan.provision.changes[].expires` | `string` | no |  |  | Expires is when a sandbox instance's resource is deleted (RFC 3339); empty for every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].fields` | `[]string` | no |  |  |  |
+| `status.plan.provision.changes[].filled` | `object` | no |  |  | Filled are the values a use's x-pacto-fills wrote from the signed provisioning report of the service it names, by value path: the plan digest covers them, so an intent renders only values a person or the gates approved. |
 | `status.plan.provision.changes[].kept` | `[]string` | no |  |  | Kept lists, as Kind[.group]/name in Namespace, on a delete with deletionPolicy Orphan the objects the resource composed, which the delete keeps on purpose (from the provider's newest report; empty before one), and on a delete-data the objects the retire kept, which it deletes. |
 | `status.plan.provision.changes[].kind` | `string` | no |  |  | Kind is the resource kind the provider's adapter last reported for this offering; empty before its first report. |
 | `status.plan.provision.changes[].name` | `string` | yes |  |  |  |
@@ -291,6 +292,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].offering` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].offeringDigest` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].partOf` | `string` | no |  |  | PartOf is the head configuration this change is a part of (block.PartsOf), derived from the needs of the revision: it labels the change and never names the resource. |
 | `status.plan.provision.changes[].produces` | `string` | no |  | `cluster` | Produces is cluster on the change of an environment, whose offering produces a cluster; empty for every other change. |
 | `status.plan.provision.changes[].reason` | `string` | no |  |  | Reason says why the change happens when the action alone does not: expired temporary environment on the delete of an expired one. |
 | `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering whose producers file names no producer (producer.Binding.NamesProducer), so the plan digests of those are unchanged. |
@@ -300,6 +302,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
 | `status.plan.provision.changes[].restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
 | `status.plan.provision.changes[].restore.targetNamespace` | `string` | no |  |  | TargetNamespace is where the data is restored: empty is the namespace the backup came from. |
+| `status.plan.provision.changes[].sharedBy` | `[]string` | no |  |  | SharedBy are the heads, sorted, of a part two or more heads need: it folds under none of them. |
 | `status.plan.provision.changes[].stateful` | `boolean` | no |  |  |  |
 | `status.plan.provision.changes[].wrap` | `string` | no |  | `manage` | Wrap is manage on the update that moves a wrapped workload from observe-only to managed, planned only once the provider's newest verified report says its render matches what runs. |
 | `status.plan.provision.environment` | `string` | yes |  |  |  |

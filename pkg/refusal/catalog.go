@@ -450,12 +450,16 @@ const (
 	// offering whose outputs declare nothing a claim gives the workload, so
 	// Pacto wires no connection for it.
 	ConnectionOutputsUndeclared Code = "ConnectionOutputsUndeclared"
-	WavesMismatch               Code = "WAVES_MISMATCH"
-	ExtensionNotPortable        Code = "EXTENSION_NOT_PORTABLE"
-	AdapterPartialCoverage      Code = "ADAPTER_PARTIAL_COVERAGE"
-	ExtensionNotApplied         Code = "EXTENSION_NOT_APPLIED"
-	OfferingNotPortable         Code = "OFFERING_NOT_PORTABLE"
-	CompositesUnchecked         Code = "COMPOSITES_UNCHECKED"
+	// ConnectionNowPart: a provision plan's new revision drops connections
+	// the running revision gave the workload, because their configuration
+	// is now a part of another.
+	ConnectionNowPart      Code = "ConnectionNowPart"
+	WavesMismatch          Code = "WAVES_MISMATCH"
+	ExtensionNotPortable   Code = "EXTENSION_NOT_PORTABLE"
+	AdapterPartialCoverage Code = "ADAPTER_PARTIAL_COVERAGE"
+	ExtensionNotApplied    Code = "EXTENSION_NOT_APPLIED"
+	OfferingNotPortable    Code = "OFFERING_NOT_PORTABLE"
+	CompositesUnchecked    Code = "COMPOSITES_UNCHECKED"
 	// StageUnread: a Stage plan could not read whether a Stage of its name
 	// written by hand runs. StageHandWritten: one runs, and the plan says
 	// whether publishing adopts it (adopts names its uid) or leaves it.
@@ -826,6 +830,7 @@ var catalog = []Entry{
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
 	{Code: ConnectionOutputsUndeclared, Family: FamilyInfo, Meaning: "Pacto checked what the offering a configuration names gives the workload and its outputs declare no keys and Secret, identity or secrets-store, so the offering gives the workload no keys and Pacto wires no connection", Next: "if the workload reads keys from it, declare outputs.keys and outputs.secret (with {name} for the resource name) in the producers.yaml of the offering, or of the adapter it binds", MCP: "pacto_check"},
+	{Code: ConnectionNowPart, Family: FamilyInfo, Meaning: "Pacto checked the connections the running revision gives the workload and the new revision drops some because their configuration is now a part", Next: "declare a claim of your own with no need naming it if the workload reads these keys", MCP: "pacto_block_plan"},
 	{Code: WavesMismatch, Family: FamilyInfo, Meaning: "Pacto checked the waves the Stages of the service in the environment declare and they differ, so each Stage splits the rollout its own way and the waves do not hold across them", Next: "declare the same gates.waves on every Stage of the service in the environment, or declare the waves once with a progressive gate block on the ladder step", MCP: "pacto_delivery_operation_plan"},
 	{Code: ExtensionNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the consumer's values and they set an adapter extension, so the configuration only works where that adapter is bound and is no longer portable across the offering's adapters", Next: "keep the extension when the adapter is required, or drop values.extensions to stay portable", MCP: "pacto_check"},
 	{Code: AdapterPartialCoverage, Family: FamilyInfo, Meaning: "Pacto checked the classes the adapter serves against the interface's classes and it serves only some, so a consumer of another class has no adapter in the environments it is bound", Next: "bind another adapter for the classes it leaves out (adapterByClass or adapters.<env>.classes), or keep consumers on the classes it serves", MCP: "pacto_block_test"},
