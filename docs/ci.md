@@ -132,14 +132,9 @@ picks one when the repository has both or neither.
     --8<-- "examples/ci/gitlab/.gitlab-ci.yml"
     ```
 
-    The template, `integrations/gitlab/pacto.yml` in the `trianalab/pacto`
-    repository, adds a `pacto-plan` job to the `test` stage and a
+    The template adds a `pacto-plan` job to the `test` stage and a
     `pacto-publish` job to the `deploy` stage, which builds with
-    Docker-in-Docker and needs a runner that allows privileged jobs. It
-    installs its release of Pacto; run `pacto ci init` again to move the pin.
-    A self-managed instance that blocks `raw.githubusercontent.com` copies
-    the template, at the commit the include names, into a project and
-    includes it from there.
+    Docker-in-Docker and needs a runner that allows privileged jobs.
 
 === "Other CI systems"
 
@@ -228,8 +223,8 @@ pull request can change.
 - On GitHub Actions the plan is also added to the job summary, and each
   service that does not read as unchanged gets an annotation on its
   `pacto.yaml`.
-- On GitLab CI it is written to `pacto-plan.md`, which the component keeps
-  as the `pacto plan` merge request artifact. Without the component, keep it
+- On GitLab CI it is written to `pacto-plan.md`, which the template keeps
+  as the `pacto plan` merge request artifact. Without the template, keep it
   with `artifacts: paths: [pacto-plan.md]`.
 
 ### Older contracts
@@ -315,7 +310,7 @@ run. It finds them through the organization index that every publish keeps at
 `ghcr.io/acme/pacto-index`, so it needs no `--root`, and checks them against
 the signed target snapshot each cluster's operator publishes. A snapshot
 counts only when the job has the delivery trust config (`PACTO_DELIVERY_TRUST`),
-never cluster credentials. The `trianalab/pacto` action and the GitLab component pass
+never cluster credentials. The `trianalab/pacto` action and the GitLab template pass
 none, so there a `BREAKING` change with consumers reads `unverified`. To clear
 it, run `pacto ci` or, for one contract, `pacto impact` in a job you write:
 
@@ -506,7 +501,7 @@ pacto ci --stats-file pacto-run.json --stats-context repository,run-url,ref
 pacto stats publish pacto-run.*.json
 ```
 
-Opt in with `dashboard.badges` in the installation's settings block, which a person publishes ([change settings](integrations/kubernetes/installation.md#change-settings)); a local `pacto dashboard --badges` takes the same list. Then copy the snippet. The `ci-plan`, `completeness` and `match` badges read `checked`, `blocked` or `unknown`, and `completeness` a percentage below 100%. What Pacto cannot observe reads `unknown`, never `checked`.
+Opt in with [`dashboard.badges`](integrations/kubernetes/installation.md#change-settings) and copy the snippet. The `ci-plan`, `completeness` and `match` badges read `checked`, `blocked` or `unknown`, and `completeness` a percentage below 100%. What Pacto cannot observe reads `unknown`, never `checked`.
 
 </section>
 </div>

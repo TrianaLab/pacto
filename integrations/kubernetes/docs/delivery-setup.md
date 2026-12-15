@@ -137,6 +137,83 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
   types it embeds) and the signed record format follow semantic versioning.
 
+## Settings a GitOps tool applies { #settings-through-gitops }
+
+A [settings change](installation.md#change-settings) still wins when a GitOps
+tool applies Pacto's own Helm release: Git holds no setting. `--detected` lets the plan see the tool. The
+operator also pushes the values to `<registry>/pacto-settings-values:values`,
+a one-layer OCI artifact that holds `values.yaml`. Wire the tool once, and
+every published change reaches the release with no `helm upgrade`. Flux reads
+the ConfigMap, which the operator labels `reconcile.fluxcd.io/watch: Enabled`;
+keep the HelmRelease in the release namespace:
+
+```yaml
+spec:
+  valuesFrom:
+    - kind: ConfigMap
+      name: pacto-operator-settings
+      valuesKey: values.yaml
+```
+
+Argo CD reads the values artifact as a second source of the Application:
+
+```yaml
+spec:
+  sources:
+    - repoURL: oci://ghcr.io/trianalab/pacto/charts
+      chart: pacto-operator
+      targetRevision: <chart version>
+      helm:
+        valueFiles: [$values/values.yaml]
+    - repoURL: oci://ghcr.io/acme/pacto-settings-values
+      targetRevision: values
+      ref: values
+```
+
+The plan's `gitOpsPath` and the ConfigMap's state name the wiring. A release
+that `helm` applies by hand takes the keys the operator applies itself; for
+the others, such as `profile`, the state names the `helm upgrade` a person
+runs. The dashboard's Settings page shows the same form, the plan, its code
+and keys that need a second person.
+
+## Record changes made outside a plan { #change-recorder }
+
+A write that skips a plan, such as an agent running `kubectl scale` with its
+own credentials, still lands in the Audit log, marked **outside a plan**.
+The operator chart installs the change recorder on the hub and on every
+member cluster: a second `ValidatingWebhookConfiguration`,
+`<release>-change-recorder`, served by the operator Pods on port 9443.
+
+- It always allows the write and changes nothing. With `failurePolicy:
+  Ignore`, writes go on unrecorded while the operator is down, and a dry run
+  is never recorded.
+- It sees every `CREATE`, `UPDATE` and `DELETE`, every `scale` subresource
+  and `CONNECT` on `pods/exec`, `pods/attach` and `pods/portforward`. It
+  leaves out events, leases, reviews, the `kube-*` namespaces, cluster
+  machinery and Pacto's own controllers, and an update that changes only
+  status.
+- Each record is a signed in-toto statement of predicate
+  `delivery.pacto.trianalab.io/outside-plan/v1`. It names who wrote (an agent
+  an agent-access grant names reads as `<agent> for <person>`), the kind,
+  `namespace/name`, operation and changed field paths, never their values,
+  the time, the environment and the cluster.
+- Every record starts as `attempted`. About five seconds later the recorder
+  reads the object back with the operator's own reads and, when it shows the
+  change, writes an `applied` record that points at it.
+- Each cluster signs with its installation key and pushes to
+  `<registry>/pacto-targets`, on the stream
+  `<cluster>/pacto-targets/outside-plan`. The hub's Audit log and
+  `pacto_fleet_audit` show them; their action starts with `outsidePlan`.
+
+The queue holds 4096 writes; a full queue allows and drops the write, counts
+it in `pacto_change_recorder_dropped_total` and records `some changes were
+not recorded`. A cluster that cannot reach the registry keeps up to 10000
+records in order and then writes `records from <cluster> are delayed`
+(`pacto_change_recorder_buffered`). The recorder needs `registry` and is on
+by default (`changeRecorder.enabled`). Turning it off is a sensitive setting
+only a person publishes, and a namespace-scoped install has no recorder.
+`applied` is marked only for kinds the operator reads.
+
 <!-- Charts released before the platform wording link #idp-mode: keep this anchor. -->
 <a id="idp-mode"></a>
 
@@ -1079,6 +1156,21 @@ put back on its next pass. On a Stage it creates from a placement it puts back
 the fields the placement derives and keeps the approval the autonomy ramp lifts. A block no longer
 published at all retires its Stage, and `helm uninstall` deletes the Stages
 blocks created.
+
+#### Who writes Pacto resources and composites
+
+The `pacto-writes` policy holds a Pacto resource to what applies a published
+service version: the GitOps controllers, Flux's helm-controller, the
+`<service>-deployer` identity of a Pacto-created applier and the operator,
+apart from break-glass and `system:masters`. An inline contract
+(`spec.contractRef.inline`) is refused unless
+`delivery.admissionPolicies.allowInlineContracts` is `true`, for development.
+Where the Crossplane provider adapter runs, `composite-writes` refuses a
+composite of the Pacto catalog group from anyone but the adapter, Crossplane
+core, the promoter and break-glass, and `block-composite-writes` holds a
+composite of any other group to the same writers once the adapter labels it
+`pacto.trianalab.io/block`; both refuse with `WrittenOutsideBlock`. A GitOps
+tool delivers blocks, never the objects a block owns.
 
 #### Appliers
 
@@ -4633,7 +4725,10 @@ and `command: publish` in a job of its own.
 
 `TrianaLab/pacto-actions` is archived and gets no new release; use
 `trianalab/pacto@v5` on GitHub and the [GitLab template](../../ci.md#add-pacto-to-your-pipeline)
-on GitLab. Its old releases keep working. Replace its
+on GitLab. A self-managed GitLab that blocks `raw.githubusercontent.com`
+copies `integrations/gitlab/pacto.yml` from `trianalab/pacto`, at the commit
+the include names, into a project and includes it from there. The archived
+action's old releases keep working. Replace its
 caller with the one `pacto ci init` writes: its inputs and secrets become
 action inputs of the same name, `comment: true` becomes the default
 `comment: auto`, and a composite `validate`, `diff`, `doc` or `impact` step

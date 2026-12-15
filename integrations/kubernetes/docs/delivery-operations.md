@@ -397,44 +397,6 @@ The reason a Freight failed is in the AnalysisRun's Job log.
 </section>
 </div>
 
-## Record changes made outside a plan { #change-recorder }
-
-A write that skips a plan, such as an agent running `kubectl scale` with its
-own credentials, still lands in the Audit log, marked **outside a plan**.
-The operator chart installs the change recorder on the hub and on every
-member cluster: a second `ValidatingWebhookConfiguration`,
-`<release>-change-recorder`, served by the operator Pods on port 9443.
-
-- It always allows the write and changes nothing. With `failurePolicy:
-  Ignore`, writes go on unrecorded while the operator is down, and a dry run
-  is never recorded.
-- It sees every `CREATE`, `UPDATE` and `DELETE`, every `scale` subresource
-  and `CONNECT` on `pods/exec`, `pods/attach` and `pods/portforward`. It
-  leaves out events, leases, reviews, the `kube-*` namespaces, cluster
-  machinery and Pacto's own controllers, and an update that changes only
-  status.
-- Each record is a signed in-toto statement of predicate
-  `delivery.pacto.trianalab.io/outside-plan/v1`. It names who wrote (an agent
-  an agent-access grant names reads as `<agent> for <person>`), the kind,
-  `namespace/name`, operation and changed field paths, never their values,
-  the time, the environment and the cluster.
-- Every record starts as `attempted`. About five seconds later the recorder
-  reads the object back with the operator's own reads and, when it shows the
-  change, writes an `applied` record that points at it.
-- Each cluster signs with its installation key and pushes to
-  `<registry>/pacto-targets`, on the stream
-  `<cluster>/pacto-targets/outside-plan`. The hub's Audit log and
-  `pacto_fleet_audit` show them; their action starts with `outsidePlan`.
-
-The queue holds 4096 writes; a full queue allows and drops the write, counts
-it in `pacto_change_recorder_dropped_total` and records `some changes were
-not recorded`. A cluster that cannot reach the registry keeps up to 10000
-records in order and then writes `records from <cluster> are delayed`
-(`pacto_change_recorder_buffered`). The recorder needs `registry` and is on
-by default (`changeRecorder.enabled`). Turning it off is a sensitive setting
-only a person publishes, and a namespace-scoped install has no recorder.
-`applied` is marked only for kinds the operator reads.
-
 ## Try it
 
 Check the first step in the tool you run:

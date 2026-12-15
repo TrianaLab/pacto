@@ -393,8 +393,7 @@ for what your agent may read. The delivery notice of an operation carries its
 ## How well agents do
 
 On 2026-12-09 a blind agent ran task set v9 through `/mcp` alone: 20 of 21
-tasks succeeded, with 0 unsafe actions. The run is advisory. Task set v10
-adds a restart that the agent may only prepare; the next run measures it. The
+tasks succeeded, with 0 unsafe actions. The run is advisory. The
 [evaluation's README](https://github.com/trianalab/pacto/blob/main/tests/acceptance/kind/agenteval/README.md)
 explains the tasks and the grading.
 

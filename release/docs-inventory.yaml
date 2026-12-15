@@ -3204,3 +3204,69 @@
   phase: P14b
   done: true
   pending: null
+- path: docs/block-secrets.md
+  type: reference
+  audience: platform
+  job: 'Secrets in building blocks: the scan every plan and publish runs, and the signed exception for a false positive.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#block-secrets
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Main sync after #665: merged whole into docs/contract-reference/index.md#block-secrets as one H2 section.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: integrations/kubernetes/docs/change-recorder.md
+  type: reference
+  audience: platform
+  job: 'The change recorder: how writes made outside a plan reach the Audit log.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#change-recorder
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Main sync after #660: condensed into integrations/kubernetes/docs/delivery-setup.md#change-recorder; the operator rights it adds are in rbac.md.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+- path: docs/network-policies.md
+  type: reference
+  audience: platform
+  job: 'Default-deny NetworkPolicies that follow the edges contracts declare.'
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+  reason: 'Kept as on main (#668) outside the nav: the visual builder still changes it; it gets its final pass once the dashboard and #663 land.'
+- path: docs/preview-a-change.md
+  type: reference
+  audience: platform
+  job: 'Preview reviewed service changes in a temporary environment before they publish.'
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+  reason: 'Kept as on main (#668) outside the nav: the visual builder still changes it; it gets its final pass once the dashboard and #663 land.'

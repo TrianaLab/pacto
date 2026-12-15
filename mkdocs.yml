@@ -283,7 +283,7 @@ plugins:
         restore-a-backup.md: provision-infrastructure.md#restore-a-backup
         share-building-blocks.md: contract-reference/index.md#share-building-blocks
         block-secrets.md: contract-reference/index.md#block-secrets
-        integrations/kubernetes/change-recorder.md: integrations/kubernetes/delivery-operations.md#change-recorder
+        integrations/kubernetes/change-recorder.md: integrations/kubernetes/delivery-setup.md#change-recorder
 
 # Assemble first-party integration docs into this one root site at build time.
 # Manifest-driven discovery via integrations/*/integration.yaml; see the hook.
