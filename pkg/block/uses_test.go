@@ -520,6 +520,9 @@ func TestPartRouteWithInterfaceIsRefused(t *testing.T) {
 	if err := planPartRoute(t, "grpc", "host: otlp.obs.example.io"); err != nil {
 		t.Fatalf("a part route with no interface: %v", err)
 	}
+	if err := planPartRoute(t, "grpc", "backend: {claim: other, serves: x, port: 1}"); err == nil || !strings.Contains(err.Error(), "Pacto sets backend") {
+		t.Fatalf("a backend written by hand: %v", err)
+	}
 }
 
 // TestPartRouteMustFitTheServedProtocol: an http-route named by a grpc

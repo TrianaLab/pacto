@@ -536,12 +536,21 @@ func TestPartRouteRendersBackendFromServes(t *testing.T) {
 }
 
 // TestHeadRouteKeepsInterfacePorts: a route that is no part takes its port
-// from the interface it names, with no backend.
+// from the interface it names, with no backend, even one it wrote itself.
 func TestHeadRouteKeepsInterfacePorts(t *testing.T) {
-	rev := composed(c2, map[string]map[string]any{"route": {"interface": "api"}})
+	rev := composed(c2, map[string]map[string]any{"route": {"interface": "api", "backend": map[string]any{"claim": "other", "serves": "x", "port": 1}}})
 	rev.Bundle.Contract.Interfaces = []contract.Interface{{Name: "api", Port: 8080}}
 	reqs, _ := provisionRequests(rev, "staging")
 	if got := reqs["route"].values; got["port"] != 8080 || got["backend"] != nil {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestUseNamedBackendStays: a use called backend (a string) is no route
+// backend and renders as written.
+func TestUseNamedBackendStays(t *testing.T) {
+	reqs, _ := provisionRequests(composed(c2, map[string]map[string]any{"telemetry": {"backend": "obs-platform"}}), "staging")
+	if got := reqs["telemetry"].values["backend"]; got != "obs-platform" {
+		t.Fatalf("got %v", got)
 	}
 }

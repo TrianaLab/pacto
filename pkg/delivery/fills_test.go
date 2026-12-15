@@ -145,3 +145,17 @@ func TestFillUnknownReachesProvisionFloor(t *testing.T) {
 		t.Fatalf("an unchanged revision planned %+v", again.Changes)
 	}
 }
+
+// TestDNSRecordFillsTargetFromGatewayAddress: a DNS record whose gateway
+// names the shared gateway points at the address in that gateway's signed
+// report.
+func TestDNSRecordFillsTargetFromGatewayAddress(t *testing.T) {
+	slots := []schemax.Slot{{Path: "gateway", Kind: schemax.SlotUse, Serves: "gateway", Fills: map[string]string{"target": "address"}}}
+	report := fleet.ProvisioningRecord{Service: "edge-gw", Name: "gateway", Kind: "configuration", Environment: "prod", Verified: true,
+		Outcome: string(evidence.Observed), Phase: string(evidence.PhaseReady), ObservedAt: now, Status: map[string]string{"address": "10.0.0.5"}}
+	values := map[string]any{"name": "grafana.obs.example.io", "type": "A", "gateway": "edge-gw"}
+	filled, unknown := fillUses("ui-dns", values, slots, "prod", reportsSnap(report))
+	if values["target"] != "10.0.0.5" || filled["target"] != "10.0.0.5" || unknown != nil {
+		t.Fatalf("values %v, filled %v, unknown %v", values, filled, unknown)
+	}
+}

@@ -20,9 +20,15 @@ chart renders when installed as release `pacto-operator` in that namespace.
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `name` | contract | a name under one of the allowed domains |
+| `name` | tunable | a name under one of the allowed domains; an environment may set its own |
 | `type` | contract | `A`, `AAAA`, `CNAME` or `TXT` |
 | `target` | tunable | the address, host or text, up to 255 characters; empty by default: leave it empty when a gateway's `dns.record` names the configuration, and the gateway points the record at its address |
+| `gateway` | contract | `<service>`, `<service>/<configuration>` or either with `@<environment>`: the shared gateway whose address the record points at |
+
+With `gateway` set, Pacto fills `target` from the address in the gateway's
+signed provisioning report when it plans the change. While no signed report
+holds an address, the plan asks a person. A record that sets both `gateway`
+and `target` is refused with `ParameterOutOfRange`.
 
 A name outside the allowed domains is refused with `HostNotAllowed` before
 anything is applied. A resource created directly outside the lists composes

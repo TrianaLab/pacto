@@ -135,10 +135,16 @@ func (k *Kernel) hostRefusals(ctx context.Context, p Plan, c *contract.Contract)
 // of another configuration's interface names, which sends to what that
 // head serves (the planner renders its backend). It may set no field
 // closed with x-pacto-interface, its offering must carry the served
-// protocol (schemax.RouteFits) and declare the backend it renders.
+// protocol (schemax.RouteFits) and declare the backend it renders. No
+// configuration writes a route's backend (an object) itself; a use that
+// happens to be called backend is a string and stays.
 func (k *Kernel) partRoutes(ctx context.Context, c *contract.Contract) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, head := range c.Configurations {
+		if _, written := head.Values[schemax.BackendProperty].(map[string]any); written {
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, "configurations."+head.Name+".values."+schemax.BackendProperty,
+				"Pacto sets "+schemax.BackendProperty+" on a route that another configuration's serves entry names; remove it"))
+		}
 		for _, s := range k.interfaceOf(ctx, head.Ref).Serves {
 			name, _ := valueAt(head.Values, strings.Split(s.Route, "."))
 			i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool { return cfg.Name == name })

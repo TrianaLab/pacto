@@ -543,8 +543,18 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 // routeBackends sets, in each route a serves[].route of another request of
 // reqs names (a part route), backend: the head's claim, the served name and
 // its port, which also replaces the port the route's x-pacto-interface
-// sibling would derive. The flow is one-way, from head to route.
+// sibling would derive. The flow is one-way, from head to route. A route
+// backend (an object) a consumer wrote itself is dropped: only Pacto sets
+// it, so a route never selects another configuration's Service by hand.
 func routeBackends(reqs map[string]*request, domain, service, env string) {
+	for _, r := range reqs {
+		if r == nil {
+			continue
+		}
+		if _, written := r.values[schemax.BackendProperty].(map[string]any); written {
+			delete(r.values, schemax.BackendProperty) // a use named backend is a string and stays
+		}
+	}
 	for _, head := range slices.Sorted(maps.Keys(reqs)) {
 		h := reqs[head]
 		if h == nil {
