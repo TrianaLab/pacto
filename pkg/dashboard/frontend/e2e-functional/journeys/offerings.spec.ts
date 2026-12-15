@@ -169,13 +169,16 @@ test.describe('UC-GP-CREATE', () => {
     await view(page).getByLabel(/^Name/).first().fill('e2e-no-db');
     const owner = view(page).getByLabel(/^Owner/).first();
     if (await owner.count()) await owner.fill('payments');
-    const planned = page.waitForResponse((r) => r.url().endsWith('/api/fleet/services') && r.request().method() === 'POST');
     await view(page).locator('[data-gpub]').click();
-    const res = await planned;
-    expect(res.request().postDataJSON().without, 'sent as without').toEqual(['postgresql']);
-    const body = await res.json();
-    expect(body.plan?.contract?.text, 'the plan creates no database').not.toContain('database');
-    expect(body.plan?.initCli, 'and pacto init says so').toContain('--without postgresql');
+    await expect(page.locator('#pacto-signin'), 'planned with no refusal, ready to sign').toBeVisible({ timeout: 10_000 });
+    await expect(view(page).locator('[role=alert]')).toHaveCount(0);
+    const off = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['postgresql'] });
+    const on = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments' });
+    expect(on.body?.plan?.contract?.text, 'it comes with the database').toContain('database');
+    expect(off.body?.plan?.contract?.text, 'turned off, the plan creates no database').not.toContain('database');
+    expect(off.body?.plan?.initCli, 'and pacto init says so').toContain('--without postgresql');
+    const bad = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['redis'] });
+    expect(codeOf(bad.body?.refusals?.[0]), 'leaving out what it does not request is refused').toBe('ArgumentInvalid');
   });
   test('[UC-GP-CREATE] edge: a taken or malformed name is refused with its code and next command', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
