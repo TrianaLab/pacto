@@ -320,9 +320,10 @@ func (d *demoDelivery) promoteOp(st *delivery.StageObject, next delivery.Revisio
 	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Reason: reason,
 		Params: delivery.Params{From: st.Status.Pointer, To: next.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
-	d.n++
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", svc, path.Base(typ.ID), d.n), CreationTimestamp: stamp(at)}, Spec: spec}
+	// named by the version, never by a counter, so a replayed approval names the same promote in a new engine
+	id := strings.TrimPrefix(next.Digest, "sha256:")[:12]
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: "op-release-" + st.Metadata.Namespace + "-" + id,
+		Name: fmt.Sprintf("%s-%s-%s", svc, path.Base(typ.ID), id), CreationTimestamp: stamp(at)}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	o.Status.Times.Admitted, o.Status.Phase = stamp(at), delivery.PhasePending
 	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + next.Bundle.Contract.Service.Version}}

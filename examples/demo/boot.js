@@ -57,16 +57,19 @@
   // The dashboard says it beside every publish (kit/ChangeFlow.svelte): the one place this copy lives.
   window.__pactoKeepsWrites = storyMode ? "" : "This demo keeps your changes in this browser.";
   // replay runs the kept writes in order, each as the person who made it, then signs the tab back in as as. A write the
-  // new engine refuses is left out; the ones after it still run.
+  // new engine refuses is left out; the ones after it still run. Meanwhile the engine's promoter takes each step at once
+  // (op replaying), so a promote it held after a replayed publish is there when the approval of it replays.
   function replay(as) {
-    if (storyMode) { return Promise.resolve(); }
+    var kept = storyMode ? [] : keptWrites();
+    if (!kept.length) { return Promise.resolve(); }
     var who = as;
-    return keptWrites().reduce(function (p, w) {
+    var done = function () { return call("replaying", [false]); };
+    return kept.reduce(function (p, w) {
       return p.then(function () {
         var sw = w.as && w.as !== who ? Promise.resolve(call("persona", [w.as, false])).then(function () { who = w.as; }) : Promise.resolve();
         return sw.then(function () { return call("serve", [w.method, w.path, w.body, w.headers || {}]); });
       }).catch(function () { /* refused now: left out */ });
-    }, Promise.resolve()).then(function () { return who !== as ? call("persona", [as, false]) : null; });
+    }, call("replaying", [true])).then(function () { return who !== as ? call("persona", [as, false]) : null; }).then(done, done);
   }
 
   // Capture the real fetch before we shadow window.fetch below.

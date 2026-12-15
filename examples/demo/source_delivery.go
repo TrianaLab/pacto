@@ -96,7 +96,11 @@ type demoDelivery struct {
 	// onDelivered is told, under the lock, that the Stage of service in env
 	// now runs the published revision ref names; nil tells nobody.
 	onDelivered func(env, service, ref string)
-	n           int
+	// replaying is set while boot.js replays the browser's writes into this
+	// engine: the promoter takes each step at once, so what it held after a
+	// replayed publish is there when the approval of it replays
+	replaying bool
+	n         int
 	// rolled counts the versions rolloutService published; rollLater runs
 	// each of its steps (source_delivery_rollout.go).
 	rolled    int
@@ -1200,9 +1204,16 @@ func (d *demoDelivery) steps(n int, f func()) {
 	d.step(func() { d.steps(n-1, f) })
 }
 
+// Replaying says boot.js is replaying the browser's writes (on) or done.
+func (d *demoDelivery) Replaying(on bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.replaying = on
+}
+
 func (d *demoDelivery) step(f func()) {
-	if !d.at.IsZero() || d.later == nil {
-		f() // replaying at load, or no waiting asked for
+	if !d.at.IsZero() || d.later == nil || d.replaying {
+		f() // replaying the story or the browser's writes, or no waiting asked for
 		return
 	}
 	d.later(func() {

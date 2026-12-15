@@ -45,7 +45,7 @@ self.addEventListener("pacto:refresh", function () { postMessage({ type: "refres
 self.onmessage = function (e) {
   var m = e.data;
   try {
-    var fn = { persona: self.__pactoPersona, story: self.__pactoStory }[m.op] || self.__pactoServe;
+    var fn = { persona: self.__pactoPersona, story: self.__pactoStory, replaying: self.__pactoReplaying }[m.op] || self.__pactoServe;
     postMessage({ id: m.id, result: fn.apply(null, m.args) });
   } catch (err) {
     postMessage({ id: m.id, error: String(err) });

@@ -197,6 +197,8 @@ func main() {
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())
 	// __pactoPersona(name, fresh) switches who the tab acts as: pay-agent,
 	// alice, carol or the story's alice; fresh is a simulated sign-in made now.
+	// __pactoReplaying(on) tells the promoter boot.js replays the browser's writes: it steps at once meanwhile.
+	js.Global().Set("__pactoReplaying", js.FuncOf(replayingFunc(d)))
 	js.Global().Set("__pactoPersona", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return "name a persona"
@@ -361,4 +363,13 @@ func (w *orgWorld) live(period time.Duration, moved func()) {
 		})()
 		w.live(period, moved)
 	})
+}
+
+// replayingFunc is __pactoReplaying(on): boot.js brackets its replay of the
+// browser's writes with it, and the promoter steps at once in between.
+func replayingFunc(d *demoDelivery) func(js.Value, []js.Value) any {
+	return func(_ js.Value, args []js.Value) any {
+		d.Replaying(len(args) > 0 && args[0].Bool())
+		return nil
+	}
 }

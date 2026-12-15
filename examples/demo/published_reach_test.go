@@ -379,3 +379,37 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 		t.Errorf("prod runs %s after the approval, want %s", got, v)
 	}
 }
+
+// TestDemoApprovalSurvivesTheReplay (cold test 3 B2 follow-up): boot.js
+// replays the browser's writes into a new engine; while it does, the
+// promoter takes its steps at once, so a promote it held after the publish
+// is there, under the same name, when the person's approval of it replays.
+func TestDemoApprovalSurvivesTheReplay(t *testing.T) {
+	const svc = "payments-webhooks"
+	var queued []func()
+	run := func(replay bool) (string, string) {
+		h, w := releaseDemo(t, delivery.LevelAdvise)
+		d := w.delivery
+		d.later = func(f func()) { queued = append(queued, f) } // the tab: each step waits for its timer
+		d.Replaying(replay)
+		v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+		d.Replaying(false)
+		for _, o := range heldFor(d, story.Prod, svc) {
+			if strings.Contains(o.Status.Question, v) { // the published version's, never the older one seeded there
+				return v, o.Metadata.Name
+			}
+		}
+		return v, ""
+	}
+	if _, name := run(false); name != "" {
+		t.Fatalf("outside a replay prod held %s at once: the steps must wait", name)
+	}
+	v, name := run(true)
+	if name == "" {
+		t.Fatalf("after the replayed publish of %s, prod holds no promote for the replayed approval to find", v)
+	}
+	_, again := run(true)
+	if again != name {
+		t.Errorf("the held promote is %s in one engine and %s in the next: the replayed approval names one of them", name, again)
+	}
+}

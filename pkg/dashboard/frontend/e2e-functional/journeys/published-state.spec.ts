@@ -113,6 +113,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
     await go(page, `#/services/${S}`);
     await expect(view(page).locator('[data-rung="prod"]'), 'one approval delivers it').toContainText(`v${to}`, { timeout: 60_000 });
+    // the approval survives a reload: the replay finds the promote the replayed publish held, and delivers it again
+    await page.reload();
+    await settled(page);
+    await expect(view(page).locator('[data-rung="prod"]'), 'prod runs it after the reload').toContainText(`v${to}`, { timeout: 60_000 });
+    await go(page, '#/delivery');
+    await expect(view(page).locator('#dl-decide .nu-i', { hasText: `${S} ${to} → prod` }), 'nothing waits for a decision already made').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: a service created from a golden path is found by search as soon as it is published, marked not delivered yet, in its team\'s domain', async ({ page }) => {

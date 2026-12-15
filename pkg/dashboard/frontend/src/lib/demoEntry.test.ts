@@ -112,7 +112,8 @@ describe('demo boot.js keeps the tab\'s published work across a reload', () => {
     sessionStorage.clear(); seen = [];
     await start();
     expect(seen.map((m) => (m.op === 'serve' ? `serve ${m.args[0]} ${m.args[1]} ${m.args[2]}` : `${m.op} ${m.args[0]}`))).toEqual([
-      'persona alice', 'serve POST /api/block/publish {"n":1}', 'persona pat', 'serve POST /api/block/publish/set {"n":4}', 'persona alice',
+      // the promoter steps at once while the writes replay, so an approval finds the promote a publish held
+      'persona alice', 'replaying true', 'serve POST /api/block/publish {"n":1}', 'persona pat', 'serve POST /api/block/publish/set {"n":4}', 'persona alice', 'replaying false',
     ]);
     // a rebuilt demo (another build) replays none of what an earlier one kept
     localStorage.setItem('pacto.demo.writes', JSON.stringify({ ...kept, build: '?v=an-earlier-build' }));
