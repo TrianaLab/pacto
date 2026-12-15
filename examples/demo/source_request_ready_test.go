@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -23,12 +24,13 @@ func TestRequestReadyReportsEachAddedUse(t *testing.T) {
 		"add_dependencies":       []any{map[string]any{"name": "postgresql"}},
 		"add_configuration_refs": []any{map[string]any{"name": "database", "ref": "oci://x/postgresql:1.0.0"}},
 	}}}
-	got := requestReady(nil, rev, c)
+	at := demoNow().Add(7 * time.Minute) // a request a person made minutes after the tab loaded
+	got := requestReady(nil, rev, c, at)
 	if len(got) != 4 {
 		t.Fatalf("want 2 uses x 2 environments, got %d: %+v", len(got), got)
 	}
 	for _, p := range got {
-		if p.Phase != "Ready" || p.Digest != "sha256:ab" || p.Service != "payments-webhooks" || p.ExternalRef == "" || p.ConnectionSecret == "" {
+		if p.Phase != "Ready" || p.Digest != "sha256:ab" || p.Service != "payments-webhooks" || p.ExternalRef == "" || p.ConnectionSecret == "" || !p.ObservedAt.Equal(at) {
 			t.Errorf("not a Ready report on the revision: %+v", p)
 		}
 	}
@@ -47,10 +49,10 @@ func TestRequestReadyWithoutEnvironmentsOrContract(t *testing.T) {
 		"add_dependencies":       []any{map[string]any{"name": "postgresql"}},
 		"add_configuration_refs": []any{map[string]any{"name": "database", "ref": "oci://x/postgresql:1.0.0"}},
 	}}}
-	if got := requestReady(nil, rev, c); len(got) != 2 || got[0].Environment != "" {
+	if got := requestReady(nil, rev, c, demoNow()); len(got) != 2 || got[0].Environment != "" {
 		t.Errorf("a revision with no environments gets one report per use: %+v", got)
 	}
-	if requestReady(nil, fleet.RawRevision{}, c) != nil {
+	if requestReady(nil, fleet.RawRevision{}, c, demoNow()) != nil {
 		t.Error("a revision with no contract reports nothing")
 	}
 }
