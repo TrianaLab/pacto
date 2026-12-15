@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -48,9 +48,32 @@ test.describe('CRUD: offerings and golden paths', () => {
     await planShows(d, 'Managed PostgreSQL, edited by e2e');
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
     // the edit ends in the dashboard, as Deprecate and the adapter binding do: published as you, or a draft a person accepts
-    await d.locator('[data-cf-publish]').click();
+    await publishes(page, d.locator('[data-cf-publish]'));
     await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
     await closes(page);
+  });
+  // cold test 2, M10 (maintainer decision): a block publish asks for a fresh sign-in the way declare and golden-path
+  // create do; Cancel brings the review back and sends nothing, Sign in again publishes
+  test('[UC-OFFER-AUTHOR] edge: Publish asks you to sign in again first, and cancelling it publishes nothing (M10)', async ({ page }) => {
+    await open(page, `#/build/offer/${OFFER}`);
+    await page.evaluate(() => { const w = window as unknown as { __pubs: number; fetch: typeof fetch }; const f = w.fetch; w.__pubs = 0; w.fetch = (i, o) => { if (/\/api\/block\/publish/.test(typeof i === 'string' ? i : (i as Request).url)) w.__pubs++; return f(i, o); }; });
+    const pubs = () => page.evaluate(() => (window as unknown as { __pubs: number }).__pubs);
+    await inMore(page, `[data-owedit="offering:${OFFER}"]`);
+    const d = dlg(page);
+    await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, signed again by e2e');
+    await d.locator('[data-cf-review]').click();
+    await planShows(d, 'Managed PostgreSQL, signed again by e2e');
+    await d.locator('[data-cf-publish]').click();
+    const s = page.locator('#pacto-signin');
+    await expect(s, 'the publish asks for a fresh sign-in first').toBeVisible({ timeout: 10_000 });
+    await expect(s.locator('h2')).toHaveText('Simulated sign-in');
+    await s.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dlg(page).locator('[data-cf-publish]'), 'the review comes back, ready to publish').toBeEnabled();
+    await expect(dlg(page).locator('[data-cf-result]'), 'nothing was published').toHaveCount(0);
+    expect(await pubs(), 'no publish call was sent').toBe(0);
+    await publishes(page, dlg(page).locator('[data-cf-publish]'));
+    await expect(dlg(page).locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
+    expect(await pubs(), 'one publish, after the sign-in').toBe(1);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
     await open(page, `#/build/golden-paths/${GP}`);
@@ -73,7 +96,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
     const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[role=alert] b.mono');
     await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (!(await refused.count())) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
+    if (!(await refused.count())) { await publishes(page, pub); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
     else { await expect(d.locator('[role=alert]')).toContainText(/GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });
@@ -823,7 +846,7 @@ const excPublished = async (page: Page, text: string | RegExp) => {
   const d = excDrawer(page);
   await d.locator('[data-cf-review]').click();
   await planShows(d, text);
-  await d.locator('[data-cf-publish]').click();
+  await publishes(page, d.locator('[data-cf-publish]'));
   await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|Published/, { timeout: 15_000 });
 };
 test.describe('CRUD: vulnerability exceptions', () => {
@@ -995,7 +1018,7 @@ test.describe('CRUD: catalogs', () => {
     await d.locator('[data-cf-review]').click();
     await planShows(d, 'ghcr.io/partner/catalogs/platform:2.0.0');
     await expect(d.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
-    await d.locator('[data-cf-publish]').click();
+    await publishes(page, d.locator('[data-cf-publish]'));
     await expect(d.locator('[data-cf-result]').or(d.locator('[role=alert]')).first(), 'the publish answers').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference', async ({ page }) => {

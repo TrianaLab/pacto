@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, settled, title, act as actIn } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn, publishes, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -121,8 +121,7 @@ test.describe('UC-DECLARE', () => {
     // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
@@ -135,9 +134,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await d.locator('[data-declare-plan]').click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.locator('body'), 'the acceptance is signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
@@ -148,9 +145,7 @@ test.describe('UC-GP-CREATE', () => {
     const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
     await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
     await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs/, { timeout: 8000 });
     await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
     const dl = page.waitForEvent('download', { timeout: 5000 });
@@ -168,7 +163,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(view(page).locator('.cb-room .iso-n[data-name^="postgresql"]')).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
     await expect(page.locator('[data-cf-drawer] [data-cf-publish]'), 'Review and publish leads to Publish').toBeEnabled({ timeout: 15_000 });
-    await page.locator('[data-cf-drawer] [data-cf-publish]').click();
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]'));
     await view(page).locator('[data-cb-follow-off="postgresql"]').click({ timeout: 30_000 });
     await expect(page, 'and Publish to its result').toHaveURL(/#\/offerings\/requests\/payments-webhooks\.postgresql/, { timeout: 15_000 });
     await expect(view(page).locator('[data-rq-open]'), 'whose way forward opens the service').toBeVisible();

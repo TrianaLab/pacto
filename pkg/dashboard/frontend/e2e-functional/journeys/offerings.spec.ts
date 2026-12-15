@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import type { Locator } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx } from './lib';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -49,7 +49,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     const pub = d.locator('[data-cf-publish]');
     await expect(pub).toBeEnabled({ timeout: 15_000 });
     await expect(pub, 'the button names the offering').toHaveText(`Publish ${OFFER} for ${NO_PG}`);
-    await c.click(pub);
+    await c.click(pub); await signInAgain(page);
     await expect(view(page).locator('[data-cb-msg]'), 'the service and its version are named').toContainText(new RegExp(`${NO_PG} \\d+\\.\\d+\\.\\d+ published`), { timeout: 30_000 });
     await c.click(view(page).locator(`[data-cb-follow-off="${OFFER}"]`));
     await expect(page, 'the result has its own address').toHaveURL(new RegExp(`#/offerings/requests/${NO_PG}\\.${OFFER}`), { timeout: 15_000 });
@@ -145,8 +145,7 @@ test.describe('UC-GP-CREATE', () => {
     const owner = view(page).getByLabel(/^Owner/).first();
     if (await owner.count()) await owner.fill('payments');
     await click(view(page).locator('[data-gpub]'));
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page, 'the new service resolves at once').toHaveURL(/#\/services\/e2e-new-svc/, { timeout: 15_000 });
     // the fleet holds it the moment it is published (cold test 2, B3): its own page, not the tab's created note
     await expect(view(page).locator('h1')).toHaveText('e2e-new-svc');
