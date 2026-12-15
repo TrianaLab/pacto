@@ -25,3 +25,27 @@ func TestNewestInUseLeavesPreviewsOut(t *testing.T) {
 		}
 	}
 }
+
+// TestPreviewRevisionsStayOutOfTheVersionLists (cold test 3 B4): a revision
+// a preview published, its discard above all, is a try in its own
+// environment, so a service's version history, its change history and the
+// revision list Changes reads (Next, Older, the impact's default target)
+// name only its real versions.
+func TestPreviewRevisionsStayOutOfTheVersionLists(t *testing.T) {
+	q := histQuery([]hrev{{v: "1.8.0"}, {v: "1.9.0"}, {v: "1.10.0-preview.b599"}, {v: "1.10.0-preview.b599.1"}, {v: "1.10.0-preview.b599.1.discarded"}}, nil)
+	w := mustHistory(t, q, HistoryQuery{})
+	if w.Revisions != 2 {
+		t.Errorf("history counts %d revisions, want the 2 real ones: %v", w.Revisions, stepText(w))
+	}
+	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindRevision}, Service: "svc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vs []string
+	for _, e := range l.Entities {
+		vs = append(vs, e.Version)
+	}
+	if len(vs) != 2 {
+		t.Errorf("the revision list names %v, want 1.8.0 and 1.9.0 only", vs)
+	}
+}

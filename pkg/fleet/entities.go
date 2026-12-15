@@ -896,11 +896,7 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = q.serviceCandidates(inferredOfferings)
 	}
 	if want[KindRevision] {
-		for _, r := range q.snap.Revisions {
-			if s := q.snap.Services[r.ServiceKey]; s == nil || s.listed() {
-				refs = append(refs, revisionEntityRef(r))
-			}
-		}
+		refs = q.revisionRefs(refs)
 	}
 	if want[KindTarget] {
 		for _, t := range q.snap.Targets {
@@ -925,6 +921,17 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = append(refs, rows...)
 	}
 	return append(refs, q.askedOnlyRefs(want)...), offerings
+}
+
+// revisionRefs is refs with a row for each revision of a listed service, a
+// preview's left out: a try in its own environment is no version.
+func (q *Query) revisionRefs(refs []EntityRef) []EntityRef {
+	for _, r := range q.snap.Revisions {
+		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !isPreview(r) {
+			refs = append(refs, revisionEntityRef(r))
+		}
+	}
+	return refs
 }
 
 // askedOnlyRefs are the rows of the kinds listed only when asked for:
