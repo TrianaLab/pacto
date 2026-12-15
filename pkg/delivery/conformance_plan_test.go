@@ -217,7 +217,7 @@ func TestConformancePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The installation lists the fixtures' closed fields are judged against.
-	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}, StorageLocations: []string{"default", "offsite"}}
 	facts := map[string]block.Facts{
 		"offering not accepted":       {Consumable: []string{"redis"}, Read: true},
 		"offering acceptance unknown": {Consumable: []string{"redis"}},

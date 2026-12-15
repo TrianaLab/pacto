@@ -134,6 +134,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -379,6 +384,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -610,6 +620,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -843,6 +858,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1075,6 +1095,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -1311,6 +1336,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1542,6 +1572,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1771,6 +1806,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -2006,6 +2046,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2237,6 +2282,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2467,6 +2517,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2696,6 +2751,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -2928,6 +2988,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
