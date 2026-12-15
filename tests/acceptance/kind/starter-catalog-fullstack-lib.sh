@@ -339,7 +339,18 @@ fs_promoted() {
     eventually 200 published_in "$ns" "$FS_SVC-$env" "$d" || sc_fail "orders $ver never reached status.published of $ns/$FS_SVC-$env: $(kubectl -n "$ns" get stage "$FS_SVC-$env" -o json | jq -c .status)"
   fi
   op="$(wait_op "$ns" "$FS_SVC-$env" "$d")"
-  APP_NS="$ns" settle "$op" >&2 || sc_fail "the promote $ns/$op never concluded: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
+  # The pod read its environment before the outputs existed: once the
+  # promote's resources read Ready (its verify window opens), a new pod
+  # reads them, so verify judges the version that uses them (the
+  # Deployment, which Flux owns, is left as it is).
+  local restarted=""
+  # shellcheck disable=SC2329  # settle runs it
+  fs_restart_once() {
+    [ -z "$restarted" ] && [ -n "$(kubectl -n "$ns" get operation "$op" -o jsonpath='{.status.times.verifyStarted}' 2>/dev/null)" ] || return 0
+    kubectl -n "$ns" delete pod -l app=orders --wait=false >/dev/null
+    restarted=1
+  }
+  SETTLE_EACH=fs_restart_once APP_NS="$ns" settle "$op" >&2 || sc_fail "the promote $ns/$op never concluded: $(field "$ns" "$op" phase) $(field "$ns" "$op" reason)"
   [[ "$(outcome "$ns" "$op")" == Succeeded/* ]] || sc_fail "the promote $ns/$op concluded $(outcome "$ns" "$op"): $(field "$ns" "$op" reason)"
   kubectl -n "$ns" get operation "$op" -o json | jq -e '[.status.plan.verdicts[]? | select(.result == "Fail")] | length == 0' >/dev/null \
     || sc_fail "the promote $ns/$op passed a failed gate: $(APP_NS="$ns" plan_of "$op")"
@@ -355,9 +366,6 @@ fs_promoted() {
       sc_ready_within "$off" "$FS_ENV_KIND" sc_xr_ready "$ns" "$plural" "$xr" >&2
     done
     sc_ctx http-postgres "$FS_ENV_KIND" "rollout-$env"
-    # The pod read its environment before the outputs existed: a new pod
-    # reads them (the Deployment, which Flux owns, is left as it is).
-    kubectl -n "$ns" delete pod -l app=orders --wait=false >/dev/null
     kubectl -n "$ns" rollout status deploy/orders --timeout=600s >/dev/null \
       || sc_fail "orders never read Ready in $ns: $(kubectl -n "$ns" get pods -l app=orders -o wide 2>&1; kubectl -n "$ns" describe deploy orders 2>&1 | tail -20)"
   fi
