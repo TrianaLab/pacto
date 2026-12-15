@@ -23,7 +23,7 @@
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, capture } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -226,7 +226,7 @@
   }
   // drag pans, the wheel zooms about the pointer, a click on a service opens its 3D neighbourhood
   let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
-  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; cv?.setPointerCapture?.(e.pointerId); }
+  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; capture(cv, e.pointerId); }
   function move(e: PointerEvent) {
     if (!cv) return;
     if (!drag) {

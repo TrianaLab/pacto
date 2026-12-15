@@ -9,6 +9,7 @@
   // double-click the strip resets. Keyboard: the handles are sliders; arrows move one bucket, Shift+arrows big buckets,
   // Home and End. Place it as the last child of the strip it selects on.
   import { onMount } from 'svelte';
+  import { capture } from './kit.ts';
   type Props = {
     id: string; n: number; lo: number; hi: number; x0: (i: number) => number; x1: (i: number) => number; at: (f: number) => number;
     text: (i: number, side?: 'lo' | 'hi') => string; big: number; commit: (lo: number, hi: number) => void; reset: () => void;
@@ -29,7 +30,7 @@
   function down(e: PointerEvent, kind: string) {
     e.preventDefault(); e.stopPropagation();
     drag = { kind, off: o.at(frac(e)) - lo, span: hi - lo, lo0: lo, hi0: hi };
-    R.setPointerCapture?.(e.pointerId); cls = `dragging ${kind === 'win' ? 'panning' : 'sizing'}`; tip(kind);
+    capture(R, e.pointerId); cls = `dragging ${kind === 'win' ? 'panning' : 'sizing'}`; tip(kind);
   }
   function move(e: PointerEvent) {
     if (!drag) return; const i = clampI(o.at(frac(e)));

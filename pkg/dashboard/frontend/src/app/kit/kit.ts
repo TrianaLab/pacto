@@ -190,3 +190,5 @@ export function contactLine(cs: { type?: string; value?: string; purpose?: strin
 }
 // an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });
+// capture keeps a drag's pointer on el; a pointer already gone (a lifted finger, a synthetic event) has nothing to capture
+export const capture = (el: Element | undefined | null, id: number) => { try { el?.setPointerCapture?.(id); } catch { /* NotFoundError: no active pointer */ } };
