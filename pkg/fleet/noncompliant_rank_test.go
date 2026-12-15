@@ -302,15 +302,21 @@ func TestEntities_OwnersOfADomainAndDomainsOfAnOwner(t *testing.T) {
 	if got := keys(EntityFilter{Kinds: []EntityKind{KindOwner}, BusinessDomain: "gpdomain"}); got != "[]" {
 		t.Errorf("owners in a golden path's domain = %s", got)
 	}
-	// A service a team creates lands in the one domain its services declare:
-	// alpha's sit in two and gamma owns none, so neither names one.
+	checkEveryKindKeepsCrossKindOff(t, q)
+	checkOwnerDomain(t, q)
+}
+
+// checkOwnerDomain: a service a team creates lands in the one domain its
+// services declare; with a2 moved to pay, alpha's sit in one, beta's in two
+// and gamma owns none, so only alpha names one.
+func checkOwnerDomain(t *testing.T, q *Query) {
+	t.Helper()
 	q.snap.Services[NewServiceKey("a2")].BusinessDomain = "pay"
 	for team, want := range map[string]string{"alpha": "pay", "beta": "", "gamma": ""} {
 		if got := q.OwnerDomain(team); got != want {
 			t.Errorf("OwnerDomain(%s) = %q, want %q", team, got, want)
 		}
 	}
-	checkEveryKindKeepsCrossKindOff(t, q)
 }
 
 // checkEveryKindKeepsCrossKindOff: the CLI and MCP default names every product

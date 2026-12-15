@@ -140,6 +140,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: IdentityProviderNotAllowed
+  - name: storage location not allowed
+    kinds: [service, offering]
+    fixture: storage-location
+    input: "storageLocation: archive, not among the installation's allowed storage locations (default, offsite)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: StorageLocationNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: StorageLocationNotAllowed
   - name: public route without TLS
     kinds: [service, offering]
     fixture: public-route
