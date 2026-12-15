@@ -21,7 +21,7 @@ const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAl
 const prompt = () => p.locator('.cf-rail [data-ap-prev]').first().getAttribute('aria-label').catch(() => '');
 
 // oneMenuOfGoals
-await fresh('#/build?home=1'); await p.click('[data-createm]'); await p.waitForTimeout(200);
+await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
 ok(menu.length >= 12 && sep >= 1 && menu.slice(0, 12).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect|Install|Import) /.test(l)) && menu.some(([l]) => l === 'Add an environment') && menu.some(([l]) => l === 'Add a ladder'), `oneMenuOfGoals: the Create menu lists the verb goals, a service, an environment and a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);

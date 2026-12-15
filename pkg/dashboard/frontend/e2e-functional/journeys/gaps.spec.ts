@@ -542,7 +542,7 @@ test.describe('UC-SHARE-CATALOG', () => {
 });
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] edge: the Create menu names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
-    await open(page, '#/build?home=1');
+    await open(page, '#/build');
     await view(page).locator('[data-createm]').click({ timeout: 3000 });
     await expect(page.getByRole('menuitem', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
     await expect(page.locator('.create-l')).not.toContainText('four short steps');

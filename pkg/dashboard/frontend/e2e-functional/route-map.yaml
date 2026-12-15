@@ -660,7 +660,7 @@ routes:
       - '{ } Code'
       - Download zip
   - id: build
-    dashboard: '#/build?home=1'
+    dashboard: '#/build'
     landmarks:
       - id: title
         heading: h1

@@ -15,6 +15,23 @@ test.describe('UC-ENVIRONMENTS', () => {
     await open(page, '#/build/advanced');
     await expect(view(page).getByLabel('Platform map declarations, YAML'), 'Advanced shows the YAML').toBeVisible();
   });
+  test('[UC-ENVIRONMENTS] happy: C13 sidebar Build opens the hub; an environment card counts and lists its Stages, each linked to its service, in plain words, with the legend above the map', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('.side a[data-route="build"]').click();
+    await expect(page).toHaveURL(/#\/build$/);
+    await expect(view(page).locator('[data-bk-job="path"]'), 'the hub, after the first publish too').toBeVisible();
+    await open(page, '#/build/path');
+    const [leg, map] = [view(page).locator('.bk-leg'), view(page).locator('.mt-map').first()];
+    await expect(leg).toBeInViewport();
+    expect((await leg.boundingBox())!.y, 'the legend sits above the map').toBeLessThan((await map.boundingBox())!.y);
+    const st = view(page).locator('[data-mst="test"]');
+    const n = Number(/(\d+) Stages?/.exec((await st.textContent()) ?? '')?.[1]);
+    await st.click();
+    const card = view(page).locator('.mt-card');
+    await expect(card.locator('.mt-ch'), 'the card counts what the map counts').toContainText(`${n} Stage`);
+    await expect(card.locator('[data-env-stage]').first().locator('a').first()).toHaveAttribute('href', /^#\/services\//);
+    for (const w of ['Provenance', 'Placements', 'Joined members only']) await expect(card, w).not.toContainText(w);
+  });
   test('[UC-ENVIRONMENTS] edge: reordering an environment changes the ladder and removing one asks first', async ({ page }) => {
     await open(page, '#/build/path?focus=' + encodeURIComponent('ladder:test>prod-eu>prod-us'));
     {

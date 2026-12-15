@@ -144,7 +144,7 @@ export const OFFER: Story = {
     step({
       id: 'build', act: 'build', pace: 'hold', action: 'Open Offer something to teams.', detected: 'Offer something opened',
       narration: 'You are Pat, of the platform team. Build is where the platform team builds what teams get. Open Offer something to teams.',
-      route: () => stay(path() === '/build/offer', '#/build?home=1'),
+      route: () => stay(path() === '/build/offer', '#/build'),
       target: () => q<HTMLElement>('#app [data-bk-job="offer"]'),
       done: () => path() === '/build/offer' || onNew(),
       // the list the next step talks about, never the next step's control
