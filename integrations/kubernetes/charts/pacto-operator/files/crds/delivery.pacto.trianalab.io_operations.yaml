@@ -1097,6 +1097,15 @@ spec:
                               items:
                                 type: string
                               type: array
+                            filled:
+                              additionalProperties:
+                                type: string
+                              description: |-
+                                Filled are the values a use's x-pacto-fills wrote from the signed
+                                provisioning report of the service it names, by value path: the plan
+                                digest covers them, so an intent renders only values a person or the
+                                gates approved.
+                              type: object
                             kept:
                               description: |-
                                 Kept lists, as Kind[.group]/name in Namespace, on a delete with
@@ -3008,6 +3017,15 @@ spec:
                               items:
                                 type: string
                               type: array
+                            filled:
+                              additionalProperties:
+                                type: string
+                              description: |-
+                                Filled are the values a use's x-pacto-fills wrote from the signed
+                                provisioning report of the service it names, by value path: the plan
+                                digest covers them, so an intent renders only values a person or the
+                                gates approved.
+                              type: object
                             kept:
                               description: |-
                                 Kept lists, as Kind[.group]/name in Namespace, on a delete with

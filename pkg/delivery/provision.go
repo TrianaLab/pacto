@@ -93,6 +93,12 @@ type ProvisionChange struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=16
 	DroppedExtensions []string `json:"droppedExtensions,omitempty" maxItems:"16" doc:"The extension keys the consumer sets for adapters not bound in this environment, which the change renders without"`
+	// Filled are the values a use's x-pacto-fills wrote from the signed
+	// provisioning report of the service it names, by value path: the plan
+	// digest covers them, so an intent renders only values a person or the
+	// gates approved.
+	// +optional
+	Filled map[string]string `json:"filled,omitempty" doc:"The values a use filled from the signed report of the service it names, by value path"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
@@ -370,6 +376,7 @@ type request struct {
 	ext                                 map[string]any    // the bound adapter's extensions schema
 	dropped                             []string          // the consumer's extension keys of adapters not bound here
 	status                              map[string]string // the XR status path of each status value the adapter reports (intentStatus)
+	filled                              map[string]string // the values its uses filled (fillUses), by value path
 }
 
 // tierAt is the tier of the value at path in r's values: a field under
@@ -410,6 +417,10 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	if p.Unknown = append(fromUnknown, toUnknown...); from == nil || to == nil {
 		return p
 	}
+	// ponytail: the running side reads today's report too, so an unchanged
+	// revision plans nothing; a moved endpoint renders with the next change.
+	fillRequests(from, in.Environment, in.Snapshot)
+	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot)...)
 	for _, name := range unionKeys(from, to) {
 		old, oldSeen := from[name]
 		cur, curSeen := to[name]
@@ -624,7 +635,7 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
 		Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
 	if cur != nil {
-		c.DroppedExtensions = cur.dropped
+		c.DroppedExtensions, c.Filled = cur.dropped, cur.filled
 	}
 	switch {
 	case old == nil:

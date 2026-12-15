@@ -4414,6 +4414,10 @@ export interface components {
             expires?: string;
             /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
             fields?: string[] | null;
+            /** @description The values a use filled from the signed report of the service it names, by value path */
+            filled?: {
+                [key: string]: string;
+            };
             /** @description On a delete with deletionPolicy Orphan, the objects the resource composed that the delete keeps on purpose; on a delete-data, the objects the retire kept that it deletes. Each is Kind[.group]/name in the namespace */
             kept?: string[] | null;
             /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
