@@ -584,11 +584,12 @@ net_check_model() {
   token="$(kubectl -n "$APP_NS" create token default --audience "$xr" --duration 10m)"
   ask() {
     out="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
-      curl -sS --max-time 10 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
+      curl -sS --max-time 10 -w '\nHTTP %{http_code} %header{www-authenticate}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
       -d "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"ping\"}]}" "$endpoint/chat/completions" 2>&1 || true)"
-    jq -e '.choices[0].message.content == "pong from the inference stub"' <<<"$out" >/dev/null 2>&1
+    # The last line is the status (and why a JWT was refused), for the failure.
+    sed '$d' <<<"$out" | jq -e '.choices[0].message.content == "pong from the inference stub"' >/dev/null 2>&1
   }
-  eventually 40 ask || sc_fail "$endpoint/chat/completions did not answer through the gateway: ${out:0:300}"
+  eventually 40 ask || sc_fail "$endpoint/chat/completions did not answer through the gateway: ${out:0:300}; $(kubectl -n "$APP_NS" get securitypolicies.gateway.envoyproxy.io,aigatewayroutes.aigateway.envoyproxy.io,httproutes.gateway.networking.k8s.io "$xr" -o json 2>&1 | jq -c '[.items[]? | {kind, status: [.status.ancestors[]?.conditions[]?, .status.parents[]?.conditions[]?, .status.conditions[]? | select(.status != "True") | {type, reason, message}]}]' 2>&1 | head -c 1500)"
   unauthenticated="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
     curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
     -d '{"messages": []}' "$endpoint/chat/completions" 2>&1 || true)"
