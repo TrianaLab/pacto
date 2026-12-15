@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -64,6 +66,7 @@ func readTxn(b []byte) *txn {
 // result is what the changes job hands the other jobs.
 type result struct {
 	All       bool
+	Targeted  bool // a dispatch of chosen kind scenarios (see targeted)
 	Reason    string
 	VersionPR bool
 	// GoRoot and GoK8s are the affected packages of each module; nil when
@@ -105,6 +108,26 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.DashboardE2E = dashboardE2E(changed, idx, m)
 	r.DashboardJourneys = dashboardJourneys(changed, idx, m)
 	return r
+}
+
+// targeted is a workflow_dispatch run of the named kind scenarios only
+// (ci.yml's scenarios input, comma or space separated): every other job
+// reads its outputs as nothing to do, and ci.yml skips the legs without one.
+func targeted(spec string, m *selectionMap) (result, error) {
+	valid := slices.Sorted(maps.Keys(m.Kind.Scenarios))
+	picked := map[string]bool{}
+	for _, name := range strings.FieldsFunc(spec, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if _, ok := m.Kind.Scenarios[name]; !ok {
+			return result{}, fmt.Errorf("unknown kind scenario %q; valid scenarios: %s", name, strings.Join(valid, " "))
+		}
+		picked[name] = true
+	}
+	if len(picked) == 0 {
+		return result{}, fmt.Errorf("no kind scenario named; valid scenarios: %s", strings.Join(valid, " "))
+	}
+	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}}
+	r.KindGroups, r.KindOwn = narrow(picked, m)
+	return r, nil
 }
 
 // fullReason names why this change runs everything, or "".
@@ -194,6 +217,13 @@ func kindScenarios(changed []string, idx *index, m *selectionMap) ([]group, []st
 			}
 		}
 	}
+	groups, own := narrow(picked, m)
+	return groups, own
+}
+
+// narrow is the groups and own jobs of the picked scenarios, each group cut
+// down to its picked members.
+func narrow(picked map[string]bool, m *selectionMap) ([]group, []string) {
 	groups := []group{}
 	for _, g := range m.Kind.Groups {
 		var s []string
