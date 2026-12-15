@@ -3,12 +3,12 @@
 // from the address and the dashboard's own landmarks, and Skip performs that same action.
 //   delivery     ship a change through Delivery: see it wait at prod, read why, approve it, watch it move, find the record
 //   offer        offer something to teams: Build > Offer something > + New offering > an interface and its name > the adapter > Publish > Offerings
-//   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Uses and Requested by
+//   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Data and Requested by
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
-import { actAs, approve, approved, approveHeld, bookend, goto, path, q, stay, until, verdict } from './frames.ts';
+import { actAs, approve, approved, approveHeld, bookend, goto, path, q, signin, stay, until, verdict } from './frames.ts';
 
 type Step = Omit<Frame, 'world' | 'route' | 'result' | 'skip'> & { world?: Frame['world']; route: () => string; result?: () => Element | null; skip?: () => Promise<void> };
 // a step of a short demo: its world is the demo's first unless it names one, its result its target unless it names one,
@@ -117,7 +117,6 @@ const adapterBox = () => adapterSel()?.nextElementSibling?.querySelector<HTMLEle
 const adapterOpt = () => { const lb = document.getElementById(`${adapterSel()?.dataset.dd}-lb`); return lb && !lb.hidden ? lb.querySelector<HTMLElement>('[role=option]:nth-child(2)') : null; };
 const cfStep = () => q<HTMLElement>('#app [data-cfstep]')?.dataset.cfstep ?? '';
 const nextBtn = () => q<HTMLElement>('#app [data-cfnext]');
-const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
 const publishBtn = () => q<HTMLButtonElement>('#app [data-cfpublish]');
 const toCatalog = () => q<HTMLElement>('#app .peak a[href="#/offerings"]');
 const offCard = () => q<HTMLElement>(`#app [data-ent="off:${NEWOFF}"]`);
@@ -210,7 +209,9 @@ export const OFFER: Story = {
 
 // ---- Request infrastructure ----
 // Request opens the service builder with the offering added (cold test 1, R3): one flow, one review, what the app receives
-const RSVC = 'payments-webhooks'; // the payments service with no database yet (the seed spec)
+// a payments service with no database yet whose test Stage takes everything on its own, so its database turns Ready as
+// the promoter delivers the request there (payments-webhooks asks a person for every change: its request stays Creating)
+const RSVC = 'settlement-reports';
 const ROFF = 'postgresql';
 const pickIn = () => q<HTMLInputElement>('#app [data-cb-pick]');
 const onBuilder = () => path() === `/build/service/${RSVC}`;
@@ -224,13 +225,13 @@ const onOffering = () => path() === `/offerings/${ROFF}`;
 
 export const REQUEST: Story = {
   id: 'request', title: 'Request infrastructure', line: 'Ask for a database for your service and watch the platform create it.',
-  acts: { find: 'Offerings', pick: 'For', review: 'Request', ready: 'Ready', uses: 'Uses' },
+  acts: { find: 'Offerings', pick: 'For', review: 'Request', ready: 'Ready', uses: 'Data' },
   recap: [
     ['Offerings', `${ROFF}, a database your platform offers`],
     ['For', `${RSVC}, a payments service with no database yet`],
     ['Request', `a new version of ${RSVC}'s contract, signed as you`],
-    ['Ready', 'the platform created it and named its Secret'],
-    ['Uses', `${RSVC} uses ${ROFF}, and ${ROFF} lists ${RSVC}`],
+    ['Ready', 'the platform created it in test and named its Secret'],
+    ['Data', `${RSVC} keeps its data in ${ROFF}, and ${ROFF} lists ${RSVC}`],
   ],
   world: async () => { await actAs('alice'); },
   frames: [
@@ -259,20 +260,22 @@ export const REQUEST: Story = {
     }),
     step({
       id: 'review', act: 'review', pace: 'hold', action: 'Review and publish.', detected: 'requested',
-      narration: `Review and publish: Pacto says in one sentence what ${RSVC} gets and checks it. Then publish it.`,
+      narration: `Review and publish: Pacto says in one sentence what ${RSVC} gets and checks it. Then publish it: Pacto asks you to sign in again, then publishes it as you.`,
       route: () => stay(onBuilder() || onResult(), `#/build/service/${RSVC}?add=${ROFF}`),
-      target: () => q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
+      target: () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
       done: () => !!follow() || onResult(),
       result: follow,
       async skip() {
         if (!q('[data-cf-drawer] [data-cf-publish]')) { click(q('#app [data-cf-review]')); await until(() => q<HTMLButtonElement>('[data-cf-drawer] [data-cf-publish]:not([disabled])'), 150); }
         click(q('[data-cf-drawer] [data-cf-publish]'));
+        await until(() => signin() || follow(), 150);
+        click(signin());
         await until(follow, 300);
       },
     }),
     step({
       id: 'ready', act: 'ready', pace: 'hold', action: 'Watch it become Ready.', detected: 'Ready',
-      narration: `The request is a new version of ${RSVC}'s contract. The platform's adapter creates the database: watch the request turn Ready, with the name and the Secret filled in.`,
+      narration: `The request is a new version of ${RSVC}'s contract. The promoter delivers it to test, and the platform's adapter creates the database there: watch the request turn Ready, with the name and the Secret filled in.`,
       route: () => stay(onResult(), follow()?.getAttribute('href') ?? `#/offerings/requests/${RSVC}.${ROFF}`),
       // the steps and the facts that fill in, so the coach goes under both
       target: () => q<HTMLElement>('#app [data-rq-status]') ?? rqAt(),
@@ -309,7 +312,7 @@ const nameIn = () => q<HTMLInputElement>('#app [data-envc-name]');
 const useStaging = () => q<HTMLElement>('#app [data-envc-use="staging"]');
 const chips = () => [...document.querySelectorAll('#app .ladp .ed-chip .t1')].map((e) => e.textContent?.trim()).join('>');
 const NEW = 'test>staging>prod';
-const pubBtn = () => q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('[data-bk-bar] [data-cf-review]');
+const pubBtn = () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('[data-bk-bar] [data-cf-review]');
 const result = () => q<HTMLElement>('[data-cf-result]');
 const ladder = () => q<HTMLElement>(`#app [data-mhl="${NEW}"]`);
 // the whole drawing the caption reads, so the coach goes under or beside it
@@ -355,7 +358,7 @@ export const ENVIRONMENT: Story = {
     }),
     step({
       id: 'publish', act: 'publish', pace: 'hold', action: 'Review and publish.', detected: 'published',
-      narration: 'Review the change, then publish the platform map. The checks into prod stay on the step into prod.',
+      narration: 'Review the change, then publish the platform map: Pacto asks you to sign in again, then publishes it as you. The checks into prod stay on the step into prod.',
       route: () => stay(path() === '/build/path', '#/build/path'),
       target: pubBtn,
       done: () => !!result(),
@@ -363,6 +366,8 @@ export const ENVIRONMENT: Story = {
       async skip() {
         if (!q('[data-cf-drawer] [data-cf-publish]')) { click(q('[data-bk-bar] [data-cf-review]')); await until(() => q('[data-cf-drawer] [data-cf-publish]:not([disabled])'), 150); }
         click(q('[data-cf-drawer] [data-cf-publish]'));
+        await until(() => signin() || result(), 150);
+        click(signin());
         await until(result, 150);
       },
     }),

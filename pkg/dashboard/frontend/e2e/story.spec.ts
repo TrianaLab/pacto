@@ -121,9 +121,10 @@ test.describe('the demo story', () => {
     await fix.click({ timeout: T });
     await expect(page.locator('[data-fix-line]')).toContainText('compatibility: ^16.0.0');
     await held(page, 'fix', 'publish');
-    // 2: review, then publish 2.2.1 as the reader.
+    // 2: review, then publish 2.2.1 as the reader, who signs in again first.
     await page.locator('[data-cf-review]').click({ timeout: T });
     await page.locator('[data-cf-publish]').click({ timeout: T });
+    await page.getByTestId('demo-signin-submit').click({ timeout: T });
     await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE} 2.2.1 is published.`, { timeout: T });
     await held(page, 'publish', 'prod');
     // 3: the service reads 2.2.1 waiting at prod once the promoter brings it there; 2.2.0 waits no more.
@@ -269,7 +270,7 @@ test.describe('the demo story, for every reader', () => {
     expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([
       "Home lists what your team has to do. payments-service accepts only postgresql 16, so it cannot take the platform's 17. Open its Fix.",
       'Detected: Fix opened ✓',
-      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1 as yourself.',
+      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
       'Detected: 2.2.1 published ✓',
     ]);
   });
@@ -426,16 +427,17 @@ test.describe('the short demos', () => {
     await expect(app(page).locator('#off-impl [data-impl-adapters]')).toContainText('queue', { timeout: T });
   });
 
-  test('request infrastructure: the request goes Ready and the service uses the offering', async ({ page }) => {
+  test('request infrastructure: the request goes Ready and the service keeps its data in the offering', async ({ page }) => {
     test.setTimeout(420_000);
     const problems: string[] = [];
     expect(await walkDemo(page, 'request', problems)).toEqual(['find', 'pick', 'review', 'ready', 'uses', 'requested']);
     expect(problems).toEqual([]);
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
-    await page.evaluate(() => { location.hash = '#/offerings/requests/payments-webhooks.postgresql'; });
+    await page.evaluate(() => { location.hash = '#/offerings/requests/settlement-reports.postgresql'; });
     await expect(app(page).locator('[data-rq-at]')).toHaveAttribute('data-rq-at', 'Ready', { timeout: T });
-    await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });
-    await expect(app(page).locator('#svc-infra a[href="#/offerings/postgresql"]')).toBeVisible({ timeout: T });
+    await page.evaluate(() => { location.hash = '#/services/settlement-reports'; });
+    // a database is listed under Data (cold test 3 M11)
+    await expect(app(page).locator('[data-svc-box] a[href="#/offerings/postgresql"]')).toBeVisible({ timeout: T });
   });
 
   test('add an environment: staging goes between test and prod and Delivery draws the new ladder', async ({ page }) => {
