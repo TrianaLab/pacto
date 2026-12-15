@@ -1,5 +1,6 @@
 ---
 "@pacto/k8s-module": major
+"@pacto/operator-chart": major
 "@pacto/core": minor
 ---
 
