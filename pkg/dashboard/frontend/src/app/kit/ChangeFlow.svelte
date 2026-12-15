@@ -8,7 +8,8 @@
   // commit: a change Pacto never publishes (an adoption's annotations): the review shows what a person commits in Git, open,
   // says so instead of Who publishes, and offers no publish.
   import type { Snippet } from 'svelte';
-  import { andList, plural, withQ, lineDiff } from './kit.ts';
+  import { andList, plural, withQ } from './kit.ts';
+  import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
   import { actor } from '../../lib/session.svelte.ts';

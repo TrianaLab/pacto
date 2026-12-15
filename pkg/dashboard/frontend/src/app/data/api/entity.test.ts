@@ -3,7 +3,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts, gatewayNote } from './entity.ts';
+import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';

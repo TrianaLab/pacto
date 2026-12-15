@@ -2,14 +2,13 @@
 import type { PaletteItem } from './ui.svelte.ts';
 import { NEW_LADDER } from './kit/vocab.ts';
 import { GLOSSARY } from './kit/kit.ts';
-import { boxHref, restoreHref, addBackupHref, type Store } from './data/api/databox.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
 // paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
 // Showing scope. s holds the words a command also answers to; they are matched, never shown. The decisions waiting for
 // the person join them from the Delivery inbox (data layer).
-const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
+export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Build: Path to production, offerings, golden paths', '#/build?home=1', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Start a new service', '#/offerings?tab=start', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
@@ -21,7 +20,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
-  // command of its own: it is an action on a backed-up data box, so the search lists those boxes (boxCommands)
+  // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
   A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
   A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
@@ -39,17 +38,6 @@ export function svcCommands(n: string): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
   return [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, `${b}&find=database`, 'add database resource postgres postgresql cache queue bucket request offering'),
     A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships')];
-}
-// The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
-// restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers
-// Add a backup. A service with no data store offers none. backedOnly: only the boxes with a backup (no service named).
-const RESTORE_KW = 'restore a database recover point in time snapshot backup rollback earlier';
-export function boxCommands(svc: string, stores: readonly Store[], backedOnly = false): PaletteItem[] {
-  return stores.flatMap((b) => {
-    const what = `the ${b.offering} ${b.name} of ${svc}`;
-    if (b.backed) return [A(`Restore ${what}`, restoreHref(svc, b.name), RESTORE_KW), A(`Backups of ${what}`, boxHref(svc, b.name), 'backup backups last backup runs database snapshot')];
-    return backedOnly ? [] : [A(`Add a backup to ${what}`, addBackupHref(svc, b.name), 'add a backup protect database snapshot restore')];
-  });
 }
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 export const asksRestore = (text: string) => /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)/i.test(text);

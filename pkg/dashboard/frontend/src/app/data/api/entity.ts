@@ -14,12 +14,16 @@ import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
-import { pageRevision } from './databox.ts';
+// The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
+// whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
+// current revision.
+export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
+export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
-import { plural, complianceTone, andList } from '../../kit/kit.ts';
+import { plural, complianceTone } from '../../kit/kit.ts';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -873,11 +877,3 @@ export async function loadCluster(name: string) {
 export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null })
   | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | { kind: 'nocontract'; name: string };
 
-// What a route through a gateway service reaches, said from the facts (cold test 2, C8): who owns the gateway, and that its
-// owner does not accept the route (the kernel pins the gateway's published version and asks no second person; see
-// pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
-export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
-  const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;
-  const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
-  return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
-}

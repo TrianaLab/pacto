@@ -4,7 +4,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
 import fixtures from './kit.fixtures.json';
-import { localStamp, lineDiff } from './kit.ts';
+import { localStamp } from './kit.ts';
+import { lineDiff } from './lineDiff.ts';
 import St from './St.svelte';
 import Pv from './Pv.svelte';
 import Crumb from './Crumb.svelte';

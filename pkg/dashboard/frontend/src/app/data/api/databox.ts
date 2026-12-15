@@ -5,19 +5,16 @@
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
-import { familyOf, usersOf } from './offerings.ts';
+import { pageRevision, type Revs } from './entity.ts';
 import { withQ } from '../../kit/kit.ts';
+import { A } from '../../palette.ts';
+import type { PaletteItem } from '../../ui.svelte.ts';
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string };
 // the offering a configuration ref names: the last path segment of its repository
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 
-// The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
-// whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
-// current revision.
-type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
-export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 // The configurations of a service's published revision (pageRevision), each with the offering it claims; null when Pacto could not read it
 // uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)
 type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null } };
@@ -65,6 +62,17 @@ export const boxHref = (service: string, name: string) => `#/services/${encodeUR
 export const restoreHref = (service: string, name: string) => `${boxHref(service, name)}?op=restore`;
 export const addBackupHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name });
 
+// The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
+// restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers
+// Add a backup. A service with no data store offers none. backedOnly: only the boxes with a backup (no service named).
+const RESTORE_KW = 'restore a database recover point in time snapshot backup rollback earlier';
+export function boxCommands(svc: string, stores: readonly Store[], backedOnly = false): PaletteItem[] {
+  return stores.flatMap((b) => {
+    const what = `the ${b.offering} ${b.name} of ${svc}`;
+    if (b.backed) return [A(`Restore ${what}`, restoreHref(svc, b.name), RESTORE_KW), A(`Backups of ${what}`, boxHref(svc, b.name), 'backup backups last backup runs database snapshot')];
+    return backedOnly ? [] : [A(`Add a backup to ${what}`, addBackupHref(svc, b.name), 'add a backup protect database snapshot restore')];
+  });
+}
 // A service's data stores (cold test 2, B4): each configuration of its current revision that claims an offering holding
 // state, with its backup status; backed: a policy is attached and the offering says what it restores, so the box offers
 // Restore…. The service page's Data section and the palette's backup commands read this one list. null: unread.
@@ -73,6 +81,8 @@ export type Store = { name: string; offering: string; status: string; tone: 'ok'
 export async function storesOf(service: string): Promise<Store[] | null> {
   const cfgs = await boxesOf(service);
   if (!cfgs) return null;
+  // offerings.ts loads with the first read that needs it: the page and palette that import this file stay in the first load
+  const { familyOf } = await import('./offerings.ts');
   // each offering looked up by its name, never off the catalog's first page
   const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
   return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
@@ -88,6 +98,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
 // Restore when no service is named. ponytail: one offering-detail read per backup offering, capped; a server query
 // for backed-up boxes if catalogs grow many backup offerings.
 export async function backedServices(max = 10): Promise<string[]> {
+  const { usersOf } = await import('./offerings.ts');
   const l = await cached('databox:backup-offerings', () => api.fleetEntities({ kinds: ['offering'], family: 'backup', limit: 20 })).catch(() => null);
   const users = await Promise.all((l?.entities ?? []).map((o) => usersOf(o.key).catch(() => undefined)));
   return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].slice(0, max);

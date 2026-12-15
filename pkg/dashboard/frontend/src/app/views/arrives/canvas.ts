@@ -610,3 +610,12 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
     if (!c.edges.some((x) => x.kind === 'attach' && x.from === a && x.to === t) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
   }
 }
+
+// What a route through a gateway service reaches, said from the facts (cold test 2, C8): who owns the gateway, and that its
+// owner does not accept the route (the kernel pins the gateway's published version and asks no second person; see
+// pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
+export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
+  const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;
+  const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
+  return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
+}

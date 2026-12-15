@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, boxCommands, asksRestore } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, asksRestore } from './palette.ts';
+import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
 const items = [
