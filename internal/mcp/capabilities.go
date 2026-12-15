@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -37,6 +39,12 @@ type capabilitiesAnswer struct {
 	// to ask the person (cold test r2 B7).
 	Registry       *string `json:"registry"`
 	RegistrySource string  `json:"registrySource"`
+	// WritesSummary says in one sentence what writes, caller.writes and
+	// registry mean together for the caller (cold test r3 C14).
+	WritesSummary string `json:"writesSummary"`
+	// RestartAs, on a server that lacks the fleet or delivery, is the one
+	// command to ask the person for (cold test r3 B6).
+	RestartAs string `json:"restartAs,omitempty"`
 }
 
 // registryUnknown is what pacto_capabilities says of a registry this
@@ -91,7 +99,8 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"from your class; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
 			"registry is the registry pacto_block_list, pacto_block_get and pacto_block_plan read when a call names none, with registrySource; " +
-			"null when this server knows none, and then ask the person for it. A null installation value is unknown, never a no. Read-only.",
+			"null when this server knows none, and then ask the person for it. writesSummary says what you may and may not write; restartAs, on a server with no fleet " +
+			"or no delivery, is the command to ask the person for. A null installation value is unknown, never a no. Read-only.",
 		InputSchema: map[string]any{"type": "object"},
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		out, err := capabilities(ctx, req, a, m)
@@ -149,7 +158,50 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	out.Writes = out.Writes || out.Caller.Writes || localWrites(m)
 	out.Installation = q.Installation(in)
 	out.Registry, out.RegistrySource = registryOf(m, out.Installation)
+	out.WritesSummary = writesSummary(m, out)
+	if m.Fleet == nil || m.Delivery == nil {
+		out.RestartAs = RestartCommand(cmp.Or(deref(out.Registry), "<registry>"))
+	}
 	return out, nil
+}
+
+// deref is *p, "" for nil.
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// writesSummary is the one sentence of what the caller may and may not
+// write on a server with modes m that answered out.
+func writesSummary(m Modes, out capabilitiesAnswer) string {
+	var may []string
+	if localWrites(m) {
+		may = append(may, "block drafts a person accepts")
+	}
+	if m.publish {
+		may = append(may, "contract versions with pacto_publish")
+	}
+	if m.Bundle != nil && m.Bundle.Opts.AllowWrites {
+		may = append(may, "the bundle's mutating operations")
+	}
+	s := "You may write nothing"
+	if len(may) > 0 {
+		s = "You may write " + strings.Join(may, ", ")
+	}
+	switch {
+	case out.Caller.Writes:
+		s += "; you may propose and cancel delivery operations, and a person approves them"
+	case m.Delivery == nil:
+		s += "; you may not propose or cancel delivery operations, since this server serves no delivery"
+	case !out.Caller.Writes:
+		s += "; you may not propose or cancel delivery operations, since your class is not agent"
+	}
+	if localWrites(m) && out.Registry == nil {
+		s += "; block plans and drafts need a registry and this server knows no registry, so pass registry on each call"
+	}
+	return s + "."
 }
 
 // localWrites reports the writes that need no fleet or delivery: the block

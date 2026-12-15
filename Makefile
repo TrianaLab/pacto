@@ -379,7 +379,7 @@ gen-cli-docs:
 
 # gen-agent-context writes docs/llms.txt, the agent context pacto skills prints.
 gen-agent-context:
-	go run ./cmd/pacto skills > docs/llms.txt
+	go run ./cmd/pacto skills --fleet --delivery > docs/llms.txt
 
 # --- Generated dashboard TypeScript SDK (ADR-6) ---------------------------------
 # Huma/OpenAPI is the single source of truth for dashboard HTTP transport. The

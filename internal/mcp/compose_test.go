@@ -147,16 +147,17 @@ var pactoName = regexp.MustCompile(`pacto_[a-z_]+`)
 var sentenceEnd = regexp.MustCompile(`[.!?](\s+|$)|\n+`)
 
 // TestInstructionsNameOnlyServedTools: every tool or prompt the
-// instructions name is one the server serves, or the sentence says which
-// server does; only a live server's instructions name the change topics.
+// instructions name is one the server serves, or marked not served here
+// (cold test r3 C14); only a live server's instructions name the change topics.
 func TestInstructionsNameOnlyServedTools(t *testing.T) {
 	for name, server := range instructionCombos(t) {
 		session := catalogSession(t, server)
 		served := servedNames(context.Background(), server)
-		for _, sentence := range sentenceEnd.Split(session.InitializeResult().Instructions, -1) {
+		instr := session.InitializeResult().Instructions
+		for _, sentence := range sentenceEnd.Split(instr, -1) {
 			for _, tool := range pactoName.FindAllString(sentence, -1) {
 				tool = strings.TrimRight(tool, "_")
-				if !served(tool) && !strings.Contains(sentence, "pacto mcp --") {
+				if !served(tool) && !strings.Contains(instr, tool+notServedHere) && !strings.Contains(sentence, "pacto mcp --") {
 					t.Errorf("%s: instructions name %s, which this server does not register, without saying which server does: %q", name, tool, sentence)
 				}
 			}

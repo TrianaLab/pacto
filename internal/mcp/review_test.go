@@ -149,7 +149,7 @@ func TestToolNamesFollowPattern(t *testing.T) {
 }
 
 // whenInsteadRe is the end of every description.
-var whenInsteadRe = regexp.MustCompile(`(?s) Use it (when|before) .+?\. Use (pacto_[a-z_]+) instead when [^\n]+\.$`)
+var whenInsteadRe = regexp.MustCompile(`(?s) Use it (when|before) .+?\. Use (pacto_[a-z_]+)(?: \(not served here\))? instead when [^\n]+\.$`)
 
 // TestToolDescriptionsSayWhenAndInstead: every description ends with when to
 // use the tool and the registered tool to use instead; an alias says only

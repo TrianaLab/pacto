@@ -56,16 +56,38 @@ var toolFamilies = []toolFamily{
 // read and write this machine's folders or push with its credentials.
 var remoteOnlyAbsent = []string{"pacto_edit", "pacto_check", "pacto_publish_plan", "pacto_publish", "pacto_block_publish"}
 
-// ServedOver is what a server over transport (stdio or http) may serve, for
-// pacto skills: stdio is the widest server.
-func ServedOver(transport string) (func(string) bool, error) {
-	switch transport {
-	case "stdio":
-		return func(string) bool { return true }, nil
-	case "http":
-		return func(name string) bool { return !slices.Contains(remoteOnlyAbsent, name) }, nil
+// separateServers are the tools only a server of their own serves: pacto
+// mcp --publish, --root or a bundle reference, and over stdio the drafts
+// a server over HTTP stores.
+var separateServers = []string{"pacto_publish_plan", "pacto_publish", "pacto_catalog_revision", "pacto_skill"}
+
+// ServedOver is what pacto mcp over transport (stdio or http) serves, with
+// --fleet and --delivery as given, for pacto skills (cold test r3 C14):
+// exactly the tools that server lists, TestServedOverIsWhatServersServe
+// pins it.
+func ServedOver(transport string, withFleet, withDelivery bool) (func(string) bool, error) {
+	if transport != "stdio" && transport != "http" {
+		return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
 	}
-	return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
+	http := transport == "http"
+	return func(name string) bool {
+		switch {
+		case http && slices.Contains(remoteOnlyAbsent, name), slices.Contains(separateServers, name):
+			return false
+		case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+			return http && withFleet
+		case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
+			return withDelivery
+		case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):
+			return withFleet
+		}
+		return true
+	}, nil
+}
+
+// inFamily reports whether tool name is in the tool family named family.
+func inFamily(family, name string) bool {
+	return slices.ContainsFunc(toolFamilies, func(f toolFamily) bool { return f.name == family && slices.Contains(f.tools, name) })
 }
 
 // AgentContext is the one text that tells an agent how to work with Pacto:
@@ -76,6 +98,7 @@ func ServedOver(transport string) (func(string) bool, error) {
 func AgentContext(s func(string) bool) string {
 	var b strings.Builder
 	b.WriteString(agentContextIntro)
+	writeRules(&b)
 	writeToolFamilies(&b, s)
 	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
@@ -86,7 +109,16 @@ func AgentContext(s func(string) bool) string {
 		b.WriteString("\n" + block.RuleImpact + "\n")
 	}
 	writeRefusals(&b)
-	return b.String()
+	return markUnserved(b.String(), s)
+}
+
+// writeRules states the rules every change an agent makes follows, from
+// the one copy every surface reuses (cold test r3 C14, M25, M26).
+func writeRules(b *strings.Builder) {
+	b.WriteString("\n## Rules for every change\n\n")
+	for _, r := range []string{block.RuleTwoPeople, block.RuleReads, block.RuleOfferings, block.RulePreview, block.RulePreviewValues, block.RuleDeliver} {
+		b.WriteString("- " + r + "\n")
+	}
 }
 
 const agentContextIntro = `# Pacto for agents
@@ -141,8 +173,11 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 			}
 		}
 		if len(names) > 0 {
-			fmt.Fprintf(b, "- %s (%s): %s.%s\n", f.name, f.about, strings.Join(names, ", "), unservedNote(f.about, s))
+			fmt.Fprintf(b, "- %s (%s): %s.\n", f.name, f.about, strings.Join(names, ", "))
 		}
+	}
+	if line := restartLine(s); line != "" {
+		b.WriteString("\n" + line + "\n")
 	}
 }
 
@@ -273,4 +308,9 @@ func registerAgentContext(server *mcpsdk.Server) {
 			{URI: agentContextURI, MIMEType: "text/markdown", Text: AgentContext(servedNames(ctx, server))},
 		}}, nil
 	})
+}
+
+// RestartCommand is the one pacto mcp that serves a whole change.
+func RestartCommand(registry string) string {
+	return "pacto mcp --fleet --delivery --index " + registry + "/pacto-index --registry " + registry
 }

@@ -181,13 +181,14 @@ type blockListArgs struct {
 	Environment  string `json:"environment"`
 	Installation string `json:"installation"`
 	Source       string `json:"source"`
+	Consumable   bool   `json:"consumable"`
 	pageArgs
 }
 
 // query is the kernel listing a names at page p.
 func (a blockListArgs) query(p block.Page, scope map[string]bool) block.ListQuery {
 	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Source: block.ListSource(a.Source), Touched: a.Touched, Relation: block.Relation(a.Relation), Q: a.Q,
-		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit, Visible: scope}
+		Consumable: a.Consumable, Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit, Visible: scope}
 	return q
 }
 
@@ -350,6 +351,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"environment":  {Type: "string", Description: "With touched, keep only the objects of this environment"},
 			"installation": {Type: "string", Description: "With touched, list the objects of this installation; another installation's objects are not read yet, which the answer says in partial"},
 			"source":       {Type: "string", Enum: []string{string(block.SourceInstallation), string(block.SourceCatalogs)}, Description: "Where to list from: the organization index (installation, the default) or the catalogs the installation reads"},
+			"consumable":   {Type: "boolean", Description: "List only the offerings you may consume (implies kind offering)"},
 		}), nil),
 	}
 	addTool(server, listTool, budgeted(listTool.Name, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -448,8 +450,9 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"To change one service as the dashboard's service builder does, read it with pacto_fleet_get {service: \"payments-webhooks\"}, then plan kind service " +
 			"with edit add_configuration_refs (use an offering), attach [{attachable, target}] (put one configuration on another), add_dependencies " +
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
-			"Example, with refs from pacto_block_list (its ref field) and parameters from pacto_block_get detail input_schema: a PostgreSQL database with its required values, " +
-			"a nightly backup attached to it, a route through the shared gateway edge-gateway and a certificate on the service is edit " + block.ServiceEditExample + ". " +
+			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; class and version are starter postgresql values; other parameters from pacto_block_get detail input_schema; " +
+			"ask the person for storageLocation, hosts and issuer): a database, a nightly backup on it, a route through the shared gateway edge-gateway and a certificate for an app that serves TLS itself is edit " +
+			block.ServiceEditExample + ". " +
 			block.RuleBackup + " " + block.RuleAttach + " " + block.RuleGateway + " " +
 			"For infrastructure from an offering, follow the pacto_create_infrastructure prompt. " + block.RuleImpact + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
@@ -563,10 +566,9 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_publish",
 		Annotations: writes(false, false, true),
-		Description: "Publish the plan pacto_block_plan answered, by its intent digest. " + block.RuleImpact + " Every MCP caller is an agent, so it writes a draft " +
+		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
-			"Accepting the draft publishes the new revision to the registry; pacto publish never follows an edit by reference. A promote then puts the revision on a Stage " +
-			"and a provision creates what its offerings ask for, such as its database: pacto_delivery_operation_plan and pacto_delivery_operation_propose. " +
+			block.RuleTwoPeople + " pacto publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
 			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person. " +
 			"intent_digests publishes several in dependency order under one change_set; the first failure stops the rest, and resume_from at the failed step retries from there. " +
 			"preview tries plans in a temporary environment before they publish (pacto block preview on the CLI); add_environments with " +

@@ -80,6 +80,10 @@ type blockArgs struct {
 }
 
 // register adds the shared flags to f.
+// planFileUsage is what every --plan flag takes: a file path (cold test r3
+// M26).
+const planFileUsage = "a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json"
+
 func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
@@ -589,7 +593,7 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleValues) + `
 
-` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway) + `
+` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
 
 upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -888,7 +892,7 @@ pending list.`,
 	a.register(cmd.Flags())
 	a.registerAttach(cmd.Flags())
 	f := cmd.Flags()
-	f.StringArrayVar(&planFiles, "plan", nil, "the plan pacto block plan -o json printed; repeat it to publish several in dependency order under one --change-set")
+	f.StringArrayVar(&planFiles, "plan", nil, planFileUsage+"; repeat it to publish several in dependency order under one --change-set")
 	f.IntVar(&resumeFrom, "resume-from", 0, "with several --plan, the step to resume from: the failed step of the previous run")
 	f.StringVar(&approval.ChangeSet, "change-set", "", "the change set the publish belongs to, named in its audit record; with several --plan, a fresh one when unset")
 	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent planned (pacto block drafts), stored under --registry")
