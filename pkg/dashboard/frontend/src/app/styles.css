@@ -1906,7 +1906,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-svg { position: relative; display: block; inline-size: 100%; block-size: 100%; cursor: grab; } /* top (IsoStage) puts the drawing under the controls row */
 .iso-svg.drag { cursor: grabbing; }
 /* face classes carry no ancestor: <use> instances are matched inside their own shadow tree */
-:is(.qt, .ql, .qr, .qta, .qla, .qra, .qh) { stroke: var(--me, var(--iso-edge)); stroke-width: .7; stroke-linejoin: round; stroke-dasharray: var(--md, none); }
+:is(.qt, .ql, .qr, .qta, .qla, .qra, .qh) { stroke: var(--me, var(--iso-edge)); stroke-width: var(--iso-sw, .7); stroke-linejoin: round; stroke-dasharray: var(--md, none); }
 .qt { fill: var(--iso-top); } .ql { fill: var(--iso-l); } .qr { fill: var(--iso-r); }
 .qta { fill: var(--iso-qta); }
 .qla { fill: var(--iso-qla); }
@@ -2094,6 +2094,9 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pl { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
+.cb-pi .cb-pl .cb-tag { margin-inline-start: var(--sp-1); } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
+.cb-pi .iso-mini { --iso-edge: var(--c-text-2); --iso-sw: 2.4; } /* the Add list's models read on both themes (M3) */
+.cb-svcmore { margin: 0 0 var(--sp-1); }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
 .cb-count { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
 .cb-conn input { inline-size: 100%; }
@@ -2154,6 +2157,12 @@ main:has(.cb-root:not(.embedded)) { padding-block: var(--sp-2) 0; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-e .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */
 .iso-port { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; cursor: crosshair; }
+/* cold test 3: the selected connection stands out in the accent colour, solid; the ring to connect from shows on every
+   block in the edit mode, larger; the tooltip there is small; a new connection is said next to its block */
+.iso-e.sel .flw { stroke: var(--c-accent); stroke-dasharray: none; stroke-width: 4; } .iso-e.sel .ch { stroke: var(--c-accent-bg); stroke-width: 10; }
+.iso-port { opacity: .55; stroke-width: 2.5; }
+.iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
+.cb-flash { position: absolute; z-index: var(--z-float); transform: translateX(-50%); max-inline-size: 260px; margin: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-accent-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); box-shadow: var(--shadow-md); color: var(--c-text); font-size: var(--text-sm); pointer-events: none; }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
 .cb-status { flex: 1 1 240px; min-inline-size: 0; display: flex; align-items: center; justify-content: flex-end; font-size: var(--text-sm); }

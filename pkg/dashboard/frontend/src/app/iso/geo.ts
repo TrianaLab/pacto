@@ -114,6 +114,8 @@ const PH = 0.5; // platform thickness: deep enough for the engraved name
 /* ── Scene input ── */
 export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
+  // stw: the state in the page's own words, for the tooltip (the builder's 'Not published yet' instead of Unknown)
+  stw?: string;
   key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;

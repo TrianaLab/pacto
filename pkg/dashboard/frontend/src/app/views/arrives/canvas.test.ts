@@ -415,6 +415,49 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
   });
 
+  it('M15 (cold test 3): a default reads with its unit and in words, as the settings form labels it', () => {
+    const cache = off('cache', 'keyValue', { tune: [
+      { k: 'evictionPolicy', kind: 'enum', vals: ['allkeys-lru', 'noeviction'], def: 'allkeys-lru' },
+      { k: 'memoryMiB', kind: 'range', def: '256' },
+      { k: 'persistence', kind: 'any', def: 'false' },
+      { k: 'cpuMillis', kind: 'range', def: '500' },
+    ] as never });
+    expect(youGet(cache)).toBe('eviction policy least recently used keys first, memory 256 MiB, persistence off, CPU 500 thousandths of a CPU');
+  });
+
+  it('C11 (cold test 3): a block added to a side keeps every block already there in its place', () => {
+    const c = empty(), a = svc(c, 'a');
+    const was: Record<string, { x: number; y: number }> = {};
+    for (let i = 0; i < 12; i++) {
+      edge(connect(c, a.id, offering(c, `db-${i}`, 'postgresql').id, PAIRS));
+      const at = scopeLayout(c, a.id);
+      for (const [id, p] of Object.entries(was)) expect(at[id], `db-${i} added`).toEqual(p);
+      for (const n of c.nodes) was[n.id] = at[n.id];
+    }
+  });
+
+  it('C11 (cold test 3): a dropped block lands clear of every other model, never on its footprint', () => {
+    const p = freeCell({ x: 2, y: 1 }, [{ x: 0, y: 0 }]);
+    expect(Math.max(Math.abs(p.x), Math.abs(p.y)), 'three cells or more from it').toBeGreaterThanOrEqual(3);
+  });
+
+  it('M5 (cold test 3): a connection ends at the block it goes to, never short of it', () => {
+    for (const [a, b] of [[{ x: 10, y: 4 }, { x: 4, y: 4 }], [{ x: 0, y: 0 }, { x: 0, y: 6 }], [{ x: 4, y: 4 }, { x: 0, y: 0 }]]) {
+      const r = groundRoute(a, b, []), [x, y] = r.at(-1)!;
+      expect(Math.hypot(x - b.x, y - b.y), JSON.stringify([a, b])).toBeLessThanOrEqual(0.45);
+    }
+  });
+
+  it('M14 (cold test 3): a connection keeps off the name plates and the connections drawn before it when it can', () => {
+    // from (0,0) to (6,6) the straight bend crosses a line drawn before at (3,3); a way round it does not
+    const r = groundRoute({ x: 0, y: 0 }, { x: 6, y: 6 }, [], { paths: [[[2, 3], [4, 3]]] });
+    const xs = (q: number[][]) => q.some((p, i) => i > 0 && q[i - 1][0] === p[0] && p[0] > 2 && p[0] < 4 && Math.min(q[i - 1][1], p[1]) < 3 && Math.max(q[i - 1][1], p[1]) > 3);
+    expect(xs(r), `it crosses the line drawn before: ${JSON.stringify(r)}`).toBe(false);
+    // a model at (2,6) holds its name plate above it on screen, over the ground around (0,4)
+    const plate = groundRoute({ x: 0, y: 0 }, { x: 0, y: 8 }, [], { plates: [{ x: 2, y: 6 }] });
+    expect(plate.some(([x]) => x !== 0), 'it bends around the plate').toBe(true);
+  });
+
   it('C4: suggests the certificate host from what it goes on and the allowed domains', () => {
     const c = empty();
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });

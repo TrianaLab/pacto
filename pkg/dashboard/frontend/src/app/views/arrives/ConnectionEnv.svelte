@@ -35,7 +35,7 @@
 {#if why}<p class="more" data-cb-conn-unread>Pacto could not read what {offering} gives the app here: {why}</p>
 {:else if !conn}<p class="more">Reading what {offering} gives the app…</p>
 {:else if conn.unread}<p class="more" data-cb-conn-unread>{conn.unread}</p>
-{:else if !conn.keys?.length}<p class="more" data-cb-conn-none>{offering} gives the app no connection Secret{conn.none ? `: ${conn.none}` : ''}.</p>
+{:else if !conn.keys?.length}<p class="more" data-cb-conn-none title={conn.none || undefined}>{offering} passes nothing to the app: no address, user name or password arrives in its environment variables. Its owner has not said what it hands over, so the app has to find it on its own; ask the owner of {offering} how to reach it.</p>
 {:else}
   <p class="more" data-cb-conn-how>Each key arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span> in {env}. Every environment has its own Secret with its own values; the variable names stay the same in each.</p>
   <ul class="rows cb-conn" aria-label="Environment variables the app reads">{#each conn.keys as k (k.key)}<li><label class="cb-f"><span><span class="mono">{k.key}</span>: your app reads <span class="mono">${edge.env?.[k.key] || k.env}</span></span>

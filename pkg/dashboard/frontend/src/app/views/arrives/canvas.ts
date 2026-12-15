@@ -8,6 +8,7 @@ import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
+import { labelOf, unitOf, inSentence, valueWords } from '../../kit/SchemaForm.svelte';
 
 // a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
 // or an environment of the platform map
@@ -445,7 +446,18 @@ const len = (ps: Pt[]) => ps.reduce((n, p, i) => (i ? n + Math.abs(p.x - ps[i - 
 // trying a bend in the middle, then bends through the gaps beside every obstacle, and keeps the shortest that is clear
 // (the straightest one when none is).
 // ponytail: a few candidate bends, not a full visibility graph; a room so packed none is clear draws the shortest
-export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
+// soft: what it keeps off when it can (cold test 3 M14): name plates, and the connections drawn before it, which it would
+// cross; the clear way with the fewest of them wins, the shorter on a tie
+export type Soft = { rects?: readonly Rect[]; paths?: readonly Pt[][] };
+// does segment a-b cross segment c-d at a right angle (both axis-aligned)
+const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
+  const hv = a.y === b.y && c.x === d.x ? [[a, b], [c, d]] : a.x === b.x && c.y === d.y ? [[c, d], [a, b]] : null;
+  if (!hv) return false;
+  const [h, v] = hv;
+  return v[0].x > Math.min(h[0].x, h[1].x) && v[0].x < Math.max(h[0].x, h[1].x) && h[0].y > Math.min(v[0].y, v[1].y) && h[0].y < Math.max(v[0].y, v[1].y);
+};
+const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).filter((r) => segHits(ps[i - 1], p, r, 0)).length + (soft.paths ?? []).reduce((m, q) => m + q.filter((x, j) => j > 0 && crosses(ps[i - 1], p, q[j - 1], x)).length, 0) : 0, 0);
+export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: Soft = {}): Pt[] {
   const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
   const obs = obstacles.filter((r) => !same(r, a) && !same(r, b));
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
@@ -462,7 +474,8 @@ export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[]): Pt[] {
     for (const y of ys) cands.push([s, { x: s.x, y }, { x: e.x, y }, e]);
     for (const x of [Math.min(a.x, b.x) - 18, Math.max(a.x + a.w, b.x + b.w) + 18, ...obs.flatMap((r) => [r.x - 14, r.x + r.w + 14])]) cands.push([s, { x: s.x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, { x: e.x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, e]);
   }
-  const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => len(p) - len(q));
+  const score = new Map(cands.map((p) => [p, penalty(p, soft)]));
+  const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => score.get(p)! - score.get(q)! || len(p) - len(q));
   return clear[0] ?? cands[0];
 }
 // ── the isometric room: models on whole cells of a ground, spaced so a route runs between them ──
@@ -507,8 +520,9 @@ export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   if (!node(c, sid)) { c.nodes.forEach((n, i) => (at[n.id] = at2(Math.floor(i / 4) * CELL, ((i % 4) - 1.5) * 2))); return at; }
   at[sid] = { x: 0, y: 0 };
   for (const { ids, sx, sy } of scopeSides(c, sid)) {
-    const cols = Math.ceil(Math.sqrt(ids.length));
-    ids.forEach((id, i) => (at[id] = { x: sx * (CELL + STEP * (i % cols)), y: sy * (CELL + STEP * Math.floor(i / cols)) }));
+    // square shells, so the block a side gets next never moves one already there (cold test 3 C11): the i-th stands on
+    // shell s = floor(sqrt(i)), down its outer column then back along its outer row
+    ids.forEach((id, i) => { const s = Math.floor(Math.sqrt(i)), j = i - s * s, [col, row] = j <= s ? [s, j] : [2 * s - j, s]; at[id] = { x: sx * (CELL + STEP * col), y: sy * (CELL + STEP * row) }; });
   }
   return at;
 }
@@ -526,8 +540,9 @@ export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>, moved
   });
 }
 // the nearest free cell to p: none of the other models within a cell of it
+// (cold test 3 C11: within three cells a model and its plate touch the other, so a drop there moves on)
 export function freeCell(p: Pt, others: readonly Pt[]): Pt {
-  const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 2 && Math.abs(o.y - q.y) < 2);
+  const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 3 && Math.abs(o.y - q.y) < 3);
   const r = { x: Math.round(p.x), y: Math.round(p.y) };
   for (let d = 0; d < 60; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [-d + Math.abs(dx), d - Math.abs(dx)]) { const q = { x: r.x + dx, y: r.y + dy }; if (!busy(q)) return q; }
   return r;
@@ -536,11 +551,21 @@ export function freeCell(p: Pt, others: readonly Pt[]): Pt {
 // by 30 and back
 // ponytail: the drawn height of a model hides the ground behind it (toward -x and -y), so its footprint reaches 1.3
 // cells back and 0.7 in front; a route that keeps out of it never runs behind a model on screen
-const GS = 30, BACK = 1.3 * GS, FRONT = 0.7 * GS;
-export function groundRoute(a: Pt, b: Pt, others: readonly Pt[]): number[][] {
-  const end = (p: Pt): Rect => ({ x: p.x * GS - FRONT, y: p.y * GS - FRONT, w: 2 * FRONT, h: 2 * FRONT });
+// The route ends at the base of the block it goes to (cold test 3 M5: 0.4 cell from its middle, where every model's foot
+// stands), so an arrow never stops short of it on the ground. A model's name plate floats above it on screen, which is
+// the ground behind it toward -x and -y (about 1.9 cells back, 1.5 either side): o.plates are the models whose plates a
+// route keeps off when it can, o.paths the routes drawn before it, in cells.
+const GS = 30, BACK = 1.3 * GS, FRONT = 0.7 * GS, FOOT = 0.4 * GS, PL = 1.9 * GS, PLH = 1.5 * GS;
+export function groundRoute(a: Pt, b: Pt, others: readonly Pt[], o: { plates?: readonly Pt[]; paths?: readonly number[][][] } = {}): number[][] {
+  const end = (p: Pt, r: number): Rect => ({ x: p.x * GS - r, y: p.y * GS - r, w: 2 * r, h: 2 * r });
   const ob = (p: Pt): Rect => ({ x: p.x * GS - BACK, y: p.y * GS - BACK, w: BACK + FRONT, h: BACK + FRONT });
-  return routeEdge(end(a), end(b), others.map(ob)).map((p) => [p.x / GS, p.y / GS]);
+  const plate = (p: Pt): Rect => ({ x: p.x * GS - PL - PLH, y: p.y * GS - PL - PLH, w: 2 * PLH, h: 2 * PLH });
+  const soft = { rects: (o.plates ?? []).map(plate), paths: (o.paths ?? []).map((q) => q.map(([x, y]) => ({ x: x * GS, y: y * GS }))) };
+  const r = routeEdge(end(a, FRONT), end(b, FRONT), others.map(ob), soft);
+  // the last leg runs on to the block's foot
+  const [p, q] = r.slice(-2), at = (v: number, c: number) => (v === c ? c : v < c ? c - FOOT : c + FOOT);
+  if (p && q) r[r.length - 1] = p.x === q.x ? { x: q.x, y: at(q.y, b.y * GS) } : { x: at(q.x, b.x * GS), y: q.y };
+  return r.map((p) => [p.x / GS, p.y / GS]);
 }
 
 // Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now
@@ -559,12 +584,9 @@ export function envSuggest(cfg: string, key: string): string {
   return k.startsWith(p + '_') ? k : `${p}_${k}`;
 }
 // M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
-const UNIT: [RegExp, string][] = [[/Gi$/, ' GiB'], [/Mi$/, ' MiB'], [/Days$/, ' days'], [/Hours$/, ' hours'], [/Minutes$/, ' minutes']];
+// each default with the label and unit the settings form shows (SchemaForm), its value in words
 export function youGet(o: Pick<Off, 'tune'>): string {
-  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').map(([k, v]) => {
-    const leaf = k.split('.').pop() ?? k, u = UNIT.find(([re]) => re.test(leaf));
-    return `${(u ? leaf.replace(u[0], '') : leaf).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()} ${v}${u?.[1] ?? ''}`;
-  }).join(', ');
+  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').map(([k, v]) => `${inSentence(labelOf(k))} ${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`).join(', ');
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first
 // allowed domain (a wildcard's base); '' when no allowed domain is known, so nothing is guessed

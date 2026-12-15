@@ -551,14 +551,15 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-back]').click();
     await expect(view(page).locator('[data-cb-changes]')).toBeVisible();
     expect(await room(page).locator('.iso-e[data-key] path.hit').count(), 'every connection has a wide hit area').toBe(await room(page).locator('.iso-e[data-key]').count());
-    const vb = () => room(page).locator('svg.iso-svg').getAttribute('viewBox');
+    // the zoom: SVG units per pixel (the stage grows a result row under it, cold test 3 C11 keeps the scale, not the box)
+    const vb = () => room(page).locator('svg.iso-svg').evaluate((s) => { const r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.round(Math.min(r.width / v.width, r.height / v.height) * 100) / 100; });
     const before = await vb();
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await d.locator('[data-cf-publish]').click({ timeout: 20_000 });
     await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
     await page.waitForTimeout(800);
-    expect(await vb(), 'the camera stays where it was').toBe(before);
+    expect(Math.abs((await vb()) - before), 'the zoom stays where it was').toBeLessThanOrEqual(0.02);
     expect(await geometry(page), 'a clean drawing after the publish').toEqual([]);
   });
 
@@ -577,6 +578,69 @@ test.describe('UC-SERVICE-BUILD', () => {
     test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
     await add.click();
     await expect(view(page).locator('[data-sf-cron]')).toContainText(/UTC|Every/);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: cold test 3 M1 M2 M3 the Add list reads in plain words, nothing clipped, its models visible and Other services on one line', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await view(page).locator('[data-cb-pq]').fill('backup');
+    const card = view(page).locator('[data-cb-pal="off:backup"]');
+    await expect(card.locator('[data-cb-sum]')).not.toHaveText(/Velero|CSI|snapshot/i);
+    const clip = await card.evaluate((b) => { const t = b.querySelector('[data-cb-attachtag]')!.getBoundingClientRect(), l = b.querySelector('.cb-pl')!.getBoundingClientRect(); return t.width > 0 && t.left >= l.left - 1 && t.right <= l.right + 1; });
+    expect(clip, 'the attaches tag shows whole inside the card').toBe(true);
+    const mini = await card.locator('.iso-mini').evaluate((m) => getComputedStyle(m).getPropertyValue('--iso-sw').trim());
+    expect(Number(mini), 'the model in the list is drawn with lines thick enough to see').toBeGreaterThanOrEqual(2);
+    await view(page).locator('[data-cb-pq]').fill('');
+    const svc = view(page).locator('details.cb-grp summary', { hasText: 'Other services' });
+    await expect(svc).not.toContainText('type a name');
+    expect((await svc.boundingBox())!.height, 'one line').toBeLessThan(40);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: cold test 3 C11 M15 an added block says it is connected next to it, the drawing keeps its size and the defaults read in words', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await page.waitForTimeout(500);
+    const scale = () => room(page).locator('svg.iso-svg').evaluate((s) => { const r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.min(r.width / v.width, r.height / v.height); });
+    const before = await scale();
+    await pal(page, 'cache');
+    const flash = view(page).locator('[data-cb-flash]');
+    await expect(flash, 'said next to the block').toContainText(`Connected: ${SVC} uses cache`);
+    const [f, n] = [await flash.boundingBox(), await named(page, 'cache').boundingBox()];
+    expect(Math.abs(f!.x + f!.width / 2 - (n!.x + n!.width / 2)), 'under the new block').toBeLessThan(40);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('memory 256 MiB');
+    await expect(view(page).locator('[data-cb-msg]')).not.toContainText('allkeys-lru');
+    await page.waitForTimeout(500);
+    expect(await scale(), 'the drawing never shrinks past a readable size').toBeGreaterThanOrEqual(Math.min(before, 0.9) - 0.01);
+    // the tooltip of a draft block explains its state, stands beside it and hides while it is dragged
+    await named(page, 'cache').locator('use').hover();
+    const tip = room(page).locator('.iso-tip');
+    await expect(tip).toContainText('Not published yet');
+    const [t, pl] = [await tip.boundingBox(), await named(page, 'cache').locator('.pl rect').first().boundingBox()];
+    expect(t!.x >= pl!.x + pl!.width - 1 || t!.x + t!.width <= pl!.x + 1, 'the tooltip leaves its name plate free').toBe(true);
+    await page.mouse.down();
+    await page.mouse.move(n!.x + 80, n!.y + 60, { steps: 5 });
+    await expect(tip, 'hidden while it is dragged').toBeHidden();
+    await page.mouse.up();
+    const after = await named(page, 'cache').locator('use').boundingBox();
+    for (const o of await room(page).locator('.iso-n[data-key]').all()) {
+      if ((await o.getAttribute('data-name')) === 'cache') continue;
+      const b = (await o.locator('use').boundingBox())!;
+      expect(after!.x < b.x + b.width - 3 && b.x < after!.x + after!.width - 3 && after!.y < b.y + b.height - 3 && b.y < after!.y + after!.height - 3, `cache dropped on ${await o.getAttribute('data-name')}`).toBe(false);
+    }
+  });
+
+  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words, its connection is marked, and a block with no settings says so', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    // C11: dropped on the service, it is added and connected once, said next to it
+    await view(page).locator('[data-cb-pq]').fill('redis');
+    await view(page).locator('[data-cb-pal="off:redis"]').dragTo(named(page, SVC).locator('use'));
+    await expect(view(page).locator('[data-cb-flash]')).toContainText(`Connected: ${SVC} uses redis`);
+    await expect(view(page).locator('[data-cb-msg]')).not.toContainText('connected already');
+    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    await expect(view(page).locator('[data-cb-conn-none]')).toContainText('passes nothing to the app');
+    await expect(view(page).locator('[data-cb-conn-none]')).not.toContainText('producers.yaml');
+    await expect(room(page).locator('.iso-e.sel[data-key]'), 'the selected connection is marked').toHaveCount(1);
+    await view(page).locator('[data-cb-back]').click();
+    await named(page, 'redis').locator('use').click();
+    await expect(view(page).locator('[data-cb-nosettings]')).toContainText('This block has no settings');
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
