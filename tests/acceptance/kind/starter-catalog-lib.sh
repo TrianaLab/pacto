@@ -295,7 +295,9 @@ spec:
   workload: {kind: Deployment, name: $svc}
   candidates: {registry: {repository: "$REG_HOST/$(sc_repo "$svc" "$env")"}}
   startLevel: ${4:-auto-nonbreaking}
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  # The window outlasts the Pacto's 30s check: verify opens once the resources
+  # read Ready, and the Pacto judges them on its next check.
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 2m}}
 YAML
   APP_NS="$ns" approver carol
 }

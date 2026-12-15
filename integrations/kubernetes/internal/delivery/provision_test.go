@@ -151,6 +151,11 @@ func TestRaiseProvisionNotWhenNoChange(t *testing.T) {
 	if ops := e.provisions(); len(ops) != 0 {
 		t.Fatalf("a revision asking for no resource raises nothing: %+v", ops)
 	}
+	// The Stage names the revision it raised none for, once.
+	if got := e.getStage().Annotations[ProvisionNoneAnnotation]; got != contractRef(c1) {
+		t.Fatalf("want %s=%s on the Stage, got %q", ProvisionNoneAnnotation, contractRef(c1), got)
+	}
+	e.raiseProvision()
 	// Once the running revision was handed off, nothing is left to raise.
 	e = provisionEnv(t, delivery.LevelAutonomous)
 	e.raiseProvision()

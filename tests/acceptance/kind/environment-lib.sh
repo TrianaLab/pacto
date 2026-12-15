@@ -239,7 +239,7 @@ member_diag() {
   echo "  -- member Operations:"; vc get operations.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '.items[]? | {op: "\(.metadata.namespace)/\(.metadata.name)", type: .spec.type, phase: .status.phase, reason: .status.reason, message: .status.message}' 2>&1 | sed 's/^/    /'
   echo "  -- member placement state:"; vc -n pacto-delivery get configmap -o json 2>&1 | jq -c '[.items[]? | {n: .metadata.name, d: (.data // {} | keys)}]' 2>&1 | sed 's/^/    /'
   echo "  -- member Stage publisher verdicts:"; vc get stages.delivery.pacto.trianalab.io -A -o json 2>&1 | jq -c '[.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", published: .status.published, verdicts: .status.publisher.verdicts}]' 2>&1 | sed 's/^/    /'
-  echo "  -- member placement rows:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | map({service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source, confirm})})' 2>&1 | sed 's/^/    /'
+  echo "  -- member placement rows:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '.data["rows.json"] // "[]" | fromjson | map({service, environment, stage, reason, placement: (.placement // {} | {namespace, provenance, source, confirm, refused, evidence})})' 2>&1 | sed 's/^/    /'
   echo "  -- member namespace candidates and unread:"; vc -n pacto-delivery get configmap pacto-delivery-placements -o json 2>&1 | jq -c '{candidates: (.data["namespaces.json"] // "null" | fromjson), unread: (.data["unread.json"] // "null" | fromjson)}' 2>&1 | sed 's/^/    /'
   echo "  -- member promoter log:"; vc -n pacto-delivery logs deploy/pacto-operator-delivery --tail=80 2>&1 | sed 's/^/    /'
 }
@@ -493,7 +493,9 @@ member_apply() {
   # carries DIGEST; it holds (returns 0) once that is done.
   breakglass() {
     [ -z "$broke" ] || return 0
-    ptr_json | jq -e --arg d "$digest" '.spec.suspend != true and .spec.ref.digest == $d and .spec.verify != null' >/dev/null 2>&1 || return 1
+    ptr_json | jq -e --arg d "$digest" '.spec.suspend != true and .spec.ref.digest == $d' >/dev/null 2>&1 || return 1
+    # A pointer that carries DIGEST with no spec.verify left needs no drop.
+    if ptr_json | jq -e '.spec.verify == null' >/dev/null 2>&1; then broke=1; return 0; fi
     local who g groups=()
     who="$(vc auth whoami -o json)"
     while IFS= read -r g; do groups+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who")

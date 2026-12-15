@@ -221,8 +221,10 @@ net_environments() {
 
 # net_values ENV FAMILY — the configurations $NET_SVC asks for in ENV, for
 # FAMILY: edge (certificate, http-route behind oidc-auth, dns-record) or
-# runtime (observability, agent-sandbox on gVisor and on the organization's
-# kata offering, model, pacto), and its environments (net_environments).
+# runtime (observability, agent-sandbox on gVisor, model, pacto), and its
+# environments (net_environments). The organization's kata offering is not
+# among them: its composite never reads Ready on kind, and a promote verifies
+# only once its revision's resources read Ready (net_check_kata_refused).
 net_values() {
   local host="net-$1.$DOMAIN" target
   [ "$1" = staging ] && target=192.0.2.10 || target=192.0.2.20
@@ -237,7 +239,6 @@ net_values() {
     runtime)
       echo "  - {name: otel, ref: \"$(ref observability)\", configuration: provisioning, required: true, values: {endpoint: \"https://otlp.$DOMAIN\", samplingRatio: 1}}"
       echo "  - {name: sandbox, ref: \"$(ref agent-sandbox)\", configuration: provisioning, required: true, values: {warmPoolSize: 1, cpuMillis: 100, memoryMiB: 128}}"
-      echo "  - {name: kata, ref: \"$KATA_REF\", configuration: provisioning, required: true, values: {warmPoolSize: 1, cpuMillis: 100, memoryMiB: 128}}"
       echo "  - {name: llm, ref: \"$(ref model)\", configuration: provisioning, required: true, values: {class: granite-3-1-8b, maxContextTokens: 1024}}"
       echo "  - {name: child, ref: \"$(ref pacto)\", configuration: provisioning, required: true, values: {profile: default, registry: \"$REG_HOST/child-$1\", cluster: {kubeconfigRef: child-$1-kubeconfig, kubeconfigEntry: config}}}"
       ;;
@@ -483,19 +484,34 @@ net_check_sandbox() {
 }
 
 # net_check_kata_refused ENV — the kata adapter refuses on a cluster with
-# no RuntimeClass kata: its composite reads Composed False
-# RuntimeClassNotFound and not Ready, and nothing was composed.
+# no RuntimeClass kata: a composite of agent-sandbox-kata reads Composed False
+# RuntimeClassNotFound and not Ready, and nothing was composed. shop asks for
+# none (a resource that never reads Ready holds its promote's verify), so the
+# run writes one, as cluster admin, in a namespace Pacto does not manage, and
+# removes it.
 net_check_kata_refused() {
-  local env="$1" xr c
+  local env="$1" xr c ns="kata-check-$1"
   sc_ctx agent-sandbox-kata "$env" data_path
   xr="$(net_xr "$env" kata)"
-  refused() { c="$(xr agentsandboxes "$xr" | jq -c '[.status.conditions[]? | select(.type == "Composed" or .type == "Ready") | {type, status, reason}] | sort_by(.type)')"; \
+  kubectl create namespace "$ns" >/dev/null 2>&1 || true
+  kubectl -n "$ns" apply -f - >/dev/null <<YAML || sc_fail "writing the kata composite $ns/$xr failed"
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: AgentSandbox
+metadata: {name: $xr}
+spec: {warmPoolSize: 1, cpuMillis: 100, memoryMiB: 128, crossplane: {compositionRef: {name: agent-sandbox-kata}}}
+YAML
+  refused() { c="$(kubectl -n "$ns" get agentsandboxes.catalog.pacto.trianalab.io "$xr" -o json 2>/dev/null | jq -c '[.status.conditions[]? | select(.type == "Composed" or .type == "Ready") | {type, status, reason}] | sort_by(.type)')"; \
     jq -e 'any(.[]; .type == "Composed" and .status == "False" and .reason == "RuntimeClassNotFound") and any(.[]; .type == "Ready" and .status == "False")' <<<"$c" >/dev/null; }
-  eventually 60 refused || sc_fail "the composite $xr was not refused RuntimeClassNotFound: ${c:-no composite}"
-  always 5 sh -c "! kubectl -n $APP_NS get sandboxtemplates.extensions.agents.x-k8s.io/$xr sandboxwarmpools.extensions.agents.x-k8s.io/$xr networkpolicies.networking.k8s.io/$xr-egress >/dev/null 2>&1" \
-    || sc_fail "the refused composite $xr composed a template, a warm pool or a NetworkPolicy"
+  eventually 60 refused || sc_fail "the composite $ns/$xr was not refused RuntimeClassNotFound: ${c:-no composite}"
+  always 5 sh -c "! kubectl -n $ns get sandboxtemplates.extensions.agents.x-k8s.io/$xr sandboxwarmpools.extensions.agents.x-k8s.io/$xr networkpolicies.networking.k8s.io/$xr-egress >/dev/null 2>&1" \
+    || sc_fail "the refused composite $ns/$xr composed a template, a warm pool or a NetworkPolicy"
+  kubectl delete namespace "$ns" --wait=false >/dev/null
   pass "agent-sandbox kata in $env: the kata adapter refuses RuntimeClassNotFound and composes nothing"
 }
+
+# net_inference_stub_mid — net_inference_stub for the environment the
+# deliver loop is in ($env), run while its promote waits (SC_MID_PROVISION).
+net_inference_stub_mid() { net_inference_stub "$env"; }
 
 # net_inference_stub ENV — KServe's part on a cluster with no GPU: an
 # OpenAI-compatible stub as the predictor Service the InferenceService

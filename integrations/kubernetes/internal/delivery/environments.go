@@ -737,7 +737,7 @@ func (r *EnvironmentReconciler) resolve(ctx context.Context, st *placementState,
 	}
 	in.Managers = map[string]workloadmanager.Manager{}
 	m, w, found := r.serviceManager(ctx, st, in, ns)
-	occupants := r.occupants(ctx, st, ns)
+	occupants := provisioned(r.occupants(ctx, st, ns), in)
 	if found {
 		in.Managers[ns] = m
 		occupants = ownWorkload(occupants, w, in)
@@ -769,6 +769,23 @@ func credited(occupants []delivery.NamespaceOccupant, self string, in delivery.P
 	for i, o := range out {
 		if o.Workload == self && o.Team == "" {
 			out[i].Service, out[i].Team = in.Service.Name, in.Owner
+		}
+	}
+	return out
+}
+
+// provisioned is occupants with each workload the labelling contract names
+// as in's service (managed by Pacto, the service label), when no team is
+// known for it, credited to in's team: what the service's own provisioned
+// resources composed in the namespace, such as a database's StatefulSet.
+// ponytail: trusts the labels, which only ever let the service's own
+// placement pass where they stand; check the composite's owner chain if a
+// label alone turns out to be too weak.
+func provisioned(occupants []delivery.NamespaceOccupant, in delivery.PlacementInput) []delivery.NamespaceOccupant {
+	out := slices.Clone(occupants)
+	for i, o := range out {
+		if o.Team == "" && o.Service == in.Service.Name && !strings.HasPrefix(o.Workload, "Pacto ") {
+			out[i].Team = in.Owner
 		}
 	}
 	return out
@@ -840,7 +857,11 @@ func (r *EnvironmentReconciler) occupants(ctx context.Context, st *placementStat
 		}
 		for _, w := range list.Items {
 			if what := strings.TrimSuffix(kind, "List") + "/" + w.Name; !targeted[what] {
-				out = append(out, delivery.NamespaceOccupant{Workload: what})
+				o := delivery.NamespaceOccupant{Workload: what}
+				if w.Labels[block.LabelManagedBy] == block.ManagedBy {
+					o.Service = w.Labels[block.LabelService]
+				}
+				out = append(out, o)
 			}
 		}
 	}

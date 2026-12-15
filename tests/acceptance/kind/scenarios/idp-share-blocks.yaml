@@ -190,6 +190,44 @@ macros:
     - run: [jq, '.properties.sizeGi["x-pacto-tier"] = "contract"', "${FIX}/team-cache/configuration/provisioning.schema.json"]
       save: TIERED
     - write: {path: "${WORK}/team-cache-${v}/configuration/provisioning.schema.json", content: "${TIERED}\n"}
+  # cache-setup: while the promote of orders waits for orders-cache-staging
+  # (it verifies once the composite reads Ready, which needs B's Secret),
+  # the composite is not Ready, a hand-applied claim is refused and B sets
+  # the requirement up.
+  cache-setup:
+    - wait:
+        timeout: 360s
+        check:
+          get: {kind: "${CACHE_XR}", name: orders-cache-staging, namespace: "${SHARE_NS}"}
+          because: the promote of orders writes the TeamCache orders-cache-staging in ${SHARE_NS}
+    - always:
+        for: 30s
+        check:
+          get: {kind: "${CACHE_XR}", name: orders-cache-staging, namespace: "${SHARE_NS}"}
+          expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', notContains: ["True"]}]}
+          because: orders-cache-staging is not Ready before B creates the Secret team-cache-access
+    # The catalog's next step for NamespaceNotOwned, from the generated reference.
+    - platformJQ:
+        run: [cat, "${ROOT}/docs/refusal-reference.md"]
+        rawInput: true
+        filter: >-
+          [split("\n")[] | select(startswith("| `NamespaceNotOwned` |")) | split(" | ")[2]
+          | gsub("`"; "") | gsub("&lt;"; "<") | gsub("&gt;"; ">") | gsub("&amp;"; "&")][0]
+        raw: true
+      save: NEXT
+      because: docs/refusal-reference.md holds a NamespaceNotOwned entry
+    - write: {path: "${WORK}/hand-cache.yaml", template: hand-cache}
+    - run: [kubectl, apply, -f, "${WORK}/hand-cache.yaml"]
+      expect: {exit: failure, contains: [NamespaceNotOwned, "${NEXT}"]}
+      save: {var: HAND_REFUSAL, regex: '(NamespaceNotOwned.{0,100})'}
+      because: a hand-applied TeamCache in ${SHARE_NS} is refused with NamespaceNotOwned and its next step
+    - pacto: [block, get, "${B_REF}", --setup, generic]
+      expect: {contains: [team-cache-access]}
+      because: the setup steps of pacto block get --setup generic name the Secret team-cache-access
+    - run: [openssl, rand, -hex, "16"]
+      save: ACCESS_KEY
+    - run: [kubectl, -n, "${SHARE_NS}", create, secret, generic, team-cache-access, "--from-literal=key=${ACCESS_KEY}"]
+      because: B creates team-cache-access
   cache-ready:
     - platformJQ:
         run: [kubectl, -n, "${SHARE_NS}", get, "${CACHE_XR}", orders-cache-staging, -o, json]
@@ -521,47 +559,18 @@ steps:
         because: creating the delivery pointer OCIRepository ${SHARE_NS}/orders under break-glass is allowed
       - apply: {template: stage}
         as: hand
-      - deliver: {service: orders, environment: staging, namespace: "${SHARE_NS}", version: 0.1.0, artifact: "${D_ORDERS}", repository: acme/apps/orders, noProvision: true}
+      # The promote verifies once orders-cache-staging reads Ready, which
+      # needs B's Secret: B sets it up while the promote waits.
+      - parallel:
+          - deliver: {service: orders, environment: staging, namespace: "${SHARE_NS}", version: 0.1.0, artifact: "${D_ORDERS}", repository: acme/apps/orders, noProvision: true}
+          - use: cache-setup
       - provisioned: {namespace: "${SHARE_NS}", stage: orders-staging, contract: "${C_ORDERS}"}
         save: P_ORDERS
-      - wait:
-          timeout: 360s
-          check:
-            get: {kind: "${CACHE_XR}", name: orders-cache-staging, namespace: "${SHARE_NS}"}
-            because: ${P_ORDERS} writes the TeamCache orders-cache-staging in ${SHARE_NS}
-      - always:
-          for: 30s
-          check:
-            get: {kind: "${CACHE_XR}", name: orders-cache-staging, namespace: "${SHARE_NS}"}
-            expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', notContains: ["True"]}]}
-            because: orders-cache-staging is not Ready before B creates the Secret team-cache-access
-      # The catalog's next step for NamespaceNotOwned, from the generated reference.
-      - platformJQ:
-          run: [cat, "${ROOT}/docs/refusal-reference.md"]
-          rawInput: true
-          filter: >-
-            [split("\n")[] | select(startswith("| `NamespaceNotOwned` |")) | split(" | ")[2]
-            | gsub("`"; "") | gsub("&lt;"; "<") | gsub("&gt;"; ">") | gsub("&amp;"; "&")][0]
-          raw: true
-        save: NEXT
-        because: docs/refusal-reference.md holds a NamespaceNotOwned entry
-      - write: {path: "${WORK}/hand-cache.yaml", template: hand-cache}
-      - run: [kubectl, apply, -f, "${WORK}/hand-cache.yaml"]
-        expect: {exit: failure, contains: [NamespaceNotOwned, "${NEXT}"]}
-        save: {var: HAND_REFUSAL, regex: '(NamespaceNotOwned.{0,100})'}
-        because: a hand-applied TeamCache in ${SHARE_NS} is refused with NamespaceNotOwned and its next step
       - pass: "${P_ORDERS} wrote orders-cache-staging in ${SHARE_NS}, not Ready while the requirement is missing; a hand-applied claim is refused: ${HAND_REFUSAL}"
 
   - name: setup
     title: B sets the requirement up with its own credentials
     do:
-      - pacto: [block, get, "${B_REF}", --setup, generic]
-        expect: {contains: [team-cache-access]}
-        because: the setup steps of pacto block get --setup generic name the Secret team-cache-access
-      - run: [openssl, rand, -hex, "16"]
-        save: ACCESS_KEY
-      - run: [kubectl, -n, "${SHARE_NS}", create, secret, generic, team-cache-access, "--from-literal=key=${ACCESS_KEY}"]
-        because: B creates team-cache-access
       - use: cache-ready
         with: {wait: 360s}
       - pacto: [pull, "${B_REF}", -o, "${WORK}/b-copy", --verify-key, "${KEYS}/a.pub"]

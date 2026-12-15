@@ -202,7 +202,11 @@ for env in "${ENVS[@]}"; do
     net_child_admin "$env" "$APP_NS" "$NET_CHILD_PORT"
   fi
   sc_stage "$NET_SVC" "$env" "$APP_NS"
-  P="$(sc_deliver "$NET_SVC" "$env" "$APP_NS" "$m.0")"
+  # The model reads Ready once KServe's part serves, which the inference
+  # stub stands in for: it is set up while the promote waits for the model.
+  mid=""
+  if [ "$FAMILY" = runtime ]; then mid=net_inference_stub_mid; fi
+  P="$(SC_MID_PROVISION="$mid" sc_deliver "$NET_SVC" "$env" "$APP_NS" "$m.0")"
   pass "$P handed shop's $FAMILY configurations in $env to the adapter"
   case "$FAMILY" in
     edge)
@@ -225,7 +229,6 @@ for env in "${ENVS[@]}"; do
     runtime)
       sc_ctx observability "$env" ready; sc_ready_within observability "$ENV_KIND" sc_xr_ready "$APP_NS" observabilities "$(net_xr "$env" otel)"
       sc_ctx agent-sandbox "$env" ready; sc_ready_within agent-sandbox "$ENV_KIND" sc_xr_ready "$APP_NS" agentsandboxes "$(net_xr "$env" sandbox)"
-      net_inference_stub "$env"
       sc_ctx model "$env" ready; sc_ready_within model "$ENV_KIND" sc_xr_ready "$APP_NS" models "$(net_xr "$env" llm)"
       sc_ctx pacto "$env" ready; sc_ready_within pacto "$ENV_KIND" sc_xr_ready "$APP_NS" pactoinstallations "$(net_xr "$env" child)"
       sc_ctx observability "$env" outputs
