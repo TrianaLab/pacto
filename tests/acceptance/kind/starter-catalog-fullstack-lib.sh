@@ -44,6 +44,9 @@ fs_host() { if [ "$1" = production ]; then echo "$FS_HOST"; else echo "$FS_SVC-$
 FS_AGENT=system:serviceaccount:agents:deployer
 FS_OTEL_OPERATOR_VERSION="${FS_OTEL_OPERATOR_VERSION:-0.131.0}"
 FS_CURL_IMG=docker.io/curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+# The bare version's server: netexec answers /healthz on 8080 with no output,
+# so the Pacto still observes the health capability the contract declares.
+FS_BARE_IMG=registry.k8s.io/e2e-test-images/agnhost:2.53@sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
 # fs_ns ENV — the namespace an environment of orders runs in.
 fs_ns() { case "$1" in staging) echo "$FS_STAGING_NS" ;; production) echo "$FS_PROD_NS" ;; *) sc_fail "no namespace for environment $1" ;; esac; }
 # FS_ROWS lists orders' configurations as CONFIGURATION:OFFERING:PLURAL.
@@ -183,10 +186,12 @@ fs_create() {
 # the collector's OTLP endpoint (the observability status otlpEndpoint).
 # Each reference is optional: Pacto provisions for the revision that runs, so
 # the pod starts before its outputs exist and fs_promoted starts it again
-# once they do. BARE set: the image runs with no output, as a version that
-# asks for nothing.
+# once they do. BARE set: the image runs netexec with no output, as a version
+# that asks for nothing but still answers /healthz.
 fs_manifests() {
-  local tree tgz env=""
+  local tree tgz env="" args=""
+  [ -z "${4:-}" ] || args='
+        args: [netexec, --http-port=8080]'
   tree="$(mktemp -d)"; tgz="$(mktemp -t orders.XXXXXX)"
   if [ -z "${4:-}" ]; then
     # shellcheck disable=SC2016  # Flux substitutes ENV and NAMESPACE (postBuild)
@@ -216,7 +221,7 @@ spec:
       - name: orders
         image: "$3"
         imagePullPolicy: IfNotPresent
-        ports: [{containerPort: 8080}]$env
+        ports: [{containerPort: 8080}]$args$env
 ---
 apiVersion: v1
 kind: Service
@@ -245,7 +250,7 @@ fs_artifact() {
   local c tgz digest image="$FS_IMAGE"
   c="$(sc_c "$FS_SVC" "$1")"
   [ -n "$c" ] || sc_fail "no contract of orders $1 was published"
-  [ -z "${2:-}" ] || image="${PAUSE_IMG%@*}"
+  [ -z "${2:-}" ] || image="$FS_BARE_IMG"
   tgz="$(fs_manifests "$1" "$c" "$image" "${2:-}")"
   digest="$(oras push --plain-http --disable-path-validation --format go-template='{{.digest}}' \
     --annotation "delivery.pacto.trianalab.io/contract=$c" --annotation "org.opencontainers.image.source=$SOURCE" \
@@ -535,8 +540,8 @@ fs_outside_plan() {
 
 # --- retire ------------------------------------------------------------------------------
 
-# fs_retire_version — orders 0.2.0 asks for nothing and runs the pause
-# image: published with 0.1.0, so one signing run covers both. It keeps the
+# fs_retire_version — orders 0.2.0 asks for nothing and runs netexec, which
+# answers /healthz: published with 0.1.0, so one signing run covers both. It keeps the
 # golden path's environments without their files, which set values for the
 # database and backups it no longer declares (ENVIRONMENT_UNKNOWN_CONFIGURATION).
 fs_retire_version() {
