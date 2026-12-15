@@ -169,8 +169,8 @@ func folded(intent, base, facts string) string {
 func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *refusal.Refusal) {
 	c := p.Change
 	var read struct {
-		Uses     *[]Use            `json:"uses,omitempty"`
-		Facts    *Facts            `json:"facts,omitempty"`
+		Uses  *[]Use            `json:"uses,omitempty"`
+		Facts *Facts            `json:"facts,omitempty"`
 		Pins  map[string]string `json:"gateways,omitempty"`
 	}
 	if removes(c) && !keeps(spec, c) && spec.InUse != nil {
