@@ -163,6 +163,12 @@ YAML
   eventually 200 configured || sc_fail "Envoy Gateway never took platform.gateway's rate limit and extension server: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
   eventually 100 hr_ready pacto-operator-envoy-gateway || sc_fail "the HelmRelease pacto-operator-envoy-gateway is not Ready after the upgrade"
   kubectl -n "$GWNS" rollout status deploy/envoy-gateway --timeout=180s >/dev/null || sc_fail "Envoy Gateway did not roll out with its rate limit and extension server"
+  # The model's gateway reads the cluster's JWKS anonymously, as a cluster
+  # that publishes its service account issuer does; kind binds the issuer
+  # discovery role to service accounts only.
+  kubectl create clusterrolebinding e2e-issuer-discovery-anonymous --clusterrole=system:service-account-issuer-discovery \
+    --group=system:unauthenticated --dry-run=client -o yaml | kubectl apply -f - >/dev/null \
+    || sc_fail "granting the anonymous read of the cluster's JWKS failed"
   infra "install KServe's CRDs" helm install kserve-crd "https://github.com/kserve/kserve/releases/download/$KSERVE_VERSION/helm-chart-kserve-crd-minimal-$KSERVE_VERSION.tgz" -n "$NET_AINS" --wait
   pass "Envoy Gateway limits on Redis (failing closed) and calls Envoy AI Gateway $AI_GATEWAY_VERSION; KServe $KSERVE_VERSION's CRDs are served"
 }
@@ -584,11 +590,12 @@ net_check_model() {
   token="$(kubectl -n "$APP_NS" create token default --audience "$xr" --duration 10m)"
   ask() {
     out="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
-      curl -sS --max-time 10 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
+      curl -sS --max-time 10 -w '\nHTTP %{http_code} %header{www-authenticate}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
       -d "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"ping\"}]}" "$endpoint/chat/completions" 2>&1 || true)"
-    jq -e '.choices[0].message.content == "pong from the inference stub"' <<<"$out" >/dev/null 2>&1
+    # The last line is the status (and why a JWT was refused), for the failure.
+    sed '$d' <<<"$out" | jq -e '.choices[0].message.content == "pong from the inference stub"' >/dev/null 2>&1
   }
-  eventually 40 ask || sc_fail "$endpoint/chat/completions did not answer through the gateway: ${out:0:300}"
+  eventually 40 ask || sc_fail "$endpoint/chat/completions did not answer through the gateway: ${out:0:300}; $(kubectl -n "$APP_NS" get securitypolicies.gateway.envoyproxy.io,aigatewayroutes.aigateway.envoyproxy.io,httproutes.gateway.networking.k8s.io,backends.gateway.envoyproxy.io -o json 2>/dev/null | jq -c '[.items[]? | select(.metadata.name | startswith("'"$xr"'")) | {kind, name: .metadata.name, status: [.status.ancestors[]?.conditions[]?, .status.parents[]?.conditions[]?, .status.conditions[]? | select(.status != "True") | {type, reason, message}]}]' 2>&1 | cut -c1-1500); proxy log: $(kubectl -n "$GWNS" logs -l gateway.envoyproxy.io/owning-gatewayclass=pacto-internal --all-containers --tail=200 2>&1 | grep -iE 'chat/completions|jwks|jwt|ext_proc|extproc|ratelimit|error' | tail -15 | cut -c1-600)"
   unauthenticated="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
     curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
     -d '{"messages": []}' "$endpoint/chat/completions" 2>&1 || true)"

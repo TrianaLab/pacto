@@ -126,6 +126,22 @@
     "create OCIRepository production/payments-production",
     "create OCIRepository staging/payments-staging"
   ],
+  "TestApprovalOfTheHeldQuestionConfirmsPlacement": [
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
+    "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "create *v1.Stage production/payments-production",
+    "create *v1.Stage staging/payments-staging",
+    "create Kustomization production/payments-production",
+    "create Kustomization staging/payments-staging",
+    "create OCIRepository production/payments-production",
+    "create OCIRepository staging/payments-staging",
+    "create RoleBinding staging/payments-deployer",
+    "create ServiceAccount staging/payments-deployer",
+    "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-placements",
+    "patch:application/merge-patch+json *v1.Stage staging/payments-staging",
+    "patch:application/merge-patch+json Kustomization staging/payments-staging",
+    "patch:application/merge-patch+json OCIRepository staging/payments-staging"
+  ],
   "TestBindingsWaitForAPersonAndNeverOverwrite": [
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "create *v1.ConfigMap pacto-delivery/pacto-delivery-placements",

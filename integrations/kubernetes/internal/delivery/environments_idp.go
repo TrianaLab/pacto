@@ -415,14 +415,16 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	}
 	by := countedApprover(op)
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
-	switch {
-	case unsettled(rows, i):
+	if unsettled(rows, i) {
 		return errors.New("the placement of Stage " + stage.Name + " is not known: nothing it applies through is unsuspended")
-	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement))):
-		// Only an approval of a promote that asked this very placement
+	}
+	q := delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement)
+	switch {
+	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, q) && !strings.HasPrefix(op.Status.Question, q)):
+		// Only an approval of a promote that asked this very placement, in
+		// its reason or in the question its plan held it on (placementGate),
 		// confirms it: one that did not name it, or named another, never does.
-		return errors.New(delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement) +
-			" A person's approval of a promote that asks it confirms it: until then nothing it applies through is unsuspended")
+		return errors.New(q + " A person's approval of a promote that asks it confirms it: until then nothing it applies through is unsuspended")
 	case by == "":
 		by = op.Spec.Actor.User
 	}
@@ -595,7 +597,7 @@ func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) 
 	if err != nil {
 		return "", fmt.Errorf("whether the placement of Stage %s waits for a person could not be read: %w", stage.Name, err)
 	}
-	if !s.owns(stage.UID) || s.confirmed(stage.Namespace, stage.Name) {
+	if !s.created(stage.UID) || s.confirmed(stage.Namespace, stage.Name) {
 		return "", nil
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })

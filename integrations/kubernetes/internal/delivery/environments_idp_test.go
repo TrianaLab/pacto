@@ -754,7 +754,9 @@ func TestUnapprovedPromoteNeverUnsuspends(t *testing.T) {
 	}
 	e.drive(e.ops()[0].Name)
 	op := e.drive(e.ops()[0].Name)
-	if !strings.HasPrefix(op.Status.Message, "deploy payments to namespace "+ns) {
+	// The automatic promote asks the placement question itself: it is held
+	// for a person on it, never left running until its deadline.
+	if op.Status.Phase != delivery.PhaseHeld || !strings.HasPrefix(op.Status.Question, "deploy payments to namespace "+ns) {
 		t.Fatalf("op %+v", op.Status)
 	}
 	ptr := &unstructured.Unstructured{}
@@ -814,6 +816,54 @@ func TestApprovalOfAnotherQuestionNeverConfirmsPlacement(t *testing.T) {
 	}
 }
 
+// TestApprovalOfTheHeldQuestionConfirmsPlacement: an automatic promote
+// raised before the placement was known names no placement in its reason,
+// but its plan holds it on the placement question (placementGate), and the
+// approval of that question confirms the placement.
+func TestApprovalOfTheHeldQuestionConfirmsPlacement(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.pass(t)
+	s := pe.stage(t, "staging", "payments-staging")
+	op := approved("staging", "payments-staging", "alice")
+	op.Spec.Reason = "automatic promote of the newest eligible candidate"
+	op.Status.Question = q1(t, pe.r, s) + " Approve sha256:abc? Asked of: team-payments"
+	if err := pe.r.confirmPlacement(t.Context(), op, s); err != nil {
+		t.Fatal(err)
+	}
+	if suspended(pe.flux(t, "OCIRepository", "staging", "payments-staging")) || len(pe.state(t).Confirmations) != 1 {
+		t.Fatal("the approval of the held placement question did not confirm it")
+	}
+}
+
+// TestHoldForPlacement: a promote whose placement waits for a person is held
+// on its sentence, first in the question when another gate already holds it;
+// a refused or waiting plan, or no sentence, is left as it is.
+func TestHoldForPlacement(t *testing.T) {
+	q := "deploy payments to namespace qa (each environment is a namespace of the same name)?"
+	p := delivery.Plan{Predicted: delivery.PredictProceeds, To: dB, Floor: delivery.Floor{Owners: []string{"team-payments"}}}
+	holdForPlacement(&p, q)
+	if p.Predicted != delivery.PredictHeld || !p.Floor.Human || p.Floor.Decision != delivery.Approve ||
+		!strings.HasPrefix(p.Question, q+" Approve ") || !strings.HasSuffix(p.Question, "Asked of: team-payments") {
+		t.Fatalf("proceeding: %+v", p)
+	}
+	p = delivery.Plan{Predicted: delivery.PredictHeld, Floor: delivery.Floor{Human: true, Decision: delivery.AcceptUnknown}, Question: "Accept the unknown?"}
+	holdForPlacement(&p, q)
+	if p.Question != q+" Accept the unknown?" || p.Floor.Decision != delivery.Approve {
+		t.Fatalf("held: %+v", p)
+	}
+	for _, pred := range []delivery.Prediction{delivery.PredictRejected, delivery.PredictWaits, delivery.PredictProceeds} {
+		p = delivery.Plan{Predicted: pred}
+		w := q
+		if pred == delivery.PredictProceeds {
+			w = ""
+		}
+		holdForPlacement(&p, w)
+		if p.Predicted != pred || p.Floor.Human || p.Question != "" {
+			t.Fatalf("%s: %+v", pred, p)
+		}
+	}
+}
+
 // TestQuestionWaitsForAReadableState: while the private state cannot be
 // read, neither the automatic promote nor the trust question is raised
 // without its placement sentence: the reconcile fails and is retried.
@@ -838,6 +888,29 @@ func TestQuestionWaitsForAReadableState(t *testing.T) {
 	w.p.listings = nil
 	if err := w.e.reconcileStage("payments-prod"); err == nil || len(w.trustOps()) != 0 {
 		t.Fatalf("trust question raised on an unread state: %v %+v", err, w.trustOps())
+	}
+}
+
+// TestPromotePlanWaitsForAReadableState: a promote is never planned without
+// the placement question while the private state cannot be read: the
+// reconcile fails and is retried.
+func TestPromotePlanWaitsForAReadableState(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	var err error
+	for range 5 {
+		if err = e.reconcileOpErr(e.ops()[0].Name); err != nil {
+			break
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "could not be read") || e.ops()[0].Status.Plan != nil {
+		t.Fatalf("planned on an unread state: %v %+v", err, e.ops()[0].Status)
 	}
 }
 
