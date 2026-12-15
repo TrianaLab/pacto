@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
+import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
 // gateway); backup to a database or the environment; the database takes nothing at the edge
@@ -374,12 +375,13 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(templateName(c, 'shared-gateway', '')).toBe('shared-gateway');
   });
 
-  it('C1: an attachment stands beside what it attaches to, a full row away, so both name plates show', () => {
+  it('C1: an attachment stands beside what it attaches to, a whole block cell away, so both name plates show', () => {
     const c = empty();
     const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
     const at = scopeLayout(c, a.id), up = (id: string) => at[id].x + at[id].y;
-    expect(up(cert.id) - up(db.id), 'a whole row below its database').toBeGreaterThanOrEqual(2 * CELL);
+    expect(up(cert.id), 'below its database').toBeGreaterThan(up(db.id));
+    expect(Math.max(Math.abs(at[cert.id].x - at[db.id].x), Math.abs(at[cert.id].y - at[db.id].y)), 'a whole block cell away').toBeGreaterThanOrEqual(CELL);
   });
 
   it('B5: the Add list search matches categories and synonyms, never only names', () => {
@@ -446,6 +448,43 @@ describe('the canvas model (#452 Lane M)', () => {
     edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, a.id, d.id, PAIRS));
     const at = scopeLayout(c, a.id);
     expect(Math.abs(at[b.id].x - at[d.id].x)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('the drawing fills its box at every size: each side of the service stands on its own platform, never a long row in a wide empty box', () => {
+    // the service page's Edit at x1000 (stress.spec.ts): six callers, two services it calls and one offering inked 7% of the drawing
+    for (const [callers, calls, uses] of [[0, 0, 1], [1, 1, 1], [6, 2, 1], [3, 0, 0], [12, 4, 3], [40, 5, 3]]) {
+      const c = empty(), a = svc(c, 'payments-service');
+      for (let i = 0; i < callers; i++) edge(connect(c, svc(c, `caller-${i}`).id, a.id, PAIRS));
+      for (let i = 0; i < calls; i++) edge(connect(c, a.id, svc(c, `dep-${i}`).id, PAIRS));
+      for (let i = 0; i < uses; i++) edge(connect(c, a.id, offering(c, `db-${i}`, 'postgresql').id, PAIRS));
+      const at = scopeLayout(c, a.id);
+      const nodes = c.nodes.map((n): INode => ({ kind: 'service', name: n.name, state: 'ok', x: at[n.id].x, y: at[n.id].y }));
+      const { aspect, ink } = shapeOf(scene({ nodes, plats: scopePlats(c, a.id, at), edges: [], label: '' }));
+      const what = `${callers} callers, ${calls} calls, ${uses} uses`;
+      expect(ink, `${what}: ink`).toBeGreaterThanOrEqual(SHAPE.ink);
+      expect(aspect, `${what}: aspect`).toBeLessThanOrEqual(SHAPE.aspect);
+    }
+  });
+
+  it('a certificate on the service itself stands first among what it uses, never with what is not connected yet', () => {
+    const c = empty(), a = svc(c, 'a'), cert = offering(c, 'tls', 'certificate');
+    edge(connect(c, cert.id, a.id, PAIRS));
+    const at = scopeLayout(c, a.id);
+    expect(at[cert.id].x + at[cert.id].y, 'below the service').toBeGreaterThan(0);
+    expect(scopePlats(c, a.id, at).map((p) => p.label)).toEqual(['What it uses']);
+  });
+
+  it('a model moved off its place leaves the platform of its side, and the platform keeps to the models still on it', () => {
+    const c = empty(), a = svc(c, 'a'), b = svc(c, 'b'), d = svc(c, 'd');
+    edge(connect(c, b.id, a.id, PAIRS)); edge(connect(c, d.id, a.id, PAIRS));
+    const at = scopeLayout(c, a.id);
+    const on = (p: { x: number; y: number; w: number; d: number }, q: { x: number; y: number }) => q.x > p.x && q.x < p.x + p.w && q.y > p.y && q.y < p.y + p.d;
+    const [all] = scopePlats(c, a.id, at);
+    expect(on(all, at[b.id]) && on(all, at[d.id]), 'both callers on one platform').toBe(true);
+    expect(on(all, at[a.id]), 'the service stands off it').toBe(false);
+    const [kept] = scopePlats(c, a.id, at, new Set([d.id]));
+    expect(on(kept, at[b.id]) && kept.w < all.w, 'it keeps to the caller still at its place').toBe(true);
+    expect(scopePlats(c, a.id, at, new Set([b.id, d.id])), 'no model left: no platform').toEqual([]);
   });
 });
 

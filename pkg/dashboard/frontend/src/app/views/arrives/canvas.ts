@@ -7,7 +7,7 @@ import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
-import { kindOfOffering } from '../../iso/geo.ts';
+import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
 
 // a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
 // or an environment of the platform map
@@ -466,36 +466,58 @@ export function modelOf(n: CNode, offs: readonly Off[]): string {
   if (n.kind === 'service') return n.start?.k === 'external' ? 'external' : 'service';
   return offModel(offs.find((x) => x.n === n.offering), n.offering);
 }
-// Tidy up, around the one service the builder edits, in rows that read level on the isometric view (a level row keeps
-// x + y fixed): what calls it in a row above it, what it uses in a row below it with what attaches to each just below
-// that, the services and external systems it calls in a column to its right, and anything not connected yet in a column
-// to its left.
+// Tidy up, around the one service the builder edits, each side of it a block on a platform of its own (as the service
+// view stands its neighbours on platforms), in the four directions of the isometric view: what calls it above, the
+// services and external systems it calls to its right, what it uses below with what attaches to each beside it, and
+// anything not connected yet to its left, the nearest a CELL from it. A block is a near-square grid STEP cells apart on
+// each ground axis (156 px on screen to the next model beside it, as far as a row spaced them), so a name plate with its
+// kind line clears the models next to it and above it (cold test 2 C1, C6), and a large neighbourhood stays a compact
+// block instead of one long row in a wide empty drawing (stress.spec.ts at x1000: 7% inked).
 export const CELL = 4;
+const STEP = 6;
 const at2 = (r: number, t: number): Pt => ({ x: r + t, y: r - t });
+type Side = { label: string; ids: string[]; sx: number; sy: number };
+function scopeSides(c: Canvas, sid: string): Side[] {
+  const placed = new Set([sid]);
+  const side = (label: string, ids: string[], sx: number, sy: number): Side => { const own = [...new Set(ids)].filter((id) => !placed.has(id)); own.forEach((id) => placed.add(id)); return { label, ids: own, sx, sy }; };
+  // an attachable it uses (a backup, a certificate) stands with what it attaches to, not on its own
+  const uses = c.edges.filter((e) => e.from === sid && e.kind === 'claim' && !c.edges.some((x) => x.kind === 'attach' && x.from === e.to)).map((e) => e.to);
+  const callers = c.edges.filter((e) => e.to === sid && e.kind !== 'attach').map((e) => e.from);
+  const calls = c.edges.filter((e) => e.from === sid && (e.kind === 'dep' || e.kind === 'route')).map((e) => e.to);
+  const sides = [side('What calls it', callers, -1, -1), side('What it calls', calls, 1, -1), side('What it uses', uses, 1, 1)];
+  // what attaches to something already placed stands right after it on its side (first among what it uses, when it goes
+  // on the service itself)
+  const own = (id: string) => (id === sid ? sides[2] : sides.find((x) => x.ids.includes(id)));
+  for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
+    const anchor = own(e.to) ? e.to : e.from, s = own(anchor), free = anchor === e.to ? e.from : e.to;
+    if (!s || placed.has(free) || !node(c, free)) continue;
+    s.ids.splice(s.ids.indexOf(anchor) + 1, 0, free); placed.add(free);
+  }
+  sides.push(side('Not connected yet', c.nodes.map((n) => n.id), -1, 1));
+  return sides.filter((s) => s.ids.length);
+}
 export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   const at: Record<string, Pt> = {};
-  const busy = (q: Pt) => Object.values(at).some((p) => p.x === q.x && p.y === q.y);
-  // a row spreads three cells a model, so each name plate fits beside the next; a column too, so a plate clears the model
-  // above it (cold test 2 C6: two cells hid edge-gateway's plate behind payments-worker's)
-  const line = (ids: string[], f: (k: number) => Pt, step = 3) => ids.forEach((id, i) => { if (!at[id]) at[id] = f((i - (ids.length - 1) / 2) * step); });
   if (!node(c, sid)) { c.nodes.forEach((n, i) => (at[n.id] = at2(Math.floor(i / 4) * CELL, ((i % 4) - 1.5) * 2))); return at; }
   at[sid] = { x: 0, y: 0 };
-  // an attachable it uses (a backup, a certificate) stands with what it attaches to, not in the row
-  const uses = c.edges.filter((e) => e.from === sid && e.kind === 'claim' && !c.edges.some((x) => x.kind === 'attach' && x.from === e.to)).map((e) => e.to);
-  const callers = [...new Set(c.edges.filter((e) => e.to === sid && e.kind !== 'attach').map((e) => e.from))];
-  const calls = [...new Set(c.edges.filter((e) => e.from === sid && (e.kind === 'dep' || e.kind === 'route')).map((e) => e.to))];
-  line(callers, (k) => at2(-CELL, Math.round(k)));
-  line(uses, (k) => at2(CELL, Math.round(k)));
-  line(calls, (k) => at2(Math.round(k), CELL + 2));
-  // what attaches to something already placed stands just below it, side by side
-  for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
-    const t = at[e.to] ?? at[e.from], free = at[e.to] ? e.from : e.to;
-    if (!t || at[free]) continue;
-    let q = { x: t.x + CELL, y: t.y + CELL }; while (busy(q)) q = { x: q.x + 3, y: q.y - 3 };
-    at[free] = q;
+  for (const { ids, sx, sy } of scopeSides(c, sid)) {
+    const cols = Math.ceil(Math.sqrt(ids.length));
+    ids.forEach((id, i) => (at[id] = { x: sx * (CELL + STEP * (i % cols)), y: sy * (CELL + STEP * Math.floor(i / cols)) }));
   }
-  c.nodes.filter((n) => !at[n.id]).forEach((n, i) => { let q = at2(((i % 4) - 1.5) * 2, -(CELL + 2) - Math.floor(i / 4) * 3); while (busy(q)) q = { x: q.x - 2, y: q.y + 2 }; at[n.id] = q; });
   return at;
+}
+// The platforms Tidy up stands each side on, each named for what is on it: it spans the models of its side still at
+// their place (moved: the ones a person moved elsewhere), at least as wide as its name, widened away from the service.
+const PAD = 1.3;
+export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>, moved: ReadonlySet<string> = new Set()): IPlat[] {
+  if (!node(c, sid)) return [];
+  return scopeSides(c, sid).flatMap(({ label, ids, sx }) => {
+    const ps = ids.filter((id) => !moved.has(id) && at[id]).map((id) => at[id]);
+    if (!ps.length) return [];
+    const x0 = Math.min(...ps.map((p) => p.x)) - PAD, y0 = Math.min(...ps.map((p) => p.y)) - PAD;
+    const w = Math.max(...ps.map((p) => p.x)) + PAD - x0, d = Math.max(...ps.map((p) => p.y)) + PAD - y0, need = Math.max(w, nameUnits(label));
+    return [{ x: sx < 0 ? x0 - (need - w) : x0, y: y0, w: need, d, label }];
+  });
 }
 // the nearest free cell to p: none of the other models within a cell of it
 export function freeCell(p: Pt, others: readonly Pt[]): Pt {

@@ -115,6 +115,23 @@ describe('story chrome', () => {
     expect(world).toHaveBeenCalledWith(1);
   });
 
+  it('marks frame 1 ready as soon as its control is drawn, never a timer tick later (the story timing budget)', async () => {
+    const mark = vi.spyOn(performance, 'mark');
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    q('[data-testid="story-start"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const ready = () => mark.mock.calls.filter(([n]) => n === 'pacto:frame1-ready').length;
+    expect(ready()).toBe(0);
+    const b = document.createElement('button');
+    b.id = 't-proposal';
+    b.getBoundingClientRect = () => new DOMRect(10, 100, 100, 30);
+    document.body.appendChild(b);
+    await Promise.resolve();
+    expect(ready(), 'before the next tick').toBe(1);
+    mark.mockRestore();
+  });
+
   it('the opening offers one Start and no shorter story', async () => {
     open();
     expect(byText('Shorter story')).toBeFalsy();
