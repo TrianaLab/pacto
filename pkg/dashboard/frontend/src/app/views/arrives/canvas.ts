@@ -3,6 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
@@ -320,8 +321,10 @@ export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
   return { code: 'ValuesMissing', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map(plainKey))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
 }
 // whether a block runs today, in plain words: only a published block a target runs does
-export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean }): string {
+// undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does
+export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean; undelivered?: string }): string {
   if (!o.pub) return 'A draft: nothing runs until you publish';
+  if (o.undelivered) return `Published in ${o.undelivered}, not delivered yet`;
   if (o.running) return 'It runs today';
   return o.claimed ? 'Requested: it is created where its service runs' : 'Published, not running yet';
 }
@@ -560,9 +563,16 @@ export function envSuggest(cfg: string, key: string): string {
 }
 // M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
 const UNIT: [RegExp, string][] = [[/Gi$/, ' GiB'], [/Mi$/, ' MiB'], [/Days$/, ' days'], [/Hours$/, ' hours'], [/Minutes$/, ' minutes']];
+// C7 (cold test 3): a backup's schedule comes first, in words; its method in plain words; a database's own retention is
+// its write-ahead log, said once beside what a backup block adds (the agent help's "no second backup")
+const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fileCopy: 'as file copies', databaseNative: "with the database's own backups" };
 export function youGet(o: Pick<Off, 'tune'>): string {
-  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').map(([k, v]) => {
+  const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
+  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
     const leaf = k.split('.').pop() ?? k, u = UNIT.find(([re]) => re.test(leaf));
+    if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
+    if (leaf === 'method' && METHOD[v]) return METHOD[v];
+    if (leaf === 'backupRetentionDays') return `its own write-ahead log kept ${v} days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)`;
     return `${(u ? leaf.replace(u[0], '') : leaf).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()} ${v}${u?.[1] ?? ''}`;
   }).join(', ');
 }

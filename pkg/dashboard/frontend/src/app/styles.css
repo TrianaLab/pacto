@@ -329,7 +329,9 @@ pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.
 .fld textarea { height: auto; min-height: 80px; padding: var(--sp-2); appearance: none; } /* a themed field, never the browser look (its light surface is white too) */
 .form { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(26ch, 100%), 1fr)); }
 /* a schema form spans the request form and lays its fields in columns, never one tall column beside an empty area (cold test C4) */
-.form > [data-schemaform] { grid-column: 1 / -1; }
+.form > [data-schemaform], .form > .fld.wide { grid-column: 1 / -1; }
+/* an input a choice made inapplicable reads as off (the backup list once a point in time is picked) */
+.fld select:disabled, .fld input:disabled { opacity: .5; cursor: not-allowed; }
 fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
 fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
 .sf-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
@@ -842,7 +844,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .has-pending { box-shadow: var(--shadow-inset-3px-0-0-var-c-accent); } .changed { margin: 0 0 6px; font-size: var(--text-xs); color: var(--c-accent); font-weight: var(--weight-semibold); }
 #dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: 76vh; overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
 #dlg-root .dlg h2 { margin: 0; font: 700 1.3rem var(--font-display); } #dlg-root .drawer-bg { z-index: var(--z-dialog-bg); }
-#toast { display: flex; gap: 10px; align-items: center; }
+#toast { display: flex; gap: 10px; align-items: center; max-inline-size: min(560px, calc(100vw - 32px)); overflow-wrap: anywhere; } /* a long reason wraps, never runs off the screen */
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer, or above the drawer's footer where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-inline-end: calc(min(620px, 100vw) + 16px); }
