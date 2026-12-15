@@ -775,6 +775,32 @@ func TestAutomaticPromoteAsksThePlacementItself(t *testing.T) {
 	}
 }
 
+// TestRunningPromoteWaitsOnAnUnreadPlacement: a promote that wrote its digest
+// waits, naming why, while the placement cannot be read: it never applies
+// through a pointer whose placement it could not confirm.
+func TestRunningPromoteWaitsOnAnUnreadPlacement(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	name := e.ops()[0].Name
+	e.approve(e.drive(name), "a1", "alice", delivery.Approve)
+	for range 20 {
+		if o := e.getOp(name); o.Status.Phase == delivery.PhaseRunning && o.Status.Applied {
+			break
+		}
+		e.reconcileOp(name)
+	}
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	e.reconcileOp(name)
+	if o := e.getOp(name); o.Status.Phase != delivery.PhaseRunning || o.Status.Message == "" {
+		t.Fatalf("op %+v", o.Status)
+	}
+}
+
 func TestUnapprovedPromoteNeverUnsuspends(t *testing.T) {
 	e := managedStageWorld(t, false, inferredHere())
 	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {

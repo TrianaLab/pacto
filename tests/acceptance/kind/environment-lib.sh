@@ -504,20 +504,24 @@ member_apply() {
       || sc_fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
     broke=1
   }
-  for i in $(seq 1 300); do
-    # bob decides every intent the hub's plan names and every hold the member raised for a person.
+  # decide N — bob decides every intent the hub's plan names and every hold
+  # the member raised for a person (the promote and the provisions it raises).
+  decide() {
     id="$(intent "$digest")"
     if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
       APPROVED+="$id "
-      joinsign_person "plan-$run-$i" member approve-intent -email bob@acme.test -intent "$id"
+      joinsign_person "plan-$run-$1" member approve-intent -email bob@acme.test -intent "$id"
     fi
     while read -r row; do
       [ -n "$row" ] || continue
       id="${row%% *}"
       [[ "$APPROVED" != *" $id "* ]] || continue
       APPROVED+="$id "
-      joinsign_person "held-$run-$i" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
+      joinsign_person "held-$run-$1" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
     done < <(held_rows)
+  }
+  for i in $(seq 1 300); do
+    decide "$i"
     breakglass || true # holds only once the pointer carries the digest
     promote | jq -e '.status.phase == "Concluded"' >/dev/null 2>&1 && break
     [ "$i" != 300 ] || { member_diag; sc_fail "the promote of $SVC $version in $ENV never concluded: $(promote | jq -c '.status | {phase, outcome, reason}')"; }
@@ -535,7 +539,12 @@ member_apply() {
     uid="$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.lastOp}' 2>/dev/null)"
     [ -n "$uid" ] && vc -n "$ENV" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -c --arg u "$uid" 'first(.items[] | select(.metadata.uid == $u)) // empty'
   }
-  moved_ok() { [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ] && mover | jq -e '.status.outcome == "Succeeded"' >/dev/null; }
+  # The provisions that promote raises wait for bob as well.
+  local w=0
+  moved_ok() {
+    w=$((w + 1)); decide "m$w"
+    [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ] && mover | jq -e '.status.outcome == "Succeeded"' >/dev/null
+  }
   if ! promote | jq -e '.status.outcome == "Succeeded"' >/dev/null; then
     promote | jq -e '.status.reason == "PointerMoved"' >/dev/null \
       || { member_diag; sc_fail "the promote of $SVC $version in $ENV concluded $(promote | jq -c '.status | {outcome, reason, message}')"; }
