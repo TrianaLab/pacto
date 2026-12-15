@@ -291,6 +291,31 @@ func TestNames(t *testing.T) {
 	}
 }
 
+// TestTargetedRunsOnlyTheNamedScenarios: a dispatch with the scenarios input
+// runs those kind scenarios and nothing else, and refuses an unknown name
+// listing the valid ones.
+func TestTargetedRunsOnlyTheNamedScenarios(t *testing.T) {
+	m := realMap(t)
+	r, err := targeted("gitops-kargo, delivery\tobserve", m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := want{engine: []string{}, kind: map[string][]string{"kargo": {"gitops-kargo"}, "observe": {"observe"}}, delivery: true, vitest: []string{"none"}}
+	check(t, r, w)
+	out := map[string]string{}
+	for _, kv := range outputs(r) {
+		out[kv[0]] = kv[1]
+	}
+	if out["targeted"] != "true" || out["all"] != "false" || out["go_root"] != "none" || out["go_k8s"] != "none" || out["dashboard_e2e"] != "[]" {
+		t.Errorf("targeted outputs %v", out)
+	}
+	for _, bad := range []string{"no-such-scenario", " , "} {
+		if _, err := targeted(bad, m); err == nil || !strings.Contains(err.Error(), "gitops-kargo") {
+			t.Errorf("targeted(%q) = %v, want an error listing the valid scenarios", bad, err)
+		}
+	}
+}
+
 // TestNoAffectedPackageRunsNone: an empty GO_AFFECTED runs every package, so a
 // change that affects none must say so.
 func TestNoAffectedPackageRunsNone(t *testing.T) {
@@ -360,13 +385,27 @@ func TestCIWiresTheSelection(t *testing.T) {
 	for _, guard := range []string{
 		"layout-full:\n    needs: changes\n    if: needs.changes.outputs.version_pr == 'true'\n",
 		"ci-oci:\n    needs: changes\n",
-		"if: ${{ needs.changes.outputs.version_pr != 'true' }}",
+		"if: ${{ needs.changes.outputs.version_pr != 'true' && needs.changes.outputs.targeted != 'true' }}",
 		"&& needs.changes.outputs.version_pr != 'true'\n    runs-on",                                // release-dry-run
 		"if: needs.changes.outputs.release == 'true' && needs.changes.outputs.version_pr != 'true'", // release-version-test
 	} {
 		if !strings.Contains(wf, guard) {
 			t.Errorf("ci.yml lost the Version PR guard %q", guard)
 		}
+	}
+	// A targeted dispatch (the scenarios input) runs the chosen scenarios and
+	// the images they load, in a concurrency group of its own.
+	for _, want := range []string{
+		"PACTO_CI_SCENARIOS: ${{ inputs.scenarios }}",
+		"group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.scenarios && format('-{0}-{1}', inputs.scenarios, github.run_id) || '' }}",
+		"id: filter\n        if: inputs.scenarios == ''\n",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Errorf("ci.yml lost the targeted dispatch wiring %q", want)
+		}
+	}
+	if strings.Contains(strings.ReplaceAll(wf, "(github.event_name == 'workflow_dispatch' && inputs.scenarios == '')", ""), "github.event_name == 'workflow_dispatch'") {
+		t.Error("a job runs on every workflow_dispatch: guard it with && inputs.scenarios == '' so a targeted dispatch skips it")
 	}
 	_, req, _ := strings.Cut(wf, "\n  required:\n")
 	for _, job := range []string{"ci-engine", "ci-dashboard", "dashboard-e2e", "ci-integration-kubernetes", "ci-e2e-envtest", "ci-e2e-kind", "ci-e2e-kind-delivery"} {

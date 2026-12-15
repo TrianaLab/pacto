@@ -18,14 +18,24 @@ on:
   schedule:
     - cron: '0 0 * * *'
   # Lets the heavy nightly legs (kind e2e, release dry-run) be invoked on demand so
-  # they stay exercised between scheduled runs.
+  # they stay exercised between scheduled runs. With `scenarios` set it runs only
+  # those kind scenarios and the image build they load (CONTRIBUTING.md, "Running
+  # chosen kind scenarios").
   workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'Kind scenarios to run, comma or space separated (empty runs everything)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
+# A targeted dispatch gets a group of its own per run: it never cancels or
+# queues behind a pull request's run or another dispatch.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ inputs.scenarios && format('-{0}-{1}', inputs.scenarios, github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -49,6 +59,8 @@ jobs:
       # pull_request and merge_group alike (a merge_group run has no head_ref).
       # Every Version PR guard below reads it, so none reads head_ref.
       version_pr: ${{ steps.select.outputs.version_pr }}
+      # A dispatch with the scenarios input: only those kind scenarios run.
+      targeted: ${{ steps.select.outputs.targeted }}
       engine: ${{ steps.filter.outputs.engine }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
@@ -72,6 +84,8 @@ jobs:
           # A queued merge commit can carry several pull requests, so the change
           # is the queue's base to its head, not HEAD^1..HEAD.
           MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          # Validated by tests/ciselect, which fails listing the valid names.
+          PACTO_CI_SCENARIOS: ${{ inputs.scenarios }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
             git fetch --no-tags --depth=1 origin "$MQ_BASE"
@@ -82,8 +96,10 @@ jobs:
             : > "$RUNNER_TEMP/changed"
           fi
           go run ./tests/ciselect < "$RUNNER_TEMP/changed"
+      # Skipped on a targeted dispatch: empty outputs skip every filtered leg.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        if: inputs.scenarios == ''
         with:
           filters: |
             engine:
@@ -436,6 +452,7 @@ jobs:
 
   ci-static:
     needs: changes
+    if: needs.changes.outputs.targeted != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -806,7 +823,7 @@ jobs:
     # The changesets Version PR commits a ready release-transaction.json (by design);
     # the "committed transaction releases nothing" invariant is a feature-PR check, so
     # skip it there. Skipped != failure, so the `required` aggregate stays green.
-    if: ${{ needs.changes.outputs.version_pr != 'true' }}
+    if: ${{ needs.changes.outputs.version_pr != 'true' && needs.changes.outputs.targeted != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -842,7 +859,7 @@ jobs:
   # script. push: false.
   operator-build:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scenarios == '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -972,7 +989,7 @@ jobs:
   # The delivery-demo shards load the same archive.
   delivery-images:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.kind_groups != '[]' || needs.changes.outputs.kind_delivery == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.kind_groups != '[]' || needs.changes.outputs.kind_delivery == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scenarios == '')
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -995,7 +1012,7 @@ jobs:
       # delivery-demo shards load it (they download both, by pattern).
       - name: Pull the delivery demo's third-party images
         id: third-party
-        if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'workflow_dispatch'
+        if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.version_pr == 'true' || (github.event_name == 'workflow_dispatch' && inputs.scenarios == '')
         timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/demo-images"
@@ -1084,7 +1101,7 @@ jobs:
   # needs issues: write, which only its own schedule uses.
   delivery-demo:
     needs: [changes, delivery-images]
-    if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.version_pr == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || needs.changes.outputs.version_pr == 'true' || (github.event_name == 'workflow_dispatch' && inputs.scenarios == '')
     permissions:
       contents: read
       issues: write # the called workflow opens the nightly failure issue
@@ -1102,7 +1119,7 @@ jobs:
   # schedule + manual dispatch.
   ci-e2e-compose:
     needs: changes
-    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.compose_live == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.compose_live == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scenarios == '')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -1139,7 +1156,7 @@ jobs:
     # OPENS a release transaction the one class the dry run never rehearsed (#370).
     # Skip on the changesets Version PR: its changesets are already consumed, so the
     # dry-run's "pending bump" scenarios do not apply (feature-PR / main gate only).
-    if: (needs.changes.outputs.e2e == 'true' || needs.changes.outputs.release == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.version_pr != 'true'
+    if: (needs.changes.outputs.e2e == 'true' || needs.changes.outputs.release == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scenarios == '')) && needs.changes.outputs.version_pr != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1245,8 +1262,11 @@ jobs:
   # These live under /tests/ which the ci-engine coverage run EXCLUDES, so without
   # this leg the import-boundary, one-publisher and demo-ref gates never run in CI.
   # No path filter: it ALWAYS runs so a gate can never be silently skipped-green.
+  # Skipped only on a targeted dispatch, which gates no merge: the merge queue
+  # runs everything again.
   ci-gates:
     needs: changes
+    if: needs.changes.outputs.targeted != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
