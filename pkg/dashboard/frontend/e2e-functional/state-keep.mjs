@@ -28,6 +28,9 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
     let el; if (typeof ctl === 'string') el = p.locator(ctl).first(); else if (ctl.fill) el = p.locator(ctl.fill).first(); else el = p.locator(ctl.link).filter({ hasText: ctl.text }).first();
     if (w < 700 && /#scope/.test(typeof ctl === 'string' ? ctl : '')) el = p.locator('.dd-for-scope-sel .dd-btn');
     await el.waitFor({ state: 'attached', timeout: 10000 }).catch(() => {}); // a slow runner draws the map's controls after its read
+    // and the sections above it after theirs: the place is taken once nothing reads, or a section landing later moves it
+    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(300);
+    for (let i = 0, h = -1, same = 0; i < 40 && same < 4; i++) { const h1 = await p.evaluate(() => document.documentElement.scrollHeight); same = h1 === h ? same + 1 : 0; h = h1; await p.waitForTimeout(250); } // the page stops growing
     if (!(await el.count())) { out.push(`FAIL ${w} ${label}: control not found`); continue; }
     if (ctl === '#show-inf') await p.locator('label.chk:has(#show-inf)').scrollIntoViewIfNeeded(); else await el.scrollIntoViewIfNeeded(); await p.evaluate(() => scrollBy(0, Math.min(260, Math.max(0, document.documentElement.scrollHeight - innerHeight - scrollY)) > 0 ? 0 : 0));
     const box = ctl === '#show-inf' ? await p.locator('label.chk:has(#show-inf)').boundingBox() : await el.boundingBox(); await p.evaluate((y) => scrollBy(0, y - innerHeight / 2), box.y); await p.waitForTimeout(150);
