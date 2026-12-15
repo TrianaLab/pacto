@@ -13,7 +13,29 @@ export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * C
 export const Pinv = (sx: number, sy: number): [number, number] => [(sx / CX + sy / SY) / 2, (sy / SY - sx / CX) / 2];
 const f1 = (n: number) => Math.round(n * 10) / 10;
 // whether the view box b lies inside the view box a ([x, y, w, h]): a scene that still fits keeps the camera
-export const fits = (a: readonly number[], b: readonly number[]) => b[0] >= a[0] && b[1] >= a[1] && b[0] + b[2] <= a[0] + a[2] && b[1] + b[3] <= a[1] + a[3];
+// (to a millionth of a unit: a camera slid onto the scene's edge by keepScale still holds it)
+const EPS = 1e-6;
+export const fits = (a: readonly number[], b: readonly number[]) => b[0] >= a[0] - EPS && b[1] >= a[1] - EPS && b[0] + b[2] <= a[0] + a[2] + EPS && b[1] + b[3] <= a[1] + a[3] + EPS;
+// The edit mode's camera (cold test 3 C11), in px per SVG unit for a stage w x h px. EDIT_MIN: the scale an edit never
+// zooms out past, so labels stay readable.
+export const EDIT_MIN = 0.9;
+export const scaleIn = (w: number, h: number, b: readonly number[]) => Math.min(w / b[2], h / b[3]);
+// keepScale: the camera at scale s centred where cur was, slid to show v whole where it fits (else centred on v)
+const keepScale = (w: number, h: number, cur: readonly number[], v: readonly number[], s: number) => {
+  const at = (o: number, size: number, vo: number, vs: number) => (vs <= size ? Math.min(Math.max(o, vo + vs - size), vo) : vo + vs / 2 - size / 2);
+  return [at(cur[0] + cur[2] / 2 - w / s / 2, w / s, v[0], v[2]), at(cur[1] + cur[3] / 2 - h / s / 2, h / s, v[1], v[3]), w / s, h / s];
+};
+// grown: a framed scene v that outgrows the camera cur zooms out no further than EDIT_MIN, or than the scale it has
+// when that is smaller (a scope framed whole on entry never jumps in on an edit): past it the camera keeps that scale
+// and moves. null: frame v whole.
+export const grown = (w: number, h: number, cur: readonly number[], v: readonly number[]) => {
+  const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
+  return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
+};
+// resized: a stage that changes size keeps the scale s it was framed at; a scene the camera showed whole stays whole,
+// under the floor if the stage got too small for it (the stage changed, not the scene), and back to s when it grows
+export const resized = (w: number, h: number, cur: readonly number[], scene: readonly number[], s: number) =>
+  fits(cur, scene) ? keepScale(w, h, cur, scene, Math.min(s, scaleIn(w, h, scene))) : keepScale(w, h, cur, cur, s);
 const pts = (a: V3[]) => a.map((p) => P(p[0], p[1], p[2]).map(f1).join(',')).join(' ');
 const F2 = (p: [number, number]) => p.map(f1).join(',');
 
@@ -139,7 +161,8 @@ export type IsoEdit = {
   // a click on a connection (no event) or a key on a focused one; true when the key was taken
   edge?: (key: string, e?: KeyboardEvent) => boolean;
 };
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean };
+// fresh: an edit mode scene nobody has changed yet (the builder before its first edit): every new one is framed whole
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };

@@ -96,7 +96,9 @@
   let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   const can = $derived(!actor().agent);
   let undo: string[] = [];
-  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; if (!s && c.scope) scope = c.scope; } }); });
+  // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
+  let edits = $state(0);
+  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; edits = 0; if (!s && c.scope) scope = c.scope; } }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -140,7 +142,7 @@
     if (!cfgs || c.env !== e) return;
     seedRevision(c, svc, cfgs, model?.name === svc.name ? model.deps.filter((x) => x.offering && !x.unresolved) : [], (o) => (cat?.offerings ?? []).some((x) => x.n === o));
   }
-  const edit = (f: () => void) => { undo.push(JSON.stringify($state.snapshot(c))); if (undo.length > 100) undo.shift(); f(); saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan(); };
+  const edit = (f: () => void) => { undo.push(JSON.stringify($state.snapshot(c))); if (undo.length > 100) undo.shift(); edits++; f(); saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan(); };
   function back() { const s = undo.pop(); if (!s) return; c = JSON.parse(s); saveCanvas(c); flow.reset(); queuePlan(); say('Undone.'); }
 
   // ── the changes: the platform map and every block that plans now; a new service's edges wait until its first revision
@@ -334,7 +336,9 @@
     }
     // each side stands on its platform; a model a person moved elsewhere leaves it
     const moved = new Set(Object.keys(pos).filter((id) => pos[id].x !== tidyAt[id]?.x || pos[id].y !== tidyAt[id]?.y));
-    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt, moved), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`, note: c.nodes.length ? '' : unknown ? `Pacto has no contract for ${unknown}: open its page to describe it, or pick another service.` : scope ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
+    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt, moved), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
+      // until a person changes something, every new scene (the service and its neighbours as they are read) is framed whole
+      fresh: !edits, note: c.nodes.length ? '' : unknown ? `Pacto has no contract for ${unknown}: open its page to describe it, or pick another service.` : scope ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
 
   // ── selection, connecting and dragging ──
@@ -363,7 +367,7 @@
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
     if (r.kind === 'attach') presetIssuer(r.from, r.to);
-    undo.push(before); saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan();
+    undo.push(before); edits++; saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan();
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
     if (!quiet) { sel = r.id; selE(); }
