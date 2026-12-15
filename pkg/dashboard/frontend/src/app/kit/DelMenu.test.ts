@@ -28,16 +28,17 @@ describe('kit DelMenu', () => {
   it('retiring a golden path publishes the plan reviewed and the page reads again without waiting for the poll', async () => {
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: false } as never);
+    // the store already serves the new version: a real read here would race the assertions on a loaded runner
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'go-http', ref: 'oci://r/gp:2' }] } as never);
     const read = vi.fn(); window.addEventListener('pacto:refresh', read);
     const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
     g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
-    await settle();
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')?.disabled).toBe(false));
     expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0' });
     document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
-    await settle();
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Published oci://r/gp:2.'));
     expect(publish).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0', intentDigest: 'sha256:i' });
     expect(read).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Published oci://r/gp:2.');
     window.removeEventListener('pacto:refresh', read);
   });
 
