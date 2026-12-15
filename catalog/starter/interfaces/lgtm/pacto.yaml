@@ -1,0 +1,56 @@
+# The lgtm interface: the common core every Grafana LGTM stack adapter
+# honours. A consumer sets the core (configuration/provisioning.schema.json)
+# and reads the outputs below on every adapter; the adapters (helm) live
+# under adapters/lgtm. crossplane/xrd.yaml is the XRD the lgtm package
+# installs. A stack is composed: its database, bucket, routes, certificates,
+# DNS records and login are other configurations of the same service, named
+# in the core's slots. It serves otlp to the services ingest.allow admits,
+# through the route ingest.route names, and ui to its own service.
+pactoVersion: "2.6"
+service:
+  name: lgtm
+  version: 1.0.0
+  summary: A Grafana LGTM stack that receives OpenTelemetry from the services it admits, on any adapter
+  owner:
+    team: platform
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: LGTM
+  xrd: crossplane/xrd.yaml
+  category: observability
+  family: telemetry
+  outputs:
+    status:
+      - {path: endpoints.otlp, required: true}
+      - {path: endpoints.ui, required: true}
+  conditions: [Ready]
+  creates:
+    - {group: helm.m.crossplane.io, kind: Release}
+    - {group: "", kind: Service}
+    - {group: "", kind: ConfigMap}
+    - {group: apps}
+    - {group: policy, kind: PodDisruptionBudget}
+  serves:
+    - {name: otlp, protocol: grpc, port: 4317, route: ingest.route, allow: ingest.allow}
+    - {name: ui, protocol: http, port: 3000, route: ui.route}
+state:
+  type: stateful
+  persistence:
+    scope: local
+    durability: persistent
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a stack serves, which parts it is made of and how a service's collector is admitted

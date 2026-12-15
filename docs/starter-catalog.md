@@ -31,6 +31,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
 | `cache` | offering | A Valkey cache |
 | `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
+| `lgtm` | offering | A Grafana LGTM stack (Loki, Grafana, Tempo and Mimir) composed of other configurations of its service, receiving OpenTelemetry from the services it admits |
 | `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
 | `model` | offering | An OpenAI-compatible model endpoint, self-hosted on KServe or from a provider, with a quota per calling workload |
 | `pacto` | offering | A child Pacto installation that inherits its parent's publishers and then governs itself |
@@ -48,8 +49,8 @@ the outputs a consumer reads and its guarantees. The offering's
 Each interface and each adapter comes with a Crossplane Configuration
 package: the interface's holds its XRD, an adapter's its Compositions, which
 compose Kubernetes objects in the consumer's namespace with no stored
-credential. Only `awsRds` needs a Crossplane provider, the AWS RDS one signed
-in by workload identity. Only postgresql, vcluster, model and gateway keep a `class`,
+credential. Only `awsRds` and the `lgtm` adapter `helm` need a Crossplane
+provider: the AWS RDS one, signed in by workload identity, and provider-helm. Only postgresql, vcluster, model and gateway keep a `class`,
 a size, a model or a visibility; on the other offerings the adapter replaces it, and a
 consumer that sets one gets `ParameterNotDeclared`. A setting only one
 adapter takes, such as a cloud secret manager's `region`, is that adapter's

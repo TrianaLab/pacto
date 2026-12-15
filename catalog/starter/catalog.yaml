@@ -25,6 +25,7 @@ entries:
   - {name: pacto, kind: interface, path: interfaces/pacto, version: 1.0.0}
   - {name: gateway, kind: interface, path: interfaces/gateway, version: 1.1.0}
   - {name: grpc-route, kind: interface, path: interfaces/grpc-route, version: 1.1.0}
+  - {name: lgtm, kind: interface, path: interfaces/lgtm, version: 1.0.0}
   - {name: postgresql-cloudnativepg, kind: adapter, path: adapters/postgresql/cloudnativepg, version: 1.1.0, interface: postgresql, adapter: cloudnativepg}
   - {name: postgresql-aws-rds, kind: adapter, path: adapters/postgresql/aws-rds, version: 1.1.0, interface: postgresql, adapter: awsRds}
   - {name: vcluster-vcluster, kind: adapter, path: adapters/vcluster/vcluster, version: 1.0.0, interface: vcluster, adapter: vcluster}
@@ -48,6 +49,7 @@ entries:
   - {name: pacto-helm, kind: adapter, path: adapters/pacto/helm, version: 1.0.0, interface: pacto, adapter: helm}
   - {name: gateway-gateway-api, kind: adapter, path: adapters/gateway/gateway-api, version: 1.1.0, interface: gateway, adapter: gatewayApi}
   - {name: grpc-route-gateway-api, kind: adapter, path: adapters/grpc-route/gateway-api, version: 1.1.0, interface: grpc-route, adapter: gatewayApi}
+  - {name: lgtm-helm, kind: adapter, path: adapters/lgtm/helm, version: 1.0.0, interface: lgtm, adapter: helm}
   - {name: postgresql, kind: offering, path: offerings/postgresql, version: 1.2.0}
   - {name: bucket, kind: offering, path: offerings/bucket, version: 2.1.0}
   - {name: queue, kind: offering, path: offerings/queue, version: 2.1.0}
@@ -65,6 +67,7 @@ entries:
   - {name: pacto, kind: offering, path: offerings/pacto, version: 2.0.0}
   - {name: gateway, kind: offering, path: offerings/gateway, version: 1.1.0}
   - {name: grpc-route, kind: offering, path: offerings/grpc-route, version: 1.1.0}
+  - {name: lgtm, kind: offering, path: offerings/lgtm, version: 1.0.0}
   - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.2.0}
   - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.1.0}
   - {name: agent-service, kind: template, path: templates/agent-service, version: 2.0.0}
@@ -86,6 +89,7 @@ entries:
   - {name: pacto, kind: package, path: crossplane/pacto, version: 2.0.0}
   - {name: gateway, kind: package, path: crossplane/gateway, version: 1.0.0}
   - {name: grpc-route, kind: package, path: crossplane/grpc-route, version: 1.1.0}
+  - {name: lgtm, kind: package, path: crossplane/lgtm, version: 1.0.0}
   - {name: postgresql-cloudnativepg, kind: package, path: adapters/postgresql/cloudnativepg/crossplane, version: 1.0.0}
   - {name: postgresql-aws-rds, kind: package, path: adapters/postgresql/aws-rds/crossplane, version: 1.0.0}
   - {name: vcluster-vcluster, kind: package, path: adapters/vcluster/vcluster/crossplane, version: 1.0.0}
@@ -109,3 +113,4 @@ entries:
   - {name: pacto-helm, kind: package, path: adapters/pacto/helm/crossplane, version: 1.0.0}
   - {name: gateway-gateway-api, kind: package, path: adapters/gateway/gateway-api/crossplane, version: 1.0.0}
   - {name: grpc-route-gateway-api, kind: package, path: adapters/grpc-route/gateway-api/crossplane, version: 1.1.0}
+  - {name: lgtm-helm, kind: package, path: adapters/lgtm/helm/crossplane, version: 1.0.0}

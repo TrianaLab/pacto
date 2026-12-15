@@ -646,6 +646,17 @@ jobs:
           # The upstream charts the compositions pin by digest and that publish no
           # OCI chart, mirrored byte for byte before the pack that pins them.
           PACTO_ALLOW_PROD=1 bash release/mirror/push.sh push ghcr.io/trianalab/pacto/mirror
+          # The upstream OCI charts the compositions pin by digest
+          # (catalog/starter/charts.yaml), copied by digest with oras cp, which
+          # keeps the manifest and so the digest, before the pack that pins them.
+          yq -r '.charts[] | [.upstream, .version, .digest, .mirror] | @tsv' catalog/starter/charts.yaml |
+            while IFS=$'\t' read -r upstream version digest mirror; do
+              oras cp "${upstream#oci://}@${digest}" "${mirror#oci://}:${version}"
+              got="$(oras manifest fetch --descriptor "${mirror#oci://}:${version}" | jq -r .digest)"
+              if [ "$got" != "$digest" ]; then
+                echo "::error::${mirror}:${version} is ${got}, charts.yaml pins ${digest}"; exit 1
+              fi
+            done
           go run ./cmd/gencatalogpack check --version "$VER"
           go run ./cmd/gencatalogpack build --out "$RUNNER_TEMP/pack" --version "$VER"
           EXPECTED="$(go run ./cmd/gencatalogpack check --digest-only --version "$VER")"

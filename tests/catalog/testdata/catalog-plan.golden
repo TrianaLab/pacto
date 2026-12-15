@@ -15,6 +15,7 @@ copy package crossplane/model:2.0.0
 copy package crossplane/pacto:2.0.0
 copy package crossplane/gateway:1.0.0
 copy package crossplane/grpc-route:1.1.0
+copy package crossplane/lgtm:1.0.0
 copy package crossplane/postgresql-cloudnativepg:1.0.0
 copy package crossplane/postgresql-aws-rds:1.0.0
 copy package crossplane/vcluster-vcluster:1.0.0
@@ -38,6 +39,7 @@ copy package crossplane/agent-sandbox-kata:1.0.0
 copy package crossplane/pacto-helm:1.0.0
 copy package crossplane/gateway-gateway-api:1.0.0
 copy package crossplane/grpc-route-gateway-api:1.1.0
+copy package crossplane/lgtm-helm:1.0.0
 copy interface interfaces/postgresql:1.1.0
 copy interface interfaces/vcluster:1.0.0
 copy interface interfaces/model:1.0.0
@@ -55,6 +57,7 @@ copy interface interfaces/agent-sandbox:1.0.0
 copy interface interfaces/pacto:1.0.0
 copy interface interfaces/gateway:1.1.0
 copy interface interfaces/grpc-route:1.1.0
+copy interface interfaces/lgtm:1.0.0
 rewrite adapter adapters/postgresql/cloudnativepg:1.1.0
 rewrite adapter adapters/postgresql/aws-rds:1.1.0
 rewrite adapter adapters/vcluster/vcluster:1.0.0
@@ -78,6 +81,7 @@ rewrite adapter adapters/agent-sandbox/kata:1.0.0
 rewrite adapter adapters/pacto/helm:1.0.0
 rewrite adapter adapters/gateway/gateway-api:1.1.0
 rewrite adapter adapters/grpc-route/gateway-api:1.1.0
+rewrite adapter adapters/lgtm/helm:1.0.0
 rewrite offering postgresql:1.2.0
 rewrite offering bucket:2.1.0
 rewrite offering queue:2.1.0
@@ -95,6 +99,7 @@ rewrite offering model:2.0.0
 rewrite offering pacto:2.0.0
 rewrite offering gateway:1.1.0
 rewrite offering grpc-route:1.1.0
+rewrite offering lgtm:1.0.0
 copy template http-postgres:1.2.0
 copy template worker-queue:2.1.0
 copy template agent-service:2.0.0
@@ -117,6 +122,7 @@ Configuration model crossplane/model
 Configuration pacto crossplane/pacto
 Configuration gateway crossplane/gateway
 Configuration grpc-route crossplane/grpc-route
+Configuration lgtm crossplane/lgtm
 Configuration postgresql-cloudnativepg crossplane/postgresql-cloudnativepg
 Configuration postgresql-aws-rds crossplane/postgresql-aws-rds
 Configuration vcluster-vcluster crossplane/vcluster-vcluster
@@ -140,3 +146,4 @@ Configuration agent-sandbox-kata crossplane/agent-sandbox-kata
 Configuration pacto-helm crossplane/pacto-helm
 Configuration gateway-gateway-api crossplane/gateway-gateway-api
 Configuration grpc-route-gateway-api crossplane/grpc-route-gateway-api
+Configuration lgtm-helm crossplane/lgtm-helm

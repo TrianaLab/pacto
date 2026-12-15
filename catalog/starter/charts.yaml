@@ -1,0 +1,33 @@
+# The upstream Helm charts the starter catalog's Compositions install through
+# provider-helm, each pinned by the digest of its OCI manifest. The release
+# copies every chart to its mirror with oras cp, which keeps the manifest and
+# so the digest, before it pushes the catalog: a Composition names only the
+# mirror, by URL and digest (oci://<mirror>:<version>@<digest>). A chart
+# version here never changes in place: a new version is a new entry and a new
+# adapter version. The digest was read with crane digest on 2026-12-15.
+charts:
+  - name: grafana
+    upstream: oci://ghcr.io/grafana-community/helm-charts/grafana
+    version: 15.1.0
+    digest: sha256:28001433c4f9d1811f68a1225b3491556ad4362ce9249406c96903e1767ecfde
+    mirror: oci://ghcr.io/trianalab/pacto/catalog/charts/grafana
+  - name: loki
+    upstream: oci://ghcr.io/grafana/helm-charts/loki
+    version: 7.7.0
+    digest: sha256:8d708161a019689e331fd04769e2b4232d01fbb7f627551bd63d6b89438a3aba
+    mirror: oci://ghcr.io/trianalab/pacto/catalog/charts/loki
+  - name: tempo
+    upstream: oci://ghcr.io/grafana-community/helm-charts/tempo
+    version: 3.2.2
+    digest: sha256:3c22e16e3086d8ed07d771633547df9d43fa662a91e64f06869ce32dbe66f019
+    mirror: oci://ghcr.io/trianalab/pacto/catalog/charts/tempo
+  - name: mimir-distributed
+    upstream: oci://ghcr.io/grafana/helm-charts/mimir-distributed
+    version: 6.2.3
+    digest: sha256:a6cb13e01e34357e1846e62d0388f2c47ded1b061f4526655903a6e0028d357b
+    mirror: oci://ghcr.io/trianalab/pacto/catalog/charts/mimir-distributed
+  - name: opentelemetry-collector
+    upstream: oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
+    version: 0.185.0
+    digest: sha256:a8bf79ad82d495556b6872dba5c7d8b5f3b390984b996c8b4d01b1326c097f46
+    mirror: oci://ghcr.io/trianalab/pacto/catalog/charts/opentelemetry-collector
