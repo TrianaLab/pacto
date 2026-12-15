@@ -62,3 +62,13 @@ it('C11: what the golden path comes with is an option the person sees and turns 
   g.querySelector<HTMLButtonElement>('[data-gpub]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith(expect.objectContaining({ without: ['postgresql'] }));
 });
+
+it('M23: beside Publish it says why creating a service may ask for a sign-in (cold test 3)', async () => {
+  const gp = { d: { entity: { key: 'acme/http-service', label: 'http-service', kind: 'service' }, service: { currentRevision: { version: '1.2.0' }, template: { requirements: { items: [] } } } }, contract: '' };
+  const r = route('#/golden-paths/http-service/create');
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewCreateService, { target: g, props: { gp: gp as never, name: 'http-service', route: r.route as Route } }));
+  await settle();
+  expect(g.querySelector('[data-gp-signs]')?.textContent).toBe('Publishing signs the first contract of the new service as you, so Pacto may ask you to sign in again first.');
+});
