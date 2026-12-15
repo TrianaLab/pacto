@@ -35,7 +35,7 @@
   const drawn = $derived(model && model.kind !== 'nocontract' ? { V: VIEWS[model.kind] as Component<{ m: Drawn }>, m: model } : null);
   // a service this tab just created that nothing runs yet: its page opens with the confirmation and the next step
   // (cold test 2, C12), and the fleet's own sections below it
-  const fresh = $derived(noun === 'service' && model?.kind === 'service' && model.undelivered ? createdNamed(name) : null);
+  const fresh = $derived(noun === 'service' && model?.kind === 'service' && (model.undelivered || !model.targets.length) ? createdNamed(name) : null);
   const href = (e: ProductEntityRef) => appHref(e.href, { parentService: e.parentService ?? e.label });
 </script>
 
