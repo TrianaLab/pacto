@@ -5,7 +5,7 @@
 //   offer        offer something to teams: Build > Offer something > + New offering > an interface and its name > the adapter > Publish > Offerings
 //   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Uses and Requested by
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
-//   preview      try a change before it ships: Canvas > + New service > Preview > ready > Discard
+//   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { actAs, approve, approved, approveHeld, bookend, goto, path, q, stay, until, verdict } from './frames.ts';
@@ -244,12 +244,12 @@ export const REQUEST: Story = {
     }),
     step({
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
-      narration: `Type ${RSVC}, a payments service with no database yet, and pick it: its builder opens with ${ROFF} added.`,
+      narration: `Type ${RSVC}, a payments service with no database yet, and pick it: its builder opens with ${ROFF} added, listed under Connections.`,
       route: () => stay(path().startsWith('/build/service'), `#/build/service?add=${ROFF}`),
       target: () => pickIn() ?? q<HTMLElement>('#app .cb-room'),
       done: added,
-      // the sentence that says how the app receives it, not the whole tall side panel
-      result: () => q<HTMLElement>('#app [data-cb-conn-how]') ?? q<HTMLElement>('#app .cb-side'),
+      // the new connection under Your changes, which says where to read what the app receives, not the whole tall side panel
+      result: () => q<HTMLElement>(`#app [data-cb-conns] [data-cb-conn^="${RSVC} uses ${ROFF}"]`)?.closest<HTMLElement>('li') ?? null,
       async skip() {
         const i = pickIn();
         if (i) { i.focus(); i.value = RSVC; i.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -433,7 +433,7 @@ export const PREVIEW: Story = {
     }),
     step({
       id: 'discard', act: 'discard', pace: 'hold', action: 'Discard the preview.', detected: 'preview discarded',
-      narration: 'You saw it work. Publish ships the reviewed plan unchanged; Discard ends the preview and the promoter retires its environment. Discard it.',
+      narration: 'You saw it work. To ship it, Review and publish lets you pick what the temporary environment runs; Discard ends it and the promoter retires its environment. Discard it.',
       route: () => stay(onCanvas(), CANVAS),
       target: () => q<HTMLElement>('#app [data-cb-discard]'),
       done: () => onCanvas() && !pvBar(),

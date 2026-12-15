@@ -201,6 +201,7 @@
     const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : view.detected ? f.result() : f.target();
     raised = !!el && !!document.querySelector('#dlg-root .dlg');
     mark(el);
+    clearToast(el);
     if (coachHost) place(coachHost, phone?.matches ? el : null);
     // The first frame's control is on screen and its detector armed (the timing budget).
     if (el && f === story.frames.find((x) => x.act !== 'open') && !view!.detected && !performance.getEntriesByName(FIRST_READY).length) performance.mark(FIRST_READY);
@@ -378,6 +379,18 @@
     const hit = document.elementsFromPoint(r.left + r.width / 2, y).find((e) => !e.closest('#pacto-story-root, .sx-coach-host'));
     return !!hit && (hit === el || el.contains(hit));
   }
+  // A note of the dashboard (its toast, a to-do that joined Home, say) never covers what the story points at: while it
+  // would, it stands at the top of the window instead of above the coach's strip, until it goes or the target changes.
+  let toastFor: Element | null = null;
+  function clearToast(el: Element | null) {
+    const t = document.getElementById('toast'), h = document.documentElement;
+    if (!el || !t || t.hidden) { toastFor = null; h.removeAttribute('data-toast-up'); return; }
+    if (toastFor === el && h.hasAttribute('data-toast-up')) return;
+    h.removeAttribute('data-toast-up');
+    toastFor = el;
+    const a = t.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) h.setAttribute('data-toast-up', '');
+  }
   // The element the spotlight points at carries data-story-target, so a check can find it (e2e/story-timing.spec.ts).
   let marked: Element | null = null;
   function mark(el: Element | null) {
@@ -491,9 +504,14 @@
     // under the top bar and the coach. The room goes at the foot of the dashboard's own
     // page, so its sidebar still runs to the window bottom there.
     root.scrollPaddingTop = 'calc(var(--navbar-h) + var(--story-bar, 0px))';
-    // A coach that stands next to its target still keeps its strip at the foot, where it goes when there is no room beside.
+    // A coach that stands next to its target still keeps its strip at the foot, where it goes when there is no room beside:
+    // the strip it takes there, never its height where it floats. Beside a tall target it floats narrower, so taller, and
+    // a strip that grew with it shrank the room the target is outlined in, which moved the coach back under it and the
+    // strip back down, the spotlight gliding between the two for good.
+    let docked = 0;
     const ro = new ResizeObserver(() => {
-      const h = phone?.matches || !coachHost ? el.offsetHeight : Math.max(el.offsetHeight, coachHost.offsetHeight + 16);
+      if (coachHost && coachHost.dataset.float !== 'next') docked = coachHost.offsetHeight;
+      const h = phone?.matches || !coachHost ? el.offsetHeight : Math.max(el.offsetHeight, docked + 16);
       root.setProperty('--story-dock', `${h}px`);
       root.scrollPaddingBottom = `${h}px`;
     });
@@ -550,6 +568,8 @@
   :global(#main::after) { content: ''; display: block; block-size: var(--story-dock, 0); }
   /* The dashboard's own receipts stand above the coach's strip, never over its Next. */
   :global(html[data-story] #toast) { inset-block-end: calc(var(--story-dock, 0px) + 16px); }
+  /* ...unless it would cover what the story points at (clearToast): then it stands under the top bars. */
+  :global(html[data-story][data-toast-up] #toast) { inset-block-end: auto; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + 8px); }
   /* A finger gets 44px targets in the story's chrome too, as the dashboard gives its own. */
   @media (pointer: coarse) {
     :global(#pacto-story-root :is(button, a[href])) { min-block-size: 44px; min-inline-size: 44px; }

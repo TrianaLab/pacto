@@ -391,6 +391,27 @@ describe('the spotlight shows only what the reader can see', () => {
     expect(q('[data-testid="story-waiting"]')).toBeNull();
   });
 
+  it('a note (the toast) that covers the target moves to the top of the window, so the reader can press it', async () => {
+    history.replaceState(null, '', '/demo/?frame=callers');
+    const t = q('#t-callers')!;
+    rect(t, 700);
+    const toast = document.createElement('div');
+    toast.id = 'toast';
+    document.body.appendChild(toast);
+    const up = () => document.documentElement.hasAttribute('data-toast-up');
+    toast.getBoundingClientRect = () => new DOMRect(0, up() ? 80 : 690, 400, 40);
+    document.elementsFromPoint = () => [up() ? t : toast];
+    open();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(up(), 'the toast moved off the target').toBe(true);
+    expect(q('[data-testid="story-spotlight"]')).not.toBeNull();
+    // gone, it leaves no mark behind
+    toast.hidden = true;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(up()).toBe(false);
+    toast.remove();
+  });
+
   it('scrolls the box that hides the target before it points at it', async () => {
     history.replaceState(null, '', '/demo/?frame=callers');
     document.body.innerHTML = '<div id="box" style="overflow-y:auto"><button id="t-callers">checkout-api</button></div>';
