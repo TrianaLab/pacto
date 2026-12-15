@@ -590,7 +590,7 @@ func fluxGVK(kind string) schema.GroupVersionKind {
 // it does not: the Stage is not one the private state records, its
 // placement needs no person or one confirmed it. A private state that cannot
 // be read is an error, so no question is raised without the sentence.
-func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) (string, error) {
+func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage, strict bool) (string, error) {
 	if !r.manages(stage) {
 		return "", nil
 	}
@@ -602,7 +602,11 @@ func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) 
 		return "", nil
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
-	if unsettled(rows, i) && len(s.fluxObjects(stage.Namespace, stage.Name)) > 0 {
+	// strict (the automatic promote) waits for the placement of a Stage the
+	// ladder created even before its Flux objects are recorded: the Stage is
+	// recorded first, and a promote raised then would run without the
+	// question it needs.
+	if unsettled(rows, i) && (len(s.fluxObjects(stage.Namespace, stage.Name)) > 0 || strict && s.owns(stage.UID)) {
 		// A pass that could not read every source reads the placement
 		// unknown for a while: a question raised then would lack the
 		// sentence a later pass asks for, and its approval would confirm

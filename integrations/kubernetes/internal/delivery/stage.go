@@ -453,7 +453,7 @@ func (r *StageReconciler) autoPromote(ctx context.Context, stage *dv1.Stage) err
 		Reason: "automatic promote of the newest eligible candidate",
 		Actor:  delivery.Actor{User: r.Policy.ControllerUser},
 	}
-	q, err := r.Environments.question(ctx, stage)
+	q, err := r.Environments.question(ctx, stage, true)
 	if err != nil {
 		return err
 	}

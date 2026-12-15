@@ -565,7 +565,7 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	fail[delivery.PlacementsConfigMap] = true
 	// No question is raised without its placement sentence: the promote
 	// waits (requeues) instead.
-	if _, err := pe.r.question(t.Context(), s); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
+	if _, err := pe.r.question(t.Context(), s, false); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
 		t.Fatalf("unreadable state: %v", err)
 	}
 	fail[delivery.PlacementsConfigMap] = false
@@ -610,7 +610,7 @@ func confirmPlacementRowRefusals(t *testing.T, pe *placeEnv, ok *dv1.Operation, 
 		t.Fatal(err)
 	}
 	// Nor is a question raised without the sentence a later row may ask.
-	if _, qerr := pe.r.question(t.Context(), s); !errContains(qerr, "is not known yet") {
+	if _, qerr := pe.r.question(t.Context(), s, false); !errContains(qerr, "is not known yet") {
 		t.Fatalf("question with no row: %v", qerr)
 	}
 	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "is not known") {
@@ -843,7 +843,7 @@ func TestTrustQuestionCarriesPlacement(t *testing.T) {
 // q1 is question's sentence, failing t on an error.
 func q1(t *testing.T, r *EnvironmentReconciler, s *dv1.Stage) string {
 	t.Helper()
-	q, err := r.question(t.Context(), s)
+	q, err := r.question(t.Context(), s, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -965,6 +965,27 @@ func TestPromotePlanWaitsForAReadableState(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "could not be read") || e.ops()[0].Status.Plan != nil {
 		t.Fatalf("planned on an unread state: %v %+v", err, e.ops()[0].Status)
+	}
+}
+
+// TestSettlingPlacementRaisesNoAutomaticPromote: a Stage the ladder
+// created, recorded before its placement row and its Flux objects, raises no
+// automatic promote until its placement is known, and an unreadable state
+// raises none either.
+func TestSettlingPlacementRaisesNoAutomaticPromote(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[{"kind":"Stage","namespace":"` + ns + `","name":"payments-prod","uid":"uid-stage","service":"payments","environment":"prod"}]}`
+	cm.Data["rows.json"] = "[]"
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on a settling placement: %v %d", err, len(e.ops()))
+	}
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unread state: %v %d", err, len(e.ops()))
 	}
 }
 

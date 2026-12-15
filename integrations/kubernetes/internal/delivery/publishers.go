@@ -813,7 +813,7 @@ func (r *StageReconciler) trustAsk(ctx context.Context, stage *dv1.Stage, verdic
 	if len(b.pins) > 0 {
 		reason = "signer changed from " + b.pins[0].Subject + " to " + v.Identity.Subject
 	}
-	q, err := r.Environments.question(ctx, stage)
+	q, err := r.Environments.question(ctx, stage, false)
 	if err != nil {
 		return trust{}, err
 	}

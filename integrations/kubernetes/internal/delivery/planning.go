@@ -119,7 +119,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
 		// Every promote asks the placement question while it waits for a
 		// person, the automatic one included: only its approval confirms it.
-		q, err := r.Environments.question(ctx, stage)
+		q, err := r.Environments.question(ctx, stage, false)
 		if err != nil {
 			return delivery.Plan{}, err
 		}
