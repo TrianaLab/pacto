@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, scopeState, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -659,5 +659,24 @@ describe('a block\'s own code (cold test 3 C12)', () => {
     expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
     expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
     expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\ninterfaces: []');
+  });
+});
+// The builder's details panel for the service it edits (cold test 3 lane J): a service it had that disappears (removed from
+// the drawing, or its read answers that Pacto no longer has it) is gone, never a read that waits forever.
+describe('scopeState', () => {
+  const none = { drawn: false, found: false };
+  it('reads a service until its read answers, then draws it', () => {
+    expect(scopeState('', false, 'pending', none)).toBe('pick');
+    expect(scopeState('a', false, 'pending', none)).toBe('reading');
+    expect(scopeState('a', false, 'found', { drawn: false, found: true })).toBe('reading');
+    expect(scopeState('a', true, 'found', { drawn: true, found: true })).toBe('here');
+    expect(scopeState('new', true, 'missing', { drawn: true, found: false })).toBe('here');
+  });
+  it('a name Pacto never had is unknown', () => { expect(scopeState('nope', false, 'missing', none)).toBe('unknown'); });
+  it('a new service removed from the drawing is gone, never reading', () => {
+    expect(scopeState('payments-new-service', false, 'missing', { drawn: true, found: false })).toBe('gone');
+  });
+  it('a published service whose read answers not found is gone, even while still drawn', () => {
+    expect(scopeState('a', true, 'missing', { drawn: true, found: true })).toBe('gone');
   });
 });

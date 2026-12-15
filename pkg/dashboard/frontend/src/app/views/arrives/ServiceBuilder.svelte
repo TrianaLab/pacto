@@ -30,7 +30,7 @@
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, routeWords, issuerHint, defaultIssuer, blockCodeOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -68,9 +68,14 @@
   let door: string | undefined;
   $effect.pre(() => { const s = svc; untrack(() => { if (s !== door) { door = s; scope = s; } }); });
   // the service as its page reads it: who calls it and what it calls, and the environments its Stages run in
-  let model = $state<ServiceModel | null>(null), unknown = $state('');
+  // asked: what its read answered (missing: no contract); had: whether this builder ever drew it or found it, so a service
+  // that disappears is gone (scopeState), never a read that waits forever (cold test 3 lane J)
+  let model = $state<ServiceModel | null>(null), asked = $state<'pending' | 'found' | 'missing'>('pending'), had = $state({ drawn: false, found: false }), askedFor = '';
   // read again on every live tick, so what a publish moved (the version just published) is what the panels name (cold test 3 M7)
-  $effect(() => { const s = scope; void live.tick; untrack(() => { if (model?.name !== s) model = null; unknown = ''; if (s) void loadIso(s).then((m) => { if (scope !== s) return; model = m; if (!m && !c.nodes.some((n) => n.name === s)) unknown = s; }); }); });
+  $effect(() => { const s = scope; void live.tick; untrack(() => { if (askedFor !== s) { askedFor = s; model = null; asked = 'pending'; had = { drawn: false, found: false }; } if (s) void loadIso(s).catch(() => null).then(async (m) => {
+    // a service it found that reads as none is gone only once the fleet lists it no more: a failed read keeps it
+    if (!m && had.found && (await soft(api.fleetEntities({ kinds: ['service'], name: s, limit: 5 })).then((a) => !a || !!a.entities?.some((e) => e.label === s)))) return;
+    if (scope !== s) return; model = m; asked = m ? 'found' : 'missing'; if (m) had.found = true; }); }); });
   // the published contract the review's diff starts from: the newest published revision's pacto.yaml (cold test 2, C3)
   let bases = $state<Record<string, string>>({});
   $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void ask('fleetRevisionDocument', m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });
@@ -228,6 +233,10 @@
   const kindOf = (n: CNode) => (n.kind === 'service' ? (n.gateway ? 'gateway service' : n.start?.k === 'external' ? 'external system' : 'service') : n.offering ?? '');
   // the service this builder edits, as a node (absent until it is picked or started)
   const me = $derived(c.nodes.find((n) => n.kind === 'service' && n.name === scope));
+  $effect(() => { if (me && !had.drawn) untrack(() => { had.drawn = true; }); });
+  const st = $derived(scopeState(scope, !!me, asked, had));
+  // a service that disappears (removed here, or deleted) leaves the builder at Build a service, saying so
+  $effect(() => { if (st !== 'gone') return; const s = scope; untrack(() => { sel = ''; say(`${s} was deleted. Pick a service, or start a new one.`); if (!embedded && svc === s) location.hash = withQ('#/build/service', { env }); scope = ''; }); });
   // ?focus=<name> (a data box's Add a backup) opens with that block selected
   $effect(() => { const f = qp.get('focus'); if (!f) return; untrack(() => { const n = c.nodes.find((x) => x.name === f); if (n) sel = n.id; }); });
   // The doors that open the builder with something to do (one flow for every way to add to a service):
@@ -334,7 +343,7 @@
     }
     // each side stands on its platform; a model a person moved elsewhere leaves it
     const moved = new Set(Object.keys(pos).filter((id) => pos[id].x !== tidyAt[id]?.x || pos[id].y !== tidyAt[id]?.y));
-    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt, moved), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`, note: c.nodes.length ? '' : unknown ? `Pacto has no contract for ${unknown}: open its page to describe it, or pick another service.` : scope ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
+    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt, moved), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
 
   // ── selection, connecting and dragging ──
@@ -777,7 +786,7 @@
   </section>
 
   {#if sideOpen}<aside class="cb-side card" aria-label="Details" bind:this={sideEl}>
-    {#if scope && !me}<p class="more" role="status">{unknown ? `Pacto has no contract for ${unknown}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
+    {#if scope && !me}<p class="more" role="status">{st === 'unknown' ? `Pacto has no contract for ${scope}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
     {:else if !me}
       {#if through}<h2 class="h4" data-cb-throughh>Route a service through {through}</h2>
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>

@@ -707,3 +707,11 @@ const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/
 export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
   : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';
 export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) => (issuers.length === 1 ? issuers[0] : issuers.find((i) => (inCluster ? INTERNAL : PUBLIC).test(i)) ?? '');
+
+// What the builder's details panel shows for the service it edits (cold test 3 lane J): pick with none, here while it is
+// drawn, reading until its read answers, unknown for a name Pacto never had, and gone once a service it had disappears
+// (removed from the drawing, or its read answers that Pacto no longer has it), so nothing waits on a read of what no
+// longer exists. read: the service's own read (loadIso), missing when it answered "no contract".
+export type ScopeState = 'pick' | 'here' | 'reading' | 'unknown' | 'gone';
+export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'missing', had: { drawn: boolean; found: boolean }): ScopeState =>
+  !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';
