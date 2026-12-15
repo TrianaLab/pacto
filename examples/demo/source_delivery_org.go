@@ -251,62 +251,110 @@ func (d *demoDelivery) flagshipHeld(from string, next delivery.Revision, at, now
 	return o
 }
 
-// release is the promoter carrying r, the next revision of payments-service
-// a person published in the tab (the demo story's Fix), up its Stages: test
-// takes it at once and verifies it a few promoter steps later, then the
-// promote into prod that waited there gives way to r's, which waits for a
-// person of flagshipApprovers as the one it replaces did. A service with no
-// Stage of the flagship moves nowhere.
-// ponytail: the flagship's two Stages only; walk the service's ladder when a second service with Stages takes a Fix
+// release is the promoter carrying r, the next revision of a service a
+// person published in the tab, up the service's Stages: each Stage that
+// takes versions from the registry lists it, and carry moves it on as each
+// Stage's policy says. The organization's own promoter (tick) leaves the
+// service to this path from then on, so its generated versions never
+// overtake the published one. A service with no Stage moves nowhere.
 func (d *demoDelivery) release(r fleet.RawRevision, who string) {
-	const svc = "payments-service"
-	if r.Bundle == nil || r.Bundle.Contract == nil || r.Bundle.Contract.Service.Name != svc {
+	if r.Bundle == nil || r.Bundle.Contract == nil {
 		return
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	defer d.changed()
-	test, prod := d.stage(story.Test, svc), d.stage(story.Prod, svc)
-	if test == nil || prod == nil {
-		return
-	}
+	svc, v := r.Bundle.Contract.Service.Name, r.Bundle.Contract.Service.Version
 	next := finished(delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle})
 	if d.locked == nil {
 		d.locked = map[string]delivery.Revision{}
 	}
 	d.locked[next.Digest] = next
-	v := r.Bundle.Contract.Service.Version
+	for _, st := range d.stages {
+		if c := st.Spec.Candidates; st.Spec.Service.Name == svc && c.UpstreamStage == nil && c.UpstreamRecords == nil {
+			d.released[svc] = true
+			st.Status.Published = append(st.Status.Published, next.Digest)
+			d.carry(st, next, svc+" "+v+" was published by "+who)
+		}
+	}
+}
+
+// carry is the promoter offering next to st: a promote held there for an
+// older version gives way to it; a Stage whose policy takes changes on its
+// own moves to it at once, any other holds it for a person of the service's
+// team, with the question saying why. payments-service's prod waits for a
+// person of flagshipApprovers, as the story tells. The caller holds the lock.
+func (d *demoDelivery) carry(st *delivery.StageObject, next delivery.Revision, reason string) {
+	svc, env, v := st.Spec.Service.Name, st.Metadata.Namespace, next.Bundle.Contract.Service.Version
+	for _, w := range d.ops {
+		if w.Metadata.Namespace == env && w.Spec.Stage == svc && w.Spec.Type == delivery.TypePromote && w.Status.Phase == delivery.PhaseHeld {
+			w.Status.Reason, w.Status.Message = string(delivery.Superseded), svc+" "+v+" replaces it"
+			d.conclude(w, delivery.Superseded, "")
+		}
+	}
+	at := d.clock()
+	if svc == "payments-service" && env == story.Prod {
+		d.flagshipHeld(st.Status.Pointer, next, at, at)
+		return
+	}
+	o := d.promoteOp(st, next, reason, at)
+	if delivery.CurrentLevel(st.Spec, st.Status).Automatic() && !st.Spec.Approval.Always {
+		d.move(st, o, next)
+		return
+	}
+	team := next.Bundle.Contract.Service.Owner.Team
+	if s, ok := orgByName(svc); ok {
+		team = s.Team
+	}
+	q := fmt.Sprintf("%s %s is published, and in %s a person approves every change. Deliver it to %s?", svc, v, env, env)
+	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
+		Floor: delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{team}}, Verdicts: o.Status.Verdicts}
+	o.Status.Plan, o.Status.Phase, o.Status.Question, o.Status.Times.Held = &p, delivery.PhaseHeld, q, stamp(at)
+	d.delivers[o.Metadata.UID] = func() { d.move(st, o, next) }
+}
+
+// promoteOp is the promoter's promote of next on st, admitted at at.
+func (d *demoDelivery) promoteOp(st *delivery.StageObject, next delivery.Revision, reason string, at time.Time) *delivery.OperationObject {
+	svc := st.Spec.Service.Name
 	typ, _ := delivery.TypeByID(delivery.TypePromote)
-	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Reason: svc + " " + v + " was published by " + who,
-		Params: delivery.Params{From: test.Status.Pointer, To: next.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
-	spec.IntentDigest = delivery.IntentDigest(spec, test.Spec)
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Reason: reason,
+		Params: delivery.Params{From: st.Status.Pointer, To: next.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	d.n++
-	t := stamp(d.clock())
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", svc, path.Base(typ.ID), d.n), CreationTimestamp: t}, Spec: spec}
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: fmt.Sprintf("op-%d", d.n),
+		Name: fmt.Sprintf("%s-%s-%d", svc, path.Base(typ.ID), d.n), CreationTimestamp: stamp(at)}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Times.Admitted, o.Status.Phase, o.Status.Times.Started = t, delivery.PhaseRunning, t
+	o.Status.Times.Admitted, o.Status.Phase = stamp(at), delivery.PhasePending
+	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + next.Bundle.Contract.Service.Version}}
 	d.ops = append(d.ops, o)
-	test.Status.Published = append(test.Status.Published, next.Digest)
+	return o
+}
+
+// move runs o, the promote of next on st: the pointer moves a promoter step
+// later, the version verifies two steps after that, and then every Stage
+// that takes versions from st is offered it (carry). The caller holds the
+// lock.
+func (d *demoDelivery) move(st *delivery.StageObject, o *delivery.OperationObject, next delivery.Revision) {
+	o.Status.Phase, o.Status.Question, o.Status.Times.Started = delivery.PhaseRunning, "", stamp(d.clock())
 	d.step(func() {
-		o.Status.Pointer = delivery.PointerChange{Before: test.Status.Pointer, After: next.Digest}
+		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: next.Digest}
 		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
-		test.Status.Pointer, test.Status.LastOp = next.Digest, o.Metadata.UID
+		st.Status.Pointer, st.Status.LastOp = next.Digest, o.Metadata.UID
+		if d.onDelivered != nil {
+			d.onDelivered(st.Metadata.Namespace, st.Spec.Service.Name, next.ContractRef)
+		}
 		d.steps(2, func() {
 			d.conclude(o, delivery.Succeeded, delivery.Verified)
-			for _, l := range []*[]string{&test.Status.Verified, &test.Status.Offered} {
+			for _, l := range []*[]string{&st.Status.Verified, &st.Status.Offered} {
 				if !slices.Contains(*l, next.Digest) {
 					*l = append(*l, next.Digest)
 				}
 			}
-			for _, w := range d.ops {
-				if w.Metadata.Namespace == story.Prod && w.Spec.Stage == svc && w.Spec.Type == delivery.TypePromote && w.Status.Phase == delivery.PhaseHeld {
-					w.Status.Reason, w.Status.Message = string(delivery.Superseded), svc+" "+v+" replaces it"
-					d.conclude(w, delivery.Superseded, "")
+			for _, down := range d.stages {
+				if up := down.Spec.Candidates.UpstreamStage; up != nil && up.Name == st.Metadata.Name && up.Namespace == st.Metadata.Namespace {
+					d.carry(down, next, o.Spec.Reason)
 				}
 			}
-			at := d.clock()
-			d.flagshipHeld(prod.Status.Pointer, next, at, at)
 		})
 	})
 }
@@ -475,7 +523,7 @@ func (w *orgWorld) tick(now time.Time) {
 			env, m = story.Prod, test
 		}
 		// a service below its readiness minimum never moves into prod: chargebacks-service 1.3.0 waits there (seed spec)
-		if moving[env+"/"+s.Name] || d.stage(env, s.Name).Status.Frozen || env == story.Prod && s.BelowMin {
+		if moving[env+"/"+s.Name] || d.released[s.Name] || d.stage(env, s.Name).Status.Frozen || env == story.Prod && s.BelowMin {
 			continue
 		}
 		w.admit(s, env, m, now)

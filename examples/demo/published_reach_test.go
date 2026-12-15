@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -285,5 +287,95 @@ func TestDemoCreatedServiceLandsInItsTeamsDomain(t *testing.T) {
 	}
 	if got := inPayments(); got != before+1 {
 		t.Errorf("payments holds %d services after the publish, want %d", got, before+1)
+	}
+}
+
+// releaseDemo is reachDemo with the organization's Stages, alice signed in
+// to the promoter, and prod of payments-webhooks at level (its test Stage
+// takes everything on its own).
+func releaseDemo(t *testing.T, level delivery.Level) (http.Handler, *storyWorld) {
+	t.Helper()
+	h, w := reachDemo(t)
+	d := w.delivery
+	d.orgDelivery(time.Now())
+	d.stage(story.Prod, "payments-webhooks").Status.Level = level
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	return h, w
+}
+
+// runs is the version the Stage of svc in env runs.
+func runs(t *testing.T, d *demoDelivery, env, svc string) string {
+	t.Helper()
+	st := d.stage(env, svc)
+	r := d.Describe(t.Context(), st, st.Status.Pointer)
+	if r.Bundle == nil || r.Bundle.Contract == nil {
+		return st.Status.Pointer
+	}
+	return r.Bundle.Contract.Service.Version
+}
+
+// heldFor are the promotes held for a person on the Stage of svc in env.
+func heldFor(d *demoDelivery, env, svc string) []*delivery.OperationObject {
+	var out []*delivery.OperationObject
+	for _, o := range d.ops {
+		if o.Metadata.Namespace == env && o.Spec.Stage == svc && o.Spec.Type == delivery.TypePromote && o.Status.Phase == delivery.PhaseHeld {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// TestDemoPublishMovesOnItsOwn (cold test 3 B2): a version a person
+// publishes from the builder is the promoter's candidate: on Stages that
+// take everything on their own it moves through test, then prod, and
+// replaces the older version that waited at prod; the registry watch lists
+// it, so Delivery's Published names it.
+func TestDemoPublishMovesOnItsOwn(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAutonomous)
+	d := w.delivery
+	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := runs(t, d, story.Test, svc); got != v {
+		t.Errorf("test runs %s, want the published %s", got, v)
+	}
+	if got := runs(t, d, story.Prod, svc); got != v {
+		t.Errorf("prod runs %s, want the published %s", got, v)
+	}
+	if held := heldFor(d, story.Prod, svc); len(held) != 0 {
+		t.Errorf("prod still holds %d older promotes", len(held))
+	}
+	// what runs follows the Stages: the service page reads the published version as the one that runs
+	if cur := serviceDetail(t, h, svc).CurrentRevision; cur == nil || cur.Version != v {
+		t.Errorf("the service page reads %+v as running, want the delivered %s", cur, v)
+	}
+	if !slices.Contains(d.stage(story.Test, svc).Status.Published, d.stage(story.Test, svc).Status.Pointer) {
+		t.Errorf("the registry watch lists no %s: %v", v, d.stage(story.Test, svc).Status.Published)
+	}
+}
+
+// TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): on a Stage
+// where a person approves every change, the published version waits there
+// with the question saying why, asked of the service's team; one approval
+// delivers it.
+func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAdvise)
+	d := w.delivery
+	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := runs(t, d, story.Test, svc); got != v {
+		t.Errorf("test runs %s, want the published %s", got, v)
+	}
+	held := heldFor(d, story.Prod, svc)
+	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, "a person approves every change") ||
+		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
+		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
+	}
+	if _, err := d.Approve(t.Context(), story.Prod, held[0].Metadata.Name, delivery.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := runs(t, d, story.Prod, svc); got != v {
+		t.Errorf("prod runs %s after the approval, want %s", got, v)
 	}
 }

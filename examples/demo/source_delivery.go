@@ -87,7 +87,16 @@ type demoDelivery struct {
 	// locked are the narrative bundles' revisions a Stage runs, by artifact
 	// digest (flagship, source_delivery_org.go); written before the tab serves.
 	locked map[string]delivery.Revision
-	n      int
+	// released are the services a person published a version of in the
+	// tab: the promoter carries it (release), the organization's tick
+	// leaves them alone. delivers are what a person's approval of a held
+	// promote of such a version runs, by operation UID.
+	released map[string]bool
+	delivers map[string]func()
+	// onDelivered is told, under the lock, that the Stage of service in env
+	// now runs the published revision ref names; nil tells nobody.
+	onDelivered func(env, service, ref string)
+	n           int
 	// rolled counts the versions rolloutService published; rollLater runs
 	// each of its steps (source_delivery_rollout.go).
 	rolled    int
@@ -140,7 +149,7 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 	_, key, _ := ed25519.GenerateKey(rand.Reader) // crypto/rand never fails
 	sum := sha256.Sum256(key.Public().(ed25519.PublicKey))
 	d := &demoDelivery{now: now, later: later, persona: story.PayAgent.Name, approvals: map[string]delivery.ApprovalSpec{},
-		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
+		streams: map[string]*stream{}, released: map[string]bool{}, delivers: map[string]func(){}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.shift = story.Now.Sub(t)
 	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), story.Pat.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
@@ -1653,6 +1662,8 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		d.applyRamp(o)
 	case o.Spec.Type == delivery.TypeAdopt:
 		d.switchSource(o)
+	case d.delivers[o.Metadata.UID] != nil:
+		d.delivers[o.Metadata.UID]()
 	default:
 		o.Status.Question = ""
 		d.start(o)
