@@ -7,11 +7,12 @@ import { test, expect, open, view, api, unknownEntity, opensDialog } from './lib
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 
 test.describe('UC-INTERFACES', () => {
-  test("[UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
+  test("[UC-INTERFACES] happy: the catalog labels and filters offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
-    await expect(view(page).locator('.off-grp[data-grp="database · relational"]'), 'offerings are grouped by their interface').toBeVisible();
+    await expect(view(page).locator('.offcards [data-cat="database · relational"]').first(), 'each card names its interface category').toBeVisible();
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
-    await expect(view(page).locator('.off-grp'), 'the category filter keeps one group').toHaveCount(1);
+    await expect(view(page).locator('.offcards [data-cat]:not([data-cat^="database"])'), 'the category filter keeps its own cards').toHaveCount(0);
+    await expect(view(page).locator('.off-filt .off-fam').getByRole('link', { name: 'relational' }), 'and offers its families').toBeVisible();
     // the interface's own page is gone (#600 M16 phase 9): its bindings are on the offering that implements it, read
     // only on its Offerings page and changed on its Build page (#600 M16 phase 13b-2), which its owner team reaches
     await open(page, '#/offerings/postgresql?tab=built', { as: 'pat' });

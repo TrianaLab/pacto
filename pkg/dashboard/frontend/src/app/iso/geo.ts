@@ -68,6 +68,16 @@ export const M: Record<string, Model> = {
   'offering-queue': ['offering', 'Queue', 'Offering families', () => [...box(-.5, -.32, 0, 1, .64, .08), ...[-.44, -.13, .18].flatMap((x, i) => box(x, -.22, .08, .24, .44, .3, i === 2 ? 'a' : '')), pg([[.44, -.12, .08], [.5, 0, .08], [.44, .12, .08]], 'qta'), lamp(.3, -.1, .38)]],
   'offering-bucket': ['offering', 'Bucket', 'Offering families', () => [...frus(0, 0, 0, .28, .42, .62), ell(0, 0, .62, .34, 'qh'), qln(`M${F2(P(-.42, .3, .62))}Q${F2(P(0, 0, 1.2))} ${F2(P(.3, -.42, .62))}`), lamp(.25, .25, .1)]],
   'offering-model': ['offering', 'Model (AI model offering)', 'Offering families', () => [...box(-.4, -.4, 0, .8, .8, .08), ...pyrDown(-.26, -.26, .55, .52, .52, .4, 'a'), ...pyr(-.26, -.26, .55, .52, .52, .38, 'a'), lamp(.28, .28, .08)]],
+  'offering-certificate': ['offering', 'Certificate', 'Offering families', () => [...box(-.42, -.36, 0, .84, .72, .08), ...[-.2, -.04, .12].map((x) => ln([x, -.26, .08], [x, .1, .08])), ...cyl(.18, .16, .08, .16, .1, 'a'), ...pyr(.12, .26, 0, .12, .12, .08), lamp(-.28, .22, .08)]],
+  'offering-dns': ['offering', 'DNS record', 'Offering families', () => [...box(-.38, -.38, 0, .76, .76, .06), ln([0, 0, .06], [0, 0, 1.02]), pg([[0, -.04, .9], [.42, -.04, .9], [.5, -.04, .8], [.42, -.04, .7], [0, -.04, .7]], 'qla'), pg([[-.04, 0, .6], [-.04, .42, .6], [-.04, .5, .5], [-.04, .42, .4], [-.04, 0, .4]], 'qra'), lamp(0, 0, 1.02)]],
+  'offering-route': ['offering', 'HTTP route', 'Offering families', () => [...box(-.5, -.16, 0, 1, .32, .05), ...box(.08, -.5, 0, .32, .34, .05), ...[-.38, -.14, .1].map((x) => pg([[x, -.02, .05], [x + .14, -.02, .05], [x + .14, .02, .05], [x, .02, .05]], 'qh')), pg([[.3, -.1, .05], [.46, 0, .05], [.3, .1, .05]], 'qta'), pg([[.16, -.3, .05], [.24, -.46, .05], [.32, -.3, .05]], 'qta'), lamp(.24, -.24, .05)]],
+  'offering-gateway': ['offering', 'Gateway', 'Offering families', () => [...box(-.5, -.3, 0, 1, .6, .04), ...box(-.42, -.12, .04, .18, .24, .66), ...box(.24, -.12, .04, .18, .24, .66), ...box(-.46, -.16, .7, .92, .32, .14, 'a'), lamp(0, 0, .84)]],
+  'offering-identity': ['offering', 'Identity (sign-in)', 'Offering families', () => [...box(-.42, -.42, 0, .84, .84, .06), ...cyl(0, 0, .06, .22, .34, 'a'), ball(0, 0, .62, 7, 'qt'), lamp(.3, .3, .06)]],
+  'offering-secrets': ['offering', 'Secrets store', 'Offering families', () => [qln(`M${F2(P(-.16, 0, .46))}Q${F2(P(0, 0, 1.02))} ${F2(P(.16, 0, .46))}`), ...box(-.32, -.22, 0, .64, .44, .48, 'a'), pg([[-.05, .22, .16], [.05, .22, .16], [.05, .22, .3], [-.05, .22, .3]], 'qh'), lamp(.2, 0, .48)]],
+  'offering-observability': ['offering', 'Observability', 'Offering families', () => [...box(-.44, -.3, 0, .88, .6, .05), ...box(-.4, -.06, .05, .8, .1, .62), qln(`M${F2(P(-.32, .04, .2))}L${F2(P(-.12, .04, .42))}L${F2(P(.06, .04, .3))}L${F2(P(.3, .04, .56))}`), ...box(-.4, -.06, .67, .8, .1, .03, 'a'), lamp(.32, .2, .05)]],
+  'offering-backup': ['offering', 'Backup', 'Offering families', () => [...box(-.4, -.3, 0, .8, .6, .4), ...box(-.44, -.34, .4, .88, .68, .08, 'a'), pg([[-.12, .3, .26], [.12, .3, .26], [.12, .3, .32], [-.12, .3, .32]], 'qh'), lamp(.28, .2, .48)]],
+  'offering-sandbox': ['offering', 'Agent sandbox', 'Offering families', () => [...box(-.48, -.48, 0, .96, .96, .05), ...box(-.48, -.48, .05, .96, .06, .34), ...box(-.48, -.42, .05, .06, .9, .34), ...box(-.14, -.14, .05, .28, .28, .34, 'a'), ...box(-.42, .42, .05, .9, .06, .12), ...box(.42, -.42, .05, .06, .84, .12), lamp(0, 0, .39)]],
+  'offering-cluster': ['offering', 'Cluster (virtual cluster)', 'Offering families', () => [...box(-.48, -.48, 0, .96, .96, .06), ...[[-.34, -.34], [.06, -.34], [-.34, .06]].flatMap(([x, y], i) => box(x, y, .06, .28, .28, .3, i === 2 ? 'a' : '')), ...wire(-.42, -.42, .06, .84, .84, .5), lamp(.2, .2, .06)]],
   revision: ['revision', 'Revision (a published version)', 'Fleet entities', () => [...cyl(.06, .06, 0, .32, .08), ...cyl(0, 0, .1, .32, .08), ...cyl(-.06, -.06, .2, .32, .08, 'a'), pg([[-.06, -.3, .28], [.06, -.3, .28], [.0, -.18, .28]], 'qh'), lamp(-.06, -.06, .28)]],
   target: ['target', 'Target (where a revision runs)', 'Fleet entities', () => [ell(0, 0, 0, .46, 'qt'), ell(0, 0, 0.001, .34, 'qh'), ell(0, 0, 0.002, .22, 'qt'), ...box(-.14, -.14, 0, .28, .28, .42, 'a'), lamp(0, 0, .42)]],
   owner: ['owner', 'Owner (team)', 'Fleet entities', () => [...box(-.46, -.46, 0, .92, .92, .04), ...cyl(.16, -.16, .04, .14, .42), ball(.16, -.16, .62, 5.5), ...cyl(-.16, .16, .04, .14, .36, 'a'), ball(-.16, .16, .54, 5.5), lamp(.3, .3, .04)]],
@@ -95,7 +105,14 @@ export function plateLines(s: string, n = 22): [string] | [string, string] {
   if (k < 0) k = n;
   return [s.slice(0, k).trimEnd(), cut(s.slice(k).trimStart(), n)];
 }
-export const kindOfOffering = (n: string) => (/postgres|mysql|database|rds/.test(n) ? 'offering-database' : /redis|cache|memcache/.test(n) ? 'offering-cache' : /queue|kafka|topic|sqs|rabbit/.test(n) ? 'offering-queue' : /bucket|s3|minio|object/.test(n) ? 'offering-bucket' : /env|namespace|preview|sandbox/.test(n) ? 'environment-offering' : /model|llm/.test(n) ? 'offering-model' : 'offering');
+// the model of an offering (#600 M16 phase 13c): its interface family first (catalog/starter/interfaces), then its name; a
+// neutral block for a kind with no model of its own
+const OFF_KIND: [RegExp, string][] = [[/postgres|mysql|database|relational|rds|\bdb\b/, 'database'], [/redis|cache|memcache|keyvalue/, 'cache'], [/queue|kafka|topic|sqs|rabbit|messag/, 'queue'],
+  [/bucket|s3|minio|object/, 'bucket'], [/certificate|cert\b|tls/, 'certificate'], [/dns/, 'dns'], [/route|ingress/, 'route'], [/gateway/, 'gateway'], [/auth|oidc|identity|sso/, 'identity'],
+  [/secret|vault/, 'secrets'], [/observability|telemetry|monitor|metrics|logging|tracing/, 'observability'], [/backup|snapshot/, 'backup'], [/sandbox|agent/, 'sandbox'], [/cluster/, 'cluster'],
+  [/model|llm/, 'model']];
+const offKind = (s: string) => { s = s.toLowerCase(); const k = OFF_KIND.find(([re]) => re.test(s)); return k ? 'offering-' + k[1] : /env|namespace|preview/.test(s) ? 'environment-offering' : ''; };
+export const kindOfOffering = (n: string, fam = '') => (fam && offKind(fam)) || offKind(n) || 'offering';
 
 /* ── Geometry for the label pass: every label, plate, platform name and model is a convex quad in SVG units ── */
 export type Q = [number, number][];

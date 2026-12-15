@@ -589,7 +589,17 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .tkids { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
 .tree { display: flex; flex-direction: column; gap: 4px; padding-left: 10px; border-left: 2px solid var(--c-border-strong); }
 .troot { font: 600 var(--text-sm) var(--font-display); }
-.offcards .dcard h3 a { color: var(--c-text); text-decoration: none; } .offcards > .dcard > .actions, .gpcards > .dcard > .actions { margin-top: auto; align-content: flex-start; align-items: flex-start; } /* side-by-side cards: action rows line up at the bottom */
+/* Offerings (#600 M16 phase 13c): one dense grid across every category, each card led by its isometric model; about four
+   cards a row at 1440 and six at 1920, never sideways scroll */
+.offcards, .gpcards { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
+.ocard { gap: var(--sp-1); }
+.ocard-fig { display: grid; place-items: center; block-size: 96px; margin-block-end: var(--sp-1); border-radius: var(--radius-sm); background-color: var(--c-surface-raised); background-image: linear-gradient(30deg, var(--iso-grid) 1px, transparent 1px), linear-gradient(150deg, var(--iso-grid) 1px, transparent 1px); background-size: 28px 16px; }
+.iso-mdl { block-size: 84px; inline-size: auto; overflow: visible; } .iso-mdl .iso-n:not(.s-attention) { --st: var(--c-accent); }
+.ocard-cat { font-size: var(--text-2xs); color: var(--c-text-3); text-transform: uppercase; letter-spacing: var(--iso-ls-05); overflow-wrap: anywhere; }
+.dcard .ocard-sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.ocard-ch > summary { font-size: var(--text-xs); } .ocard-ch[open] > .shape { margin-block-start: var(--sp-2); }
+.off-fam { display: contents; }
+.offcards .dcard h3 a, .gpcards .dcard h3 a { color: var(--c-text); text-decoration: none; } .offcards > .dcard > .actions, .gpcards > .dcard > .actions { margin-top: auto; align-content: flex-start; align-items: flex-start; } /* side-by-side cards: action rows line up at the bottom */
 .pipe { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: flex; flex-wrap: wrap; gap: 0; counter-reset: p; }
 .pipe li { flex: 1 1 8rem; position: relative; }
 .pipe li a { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--c-text-3); font-size: var(--text-xs); text-align: center; padding: 0 4px; min-height: 44px; }

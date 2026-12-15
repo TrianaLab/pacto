@@ -1,7 +1,9 @@
 <script lang="ts">
   // viewOfferings() (#600 M16 phase 10): the consumer catalog, in two tabs. Add to a service shows a card only for an
-  // offering you can request, each with its shape, who runs it, Used by (the same count its page shows) and Request; the
-  // ones you cannot request fold under Not available to you, naming who to ask. Start a new service shows the golden
+  // offering you can request, each led by its isometric model (phase 13c), with its category, who runs it, where it is
+  // available, Used by (the same count its page shows), What you can choose folded and Request; every category in one
+  // dense grid, filtered by category and then by family. The ones you cannot request fold under Not available to you,
+  // naming who to ask. Start a new service shows the golden
   // paths, each with Start from it. Making offerings and golden paths is Build's (one link at the foot). A partial read
   // says a missing item is unknown.
   import PageHeader from '../../PageHeader.svelte';
@@ -12,6 +14,8 @@
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
   import { facetsOf, groupsOf } from '../../data/api/canonical.ts';
+  import IsoModel from '../../iso/IsoModel.svelte';
+  import { kindOfOffering } from '../../iso/geo.ts';
   import { factsOf, withFacts, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
@@ -32,16 +36,21 @@
   const can = $derived(O.filter((o) => o.prov === 'declared' && o.requestable));
   const cannot = $derived(O.filter((o) => !(o.prov === 'declared' && o.requestable)));
   const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
-  const { cats, fams } = $derived(facetsOf(catalog.ifaces ?? null));
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
+  // one filter row: the categories, then the families of the chosen one (or the family an address already names)
+  const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
+  const fams = $derived(fcat || ffam ? facetsOf((catalog.ifaces ?? []).filter((i) => !fcat || i.cat === fcat)).fams : []);
+  const catOf = (o: Off) => (o.cat ? `${o.cat}${o.fam ? ` · ${o.fam}` : ''}` : '');
+  const where = (o: Off) => (!o.envs ? '' : o.envs.length ? `Available in ${o.envs.join(' · ')}${o.envsPartial ? '; elsewhere unknown' : ''}` : o.envsPartial ? 'Where it is available is unknown' : 'Not available in any environment yet');
   const pk = $derived(pageParam('pk', Infinity, route.query));
   // the service Request a resource started from rides along on every card
   const svc = $derived(route.query.get('for') ?? route.query.get('svc') ?? '');
   const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask ${teamOf(o)} for access`);
 </script>
 
-{#snippet card(o: Off)}<article class="dcard" data-ent="off:{o.n}" use:seen={o}><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more">{o.summary}</p>{/if}<Shape {o} />
-    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}<span data-starter={o.n}> · from the {STARTER_LABEL}</span>{/if} · {usedByText(o, mine)}</p>
+{#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}" use:seen={o}><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div>{#if catOf(o)}<span class="ocard-cat" data-cat={catOf(o)}>{catOf(o)}</span>{/if}<h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary}>{o.summary}</p>{/if}
+    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedByText(o, mine)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}
+    <details class="md ocard-ch"><summary>What you can choose</summary><Shape {o} /></details>
     <div class="actions"><a class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</a></div></article>{/snippet}
 
 <PageHeader title="Offerings" asOf={catalog.asOf || undefined} />
@@ -50,15 +59,15 @@
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown.</p>{/if}
 {#if tab === 'start'}
   <h2 class="vh">Golden paths</h2><p class="more">A golden path is a template for starting a new service.</p>
-  {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard" data-ent="gp:{g.n}"><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
+  {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind="golden-path" /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
     <div class="actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create" data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
   <Cli s="pacto fleet entities --kind service --template" mcp="pacto_fleet_entities" />
 {:else}
-  {#if cats.length || fams.length}<div class="bar off-filt" aria-label="Filter by interface">{#if cats.length}<Fsegs key="cat" opts={cats.map((c) => [c, c])} />{/if}{#if fams.length}<Fsegs key="fam" opts={fams.map((c) => [c, c])} />{/if}</div>{/if}
+  {#if cats.length}<div class="bar off-filt" aria-label="Filter by category"><Fsegs key="cat" opts={cats.map((c) => [c, c])} />{#if fams.length}<span class="off-fam" aria-label="Filter by family"><Fsegs key="fam" opts={fams.map((c) => [c, c])} /></span>{/if}</div>{/if}
   {#if can.length === 0 && (fcat || ffam)}<div class="empty"><b>No offering implements {fcat || ffam}</b><span>Pick another category or family, or clear the filter.</span> <a class="btn" href={withQ('#/offerings', { cat: '', fam: '' })}>Clear the filter</a></div>
   {:else if can.length === 0}<div class="empty"><b>Nothing to request yet</b><span>Your platform team offers databases, caches and queues in Build.</span></div>
-  {:else}<h2 class="vh">Offerings you can add</h2>{#each groupsOf(can) as g (g.label)}{#if g.label}<h3 class="h5 off-grp" data-grp={g.label}>{g.label} <span class="more">{plural(g.items.length, 'offering')}</span></h3>{/if}<div class="cards offcards">{#each g.items as o (o.key)}{@render card(o)}{/each}</div>{/each}{/if}
+  {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   <Pager k="pk" n={catalog.offTotal} per={LIMIT} p={pk} label="Offerings" unit="declared offerings" />
   {#if cannot.length}<details class="md" data-not-available={cannot.length}><summary>Not available to you ({fmt(cannot.length)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul></details>{/if}
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
