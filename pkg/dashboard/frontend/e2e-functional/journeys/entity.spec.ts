@@ -224,6 +224,7 @@ test.describe('UC-SERVICE', () => {
     await expect(gate.locator('b')).toContainText(/of \d+ callers? (is|are) incompatible/);
   });
   test('[UC-SERVICE] happy: from a service page each of its Stage pages opens by a click on its ladder', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per Stage, each a full engine boot that runs past 15 s on a busy hosted runner
     await open(page, '#/');
     const env = await api(page, 'GET', '/api/delivery/environments');
     const rows = ((env.body?.environments ?? []) as { service?: string; environment: string }[]).filter((r) => r.service);

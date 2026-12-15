@@ -403,6 +403,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
 
 test.describe('UC-AGENT', () => {
   test('[UC-AGENT] edge: each Agent prompt on Home names its own item (catalog-38)', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per to-do item, each a full engine boot that runs past 15 s on a busy hosted runner
     // a to-do item leads with Why? and its verb; its Agent prompt lives in the Why? drawer (#600 M16), so each drawer's
     // prompt must name the item it opened from, never the page
     await open(page, '#/');

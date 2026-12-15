@@ -117,6 +117,7 @@ test.describe('UC-CONTRACT', () => {
     expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
   });
   test('[UC-CONTRACT] edge: the contract page and the service page agree on what is observed (contracts-31)', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per contract and service, each a full engine boot that runs past 15 s on a busy hosted runner
     const obs = (t: string, h: string) => (between(t, h, '\n').match(/· ([^·]*?(?:observed|nothing observed))/)?.[1] ?? '').trim();
     const off: string[] = [];
     for (const s of ['payments-ledger', 'payments-service', 'checkout-web']) {

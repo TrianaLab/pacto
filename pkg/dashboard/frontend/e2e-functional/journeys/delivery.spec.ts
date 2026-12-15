@@ -223,6 +223,7 @@ const EDIT = '[data-grm], [data-gadd], [data-gedit], [data-gremove], [data-glift
 test.describe('UC-APPROVE rebuilt', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test('[UC-APPROVE] edge: no edit control on any Delivery route, its panels included', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per Delivery route, each a full engine boot that runs past 15 s on a busy hosted runner
     for (const hash of ['#/delivery', '#/delivery/history', '#/delivery/published', '#/delivery?focus=env:prod', `#/delivery/decisions/${DECISION}`]) {
       await open(page, hash);
       await expect(view(page).locator('h1')).toBeVisible();
