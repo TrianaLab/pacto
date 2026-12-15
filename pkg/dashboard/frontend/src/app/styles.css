@@ -1731,8 +1731,6 @@ a.pk-i:hover { border-color: var(--c-accent); background: var(--c-accent-bg); } 
   body.nav-c .side-col svg { transform: scaleX(-1); }
 }
 /* Code boxes: highlighted, wrapped (never sideways), the scroll lives in one focusable container (Jakob: an editor) */
-.fc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 var(--sp-2); } .fc-sw button { min-block-size: 32px; padding: 0 12px; }
-.fc-code { margin: 0 0 var(--sp-3); }
 .cv-ed { max-block-size: min(36rem, 70vh); overflow-y: auto; overflow-x: hidden; }
 .cv-ed .cv-hl { bottom: auto; overflow: visible; min-block-size: 100%; }
 .cv-ed textarea { overflow: hidden; resize: none; }
@@ -1740,7 +1738,6 @@ pre.code[data-hl] .yk { color: var(--c-accent); } pre.code[data-hl] .c { color: 
 #scr-yaml, pre.codeview { max-block-size: min(32rem, 60vh); overflow-y: auto; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); background: none; }
 body.fs #ov-folds { display: none; }
-.fc-bar { grid-column: 1 / -1; }
 #map-list .rows li .t1 { flex: 1 1 0; } /* a long name wraps inside its own cell; the counts stay on the right (no zigzag) */
 @media (max-width: 520px) { /* Group by on a phone: label above, a 2 x 2 segmented grid (no ragged wrap) */
   #v-overview .bar .grp:has(#seg-group) { flex-direction: column; align-items: stretch; gap: 4px; inline-size: 100%; }
@@ -1801,7 +1798,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .src-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .join-life { margin: 0 0 var(--sp-2); } .join-st { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .mgrid > figure > :last-child { flex: 1 1 auto; } /* equal heights: the figure body takes the row's height */
-.fc-code { grid-column: 1 / -1; } .set-live b, .set-live span { overflow-wrap: anywhere; min-width: 0; }
+.set-live b, .set-live span { overflow-wrap: anywhere; min-width: 0; }
  [style*="--fg:"]:not(#\#):not(#\#):not(#\#) { color: var(--fg); } [style*="--bg:"]:not(#\#):not(#\#):not(#\#) { background: var(--bg); } [style*="--bd:"]:not(#\#):not(#\#):not(#\#) { border-color: var(--bd); } [style*="--fs:"]:not(#\#):not(#\#):not(#\#) { font-size: var(--fs); }
 .logo .logo-mark { color: var(--c-accent); } .cf-addrule .btn:disabled { opacity: .5; cursor: not-allowed; } /* a type already on the step or in this gate */
  .fn-mute { opacity: .55; } .fn-gt { font-size: var(--text-xs); } .fe-a:focus-visible text, .fe-a:hover text { text-decoration: underline; fill: var(--c-accent); } .fe-a:focus { outline: none; } .fe-a { cursor: pointer; }

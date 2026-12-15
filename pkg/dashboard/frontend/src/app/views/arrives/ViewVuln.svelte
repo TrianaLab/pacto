@@ -17,7 +17,6 @@
   import Drawer from '../../kit/Drawer.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import CodeBtn from '../../kit/CodeBtn.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
@@ -107,7 +106,7 @@
 {:else if !found(adv)}
   <PageHeader title={id} asOf={adv.asOf} /><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
 {:else}
-  <PageHeader title={id} asOf={adv.asOf}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}{#snippet actions()}{#if code}<CodeBtn {code} />{/if}<AgentPrompt spec={readSpec} />{/snippet}</PageHeader>
+  <PageHeader title={id} asOf={adv.asOf} code={code || null} ask={readSpec}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}</PageHeader>
   <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
     <VRing {id} {line} {pkg} {fix} {sev} sevTone={TONE[sev] ?? 'unknown'} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus {spec} /></div>
   </Fig>

@@ -312,9 +312,13 @@ describe('the arrives-with routes (M10)', () => {
     app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings?open=integrations'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
     expect(b.querySelector('nav.tabs a[aria-current="page"]')!.textContent).toBe('Connections');
     unmount(app);
-    const code = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced?code=1'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
-    expect(b.querySelector('.fc-code pre')!.textContent).toContain('replicaCount: 2');
-    unmount(code);
+    // Advanced has no Form | Code switch of its own: the header's Code is the one Code entry, and it shows the settings YAML
+    const code = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
+    expect(b.querySelector('[data-fc], .fc-code')).toBeNull();
+    b.querySelector<HTMLButtonElement>('.ph .code-btn')!.click();
+    expect(ui.dialog).toMatchObject({ kind: 'code' });
+    expect((ui.dialog as { code: { files: { name: string; text: string }[] } }).code.files[0]).toMatchObject({ name: 'settings.yaml', text: expect.stringContaining('replicaCount: 2') });
+    ui.dialog = null; unmount(code);
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
     expect(b.querySelector('.selfm summary')!.textContent).toContain('No settings version yet');
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown');

@@ -53,7 +53,7 @@ export const MOCK_ROUTES = `#/
 #/people/sven.T
 #/?group=env
 #/build/advanced
-#/settings?code=1
+#/settings/advanced
 #/offerings/postgresql/create?step=2
 #/clusters/eu-prod
 #/domains/shipping
