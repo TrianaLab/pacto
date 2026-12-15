@@ -1,5 +1,6 @@
 ---
 "@pacto/core": major
+"@pacto/k8s-module": major
 ---
 
 The core Go module path moves to `github.com/trianalab/pacto/v5`. Go importers require `github.com/trianalab/pacto/v5@v5.0.0` and rewrite their import paths, and `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` installs the CLI. The operator module `github.com/trianalab/pacto/integrations/kubernetes/v7` requires core `v5.0.0`, and the Kubernetes integration supports Pacto core `>=5.0.0`.

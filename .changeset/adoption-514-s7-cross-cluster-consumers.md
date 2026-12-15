@@ -1,6 +1,7 @@
 ---
 "@pacto/core": minor
 "@pacto/k8s-module": minor
+"@pacto/operator-chart": minor
 ---
 
 Consumers and delivery state across every cluster of a hub. An impact answer over more than one cluster carries `clusters` (each with its status and the new `asOf`), each consumer's `clusters` (ids into that list) and `unreadClusters`: once a person approved or removed a member, the clusters that publish to the hub's targets repository and are not members are counted, never named, with a `CLUSTERS_UNREAD` limitation, and a `BREAKING` change stays `unverified` with the new gate code `CLUSTERS_UNREAD`. A consumer with a target in a stale or unreachable cluster turns a `compatible` verdict into `unknown`, with a note naming the cluster and its age; an `incompatible` verdict stays. `pacto impact` prints a `Clusters read:` line and a `clusters:` line under each consumer, and Change analysis names each target in the Runs on cell with its cluster. Single-cluster answers are unchanged.
