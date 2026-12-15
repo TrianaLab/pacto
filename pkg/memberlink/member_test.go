@@ -280,7 +280,9 @@ func TestMemberAnswerAfterDropClosesQuietly(t *testing.T) {
 	<-out
 	<-done
 	<-answered
-	time.Sleep(50 * time.Millisecond) // the late answer's failed send closes the socket
+	// the late answer's failed send closes the socket; nothing observes it, so the test gives it a second (50 ms
+	// was too short under -race on a hosted runner, and the exact coverage gate missed the line)
+	time.Sleep(time.Second)
 }
 
 func TestPingIntervalIs30s(t *testing.T) {
