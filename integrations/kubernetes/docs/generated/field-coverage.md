@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 171 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 178 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -85,6 +85,13 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `interface.network` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.network.port` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.network.protocol` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.serves` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
+| `interface.serves[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.serves[].name` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.serves[].protocol` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.serves[].port` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.serves[].route` | `static-only` | - | - | - | InterfaceInvalid |
+| `interface.serves[].allow` | `static-only` | - | - | - | InterfaceInvalid |
 | `interface.creates` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.creates[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
 | `interface.creates[].group` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -972,6 +979,95 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `TCP` | `static-only` | the TCP transport, which every starter interface uses | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=TCP` |
 | `UDP` | `static-only` | the UDP transport | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=UDP` |
 | `SCTP` | `static-only` | the SCTP transport | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.network.protocol=SCTP` |
+
+### `interface.serves`
+
+| Key | Value |
+| --- | --- |
+| Meaning | What the interface offers to uses in other services, by served name. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | schema: at most 8 entries; a name served twice is InterfaceInvalid |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesNamesAreUnique`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves/invalid` |
+
+### `interface.serves[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One served name with its protocol, port, route and allow list. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | schema: name, protocol and port required; nothing else |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[]/invalid` |
+
+### `interface.serves[].name`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The served name a use names with x-pacto-service. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | schema: a DNS label of at most 63 characters starting with a letter |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].name/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].name/invalid` |
+
+### `interface.serves[].protocol`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The protocol the name is served on. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | schema: http or grpc |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol/invalid` |
+
+| Value | Runtime | Meaning | Rule | Outcomes | Limitations | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `http` | `static-only` | served over HTTP | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol=http` |
+| `grpc` | `static-only` | served over gRPC | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].protocol=grpc` |
+
+### `interface.serves[].port`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The port of the Kubernetes Service the adapter composes for the name. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | schema: 1-65535 |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesSchemaRefusesBadEntries`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].port/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].port/invalid` |
+
+### `interface.serves[].route`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The core path of the need that names the route exposing the name. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | the path must name a need (x-pacto-dependency) of the core |
+| Outcomes | InterfaceInvalid |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesRouteMustNameANeed`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].route/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].route/invalid` |
+
+### `interface.serves[].allow`
+
+| Key | Value |
+| --- | --- |
+| Meaning | Who may use the name: the core path of an allow list, or any; absent, only its own service. |
+| Runtime | `static-only` |
+| Evidence | none: what an interface serves is catalog data the plan reads, never a runtime fact |
+| Rule | any, or the path of a string list whose items pattern refuses * |
+| Outcomes | InterfaceInvalid |
+| Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
+| Tests | unit: `pkg/validation/offering_interface_test.go:TestServesAllowIsAnyOrAStringListPath`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].allow/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].allow/invalid` |
 
 ### `interface.creates`
 

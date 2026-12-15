@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -65,7 +66,45 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	for _, msg := range xrdFindings(c.Interface, core, fsys) {
 		add(msg)
 	}
+	for _, msg := range servesFindings(c.Interface, core) {
+		add(msg)
+	}
 	return out
+}
+
+// servesFindings is each way an entry of ci.Serves breaks a rule: a name
+// served twice, a route that names no need of the core, or an allow that
+// is neither ServeAllowAny nor the path of a list of strings whose items
+// pattern refuses "*".
+func servesFindings(ci *contract.CanonicalInterface, core map[string]any) []string {
+	var out []string
+	needs := map[string]bool{}
+	for _, s := range schemax.Slots(core) {
+		needs[s.Path] = s.Kind == schemax.SlotNeed
+	}
+	seen := map[string]bool{}
+	for i, s := range ci.Serves {
+		if seen[s.Name] {
+			out = append(out, "serves names "+s.Name+" twice")
+		}
+		seen[s.Name] = true
+		if s.Route != "" && !needs[s.Route] {
+			out = append(out, fmt.Sprintf("serves[%d].route %s is not a need of the core", i, s.Route))
+		}
+		if s.Allow != "" && s.Allow != contract.ServeAllowAny && !allowList(schemax.NodeAt(core, strings.Split(s.Allow, "."))) {
+			out = append(out, fmt.Sprintf("serves[%d].allow %s is neither %s nor a list of strings whose items pattern refuses *", i, s.Allow, contract.ServeAllowAny))
+		}
+	}
+	return out
+}
+
+// allowList reports whether node is an array of strings whose items
+// pattern compiles and refuses "*".
+func allowList(node map[string]any) bool {
+	items, _ := node["items"].(map[string]any)
+	pattern, _ := items["pattern"].(string)
+	re, err := regexp.Compile(pattern)
+	return node["type"] == "array" && items["type"] == "string" && pattern != "" && err == nil && !re.MatchString("*")
 }
 
 // coreFindings is each rule of a canonical core the schema core breaks.

@@ -396,3 +396,80 @@ func TestInterfaceCreatesRefusesTheCoreSecret(t *testing.T) {
 		t.Fatalf("%+v", r.Errors)
 	}
 }
+
+func TestServesSchemaRefusesBadEntries(t *testing.T) {
+	const doc = "pactoVersion: \"2.6\"\nservice: {name: lgtm}\ninterface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: LGTM, xrd: crossplane/xrd.yaml, category: observability, family: telemetry, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: helm.crossplane.io}], serves: [%s]}\n"
+	if r := ValidateStructuralRaw([]byte(strings.Replace(doc, "%s", "{name: otlp, protocol: grpc, port: 4317}", 1))); len(r.Errors) > 0 {
+		t.Fatalf("a good entry refused: %+v", r.Errors)
+	}
+	for _, bad := range []string{"{name: otlp, protocol: tcp, port: 4317}", "{name: otlp, protocol: grpc, port: 0}", "{name: Otlp, protocol: grpc, port: 4317}"} {
+		if got := codesOf(ValidateStructuralRaw([]byte(strings.Replace(doc, "%s", bad, 1)))); !slices.Contains(got, "SCHEMA_VIOLATION") {
+			t.Errorf("%s: got %v", bad, got)
+		}
+	}
+}
+
+// servesCore is coreSchema with an ingest block: a route need and an allow
+// list whose items refuse "*".
+func servesCore(allowItems map[string]any) map[string]any {
+	core := coreSchema()
+	core["properties"].(map[string]any)["ingest"] = map[string]any{"type": "object", "x-pacto-tier": "contract", "properties": map[string]any{
+		"route": map[string]any{"type": "string", "x-pacto-dependency": "grpc-route"},
+		"allow": map[string]any{"type": "array", "items": allowItems}}}
+	return core
+}
+
+// servesFindingsOf is the serves findings of an interface whose core is
+// core and whose serves are serves.
+func servesFindingsOf(core map[string]any, serves ...contract.InterfaceServe) []string {
+	return servesFindings(&contract.CanonicalInterface{Serves: serves}, core)
+}
+
+func TestServesRouteMustNameANeed(t *testing.T) {
+	core := servesCore(nil)
+	if got := servesFindingsOf(core, contract.InterfaceServe{Name: "otlp", Route: "ingest.route"}); got != nil {
+		t.Fatal(got)
+	}
+	got := servesFindingsOf(core, contract.InterfaceServe{Name: "otlp", Route: "storageGi"})
+	if len(got) != 1 || got[0] != "serves[0].route storageGi is not a need of the core" {
+		t.Fatal(got)
+	}
+	c, fsys := interfaceWith(t, core)
+	c.Interface.Serves = []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Route: "size"}}
+	rs := InterfaceRefusals(c, fsys)
+	if !slices.ContainsFunc(rs, func(r refusal.Refusal) bool {
+		return r.Code == refusal.InterfaceInvalid && r.Message == "serves[0].route size is not a need of the core"
+	}) {
+		t.Fatalf("got %+v", rs)
+	}
+}
+
+func TestServesAllowIsAnyOrAStringListPath(t *testing.T) {
+	good := map[string]any{"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"}
+	for name, tc := range map[string]struct {
+		items map[string]any
+		allow string
+		ok    bool
+	}{
+		"any":                {nil, "any", true},
+		"a list":             {good, "ingest.allow", true},
+		"a pattern admits *": {map[string]any{"type": "string", "pattern": ".*"}, "ingest.allow", false},
+		"no pattern":         {map[string]any{"type": "string"}, "ingest.allow", false},
+		"a bad pattern":      {map[string]any{"type": "string", "pattern": "("}, "ingest.allow", false},
+		"items not strings":  {map[string]any{"type": "integer", "pattern": "^a$"}, "ingest.allow", false},
+		"not a list":         {good, "ingest.route", false},
+		"no such path":       {good, "nowhere", false},
+	} {
+		got := servesFindingsOf(servesCore(tc.items), contract.InterfaceServe{Name: "otlp", Allow: tc.allow})
+		if (got == nil) != tc.ok {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+func TestServesNamesAreUnique(t *testing.T) {
+	got := servesFindingsOf(coreSchema(), contract.InterfaceServe{Name: "otlp"}, contract.InterfaceServe{Name: "ui"}, contract.InterfaceServe{Name: "otlp"})
+	if len(got) != 1 || got[0] != "serves names otlp twice" {
+		t.Fatal(got)
+	}
+}
