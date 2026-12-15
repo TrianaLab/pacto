@@ -171,6 +171,9 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals, check: null });
     expect(el.querySelector('select[name="p.issuer"]'), 'the allowed issuers are a list').not.toBeNull();
     expect(el.querySelector('[data-sf-help="host"]')!.textContent).toContain('Allowed domains: example.com and apps.example.org.');
+    // cold test 3 M4: a description that already names the allowed domains (the server's) says them once
+    const twice = show({ schema: { type: 'object', properties: { host: { ...schema.properties!.host, description: 'The host the certificate names. The installation allows hosts under example.com, apps.example.org.' } } }, vals: held({}), check: null });
+    expect(twice.querySelector('[data-sf-help="host"]')!.textContent).not.toContain('Allowed domains:');
     const host = el.querySelector<HTMLInputElement>('input[name="p.host"]')!;
     for (const [v, bad] of [['api.example.com', false], ['EXAMPLE.com.', false], ['web.apps.example.org', false], ['*.example.com', true], ['api.evil.com', true], ['notexample.com', true]] as const) {
       host.value = v; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();

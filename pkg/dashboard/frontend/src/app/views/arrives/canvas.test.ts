@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -544,5 +544,19 @@ describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 
     const s = src['./ServiceBuilder.svelte'];
     expect(s).not.toMatch(/data-cb-restore|Restore…|Back up now/);
     expect(s).toMatch(/href=\{boxHref\([^)]*\)\} data-cb-mark/);
+  });
+});
+
+describe('a certificate\'s issuer (cold test 3 C4)', () => {
+  it('defaults to the internal issuer for an in-cluster target, the public one for a host people open, the only one when there is one', () => {
+    expect(defaultIssuer(['internal-ca', 'public-ca'], true)).toBe('internal-ca');
+    expect(defaultIssuer(['internal-ca', 'public-ca'], false)).toBe('public-ca');
+    expect(defaultIssuer(['corp'], true)).toBe('corp');
+    expect(defaultIssuer(['a', 'b'], true), 'no telling which: the person picks').toBe('');
+  });
+  it('gives each option one line', () => {
+    expect(issuerHint('internal-ca')).toMatch(/inside the platform/);
+    expect(issuerHint('public-ca')).toMatch(/browsers/);
+    expect(issuerHint('corp')).toMatch(/platform team/);
   });
 });

@@ -1,7 +1,3 @@
-<script module lang="ts">
-  let scrollOnEdit = false;
-</script>
-
 <script lang="ts">
   import DataStores from './DataStores.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
@@ -124,14 +120,10 @@
   const declared = $derived(m.completeness.filter(([, s]) => s === 'declared').length);
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
   const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
-  // Change, Add resource and Request a resource all open the one builder of this service (?edit=1), drawn here in
-  // place of the scene, where Review and publish and Preview live
+  // Change and Add resource open the one builder of this service (?edit=1): the page in its full-height edit mode, in
+  // place of the overview, where Review and publish and Preview live (cold test 3 C1)
   const changeHref = $derived(withQ(`#/services/${enc}`, { edit: '1' }));
   const useHref = $derived(changeHref);
-  // Change scrolls the builder into view: it is drawn below what the page shows first
-  // (only after a person pressed one of them: an address opened as is keeps the top of the page, its header and More menu)
-  $effect(() => { if (editing && scrollOnEdit) untrack(() => { scrollOnEdit = false; requestAnimationFrame(() => document.getElementById('svc-map')?.scrollIntoView({ block: 'start' })); }); });
-  const toEdit = () => { scrollOnEdit = true; };
   // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
   // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
   // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
@@ -142,27 +134,31 @@
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
   let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
   $effect(() => { const n = m.name; untrack(() => void previewsOf(n).then((x) => { if (n === m.name) pvs = x; })); });
+  // Try in a temporary environment sits beside Change; once a preview of it runs, the button is that preview's status (C10)
+  const pv0 = $derived(pvs[0]);
+  const tryHref = $derived(withQ(`#/services/${enc}`, pv0 ? { edit: '1', preview: pv0.environment } : { edit: '1', try: '1' }));
   const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
 {#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href} data-why>Why?</a>{#if x.raw && fixLineOf(x.raw)}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
+<!-- the same scene in its Edit mode (#452 item 15, cold test 3 C1): the whole page, what it uses, what calls it and what it calls -->
+{#if editing}<ServiceBuilder svc={m.name} embedded />
+{:else}
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" onclick={toEdit} title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if mayEdit}<a class="ovm-i" href={useHref} data-svc-request="1" onclick={toEdit}>Request a resource</a>{/if}{#if mayEdit}<a class="ovm-i" href={withQ(`#/services/${enc}`, { edit: '1', try: '1' })} data-svc-try="1" onclick={toEdit} title="Open the builder: make a change and run it in a temporary environment before you publish it">Try a change in a temporary environment</a>{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a><a class="btn" href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.ready ? 'ready' : 'starting'}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Try in a temporary environment'}</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
 <section class="sec svc-todo" aria-labelledby="s-todo-h"><h2 class="h4" id="s-todo-h">To do {#if A}<span class="more" id="s-todo">{todo.length} of {A.label}'s {A.total}</span>{/if}</h2>
   {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
 <SvcLadder {m} title="Where it runs" note={undelivered} />
-{#if pvs.length}<p class="more svc-pvs" data-svc-previews>{#each pvs as v (v.environment)}<span>Preview {v.environment}: {v.ready === null ? 'state unknown' : v.ready ? 'ready' : 'starting'}{v.expires ? `, until ${new Date(v.expires).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''} · <a href={withQ(`#/services/${enc}`, { edit: '1', preview: v.environment })} data-svc-preview={v.environment}>Open it in the builder</a></span>{/each}</p>{/if}
 <div class="grid g2 svc-uses">
-  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" onclick={toEdit} title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
+  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <DataStores svc={m.name} add={mayEdit} />
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{callers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if} <a href="#svc-map">See the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
-<!-- the same scene in its Edit mode (#452 item 15): what it uses, what calls it and what it calls, changed in place -->
-<div id="svc-map">{#if editing}<ServiceBuilder svc={m.name} embedded />{:else}<Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig>{/if}</div>
+<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
@@ -206,4 +202,5 @@
 <SvcChangeLog svc={m} kind={p.get('chg') || ''} />
 {:else}
 <CostSection scope={m.name} asOf={m.cost?.meta?.asOf || m.meta.asOf} rows={costRows} unknownWhy={(m.cost?.sources ?? []).length ? '' : 'Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one.'} />
+{/if}
 {/if}

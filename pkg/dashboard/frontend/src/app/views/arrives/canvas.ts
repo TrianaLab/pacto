@@ -622,3 +622,12 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
   const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
   return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
 }
+
+// A certificate's issuer, said and picked from its name (cold test 3 C4): an internal issuer for a block the app reaches
+// inside the cluster, a public one for a host people open, the only one when the installation allows one.
+// ponytail: the installation's allowed list names issuers without a description, so the hint reads the name; give each
+// allowed issuer a description in the installation list when a name says nothing.
+const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/i;
+export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
+  : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';
+export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) => (issuers.length === 1 ? issuers[0] : issuers.find((i) => (inCluster ? INTERNAL : PUBLIC).test(i)) ?? '');
