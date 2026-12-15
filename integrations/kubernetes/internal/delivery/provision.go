@@ -54,6 +54,7 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 	if err != nil {
 		return err
 	}
+	waited := promoteWaitsOn(ops, running)
 	provisions := slices.DeleteFunc(ops, func(o dv1.Operation) bool { return !consumerProvision(o) })
 	open, err := r.supersede(ctx, provisions, running)
 	if err != nil || open {
@@ -77,7 +78,7 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 	}
 	plan := delivery.PlanFor(ctx, in)
 	if plan.Provision == nil || len(plan.Provision.Changes) == 0 {
-		return r.markRaisedNone(ctx, stage, running)
+		return r.markRaisedNone(ctx, stage, waited, running)
 	}
 	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
 	if !producerMissing(plan.Verdicts) {
@@ -94,13 +95,24 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 }
 
 // markRaisedNone names running on the Stage as the revision its provision
-// planning found no resource change for (ProvisionNoneAnnotation), once.
-func (r *StageReconciler) markRaisedNone(ctx context.Context, stage *dv1.Stage, running string) error {
-	if running == "" || stage.Annotations[ProvisionNoneAnnotation] == running {
+// planning found no resource change for (ProvisionNoneAnnotation), once,
+// and only while a promote of it waits for its resources (waited): a Stage
+// nobody waits on is never written.
+func (r *StageReconciler) markRaisedNone(ctx context.Context, stage *dv1.Stage, waited bool, running string) error {
+	if !waited || stage.Annotations[ProvisionNoneAnnotation] == running {
 		return nil
 	}
 	return mergePatch(ctx, r.Client, stage, map[string]any{"metadata": map[string]any{
 		"annotations": map[string]any{ProvisionNoneAnnotation: running}}})
+}
+
+// promoteWaitsOn reports whether a promote among ops waits for the
+// resources revision asks for before it verifies.
+func promoteWaitsOn(ops []dv1.Operation, revision string) bool {
+	return revision != "" && slices.ContainsFunc(ops, func(o dv1.Operation) bool {
+		return o.Spec.Type == delivery.TypePromote && o.Status.Times.ProvisionDeadline != "" &&
+			o.Status.Plan != nil && o.Status.Plan.Provision != nil && o.Status.Plan.Provision.Revision == revision
+	})
 }
 
 // supersede marks every open provision operation for a revision other than
