@@ -163,6 +163,22 @@ test.describe('UC-GP-CREATE', () => {
     await expect(view(page).getByLabel('Repository (optional)')).toHaveAttribute('placeholder', /registry\.example\.com\//);
     await expect(view(page).locator('[data-gp-comes]')).toBeVisible();
   });
+  test('[UC-GP-CREATE] edge: M24 the golden paths heading sits on its sentence, the name starts empty with an example, the repository example fits and the environments note is no fourth column', async ({ page }) => {
+    await open(page, '#/offerings?tab=start');
+    const gap = await view(page).locator('.gp-h').evaluate((h) => h.querySelector('p')!.getBoundingClientRect().top - h.querySelector('h2')!.getBoundingClientRect().bottom);
+    expect(gap, 'no large gap under the heading').toBeLessThan(12);
+    await open(page, `#/golden-paths/${GP}/create`);
+    const nm = view(page).getByLabel('Name (required)');
+    await expect(nm).toHaveValue('');
+    await expect(nm).toHaveAttribute('placeholder', 'e.g. orders-api');
+    const repo = view(page).getByLabel('Repository (optional)');
+    const fits = await repo.evaluate((i: HTMLInputElement) => { const c = document.createElement('canvas').getContext('2d')!; const st = getComputedStyle(i); c.font = `${st.fontSize} ${st.fontFamily}`; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight); });
+    expect(fits, 'the repository example is shown whole').toBe(true);
+    const note = view(page).locator('.gp-ladder');
+    await expect(note).toBeVisible();
+    const [nb, fb] = await Promise.all([note.boundingBox(), view(page).locator('.card .form').first().boundingBox()]);
+    expect(nb!.y, 'the environments note sits under the fields').toBeGreaterThanOrEqual(fb!.y + fb!.height - 1);
+  });
   test('[UC-GP-CREATE] happy: the golden path\'s database is an option, turned off before creating (cold test 2, C11)', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}/create`);
     const keep = view(page).locator('[data-gp-comes] input[data-gp-keep="postgresql"]');

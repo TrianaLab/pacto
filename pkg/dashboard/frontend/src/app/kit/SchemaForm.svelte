@@ -48,14 +48,16 @@
 
   // What a person needs to fill a free field (#452 Lane M item 10): its label in plain words, the unit its name carries,
   // one line of help, a placeholder with a real example, what it allows in plain words and its default.
-  const UNITS: [RegExp, string][] = [[/Gi$/, 'GiB'], [/GiB$/, 'GiB'], [/Mi$/, 'MiB'], [/MiB$/, 'MiB'], [/KiB$/, 'KiB'], [/Millis$/, 'thousandths of a CPU'], [/Minutes$/, 'minutes'], [/Hours$/, 'hours'], [/Days$/, 'days'], [/Seconds$/, 'seconds'], [/Percent$/, '%'], [/Ratio$/, 'from 0 to 1'], [/GB$/, 'GB'], [/Size$/, '']];
+  const UNITS: [RegExp, string][] = [[/Gi$/, 'GiB'], [/GiB$/, 'GiB'], [/Mi$/, 'MiB'], [/MiB$/, 'MiB'], [/KiB$/, 'KiB'], [/Millis$/, '1000 = one CPU'], [/Minutes$/, 'minutes'], [/Hours$/, 'hours'], [/Days$/, 'days'], [/Seconds$/, 'seconds'], [/Percent$/, '%'], [/Ratio$/, 'from 0 to 1'], [/GB$/, 'GB'], [/Size$/, '']];
   export function unitOf(k: string): string { const leaf = k.split('.').pop() ?? k; return UNITS.find(([re]) => re.test(leaf))?.[1] ?? ''; }
   // the short names a person reads in capitals (cpuMillis reads "CPU", egressCIDRs "Egress CIDRs")
   const ACRONYMS = new Set(['api', 'cpu', 'dns', 'gpu', 'http', 'https', 'id', 'ip', 'oidc', 'tls', 'ttl', 'ui', 'uri', 'url', 'wal']);
+  // network words a newcomer does not know, in plain ones (cold test 3, M24)
+  const PLAIN: Record<string, string> = { egress: 'outbound', ingress: 'inbound', cidrs: 'address ranges', cidr: 'address range' };
   export function labelOf(k: string): string {
     const leaf = (k.split('.').pop() ?? k).replace(/(Gi|GiB|Mi|MiB|KiB|Millis|Minutes|Hours|Days|Seconds|Percent|Ratio|GB)$/, '');
     const ws = leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').trim().split(/\s+/).filter(Boolean)
-      .map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : /[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase()));
+      .map((w) => PLAIN[w.toLowerCase()] ?? (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : /[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase()));
     const w = ws.join(' ');
     return w ? w[0].toUpperCase() + w.slice(1) : k;
   }
