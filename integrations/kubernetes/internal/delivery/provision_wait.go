@@ -41,7 +41,7 @@ func startVerify(op *dv1.Operation, stage *dv1.Stage, now time.Time) {
 // in the signed provisioning reports, or until the revision's provision
 // concluded refused (by a person or a gate: nothing more comes), then opens
 // it. A revision the Stage raised no provision for, its planning having
-// found no resource change (ProvisionNoneAnnotation), has nothing to wait
+// found no resource change (ProvisionNoneAnnotation on op), has nothing to wait
 // for. A resource that reads Failed concludes the promote ProvisionFailed;
 // one still not Ready at ProvisionDeadline concludes it ProvisionTimeout.
 func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
@@ -61,7 +61,7 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 		// the promoter can see of the resources.
 		pending = "waiting for the provision of the revision to be handed to the provider adapter (" + noProvisioningReports + ")"
 	}
-	if failed == "" && (refused || raisedNone(ops, stage, plan.Revision)) {
+	if failed == "" && (refused || raisedNone(ops, op, plan.Revision)) {
 		// The revision's provision concluded refused, or none was raised:
 		// nothing more comes, so the verify judges the version as it runs
 		// (a person reads a refusal on the provision; the promote fails only
@@ -87,10 +87,11 @@ func (r *OperationReconciler) provisionsSettled(ctx context.Context, op *dv1.Ope
 }
 
 // raisedNone reports whether the Stage's provision planning found no
-// resource change for revision and no provision of it is open or concluded
-// other than superseded: there is nothing the promote could wait for.
-func raisedNone(ops []dv1.Operation, stage *dv1.Stage, revision string) bool {
-	return stage.Annotations[ProvisionNoneAnnotation] == revision && !slices.ContainsFunc(ops, func(o dv1.Operation) bool {
+// resource change for revision (op names it, ProvisionNoneAnnotation) and no
+// provision of it is open or concluded other than superseded: there is
+// nothing the promote could wait for.
+func raisedNone(ops []dv1.Operation, op *dv1.Operation, revision string) bool {
+	return op.Annotations[ProvisionNoneAnnotation] == revision && !slices.ContainsFunc(ops, func(o dv1.Operation) bool {
 		return consumerProvision(o) && o.Spec.Params.To == revision && o.Status.Outcome != delivery.Superseded
 	})
 }

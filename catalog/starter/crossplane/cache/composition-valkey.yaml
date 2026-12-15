@@ -96,6 +96,10 @@ spec:
               releaseName: {{ $name }}
               interval: 10m
               chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-valkey}
+              # The chart's objects carry the service's labels too (not managed-by, which
+              # Helm owns): a workload it runs is the service's own, never an unknown
+              # owner of the namespace.
+              commonMetadata: {labels: {{ toJson (omit $pactoLabels "app.kubernetes.io/managed-by") }}}
               # A cold image pull can outlast Helm's default wait, so each attempt
               # gets 10m and a failed install or upgrade retries instead of
               # leaving the release Failed for good.

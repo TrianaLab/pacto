@@ -171,9 +171,9 @@ func TestPromoteVerifiesWhenItsRevisionRaisedNoProvision(t *testing.T) {
 	if o := e.drive("p1"); o.Status.Times.VerifyDeadline != "" {
 		t.Fatalf("with nothing said of the revision's provision the wait goes on: %s", o.Status.Message)
 	}
-	s := e.getStage()
-	s.Annotations = map[string]string{ProvisionNoneAnnotation: waitRevision}
-	must(t, e.c.Update(context.Background(), s))
+	o := e.getOp("p1")
+	o.Annotations = map[string]string{ProvisionNoneAnnotation: waitRevision}
+	must(t, e.c.Update(context.Background(), o))
 	p := opObj("prov-1", delivery.TypeProvision, "", waitRevision, bot)
 	p.Spec.Facet = delivery.FacetProvision
 	e.create(p)
@@ -183,7 +183,7 @@ func TestPromoteVerifiesWhenItsRevisionRaisedNoProvision(t *testing.T) {
 	p = e.getOp("prov-1")
 	p.Status.Phase, p.Status.Outcome = delivery.PhaseConcluded, delivery.Superseded // a superseded one does not count
 	must(t, e.c.Status().Update(context.Background(), p))
-	o := e.drive("p1")
+	o = e.drive("p1")
 	if o.Status.Phase != delivery.PhaseVerifying || o.Status.Times.VerifyDeadline == "" || o.Status.Times.VerifyStarted != ts(e.now) {
 		t.Fatalf("a revision that raised no provision must open the verify window now: %s %s (%s)", o.Status.Phase, o.Status.Reason, o.Status.Message)
 	}

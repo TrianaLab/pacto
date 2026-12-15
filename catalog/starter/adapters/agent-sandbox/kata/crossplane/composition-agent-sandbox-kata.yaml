@@ -85,8 +85,10 @@ spec:
                 gotemplating.fn.crossplane.io/ready: "True"
             spec:
               podTemplate:
+                # Not agents.x-k8s.io/: the controller drops its reserved labels from a
+                # template, and the egress NetworkPolicy selects the pods by this one.
                 metadata:
-                  labels: {agents.x-k8s.io/sandbox-template: {{ $name }}}
+                  labels: {pacto.trianalab.io/sandbox-template: {{ $name }}}
                 spec:
                   runtimeClassName: kata
                   automountServiceAccountToken: false
@@ -122,7 +124,7 @@ spec:
                 gotemplating.fn.crossplane.io/ready: "True"
             spec:
               podSelector:
-                matchLabels: {agents.x-k8s.io/sandbox-template: {{ $name }}}
+                matchLabels: {pacto.trianalab.io/sandbox-template: {{ $name }}}
               policyTypes: [Ingress, Egress]
               ingress: []
               egress:

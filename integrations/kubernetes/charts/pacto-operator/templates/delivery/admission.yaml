@@ -247,10 +247,10 @@ spec:
       expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
   validations:
     - expression: >-
-        ['delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent'].all(k,
+        ['delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent', 'delivery.pacto.trianalab.io/provision-none'].all(k,
         (k in variables.annotations) == (k in variables.oldAnnotations) &&
         (!(k in variables.annotations) || variables.annotations[k] == variables.oldAnnotations[k]))
-      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: leave them as they are" | quote }}
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by, delivery.pacto.trianalab.io/no-intent and delivery.pacto.trianalab.io/provision-none annotations: leave them as they are" | quote }}
       reason: Forbidden
 ---
 {{ include "pacto-operator.delivery.vapBinding" (list . "operation-annotations") }}

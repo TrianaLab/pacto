@@ -151,12 +151,8 @@ func TestRaiseProvisionNotWhenNoChange(t *testing.T) {
 	if ops := e.provisions(); len(ops) != 0 {
 		t.Fatalf("a revision asking for no resource raises nothing: %+v", ops)
 	}
-	// Nobody waits on it: the Stage is not written.
-	if got := e.getStage().Annotations[ProvisionNoneAnnotation]; got != "" {
-		t.Fatalf("a Stage no promote waits on is written: %q", got)
-	}
-	// A promote of it waits for its resources: the Stage names the revision
-	// it raised none for, once.
+	// A promote of it waits for its resources: the promote is named the
+	// revision raised none for, once; the Stage is never written.
 	w := opObj("p-wait", delivery.TypePromote, dA, dB, bot)
 	e.create(w)
 	w = e.getOp("p-wait")
@@ -164,8 +160,11 @@ func TestRaiseProvisionNotWhenNoChange(t *testing.T) {
 	w.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Revision: contractRef(c1)}}
 	must(t, e.c.Status().Update(context.Background(), w))
 	e.raiseProvision()
-	if got := e.getStage().Annotations[ProvisionNoneAnnotation]; got != contractRef(c1) {
-		t.Fatalf("want %s=%s on the Stage, got %q", ProvisionNoneAnnotation, contractRef(c1), got)
+	if got := e.getOp("p-wait").Annotations[ProvisionNoneAnnotation]; got != contractRef(c1) {
+		t.Fatalf("want %s=%s on the waiting promote, got %q", ProvisionNoneAnnotation, contractRef(c1), got)
+	}
+	if got := e.getStage().Annotations[ProvisionNoneAnnotation]; got != "" {
+		t.Fatalf("the Stage is not the promoter's to write: %q", got)
 	}
 	e.raiseProvision()
 	// Once the running revision was handed off, nothing is left to raise.

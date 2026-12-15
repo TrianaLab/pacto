@@ -775,9 +775,10 @@ func credited(occupants []delivery.NamespaceOccupant, self string, in delivery.P
 }
 
 // provisioned is occupants with each workload the labelling contract names
-// as in's service (managed by Pacto, the service label), when no team is
+// as in's service (its service label), when no team is
 // known for it, credited to in's team: what the service's own provisioned
-// resources composed in the namespace, such as a database's StatefulSet.
+// resources composed in the namespace, such as a cache chart's StatefulSet
+// (a chart's objects carry the service label, not managed-by: Helm owns it).
 // ponytail: trusts the labels, which only ever let the service's own
 // placement pass where they stand; check the composite's owner chain if a
 // label alone turns out to be too weak.
@@ -857,11 +858,7 @@ func (r *EnvironmentReconciler) occupants(ctx context.Context, st *placementStat
 		}
 		for _, w := range list.Items {
 			if what := strings.TrimSuffix(kind, "List") + "/" + w.Name; !targeted[what] {
-				o := delivery.NamespaceOccupant{Workload: what}
-				if w.Labels[block.LabelManagedBy] == block.ManagedBy {
-					o.Service = w.Labels[block.LabelService]
-				}
-				out = append(out, o)
+				out = append(out, delivery.NamespaceOccupant{Workload: what, Service: w.Labels[block.LabelService]})
 			}
 		}
 	}

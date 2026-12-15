@@ -203,10 +203,12 @@ for env in "${ENVS[@]}"; do
   fi
   sc_stage "$NET_SVC" "$env" "$APP_NS"
   # The model reads Ready once KServe's part serves, which the inference
-  # stub stands in for: it is set up while the promote waits for the model.
-  mid=""
-  if [ "$FAMILY" = runtime ]; then mid=net_inference_stub_mid; fi
-  P="$(SC_MID_PROVISION="$mid" sc_deliver "$NET_SVC" "$env" "$APP_NS" "$m.0")"
+  # stub stands in for: it is set up while the promote waits for the model,
+  # once the InferenceService is there (a person may approve the provision
+  # first).
+  each=""
+  if [ "$FAMILY" = runtime ]; then each=net_inference_stub_each; fi
+  P="$(SETTLE_EACH="$each" sc_deliver "$NET_SVC" "$env" "$APP_NS" "$m.0")"
   pass "$P handed shop's $FAMILY configurations in $env to the adapter"
   case "$FAMILY" in
     edge)
