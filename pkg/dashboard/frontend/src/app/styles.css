@@ -847,6 +847,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 #dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: 76vh; overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
 #dlg-root .dlg h2 { margin: 0; font: 700 1.3rem var(--font-display); } #dlg-root .drawer-bg { z-index: var(--z-dialog-bg); }
 #toast { display: flex; gap: 10px; align-items: center; max-inline-size: min(560px, calc(100vw - 32px)); overflow-wrap: anywhere; } /* a long reason wraps, never runs off the screen */
+#toast > .btn { flex: none; white-space: nowrap; } /* the reason wraps, Undo stays one word on one line */
 /* a toast never covers an open drawer's controls (cold test 2: a Home to-do note sat on Publish): it stands left of the
    drawer, or above the drawer's footer where the drawer takes the whole width */
 body:has(.drawer) #toast { inset-inline-end: calc(min(620px, 100vw) + 16px); }
