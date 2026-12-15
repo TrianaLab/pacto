@@ -271,7 +271,7 @@ func previewAppURLs(h http.Handler) http.Handler {
 func (w demoBlockWriter) previewRevision(now block.Plan, who string) (block.Ref, bool, error) {
 	rev, err := requestRevision(now, who)
 	if err == nil {
-		err = w.tab.onRevision(rev)
+		err = w.tab.fold(rev, who)
 	}
 	if err == nil && w.tab.onPreview != nil {
 		w.tab.onPreview(rev)

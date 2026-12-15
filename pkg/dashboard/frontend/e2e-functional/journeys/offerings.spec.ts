@@ -148,6 +148,8 @@ test.describe('UC-GP-CREATE', () => {
     const s = page.locator('#pacto-signin');
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
     await expect(page, 'the new service resolves at once').toHaveURL(/#\/services\/e2e-new-svc/, { timeout: 15_000 });
+    // the fleet holds it the moment it is published (cold test 2, B3): its own page, not the tab's created note
+    await expect(view(page).locator('h1')).toHaveText('e2e-new-svc');
     await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
     await expect(view(page).locator('[data-created-next]'), 'and its next step in the browser').toHaveAttribute('href', '#/services/e2e-new-svc?edit=1');
     await expect(view(page).locator('[data-created]'), 'no step it was never given').not.toContainText('push the repository');

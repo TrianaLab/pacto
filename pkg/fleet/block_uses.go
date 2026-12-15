@@ -73,6 +73,29 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	return out, nil
 }
 
+// RouteBehind is one route a gateway service serves: the service whose
+// newest contract names the gateway and the route's configuration.
+type RouteBehind struct {
+	Service string `json:"service"`
+	Route   string `json:"route"`
+}
+
+// routesBehind are the routes behind the service s as its detail lists
+// them; none when s's newest contract owns no gateway (no configuration sets
+// listeners, which the gateway offering requires), so the walk over every
+// service runs for a gateway only.
+func routesBehind(snap *FleetSnapshot, s *ServiceRecord) []RouteBehind {
+	rev := NewestRevision(snap, s, func(r *ContractRevision) bool { return r.Contract != nil })
+	if rev == nil || !slices.ContainsFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Values["listeners"] != nil }) {
+		return nil
+	}
+	var out []RouteBehind
+	for _, u := range routeUses(snap, s.Name) {
+		out = append(out, RouteBehind{Service: u.Service, Route: u.Route})
+	}
+	return out
+}
+
 // routeUses is a use per route behind the gateway service gateway: each
 // configuration of a service's newest contract read whose values.gateway
 // names it (the one property x-pacto-service may close), sorted by

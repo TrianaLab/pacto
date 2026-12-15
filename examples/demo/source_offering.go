@@ -559,25 +559,28 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	case folds && now.Change.Preview != "":
 		return w.previewRevision(now, who)
 	case folds && newService(now.Change):
-		return w.foldNew(requestRevision(now, who))
+		return w.foldNew(requestRevision(now, who))(who)
 	case folds && (fix || isRequest(now.Change)):
 		return w.nextRevision(now, who, fix)
 	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
-		return w.foldNew(starterRevision(now, who))
+		return w.foldNew(starterRevision(now, who))(who)
 	}
 	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
 }
 
-// foldNew folds rev, a block's first revision, into the fleet the tab reads
-// and answers its reference; err, from drafting it, folds nothing.
-func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) (block.Ref, bool, error) {
-	if err == nil {
-		err = w.tab.onRevision(rev)
+// foldNew folds rev, a block's first revision who published, into the
+// fleet the tab reads and answers its reference; err, from drafting it,
+// folds nothing.
+func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) func(who string) (block.Ref, bool, error) {
+	return func(who string) (block.Ref, bool, error) {
+		if err == nil {
+			err = w.tab.fold(rev, who)
+		}
+		if err != nil {
+			return block.Ref{}, false, err
+		}
+		return refOf(rev), false, nil
 	}
-	if err != nil {
-		return block.Ref{}, false, err
-	}
-	return refOf(rev), false, nil
 }
 
 // nextRevision folds the service's next revision, a Fix (fix) or a request
@@ -586,7 +589,7 @@ func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) (block.Ref, b
 func (w demoBlockWriter) nextRevision(now block.Plan, who string, fix bool) (block.Ref, bool, error) {
 	rev, err := requestRevision(now, who)
 	if err == nil {
-		err = w.tab.onRevision(rev)
+		err = w.tab.fold(rev, who)
 	}
 	switch {
 	case err != nil:

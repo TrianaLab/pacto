@@ -384,9 +384,15 @@ type ServiceDetailData struct {
 	// else the newest known one; nil when the service has no revision.
 	// Policies and Configurations are what it declares, with local schema
 	// content read when the detail is requested.
-	CurrentRevision *EntityRef            `json:"currentRevision,omitempty"`
-	Policies        PoliciesPreview       `json:"policies"`
-	Configurations  ConfigurationsPreview `json:"configurations"`
+	CurrentRevision *EntityRef `json:"currentRevision,omitempty"`
+	// PublishedRevision is the newest revision published, a preview's
+	// aside, whether or not anything runs it yet: the service page builds
+	// its sections from it and shows the versions that run (Deployments)
+	// next to it, so a version newer than what runs reads "published, not
+	// delivered yet". nil when the service has no revision.
+	PublishedRevision *EntityRef            `json:"publishedRevision,omitempty"`
+	Policies          PoliciesPreview       `json:"policies"`
+	Configurations    ConfigurationsPreview `json:"configurations"`
 	// InferredFields is what Pacto inferred for the current revision and the
 	// revision does not declare, from its pacto.inferred.yaml.
 	InferredFields InferredPreview `json:"inferredFields"`
@@ -428,7 +434,11 @@ type ServiceDetailData struct {
 	// policy REFERENCE to this service. A reference is not a dependency, so these
 	// services are absent from Dependents and from graph traversal; a shared
 	// configuration or policy service would otherwise never list its consumers.
-	ReferencedBy  RefPreview                   `json:"referencedBy"`
+	ReferencedBy RefPreview `json:"referencedBy"`
+	// RoutesBehind are the routes a gateway service serves: each route
+	// configuration of a service's newest contract whose values.gateway names
+	// this service, sorted by service and route; none for any other service.
+	RoutesBehind  []RouteBehind                `json:"routesBehind,omitempty" doc:"On a gateway service: each route configuration of a service's newest contract that names it as its gateway"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
 	Evidence      EvidencePreview              `json:"evidence"`
@@ -1541,6 +1551,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		ConsumedOfferings:      offeringUsesPreview(consumed),
 		InferredOfferings:      q.inferredOfferings(unresolved.Items),
 		CurrentRevision:        current,
+		PublishedRevision:      publishedRevisionRef(view.Revisions),
 		Policies:               pols,
 		Configurations:         cfgs,
 		InferredFields:         q.inferredPreview(cur),
@@ -1560,6 +1571,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependencies: s.HiddenDependencies,
 		HiddenProviders:    q.hiddenResourceProviders(s.Key),
 		HiddenDependents:   s.HiddenDependents,
+		RoutesBehind:       routesBehind(q.snap, s),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),
@@ -2710,6 +2722,16 @@ func newestInUse(active, all []*ContractRevision) *ContractRevision {
 		}
 	}
 	return cur
+}
+
+// publishedRevisionRef is the newest of revs a preview did not publish
+// (newestInUse with nothing in use), nil when revs is empty.
+func publishedRevisionRef(revs []*ContractRevision) *EntityRef {
+	r := newestInUse(nil, revs)
+	if r == nil {
+		return nil
+	}
+	return new(revisionEntityRef(r))
 }
 
 // withoutPreviews is rs without the revisions a preview published.

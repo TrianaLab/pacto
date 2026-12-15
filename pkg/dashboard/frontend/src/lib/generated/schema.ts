@@ -10323,6 +10323,10 @@ export interface components {
             services: number;
             version: string;
         };
+        "Fleet.RouteBehind": {
+            route: string;
+            service: string;
+        };
         "Fleet.RuntimeFact": {
             key: string;
             value: string;
@@ -13724,6 +13728,7 @@ export interface components {
             ownership?: components["schemas"]["ProductOwnership"];
             placement: components["schemas"]["ProductPlacementPreview"];
             policies: components["schemas"]["ProductPoliciesPreview"];
+            publishedRevision?: components["schemas"]["Fleet.EntityRef"];
             referencedBy: components["schemas"]["ProductRefPreview"];
             relationships: components["schemas"]["ProductRelationshipsPreview"];
             /** @description The inferred services this service replaced, at most 200 */
@@ -13739,6 +13744,8 @@ export interface components {
              */
             replacesTotal?: number;
             revisions: components["schemas"]["ProductRefPreview"];
+            /** @description On a gateway service: each route configuration of a service's newest contract that names it as its gateway */
+            routesBehind?: components["schemas"]["Fleet.RouteBehind"][] | null;
             /** @description Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service */
             security?: components["schemas"]["Fleet.ServiceSecurity"];
             signatures: components["schemas"]["ProductRevisionSignaturesPreview"];

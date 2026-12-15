@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts, gatewayNote } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
@@ -536,7 +536,7 @@ describe('the frame on every entity page', () => {
     expect(document.querySelector('[data-svc-data-add]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&find=database');
     expect(document.body.textContent, 'one Change at the top, no second entry point under the drawing').not.toContain('Edit what payments-service uses');
     expect(heads()).toEqual(expect.arrayContaining(['What Pacto did last 24 hours', 'All findings 1']));
-    expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent)).toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio", "fraud-service?Can't tellaccepts ^1.0.0"]);
+    expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent), "Can't tell always says why (cold test 2, B1)").toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio · its provider reports nothing on it yet", "fraud-service?Can't tellaccepts ^1.0.0 · Pacto reads no version of fraud-service to check the range against"]);
     // what runs, read from one target, and the Stage history of each environment it is delivered to
     expect(text('#s-rt summary .more')).toBe('no workload declared · Deployment observed');
     expect(text('#s-rt')).toContain('replicas3');
@@ -695,5 +695,18 @@ describe('toProblem', () => {
     expect(items.map((it) => toProblem(it).href)).toEqual(['#/services/orders', '#/services/billing', '#/services/ledger', '#/clusters/prod', '#/externals/stripe']);
     const { problemsOf } = await import('./home.ts');
     expect(problemsOf([{ severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/sources/opencost');
+  });
+});
+
+// cold test 2, C8: a route through another team's gateway says who owns the gateway, that its owner does not accept the
+// route (Pacto pins the gateway's published version), and when the two run in no environment in common
+describe('gatewayNote', () => {
+  it('names the owner and the environments neither shares', () => {
+    expect(gatewayNote({ name: 'edge-gateway', owner: 'team-bookings', envs: ['dev', 'staging'] }, { name: 'payments-webhooks', envs: ['test', 'prod'] }))
+      .toBe('edge-gateway belongs to team-bookings, who do not need to accept the route. edge-gateway runs only in dev and staging and payments-webhooks in test and prod: the route serves no environment both run in');
+  });
+  it('says nothing of environments they share, or that Pacto does not know', () => {
+    expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to payments, who do not need to accept the route');
+    expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to accept the route');
   });
 });

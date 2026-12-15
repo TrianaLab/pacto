@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { scopeQuery, homeExtra, readBlocks, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk } from './home.ts';
+import { scopeQuery, homeExtra, readBlocks, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -294,5 +294,13 @@ describe('home data: the teams the Showing filter offers', () => {
       { key: 'dri:payments-team', kind: 'owner', label: 'payments-team', href: '/fleet/owners/dri:payments-team', services: 1 },
     ] } as never);
     expect(await readTeams()).toEqual(['payments-team']);
+  });
+});
+
+// cold test 2, B3: a published service nothing runs yet is found by search, marked not delivered yet
+describe('paletteItem', () => {
+  it('marks a service with no target as not delivered yet', () => {
+    expect(paletteItem({ kind: 'service', key: 'payments-notifier', label: 'payments-notifier', owner: 'payments' } as never).s).toBe('payments · not delivered yet');
+    expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).s).toBe('payments');
   });
 });

@@ -26,6 +26,10 @@ type tabPublished struct {
 	// onRevision folds a service's next revision a person published (a
 	// request from Offerings) into the fleet the tab reads
 	onRevision func(fleet.RawRevision) error
+	// onPublished is the Audit log's turn after a person published a
+	// revision that is not a preview's, whichever button published it; nil
+	// records nothing.
+	onPublished func(rev fleet.RawRevision, who string)
 	// onRelease is the promoter's turn after a person published a change of
 	// a published service: it carries the new revision up the service's
 	// Stages (demoDelivery.release); nil carries nothing.
@@ -42,6 +46,33 @@ type tabPublished struct {
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.
 	taken func(service string) []string
+}
+
+// newTab is the tab's publish wiring as main_wasm.go runs it: a platform
+// map change turns into Stages through d, every revision a person publishes
+// folds into the fleet folder holds and is recorded in world's Audit log
+// (report gets a failure to record), and a Fix is carried up the service's
+// Stages.
+func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
+	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: d.release,
+		onPublished: func(rev fleet.RawRevision, who string) {
+			if err := world.personPublished(who, rev); err != nil {
+				report(err)
+			}
+		}}
+}
+
+// fold folds rev, a revision who published, into the fleet the tab reads,
+// and records it in the Audit log unless a preview published it: the one
+// path every published revision takes.
+func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
+	if err := t.onRevision(rev); err != nil {
+		return err
+	}
+	if _, preview := block.PreviewOf(rev.Bundle.Contract.Service.Version); t.onPublished != nil && !preview {
+		t.onPublished(rev, who)
+	}
+	return nil
 }
 
 // takenBy is t's taken, nil-safe.

@@ -8,7 +8,7 @@
   // commit: a change Pacto never publishes (an adoption's annotations): the review shows what a person commits in Git, open,
   // says so instead of Who publishes, and offers no publish.
   import type { Snippet } from 'svelte';
-  import { andList, withQ } from './kit.ts';
+  import { andList, plural, withQ, lineDiff } from './kit.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
   import { actor } from '../../lib/session.svelte.ts';
@@ -16,11 +16,13 @@
   export type Sentence = { text: string; remove?: () => void };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
+  // bases: the published file each planned block starts from, by name: Show the change reads as a diff against it, with
+  // the whole file one click away (cold test 2, C3)
   // version: one line on why the version moves (the service builder's); from: a second thing to publish, chosen inside the
   // same review (the service builder's running preview: exactly what it runs), so there is one ship action
   export type From = { label: string; note: string; ready: boolean; publish: () => unknown };
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null; bases?: Record<string, string> };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null, bases = {} }: Props = $props();
   let useFrom = $state(false);
   $effect(() => { if (!from) useFrom = false; });
   // the drawer is drawn on the page itself, so no box around the form (a sticky bar, a card) clips it under the top bar
@@ -33,6 +35,8 @@
   const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
   const grade = $derived(plans.find((p) => p.grade)?.grade);
   const yaml = $derived(plans.map((p) => p.declarations ?? '').filter(Boolean).join('\n---\n'));
+  const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => (bases[p.name ?? ''] ? `${p.name}: what changes against the published file\n${lineDiff(bases[p.name ?? ''], p.declarations!) || '  (no change to the file)'}` : p.declarations)).join('\n---\n') : '');
+  let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
   const res = $derived(flow.published[0] ? resultOf(flow.published[0]) : null);
   const n = $derived(sentences.length);
@@ -51,7 +55,7 @@
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri="OK"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">Ready to publish: Pacto checked the change and found no problem.</span></li>{/if}</ul>
   {#if commit}{#if yaml}<details class="md" open><summary>What to commit (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
-  <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
+  <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if useFrom}<p class="more">{from.note}</p>{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
   <p data-cf-who>{whoPublishes(person)}</p>{/if}{/if}

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 
 // the kernel's answer for a starter catalog: a certificate attaches to a gateway, a database or a service (usually the
@@ -446,5 +446,34 @@ describe('the canvas model (#452 Lane M)', () => {
     edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, a.id, d.id, PAIRS));
     const at = scopeLayout(c, a.id);
     expect(Math.abs(at[b.id].x - at[d.id].x)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// cold test 2, C6: reopening the builder after a publish draws each published configuration once. The blocks drawn here
+// that published postgresql and its backup become the boxes the revision seeds, keyed by configuration name.
+describe('seedRevision', () => {
+  const pub = (): Canvas => ({ env: 'test', scope: 'svc', nodes: [
+    { id: 'stage:svc', kind: 'service', name: 'svc', start: { k: 'existing' }, pub: true },
+    { id: 'n1', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
+    { id: 'n2', kind: 'offering', name: 'backup', offering: 'backup', pub: true },
+  ], edges: [
+    { id: 'e1', kind: 'claim', from: 'stage:svc', to: 'n1', pub: true },
+    { id: 'e2', kind: 'claim', from: 'stage:svc', to: 'n2', pub: true },
+    { id: 'e3', kind: 'attach', from: 'n2', to: 'n1', pub: true },
+  ] });
+  const cfgs = [{ name: 'postgresql', offering: 'postgresql', uses: ['backup'] }, { name: 'backup', offering: 'backup', uses: [] }];
+  const deps = [{ name: 'postgresql', offering: 'postgresql' }];
+  it('keeps one block per configuration, under the id the revision seeds', () => {
+    const c = pub();
+    seedRevision(c, c.nodes[0], cfgs, deps, () => true);
+    seedRevision(c, c.nodes[0], cfgs, deps, () => true);
+    expect(c.nodes.filter((n) => n.kind === 'offering').map((n) => n.id).sort()).toEqual(['box:svc:backup', 'box:svc:postgresql']);
+    expect(c.edges.filter((e) => e.kind === 'attach')).toEqual([{ id: 'e3', kind: 'attach', from: 'box:svc:backup', to: 'box:svc:postgresql', pub: true }]);
+    expect(c.edges.filter((e) => e.kind === 'claim').map((e) => e.to).sort()).toEqual(['box:svc:backup', 'box:svc:postgresql']);
+  });
+  it('draws a configuration the canvas lacks, and an offering it depends on with no configuration of it', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
+    seedRevision(c, c.nodes[0], [{ name: 'db', offering: 'postgresql', uses: [] }, { name: 'x', offering: 'unknown', uses: [] }], [{ name: 'cache', offering: 'cache' }], (o) => o !== 'unknown');
+    expect(c.nodes.map((n) => n.id)).toEqual(['stage:svc', 'box:svc:db', 'use:svc:cache']);
   });
 });
