@@ -446,12 +446,19 @@ func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
 }
 
 // holderValues is the values the revision rep names sets for rep's
-// configuration: from the snapshot when it carries that revision's bundle,
-// else as the holder's Pacto status records them; false when neither does.
-// ponytail: the configuration's own values; an environment changes only
-// tunable fields, so a contract-tier host is exact and a tunable one is
-// read from its default until the snapshot carries environment values.
+// configuration in rep's environment: from the snapshot when it carries that
+// revision's bundle (the environment's file over the configuration's
+// values, so a tunable host an environment sets is the one held), else as
+// the holder's Pacto status records them, else the configuration's own
+// values; false when none does.
+// ponytail: status and contract values carry no environment file, so a
+// tunable host read from them is its default: exact for every environment
+// that sets none, and the http-route composition refuses a host another
+// route serves on the same proxy whatever the plan read.
 func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, bool) {
+	if vals, ok := environmentValues(in, rep, rep.Digest); ok {
+		return vals, true
+	}
 	if vals, ok := in.StatusValues[rep.Digest][rep.Name]; ok {
 		return vals, true
 	}
@@ -462,10 +469,27 @@ func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, b
 	// later provision changed: the service's revision here sets its values.
 	for _, rev := range in.Snapshot.Revisions {
 		if rev.ServiceKey == rep.ServiceKey && rev.Digest != rep.Digest {
+			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
+				return vals, true
+			}
 			if vals, ok := in.StatusValues[rev.Digest][rep.Name]; ok {
 				return vals, true
 			}
 			if vals, ok := revisionValues(in, rep, rev.Digest); ok {
+				return vals, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// environmentValues is what rep's configuration sets in rep's environment in
+// the snapshot's revision digest of rep's service, read from its bundle;
+// false when the snapshot holds no such revision with its files read.
+func environmentValues(in PlanInput, rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
+	for _, rev := range in.Snapshot.Revisions {
+		if rev.ServiceKey == rep.ServiceKey && rev.Digest == digest {
+			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
 				return vals, true
 			}
 		}
