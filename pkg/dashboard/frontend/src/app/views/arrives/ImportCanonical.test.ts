@@ -32,7 +32,7 @@ it('plans the import by reference and publishes the reviewed plan by its intent 
   expect(q('pre.code').textContent).toContain('name: aws-rds');
   q<HTMLButtonElement>('[data-icpub]').click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'adapter', name: 'aws-rds', start: { import: 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb' }, intentDigest: 'sha256:i' });
-  expect(q('[role=status]').textContent).toContain('Published r/aws-rds:1.0.0');
+  expect(q('[role=status]').textContent).toContain('aws-rds 1.0.0 is published.');
 });
 
 it('shows a refusal with its code and offers nothing to publish', async () => {

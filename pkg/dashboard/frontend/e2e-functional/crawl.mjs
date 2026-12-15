@@ -145,7 +145,7 @@ const PAGE_LIB = () => {
 const keyOf = (c) => c.key;
 // the confirm buttons of a write, and what their end says
 const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
-const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
 const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
 // endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
 // ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm

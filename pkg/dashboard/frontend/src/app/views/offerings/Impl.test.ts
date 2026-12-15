@@ -60,7 +60,7 @@ it('plans the binding of one environment with its edit path and publishes the re
   expect(document.querySelector('[role=dialog] pre')!.textContent).toContain('prod');
   q<HTMLButtonElement>('[data-bind-pub]').click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
-  expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('Published oci://r/postgresql:17.2.0');
+  expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('postgresql 17.2.0 is published.');
 });
 
 it('answers an adapter\'s old address with the offerings that bind it, and an unknown one as not found (#600 M16 phase 9)', () => {

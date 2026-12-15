@@ -166,10 +166,11 @@ func main() {
 	// plans in the tab; a publish is refused, nobody signs.
 	// A person's publish of the platform map or a gate block is kept in the tab and the promoter turns the map into
 	// Stages (applyMap, source_delivery_map.go), so every page after it reads the new map.
-	// A person's Fix of a dependency's range is the service's next revision: the Audit log records the publish and the
-	// promoter carries it up the service's Stages (the demo story, chapters 2 and 3).
+	// A person's Fix of a dependency's range, or a request from the builder, is the service's next revision: the Audit
+	// log records the publish and the promoter carries it up the service's Stages as each Stage's policy says (the demo
+	// story, chapters 2 and 3; cold test 3 B2).
 	tab := newTab(folder, world, d, func(err error) {
-		js.Global().Get("console").Call("error", "the Audit log did not record the publish: "+err.Error())
+		js.Global().Get("console").Call("error", "the tab did not record the publish: "+err.Error())
 	})
 	// A person's request from Offerings: the adapter creates what it asked for a few seconds later (source_request_ready.go).
 	tab.onRequest = folder.readyLater
@@ -196,6 +197,8 @@ func main() {
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())
 	// __pactoPersona(name, fresh) switches who the tab acts as: pay-agent,
 	// alice, carol or the story's alice; fresh is a simulated sign-in made now.
+	// __pactoReplaying(on) tells the promoter boot.js replays the browser's writes: it steps at once meanwhile.
+	js.Global().Set("__pactoReplaying", js.FuncOf(replayingFunc(d)))
 	js.Global().Set("__pactoPersona", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return "name a persona"
@@ -233,9 +236,13 @@ func main() {
 const demoReadyAfter = 4 * time.Second
 
 // readyLater is the adapter's turn after a person's request c published
-// rev: demoReadyAfter later it reports what the request added Ready and the
-// tab refolds.
+// rev: for a service with no Stage, demoReadyAfter later it reports what the
+// request added Ready and the tab refolds; a service with Stages turns Ready
+// in each environment as the promoter delivers it there.
 func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
+	if f.ask(rev, c) { // a service with Stages: Ready follows delivery (readyIn), never the publish
+		return
+	}
 	go func() {
 		time.Sleep(demoReadyAfter)
 		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, time.Now().UTC()))
@@ -360,4 +367,13 @@ func (w *orgWorld) live(period time.Duration, moved func()) {
 		})()
 		w.live(period, moved)
 	})
+}
+
+// replayingFunc is __pactoReplaying(on): boot.js brackets its replay of the
+// browser's writes with it, and the promoter steps at once in between.
+func replayingFunc(d *demoDelivery) func(js.Value, []js.Value) any {
+	return func(_ js.Value, args []js.Value) any {
+		d.Replaying(len(args) > 0 && args[0].Bool())
+		return nil
+	}
 }

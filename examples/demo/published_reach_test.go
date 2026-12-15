@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -25,6 +27,9 @@ func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	f := w.fold
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
 	tab.onRequest = func(rev fleet.RawRevision, c block.Change) {
+		if f.ask(rev, c) { // a service with Stages turns Ready as the promoter delivers it
+			return
+		}
 		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, demoNow()))
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
@@ -285,5 +290,182 @@ func TestDemoCreatedServiceLandsInItsTeamsDomain(t *testing.T) {
 	}
 	if got := inPayments(); got != before+1 {
 		t.Errorf("payments holds %d services after the publish, want %d", got, before+1)
+	}
+}
+
+// releaseDemo is reachDemo with the organization's Stages, alice signed in
+// to the promoter, and prod of payments-webhooks at level (its test Stage
+// takes everything on its own).
+func releaseDemo(t *testing.T, level delivery.Level) (http.Handler, *storyWorld) {
+	t.Helper()
+	h, w := reachDemo(t)
+	d := w.delivery
+	d.orgDelivery(time.Now())
+	d.stage(story.Test, "payments-webhooks").Status.Level = delivery.LevelAutonomous
+	d.stage(story.Prod, "payments-webhooks").Status.Level = level
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	return h, w
+}
+
+// runs is the version the Stage of svc in env runs.
+func runs(t *testing.T, d *demoDelivery, env, svc string) string {
+	t.Helper()
+	st := d.stage(env, svc)
+	r := d.Describe(t.Context(), st, st.Status.Pointer)
+	if r.Bundle == nil || r.Bundle.Contract == nil {
+		return st.Status.Pointer
+	}
+	return r.Bundle.Contract.Service.Version
+}
+
+// heldFor are the promotes held for a person on the Stage of svc in env.
+func heldFor(d *demoDelivery, env, svc string) []*delivery.OperationObject {
+	var out []*delivery.OperationObject
+	for _, o := range d.ops {
+		if o.Metadata.Namespace == env && o.Spec.Stage == svc && o.Spec.Type == delivery.TypePromote && o.Status.Phase == delivery.PhaseHeld {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// TestDemoPublishMovesOnItsOwn (cold test 3 B2): a version a person
+// publishes from the builder is the promoter's candidate: on Stages that
+// take everything on their own it moves through test, then prod, and
+// replaces the older version that waited at prod; the registry watch lists
+// it, so Delivery's Published names it.
+func TestDemoPublishMovesOnItsOwn(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAutonomous)
+	d := w.delivery
+	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := runs(t, d, story.Test, svc); got != v {
+		t.Errorf("test runs %s, want the published %s", got, v)
+	}
+	if got := runs(t, d, story.Prod, svc); got != v {
+		t.Errorf("prod runs %s, want the published %s", got, v)
+	}
+	if held := heldFor(d, story.Prod, svc); len(held) != 0 {
+		t.Errorf("prod still holds %d older promotes", len(held))
+	}
+	// what runs follows the Stages: the service page reads the published version as the one that runs
+	if cur := serviceDetail(t, h, svc).CurrentRevision; cur == nil || cur.Version != v {
+		t.Errorf("the service page reads %+v as running, want the delivered %s", cur, v)
+	}
+	if !slices.Contains(d.stage(story.Test, svc).Status.Published, d.stage(story.Test, svc).Status.Pointer) {
+		t.Errorf("the registry watch lists no %s: %v", v, d.stage(story.Test, svc).Status.Published)
+	}
+}
+
+// TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): on a Stage
+// where a person approves every change, the published version waits there
+// with the question saying why, asked of the service's team; one approval
+// delivers it.
+func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAdvise)
+	d := w.delivery
+	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := runs(t, d, story.Test, svc); got != v {
+		t.Errorf("test runs %s, want the published %s", got, v)
+	}
+	held := heldFor(d, story.Prod, svc)
+	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, "a person approves every change") ||
+		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
+		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
+	}
+	if _, err := d.Approve(t.Context(), story.Prod, held[0].Metadata.Name, delivery.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := runs(t, d, story.Prod, svc); got != v {
+		t.Errorf("prod runs %s after the approval, want %s", got, v)
+	}
+}
+
+// TestDemoApprovalSurvivesTheReplay (cold test 3 B2 follow-up): boot.js
+// replays the browser's writes into a new engine; while it does, the
+// promoter takes its steps at once, so a promote it held after the publish
+// is there, under the same name, when the person's approval of it replays.
+func TestDemoApprovalSurvivesTheReplay(t *testing.T) {
+	const svc = "payments-webhooks"
+	var queued []func()
+	run := func(replay bool) (string, string) {
+		h, w := releaseDemo(t, delivery.LevelAdvise)
+		d := w.delivery
+		d.later = func(f func()) { queued = append(queued, f) } // the tab: each step waits for its timer
+		d.Replaying(replay)
+		v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+		d.Replaying(false)
+		for _, o := range heldFor(d, story.Prod, svc) {
+			if strings.Contains(o.Status.Question, v) { // the published version's, never the older one seeded there
+				return v, o.Metadata.Name
+			}
+		}
+		return v, ""
+	}
+	if _, name := run(false); name != "" {
+		t.Fatalf("outside a replay prod held %s at once: the steps must wait", name)
+	}
+	v, name := run(true)
+	if name == "" {
+		t.Fatalf("after the replayed publish of %s, prod holds no promote for the replayed approval to find", v)
+	}
+	_, again := run(true)
+	if again != name {
+		t.Errorf("the held promote is %s in one engine and %s in the next: the replayed approval names one of them", name, again)
+	}
+}
+
+// readyEnvs are the environments the adapter reported svc's postgresql Ready in.
+func readyEnvs(w *storyWorld, svc string) []string {
+	var out []string
+	for _, r := range w.fold.ready {
+		if r.Service == svc && r.Name == "postgresql" && r.Phase == "Ready" && !slices.Contains(out, r.Environment) {
+			out = append(out, r.Environment)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestDemoRequestReadyFollowsDelivery (cold test 3 C3): what a request adds
+// is Ready in an environment only once the revision that adds it is
+// delivered there: nothing before the promoter moves it, test once test
+// runs it, prod once a person delivered it to prod.
+func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAdvise)
+	d := w.delivery
+	var queued []func()
+	d.later = func(f func()) { queued = append(queued, f) }
+	drain := func() {
+		for len(queued) > 0 {
+			f := queued[0]
+			queued = queued[1:]
+			f()
+		}
+	}
+	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := readyEnvs(w, svc); len(got) != 0 {
+		t.Fatalf("%s is delivered nowhere yet, and its database reads Ready in %v", v, got)
+	}
+	drain()
+	if got := readyEnvs(w, svc); !slices.Equal(got, []string{story.Test}) {
+		t.Fatalf("test runs %s, prod waits for a person: Ready in %v, want test only", v, got)
+	}
+	var held string
+	for _, o := range heldFor(d, story.Prod, svc) {
+		if strings.Contains(o.Status.Question, v) {
+			held = o.Metadata.Name
+		}
+	}
+	if _, err := d.Approve(t.Context(), story.Prod, held, delivery.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	drain()
+	if got := readyEnvs(w, svc); !slices.Equal(got, []string{story.Prod, story.Test}) {
+		t.Errorf("prod runs %s too: Ready in %v, want prod and test", v, got)
 	}
 }

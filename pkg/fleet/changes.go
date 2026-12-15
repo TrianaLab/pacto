@@ -103,10 +103,11 @@ func sortChrono(recs []*ContractRevision) {
 	})
 }
 
-// revisionRecords is the snapshot record of each of revs.
+// revisionRecords is the snapshot record of each of revs a preview did not
+// publish: the version and change histories name the service's versions only.
 func (q *Query) revisionRecords(revs []*ContractRevision) []*ContractRevision {
 	recs := make([]*ContractRevision, 0, len(revs))
-	for _, r := range revs {
+	for _, r := range withoutPreviews(revs) {
 		recs = append(recs, q.snap.Revisions[r.Key])
 	}
 	return recs

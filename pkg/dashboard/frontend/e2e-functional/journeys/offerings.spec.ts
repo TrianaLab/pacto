@@ -56,10 +56,14 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(view(page).locator('.rq-steps li')).toHaveText(['Requested', 'Approved', 'Creating', 'Ready']);
     await expect(view(page).locator('[data-rq-at]'), 'a published request is creating until the provider reports Ready').toHaveAttribute('data-rq-at', /Creating|Ready/);
     expect(c.n(), 'REQUEST A DATABASE in 7 clicks or fewer').toBeLessThanOrEqual(7);
-    // J3: the service uses it at once, and How it is built answers how without #/interfaces or #/adapters
+    // J3: the service uses it at once, as a data box with its own page (cold test 3, M11), which names its offering; How it
+    // is built answers how without #/interfaces or #/adapters
     await c.click(view(page).locator('[data-rq-open]'));
-    await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first(), `${NO_PG} uses PostgreSQL`).toBeVisible({ timeout: 30_000 });
-    await c.click(view(page).locator('#svc-infra a[href="#/offerings/postgresql"]').first());
+    const box = view(page).locator(`#svc-infra a[href="#/services/${NO_PG}/data/${OFFER}"]`).first();
+    await expect(box, `${NO_PG} uses PostgreSQL, as a data box`).toBeVisible({ timeout: 30_000 });
+    await c.click(box);
+    await expect(page).toHaveURL(new RegExp(`#/services/${NO_PG}/data/`));
+    await c.click(view(page).locator(`a[href="#/offerings/${OFFER}"]`).first());
     await expect(title(page)).toHaveText(OFFER);
     await c.click(view(page).locator('.tabs a', { hasText: 'How it is built' }));
     await expect(view(page).locator('#impl-h'), 'one interface and its adapters').toContainText(/1 interface · \d+ adapters?/);
