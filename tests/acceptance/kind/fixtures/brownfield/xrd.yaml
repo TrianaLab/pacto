@@ -4,7 +4,7 @@
 # proves Pacto infers an offering from it (slug xpostgres, the lowercased
 # kind) and provisions through it without changing it. It holds what the
 # canonical postgresql interface's core needs under its own names (version,
-# backupRetentionDays, backupBucket, restore, status secretName and
+# backupRetentionDays, backupBucket, backup, restore, status secretName and
 # restored), its own tier, and Compositions that write username for user
 # and serve small and large only: the adapter CI9 drafts from it maps
 # them (fields, outputs.keyMap, partial class coverage).
@@ -32,6 +32,7 @@ spec:
               version: {type: string, enum: ["16", "17"], default: "17"}
               backupRetentionDays: {type: integer, minimum: 1, maximum: 35, default: 7}
               backupBucket: {type: string, maxLength: 63}
+              backup: {type: string, maxLength: 63}
               tier: {type: string, enum: [bronze, silver], default: bronze}
               restore:
                 type: object
