@@ -115,7 +115,7 @@ describe('the catalog pages', () => {
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
     expect(document.querySelector('.pager')).toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (299)');
-    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more: pacto fleet entities --kind offering');
+    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared: pacto fleet entities --kind offering');
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
