@@ -873,3 +873,32 @@ func TestProvisionedObjects(t *testing.T) {
 		t.Error("too many objects accepted")
 	}
 }
+
+func TestValidateProvisionedBoundsStatus(t *testing.T) {
+	base := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}
+	full := map[string]string{}
+	for i := range MaxProvisionStatus {
+		full[fmt.Sprintf("endpoints.e%d", i)] = "https://e.example.io:443"
+	}
+	base.Status = full
+	if err := ValidateProvisioned(base); err != nil {
+		t.Errorf("%d status values refused: %v", MaxProvisionStatus, err)
+	}
+	more := maps.Clone(full)
+	more["endpoints.one-more"] = "x"
+	for name, st := range map[string]map[string]string{
+		"17 values":       more,
+		"513 bytes":       {"endpoints.otlp": strings.Repeat("a", MaxProvisionStatusBytes+1)},
+		"credentials":     {"endpoints.otlp": "https://user:secret@otlp.example.io"},
+		"not printable":   {"endpoints.otlp": "a\x1b[31m"},
+		"path with value": {"endpoints otlp=1": "x"},
+	} {
+		base.Status = st
+		if err := ValidateProvisioned(base); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if !ValidStatusValue(strings.Repeat("a", MaxProvisionStatusBytes)) || ValidStatusValue("ftp://u:p@h") {
+		t.Error("ValidStatusValue disagrees with the bounds")
+	}
+}

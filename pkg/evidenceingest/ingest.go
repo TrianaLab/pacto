@@ -985,6 +985,9 @@ type ProvisioningDTO struct {
 	// Objects are the native objects the resource composed (see
 	// evidence.ProvisionedObject).
 	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
+	// Status are the report's status values (see
+	// evidence.ProvisionedObservation).
+	Status map[string]string `json:"status,omitempty"`
 }
 
 // UsageDTO is one provider-reported usage observation: what the resource a
@@ -1159,7 +1162,7 @@ func appendResourceReports(out *TargetsResponse, rec Record, budget int) int {
 			Provider: p.Provider, ExternalRef: p.ExternalRef, Phase: string(p.Phase), Outcome: string(o.Outcome),
 			EvidenceAt: es.ObservedAt, AcceptedAt: rec.AcceptedAt, UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap,
 			ConnectionSecret: p.ConnectionSecret,
-			ExpiresAt:        p.ExpiresAt, Reason: p.Reason, Cluster: p.Cluster, Composed: p.Composed, Objects: p.Objects,
+			ExpiresAt:        p.ExpiresAt, Reason: p.Reason, Cluster: p.Cluster, Composed: p.Composed, Objects: p.Objects, Status: p.Status,
 		})
 	}
 	return budget

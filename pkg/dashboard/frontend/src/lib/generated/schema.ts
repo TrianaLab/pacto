@@ -8651,6 +8651,9 @@ export interface components {
             serviceKey: string;
             source: string;
             sourceKind?: string;
+            status?: {
+                [key: string]: string;
+            };
             usageNotReported?: boolean;
             verified: boolean;
             wrap?: string;

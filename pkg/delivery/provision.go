@@ -367,8 +367,9 @@ type request struct {
 	// adapter and adapterDigest name the adapter an implementing offering
 	// binds for the request, and composition the Composition it picks.
 	adapter, adapterDigest, composition string
-	ext                                 map[string]any // the bound adapter's extensions schema
-	dropped                             []string       // the consumer's extension keys of adapters not bound here
+	ext                                 map[string]any    // the bound adapter's extensions schema
+	dropped                             []string          // the consumer's extension keys of adapters not bound here
+	status                              map[string]string // the XR status path of each status value the adapter reports (intentStatus)
 }
 
 // tierAt is the tier of the value at path in r's values: a field under
@@ -555,6 +556,9 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		// ponytail: an unreadable schema reads every field as contract tier,
 		// the safe direction; P2's pacto.parameters gate turns it Unknown.
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
+	}
+	if r.Interface != nil && r.Interface.Contract != nil {
+		req.status = intentStatus(r.Interface.Contract.Interface, req.binding, req.doc)
 	}
 	return req, ""
 }

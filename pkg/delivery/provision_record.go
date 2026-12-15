@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // PredicateProvisionIntent is a signed provision intent: the resource changes
@@ -42,6 +43,12 @@ type ProvisionIntentChange struct {
 	// offering gives its keys to the workload. The adapter reports it so the
 	// fleet can read whether the workload references it.
 	ConnectionSecret string `json:"connectionSecret,omitempty"`
+	// Status is the XR status path, by core status path, of each status
+	// value the adapter reports once Ready: the paths the offering's
+	// interface declares in outputs.status, through the binding's
+	// projection, never one its core marks secret. A use's x-pacto-fills
+	// reads them from the signed report.
+	Status map[string]string `json:"status,omitempty"`
 }
 
 // ProvisionIntent is delivery.pacto.trianalab.io/provision-intent/v1: the
@@ -196,6 +203,7 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 			}
 			ic.Values = r.values
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
+			ic.Status = r.status
 			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment), c.Configuration); conn != nil {
 				ic.ConnectionSecret = conn.Secret
 			}
@@ -236,6 +244,33 @@ func intentOutputs(b *producer.Binding, serviceAccount string) (creates []string
 		sa = serviceAccount
 	}
 	return creates, sa
+}
+
+// intentStatus is the XR status path each status path the interface ci
+// declares is read from: the binding b's projection, else the path itself.
+// A path the core schema doc marks secret (schemax.SensitivePaths), or one
+// under such a path, is left out. Nil when ci is nil or declares none.
+func intentStatus(ci *contract.CanonicalInterface, b *producer.Binding, doc any) map[string]string {
+	if ci == nil {
+		return nil
+	}
+	root, _ := doc.(map[string]any)
+	secret := schemax.SensitivePaths(root)
+	var out map[string]string
+	for _, s := range ci.Outputs.Status {
+		if slices.ContainsFunc(secret, func(p string) bool { return s.Path == p || strings.HasPrefix(s.Path, p+".") }) {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		at := s.Path
+		if b != nil {
+			at = cmp.Or(b.Outputs.Status[s.Path], s.Path)
+		}
+		out[s.Path] = at
+	}
+	return out
 }
 
 // ProvisionIntentStatement is an in-toto Statement v1 carrying a provision

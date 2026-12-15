@@ -152,6 +152,9 @@ func TestProvisionPicksTheAdapterPerEnvironment(t *testing.T) {
 		if len(ext) != 1 || mine["region"] == nil {
 			t.Fatalf("%s: values %v", env, reqs["database"].values)
 		}
+		if st := reqs["database"].status; st["secretName"] != "secretName" || len(st) != 2 {
+			t.Fatalf("%s: the adapter reports the interface's status paths: %v", env, st)
+		}
 		if _, set := mine["instanceClass"]; set != (env == "production") {
 			t.Fatalf("%s: the awsRds extension lands only where aws-rds is bound: %v", env, ext)
 		}

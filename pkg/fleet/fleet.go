@@ -2171,6 +2171,9 @@ type ProvisioningRecord struct {
 	Composed []string `json:"composed,omitempty" maxItems:"50"`
 	// Objects are the report's native objects, each with one condition.
 	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
+	// Status are the report's values at the status paths its interface
+	// declares, by core status path: what a use's x-pacto-fills reads.
+	Status map[string]string `json:"status,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

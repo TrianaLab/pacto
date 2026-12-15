@@ -2162,6 +2162,7 @@ pacto evidence provisioned [flags]
       --phase string                       provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
       --provider string                    provider slug (lowercase letters, digits and hyphens)
       --reason string                      why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)
+      --status stringToString              status value at a path the offering's interface declares in outputs.status, as path=value (at most 16 values of 512 bytes, never a URL with credentials); a use's x-pacto-fills reads it (default [])
       --subject string                     EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
       --usage-not-reported[=true|false]    state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```

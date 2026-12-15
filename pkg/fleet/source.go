@@ -478,6 +478,9 @@ type RawProvisioning struct {
 	ContractRef string
 	// Objects are the native objects the resource composed.
 	Objects []evidence.ProvisionedObject
+	// Status are the report's status values (see
+	// [evidence.ProvisionedObservation]).
+	Status map[string]string
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

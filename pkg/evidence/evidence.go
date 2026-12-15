@@ -225,6 +225,26 @@ type ProvisionedObservation struct {
 	// Objects are the native objects the resource composed, each with one
 	// condition, at most [MaxProvisionObjects].
 	Objects []ProvisionedObject `json:"objects,omitempty"`
+	// Status are the values the resource's status holds at the paths its
+	// interface declares in outputs.status, by core status path: never a
+	// path its schema marks secret, at most [MaxProvisionStatus] values of
+	// at most [MaxProvisionStatusBytes] bytes each. A use's x-pacto-fills
+	// reads them.
+	Status map[string]string `json:"status,omitempty"`
+}
+
+// Bounds on the status values of one provisioning report.
+const (
+	MaxProvisionStatus      = 16
+	MaxProvisionStatusBytes = 512
+)
+
+// ValidStatusValue reports whether v fits in a provisioning report's
+// status: printable, at most MaxProvisionStatusBytes bytes and never a URL
+// with credentials.
+func ValidStatusValue(v string) bool {
+	return len(v) <= MaxProvisionStatusBytes && !credentialURL.MatchString(v) &&
+		!strings.ContainsFunc(v, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 // MaxProvisionComposed bounds the composed objects of one provisioning
@@ -451,6 +471,9 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 	if err := validProvisionedObjects(p.Objects); err != nil {
 		return err
 	}
+	if err := validProvisionStatus(p.Status); err != nil {
+		return err
+	}
 	if err := validProvisionReason(p.Reason); err != nil {
 		return err
 	}
@@ -493,6 +516,23 @@ func validProvisionedObjects(objs []ProvisionedObject) error {
 	for _, o := range objs {
 		if err := o.Validate(); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// validProvisionStatus bounds a provisioning report's status values: at
+// most MaxProvisionStatus, each at a dot path and a ValidStatusValue.
+func validProvisionStatus(status map[string]string) error {
+	if len(status) > MaxProvisionStatus {
+		return fmt.Errorf("%d status values exceed the limit of %d", len(status), MaxProvisionStatus)
+	}
+	for k, v := range status {
+		switch {
+		case !mismatchPath.MatchString(k):
+			return fmt.Errorf("status path %q must be a dot path of at most 253 bytes", k)
+		case !ValidStatusValue(v):
+			return fmt.Errorf("status %s must be printable text of at most %d bytes with no URL credentials", k, MaxProvisionStatusBytes)
 		}
 	}
 	return nil

@@ -89,6 +89,7 @@ func TargetsCollection(source string, data []byte) (*fleet.Collection, error) {
 			Cluster:          p.Cluster, Objects: p.Objects,
 			Composed:    p.Composed,
 			ContractRef: p.ContractRef,
+			Status:      p.Status,
 		})
 	}
 
