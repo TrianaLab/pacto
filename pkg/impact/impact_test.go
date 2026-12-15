@@ -1585,8 +1585,8 @@ func providerNext(provider string, cfgs ...string) *contract.Contract {
 // uses the changed service is listed Via service_reference with the
 // cluster its target runs in.
 func TestImpactNamesServiceReferenceConsumersWithCluster(t *testing.T) {
-	snap := useSnap(t, "otlp", "backend", "obs-platform", "lgtm", "checkout", "obs-platform@ops")
-	res := Analyze(context.Background(), providerNext("obs-platform", "lgtm"), providerNext("obs-platform", "lgtm", "spare"), fstest.MapFS{}, fstest.MapFS{}, snap, Options{})
+	snap := useSnap(t, "otlp", "backend", "obs-platform", "stack", "checkout", "obs-platform@ops")
+	res := Analyze(context.Background(), providerNext("obs-platform", "stack"), providerNext("obs-platform", "stack", "spare"), fstest.MapFS{}, fstest.MapFS{}, snap, Options{})
 	if len(res.Consumers) != 1 {
 		t.Fatalf("consumers %+v", res.Consumers)
 	}
@@ -1611,7 +1611,7 @@ func TestGatewayRoutesGainImpactEdges(t *testing.T) {
 // that no longer serves the used name breaks the consumer, which a named
 // configuration gone breaks too; a use that cannot be read is unknown.
 func TestImpactRemovingTheServingConfigurationBreaksItsUsers(t *testing.T) {
-	old := providerNext("obs-platform", "lgtm")
+	old := providerNext("obs-platform", "stack")
 	for name, tc := range map[string]struct {
 		value   string
 		next    *contract.Contract
@@ -1619,11 +1619,11 @@ func TestImpactRemovingTheServingConfigurationBreaksItsUsers(t *testing.T) {
 		note    string
 	}{
 		"dropped":           {"obs-platform", providerNext("obs-platform"), CompatibilityIncompatible, "obs-platform@1.1.0 no longer serves otlp, which telemetry.backend uses"},
-		"named gone":        {"obs-platform/lgtm", providerNext("obs-platform", "spare"), CompatibilityIncompatible, "no longer serves otlp"},
-		"named kept":        {"obs-platform/lgtm", providerNext("obs-platform", "lgtm"), CompatibilityCompatible, ""},
+		"named gone":        {"obs-platform/stack", providerNext("obs-platform", "spare"), CompatibilityIncompatible, "no longer serves otlp"},
+		"named kept":        {"obs-platform/stack", providerNext("obs-platform", "stack"), CompatibilityCompatible, ""},
 		"another serves it": {"obs-platform", providerNext("obs-platform", "spare"), CompatibilityCompatible, ""},
 	} {
-		snap := useSnap(t, "otlp", "backend", "obs-platform", "lgtm", "checkout", tc.value)
+		snap := useSnap(t, "otlp", "backend", "obs-platform", "stack", "checkout", tc.value)
 		res := Analyze(context.Background(), old, tc.next, fstest.MapFS{}, fstest.MapFS{}, snap, Options{})
 		if len(res.Consumers) != 1 || res.Consumers[0].CompatibilityVerdict != tc.verdict || !strings.Contains(res.Consumers[0].Note, tc.note) ||
 			!slices.Equal(res.Consumers[0].Clusters, []string{"uid-b"}) {
@@ -1634,7 +1634,7 @@ func TestImpactRemovingTheServingConfigurationBreaksItsUsers(t *testing.T) {
 
 // TestUsesVerdictUnread: a use whose slot no longer reads is unknown.
 func TestUsesVerdictUnread(t *testing.T) {
-	snap := useSnap(t, "otlp", "backend", "obs-platform", "lgtm", "checkout", "obs-platform")
+	snap := useSnap(t, "otlp", "backend", "obs-platform", "stack", "checkout", "obs-platform")
 	v, note := usesVerdict(snap, []fleet.Relationship{{Type: fleet.RelationshipServiceRef, FromRevision: "gone", Via: "telemetry.backend"}}, providerNext("obs-platform"))
 	if v != CompatibilityUnknown || !strings.Contains(note, "the use at telemetry.backend was not read") {
 		t.Fatalf("%s %s", v, note)

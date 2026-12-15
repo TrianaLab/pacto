@@ -247,8 +247,8 @@ func otlpRegistry() *fakeRegistry {
 	return reg.add(Block{Ref: Ref{Repo: "reg.io/acme/collector", Digest: "sha256:col"}, Kind: KindOffering, Name: "collector",
 		Params: schemax.Doc{"properties": map[string]any{"backend": map[string]any{schemax.ServiceKeyword: "otlp"}}}}).
 		add(Block{Ref: Ref{Repo: "reg.io/acme/telemetry-store", Digest: "sha256:obs"}, Kind: KindInterface, Name: "telemetry-store", Files: map[string][]byte{"pacto.yaml": []byte(obsIface)}}).
-		add(svc("obs-platform", obsService("obs-platform", "payments/checkout, payments/checkout@dev, payments/checkout@prod", "lgtm"))).
-		add(svc("obs-two", obsService("obs-two", "payments/checkout", "lgtm", "spare")))
+		add(svc("obs-platform", obsService("obs-platform", "payments/checkout, payments/checkout@dev, payments/checkout@prod", "stack"))).
+		add(svc("obs-two", obsService("obs-two", "payments/checkout", "stack", "spare")))
 }
 
 // planUse plans checkout with backend set to backend over otlpRegistry.
@@ -261,8 +261,8 @@ func planUse(t *testing.T, backend string) (Plan, error) {
 func TestParseUseValue(t *testing.T) {
 	for v, want := range map[string]UseValue{
 		"obs-platform@ops": {Service: "obs-platform", Environment: "ops"},
-		"obs/lgtm":         {Service: "obs", Configuration: "lgtm"},
-		"obs/lgtm@dev":     {Service: "obs", Configuration: "lgtm", Environment: "dev"},
+		"obs/stack":        {Service: "obs", Configuration: "stack"},
+		"obs/stack@dev":    {Service: "obs", Configuration: "stack", Environment: "dev"},
 		"obs":              {Service: "obs"},
 	} {
 		if got, err := ParseUseValue(v); err != nil || got != want || got.String() != v {
@@ -272,7 +272,7 @@ func TestParseUseValue(t *testing.T) {
 	if _, err := ParseUseValue("obs@1.2.0"); err == nil || !strings.Contains(err.Error(), "an environment name goes after @; the use pins the revision itself") {
 		t.Errorf("a version: %v", err)
 	}
-	for _, v := range []string{"", "obs@", "obs/", "/lgtm", "obs/a/b", "obs@a@b"} {
+	for _, v := range []string{"", "obs@", "obs/", "/stack", "obs/a/b", "obs@a@b"} {
 		if _, err := ParseUseValue(v); err == nil {
 			t.Errorf("%q parsed", v)
 		}
@@ -308,7 +308,7 @@ func TestUseNamesAServiceThatServesNothing(t *testing.T) {
 func TestUseAmbiguousServedNameAsksForConfiguration(t *testing.T) {
 	_, err := planUse(t, "obs-two")
 	var r *refusal.Refusal
-	if !errors.As(err, &r) || r.Code != refusal.ParameterOutOfRange || !strings.Contains(r.Message, "obs-two has 2 configurations that serve otlp (lgtm, spare): write obs-two/<configuration>") {
+	if !errors.As(err, &r) || r.Code != refusal.ParameterOutOfRange || !strings.Contains(r.Message, "obs-two has 2 configurations that serve otlp (stack, spare): write obs-two/<configuration>") {
 		t.Fatalf("%v", err)
 	}
 	if p, err := planUse(t, "obs-two/spare"); err != nil || len(p.Impact) != 1 || !strings.Contains(p.Impact[0].Why, "pins it at sha256:obs-two") {
@@ -367,7 +367,7 @@ func TestNoAllowServesOnlyItsOwnService(t *testing.T) {
 	reg := otlpRegistry().
 		add(Block{Ref: Ref{Repo: "reg.io/acme/private-store", Digest: "sha256:priv"}, Kind: KindInterface, Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(obsIface, ", allow: ingest.allow", "", 1))}}).
 		add(Block{Ref: Ref{Repo: "reg.io/acme/obs-private", Digest: "sha256:obs-private"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(
-			strings.ReplaceAll(obsService("obs-private", "payments/checkout", "lgtm"), "telemetry-store:1.0.0@sha256:obs", "private-store:1.0.0@sha256:priv"))}})
+			strings.ReplaceAll(obsService("obs-private", "payments/checkout", "stack"), "telemetry-store:1.0.0@sha256:obs", "private-store:1.0.0@sha256:priv"))}})
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: checkoutService("obs-private")}}, Registry: reg})
 	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
 	var r *refusal.Refusal
@@ -380,7 +380,7 @@ func TestNoAllowServesOnlyItsOwnService(t *testing.T) {
 // holding obs-x, whose allow list is allow.
 func allowPlan(t *testing.T, allow, backend, envs string) error {
 	t.Helper()
-	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", allow, "lgtm"))}})
+	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", allow, "stack"))}})
 	decl := strings.Replace(checkoutService(backend), "[{name: prod}, {name: dev}]", envs, 1)
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
 	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
@@ -421,7 +421,7 @@ func TestUseNotAllowedMessage(t *testing.T) {
 		t.Fatalf("no environment: %v", err)
 	}
 	decl := strings.Replace(checkoutService("obs-x"), ", domain: payments", "", 1)
-	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", "payments/checkout", "lgtm"))}})
+	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", "payments/checkout", "stack"))}})
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
 	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); !errors.As(err, &r) || r.Message != "obs-x does not allow checkout in prod" {
 		t.Fatalf("no domain: %v", err)

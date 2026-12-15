@@ -398,7 +398,7 @@ func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
 	if err := plan(dropped, otlpRegistry(), nil, errors.New("down")); !refusedWith(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "could not be read: down") {
 		t.Fatalf("unread uses: %v", err)
 	}
-	if err := plan(obsService("obs-platform", "payments/checkout", "lgtm"), otlpRegistry(), []Use{checkout}, nil); err != nil {
+	if err := plan(obsService("obs-platform", "payments/checkout", "stack"), otlpRegistry(), []Use{checkout}, nil); err != nil {
 		t.Fatalf("kept: %v", err)
 	}
 	if err := plan(dropped, otlpRegistry(), []Use{{Service: "billing", Serves: "logs", Via: "a.b"}}, nil); err != nil {

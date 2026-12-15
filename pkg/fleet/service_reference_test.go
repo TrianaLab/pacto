@@ -22,7 +22,7 @@ func usesFleet(t *testing.T, backend string) *FleetSnapshot {
 	collector := svc24("collector", "1.0.0", "collector")
 	collector.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "s.json", Required: true}}
 	obs := svc24("obs-platform", "1.0.0", "")
-	obs.Configurations = []contract.Configuration{{Name: "lgtm", Ref: "oci://" + acme + "/telemetry-store@" + testDigest(acme, "telemetry-store", "1.0.0"), Required: true}}
+	obs.Configurations = []contract.Configuration{{Name: "stack", Ref: "oci://" + acme + "/telemetry-store@" + testDigest(acme, "telemetry-store", "1.0.0"), Required: true}}
 	checkout := svc24("checkout", "1.0.0", "")
 	checkout.Configurations = []contract.Configuration{
 		{Name: "telemetry", Ref: "oci://" + acme + "/collector@" + testDigest(acme, "collector", "1.0.0"), Required: true, Values: map[string]any{"backend": backend}},
@@ -93,13 +93,13 @@ func TestServiceReferenceIsAConsumesEdge(t *testing.T) {
 // its configurations resolve to, directly or through an offering; a use
 // that cannot be read says why.
 func TestServesAndUsedName(t *testing.T) {
-	snap := usesFleet(t, "obs-platform/lgtm")
+	snap := usesFleet(t, "obs-platform/stack")
 	ref := serviceRefs(snap)[0]
-	if serves, cfg, _ := UsedName(snap, ref); serves != "otlp" || cfg != "lgtm" {
+	if serves, cfg, _ := UsedName(snap, ref); serves != "otlp" || cfg != "stack" {
 		t.Fatalf("%q %q", serves, cfg)
 	}
 	obs := NewestRevision(snap, snap.Services[NewServiceKeyDomain(acme, "obs-platform")], func(*ContractRevision) bool { return true })
-	if got := Serves(snap, obs.Contract); len(got["otlp"]) != 1 || got["otlp"][0] != "lgtm" {
+	if got := Serves(snap, obs.Contract); len(got["otlp"]) != 1 || got["otlp"][0] != "stack" {
 		t.Fatalf("serves %v", got)
 	}
 	offering := svc24("store", "1.0.0", "store")
