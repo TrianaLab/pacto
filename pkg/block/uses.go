@@ -97,7 +97,7 @@ func (k *Kernel) uses(ctx context.Context, p Plan) useRead {
 			continue
 		}
 		for _, s := range schemax.Slots(b.Params) {
-			if v, set := slotValue(cfg, s).(string); set && s.Kind == schemax.SlotUse {
+			if v, set := s.Value(cfg.Values).(string); set && s.Kind == schemax.SlotUse {
 				k.use(ctx, p, c, cfg, s, v, &out)
 			}
 		}
@@ -209,17 +209,11 @@ func Admits(serve contract.InterfaceServe, values map[string]any, provider, doma
 // declares, read from the resolved contract.
 const familyGateway = "gateway"
 
-// slotValue is the value cfg sets at slot s, nil when it sets none.
-func slotValue(cfg contract.Configuration, s schemax.Slot) any {
-	v, _ := valueAt(cfg.Values, strings.Split(s.Path, "."))
-	return v
-}
-
 // usedServices are the services the uses cfg sets name, in slot order.
 func usedServices(cfg contract.Configuration, slots []schemax.Slot) []string {
 	var out []string
 	for _, s := range slots {
-		if v, ok := slotValue(cfg, s).(string); ok && s.Kind == schemax.SlotUse {
+		if v, ok := s.Value(cfg.Values).(string); ok && s.Kind == schemax.SlotUse {
 			if u, err := ParseUseValue(v); err == nil {
 				out = append(out, u.Service)
 			}

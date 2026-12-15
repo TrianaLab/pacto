@@ -32,6 +32,17 @@ type Slot struct {
 	Description string
 }
 
+// Value is the value values (a configuration's values) set at s, nil when
+// they set none.
+func (s Slot) Value(values map[string]any) any {
+	var v any = values
+	for seg := range strings.SplitSeq(s.Path, ".") {
+		m, _ := v.(map[string]any)
+		v = m[seg]
+	}
+	return v
+}
+
 // Slots are the needs and uses of doc, a core schema, following properties
 // at any depth, sorted by Path; nil when it has none.
 func Slots(doc any) []Slot {

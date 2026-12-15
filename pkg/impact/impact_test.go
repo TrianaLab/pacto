@@ -2,6 +2,7 @@ package impact
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -1526,5 +1527,116 @@ func TestConfigRefVerdictInferredOfferingIsUnknown(t *testing.T) {
 	v, note := revisionConfigRefVerdict(rev, []string{"db"}, &contract.Bundle{Contract: pc, FS: fsys})
 	if v != CompatibilityUnknown || !strings.Contains(note, "inferred") {
 		t.Fatalf("got %s %q", v, note)
+	}
+}
+
+// useSnap holds an interface serving served, an offering whose slot uses
+// it, provider (one configuration of the interface, named cfg), consumer
+// (a configuration of the offering whose slot is value) and the
+// consumer's target in cluster uid-b, beside another in uid-a.
+func useSnap(t *testing.T, served, slot, provider, cfg, consumer, value string) *fleet.FleetSnapshot {
+	t.Helper()
+	iface := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "iface", Version: "1.0.0"},
+		Interface: &contract.CanonicalInterface{Serves: []contract.InterfaceServe{{Name: served, Allow: contract.ServeAllowAny}}}}
+	offering := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "offering", Version: "1.0.0", Offering: "offering"},
+		Configurations: []contract.Configuration{{Name: "provisioning", Schema: "s.json"}}}
+	schema := `{"type":"object","properties":{"` + slot + `":{"type":"string","x-pacto-service":"` + served + `"}}}`
+	prov := providerNext(provider)
+	prov.Service.Version = "1.0.0"
+	prov.Configurations = []contract.Configuration{{Name: cfg, Ref: "oci://x/iface@" + hexDigest("iface")}}
+	cons := svcContract(consumer, "1.0.0", contract.Owner{Team: "payments"})
+	cons.PactoVersion = "2.6"
+	cons.Configurations = []contract.Configuration{{Name: "telemetry", Ref: "oci://x/offering@" + hexDigest("offering"), Values: map[string]any{slot: value}}}
+	rev := func(c *contract.Contract, fsys fstest.MapFS) fleet.RawRevision {
+		if fsys == nil {
+			fsys = fstest.MapFS{}
+		}
+		name := c.Service.Name
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fsys}, Domain: "x", Digest: hexDigest(name), RequestedRef: "oci://x/" + name + ":1.0.0"}
+	}
+	target := func(name, cluster string) fleet.RawTarget {
+		return fleet.RawTarget{Scope: "dev", Kind: "deployment", Name: name, Service: name, Domain: "x", Digest: hexDigest(name), Compliance: fleet.StatusCompliant,
+			EvidenceAt: fresh(), Labels: map[string]string{fleet.TargetEnvironmentLabel: "dev"}, Cluster: &fleet.Cluster{ID: cluster, Name: cluster}}
+	}
+	col := &fleet.Collection{Revisions: []fleet.RawRevision{rev(iface, nil), rev(offering, fstest.MapFS{"s.json": {Data: []byte(schema)}}), rev(prov, nil), rev(cons, nil)},
+		Targets: []fleet.RawTarget{target(consumer, "uid-b"), target(provider, "uid-a")}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("test", "memory", col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+// hexDigest is the digest useSnap gives the revision of name.
+func hexDigest(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+
+// providerNext is provider at 1.1.0 with configurations cfgs, each of the
+// interface.
+func providerNext(provider string, cfgs ...string) *contract.Contract {
+	c := svcContract(provider, "1.1.0", contract.Owner{Team: "platform"})
+	c.PactoVersion = "2.6"
+	for _, n := range cfgs {
+		c.Configurations = append(c.Configurations, contract.Configuration{Name: n, Ref: "oci://x/iface@" + hexDigest("iface")})
+	}
+	return c
+}
+
+// TestImpactNamesServiceReferenceConsumersWithCluster: a consumer that
+// uses the changed service is listed Via service_reference with the
+// cluster its target runs in.
+func TestImpactNamesServiceReferenceConsumersWithCluster(t *testing.T) {
+	snap := useSnap(t, "otlp", "backend", "obs-platform", "lgtm", "checkout", "obs-platform@ops")
+	res := Analyze(context.Background(), providerNext("obs-platform", "lgtm"), providerNext("obs-platform", "lgtm", "spare"), fstest.MapFS{}, fstest.MapFS{}, snap, Options{})
+	if len(res.Consumers) != 1 {
+		t.Fatalf("consumers %+v", res.Consumers)
+	}
+	c := res.Consumers[0]
+	if c.Service != "checkout" || !slices.Contains(c.Via, fleet.RelationshipServiceRef) || !slices.Equal(c.Clusters, []string{"uid-b"}) ||
+		c.CompatibilityVerdict != CompatibilityCompatible || c.Provenance != fleet.ProvenanceDeclared {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// TestGatewayRoutesGainImpactEdges: a route naming a gateway service is
+// one of its consumers.
+func TestGatewayRoutesGainImpactEdges(t *testing.T) {
+	snap := useSnap(t, "gateway", "gateway", "shared-gateway", "gateway", "orders", "shared-gateway")
+	res := Analyze(context.Background(), providerNext("shared-gateway", "gateway"), providerNext("shared-gateway"), fstest.MapFS{}, fstest.MapFS{}, snap, Options{})
+	if len(res.Consumers) != 1 || res.Consumers[0].Service != "orders" || !slices.Equal(res.Consumers[0].Via, []string{fleet.RelationshipServiceRef}) {
+		t.Fatalf("%+v", res.Consumers)
+	}
+}
+
+// TestImpactRemovingTheServingConfigurationBreaksItsUsers: a new revision
+// that no longer serves the used name breaks the consumer, which a named
+// configuration gone breaks too; a use that cannot be read is unknown.
+func TestImpactRemovingTheServingConfigurationBreaksItsUsers(t *testing.T) {
+	old := providerNext("obs-platform", "lgtm")
+	for name, tc := range map[string]struct {
+		value   string
+		next    *contract.Contract
+		verdict string
+		note    string
+	}{
+		"dropped":           {"obs-platform", providerNext("obs-platform"), CompatibilityIncompatible, "obs-platform@1.1.0 no longer serves otlp, which telemetry.backend uses"},
+		"named gone":        {"obs-platform/lgtm", providerNext("obs-platform", "spare"), CompatibilityIncompatible, "no longer serves otlp"},
+		"named kept":        {"obs-platform/lgtm", providerNext("obs-platform", "lgtm"), CompatibilityCompatible, ""},
+		"another serves it": {"obs-platform", providerNext("obs-platform", "spare"), CompatibilityCompatible, ""},
+	} {
+		snap := useSnap(t, "otlp", "backend", "obs-platform", "lgtm", "checkout", tc.value)
+		res := Analyze(context.Background(), old, tc.next, fstest.MapFS{}, fstest.MapFS{}, snap, Options{})
+		if len(res.Consumers) != 1 || res.Consumers[0].CompatibilityVerdict != tc.verdict || !strings.Contains(res.Consumers[0].Note, tc.note) ||
+			!slices.Equal(res.Consumers[0].Clusters, []string{"uid-b"}) {
+			t.Errorf("%s: %s %+v", name, res.Classification, res.Consumers)
+		}
+	}
+}
+
+// TestUsesVerdictUnread: a use whose slot no longer reads is unknown.
+func TestUsesVerdictUnread(t *testing.T) {
+	snap := useSnap(t, "otlp", "backend", "obs-platform", "lgtm", "checkout", "obs-platform")
+	v, note := usesVerdict(snap, []fleet.Relationship{{Type: fleet.RelationshipServiceRef, FromRevision: "gone", Via: "telemetry.backend"}}, providerNext("obs-platform"))
+	if v != CompatibilityUnknown || !strings.Contains(note, "the use at telemetry.backend was not read") {
+		t.Fatalf("%s %s", v, note)
 	}
 }

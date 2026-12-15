@@ -56,3 +56,12 @@ func TestSlotsNilForNoSlots(t *testing.T) {
 		t.Fatal("nil doc read slots")
 	}
 }
+
+func TestSlotValue(t *testing.T) {
+	values := map[string]any{"backend": "obs", "ui": map[string]any{"route": "web"}, "flat": "x"}
+	for path, want := range map[string]any{"backend": "obs", "ui.route": "web", "flat.deeper": nil, "missing": nil} {
+		if got := (Slot{Path: path}).Value(values); got != want {
+			t.Errorf("%s: %v", path, got)
+		}
+	}
+}

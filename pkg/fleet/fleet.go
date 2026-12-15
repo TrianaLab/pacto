@@ -1498,15 +1498,20 @@ const (
 	RelationshipDependency = "dependency"
 	RelationshipConfigRef  = "configuration_reference"
 	RelationshipPolicyRef  = "policy_reference"
+	// RelationshipServiceRef is a use: a configuration value at an
+	// x-pacto-service slot (schemax.Slots) naming another service by what
+	// it serves.
+	RelationshipServiceRef = "service_reference"
 )
 
 // ConsumesEdge reports whether rel is a declared, resolved edge through which
 // its source consumes its destination: a dependency or a configuration
-// reference. These are the edges the dependency indexes hold, so graph
+// reference or a service reference (a use). These are the edges the
+// dependency indexes hold, so graph
 // traversal, dependents, hidden counts and impact all count the same consumers.
 func ConsumesEdge(rel Relationship) bool {
 	return rel.Provenance == ProvenanceDeclared && rel.Resolved &&
-		(rel.Type == RelationshipDependency || rel.Type == RelationshipConfigRef)
+		(rel.Type == RelationshipDependency || rel.Type == RelationshipConfigRef || rel.Type == RelationshipServiceRef)
 }
 
 // Relationship is a directed, revision-scoped graph edge. A declared edge
@@ -1535,11 +1540,17 @@ type Relationship struct {
 	Reconciliation string `json:"reconciliation,omitempty"`
 	Required       bool   `json:"required,omitempty"`
 	Compatibility  string `json:"compatibility,omitempty"`
-	Resolved       bool   `json:"resolved"`
-	RequestedRef   string `json:"requestedRef,omitempty"`
-	LockedDigest   string `json:"lockedDigest,omitempty"`
-	LockedVersion  string `json:"lockedVersion,omitempty"`
-	Reason         string `json:"reason,omitempty"`
+	// Via, on a service reference, is where the consumer sets the use:
+	// "<configuration>.<path>". Cluster is the kube-system UID of the
+	// cluster a target of the consumer running the revision reports, empty
+	// when none reports one.
+	Via           string `json:"via,omitempty" doc:"On a service_reference: where the consumer sets the use, <configuration>.<path>"`
+	Cluster       string `json:"cluster,omitempty" doc:"On a service_reference: the kube-system UID of the cluster a target of the consumer running the revision reports; empty when none reports one"`
+	Resolved      bool   `json:"resolved"`
+	RequestedRef  string `json:"requestedRef,omitempty"`
+	LockedDigest  string `json:"lockedDigest,omitempty"`
+	LockedVersion string `json:"lockedVersion,omitempty"`
+	Reason        string `json:"reason,omitempty"`
 	// NameFromRef marks a declared dependency whose name the contract does not
 	// declare: it was derived from the ref, so it resolves only to a service
 	// published at that repository.

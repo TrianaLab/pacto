@@ -456,3 +456,24 @@ func TestChangeOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestNetworkPolicyFollowsUses: a route's ingress comes from the pods of
+// the service its use names, whatever environment or configuration the
+// value adds, the same objects a bare gateway name renders.
+func TestNetworkPolicyFollowsUses(t *testing.T) {
+	render := func(value any) []Object {
+		c := checkout()
+		c.Configurations[0].Values["gateway"] = value
+		objs, _, _ := Network(NetworkInput{Service: c, Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}})
+		return objs
+	}
+	want := render("edge-gw")
+	for _, v := range []string{"edge-gw@ops", "edge-gw/gateway"} {
+		if got := render(v); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s renders other objects", v)
+		}
+	}
+	if reflect.DeepEqual(render("edge-gw@1.0.0"), want) || reflect.DeepEqual(render(7), want) {
+		t.Error("a value that names no service still peers with its pods")
+	}
+}
