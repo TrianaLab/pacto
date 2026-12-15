@@ -20,7 +20,9 @@ func TestProvisionsSettled(t *testing.T) {
 		return fleet.RawProvisioning{Verified: true, Outcome: string(evidence.Observed), Environment: "staging", Service: "orders",
 			Kind: "configuration", Name: cfg, Phase: phase, Reason: reason, ContractRef: contract, ObservedAt: observed}
 	}
-	db := func(phase, reason string) fleet.RawProvisioning { return report("database", phase, reason, plan.Revision, at) }
+	db := func(phase, reason string) fleet.RawProvisioning {
+		return report("database", phase, reason, plan.Revision, at)
+	}
 	// A cluster-scoped composite's report names the adapter's object, not
 	// the change's, and an update counts an earlier revision's report.
 	backups := report("backups", string(evidence.PhaseReady), "", "oci://r/orders@sha256:old", at)

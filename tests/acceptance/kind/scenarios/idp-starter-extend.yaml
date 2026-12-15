@@ -540,8 +540,8 @@ steps:
       - use: rooted
         with:
           filter: >-
-            def label($$x): [.offerings[] | select(.label == $$x and .declaration != "inferred") | .publishers[]?] | join(",");
-            ("," + label("redis-cache") + "," | contains(",acme,")) and (label("ledger-db") | contains($$k))
+            def pubs($$x): [.offerings[] | select(.label == $$x and .declaration != "inferred") | .publishers[]?] | join(",");
+            ("," + pubs("redis-cache") + "," | contains(",acme,")) and (pubs("ledger-db") | contains($$k))
             and any(.offerings[]; .label == "postgresql" and .declaration != "inferred")
           wait: 180s
           because: redis-cache and ledger-db are listed beside the starter offerings with the organization as publisher

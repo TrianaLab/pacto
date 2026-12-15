@@ -101,8 +101,11 @@ func (e *eoCtx) nsState(ns string) string {
 	return str(eoJSON(res), "metadata", "deletionTimestamp")
 }
 
+// The operator deletes a retired environment's namespace up to ten minutes
+// after its composite is gone (run 49410084061 read 9m54s), so the wait
+// leaves it fifteen.
 func (e *eoCtx) waitNSGone(ns, op string) error {
-	return e.until(600*time.Second, fmt.Sprintf("the namespace %s is gone after %s", ns, op), func() (bool, string, error) {
+	return e.until(15*time.Minute, fmt.Sprintf("the namespace %s is gone after %s", ns, op), func() (bool, string, error) {
 		st := e.nsState(ns)
 		return st == "gone", "deletionTimestamp " + st, nil
 	})

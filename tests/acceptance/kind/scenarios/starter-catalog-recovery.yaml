@@ -203,6 +203,29 @@ macros:
     - deliver: {service: "${svc}", environment: "${env}", namespace: "${ns}", version: "${ver}", repository: "acme/apps/${svc}-${env}",
         artifact: "${D_${svc}_${env}_${ver}}", contract: "${C_${svc}_${ver}}"}
       save: OP
+  # kill-mid-provision: once the adapter wrote a composite of shop and
+  # before both read Ready, kill the adapter, Crossplane and its functions.
+  kill-mid-provision:
+    - wait:
+        timeout: 600s
+        check:
+          any:
+            - get: {kind: "queues.${GROUP}", name: shop-jobs-staging, namespace: "${APP_NS}"}
+            - get: {kind: "buckets.${GROUP}", name: shop-files-staging, namespace: "${APP_NS}"}
+          because: the adapter writes a composite of shop
+    - check:
+        not:
+          all:
+            - get: {kind: "queues.${GROUP}", name: shop-jobs-staging, namespace: "${APP_NS}"}
+              expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            - get: {kind: "buckets.${GROUP}", name: shop-files-staging, namespace: "${APP_NS}"}
+              expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+          because: both composites read Ready before the kill
+        because: something is still provisioning when the provisioners are killed
+    - kill:
+        - {namespace: "${NS}", selector: "app.kubernetes.io/name=${ADAPTER}"}
+        - {namespace: "${NS}", names: "^(${ADAPTER}|crossplane)-"}
+        - {allNamespaces: true, selector: pkg.crossplane.io/function}
   ready:
     - wait:
         budget: {offering: "${offering}", environment: hub}
@@ -420,28 +443,13 @@ steps:
     title: the provisioners die mid-way and shop still converges
     context: {offering: "queue,bucket", environment: hub}
     do:
-      - use: deliver
-        with: {svc: shop, env: staging, ns: "${APP_NS}", ver: 0.1.0}
-      - wait:
-          timeout: 180s
-          check:
-            any:
-              - get: {kind: "queues.${GROUP}", name: shop-jobs-staging, namespace: "${APP_NS}"}
-              - get: {kind: "buckets.${GROUP}", name: shop-files-staging, namespace: "${APP_NS}"}
-            because: the adapter writes a composite of shop after ${OP}
-      - check:
-          not:
-            all:
-              - get: {kind: "queues.${GROUP}", name: shop-jobs-staging, namespace: "${APP_NS}"}
-                expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
-              - get: {kind: "buckets.${GROUP}", name: shop-files-staging, namespace: "${APP_NS}"}
-                expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
-            because: both composites read Ready before the kill
-          because: something is still provisioning when the provisioners are killed
-      - kill:
-          - {namespace: "${NS}", selector: "app.kubernetes.io/name=${ADAPTER}"}
-          - {namespace: "${NS}", names: "^(${ADAPTER}|crossplane)-"}
-          - {allNamespaces: true, selector: pkg.crossplane.io/function}
+      # The promote waits for both composites before it verifies: they are
+      # killed while it waits, once the adapter wrote them and before both
+      # read Ready.
+      - parallel:
+          - use: deliver
+            with: {svc: shop, env: staging, ns: "${APP_NS}", ver: 0.1.0}
+          - use: kill-mid-provision
       - use: serving
       - use: ready
         with: {offering: queue, plural: queues, xr: shop-jobs-staging, ns: "${APP_NS}"}
