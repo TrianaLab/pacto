@@ -363,8 +363,11 @@ export function installPalette(wait = 200) {
       // service named lists the boxes a backup covers (cold test 2, B4)
       // databox.ts loads with the first search that needs it, outside the first load
       const { storesOf, backedServices, boxCommands } = await import('./databox.ts');
-      const boxed = named.length ? named : asksRestore(s) ? await backedServices() : [];
-      const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], !named.length)))).flat();
+      // a restore that names no service exactly lists the backed-up boxes, even when its word finds one service by its
+      // summary (the backup service says restore)
+      const wide = asksRestore(s) && !exact.length && !here;
+      const boxed = wide ? await backedServices() : named;
+      const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], wide)))).flat();
       const hits = [...named.flatMap(svcCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
       if (seq !== palSeq) return;
       palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
