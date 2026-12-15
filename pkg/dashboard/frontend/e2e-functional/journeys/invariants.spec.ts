@@ -97,6 +97,7 @@ test.describe('UC-FEED', () => {
 // ---- Contracts ----
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: every version the Audit log names opens its revision (contracts-05)', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per version it names, each a full engine boot that runs past 15 s on a busy hosted runner
     // the publishes name each version as name@version or, in the Timeline's sentences, 'name version': the newest page of every publish, which settings publishes may
     // fill, and the publishes of one service
     const seen: string[] = [];

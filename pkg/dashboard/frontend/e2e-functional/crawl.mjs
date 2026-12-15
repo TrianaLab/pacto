@@ -234,7 +234,7 @@ async function crawlRoute(ctx, r, vp) {
     if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
     // an item of one open menu is used with that menu alone open: the unfolded menus float on their own layer, where
     // one can lie over another's items (a person opens one menu at a time)
-    if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
+    if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; /* a menu left open over a control outside it is closed too, as a person clicking away would */ const r0 = x.getBoundingClientRect(), cov = document.elementFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2)?.closest('body > .ovm-l'); if (!l && cov?._d?.open) o.push(cov); for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
     // a control disabled until a read lands (Upgrade waits for the versions it offers) is given a moment on a loaded runner
     const off = () => el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true');
