@@ -201,6 +201,7 @@
       "specs": [
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
+        "e2e/offerings-grid.spec.ts",
         "e2e/story.spec.ts"
       ]
     },
