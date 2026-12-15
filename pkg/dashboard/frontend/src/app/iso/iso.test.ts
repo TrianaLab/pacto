@@ -357,6 +357,14 @@ describe('kindOfOffering (#600 M16 phase 13c)', () => {
     expect(kindOfOffering('orders-db', 'relational'), 'the family wins over a name that says nothing').toBe('offering-database');
     expect(kindOfOffering('preview-env')).toBe('environment-offering');
     expect(kindOfOffering('something-else')).toBe('offering');
-    for (const k of new Set(starter.map((x) => x[2]).concat('offering-gateway'))) expect(M[k]?.[3]().length, `${k} is drawn`).toBeGreaterThan(2);
+    // a whole word, never a fragment: 'author' is no auth, an agent that is no sandbox family is no sandbox
+    expect(kindOfOffering('author-api')).toBe('offering');
+    expect(kindOfOffering('pay-agent')).toBe('offering');
+    expect(kindOfOffering('certmanager')).toBe('offering');
+    // the interface family decides before the name
+    expect(kindOfOffering('redis-backup', 'backup')).toBe('offering-backup');
+    expect(kindOfOffering('pay-agent', 'agent')).toBe('offering-sandbox');
+    expect(kindOfOffering('orders-db', 'unknownFamily'), 'an unknown family falls back to the name').toBe('offering-database');
+    for (const k of new Set(starter.map((x) => x[2]).concat('offering-gateway', 'golden-path-http', 'golden-path-worker', 'golden-path-agent'))) expect(M[k]?.[3]().length, `${k} is drawn`).toBeGreaterThan(2);
   });
 });

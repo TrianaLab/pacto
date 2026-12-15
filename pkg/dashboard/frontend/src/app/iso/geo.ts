@@ -47,10 +47,16 @@ const qln = (d: string): Shape => ({ e: 'path', c: 'qln', d });
 /* ── The model library: one hand-built model per product kind (pkg/block KindSpec rows, pkg/fleet entity kinds, delivery).
    Each row: product kind name, plain word, family, drawing. Footprint within one cell, origin at its centre. ── */
 type Model = [kind: string, word: string, family: string, draw: () => Shape[]];
+// the plate a golden path's shape stands on: the path, with its steps
+const gpPlate = () => [...box(-.5, -.5, 0, 1, 1, .04), ...[-.42, .34].flatMap((x) => box(x, -.04, .04, .08, .08, .015))];
 export const M: Record<string, Model> = {
   service: ['service', 'Service', 'Block kinds', () => [...box(-.42, -.42, 0, .84, .84, .95, 'a'), ...[.22, .45, .68].map((h) => ln([-.32, .42, h], [.3, .42, h])), ...[.22, .45, .68].map((h) => ln([.42, -.3, h], [.42, .3, h])), lamp(0, 0, .95)]],
   offering: ['offering', 'Offering (generic, or provided by a service)', 'Block kinds', () => [...box(-.4, -.4, 0, .8, .8, .62), ln([-.4, .4, 0], [.4, .4, .62]), ln([.4, .4, 0], [-.4, .4, .62]), ln([.4, -.4, 0], [.4, .4, .62]), ln([.4, .4, 0], [.4, -.4, .62]), lamp(0, 0, .62)]],
   'golden-path': ['golden-path', 'Golden path', 'Block kinds', () => [...box(-.5, -.16, 0, 1, .32, .04, 'a'), ...[-.3, -.02, .26].flatMap((x) => box(x, -.04, .04, .08, .08, .015)), ...box(-.06, -.36, 0, .12, .12, .7), ...box(-.06, .24, 0, .12, .12, .7), ...box(-.08, -.38, .7, .16, .76, .12, 'a'), lamp(0, 0, .82)]],
+  // a golden path card draws the shape of the service it starts on the path's plate (#600 M16 phase 13e)
+  'golden-path-http': ['golden-path', 'Golden path for an HTTP service', 'Golden path shapes', () => [...gpPlate(), ...box(-.3, -.3, .04, .6, .6, .7, 'a'), ...[.28, .5].map((h) => ln([-.2, .3, h], [.2, .3, h])), ...[.28, .5].map((h) => ln([.3, -.2, h], [.3, .2, h])), lamp(0, 0, .74)]],
+  'golden-path-worker': ['golden-path', 'Golden path for a worker', 'Golden path shapes', () => [...gpPlate(), ...box(-.34, -.3, .04, .68, .6, .22), ...box(-.26, -.22, .26, .52, .44, .22, 'a'), lamp(0, 0, .48)]],
+  'golden-path-agent': ['golden-path', 'Golden path for an AI agent', 'Golden path shapes', () => [...gpPlate(), ...box(-.3, -.3, .04, .6, .6, .34, 'a'), ...pyr(-.22, -.22, .38, .44, .44, .36, 'a'), lamp(.2, .2, .38)]],
   'environment-offering': ['environment-offering', 'Environment offering (provisions an environment)', 'Block kinds', () => [...box(-.46, -.46, 0, .92, .92, .07), ...wire(-.38, -.38, .07, .76, .76, .62), ...box(-.12, -.12, .07, .24, .24, .2, 'a'), lamp(.3, .3, .07)]],
   ladder: ['ladder', 'Platform map (environments in promotion order)', 'Block kinds', () => [...box(-.5, -.45, 0, .34, .9, .16), ...box(-.16, -.45, 0, .33, .9, .38), ...box(.17, -.45, 0, .33, .9, .6, 'a'), lamp(.33, 0, .6)]],
   policy: ['policy', 'Policy: a gate a change waits at', 'Block kinds', () => [...box(-.48, -.48, 0, .96, .96, .04), ...box(-.46, -.08, .04, .16, .16, .58), ...box(-.3, -.03, .42, .78, .06, .08, 'a'), ...[-.18, .06, .3].map((x) => pg([[x, .03, .42], [x + .12, .03, .42], [x + .12, .03, .5], [x, .03, .5]], 'qh')), lamp(-.38, 0, .62)]],
@@ -105,14 +111,23 @@ export function plateLines(s: string, n = 22): [string] | [string, string] {
   if (k < 0) k = n;
   return [s.slice(0, k).trimEnd(), cut(s.slice(k).trimStart(), n)];
 }
-// the model of an offering (#600 M16 phase 13c): its interface family first (catalog/starter/interfaces), then its name; a
-// neutral block for a kind with no model of its own
-const OFF_KIND: [RegExp, string][] = [[/postgres|mysql|database|relational|rds|\bdb\b/, 'database'], [/redis|cache|memcache|keyvalue/, 'cache'], [/queue|kafka|topic|sqs|rabbit|messag/, 'queue'],
-  [/bucket|s3|minio|object/, 'bucket'], [/certificate|cert\b|tls/, 'certificate'], [/dns/, 'dns'], [/route|ingress/, 'route'], [/gateway/, 'gateway'], [/auth|oidc|identity|sso/, 'identity'],
-  [/secret|vault/, 'secrets'], [/observability|telemetry|monitor|metrics|logging|tracing/, 'observability'], [/backup|snapshot/, 'backup'], [/sandbox|agent/, 'sandbox'], [/cluster/, 'cluster'],
-  [/model|llm/, 'model']];
-const offKind = (s: string) => { s = s.toLowerCase(); const k = OFF_KIND.find(([re]) => re.test(s)); return k ? 'offering-' + k[1] : /env|namespace|preview/.test(s) ? 'environment-offering' : ''; };
-export const kindOfOffering = (n: string, fam = '') => (fam && offKind(fam)) || offKind(n) || 'offering';
+// the model of an offering (#600 M16 phase 13c): its interface family (catalog/starter/interfaces) matched whole first,
+// then a whole word of its name as the fallback, so 'author-api' is no identity and 'pay-agent' no sandbox; a neutral
+// block for a kind with no model of its own
+const OFF_FAM: Record<string, string> = { relational: 'database', keyvalue: 'cache', queue: 'queue', object: 'bucket', certificate: 'certificate', dns: 'dns', route: 'route',
+  gateway: 'gateway', authentication: 'identity', secrets: 'secrets', telemetry: 'observability', backup: 'backup', agent: 'sandbox', cluster: 'cluster', model: 'model' };
+const OFF_WORD: Record<string, string> = { ...OFF_FAM, agent: '', postgres: 'database', postgresql: 'database', mysql: 'database', database: 'database', db: 'database', rds: 'database',
+  redis: 'cache', cache: 'cache', memcached: 'cache', kafka: 'queue', topic: 'queue', sqs: 'queue', rabbitmq: 'queue', bucket: 'bucket', s3: 'bucket', minio: 'bucket',
+  cert: 'certificate', tls: 'certificate', ingress: 'route', auth: 'identity', oidc: 'identity', sso: 'identity', identity: 'identity', secret: 'secrets', vault: 'secrets',
+  observability: 'observability', monitoring: 'observability', metrics: 'observability', logging: 'observability', tracing: 'observability', snapshot: 'backup',
+  sandbox: 'sandbox', vcluster: 'cluster', llm: 'model' };
+const ENV_WORD = new Set(['env', 'environment', 'namespace', 'preview']);
+function offKindOfName(n: string) {
+  const ws = n.toLowerCase().split(/[^a-z0-9]+/);
+  const w = ws.find((x) => OFF_WORD[x]);
+  return w ? 'offering-' + OFF_WORD[w] : ws.some((x) => ENV_WORD.has(x)) ? 'environment-offering' : '';
+}
+export const kindOfOffering = (n: string, fam = '') => (OFF_FAM[fam.toLowerCase()] ? 'offering-' + OFF_FAM[fam.toLowerCase()] : '') || offKindOfName(n) || 'offering';
 
 /* ── Geometry for the label pass: every label, plate, platform name and model is a convex quad in SVG units ── */
 export type Q = [number, number][];
