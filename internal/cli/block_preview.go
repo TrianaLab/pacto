@@ -22,9 +22,9 @@ import (
 // block preview --help share (cold test C11): the three ways to get a
 // temporary environment and which fits, the name and registry a plan takes,
 // and the chain from a plan to a running change.
-const blockFlowGuide = `Temporary environments: there are three ways to get one.
+var blockFlowGuide = `Temporary environments: there are three ways to get one.
   - pacto block preview --plan (pacto_block_publish with preview over MCP)
-    runs reviewed changes in an environment that ends at --ttl. Use it to
+    runs planned changes in an environment that ends at --ttl. Use it to
     see a change work before you publish it.
   - An environment the contract declares with lifetime temporary on an
     environment offering (pacto_edit add_environments), planned with
@@ -32,24 +32,16 @@ const blockFlowGuide = `Temporary environments: there are three ways to get one.
     environment belongs to the service, such as one per pull request.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
---values set the environment offering's parameters and its target, the
-place it runs, one of the targets the offering lists. pacto block get
-<offering> --detail schema lists them.
+
+` + wrapHelp(block.RulePreview+" "+block.RulePreviewValues+" pacto block get <offering> --detail schema lists its parameters.") + `
 
 Name and registry: for kind service the name is the service's bundle
-repository (service/oci://host/path) or its checkout (service/./dir); with
-a start it is the name of the new block. --registry is the registry the
-block is published to, as host/path.
+repository (service/oci://host/path), its name under --registry
+(service/<name>) or its checkout (service/./dir); with a start it is the
+name of the new block. --registry is the registry the block is published
+to, as host/path.
 
-From a plan to a running change:
-  1. pacto block plan shows what would publish and its intent digest.
-  2. A person signs it with pacto block publish --plan. An agent writes a
-     draft, and a person accepts it.
-  3. pacto publish pushes the artifacts, when the contract has a publish
-     section.
-  4. A promote or a provision operation on a Stage: pacto delivery plan,
-     then pacto delivery propose.
-  5. A person approves it where a gate asks: pacto delivery approve.`
+` + block.ChangeChain
 
 // previewArgs are pacto block preview's own flags.
 type previewArgs struct {
@@ -76,7 +68,7 @@ the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --plan publishes them unchanged afterwards.
 
 --discard ends a preview early: each revision it published is published
-again without the environment, and a person approves the retire.
+again without the environment.
 
 --extend moves a preview's end to --ttl from now: each revision it published
 is published again with the later expires as <version>-preview.<id>.<n>,
@@ -84,7 +76,7 @@ which supersedes it, and the environment stays. A later end needs no person.
 
 ` + blockFlowGuide,
 		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
-  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
+  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"class":"vcluster-small"}'
 
   # Read the preview's environment
   pacto fleet entity environment preview-1a2b3c4d
@@ -105,7 +97,7 @@ which supersedes it, and the environment stays. A later end needs no person.
 	f.StringArrayVar(&p.extend, "extend", nil, "extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")
 	f.StringVar(&p.compatible, "compatibility", "", "with an oci:// --offering, the semver range of its versions the environment accepts")
-	f.StringVar(&p.values, "values", "", "the values the environment sets on the offering's parameters, as one JSON object")
+	f.StringVar(&p.values, "values", "", "the values the environment sets on the offering's parameters, as one JSON object, such as {\"class\":\"vcluster-small\"} for the default vcluster")
 	f.DurationVar(&p.ttl, "ttl", block.PreviewDefaultTTL, "how long the preview lives, 15m to 72h; with --extend, from now")
 	f.StringVar(&p.changeSet, "change-set", "", "the change set every publish names; a fresh one when unset")
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the services are published to, as host/path")
@@ -216,4 +208,27 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	}
 	_, _ = fmt.Fprintf(w, "read it with: pacto fleet entity environment %s\n", pv.Environment)
 	return err
+}
+
+// wrapHelp is text wrapped at 76 columns, as the help's own paragraphs
+// are, so a rule shared with the MCP tools (block.Rule*) reads as one.
+// ponytail: a word longer than a line stays whole.
+func wrapHelp(text string) string {
+	var lines, words []string
+	for _, w := range strings.Fields(text) {
+		// A quoted value, such as a cron schedule, stays on one line.
+		if n := len(words); n > 0 && strings.Count(words[n-1], `"`)%2 == 1 {
+			words[n-1] += " " + w
+			continue
+		}
+		words = append(words, w)
+	}
+	line := ""
+	for _, w := range words {
+		if line != "" && len(line)+1+len(w) > 76 {
+			lines, line = append(lines, line), ""
+		}
+		line = strings.TrimSpace(line + " " + w)
+	}
+	return strings.Join(append(lines, line), "\n")
 }

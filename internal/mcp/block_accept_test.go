@@ -75,10 +75,11 @@ func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
 		desc[tool.Name] = tool.Description + string(in)
 	}
 	for tool, wants := range map[string][]string{
-		"pacto_block_plan": {`schedule: "0 2 * * *"`, "attach: [{attachable: nightly, target: db}]", "gateway: edge-gateway", "attach: [{attachable: tls, target: web}]",
-			"pacto_block_get detail input_schema", "the service's repository under registry", "needed unless name is oci://"},
-		"pacto_edit":          {"schedule", "pacto_block_get detail input_schema", "pacto_block_plan kind service"},
-		"pacto_block_publish": {"already names who the change affects", "acceptCommand", "pacto block preview", "lifetime temporary", "extend and discard a preview on your own"},
+		"pacto_block_plan": {`schedule: "0 2 * * *"`, "attach [{attachable: nightly, target: db}]", "gateway: edge-gateway", "attach [{attachable: tls, target: web}]",
+			"pacto_block_get detail input_schema", "the service's repository under registry", "default the registry pacto_capabilities reports",
+			block.RuleBackup, block.RuleAttach, block.RuleGateway, block.ServiceEditExample, "pacto_create_infrastructure", `pacto_fleet_get {service: "payments-webhooks"}`},
+		"pacto_edit":          {"schedule", "pacto_block_get detail input_schema", "pacto_block_plan kind service", block.RuleBackup, block.RuleImpact},
+		"pacto_block_publish": {block.RuleImpact, "acceptCommand", "pacto block preview", "lifetime temporary", block.RulePreview, block.RuleOnBehalfOf[1:], block.RulePreviewValues},
 		"pacto_capabilities":  {"caller.writes (whether you may propose and cancel delivery operations"},
 	} {
 		for _, w := range wants {
@@ -90,8 +91,7 @@ func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
 	if strings.Contains(desc["pacto_block_publish"], "Run pacto_impact first") {
 		t.Error("pacto_block_publish still asks for pacto_impact, which takes no plan")
 	}
-	if ctx := AgentContext(func(string) bool { return true }); !strings.Contains(ctx, "acceptCommand is the pacto block publish command the person runs") ||
-		!strings.Contains(ctx, "pacto publish builds and pushes") {
+	if ctx := AgentContext(func(string) bool { return true }); !strings.Contains(ctx, block.ChangeChain) || !strings.Contains(ctx, block.RuleImpact) {
 		t.Error("the agent context lacks the chain from a plan to what runs")
 	}
 }

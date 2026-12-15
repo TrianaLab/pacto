@@ -419,8 +419,35 @@ record per id wins, so a new --until supersedes it and
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
 installation's owner policy, read from the signed target snapshots in
-&lt;registry&gt;/pacto-targets and verified with --delivery-trust. Values are
-typed: a file or a JSON object, never key=value.
+&lt;registry&gt;/pacto-targets and verified with --delivery-trust.
+
+--values and --values-json take typed values: a YAML or JSON file, or one
+JSON object. --set takes one field as &lt;path&gt;=&lt;value&gt;, the value read as JSON
+(as a string when it is no JSON), so it also takes pacto_edit's fields:
+--set 'add_configuration_refs=[...]' is pacto_block_plan's edit
+{add_configuration_refs: [...]}.
+
+A backup attaches to the database it protects: add a configuration of the
+backup offering, {name: nightly, ref: &lt;backup&gt;, values: {schedule:
+"0 2 * * *", storageLocation: &lt;location&gt;}} (the schedule runs in UTC; ask
+the platform team for the storage location), and attach it to the database
+configuration db. pacto_block_plan attaches with attach [{attachable:
+nightly, target: db}]; pacto_edit, which has no attach, sets what attach
+sets, values {backup: nightly} on db. The postgresql offering's backupBucket
+and backupRetentionDays are no second backup: they keep the write-ahead log
+a point-in-time restore needs. Each attachable goes on the block it
+protects, named by target: a certificate on a route, attach [{attachable:
+tls, target: web}], serves the route's host over TLS (it sets web's
+tls.certificate); a certificate on the service itself, attach [{attachable:
+tls, target: ""}], hands the app the certificate's Secret to serve TLS on
+its own; a backup on a database, attach [{attachable: nightly, target: db}].
+A target that does not take the attachable is refused AttachmentNotAccepted,
+naming the targets that do. A route's gateway value names the service that
+owns the shared gateway (edge-gateway), never a Gateway resource: the plan
+pins that service at its newest digest and lists it in impact, so routing
+through it declares no dependency (add_dependencies is for calling a
+service). A public route through a shared gateway serves the gateway's
+certificate, so it takes no certificate of its own.
 
 upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -451,7 +478,7 @@ block get --detail schema --path does.
 
 Temporary environments: there are three ways to get one.
   - pacto block preview --plan (pacto_block_publish with preview over MCP)
-    runs reviewed changes in an environment that ends at --ttl. Use it to
+    runs planned changes in an environment that ends at --ttl. Use it to
     see a change work before you publish it.
   - An environment the contract declares with lifetime temporary on an
     environment offering (pacto_edit add_environments), planned with
@@ -459,24 +486,39 @@ Temporary environments: there are three ways to get one.
     environment belongs to the service, such as one per pull request.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
---values set the environment offering's parameters and its target, the
-place it runs, one of the targets the offering lists. pacto block get
-&lt;offering&gt; --detail schema lists them.
+
+No person reviews a plan before its preview: an agent starts, extends and
+discards a preview of its own plans on its own, unless a plan needs a person
+(its needsPerson codes), which refuses the preview. Extending needs no
+person. Discarding ends the environment before its declared expiry, so the
+promoter waits for a person to approve that retire before it removes the
+environment. The default environment offering is vcluster: its values take
+class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. pacto block get &lt;offering&gt; --detail schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
-repository (service/oci://host/path) or its checkout (service/./dir); with
-a start it is the name of the new block. --registry is the registry the
-block is published to, as host/path.
+repository (service/oci://host/path), its name under --registry
+(service/&lt;name&gt;) or its checkout (service/./dir); with a start it is the
+name of the new block. --registry is the registry the block is published
+to, as host/path.
 
 From a plan to a running change:
-  1. pacto block plan shows what would publish and its intent digest.
-  2. A person signs it with pacto block publish --plan. An agent writes a
-     draft, and a person accepts it.
-  3. pacto publish pushes the artifacts, when the contract has a publish
-     section.
-  4. A promote or a provision operation on a Stage: pacto delivery plan,
-     then pacto delivery propose.
-  5. A person approves it where a gate asks: pacto delivery approve.
+  1. pacto block plan service/&lt;name&gt; checks the change and answers its
+     intent digest.
+  2. pacto block publish --plan publishes the new revision to the
+     registry, signed by you. An agent writes a draft instead, and the
+     person runs its acceptCommand: accepting the draft publishes the
+     revision. pacto publish is only for a checkout whose contract has a
+     publish section (it builds and pushes the artifacts); an edit by
+     reference never needs it.
+  3. A promote puts the new revision on a Stage: pacto delivery plan
+     --stage &lt;stage&gt; --to &lt;version&gt;, then pacto delivery propose with the
+     plan's --intent-digest.
+  4. A provision on that Stage creates what the revision's offerings ask
+     for, such as its database: pacto delivery plan --stage &lt;stage&gt; --type
+     provision, then pacto delivery propose.
+  5. A person approves where a gate asks: pacto delivery approve.
 
 ```
 pacto block plan <kind>[/<name>] [flags]
@@ -485,6 +527,11 @@ pacto block plan <kind>[/<name>] [flags]
 **Examples:**
 
 ```
+  # Add a PostgreSQL database with a nightly backup, a route through the shared gateway and a certificate to a published service
+  pacto block plan service/payments-webhooks --registry <registry> \
+    --set 'add_configuration_refs=[{"name":"db","ref":"<postgresql>","values":{"class":"small","version":"17"}},{"name":"nightly","ref":"<backup>","values":{"schedule":"0 2 * * *","storageLocation":"<location>"}},{"name":"web","ref":"<http-route>","values":{"host":"<host>","visibility":"public","gateway":"edge-gateway"}},{"name":"tls","ref":"<certificate>","values":{"host":"<host>","issuer":"<issuer>"}}]' \
+    --attach nightly=db --attach tls=
+
   # What declaring the workload invoices would publish
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme
 
@@ -592,7 +639,7 @@ pacto block plan <kind>[/<name>] [flags]
       --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
       --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
-      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
+      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --step string                         with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)
@@ -623,7 +670,7 @@ the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --plan publishes them unchanged afterwards.
 
 --discard ends a preview early: each revision it published is published
-again without the environment, and a person approves the retire.
+again without the environment.
 
 --extend moves a preview's end to --ttl from now: each revision it published
 is published again with the later expires as &lt;version&gt;-preview.&lt;id&gt;.&lt;n&gt;,
@@ -631,7 +678,7 @@ which supersedes it, and the environment stays. A later end needs no person.
 
 Temporary environments: there are three ways to get one.
   - pacto block preview --plan (pacto_block_publish with preview over MCP)
-    runs reviewed changes in an environment that ends at --ttl. Use it to
+    runs planned changes in an environment that ends at --ttl. Use it to
     see a change work before you publish it.
   - An environment the contract declares with lifetime temporary on an
     environment offering (pacto_edit add_environments), planned with
@@ -639,24 +686,39 @@ Temporary environments: there are three ways to get one.
     environment belongs to the service, such as one per pull request.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
---values set the environment offering's parameters and its target, the
-place it runs, one of the targets the offering lists. pacto block get
-&lt;offering&gt; --detail schema lists them.
+
+No person reviews a plan before its preview: an agent starts, extends and
+discards a preview of its own plans on its own, unless a plan needs a person
+(its needsPerson codes), which refuses the preview. Extending needs no
+person. Discarding ends the environment before its declared expiry, so the
+promoter waits for a person to approve that retire before it removes the
+environment. The default environment offering is vcluster: its values take
+class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. pacto block get &lt;offering&gt; --detail schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
-repository (service/oci://host/path) or its checkout (service/./dir); with
-a start it is the name of the new block. --registry is the registry the
-block is published to, as host/path.
+repository (service/oci://host/path), its name under --registry
+(service/&lt;name&gt;) or its checkout (service/./dir); with a start it is the
+name of the new block. --registry is the registry the block is published
+to, as host/path.
 
 From a plan to a running change:
-  1. pacto block plan shows what would publish and its intent digest.
-  2. A person signs it with pacto block publish --plan. An agent writes a
-     draft, and a person accepts it.
-  3. pacto publish pushes the artifacts, when the contract has a publish
-     section.
-  4. A promote or a provision operation on a Stage: pacto delivery plan,
-     then pacto delivery propose.
-  5. A person approves it where a gate asks: pacto delivery approve.
+  1. pacto block plan service/&lt;name&gt; checks the change and answers its
+     intent digest.
+  2. pacto block publish --plan publishes the new revision to the
+     registry, signed by you. An agent writes a draft instead, and the
+     person runs its acceptCommand: accepting the draft publishes the
+     revision. pacto publish is only for a checkout whose contract has a
+     publish section (it builds and pushes the artifacts); an edit by
+     reference never needs it.
+  3. A promote puts the new revision on a Stage: pacto delivery plan
+     --stage &lt;stage&gt; --to &lt;version&gt;, then pacto delivery propose with the
+     plan's --intent-digest.
+  4. A provision on that Stage creates what the revision's offerings ask
+     for, such as its database: pacto delivery plan --stage &lt;stage&gt; --type
+     provision, then pacto delivery propose.
+  5. A person approves where a gate asks: pacto delivery approve.
 
 ```
 pacto block preview [flags]
@@ -666,7 +728,7 @@ pacto block preview [flags]
 
 ```
   # Preview two reviewed edits on the starter catalog's vcluster for two hours
-  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
+  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"class":"vcluster-small"}'
 
   # Read the preview's environment
   pacto fleet entity environment preview-1a2b3c4d
@@ -692,7 +754,7 @@ pacto block preview [flags]
       --registry string        the registry the services are published to, as host/path
       --trust-file string      a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
       --ttl duration           how long the preview lives, 15m to 72h; with --extend, from now (default 4h0m0s)
-      --values string          the values the environment sets on the offering's parameters, as one JSON object
+      --values string          the values the environment sets on the offering's parameters, as one JSON object, such as {"class":"vcluster-small"} for the default vcluster
 ```
 
 ### `pacto block publish`
@@ -804,7 +866,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
       --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
       --resume-from int                     with several --plan, the step to resume from: the failed step of the previous run
-      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
+      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --step string                         with adoption/<name>: the step, as the plan named it
@@ -995,7 +1057,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
       --reset stringArray                   a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
       --sandbox[=true|false]                also start a test instance of the offering that expires on its own, on the Stage --stage names
-      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more
+      --set stringArray                     a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more
       --sign-key string                     sign with this key file: a key names no person, so the run writes a draft
       --stage string                        with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
       --start string                        where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live
@@ -3594,6 +3656,7 @@ pacto mcp [bundle-ref] [flags]
       --owner-policy string                  over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; refused over stdio, which reads it from the signed target snapshots
       --port int                             port for HTTP transport (default 8585)
       --publish[=true|false]                 expose pacto_publish_plan and pacto_publish beside the authoring tools
+      --registry string                      the installation's registry, as host/path such as ghcr.io/acme: pacto_block_list, pacto_block_get and pacto_block_plan read it when a call names none, and pacto_capabilities reports it; over HTTP a plan reads only it
       --resource string                      with --auth-issuer: this endpoint's URL as clients reach it, served as protected-resource metadata (RFC 9728)
       --review string                        with --fleet over HTTP with --auth-issuer: how people are reviewed: cluster asks once about every namespace and needs a ClusterRole; local asks in each --namespace only, which a namespaced Role grants, and then services without a namespace show to nobody (default "cluster")
       --root stringArray                     contract root to discover a read-only catalog from: a local bundle path or an oci:// reference (repeatable)

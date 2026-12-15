@@ -3061,7 +3061,7 @@ export interface components {
             name?: string;
             /** @description The offering's OCI reference, in place of name; it takes compatibility */
             ref?: string;
-            /** @description The values the environment sets on the offering's parameters, such as {"target": "in-cluster"} */
+            /** @description The values the environment sets on the offering's parameters, such as {"class": "vcluster-small"} for the default vcluster, which takes no target */
             values?: {
                 [key: string]: unknown;
             };

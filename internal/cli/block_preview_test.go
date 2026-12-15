@@ -89,7 +89,7 @@ func TestBlockFlowGuide(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"three ways to get one", "pacto block test --sandbox", "Name and registry", "A person signs it", "pacto delivery approve"} {
+		for _, want := range []string{"three ways to get one", "pacto block test --sandbox", "Name and registry", block.ChangeChain, "pacto delivery approve", "vcluster-small"} {
 			if !strings.Contains(cmd.Long, want) {
 				t.Errorf("block %s --help lacks %q", c, want)
 			}

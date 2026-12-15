@@ -192,17 +192,47 @@ func (s served) step(text string, names ...string) string {
 	return text
 }
 
+// askRestart opens where a tool runs that only another server serves: an
+// agent cannot restart its own server, so the person reads the flags from
+// the agent (cold test r2 B6).
+const askRestart = "you cannot restart your own server, so ask the person to restart it as "
+
+// serverFor is the pacto mcp that serves name.
+func serverFor(name string) string {
+	switch {
+	case strings.HasPrefix(name, "pacto_delivery_"):
+		return "pacto mcp --delivery"
+	case strings.HasPrefix(name, changesURI):
+		return "pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
+	case name == "pacto_publish" || name == "pacto_publish_plan":
+		return "pacto mcp --publish"
+	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+		return "pacto mcp --transport http --fleet --drafts-registry <registry>"
+	case name == "pacto_catalog_revision":
+		return "pacto mcp --root <contract root>"
+	case name == "pacto_skill":
+		return "pacto mcp <bundle-ref>"
+	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
+		return "pacto mcp --transport stdio"
+	}
+	return "pacto mcp --fleet --index <registry>/pacto-index (add --k8s to read what the cluster runs)"
+}
+
 // whereServed says how to reach a server that serves name.
 func whereServed(name string) string {
 	switch {
-	case strings.HasPrefix(name, "pacto_delivery_"):
-		return "connect to the dashboard /mcp or start pacto mcp --delivery"
+	case name == "pacto_delivery_operation_propose":
+		return serverFor(name) + " serves it only when the apiserver says the caller is an agent; otherwise hand the person the command " +
+			"pacto delivery propose --stage <the plan's Stage> --type <the plan's type> --to <the plan's to> --reason <the plan's reason> " +
+			"--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>"
 	case strings.HasPrefix(name, changesURI):
-		return "connect to the dashboard /mcp or start pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
+		return "connect to the dashboard /mcp or start " + serverFor(name)
 	case name == "pacto_edit" || name == "pacto_check":
-		return "start pacto mcp --transport stdio beside the contract files"
+		return "start " + serverFor(name) + " beside the contract files"
+	case strings.HasPrefix(name, "pacto_block_") && name != "pacto_block_drafts" && name != "pacto_block_withdraw":
+		return "start " + serverFor(name)
 	}
-	return "start pacto mcp --fleet"
+	return askRestart + serverFor(name) + ", or connect you to the dashboard's /mcp"
 }
 
 // arg is a prompt argument, or a placeholder naming it.

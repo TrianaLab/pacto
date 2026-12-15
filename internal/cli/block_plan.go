@@ -102,7 +102,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; with workload:, the catalog whose owner and domain the declaration proposes; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
 	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared, or service.owner or service.domain for the owner and domain its team label or catalog proposes; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
-	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more")
+	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more")
 	f.StringVar(&a.implements, "implements", "", "with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of")
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
@@ -576,8 +576,11 @@ record per id wins, so a new --until supersedes it and
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
 installation's owner policy, read from the signed target snapshots in
-<registry>/pacto-targets and verified with --delivery-trust. Values are
-typed: a file or a JSON object, never key=value.
+<registry>/pacto-targets and verified with --delivery-trust.
+
+` + wrapHelp(block.RuleValues) + `
+
+` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway) + `
 
 upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -607,7 +610,10 @@ published block a golden-path:, catalog: or import: start pins, as pacto
 block get --detail schema --path does.
 
 ` + blockFlowGuide,
-		Example: `  # What declaring the workload invoices would publish
+		Example: `  # Add a PostgreSQL database with a nightly backup, a route through the shared gateway and a certificate to a published service
+  ` + block.ServiceEditCLIExample + `
+
+  # What declaring the workload invoices would publish
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme
 
   # What claiming stripe for team-platform would publish

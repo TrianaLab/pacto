@@ -143,7 +143,7 @@ func previewRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolR
 			t.Errorf("%v: no refusal", args)
 		}
 	}
-	if r := structuredRefusal(t, publish(map[string]any{"discard_preview": []any{"oci://x:1.0.0-preview.ab@sha256:9"}})); r == nil || r.Path != "on_behalf_of" {
+	if r := structuredRefusal(t, publish(map[string]any{"discard_preview": []any{"oci://x:1.0.0-preview.ab@sha256:9"}, "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
 		t.Errorf("no on_behalf_of: %+v", r)
 	}
 	*failCaller = true

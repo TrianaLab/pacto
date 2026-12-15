@@ -312,9 +312,12 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // gateway examples on pacto_block_plan and pacto_edit, what name and
 // registry take, acceptCommand and the three kinds of temporary environment
 // on pacto_block_publish, and writes apart from caller.writes on
-// pacto_capabilities) measures 526.2 KB; the ceiling keeps about 0.5 KB of
-// headroom.
-const toolsListCeiling = 526_700
+// pacto_capabilities) measures 526.2 KB. Cold test round 2 (the shared
+// rules on impact, previews, on_behalf_of, backups, attachments and the
+// gateway, the several-offerings example, the registry pacto_capabilities
+// reports and pacto_block_get by kind/name) brings it to 531.4 KB; the
+// ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 531_900
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -333,8 +336,9 @@ func TestToolsListSizeBudget(t *testing.T) {
 // largest server's tools, what an agent reads to choose a tool, may weigh
 // together: about 153 KB when the agent eval measured them, plus room for
 // the tools still to come. The cold agent test's missing help (see
-// toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB.
-const toolChoiceCeiling = 166_000
+// toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB;
+// cold test round 2 brought them to 171.0 KB.
+const toolChoiceCeiling = 171_500
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a

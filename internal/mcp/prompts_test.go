@@ -87,11 +87,12 @@ func TestCreatePromptNamesOnlyServedTools(t *testing.T) {
 		}
 	}
 	text := promptOn(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_create_infrastructure", nil)
-	if !strings.Contains(text, "does not serve pacto_delivery_operation_plan: connect to the dashboard /mcp or start pacto mcp --delivery") {
+	if !strings.Contains(text, "does not serve pacto_delivery_operation_plan: "+askRestart+"pacto mcp --delivery") ||
+		!strings.Contains(text, "--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>") {
 		t.Errorf("a fleet-only server's create prompt does not say where the plan runs:\n%s", text)
 	}
 	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_create_infrastructure", nil)
-	for _, want := range []string{"pacto_edit: start pacto mcp --transport stdio", "pacto_fleet_entities: start pacto mcp --fleet", "pacto://changes/delivery: connect to the dashboard"} {
+	for _, want := range []string{"pacto_edit: start pacto mcp --transport stdio", "pacto_fleet_entities: " + askRestart + "pacto mcp --fleet --index <registry>/pacto-index", "pacto://changes/delivery: connect to the dashboard"} {
 		if !strings.Contains(remote, want) {
 			t.Errorf("a remote server's create prompt lacks %q:\n%s", want, remote)
 		}
@@ -436,7 +437,7 @@ func TestFlowPromptStepConditions(t *testing.T) {
 func TestInstructionsOpenWithAgentContext(t *testing.T) {
 	for name, m := range map[string]Modes{"none": {}, "fleet only": fleetOnlyModes(t), "live delivery": liveDeliveryModes(t)} {
 		got := instructionsFor(Authoring{}, m)
-		if first, _, _ := strings.Cut(got, "\n\n"); first != agentContextSentence(m) || !strings.Contains(first, "pacto_feedback") {
+		if first, _, _ := strings.Cut(got, "\n\n"); first != agentContextSentence() || !strings.Contains(first, "pacto_feedback") {
 			t.Errorf("%s: instructions open with %q", name, first)
 		}
 	}

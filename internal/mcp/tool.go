@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -218,13 +219,21 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		call, isCall := req.(*mcpsdk.CallToolRequest)
 		out, isResult := res.(*mcpsdk.CallToolResult)
 		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
-			r := refusal.New(refusal.ArgumentInvalid, call.Params.Name, contentText(out)).
+			path := call.Params.Name
+			if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
+				path = m[1] // the argument the schema requires, as a handler would name it
+			}
+			r := refusal.New(refusal.ArgumentInvalid, path, contentText(out)).
 				WithClosest(acceptedArguments(ctx, next, call))
 			return refusalResult(forTool(r, call.Params.Name), nil), err
 		}
 		return res, err
 	}
 }
+
+// missingArgument finds the first argument a tool's input schema requires
+// that a call left out.
+var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
 
 // acceptedArguments names the arguments the tool call names accepts, read
 // from this server's own tool list as the caller would list it; "" when the

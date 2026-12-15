@@ -21,7 +21,7 @@ type BlockPreviewOffering struct {
 	Name          string         `json:"name,omitempty" maxLength:"253" doc:"The environment offering in your view of the fleet, pinned to its newest revision; vcluster (the starter catalog's) when neither name nor ref is set"`
 	Ref           string         `json:"ref,omitempty" maxLength:"512" doc:"The offering's OCI reference, in place of name; it takes compatibility"`
 	Compatibility string         `json:"compatibility,omitempty" maxLength:"128" doc:"With ref, the semver range of the offering versions the environment accepts"`
-	Values        map[string]any `json:"values,omitempty" doc:"The values the environment sets on the offering's parameters, such as {\"target\": \"in-cluster\"}"`
+	Values        map[string]any `json:"values,omitempty" doc:"The values the environment sets on the offering's parameters, such as {\"class\": \"vcluster-small\"} for the default vcluster, which takes no target"`
 }
 
 // BlockPreviewInput is the reviewed changes a preview runs and the
