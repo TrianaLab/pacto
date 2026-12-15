@@ -37,6 +37,8 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
     else if (w < 700 && /#scope/.test(typeof ctl === 'string' ? ctl : '')) { await el.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(100); await p.keyboard.press('End'); await p.keyboard.press('Enter'); }
     else { await el.focus(); await p.keyboard.press(tag.startsWith('INPUT') ? 'Space' : 'Enter'); }
     await p.waitForTimeout(700);
+    // a slow runner redraws the grouping after its read: the place is measured once nothing reads
+    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(200);
     const s = await p.evaluate(() => ({ y: scrollY, u: location.hash, a: document.activeElement ? document.activeElement.tagName + '|' + (document.activeElement.id || document.activeElement.getAttribute('data-v') || document.activeElement.getAttribute('data-vc') || document.activeElement.getAttribute('data-f') || document.activeElement.textContent.trim().slice(0, 30)) : '' }));
     const fails = [];
     const t1 = (await el.count()) && (await el.isVisible()) ? (await el.boundingBox())?.y : null; // the page may grow above (a new chip): the control staying under the eyes counts as kept
