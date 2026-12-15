@@ -11,7 +11,7 @@
   let { svc, add = false }: { svc: string; add?: boolean } = $props();
   // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
   let rows = $state<Store[] | 'unread' | null>(null);
-  $effect(() => { const s = svc; untrack(() => void storesOf(s).then((r) => { if (s === svc) rows = r ?? 'unread'; })); });
+  $effect(() => { const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) rows = r ?? 'unread'; })); });
   const addHref = $derived(withQ(`#/services/${encodeURIComponent(svc)}`, { edit: '1', find: 'database' }));
 </script>
 

@@ -314,6 +314,19 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(c.n(), 'in at most 3 clicks').toBeLessThanOrEqual(3);
   });
 
+  test('[UC-SERVICE-BUILD] edge: cold test 3 lane J a new service deleted from the builder leaves no read waiting: it says so and offers the next step', async ({ page }) => {
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await expect(view(page).locator('h1')).toHaveText('Build payments-new-service');
+    await view(page).locator('[data-cb-remove]').click();
+    const side = view(page).locator('.cb-side');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-new-service was deleted.');
+    await expect(side.getByRole('heading', { name: 'Which service?' }), 'the next step: pick a service or start one').toBeVisible();
+    await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
+    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).getByText(/Reading payments-new-service/)).toHaveCount(0);
+  });
+
   test('[UC-SERVICE-BUILD] edge: a name that is not a service says so and keeps the picker', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-pick]').fill('no-such-service-e2e'); await view(page).locator('[data-cb-pick]').press('Enter');
