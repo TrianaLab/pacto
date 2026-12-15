@@ -13,7 +13,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
-	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // blockUses is who uses the block r names in the caller's fleet view (the
@@ -177,19 +176,19 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	var out []block.Use
 	var names []string
 	partial := ""
-	if kind == block.KindOffering {
+	switch kind {
+	case block.KindOffering:
 		out, partial = offeringUses(q, snap, providers)
-	} else {
+	case block.KindService:
+		out, partial = serviceRefUses(snap, providers[0])
+	}
+	if kind != block.KindOffering {
 		names = consumersOf(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
 	}
 	for _, n := range slices.Concat(names, callersOf(snap, providers)) {
 		if !slices.ContainsFunc(out, func(u block.Use) bool { return u.Service == n }) {
 			out = append(out, block.Use{Service: n})
 		}
-	}
-	if kind == block.KindService {
-		routes, why := routeUses(snap, name)
-		out, partial = append(out, routes...), cmp.Or(partial, why)
 	}
 	for range hidden + q.HiddenDependentsOf(providers) {
 		out = append(out, block.Use{Hidden: true})
@@ -200,57 +199,88 @@ func snapUses(snap *fleet.FleetSnapshot, kind block.Kind, r block.Ref) ([]block.
 	return out, nil
 }
 
-// routeUses is a use per route behind the gateway service gateway: each
-// configuration of a service's newest contract read that sets a use of
-// gateway (fleet.ConfigurationSlots) to it, sorted by service and route.
-// A configuration whose slots do not read and that sets the name anywhere
-// in its values makes the answer partial: whether it routes is unknown.
-func routeUses(snap *fleet.FleetSnapshot, gateway string) ([]block.Use, string) {
+// serviceRefUses is a use per service reference (fleet.RelationshipServiceRef)
+// to provider that the newest contract read of a service sets, sorted by
+// place: the configuration and path it sets (Via), the name it uses, and
+// the environment and cluster of the consumer's target in the edge's
+// cluster. A configuration of such a contract whose slots do not read,
+// and that names provider anywhere in its values, makes the answer
+// partial: whether it uses provider is unknown.
+func serviceRefUses(snap *fleet.FleetSnapshot, provider fleet.ServiceKey) ([]block.Use, string) {
 	var out []block.Use
-	var unread []string
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		rec := snap.Services[key]
-		rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
-		if rev == nil {
+	_, name := fleet.ParseServiceKey(provider)
+	newest := map[fleet.ServiceKey]*fleet.ContractRevision{}
+	for key, rec := range snap.Services {
+		newest[key] = fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
+	}
+	for _, rel := range snap.Relationships {
+		rec := snap.Services[rel.FromService]
+		if rel.Type != fleet.RelationshipServiceRef || rel.ToService != provider || newest[rel.FromService] == nil || newest[rel.FromService].Key != rel.FromRevision {
 			continue
 		}
-		for _, cfg := range rev.Contract.Configurations {
-			slots, why := fleet.ConfigurationSlots(snap, rev, cfg.Name)
-			if why != "" && setsAnywhere(cfg.Values, gateway) {
-				unread = append(unread, rec.Name+" "+cfg.Name+" ("+why+")")
-			}
-			if slices.ContainsFunc(slots, func(s schemax.Slot) bool {
-				return s.Kind == schemax.SlotUse && s.Serves == gatewayServes && valueAtPath(cfg.Values, s.Path) == gateway
-			}) {
-				out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " route " + cfg.Name, Route: cfg.Name})
+		serves, _, _ := fleet.UsedName(snap, rel)
+		env, cluster := consumerPlace(snap, rec, rel.Cluster)
+		out = append(out, block.Use{Service: rec.Name, Environment: env, Cluster: cluster, Serves: serves, Via: rel.Via, Place: usePlace(rec, env, cluster, rel.Via)})
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(strings.Compare(a.Place, b.Place), strings.Compare(a.Via, b.Via))
+	})
+	var unread []string
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rev := newest[key]
+		for _, cfg := range revConfigurations(rev) {
+			if _, why := fleet.ConfigurationSlots(snap, rev, cfg.Name); why != "" && setsAnywhere(cfg.Values, name) {
+				unread = append(unread, snap.Services[key].Name+" "+cfg.Name+" ("+why+")")
 			}
 		}
 	}
 	if len(unread) > 0 {
-		return out, "the slots of " + strings.Join(unread, ", ") + " were not read, so whether they route through " + gateway + " is unknown"
+		return out, "the slots of " + strings.Join(unread, ", ") + " were not read, so whether they use " + name + " is unknown"
 	}
 	return out, ""
 }
 
-// gatewayServes is the served name a route's gateway use names.
-const gatewayServes = "gateway"
-
-// valueAtPath is the value of values at the dotted path, nil when it holds
-// none.
-func valueAtPath(values map[string]any, path string) any {
-	var v any = values
-	for seg := range strings.SplitSeq(path, ".") {
-		m, _ := v.(map[string]any)
-		v = m[seg]
+// usePlace names the use rec sets at via, in env and cluster:
+// "payments/checkout (dev, cluster B) at telemetry.backend".
+func usePlace(rec *fleet.ServiceRecord, env, cluster, via string) string {
+	place := rec.Name
+	if rec.BusinessDomain != "" {
+		place = rec.BusinessDomain + "/" + place
 	}
-	return v
+	switch {
+	case env != "" && cluster != "":
+		place += " (" + env + ", cluster " + cluster + ")"
+	case env != "" || cluster != "":
+		place += " (" + cmp.Or(env, "cluster "+cluster) + ")"
+	}
+	return place + " at " + via
+}
+
+// revConfigurations are the configurations of rev, none for nil.
+func revConfigurations(rev *fleet.ContractRevision) []contract.Configuration {
+	if rev == nil {
+		return nil
+	}
+	return rev.Contract.Configurations
+}
+
+// consumerPlace is the environment and cluster of rec's target whose
+// cluster is uid (any of its targets when uid is ""): the cluster's name,
+// else uid. Both "" when no target matches.
+func consumerPlace(snap *fleet.FleetSnapshot, rec *fleet.ServiceRecord, uid string) (env, cluster string) {
+	for _, tk := range slices.Sorted(slices.Values(rec.Targets)) {
+		if t := snap.Targets[tk]; t != nil && (uid == "" || t.Cluster == uid) {
+			return t.Environment, cmp.Or(t.ClusterName, t.Cluster)
+		}
+	}
+	return "", uid
 }
 
 // setsAnywhere reports whether v holds the string s at any depth.
 func setsAnywhere(v any, s string) bool {
 	switch x := v.(type) {
 	case string:
-		return x == s
+		return x == s || strings.HasPrefix(x, s+"@") || strings.HasPrefix(x, s+"/")
 	case map[string]any:
 		for _, sub := range x {
 			if setsAnywhere(sub, s) {

@@ -576,11 +576,11 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	k.producerImpact(ctx, &planned)
-	k.usersBehind(ctx, &planned)
 	if !removes(c) {
-		gw := k.uses(ctx, planned)
-		planned.Impact = append(planned.Impact, gw.impact...)
-		planned.Refusals = append(planned.Refusals, gw.refusals...)
+		planned.Refusals = append(planned.Refusals, k.usersBehind(ctx, &planned)...)
+		used := k.uses(ctx, planned)
+		planned.Impact = append(planned.Impact, used.impact...)
+		planned.Refusals = append(planned.Refusals, used.refusals...)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal

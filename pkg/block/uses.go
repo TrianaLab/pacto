@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -351,35 +352,77 @@ func (k *Kernel) servers(ctx context.Context, registry, serves string) string {
 }
 
 // usersBehind adds to p's impact every use of the service p plans when
-// its configurations serve any name: the uses of its repository that name
-// a configuration (Use.Via). A plan of a service that serves nothing
-// reaches none; uses that could not be read leave the impact without
-// them, which the in-use rule refuses on a removal.
-func (k *Kernel) usersBehind(ctx context.Context, p *Plan) {
-	if p.Kind != KindService || removes(p.Change) || k.o.Uses == nil {
-		return
+// its configurations serve any name, or its published head did: the uses
+// of its repository that set a value (Use.Via). A plan that no longer
+// serves a name a use needs is BlockInUse, naming each user; one whose
+// uses could not be read is refused too, since unknown is never "not in
+// use". A plan of a service that serves nothing reaches none.
+func (k *Kernel) usersBehind(ctx context.Context, p *Plan) []refusal.Refusal {
+	if p.Kind != KindService || k.o.Uses == nil {
+		return nil
 	}
-	if !slices.ContainsFunc(declaredContract(*p).Configurations, func(cfg contract.Configuration) bool {
-		return len(k.interfaceOf(ctx, cfg.Ref).Serves) > 0
-	}) {
-		return
+	now, was := k.servedNames(ctx, declaredContract(*p)), k.servedNames(ctx, k.headContract(ctx, *p))
+	if len(now) == 0 && len(was) == 0 {
+		return nil
 	}
-	// ponytail: an unread uses answer adds nothing here; the impact is a
-	// projection, and a removal reads the uses again and refuses unknown.
-	uses, _ := k.o.Uses(ctx, KindService, Ref{Repo: path.Join(serviceRegistry(*p), p.Name)})
+	uses, err := k.o.Uses(ctx, KindService, Ref{Repo: path.Join(serviceRegistry(*p), p.Name)})
 	for _, u := range uses {
-		if u.Route != "" {
-			p.Impact = append(p.Impact, Affected{Service: u.Service, Why: "route " + u.Route + " of " + u.Service + " is served by gateway " + p.Name})
+		if u.Via != "" {
+			p.Impact = append(p.Impact, Affected{Service: u.Service, Why: u.Service + " uses " + p.Name + " at " + u.Via})
 		}
 	}
+	var out []refusal.Refusal
+	for _, name := range slices.Sorted(maps.Keys(was)) {
+		if now[name] {
+			continue
+		}
+		users := slices.DeleteFunc(slices.Clone(uses), func(u Use) bool { return u.Serves != name })
+		switch {
+		case err != nil:
+			out = append(out, *refusal.New(refusal.BlockInUse, "configurations", p.Name+" no longer serves "+name+", and what uses it could not be read: "+err.Error()))
+		case len(users) > 0:
+			out = append(out, *refusal.New(refusal.BlockInUse, "configurations", p.Name+" no longer serves "+name+", and "+usesStill(users, p.Name)+
+				" ("+places(users)+"): point them at another service or keep a configuration that serves "+name))
+		}
+	}
+	return out
 }
 
-// routesStillUse says how many of uses are routes behind the gateway
-// name, "" for none: "3 routes still use edge-gw".
-func routesStillUse(uses []Use, name string) string {
+// servedNames are the names the configurations of c serve.
+func (k *Kernel) servedNames(ctx context.Context, c *contract.Contract) map[string]bool {
+	out := map[string]bool{}
+	for _, cfg := range c.Configurations {
+		for _, s := range k.interfaceOf(ctx, cfg.Ref).Serves {
+			out[s.Name] = true
+		}
+	}
+	return out
+}
+
+// headContract is the contract at the head of the repository of the
+// service p plans, an empty one when none reads (the head's own read is
+// the seal's to refuse).
+func (k *Kernel) headContract(ctx context.Context, p Plan) *contract.Contract {
+	repo := path.Join(serviceRegistry(p), p.Name)
+	if k.o.Registry == nil {
+		return &contract.Contract{}
+	}
+	if head, err := k.o.Registry.Head(ctx, repo); err == nil && head != "" {
+		if b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head}); r == nil {
+			if c, re := ContractOf(b); re == nil {
+				return c
+			}
+		}
+	}
+	return &contract.Contract{}
+}
+
+// usesStill says how many of uses set a value naming the service name,
+// "" for none: "3 configurations still use edge-gw".
+func usesStill(uses []Use, name string) string {
 	n := 0
 	for _, u := range uses {
-		if u.Route != "" {
+		if u.Via != "" {
 			n++
 		}
 	}
@@ -387,7 +430,7 @@ func routesStillUse(uses []Use, name string) string {
 	case 0:
 		return ""
 	case 1:
-		return "1 route still uses " + name
+		return "1 configuration still uses " + name
 	}
-	return fmt.Sprintf("%d routes still use %s", n, name)
+	return fmt.Sprintf("%d configurations still use %s", n, name)
 }

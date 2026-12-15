@@ -171,12 +171,12 @@ func TestGatewayPlanListsTheUsesBehindIt(t *testing.T) {
 		if kind != KindService || r.Repo != "reg.io/acme/edge-gw" {
 			t.Errorf("uses of %s %s", kind, r.Repo)
 		}
-		return []Use{{Service: "orders", Route: "route-edge"}, {Service: "billing"}}, nil
+		return []Use{{Service: "orders", Via: "route-edge.gateway", Serves: "gateway"}, {Service: "billing"}}, nil
 	}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: gatewayService("edge-gw", "class: internal")}},
 		Registry: gatewayRegistry(), Uses: uses})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "edge-gw", Registry: "reg.io/acme"})
-	if err != nil || len(p.Impact) != 1 || p.Impact[0].Service != "orders" || p.Impact[0].Why != "route route-edge of orders is served by gateway edge-gw" {
+	if err != nil || len(p.Impact) != 1 || p.Impact[0].Service != "orders" || p.Impact[0].Why != "orders uses edge-gw at route-edge.gateway" {
 		t.Fatalf("%+v %v", p.Impact, err)
 	}
 	k = NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("edge-gw", "internal")}},
@@ -187,23 +187,23 @@ func TestGatewayPlanListsTheUsesBehindIt(t *testing.T) {
 }
 
 // TestGatewayInUseNamesItsUses: deleting a gateway service routes still
-// use is refused with the routes counted.
+// use is refused with the uses counted.
 func TestGatewayInUseNamesItsUses(t *testing.T) {
-	for n, want := range map[int]string{1: "1 route still uses edge-gw (orders route-a)", 3: "3 routes still use edge-gw (orders route-a, orders route-b and orders route-c)"} {
+	for n, want := range map[int]string{1: "1 configuration still uses edge-gw (orders route-a)", 3: "3 configurations still use edge-gw (orders route-a, orders route-b and orders route-c)"} {
 		var uses []Use
 		for _, r := range []string{"route-a", "route-b", "route-c"}[:n] {
-			uses = append(uses, Use{Service: "orders", Place: "orders " + r, Route: r})
+			uses = append(uses, Use{Service: "orders", Place: "orders " + r, Via: r + ".gateway"})
 		}
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}},
 			Uses: func(context.Context, Kind, Ref) ([]Use, error) { return uses, nil }})
 		_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "edge-gw", Registry: "reg.io/acme", Action: ActionDelete})
 		var r *refusal.Refusal
-		if !errors.As(err, &r) || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, want+": move them to another gateway") {
+		if !errors.As(err, &r) || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, want+": point them at another service") {
 			t.Errorf("%d routes: %v", n, err)
 		}
 	}
-	if routesStillUse([]Use{{Service: "orders"}}, "edge-gw") != "" {
-		t.Error("a consumer counted as a route")
+	if usesStill([]Use{{Service: "orders"}}, "edge-gw") != "" {
+		t.Error("a consumer counted as a use")
 	}
 }
 

@@ -165,9 +165,9 @@ pacto block plan service/invoices --start revision:sha256:<digest> --registry gh
 `pacto_block_plan` takes the same change as `edit.add_configuration_refs`.
 
 While routes use a gateway, deleting or retiring the gateway service is
-refused with `VersionInUse`, naming how many routes still use it, such as
-`3 routes still use edge-gw`. A plan that changes the gateway service lists
-every route behind it in its impact.
+refused with `VersionInUse`, naming how many configurations still use it and
+where they run, such as `3 configurations still use edge-gw`. A plan that
+changes the gateway service lists every route behind it in its impact.
 
 In an environment whose placement denies by default, the route renders a
 NetworkPolicy that lets the gateway's pods reach the interface's port; see

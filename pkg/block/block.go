@@ -90,9 +90,13 @@ type Use struct {
 	Service, Environment, Place string
 	Hidden                      bool
 	Revision                    string `json:",omitempty"`
-	// Route is the configuration of Service that routes through the
-	// gateway service the use is of, "" for any other use.
-	Route string `json:",omitempty"`
+	// Via is where a use (schemax.SlotUse) of another service sets it,
+	// "<configuration>.<path>" ("ingest-route.gateway"), "" for any other
+	// use; Serves is the name it uses and Cluster the cluster its
+	// environment runs in, "" when none is known.
+	Via     string `json:",omitempty"`
+	Serves  string `json:",omitempty"`
+	Cluster string `json:",omitempty"`
 }
 
 // Object is one Kubernetes object as unstructured JSON, without importing

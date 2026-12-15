@@ -64,11 +64,17 @@ func TestBuildAddsServiceReferenceEdgePerUse(t *testing.T) {
 	if serves != "otlp" || cfg != "" || unread != "" {
 		t.Fatalf("used %q %q %q", serves, cfg, unread)
 	}
-	for _, v := range []string{"nowhere", "obs@1.0.0"} {
-		refs := serviceRefs(usesFleet(t, v))
-		if v == "nowhere" && (len(refs) != 1 || refs[0].Resolved || refs[0].Reason != "the fleet holds no service nowhere in "+acme) || v != "nowhere" && len(refs) != 0 {
-			t.Errorf("%s: %+v", v, refs)
-		}
+}
+
+// TestServiceReferenceUnresolvedOrUnread: a use naming a service the
+// fleet does not hold is unresolved; a value that does not parse makes no
+// edge.
+func TestServiceReferenceUnresolvedOrUnread(t *testing.T) {
+	if refs := serviceRefs(usesFleet(t, "nowhere")); len(refs) != 1 || refs[0].Resolved || refs[0].Reason != "the fleet holds no service nowhere in "+acme {
+		t.Errorf("nowhere: %+v", refs)
+	}
+	if refs := serviceRefs(usesFleet(t, "obs@1.0.0")); len(refs) != 0 {
+		t.Errorf("a version: %+v", refs)
 	}
 }
 

@@ -41,8 +41,8 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Re
 		return unreadUses(code, r, err)
 	case len(uses) > 0 && c.Kind == KindCatalog:
 		return refusal.New(code, r.String(), places(uses)+" come from "+r.String()+" and are in use; re-sign them as your own first")
-	case routesStillUse(uses, path.Base(r.Repo)) != "":
-		return refusal.New(code, r.String(), routesStillUse(uses, path.Base(r.Repo))+" ("+places(uses)+"): move them to another gateway or remove them first")
+	case usesStill(uses, path.Base(r.Repo)) != "":
+		return refusal.New(code, r.String(), usesStill(uses, path.Base(r.Repo))+" ("+places(uses)+"): point them at another service or remove them first")
 	case len(uses) > 0:
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(uses)+": move or retire them first")
 	}
