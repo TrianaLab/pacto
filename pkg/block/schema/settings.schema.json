@@ -5847,7 +5847,7 @@
               "x-pacto-tier": "sensitive-person"
             },
             "install": {
-              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed.",
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto, pacto-internal and pacto-models. Needs profile platform and Flux; refused when Envoy Gateway is already installed.",
               "type": "boolean"
             },
             "rateLimit": {
