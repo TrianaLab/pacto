@@ -94,6 +94,7 @@ func TestUIRuleRefusesExposedWithoutLogin(t *testing.T) {
 func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 	keywords := map[string]map[string]string{
 		"http-route":  {"host": schemax.AllowedDomains, "tls.certificate": "dependency:certificate", "auth.policy": "dependency:oidc-auth"},
+		"grpc-route":  {"host": schemax.AllowedDomains, "tls.certificate": "dependency:certificate"},
 		"certificate": {"host": schemax.AllowedDomains, "issuer": schemax.AllowedIssuers},
 		"oidc-auth":   {"identityProvider": schemax.AllowedIdentityProviders, "route": "dependency:http-route"},
 	}
@@ -118,6 +119,7 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 	}
 	tiers := map[string]map[string]string{
 		"http-route":  {"host": schemax.TierTunable, "visibility": schemax.TierContract, "tls": schemax.TierContract, "auth": schemax.TierContract, "path": schemax.TierTunable, "rewrite": schemax.TierTunable, "timeoutSeconds": schemax.TierTunable},
+		"grpc-route":  {"host": schemax.TierTunable, "visibility": schemax.TierContract, "tls": schemax.TierContract, "gateway": schemax.TierContract, "interface": schemax.TierContract, "port": schemax.TierTunable},
 		"certificate": {"host": schemax.TierTunable, "issuer": schemax.TierContract, "durationDays": schemax.TierTunable, "renewBeforeDays": schemax.TierTunable},
 		"oidc-auth":   {"identityProvider": schemax.TierContract, "route": schemax.TierContract, "claims": schemax.TierContract},
 	}
@@ -133,12 +135,14 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 
 // TestRouteAndCertificateHostSetPerEnvironment: every Gateway of a class
 // shares one proxy, so environments on one cluster each serve a host of
-// their own: an environment sets route.host and tls.host over the
-// contract's default, still closed against the installation's domains.
+// their own: an environment sets the host of an http or gRPC route and of
+// its certificate over the contract's default, still closed against the
+// installation's domains.
 func TestRouteAndCertificateHostSetPerEnvironment(t *testing.T) {
 	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}}
 	for name, values := range map[string]map[string]any{
 		"http-route":  {"host": "orders.apps.acme.io", "visibility": "internal"},
+		"grpc-route":  {"host": "orders.apps.acme.io", "visibility": "internal"},
 		"certificate": {"host": "orders.apps.acme.io", "issuer": "letsencrypt"},
 	} {
 		doc := offeringSchema(t, offering(t, name))

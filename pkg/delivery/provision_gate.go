@@ -453,8 +453,8 @@ func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
 // values; false when none does.
 // ponytail: status and contract values carry no environment file, so a
 // tunable host read from them is its default: exact for every environment
-// that sets none, and the http-route composition refuses a host another
-// route serves on the same proxy whatever the plan read.
+// that sets none, and the http-route and grpc-route compositions refuse a
+// host another route serves on the same proxy whatever the plan read.
 func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, bool) {
 	if vals, ok := environmentValues(in, rep, rep.Digest); ok {
 		return vals, true

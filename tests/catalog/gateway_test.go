@@ -126,41 +126,47 @@ func TestRouteCompositionAttachesToTheSharedGateway(t *testing.T) {
 	}
 }
 
-// claimingRoute is a Route Pacto wrote for billing in production, in
-// namespace team-b, created at created, with spec.
-func claimingRoute(created, spec string) string {
-	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Route\nmetadata: {name: billing-route-production, namespace: team-b, creationTimestamp: '" + created + "', " +
+// claimingRoute is a route of kind Pacto wrote for billing in production,
+// in namespace team-b, created at created, with spec.
+func claimingRoute(kind, created, spec string) string {
+	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: " + kind + "\nmetadata: {name: billing-route-production, namespace: team-b, creationTimestamp: '" + created + "', " +
 		"labels: {app.kubernetes.io/managed-by: pacto, pacto.trianalab.io/service: billing, pacto.trianalab.io/environment: production}}\nspec: {" + spec + "}"
 }
 
 // TestRouteCompositionRefusesAClaimedHost: every Gateway of a class shares
 // one proxy, so a route of its own Gateway whose host, visibility and
-// listener a Route created before it already serves composes nothing and
-// reads Ready False with reason HostClaimed, naming that Route, on the
-// legacy and the adapter Composition alike. A Route created after it, one
-// with another listener (no tls), one on a shared gateway or one Pacto did
-// not write leaves it composing its own Gateway.
+// listener a route of its kind created before it already serves composes
+// nothing and reads Ready False with reason HostClaimed, naming that route,
+// on the legacy and the adapter http-route Composition and the grpc-route
+// one alike. A route created after it, one with another listener (no tls),
+// one on a shared gateway or one Pacto did not write leaves it composing its
+// own Gateway.
 func TestRouteCompositionRefusesAClaimedHost(t *testing.T) {
 	t.Parallel()
 	const same = "host: Invoices.apps.acme.io., visibility: public, tls: {certificate: billing-tls}"
-	for pkg, comp := range map[string]string{"http-route": "gateway", httpRoutePkg: "http-route-gateway-api"} {
-		xr := strings.Replace(adapterRouteXR("Route", comp, ", tls: {certificate: invoices-tls}"), "namespace: team-a,", "namespace: team-a, creationTimestamp: '2026-06-01T00:00:00Z',", 1)
-		r := render(t, renderCase{pkg: pkg, composition: comp, xr: xr, required: []string{acmeLists, claimingRoute("2026-01-01T00:00:00Z", same)}})
+	for _, c := range []struct{ pkg, comp, kind, route string }{
+		{"http-route", "gateway", "Route", "HTTPRoute"},
+		{httpRoutePkg, "http-route-gateway-api", "Route", "HTTPRoute"},
+		{grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute", "GRPCRoute"},
+	} {
+		claiming := func(created, spec string) string { return claimingRoute(c.kind, created, spec) }
+		xr := strings.Replace(adapterRouteXR(c.kind, c.comp, ", tls: {certificate: invoices-tls}"), "namespace: team-a,", "namespace: team-a, creationTimestamp: '2026-06-01T00:00:00Z',", 1)
+		r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists, claiming("2026-01-01T00:00:00Z", same)}})
 		r.refused(t, "HostClaimed")
-		if c := r.condition("Composed"); c == nil || !strings.Contains(c["message"].(string), "team-b/billing-route-production") {
-			t.Errorf("%s: the reason does not name the Route that holds the host: %v", comp, c)
+		if cond := r.condition("Composed"); cond == nil || !strings.Contains(cond["message"].(string), c.kind+" team-b/billing-route-production") {
+			t.Errorf("%s: the reason does not name the %s that holds the host: %v", c.comp, c.kind, cond)
 		}
-		unlabelled := strings.Replace(claimingRoute("2026-01-01T00:00:00Z", same), "app.kubernetes.io/managed-by: pacto, ", "", 1)
+		unlabelled := strings.Replace(claiming("2026-01-01T00:00:00Z", same), "app.kubernetes.io/managed-by: pacto, ", "", 1)
 		for name, other := range map[string]string{
-			"created later":       claimingRoute("2026-12-01T00:00:00Z", same),
-			"another listener":    claimingRoute("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public"),
-			"another class":       claimingRoute("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: internal, tls: {certificate: billing-tls}"),
-			"on a shared gateway": claimingRoute("2026-01-01T00:00:00Z", same+", gateway: edge-gw"),
+			"created later":       claiming("2026-12-01T00:00:00Z", same),
+			"another listener":    claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public"),
+			"another class":       claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: internal, tls: {certificate: billing-tls}"),
+			"on a shared gateway": claiming("2026-01-01T00:00:00Z", same+", gateway: edge-gw"),
 			"not Pacto's":         unlabelled,
 		} {
-			r := render(t, renderCase{pkg: pkg, composition: comp, xr: xr, required: []string{acmeLists, other}})
-			if r.composed["Gateway"] == nil || r.composed["HTTPRoute"] == nil {
-				t.Errorf("%s, a Route %s: composed %v, %v", comp, name, r.composed, r.condition("Composed"))
+			r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists, other}})
+			if r.composed["Gateway"] == nil || r.composed[c.route] == nil {
+				t.Errorf("%s, a %s %s: composed %v, %v", c.comp, c.kind, name, r.composed, r.condition("Composed"))
 			}
 		}
 	}
