@@ -351,6 +351,8 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(runWords({ pub: true, running: false })).toBe('Published, not running yet');
     expect(runWords({ pub: true, running: false, claimed: true })).toBe('Requested: it is created where its service runs');
     expect(runWords({ pub: false, running: false })).toBe('A draft: nothing runs until you publish');
+    // cold test 3, C3: a block of a version published and not delivered never runs today, though its service does
+    expect(runWords({ pub: true, running: true, undelivered: '1.9.0' })).toBe('Published in 1.9.0, not delivered yet');
   });
 
   it('C1/B6: Other services lists shared gateways first, and never a name an offering carries or a raw key', () => {
@@ -417,7 +419,15 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'backupRetentionDays', kind: 'range', def: '7' },
       { k: 'note', kind: 'any' },
     ] as never });
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, backup retention 7 days');
+    // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, its own write-ahead log kept 7 days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)');
+    // a backup's schedule in words first, never raw cron, and its method in plain words
+    const bk = off('backup', 'backup', { tune: [
+      { k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy'], def: 'csiSnapshot' },
+      { k: 'retentionDays', kind: 'range', def: '30' },
+      { k: 'schedule', kind: 'any', def: '0 2 * * *' },
+    ] as never });
+    expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, as volume snapshots, retention 30 days');
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
   });
 
@@ -428,7 +438,7 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'persistence', kind: 'any', def: 'false' },
       { k: 'cpuMillis', kind: 'range', def: '500' },
     ] as never });
-    expect(youGet(cache)).toBe('eviction policy least recently used keys first, memory 256 MiB, persistence off, CPU 500 thousandths of a CPU');
+    expect(youGet(cache)).toBe('eviction policy least recently used keys first, memory 256 MiB, persistence off, 0.5 CPU');
   });
 
   it('C11 (cold test 3): a block added to a side keeps every block already there in its place', () => {

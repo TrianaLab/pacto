@@ -72,6 +72,9 @@ describe('the entity data', () => {
     expect(s.headline).toBe(s.dims.contract.r);
     // a dimension the server does not report is unknown, never fine
     expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'valid' }] } as never)!.dims.health.s).toBe('unknown');
+    // a contract with no readiness section passed its check: it is valid, never unknown (cold test 3, C3)
+    expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'the contract is valid' }, { name: 'readiness', state: 'unknown', code: 'MISSING_READINESS', reason: 'the contract declares no readiness' }] } as never)!.dims.contract)
+      .toEqual({ s: 'ok', r: 'the contract is valid' });
   });
   it('a dependency error turns Dependencies red: a finding the page lists never reads Can\'t tell or fine on the strip', () => {
     const s = withFindings(statusOf(es as never), [{ dim: 'deps', sev: 'err', text: 'payments-service accepts postgresql ^16.0.0, which excludes 17.0.0', pk: 'range:payments-service' }])!;

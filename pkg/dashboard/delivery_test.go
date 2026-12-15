@@ -1897,3 +1897,29 @@ func TestPublishedNamesPreReleases(t *testing.T) {
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	expect(t, page(pub["services"].([]any)[0])["preReleases"] == nil, "no fleet: %v", pub)
 }
+
+// citedDelivery plans one failing verdict citing two refusal codes.
+type citedDelivery struct{ *fakeDelivery }
+
+func (c citedDelivery) Plan(context.Context, delivery.Request) (delivery.PlanAnswer, error) {
+	return delivery.PlanAnswer{Plan: delivery.Plan{Verdicts: []delivery.Verdict{{Gate: delivery.GateBackup, Result: delivery.Fail,
+		Citation: map[string]string{"code": "BackupNotAllowed,PlanStale", "next": "deliver it first"}}, {Gate: delivery.GateDiff, Result: delivery.Pass}}}}, nil
+}
+
+// TestPlanVerdictsCarryTheCatalogWords: every code a plan verdict cites
+// reaches the page with the refusal catalog's plain sentence, the one place
+// a code is worded, so no page keeps a second map.
+func TestPlanVerdictsCarryTheCatalogWords(t *testing.T) {
+	a := &authed{state: AuthState{SignedIn: true}}
+	base := startServer(t, NewServer(Options{Fleet: ownedFleet(t), Auth: a.auth(false, true), UI: testUI(), MiraURL: "http://mira",
+		DeliveryInstalled: func(context.Context) (bool, error) { return true, nil },
+		Delivery:          func(*http.Request) (DeliveryAPI, error) { return citedDelivery{&fakeDelivery{caller: person()}}, nil }}))
+	code, p := call(t, http.MethodPost, base+"/api/delivery/plan", delivery.Request{Namespace: "prod", Stage: "payments", To: dNext})
+	expect(t, code == http.StatusOK, "plan %d %v", code, p)
+	b, _ := refusal.Lookup(refusal.BackupNotAllowed)
+	s, _ := refusal.Lookup(refusal.PlanStale)
+	vs := p["verdicts"].([]any)
+	cited := vs[0].(map[string]any)["citation"].(map[string]any)
+	expect(t, cited["meaning"] == b.Meaning+"; "+s.Meaning && cited["next"] == "deliver it first", "citation %v", cited)
+	expect(t, vs[1].(map[string]any)["citation"] == nil, "a verdict that cites no code gains none: %v", vs[1])
+}

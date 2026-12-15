@@ -50,8 +50,9 @@ test.describe('UC-DAY2-OP', () => {
       const svc = op === 'Restore' ? BOXED : SVC;
       await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${svc} in \\w+`), { timeout: 3000 });
       await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
-      await expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 });
-      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Send for approval|Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); }
+      await expect(d, `${op}: who may run it (the operation policy) and how it runs`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*how it runs/i, { timeout: 3000 });
+      // the button says what happens: the operation itself, or Send for approval where a person always approves (cold test 3, C6)
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^${op}$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
       await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${svc} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
@@ -77,8 +78,8 @@ test.describe('UC-DAY2-OP', () => {
     await selects(fld(d, /^Backup/));
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
     await expect(fld(d, /^Backup/)).toBeDisabled();
-    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }
-    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes|becomes a snapshot first/i, { timeout: 3000 });
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/Any moment in the last \d+ days?|Any moment the database still keeps/); }
+    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes/i, { timeout: 3000 });
   });
 });
 test.describe('UC-BREAK-GLASS', () => {

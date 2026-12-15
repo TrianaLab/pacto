@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -153,7 +154,7 @@ func keptRequest(in PlanInput, conf, verb string) (string, *request, []note) {
 		case len(unknown) > 0 || reqs == nil:
 			return "", nil, []note{{result: Unknown, msg: "Pacto cannot tell which configuration keeps a backup: " + strings.Join(unknown, "; ")}}
 		default:
-			return "", nil, []note{{Fail, refusal.RestoreNotAllowed, "add a configuration whose offering keeps a backup",
+			return "", nil, []note{{Fail, keptRefusal(verb), "add a configuration whose offering keeps a backup",
 				"no configuration of " + short(in.Spec.Params.To) + " keeps a backup a " + verb + " can act on"}}
 		}
 	}
@@ -162,10 +163,32 @@ func keptRequest(in PlanInput, conf, verb string) (string, *request, []note) {
 	case req == nil && (len(unknown) > 0 || reqs == nil):
 		return "", nil, []note{{result: Unknown, msg: "Pacto cannot tell the offering of configuration " + conf + ": " + strings.Join(unknown, "; ")}}
 	case req == nil:
-		return "", nil, []note{{Fail, refusal.RestoreNotAllowed, "name a configuration whose offering keeps a backup",
-			"configuration " + conf + " names no offering in " + short(in.Spec.Params.To)}}
+		return "", nil, notKept(in, conf, verb)
 	}
 	return conf, req, nil
+}
+
+// notKept is why configuration conf of the running revision has no
+// request: the revision lacks it, as when the version that adds it is
+// published and not delivered to the environment yet, or it names no
+// offering.
+func notKept(in PlanInput, conf, verb string) []note {
+	env := in.Stage.Environment
+	if in.To.Bundle != nil && !slices.ContainsFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == conf }) {
+		then := map[string]string{"backup": "back it up", "restore": "restore it"}[verb]
+		return []note{{Fail, keptRefusal(verb), "deliver the version that adds " + conf + " to " + env + " first, then " + then,
+			"configuration " + conf + " is not in " + in.Stage.Service.Name + " " + in.To.Bundle.Contract.Service.Version + ", the version running in " + env}}
+	}
+	return []note{{Fail, keptRefusal(verb), "name a configuration whose offering keeps a backup",
+		"configuration " + conf + " names no offering in " + short(in.Spec.Params.To)}}
+}
+
+// keptRefusal is the code of verb's refusal: a backup has its own.
+func keptRefusal(verb string) refusal.Code {
+	if verb == "backup" {
+		return refusal.BackupNotAllowed
+	}
+	return refusal.RestoreNotAllowed
 }
 
 // keepsBackup reports whether q's offering keeps a backup: it lists a
@@ -195,7 +218,7 @@ func backupChange(in PlanInput) (*ProvisionChange, []note) {
 	case req == nil:
 		return nil, notes
 	case !keepsBackup(req):
-		return nil, []note{{Fail, refusal.RestoreNotAllowed, "name a configuration whose offering keeps a backup",
+		return nil, []note{{Fail, refusal.BackupNotAllowed, "name a configuration whose offering keeps a backup",
 			"offering " + req.offering + " of configuration " + conf + " keeps no backup a backup can take"}}
 	}
 	return keptChange(in, ProvisionBackup, conf, req), nil

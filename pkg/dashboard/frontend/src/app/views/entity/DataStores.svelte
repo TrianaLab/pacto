@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A service's data stores (#452 Lane M item 9): each configuration of its current revision that claims an offering
+  // A service's data stores (#452 Lane M item 9; M11): each database, cache or bucket with the backup attached to it, listed
+  // here once and never under Uses. Each configuration of its current revision that claims an offering
   // holding state, with its backup status, linking to the box's own page, where backups are read, run and restored. The
   // section always shows: a service with none says so and offers Add. It has no Restore of its own: the box's page holds it.
   import { untrack } from 'svelte';
@@ -18,5 +19,5 @@
   {#if rows === null}<p class="more" role="status">Reading what {svc} stores…</p>
   {:else if rows === 'unread'}<p class="more" data-svc-data-unread>Pacto could not read the current revision of {svc}, so what it stores is unknown.</p>
   {:else if !rows.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add} Add one, and its backup, with Add.{/if}</p>
-  {:else}<ul class="rows">{#each rows as r (r.name)}<li data-svc-box={r.name}><a class="t1" href={boxHref(svc, r.name)}>{r.name}</a><span class="s">{r.offering}</span><span class="r"><span class="g g-{r.tone}" aria-hidden="true">{r.tone === 'ok' ? '✓' : r.tone === 'err' ? '✕' : '○'}</span> {r.status}</span></li>{/each}</ul>{/if}
+  {:else}<ul class="rows">{#each rows as r (r.name)}<li data-svc-box={r.name}><a class="t1" href={boxHref(svc, r.name)}>{r.name}</a><span class="s">{r.offering}{r.backup ? ` · backup ${r.backup.name}` : ''}</span><span class="r"><span class="g g-{r.tone}" aria-hidden="true">{r.tone === 'ok' ? '✓' : r.tone === 'err' ? '✕' : '○'}</span> {r.status}</span></li>{/each}</ul>{/if}
 </section>

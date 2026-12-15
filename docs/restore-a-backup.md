@@ -36,7 +36,7 @@ pacto delivery plan -n team-a --stage invoices-staging --type backup \
 Agents call `pacto_delivery_operation_plan` with `restore_configuration`.
 `pacto.backup` admits only a configuration of the running revision whose
 offering keeps a backup, and refuses any other with
-[`RestoreNotAllowed`](refusal-reference.md#provision). A backup replaces no
+[`BackupNotAllowed`](refusal-reference.md#provision). A backup replaces no
 data, so the Stage's policy decides who may run it. Once admitted, the
 first-party adapter writes `spec.backupNow` on the claim, the time the
 operation concluded, and the offering's Composition takes one backup.

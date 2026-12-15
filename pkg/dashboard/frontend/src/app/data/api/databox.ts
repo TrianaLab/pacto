@@ -77,7 +77,8 @@ export function boxCommands(svc: string, stores: readonly Store[], backedOnly = 
 // state, with its backup status; backed: a policy is attached and the offering says what it restores, so the box offers
 // Restore…. The service page's Data section and the palette's backup commands read this one list. null: unread.
 const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean };
+// backup: the backup configuration attached to it and its offering, listed with it (null: none)
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null };
 export async function storesOf(service: string): Promise<Store[] | null> {
   const cfgs = await boxesOf(service);
   if (!cfgs) return null;
@@ -87,12 +88,19 @@ export async function storesOf(service: string): Promise<Store[] | null> {
   const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
   return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
     const b = await api.fleetBackups(service, c.name).catch(() => null);
-    const r = b?.runs?.[0];
-    const base = { name: c.name, offering: c.offering, backed: showsBackups(b) };
-    if (!b?.policy) return { ...base, status: 'no backup', tone: 'wait' };
-    if (!r) return { ...base, status: 'backup policy, no run yet', tone: 'wait' };
-    return r.status === 'succeeded' ? { ...base, status: `backed up ${new Date(r.at ?? '').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, tone: 'ok' } : { ...base, status: 'last backup failed', tone: 'err' };
+    return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null, ...storeStatus(b) };
   }));
+}
+// The offerings the Data section lists (M11, cold test 3): each store's and the backup's attached to it. Uses lists the rest.
+export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : [])]));
+// Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
+// backup policy and newest run
+export function storeStatus(b: Backups | null): Pick<Store, 'status' | 'tone'> {
+  const r = b?.runs?.[0];
+  if (b?.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
+  if (!b?.policy) return { status: 'no backup', tone: 'wait' };
+  if (!r) return { status: 'backup policy, no run yet', tone: 'wait' };
+  return r.status === 'succeeded' ? { status: `backed up ${new Date(r.at ?? '').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's
 // Restore when no service is named. ponytail: one offering-detail read per backup offering, capped; a server query

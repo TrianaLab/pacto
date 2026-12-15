@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -91,6 +92,17 @@ func TestRestoreTargetBounds(t *testing.T) {
 		if v.Result != tc.want || tc.want == Fail && v.Citation["code"] != string(refusal.RestoreNotAllowed) {
 			t.Errorf("%s: restore = %+v", tc.name, v)
 		}
+	}
+	in := restoreIn(pgRestoreSchema, RestoreParams{Configuration: "cache"}, NamespaceView{Exists: true})
+	if v := verdictOf(t, planOf(in), GateRestore); v.Message != "configuration cache is not in invoices 0.3.0, the version running in staging" ||
+		v.Citation["next"] != "deliver the version that adds cache to staging first, then restore it" {
+		t.Errorf("not delivered: restore = %+v", v)
+	}
+	// a configuration the running version declares with no offering
+	in = restoreIn(pgRestoreSchema, RestoreParams{Configuration: "app"}, NamespaceView{Exists: true})
+	in.To.Bundle.Contract.Configurations = append(in.To.Bundle.Contract.Configurations, contract.Configuration{Name: "app"})
+	if v := verdictOf(t, planOf(in), GateRestore); v.Citation["code"] != string(refusal.RestoreNotAllowed) || !strings.HasPrefix(v.Message, "configuration app names no offering in ") {
+		t.Errorf("no offering: restore = %+v", v)
 	}
 }
 

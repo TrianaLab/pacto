@@ -473,6 +473,33 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).getByRole('button', { name: /back up now|restore/i }), 'no back up now or restore on the canvas').toHaveCount(0);
   });
 
+  test('[UC-SERVICE-BUILD] edge: cold test 3 B3 C3 M11 a database published and not delivered lists once under Data, offers no Back up now or Restore and says to deliver it first', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    const add = view(page).locator('[data-cb-addbackup]');
+    test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
+    await add.click();
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+    await d.locator('[data-cf-publish]').click();
+    await expect(view(page).locator('[data-cf-result]')).toContainText('Published', { timeout: 30_000 });
+    // M11: the database and its backup are listed once, together, under Data; Uses lists neither
+    await open(page, `#/services/${SVC}`);
+    const row = view(page).locator('[data-svc-box="postgresql"]');
+    await expect(row, 'the Data row says the version is not delivered').toContainText(/backup \S+.*not delivered to \w+ yet/, { timeout: 20_000 });
+    await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
+    // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
+    await row.locator('a.t1').click();
+    const b = view(page).locator('[data-db-backups]');
+    await expect(b.locator('[data-db-deliver]')).toHaveText(/^Deliver \S+ to \w+ first$/, { timeout: 20_000 });
+    await expect(b.locator('[data-db-deliver]')).toHaveAttribute('href', new RegExp(`^#/stages/${SVC}/\\w+$`));
+    await expect(b.locator('[data-db-backup-now]')).toBeDisabled();
+    await expect(b.locator('[data-db-restore]')).toBeDisabled();
+    await expect(b.locator('[data-db-range]'), 'no range of another database').toHaveCount(0);
+  });
+
   test('[UC-SERVICE-BUILD] happy: M1 the Add list shows each offering with its summary and says what attaches means', async ({ page }) => {
     await open(page, `#/services/${SVC}?edit=1`); await ready(page);
     const pg = view(page).locator('[data-cb-pal="off:postgresql"]');

@@ -319,9 +319,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // installation's storage locations (StorageLocationNotAllowed in the code
 // enum every tool repeats and storage-locations on allowedList) bring it to
 // 532.9 KB. Cold test round 3 (the consumable argument, the two-person,
-// delivery and preview rules, writesSummary and restartAs) brings it to
-// 533.8 KB; the ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 534_300
+// delivery and preview rules, writesSummary and restartAs, and a backup's own
+// refusal, BackupNotAllowed, in the code enum every tool repeats) brings it to
+// 534.8 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 535_300
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
