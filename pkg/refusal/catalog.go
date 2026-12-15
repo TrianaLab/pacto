@@ -243,6 +243,9 @@ const (
 	// A use naming a service whose allow list does not admit the consumer
 	// in its environment.
 	UseNotAllowed Code = "UseNotAllowed"
+	// A route, the certificate it names and the DNS record beside it whose
+	// hosts differ.
+	HostsDisagree Code = "HostsDisagree"
 	// A parameter that must stay below another (x-pacto-below) and does not.
 	ParameterNotBelow Code = "ParameterNotBelow"
 	// An offering parameter schema past the size bounds
@@ -686,6 +689,7 @@ var catalog = []Entry{
 	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
 	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
 	{Code: UseNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the service the value names and its allow list does not admit this service in this environment", Next: "ask the owner of the named service to add the entry, or use \"Ask for access\"", MCP: "pacto_block_plan"},
+	{Code: HostsDisagree, Family: FamilyParameters, Meaning: "Pacto checked a route, the certificate it names and the DNS record beside it and their hosts differ", Next: "set the same host on the route, its certificate and its DNS record", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},

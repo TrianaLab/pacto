@@ -168,6 +168,7 @@ ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
 UseNotAllowed
+HostsDisagree
 NoPrincipal
 SelfPrincipal
 NotAPerson

@@ -179,8 +179,27 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 			addNote(inline, perEnv, n, cfg.Name)
 		}
 	}
+	hostChecks(c, fsys, refs, inline)
 	environmentOfferingChecks(ctx, c, refs, perEnv)
 	return stages
+}
+
+// hostChecks adds to st each HostsDisagree of c (validation.HostRefusals)
+// over the offering schemas refs resolved and each environment's file.
+func hostChecks(c *contract.Contract, fsys fs.FS, refs validation.ConfigRefs, st *validation.Stage) {
+	schemaOf := func(name string) map[string]any {
+		doc, _ := validation.OfferingSchema(refs[name])
+		return doc
+	}
+	envValues := func(e contract.Environment) map[string]any {
+		_, values, _ := contract.ReadEnvironmentValues(fsys, e)
+		return values
+	}
+	for _, r := range validation.HostRefusals(c, schemaOf, envValues) {
+		name, field, _ := strings.Cut(strings.TrimPrefix(r.Path, "configurations."), ".")
+		entry, _ := refusal.Lookup(r.Code)
+		addError(st, contract.ValidationError{Path: "configurations[" + name + "]." + field, Code: string(r.Code), Message: r.Message + ". Next: " + entry.Next})
+	}
 }
 
 // environmentOfferingChecks judges, with block.Check, the values each

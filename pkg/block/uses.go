@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // UseValue is the value a use (schemax.SlotUse) sets: the service it
@@ -104,7 +105,30 @@ func (k *Kernel) uses(ctx context.Context, p Plan) useRead {
 		}
 	}
 	out.refusals = append(out.refusals, k.partRoutes(ctx, c)...)
+	out.refusals = append(out.refusals, k.hostRefusals(ctx, p, c)...)
 	return out
+}
+
+// hostRefusals is HostsDisagree (validation.HostRefusals) for the contract
+// c service plan p writes, over each configuration's resolved offering
+// schema and each environment's file p carries.
+func (k *Kernel) hostRefusals(ctx context.Context, p Plan, c *contract.Contract) []refusal.Refusal {
+	schemaOf := func(name string) map[string]any {
+		i := slices.IndexFunc(c.Configurations, func(cfg contract.Configuration) bool { return cfg.Name == name })
+		if c.Configurations[i].Ref == "" {
+			return nil
+		}
+		b, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(c.Configurations[i].Ref)))
+		if r != nil {
+			return nil
+		}
+		return b.Params
+	}
+	envValues := func(e contract.Environment) map[string]any {
+		values, _ := contract.ParseEnvironmentValues(p.Content[e.File])
+		return values
+	}
+	return validation.HostRefusals(c, schemaOf, envValues)
 }
 
 // partRoutes refuses each part route of c: a configuration a serves[].route
@@ -182,7 +206,7 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 	}
 	out.pins[v] = got.digest
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
-	if got.iface.Family == familyGateway && cfg.Values["visibility"] == "public" && got.tls() == "" {
+	if got.iface.Family == familyGateway && cfg.Values["visibility"] == "public" && got.tls() == "" && servedTLS(cfg.Values) == "" {
 		out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
 			"route "+cfg.Name+" is public through gateway "+u.Service+", which names no tls.certificate: attach a certificate to "+u.Service+", or make the route internal"))
 	}
@@ -295,7 +319,14 @@ type servedConfig struct {
 
 // tls is the certificate the served configuration names, "" for none.
 func (s servedConfig) tls() string {
-	t, _ := s.cfg.Values["tls"].(map[string]any)
+	return servedTLS(s.cfg.Values)
+}
+
+// servedTLS is the certificate values name at tls.certificate, "" for
+// none: a public route serves its own when it names one, else the
+// gateway's.
+func servedTLS(values map[string]any) string {
+	t, _ := values["tls"].(map[string]any)
 	cert, _ := t["certificate"].(string)
 	return cert
 }

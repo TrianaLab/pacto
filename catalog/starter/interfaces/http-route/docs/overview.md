@@ -28,9 +28,10 @@ chart renders when installed as release `pacto-operator` in that namespace.
 | `path` | tunable | a path prefix, default `/` |
 | `rewrite` | tunable | the prefix the matched path prefix becomes |
 | `timeoutSeconds` | tunable | 1 to 300, default 30 |
-| `gateway` | contract | the name of another service that owns a `gateway` configuration: the route attaches to that shared gateway |
+| `gateway` | contract | `<service>`, `<service>/<configuration>` or either with `@<environment>`: the service that owns the shared `gateway` configuration the route attaches to |
 | `interface` | contract | one of the service's interfaces with a port; its port replaces `port` |
 | `port` | tunable | the port of the service's Kubernetes Service, default 8080 |
+| `backend` | contract | set by Pacto on a route that is part of another configuration: the head's claim, the name it serves and its port |
 
 A public route needs `tls.certificate` or a `gateway` with a certificate;
 without either the change is refused with `PublicRouteWithoutTLS` before
@@ -38,6 +39,18 @@ anything is applied. An `interface` that is none of the service's
 interfaces with a port is refused with `RoutePortNotAnInterface`. A host outside the
 allowed domains is refused with `HostNotAllowed`, and so is a host another
 service already holds.
+
+A public route serves its own certificate when `tls.certificate` names one,
+else the gateway's. A route on a shared gateway that names its own
+certificate gets a listener of its own for its host on the shared proxy,
+serving the certificate from its own namespace. The route's host, the host of
+the certificate it names and the name of the DNS record beside it must agree;
+otherwise the change is refused with `HostsDisagree`.
+
+A route that another configuration's `serves[].route` names is part of that
+configuration: Pacto sets `backend`, and the route sends to the Kubernetes
+Service the head's adapter labels with `pacto.trianalab.io/claim` and
+`pacto.trianalab.io/serves`. Such a route sets no `interface`.
 
 Every Gateway of a class shares one proxy, so two environments that share a
 cluster each set a host of their own in their environment file. A route

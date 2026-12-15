@@ -168,9 +168,10 @@ func claimingRoute(kind, created, spec string) string {
 // listener a route of its kind created before it already serves composes
 // nothing and reads Ready False with reason HostClaimed, naming that route,
 // on the legacy and the adapter http-route Composition and the grpc-route
-// one alike. A route created after it, one with another listener (no tls),
-// one on a shared gateway or one Pacto did not write leaves it composing its
-// own Gateway.
+// one alike; so does a route that serves the host through a shared gateway,
+// whose traffic the listener would capture. A route created after it, one
+// with another listener (no tls) or one Pacto did not write leaves it
+// composing its own Gateway.
 func TestRouteCompositionRefusesAClaimedHost(t *testing.T) {
 	t.Parallel()
 	const same = "host: Invoices.apps.acme.io., visibility: public, tls: {certificate: billing-tls}"
@@ -186,13 +187,13 @@ func TestRouteCompositionRefusesAClaimedHost(t *testing.T) {
 		if cond := r.condition("Composed"); cond == nil || !strings.Contains(cond["message"].(string), c.kind+" team-b/billing-route-production") {
 			t.Errorf("%s: the reason does not name the %s that holds the host: %v", c.comp, c.kind, cond)
 		}
+		render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists, claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public, gateway: edge-gw")}}).refused(t, "HostClaimed")
 		unlabelled := strings.Replace(claiming("2026-01-01T00:00:00Z", same), "app.kubernetes.io/managed-by: pacto, ", "", 1)
 		for name, other := range map[string]string{
-			"created later":       claiming("2026-12-01T00:00:00Z", same),
-			"another listener":    claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public"),
-			"another class":       claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: internal, tls: {certificate: billing-tls}"),
-			"on a shared gateway": claiming("2026-01-01T00:00:00Z", same+", gateway: edge-gw"),
-			"not Pacto's":         unlabelled,
+			"created later":    claiming("2026-12-01T00:00:00Z", same),
+			"another listener": claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public"),
+			"another class":    claiming("2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: internal, tls: {certificate: billing-tls}"),
+			"not Pacto's":      unlabelled,
 		} {
 			r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: xr, required: []string{acmeLists, other}})
 			if r.composed["Gateway"] == nil || r.composed[c.route] == nil {
@@ -358,6 +359,71 @@ func TestRouteCompositionWithoutBackendSelectsByService(t *testing.T) {
 		refs := rules[0].(map[string]any)["backendRefs"].([]any)
 		if ref := refs[0].(map[string]any); ref["name"] != "invoices" || ref["port"] != 9090 {
 			t.Errorf("%s backendRefs %v", kind, refs)
+		}
+	}
+}
+
+// perHostXR is a route of kind on comp on the shared gateway edge-gw with
+// its own certificate.
+func perHostXR(kind, comp string) string {
+	return strings.Replace(adapterRouteXR(kind, comp, ", gateway: edge-gw, tls: {certificate: invoices-cert}"), "namespace: team-a,", "namespace: team-a, creationTimestamp: '2026-06-01T00:00:00Z',", 1)
+}
+
+// TestRouteCompositionComposesAPerHostListener: a route on a shared gateway
+// that names its own certificate composes a Gateway on its visibility's
+// GatewayClass with one HTTPS listener for its host serving
+// <certificate>-tls from its own namespace, which Envoy Gateway merges
+// into the shared proxy, and parents the route on it; it still waits for
+// the shared Gateway resource.
+func TestRouteCompositionComposesAPerHostListener(t *testing.T) {
+	t.Parallel()
+	for kind, c := range map[string]struct{ pkg, comp, route string }{
+		"Route":     {httpRoutePkg, "http-route-gateway-api", "HTTPRoute"},
+		"GRPCRoute": {grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute"},
+	} {
+		r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: perHostXR(kind, c.comp), required: []string{acmeLists, sharedGatewayXR}})
+		gw, route := r.composed["Gateway"], r.composed[c.route]
+		if gw == nil || route == nil {
+			t.Fatalf("%s composed %v", kind, r.composed)
+		}
+		spec := gw["spec"].(map[string]any)
+		listeners := spec["listeners"].([]any)
+		l := listeners[0].(map[string]any)
+		refs := l["tls"].(map[string]any)["certificateRefs"].([]any)
+		if spec["gatewayClassName"] != "pacto" || len(listeners) != 1 || l["protocol"] != "HTTPS" || l["hostname"] != "invoices.apps.acme.io" ||
+			len(refs) != 1 || refs[0].(map[string]any)["name"] != "invoices-cert-tls" || refs[0].(map[string]any)["namespace"] != nil {
+			t.Errorf("%s Gateway %v", kind, spec)
+		}
+		parents := route["spec"].(map[string]any)["parentRefs"].([]any)
+		if p := parents[0].(map[string]any); len(parents) != 1 || p["name"] != "invoices-route-staging" || p["namespace"] != nil {
+			t.Errorf("%s parentRefs %v", kind, parents)
+		}
+		render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: perHostXR(kind, c.comp), required: []string{acmeLists}}).refused(t, "GatewayMissing")
+	}
+}
+
+// TestPerHostListenerRefusesAClaimedHost: a per-host listener on a host a
+// route of its kind created before it holds, through its own listener or
+// through a shared gateway, composes nothing and reads HostClaimed; a route
+// through a shared gateway refuses a host an earlier per-host listener
+// holds. Two routes through shared gateways share the host as before.
+func TestPerHostListenerRefusesAClaimedHost(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ pkg, comp, kind string }{
+		{httpRoutePkg, "http-route-gateway-api", "Route"},
+		{grpcRoutePkg, "grpc-route-gateway-api", "GRPCRoute"},
+	} {
+		for _, held := range []string{"host: invoices.apps.acme.io, visibility: public, gateway: edge-gw, tls: {certificate: billing-cert}",
+			"host: invoices.apps.acme.io, visibility: public, gateway: edge-gw", "host: invoices.apps.acme.io, visibility: public, tls: {certificate: billing-tls}"} {
+			r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: perHostXR(c.kind, c.comp), required: []string{acmeLists, sharedGatewayXR, claimingRoute(c.kind, "2026-01-01T00:00:00Z", held)}})
+			r.refused(t, "HostClaimed")
+		}
+		shared := strings.Replace(perHostXR(c.kind, c.comp), ", tls: {certificate: invoices-cert}", "", 1)
+		perHost := claimingRoute(c.kind, "2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public, gateway: edge-gw, tls: {certificate: billing-cert}")
+		render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: shared, required: []string{acmeLists, sharedGatewayXR, perHost}}).refused(t, "HostClaimed")
+		alsoShared := claimingRoute(c.kind, "2026-01-01T00:00:00Z", "host: invoices.apps.acme.io, visibility: public, gateway: edge-gw")
+		if r := render(t, renderCase{pkg: c.pkg, composition: c.comp, xr: shared, required: []string{acmeLists, sharedGatewayXR, alsoShared}}); r.composed["Gateway"] != nil || r.composed[map[string]string{"Route": "HTTPRoute", "GRPCRoute": "GRPCRoute"}[c.kind]] == nil {
+			t.Errorf("%s: two routes through shared gateways: %v %v", c.comp, r.composed, r.condition("Composed"))
 		}
 	}
 }

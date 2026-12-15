@@ -36,10 +36,20 @@
 # HTTPRoute waits until that OIDCAuth resource exists and targets this
 # route, so the route is never served without its login.
 #
-# Every Gateway of a class shares one proxy (the operator's EnvoyProxy sets
-# mergeGateways), so two routes of their own Gateway with the same host,
-# class and listener would share one listener and one would take the
-# other's traffic. The route created first holds the host: a later one,
+# With gateway and tls.certificate both set the route serves its own
+# certificate on the shared proxy: it composes a Gateway of its own on the
+# GatewayClass its visibility names, with one HTTPS listener for its host
+# serving the Secret <tls.certificate>-tls in its own namespace, and parents
+# the route on it. Envoy Gateway merges that Gateway into the shared proxy
+# (the operator's EnvoyProxy sets mergeGateways), so the host serves on the
+# shared gateway's address and the certificate never leaves its namespace.
+# It still waits for the shared Gateway resource.
+#
+# Every Gateway of a class shares one proxy, so two routes with the same
+# host and class whose listeners match would share one listener and one
+# would take the other's traffic, and a listener for a host captures the
+# traffic of a route that serves that host through a shared gateway. The
+# route created first holds the host: a later one,
 # among the Routes Pacto wrote (app.kubernetes.io/managed-by: pacto) in any
 # namespace, composes nothing and reads Composed False with reason
 # HostClaimed, naming the Route that holds it.
@@ -85,9 +95,8 @@ spec:
               {{- end }}
               {{- with $spec.gateway }}
               shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ $gwService }}, pacto.trianalab.io/environment: {{ $gwEnv | quote }}{{ with $gwConfig }}, pacto.trianalab.io/configuration: {{ . }}{{ end }}}}
-              {{- else }}
-              routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: {app.kubernetes.io/managed-by: pacto}}
               {{- end }}
+              routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: {app.kubernetes.io/managed-by: pacto}}
               {{- with $spec.backend }}
               backend: {apiVersion: v1, kind: Service, matchLabels: {pacto.trianalab.io/claim: {{ .claim }}, pacto.trianalab.io/serves: {{ .serves }}}, namespace: {{ $ns }}}
               {{- end }}
@@ -101,19 +110,21 @@ spec:
             {{- end }}
             {{- $shared := dict }}
             {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
-            {{- /* The Route that already serves this host on the merged proxy: another route of its own Gateway with the same host, visibility (class) and listener (tls or not), created before this one, the earliest when there are several. */}}
+            {{- /* The Route that already serves this host on the merged proxy, created before this one (the earliest when there are several), with the same host and visibility (class). A route composes a listener of its own when it names no gateway, or names one and a certificate (a per-host listener on the shared proxy). Two such routes clash when their listeners match (tls or not); a route with a listener and one attached to a shared gateway always clash, since the listener for the host would capture the other's traffic. Two routes attached to shared gateways never clash here. */}}
+            {{- $listener := or (not $spec.gateway) (not (empty $spec.tls)) }}
             {{- $holder := "" }}
-            {{- if not $spec.gateway }}
             {{- $key := printf "%s %s/%s" (default "~" $xr.metadata.creationTimestamp) $ns $name }}
             {{- $heldKey := "" }}
             {{- range getExtraResources . "routes" }}
             {{- $o := .resource }}
             {{- $oName := printf "%s/%s" (dig "metadata" "namespace" "" $o) (dig "metadata" "name" "" $o) }}
             {{- $oKey := printf "%s %s" (default "~" (dig "metadata" "creationTimestamp" "" $o)) $oName }}
-            {{- if and (not (dig "spec" "gateway" "" $o)) (eq (lower (trimSuffix "." (toString (dig "spec" "host" "" $o)))) $host) (eq (toString (dig "spec" "visibility" "" $o)) (toString $spec.visibility)) (eq (empty (dig "spec" "tls" (dict) $o)) (empty $spec.tls)) (lt $oKey $key) (or (not $heldKey) (lt $oKey $heldKey)) }}
+            {{- $oTLS := not (empty (dig "spec" "tls" (dict) $o)) }}
+            {{- $oListener := or (not (dig "spec" "gateway" "" $o)) $oTLS }}
+            {{- $clash := or (ne $listener $oListener) (and $listener (eq $oTLS (not (empty $spec.tls)))) }}
+            {{- if and $clash (eq (lower (trimSuffix "." (toString (dig "spec" "host" "" $o)))) $host) (eq (toString (dig "spec" "visibility" "" $o)) (toString $spec.visibility)) (lt $oKey $key) (or (not $heldKey) (lt $oKey $heldKey)) }}
             {{- $heldKey = $oKey }}
             {{- $holder = $oName }}
-            {{- end }}
             {{- end }}
             {{- end }}
             {{- $reason := "" }}
@@ -169,7 +180,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- $scheme := ternary "https" "http" (not (empty $spec.tls)) }}
-            {{- if $shared }}{{ $scheme = ternary "https" "http" (not (empty $shared.spec.tls)) }}{{ end }}
+            {{- if and $shared (not $spec.tls) }}{{ $scheme = ternary "https" "http" (not (empty $shared.spec.tls)) }}{{ end }}
             {{- $gatewayReady := "False" }}
             {{- with index $observed "gateway" }}
             {{- if eq (getResourceCondition "Programmed" .).Status "True" }}{{ $gatewayReady = "True" }}{{ end }}
@@ -182,7 +193,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
-            {{- if not $shared }}
+            {{- if or (not $shared) $spec.tls }}
             ---
             apiVersion: gateway.networking.k8s.io/v1
             kind: Gateway
@@ -224,7 +235,7 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
                 external-dns.alpha.kubernetes.io/hostname: {{ $host }}
             spec:
-              {{- if $shared }}
+              {{- if and $shared (not $spec.tls) }}
               parentRefs: [{name: {{ $shared.metadata.name }}, namespace: {{ $shared.metadata.namespace }}}]
               {{- else }}
               parentRefs: [{name: {{ $name }}}]

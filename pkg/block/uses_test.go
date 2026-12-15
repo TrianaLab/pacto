@@ -540,3 +540,33 @@ func TestPartRouteMustFitTheServedProtocol(t *testing.T) {
 		t.Errorf("unread: %v", err)
 	}
 }
+
+// TestPublicRouteTakesItsOwnCertificate: a public route that names its own
+// certificate may attach to a gateway that has none.
+func TestPublicRouteTakesItsOwnCertificate(t *testing.T) {
+	decl := strings.Replace(routeService("bare-gw", "public"), "visibility: public}", "visibility: public, tls: {certificate: orders-cert}}", 1)
+	if _, err := planRoute(t, gatewayRegistry(), decl); err != nil {
+		t.Fatalf("%v", err)
+	}
+	if _, err := planRoute(t, gatewayRegistry(), routeService("bare-gw", "public")); !refusedWith(err, refusal.PublicRouteWithoutTLS) {
+		t.Fatalf("no certificate on either: %v", err)
+	}
+}
+
+// TestHostsDisagreeRefusesThePlan: a service plan whose route names a
+// certificate for another host is HostsDisagree at the certificate's host;
+// a configuration with no ref or whose offering does not read is left out.
+func TestHostsDisagreeRefusesThePlan(t *testing.T) {
+	net := Block{Ref: Ref{Repo: "reg.io/acme/net", Digest: "sha256:net"}, Kind: KindOffering, Name: "net", Params: schemax.Doc{"properties": map[string]any{
+		"tls": map[string]any{"properties": map[string]any{"certificate": map[string]any{schemax.DependencyKeyword: "net"}}}}}}
+	decl := "pactoVersion: \"2.6\"\nservice: {name: shop, version: 1.0.0}\nenvironments: [{name: prod, file: prod.yaml}]\nconfigurations:\n" +
+		"  - {name: route, ref: 'oci://reg.io/acme/net:1.0.0@sha256:net', values: {host: shop.example.io, tls: {certificate: cert}}}\n" +
+		"  - {name: cert, ref: 'oci://reg.io/acme/net:1.0.0@sha256:net', values: {host: other.example.io}}\n" +
+		"  - {name: plain}\n  - {name: gone, ref: 'oci://reg.io/acme/gone:1.0.0@sha256:gone'}\n"
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: (&fakeRegistry{}).add(net)})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "shop", Registry: "reg.io/acme"})
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.HostsDisagree || r.Path != "configurations.cert.values.host" {
+		t.Fatalf("%v", err)
+	}
+}
