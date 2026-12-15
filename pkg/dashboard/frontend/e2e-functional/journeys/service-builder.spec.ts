@@ -443,7 +443,20 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.keyboard.press('Escape');
     await open(page, '#/build/service/subscriptions');
     await named(page, 'database').click({ timeout: 30_000 });
-    await expect(view(page).locator('[data-cb-restore]')).toHaveAttribute('href', '#/services/subscriptions/data/database');
+    await expect(view(page).locator('[data-cb-mark]'), 'the backup mark links to the box page').toHaveAttribute('href', '#/services/subscriptions/data/database');
+    await expect(view(page).locator('[data-cb-restore]'), 'no restore on the canvas (backlog item 9)').toHaveCount(0);
+    await expect(view(page).getByRole('button', { name: /back up now|restore/i }), 'no back up now or restore on the canvas').toHaveCount(0);
+  });
+
+  test('[UC-SERVICE-BUILD] happy: M1 the Add list shows each offering with its summary and says what attaches means', async ({ page }) => {
+    await open(page, `#/services/${SVC}?edit=1`); await ready(page);
+    const pg = view(page).locator('[data-cb-pal="off:postgresql"]');
+    await pg.scrollIntoViewIfNeeded().catch(() => undefined);
+    if (!(await pg.isVisible())) await view(page).locator('.cb-grp summary', { hasText: 'Data' }).click();
+    await expect(pg.locator('[data-cb-sum]'), 'a one-line summary under its name').not.toBeEmpty();
+    const tag = view(page).locator('[data-cb-attachtag]').first();
+    if (!(await tag.isVisible())) await view(page).locator('.cb-grp summary', { hasText: 'Security' }).click();
+    await expect(tag).toHaveAttribute('title', /^It attaches: drag it onto .+, and the platform sets it up there\. No service calls it\.$/);
   });
 
   test('[UC-SERVICE-BUILD] edge: the wheel over the drawing scrolls the page; Ctrl and the wheel zoom it', async ({ page }) => {

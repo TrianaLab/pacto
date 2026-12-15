@@ -2088,6 +2088,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pi:hover { border-color: var(--c-accent-border); }
 .cb-pi[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
 .cb-pl { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
 .cb-count { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }

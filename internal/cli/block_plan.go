@@ -40,6 +40,7 @@ type blockArgs struct {
 	block, action string
 	language      string
 	variables     string
+	without       []string
 	envValues     []string
 	// accept names, with a workload start, the dependencies whose proposed
 	// range is accepted, else the proposed fields an accept edit accepts.
@@ -92,6 +93,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Dir, "dir", "", "with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)")
 	f.StringVar(&a.variables, "variables", "", "with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&a.language, "language", "", "with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists")
+	f.StringSliceVar(&a.without, "without", nil, "with golden-path:, an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more")
 	f.BoolVar(&a.upgrade, "upgrade-origin", false, "move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref")
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
@@ -264,10 +266,17 @@ func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
 		k == block.KindProducer || k == block.KindEnvironmentOffering || k == block.KindSource || slices.Contains(block.WholeDocumentKinds, k)
 }
 
-// goldenPathOptions sets the skeleton (--language) and the template
-// variables (--variables) a golden-path start creates with; either one on
-// another start is ArgumentInvalid.
+// goldenPathOptions sets the skeleton (--language), the template
+// variables (--variables) and the offerings left out (--without) a
+// golden-path start creates with; any of them on another start is
+// ArgumentInvalid.
 func (a *blockArgs) goldenPathOptions(start *block.Start) error {
+	if len(a.without) > 0 {
+		if start.Name() != "golden-path" {
+			return refusal.New(refusal.ArgumentInvalid, "--without", "--without leaves out what a golden path requests: it goes with --start golden-path:<ref>")
+		}
+		start.Without = a.without
+	}
 	if a.language != "" {
 		if start.Name() != "golden-path" {
 			return refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")

@@ -462,6 +462,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"start":        {Type: "object", Description: "Where the draft starts, exactly one of " + block.StartKeys},
 			"variables":    {Type: "object", Description: "With start golden_path, the golden path's template variables as one JSON object, checked against its template/variables.schema.json (a value outside one is ParameterOutOfRange); pacto_block_get answers the path's variables as its input schema"},
 			"language":     {Type: "string", Description: "With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (pacto_fleet_get answers them); default its only one"},
+			"without":      {Type: "array", Items: "string", Description: "With start golden_path, offerings it requests to leave out, such as [postgresql]"},
 			"block":        {Type: "string", Description: "The reference of the block the values fill, oci://repo:version@digest"},
 			"values":       {Type: "object", Description: "The values set once, as one JSON object"},
 			"environments": {Type: "object", Description: "Per environment, the values set there: {<environment>: {<key>: <value>}}"},

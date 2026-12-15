@@ -42,5 +42,23 @@ it('reads in plain words: required and optional fields, no unknown signature, wh
   expect(labels).toEqual(expect.arrayContaining(['Name (required)', 'Repository (optional)']));
   const repo = [...g.querySelectorAll<HTMLInputElement>('.form input')].find((i) => i.closest('label')?.textContent?.includes('Repository'))!;
   expect(repo.placeholder).toMatch(/registry\.example\.com\/\S+\/my-service/);
-  expect(g.querySelector('[data-gp-comes]')?.textContent).toMatch(/postgresql[\s\S]*Remove it/);
+  expect(g.querySelector('[data-gp-comes]')?.textContent).toMatch(/postgresql/);
+});
+
+it('C11: what the golden path comes with is an option the person sees and turns off before creating', async () => {
+  const plan = vi.spyOn(api, 'fleetCreateService').mockResolvedValue({ refusal: { code: 'X', path: 'p', message: 'stop' }, refusals: [] } as never);
+  const gp = { d: { entity: { key: 'acme/http-service', label: 'http-service', kind: 'service' }, service: { currentRevision: { version: '1.2.0' }, template: { requirements: { items: [{ offering: 'postgresql' }] } } } }, contract: '' };
+  const r = route('#/golden-paths/http-service/create');
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewCreateService, { target: g, props: { gp: gp as never, name: 'http-service', route: r.route as Route } }));
+  await settle();
+  const box = g.querySelector<HTMLInputElement>('[data-gp-comes] input[type=checkbox][data-gp-keep="postgresql"]')!;
+  expect(box.checked, 'on by default').toBe(true);
+  expect(box.closest('label')?.textContent).toContain('postgresql');
+  g.querySelector<HTMLButtonElement>('[data-gpub]')!.click(); await settle();
+  expect(plan).toHaveBeenLastCalledWith(expect.not.objectContaining({ without: expect.anything() }));
+  box.click(); flushSync();
+  g.querySelector<HTMLButtonElement>('[data-gpub]')!.click(); await settle();
+  expect(plan).toHaveBeenLastCalledWith(expect.objectContaining({ without: ['postgresql'] }));
 });

@@ -206,6 +206,12 @@ func demoOfferingViews(providers map[string]fleet.ConsumableProvider, requested 
 // schema refuses, at its stable field with both fixes.
 func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServiceInput, providers map[string]fleet.ConsumableProvider, partial bool, initCLI string) []dashboard.CreateServiceRefusal {
 	var out []dashboard.CreateServiceRefusal
+	for _, name := range in.Without {
+		if !slices.Contains(p.Requests, name) {
+			out = append(out, dashboard.CreateRefused(refusal.New(refusal.ArgumentInvalid, "without",
+				"the golden path "+p.Name+" does not request "+name+", so there is nothing to leave out").WithClosest(strings.Join(p.Requests, ", "))))
+		}
+	}
 	for _, pick := range in.Offerings {
 		prov, ok := providers[pick.Offering]
 		switch {
@@ -277,10 +283,26 @@ func demoInitCLI(p dashboard.CreateServicePath, in dashboard.CreateServiceInput)
 		cmd = append(cmd, "--domain", d)
 	}
 	cmd = append(cmd, "--registry", demoDeclareRegistry)
+	for _, o := range slices.Sorted(slices.Values(in.Without)) {
+		cmd = append(cmd, "--without", o)
+	}
 	for i, tok := range cmd {
 		cmd[i] = shellquote.Quote(tok)
 	}
 	return strings.Join(cmd, " ")
+}
+
+// demoPicks are the offerings the created service consumes: the values set
+// on each, and every offering the golden path requests that the person did
+// not leave out, with none.
+func demoPicks(p dashboard.CreateServicePath, in dashboard.CreateServiceInput) []dashboard.CreateServiceOffering {
+	picks := slices.Clone(in.Offerings)
+	for _, name := range p.Requests {
+		if !slices.Contains(in.Without, name) && !slices.ContainsFunc(picks, func(o dashboard.CreateServiceOffering) bool { return o.Offering == name }) {
+			picks = append(picks, dashboard.CreateServiceOffering{Offering: name, Values: map[string]any{}})
+		}
+	}
+	return picks
 }
 
 // demoCreatePlan is what creating in's service from p would publish, as a
@@ -300,10 +322,11 @@ func demoCreatePlan(who string, p dashboard.CreateServicePath, in dashboard.Crea
 	}
 	ref, digest, _ := strings.Cut(p.Ref, "@")
 	fmt.Fprintf(&b, "  origin:\n    ref: %s\n    digest: %s\n", ref, digest)
-	if len(in.Offerings) > 0 {
+	picks := demoPicks(p, in)
+	if len(picks) > 0 {
 		b.WriteString("configurations:\n")
 	}
-	for _, pick := range in.Offerings {
+	for _, pick := range picks {
 		values, _ := json.Marshal(pick.Values) // ponytail: decoded values always marshal
 		rev := p.View.SnapshotForSerialization().Revisions[fleet.RevisionKey(providers[pick.Offering].Revision.Key)]
 		fmt.Fprintf(&b, "- name: %s\n  ref: %s\n  required: true\n  values: %s\n", cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering), rev.ResolvedRef, values)

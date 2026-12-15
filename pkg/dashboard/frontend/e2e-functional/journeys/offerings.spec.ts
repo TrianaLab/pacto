@@ -163,6 +163,25 @@ test.describe('UC-GP-CREATE', () => {
     await expect(view(page).getByLabel('Repository (optional)')).toHaveAttribute('placeholder', /registry\.example\.com\//);
     await expect(view(page).locator('[data-gp-comes]')).toBeVisible();
   });
+  test('[UC-GP-CREATE] happy: the golden path\'s database is an option, turned off before creating (cold test 2, C11)', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}/create`);
+    const keep = view(page).locator('[data-gp-comes] input[data-gp-keep="postgresql"]');
+    await expect(keep, 'on by default').toBeChecked();
+    await keep.uncheck();
+    await view(page).getByLabel(/^Name/).first().fill('e2e-no-db');
+    const owner = view(page).getByLabel(/^Owner/).first();
+    if (await owner.count()) await owner.fill('payments');
+    await view(page).locator('[data-gpub]').click();
+    await expect(page.locator('#pacto-signin'), 'planned with no refusal, ready to sign').toBeVisible({ timeout: 10_000 });
+    await expect(view(page).locator('[role=alert]')).toHaveCount(0);
+    const off = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['postgresql'] });
+    const on = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments' });
+    expect(on.body?.plan?.contract?.text, 'it comes with the database').toContain('database');
+    expect(off.body?.plan?.contract?.text, 'turned off, the plan creates no database').not.toContain('database');
+    expect(off.body?.plan?.initCli, 'and pacto init says so').toContain('--without postgresql');
+    const bad = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['redis'] });
+    expect(codeOf(bad.body?.refusals?.[0]), 'leaving out what it does not request is refused').toBe('ArgumentInvalid');
+  });
   test('[UC-GP-CREATE] edge: a taken or malformed name is refused with its code and next command', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}`);
     const taken = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'payments-service', namespace: 'payments' });

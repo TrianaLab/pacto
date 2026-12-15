@@ -219,3 +219,24 @@ func TestDemoCreatorRefusesTakenName(t *testing.T) {
 		t.Fatalf("answer = %+v", ans)
 	}
 }
+
+// TestDemoCreatorWithout: the golden path's postgresql comes with the service
+// unless the person leaves it out, which the intent and pacto init carry;
+// an offering the golden path does not request is refused at without.
+func TestDemoCreatorWithout(t *testing.T) {
+	h := createDemo(t)
+	var with, without, bad dashboard.CreateServiceAnswer
+	post(t, h, "/api/fleet/services", createInput(nil), &with)
+	in := createInput(nil)
+	in.Without = []string{"postgresql"}
+	post(t, h, "/api/fleet/services", in, &without)
+	if with.Plan == nil || without.Plan == nil || !strings.Contains(with.Plan.Contract.Text, "name: database") || strings.Contains(without.Plan.Contract.Text, "database") ||
+		!strings.HasSuffix(without.Plan.InitCLI, " --without postgresql") || with.Plan.IntentDigest == without.Plan.IntentDigest {
+		t.Fatalf("with %+v\nwithout %+v", with.Plan, without.Plan)
+	}
+	in.Without = []string{"redis"}
+	post(t, h, "/api/fleet/services", in, &bad)
+	if bad.Plan != nil || len(bad.Refusals) != 1 || bad.Refusals[0].Code != "ArgumentInvalid" || bad.Refusals[0].Path != "without" || bad.Refusals[0].Closest != "postgresql" {
+		t.Fatalf("%+v", bad)
+	}
+}

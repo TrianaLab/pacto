@@ -2787,6 +2787,8 @@ export interface components {
             };
             /** @description The version published, MAJOR.MINOR.PATCH above the newest */
             version?: string;
+            /** @description With start golden_path, the offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without */
+            without?: string[] | null;
         };
         BlockCheck: {
             /** @description One per field the check could not judge, such as a field closed against an installation list it did not read: never a pass */
@@ -3127,6 +3129,8 @@ export interface components {
             };
             /** @description The version published, MAJOR.MINOR.PATCH above the newest */
             version?: string;
+            /** @description With start golden_path, the offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without */
+            without?: string[] | null;
         };
         BlockPublishSetInput: {
             /** @description The change set every block's audit record names; a fresh one when absent. A retry passes the one the first answer named */
@@ -3817,6 +3821,8 @@ export interface components {
             variables?: {
                 [key: string]: unknown;
             };
+            /** @description The offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without */
+            without?: string[] | null;
         };
         CreateServiceAnswer: {
             consumableAsOf?: string;
@@ -3871,6 +3877,8 @@ export interface components {
             variables?: {
                 [key: string]: unknown;
             };
+            /** @description The offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without */
+            without?: string[] | null;
         };
         CreateServiceOffering: {
             /** @description The values set per environment the golden path declares, by environment then field; only tunable fields */
