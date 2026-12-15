@@ -238,4 +238,16 @@ describe('Frame', () => {
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Code: <img src=x data-taint>');
     closeDialog();
   });
+
+  it('says in plain words who applies the code and what the agent line is, and names no source for a draft (cold test 3 C12)', async () => {
+    await import('./CodeDialog.svelte');
+    app = mount(Frame, { target: document.body, props });
+    openDialog({ kind: 'code', code: { title: 'Build a', ref: '', cmd: 'pacto block plan service/a', mcp: 'pacto_block_plan', files: [{ name: 'changes.yaml', kind: 'draft', text: '# none' }] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
+    const t = document.querySelector('#dlg-root')!.textContent ?? '';
+    expect(t).not.toMatch(/\bOCI\b|GitOps|operator|Read from/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent).toMatch(/an AI agent/);
+    closeDialog();
+  });
 });

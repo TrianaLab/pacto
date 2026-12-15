@@ -74,10 +74,12 @@
   // a new page takes the focus the top bar or nothing held (search, a link in the bar): the page region, so the search box
   // keeps no focus ring after a search opened a page and the keyboard starts on the page (cold test 2, M9)
   const toPage = () => { const a = document.activeElement; if (!a || a === document.body || a.closest('.topbar')) document.getElementById('main')?.focus({ preventScroll: true }); };
-  // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
+  // a new page starts at the top, titled by its heading, and so does the same page in a new mode (its edit mode or another
+  // tab: cold test 3 C1); the same page under a new filter keeps the reader's place
   let top = '';
+  const mode = (q: URLSearchParams) => ['edit', 'tab'].map((k) => q.get(k) ?? '').join('|');
   $effect(() => {
-    const k = res.kind === 'area' ? shown ?? '' : res.kind === 'missing' ? res.route.path : '';
+    const k = res.kind === 'area' ? (shown === null ? '' : `${shown}#${mode(res.route.query)}`) : res.kind === 'missing' ? res.route.path : '';
     if (!k) return;
     if (k !== top) { scrollTo(0, 0); queueMicrotask(toPage); }
     top = k;

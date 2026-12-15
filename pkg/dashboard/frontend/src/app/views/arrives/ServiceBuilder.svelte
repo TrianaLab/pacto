@@ -29,7 +29,7 @@
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, issuerHint, defaultIssuer, blockCodeOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -81,7 +81,8 @@
   const runsIn = $derived((model?.stages?.length ? [...model.stages] : [...new Set((model?.targets ?? []).map((t) => t.env).filter(Boolean))]).sort((a, b) => rungAt(a) - rungAt(b)));
   // the picker lists the service's own environments; a new service, which runs nowhere yet, the platform's (cold test 2, C1)
   const pickEnvs = $derived([...new Set([...(runsIn.length ? runsIn : envs.map((r) => r.name)), ...(env ? [env] : [])])]);
-  const envScope = $derived(runsIn.length ? `The drawing shows what runs in ${env}. A change you publish reaches every environment ${scope} runs in: ${andList(runsIn)}.` : 'The drawing shows what runs in this environment. A new service runs nowhere until it is delivered.');
+  // cold test 3 C2: the picker scopes what the drawing shows, never where a change lands, and says so in one sentence
+  const envWhy = $derived(runsIn.length > 1 ? `A change you publish reaches ${andList(runsIn)}.` : runsIn.length ? `A change you publish reaches ${runsIn[0]}, where ${scope} runs.` : 'A new service runs nowhere until it is delivered.');
   // where this builder is: its own page, or the service page it is drawn in (the environment picker writes it)
   const here = $derived(embedded ? `#/services/${encodeURIComponent(scope)}` : scope ? `#/build/service/${encodeURIComponent(scope)}` : '#/build/service');
   const hereQ = (o: Record<string, string>) => withQ(here, { ...(embedded ? { edit: '1' } : {}), ...o });
@@ -221,16 +222,15 @@
   // each is done once and taken off the address, so a reload or Back does not do it again
   const once = new Set<string>();
   const drop = (k: string) => { const h = location.hash, i = h.indexOf('?'); if (i < 0) return; const u = new URLSearchParams(h.slice(i + 1)); u.delete(k); history.replaceState(history.state, '', h.slice(0, i) + (u.size ? '?' + u : '')); };
-  // B5: the builder a door opens with something to do is scrolled into view, with the focus where to act (on the service
-  // page it is drawn below the fold)
-  const reveal = (el?: () => HTMLElement | undefined) => requestAnimationFrame(() => { if (embedded) appEl?.scrollIntoView({ block: 'start' }); el?.()?.focus(); });
+  // B5: the builder a door opens with something to do puts the focus where to act
+  // (the builder is the whole page on both doors, so nothing scrolls: cold test 3 C1)
+  const reveal = (el?: () => HTMLElement | undefined) => requestAnimationFrame(() => el?.()?.focus());
   $effect(() => { const f = qp.get('find'); if (f && !once.has('find:' + f)) untrack(() => { once.add('find:' + f); pq = f; palOpen = true; }); });
   // the search takes the focus once it is drawn (the platform is read first)
   $effect(() => { if (qp.get('find') && pqEl && !once.has('find-focus')) untrack(() => { once.add('find-focus'); reveal(() => pqEl); }); });
   // ?try=1 (the service page's Try a change in a temporary environment): the same builder, saying how, with the Add
   // list's search in focus (Try waits for a change, so it cannot take the focus yet)
   $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); drop('try'); say('Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.'); reveal(() => pqEl); }); });
-  $effect(() => { if (embedded && (qp.get('add') || qp.get('focus')) && read && !once.has('reveal')) untrack(() => { once.add('reveal'); reveal(); }); });
   $effect(() => {
     const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
     untrack(() => {
@@ -341,6 +341,7 @@
     const before = JSON.stringify($state.snapshot(c));
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
+    if (r.kind === 'attach') presetIssuer(r.from, r.to);
     undo.push(before); saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan();
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
@@ -361,6 +362,12 @@
       flash = { text, x: Math.max(8, Math.min(b.left + b.width / 2 - st.left, st.width - 8)), y: Math.max(8, b.bottom - st.top + 6) };
       flashT = setTimeout(() => (flash = null), 6000);
     }));
+  }
+  // cold test 3 C4: an attachable that names an issuer gets one picked for what it goes on (internal inside the cluster)
+  const issuersOf = (o?: Off) => { const t = o?.tune.find((x) => x.k === 'issuer'); return [...new Set(t?.vals ?? (t?.p?.allowed ?? []).flatMap((a) => a.values))]; };
+  function presetIssuer(from: string, to: string) {
+    const a = node(c, from), t = to === 'env' ? undefined : node(c, to), d = defaultIssuer(issuersOf(offs.find((x) => x.n === a?.offering)), t?.kind === 'offering' && offs.find((x) => x.n === t.offering)?.fam !== 'route');
+    if (a && d && !a.values?.issuer) a.values = { ...(a.values ?? {}), issuer: d };
   }
   // an attachable on the environment is that offering available there, in the shared platform map draft
   function availOnEnv(offering: string) {
@@ -613,6 +620,8 @@
   const selN = $derived(node(c, sel));
   const selEdge = $derived(c.edges.find((e) => e.id === sel));
   const selE = () => { tab = 'settings'; };
+  // Produces shows only once the plan lists objects (cold test 3 M6): a hidden tab falls back to Settings
+  $effect(() => { if (tab === 'produces' && selN && !renderOf(selN).length) tab = 'settings'; });
   function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e) return; edit(() => removeEdge(c, eid)); sel = ''; say(`Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`); }
   const selOff = $derived(selN?.kind === 'offering' ? offs.find((o) => o.n === selN.offering) : undefined);
   const renderOf = (n: CNode) => probe.plans.filter((p) => p.c.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)).flatMap((p) => p.plan?.render ?? []);
@@ -620,7 +629,7 @@
   // an empty or invalid name is said at the field and keeps the draft (and its name) until a valid one is typed
   let nameErr = $state('');
   const nameWhy = (v: string) => (!v.trim() ? 'Give it a name: lower-case letters, digits and dashes.' : !validName(v.trim()) ? 'Use lower-case letters, digits and dashes, at most 63, starting and ending with a letter or digit.' : c.nodes.some((x) => x.name === v.trim() && x.id !== sel) ? `${v.trim()} is taken here: pick another name.` : '');
-  const rename = (n: CNode, v: string) => { nameErr = nameWhy(v); if (nameErr) return; v = v.trim(); if (v === n.name) return; const was = n.name === scope; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; };
+  const rename = (n: CNode, v: string) => { nameErr = nameWhy(v); if (nameErr) return; v = v.trim(); if (v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); };
   $effect(() => { void sel; nameErr = ''; });
   const setPorts = (n: CNode, ps: Port[]) => edit(() => { n.ports = ps; });
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers
@@ -666,10 +675,10 @@
   const checkOf = (o: Off) => { const ref = configsOf(o)[0]?.ref; return ref ? (v: Record<string, unknown>) => checkValues(ref, v) : null; };
 </script>
 
-<div class="cb-root" class:embedded bind:this={appEl} style="--cb-top: {top}px">
+<div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
-  {#if embedded}<h2 class="h4 cb-h1">Editing {scope}</h2>{:else}<h1 class="cb-h1">{scope ? `Build ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1>{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>
-  {#if envs.length}<label class="cb-envp"><span class="more">in</span><select data-cb-envsel aria-label="Environment the drawing shows" title={envScope} value={env} onchange={(e) => { location.hash = hereQ({ env: e.currentTarget.value }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}</select></label><span class="more" data-cb-envwhy title={envScope}>{runsIn.length > 1 ? `a change reaches ${andList(runsIn)}` : ''}</span>{/if}
+  {#if embedded}<h1 class="cb-h1">Editing {scope}</h1>{:else}<h1 class="cb-h1">{scope ? `Build ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1>{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>
+  {#if envs.length}<label class="cb-envp"><span class="more">Show what runs in</span><select data-cb-envsel aria-label="Environment the drawing shows" value={env} onchange={(e) => { location.hash = hereQ({ env: e.currentTarget.value }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}</select></label><span class="more" data-cb-envwhy>{envWhy}</span>{/if}
   <span class="cb-hsp"></span>
   {#if scope && !embedded && names.includes(scope)}<a class="btn sm" href="#/services/{encodeURIComponent(scope)}" data-cb-svcpage="1">Open its page</a>{/if}
   {#if embedded}<a class="btn sm" href="#/services/{encodeURIComponent(scope)}" data-cb-done="1" title="Leave editing; what you changed stays as a draft in this tab">Done</a>{/if}
@@ -694,12 +703,12 @@
 
   <section class="cb-room card" aria-label={scope ? `${scope} and what it connects to` : 'Build a service'} data-live>
     {#snippet roomTools()}<span class="cb-tools">
-      {#if me}<button type="button" class="btn sm" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={() => (palOpen = !palOpen)}>Add</button>{/if}
+      {#if me}<button type="button" class="btn sm cb-tg" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={() => (palOpen = !palOpen)}>Add</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
       {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Temporary environment</button></span>{/if}
       <span class="cb-hsp"></span>
       <button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} title="Put every block you moved back in its place" onclick={tidy}>Tidy up</button>
-      <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the settings of what you select" onclick={() => (sideOpen = !sideOpen)}>Settings</button>
+      <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="cb-stage" bind:this={stageEl} bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
@@ -709,7 +718,7 @@
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
-        <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv || !!blocked} title={blocked ? blocked.message : pv ? 'A temporary environment runs already: discard it to start another' : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button></p>{/snippet}
+        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!blocked} title={blocked ? blocked.message : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
@@ -721,12 +730,12 @@
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true"> · </span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
     <!-- the preview has its own row: its status, the time left and every control always fit -->
     {#if pv}<div class="cb-pvrow" role="region" aria-label="Preview" data-cb-pv={pvState}>
-      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p>{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
+      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Add an HTTP route to open it in a browser.</p>{/if}{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
       <span class="cb-pvacts">{#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}<button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" disabled={extBusy} aria-busy={extBusy ? 'true' : undefined} onclick={extend}>{extBusy ? 'Extending…' : 'Extend 2 h'}</button><button type="button" class="btn sm" data-cb-discard="1" title="Retire the preview's environment" onclick={discard}>Discard</button></span>
     </div>{/if}
   </section>
 
-  {#if sideOpen}<aside class="cb-side card" aria-label="Settings" bind:this={sideEl}>
+  {#if sideOpen}<aside class="cb-side card" aria-label="Details" bind:this={sideEl}>
     {#if scope && !me}<p class="more" role="status">{unknown ? `Pacto has no contract for ${unknown}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
     {:else if !me}
       {#if through}<h2 class="h4" data-cb-throughh>Route a service through {through}</h2>
@@ -749,17 +758,17 @@
       {:else if can && selEdge.pub}<p class="more">{runWords({ pub: true, running: !!stages[(selEdge.kind === 'attach' ? node(c, ownerOf(c, selEdge.from) ?? '') : ea)?.name ?? ''] })}. Detach it and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Detach</button>
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
-      {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} {env} disabled={!!selEdge.pub || !can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (x) x.env = m; })} />{/if}
+      {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} {env} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{selN.name} <span class="more">{kindOf(selN)}</span></h2>
-      <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ['produces', 'Produces'], ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
+      <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         {#if selN.pub && selN.kind === 'service' && selN.id !== me.id}
           <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it to ${selN.gateway ? 'route through it' : 'call it'}.`}</p>
           <p class="more">To change {selN.name} itself, open its own builder.</p>
           <p><a class="btn sm" href={withQ(`#/build/service/${encodeURIComponent(selN.name)}`, { env })} data-cb-open-builder={selN.name}>Build {selN.name}</a> <a class="linkb more" href="#/services/{encodeURIComponent(selN.name)}">Its page</a></p>
-        {:else if selN.pub && selN.kind === 'service'}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>
+        {:else if selN.pub && selN.kind === 'service'}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p><p class="more" data-cb-svcwhy>Its name, owner and interfaces come from its published contract, so they have no fields here: <a href="#/services/{encodeURIComponent(selN.name)}/contract">open its contract</a> to read them.</p>
         {:else if selN.tmpl}<p class="more" data-cb-tmpl>{selN.offering}, from the golden path {selN.tmpl}: {node(c, ownerOf(c, selN.id) ?? '')?.name} gets it when you publish. Change it once the service is published.</p>
         {:else if selN.pub && selOff}<p class="more" data-cb-runs>{boxRuns(selN)}.{selOff.tune.length ? ' Changing a value writes it again when you publish.' : ''}</p>
           {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}.</p>{@const own = node(c, ownerOf(c, selN.id) ?? '')?.name}{#if own}<p><a class="linkb more" href={boxHref(own, selN.name)} data-cb-mark title="Its backups, back up now and restore are on its own page">{marks[selN.id]?.text ?? 'Its backups'}</a></p>{/if}
@@ -786,18 +795,20 @@
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}
             {@const miss = missingOf(c, offs).find((x) => x.node.id === selN.id)}{#if miss}<p class="callout warn" data-cb-missing>Fill in {miss.keys.join(' and ')} before you publish: {selN.name} cannot be created without {miss.keys.length > 1 ? 'them' : 'it'}.</p>{/if}
             {@const yg = youGet(selOff)}{#if yg}<p class="more" data-cb-youget>By default you get {yg}. Change any of it below.</p>{/if}
-            {@const hs = hostOf(selN)}{#if hs && !selN.values?.host && can}<p><button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })}>Use the host {hs}</button></p>{/if}
+            {@const hs = hostOf(selN)}{#if hs}<p class="more" data-cb-hostwhy>The host is the name the app reaches {node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name} by: the certificate is valid for that name only, under a domain your platform allows.</p>{/if}{#if hs && !selN.values?.host && can}<p><button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })}>Use the host {hs}</button></p>{/if}
             {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." />{/if}
+            {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
-          {#if can}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}
         {/if}
         {#each refusedOf(selN) as r (r.code + r.message)}<p class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}</p>{/each}
-      {:else if tab === 'produces'}
-        {@const objs = renderOf(selN)}{#if objs.length}<ul class="rows" aria-label="Objects it writes">{#each objs as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>{:else}<p class="more">{probe.busy ? 'Pacto is planning it…' : 'Nothing to list yet: once Pacto plans the change, the objects it creates show here.'}</p>{/if}
+      {:else if tab === 'produces' && renderOf(selN).length}
+        <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}
       {:else}
         <p data-cb-live>{#if selN.tmpl}It comes with the golden path {selN.tmpl}: nothing runs until you publish.{:else if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
+      <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}</p>
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if 'parts' in s && s.parts}<details class="cb-parts"><summary class="t1">{s.text} <span class="more">{s.parts.length} parts</span></summary><ul>{#each s.parts as p (p)}<li class="more">{p}</li>{/each}</ul></details>{:else}<span class="t1">{s.text}</span>{/if}</li>{/each}</ol>{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}

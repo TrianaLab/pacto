@@ -87,7 +87,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     for (const h of hrefs) expect(h, 'each Request opens the service\'s builder with it added').toMatch(new RegExp(`^#/services/${NO_PG}\\?edit=1&add=`));
     for (const h of hrefs.slice(0, 3)) {
       await open(page, h);
-      await expect(view(page).locator('.cb-root.embedded'), `${h} opens the builder`).toBeVisible({ timeout: 30_000 });
+      await expect(view(page).locator('.cb-root'), `${h} opens the builder`).toBeVisible({ timeout: 30_000 });
       await expect(view(page).locator('[data-cb-pverr]'), `${h} is refused nowhere`).toHaveCount(0);
       await expect(view(page).locator('pre.code').filter({ visible: true }), `${h} shows no YAML outside its fold`).toHaveCount(0);
     }

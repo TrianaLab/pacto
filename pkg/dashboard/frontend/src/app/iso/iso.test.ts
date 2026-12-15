@@ -287,13 +287,18 @@ describe('the neighbourhood scales', () => {
 
 describe('IsoStage', () => {
   const sc = () => build('nested-ladder', fx['nested-ladder']);
-  it('opens the Models list, scrolls it without zooming the scene and closes it with Escape', () => {
+  it('opens the Legend, scrolls it without zooming the scene and closes it with Escape', () => {
     const host = stage(sc);
     const btn = host.querySelector<HTMLButtonElement>('[data-iso-leg]')!;
     btn.click(); flushSync();
     const leg = host.querySelector('.iso-leg')!;
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     expect(leg.querySelectorAll('li[data-kind]').length).toBeGreaterThan(25);
+    // cold test 3 M19: it is the Legend, and each relation draws the line the scene draws for it
+    expect(btn.textContent).toBe('Legend');
+    expect(leg.querySelector('h2')!.textContent).toBe('Legend');
+    expect([...leg.querySelectorAll('.edges .iso-e')].every((e) => e.querySelector('svg path.flw'))).toBe(true);
+    expect(leg.querySelector('.edges .iso-e.draft'), 'not published yet has its own line').not.toBeNull();
     const before = host.querySelector('.vp')!.getAttribute('transform');
     const w = new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }); leg.dispatchEvent(w); flushSync();
     expect(w.defaultPrevented).toBe(false);

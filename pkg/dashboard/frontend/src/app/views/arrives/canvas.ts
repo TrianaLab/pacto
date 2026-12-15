@@ -219,11 +219,12 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   }
   // a published offering with changed values is written again: removed and added back with them in the same edit
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
-    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering);
+    // (with the names the app reads its keys under, so a value change keeps them and a rename marks it changed, cold test 3 B5)
+    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering), env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
     if (!t?.changed || !o) continue;
     const cfgs = (requestEdit(o, t.values ?? {}).add_configuration_refs as Record<string, unknown>[] | undefined) ?? [];
     push('remove_configuration_refs', t.name);
-    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name });
+    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
   }
   // what was detached here leaves the service on publish
   for (const g of (c.gone ?? []).filter((x) => x.from === s.id)) push(g.kind === 'dep' ? 'remove_dependencies' : 'remove_configuration_refs', g.name);
@@ -417,7 +418,18 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: s
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
-  return { title: `Build ${name}`, ref: `service-builder/${name}`, cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+  return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+}
+
+// The selected block's own code (cold test 3 C12): its definition as the builder holds it, then the change its service
+// makes, in the shared Code view
+export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[]): ReturnType<typeof codeOf> {
+  const own = n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '') : n, on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id);
+  const def = n.kind === 'offering'
+    ? { name: n.name, offering: n.offering, ...(own ? { usedBy: own.name } : {}), ...(on ? { attachedTo: on.to === 'env' ? c.env : node(c, on.to)?.name } : {}), values: n.values ?? {} }
+    : { name: n.name, ...(n.owner ? { owner: n.owner } : {}), interfaces: n.ports ?? [] };
+  const mine = cs.filter((x) => x.name === own?.name), k = codeOf(own?.name ?? n.name, mine);
+  return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: n.pub ? 'published block' : 'draft block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
 }
 
 // ── geometry: free positions and edges routed around boxes ──
@@ -617,15 +629,18 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
   for (const cfg of cfgs) {
     const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
     if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
+    if (n && !n.values) n.values = {}; // a draft saved before boxes held their values
     if (n || !known(cfg.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true });
+    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, values: {} });
     c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const d of deps) {
-    const id = `use:${svc.name}:${d.name}`;
+    // the claim has its own id (cold test 3 C12): one shared with its box made selecting the box open the connection
+    const id = `use:${svc.name}:${d.name}`, eid = `usec:${svc.name}:${d.name}`, was = c.edges.find((x) => x.id === id);
+    if (was) was.id = eid;
     if (c.nodes.some((x) => x.id === id) || cfgs.some((x) => x.offering === d.offering) || owned((x) => x.offering === d.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true });
-    c.edges.push({ id, kind: 'claim', from: svc.id, to: id, pub: true });
+    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true, values: {} });
+    c.edges.push({ id: eid, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const cfg of cfgs) for (const u of cfg.uses) {
     const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
@@ -641,3 +656,12 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
   const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
   return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
 }
+
+// A certificate's issuer, said and picked from its name (cold test 3 C4): an internal issuer for a block the app reaches
+// inside the cluster, a public one for a host people open, the only one when the installation allows one.
+// ponytail: the installation's allowed list names issuers without a description, so the hint reads the name; give each
+// allowed issuer a description in the installation list when a name says nothing.
+const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/i;
+export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
+  : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';
+export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) => (issuers.length === 1 ? issuers[0] : issuers.find((i) => (inCluster ? INTERNAL : PUBLIC).test(i)) ?? '');

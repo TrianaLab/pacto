@@ -565,7 +565,11 @@ describe('the frame on every entity page', () => {
     expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
-    for (const a of ['Request a resource', 'View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
+    // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
+    expect(b).not.toContain('Request a resource');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent).toBe('Try in a temporary environment');
+    expect(document.querySelector('[data-svc-try]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&try=1');
+    for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
     // History: the Audit log about it
     unmount(app!); app = undefined; document.body.innerHTML = '';

@@ -186,7 +186,8 @@
       : t === 'integer' || t === 'number' ? `A number${unit ? ` of ${unit}` : ''}.`
       : `${l.required ? 'Required' : 'Optional'}: type the value your service needs.`;
     const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
-    const doms = ds?.length ? `Allowed domains: ${ds.slice(0, -1).join(', ')}${ds.length > 1 ? ' and ' : ''}${ds.at(-1)}.` : '';
+    // a description that names every allowed domain already (the server adds them) says them once (cold test 3 M4)
+    const doms = ds?.length && !ds.every((d) => desc.includes(d)) ? `Allowed domains: ${ds.slice(0, -1).join(', ')}${ds.length > 1 ? ' and ' : ''}${ds.at(-1)}.` : '';
     return [own, doms, allows ? `Allows ${allows}.` : '', tier ? `${tier[0].toUpperCase()}${tier.slice(1)}.` : ''].filter(Boolean).join(' ');
   }
 </script>

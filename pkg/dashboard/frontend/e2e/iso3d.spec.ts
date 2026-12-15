@@ -3,7 +3,7 @@ import { appReady, loaded } from './page';
 import { overlapCheck } from './iso-overlap';
 
 // The isometric states (#600 M15e) on the WASM demo, at 1440 and 390: each draws its stage in place of the 2D figure,
-// nothing in it overlaps or is clipped (iso-overlap.ts), the Models list scrolls by wheel and keys without moving the scene, and Home
+// nothing in it overlaps or is clipped (iso-overlap.ts), the Legend scrolls by wheel and keys without moving the scene, and Home
 // draws the whole fleet in 2D, a focused service in 3D (#600 M15t). Overviews, owner, impact, compare and history charts stay 2D.
 
 const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
@@ -57,7 +57,7 @@ for (const vp of WIDTHS) {
       for (const h of FLAT) { await open(page, h); await expect(page.locator(STAGE), `${h} stays 2D`).toHaveCount(0); }
     });
 
-    test('the Models list scrolls by wheel and keys and never moves the scene', async ({ page }) => {
+    test('the Legend scrolls by wheel and keys and never moves the scene', async ({ page }) => {
       await appReady(page, '/index.html?live=0#/services/payments-reconciler');
       const st = await drawn(page, 'the service page');
       const vpT = () => st.locator('svg.iso-svg > .vp').getAttribute('transform');
