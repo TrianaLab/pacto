@@ -363,6 +363,8 @@ func TestLadderFollowers(t *testing.T) {
 	add("orders", "", true)
 	add("warehouse", "analytics", true)
 	add("ghost", "", false)
+	add("starter", "", true)
+	snap.Services["reg.io/acme/starter"].Template = true // a golden path follows no ladder
 	names := func(uses []block.Use) []string {
 		var out []string
 		for _, u := range uses {

@@ -23,10 +23,11 @@ type livePublisher struct {
 	mu      sync.Mutex
 	q       *fleet.Query
 	changed chan struct{}
+	reads   chan struct{} // one tick per published() read, so a test can wait for the stream to read a snapshot
 }
 
 func newLivePublisher(q *fleet.Query) *livePublisher {
-	return &livePublisher{q: q, changed: make(chan struct{})}
+	return &livePublisher{q: q, changed: make(chan struct{}), reads: make(chan struct{}, 64)}
 }
 
 func (p *livePublisher) publish(q *fleet.Query) {
@@ -40,7 +41,32 @@ func (p *livePublisher) publish(q *fleet.Query) {
 func (p *livePublisher) published() *fleet.Query {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	select {
+	case p.reads <- struct{}{}:
+	default:
+	}
 	return p.q
+}
+
+// awaitRead drains earlier reads, then waits until the stream reads the
+// published snapshot once more.
+func (p *livePublisher) awaitRead(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.reads:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the stream never read the published snapshot")
+	}
+}
+
+func (p *livePublisher) drainReads() {
+	for {
+		select {
+		case <-p.reads:
+		default:
+			return
+		}
+	}
 }
 
 func (p *livePublisher) Changed() <-chan struct{} {
@@ -126,7 +152,9 @@ func TestLiveStreamNamesChangedEntities(t *testing.T) {
 
 	// The same content again sends nothing; a status change then names the
 	// target and its service as changed in place.
+	pub.drainReads()
 	pub.publish(liveQuery(t, fleet.StatusCompliant, "a", "b"))
+	pub.awaitRead(t) // the stream diffed the same content, so it sent nothing
 	pub.publish(liveQuery(t, fleet.StatusNonCompliant, "a", "b"))
 	ev, _ := readLiveFrame(t, r, false)
 	if len(ev.Structural) != 0 || len(ev.Changed) == 0 {
