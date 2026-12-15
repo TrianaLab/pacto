@@ -23,8 +23,10 @@ func WordsOf(code Code) (Words, bool) {
 	if w, ok := words[code]; ok {
 		return w, true
 	}
-	if e, ok := refusal.Lookup(refusal.Code(code)); ok && e.Meaning != "" && e.Next != "" {
-		return Words{Say: sentence(e.Meaning), Fix: sentence(e.Next)}, true
+	if rc, ok := refusal.Parse(string(code)); ok {
+		if e, _ := refusal.Lookup(rc); e.Meaning != "" && e.Next != "" {
+			return Words{Say: sentence(e.Meaning), Fix: sentence(e.Next)}, true
+		}
 	}
 	return Words{}, false
 }

@@ -552,11 +552,8 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 // live host would write.
 func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool, error) {
 	folds := w.tab != nil && w.tab.onRevision != nil
-	if c := now.Change; w.tab != nil && w.tab.onRetire != nil && c.Kind == block.KindService && c.Action == block.ActionRetire {
-		// a version the tab published itself leaves the fleet it reads: nothing else holds it
-		if gone, err := w.tab.onRetire(c, who); gone || err != nil {
-			return block.Ref{Repo: c.Registry + "/" + c.Name, Version: c.Version}, false, err
-		}
+	if gone, err := w.retireOwn(now.Change, who); gone || err != nil {
+		return block.Ref{Repo: now.Change.Registry + "/" + now.Change.Name, Version: now.Change.Version}, false, err
 	}
 	fix := fixesRange(now.Change)
 	switch {
@@ -572,6 +569,15 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 		return w.foldNew(starterRevision(now, who))(who)
 	}
 	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
+}
+
+// retireOwn drops from the fleet the tab reads a service version the tab
+// published itself, which nothing else holds, reporting whether it did.
+func (w demoBlockWriter) retireOwn(c block.Change, who string) (bool, error) {
+	if w.tab == nil || w.tab.onRetire == nil || c.Kind != block.KindService || c.Action != block.ActionRetire {
+		return false, nil
+	}
+	return w.tab.onRetire(c, who)
 }
 
 // foldNew folds rev, a block's first revision who published, into the

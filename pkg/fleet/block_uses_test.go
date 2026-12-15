@@ -291,7 +291,7 @@ func TestRoutesBehind(t *testing.T) {
 			"g": rev("g", gw, contract.Configuration{Name: "gateway", Values: map[string]any{"listeners": []any{}}}),
 			"a": rev("a", api, contract.Configuration{Name: "http-route-gw-api", Values: map[string]any{"gateway": "gw"}}),
 		}}
-	if got := routesBehind(snap, snap.Services[gw]); !slices.Equal(got, []RouteBehind{{Service: "api", Route: "http-route-gw-api"}}) {
+	if got := routesBehind(snap, snap.Services[gw]); !slices.Equal(got, []RouteBehind{{Service: "api", Configuration: "http-route-gw-api"}}) {
 		t.Errorf("gw routes %+v", got)
 	}
 	if got := routesBehind(snap, snap.Services[api]); got != nil {

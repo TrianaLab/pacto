@@ -48,7 +48,8 @@ func wordCodes(vs []Verdict) {
 	for i, v := range vs {
 		var words []string
 		for c := range strings.SplitSeq(v.Citation["code"], ",") {
-			if e, ok := refusal.Lookup(refusal.Code(c)); ok {
+			if code, ok := refusal.Parse(c); ok {
+				e, _ := refusal.Lookup(code)
 				words = append(words, e.Meaning)
 			}
 		}

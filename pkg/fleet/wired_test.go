@@ -68,12 +68,19 @@ func TestWorkloadReadsSecretConformance(t *testing.T) {
 				items[0].Label != "orders: postgresql in production is Ready, and no workload of orders references its connection Secret" {
 				t.Errorf("items = %+v", items)
 			}
-			// the finding catalog's sentence and fix, which the CLI, MCP and dashboard all read; the fix is a contract edit
-			if w, _ := finding.CaseWords(codeProvisioningNonconformant, items[0].Summary, "orders"); items[0].Reason != w.Say || items[0].NextStep != w.Fix ||
-				w.Say == "" || items[0].NextAction == nil || items[0].NextAction.Verb != "edit-contract" {
-				t.Errorf("words = %q / %q, action %+v", items[0].Reason, items[0].NextStep, items[0].NextAction)
-			}
+			catalogWords(t, items[0])
 		})
+	}
+}
+
+// catalogWords fails t unless it reads in the finding catalog's sentence
+// and fix, which the CLI, MCP and dashboard all read, with a contract edit
+// as its action.
+func catalogWords(t *testing.T, it AttentionItem) {
+	t.Helper()
+	if w, _ := finding.CaseWords(codeProvisioningNonconformant, it.Summary, "orders"); it.Reason != w.Say || it.NextStep != w.Fix ||
+		w.Say == "" || it.NextAction == nil || it.NextAction.Verb != "edit-contract" {
+		t.Errorf("words = %q / %q, action %+v", it.Reason, it.NextStep, it.NextAction)
 	}
 }
 

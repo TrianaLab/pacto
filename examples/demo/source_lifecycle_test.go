@@ -18,8 +18,7 @@ import (
 // TestDemoServiceLifecycle: the tab's kernel plans the Deprecate, Retire
 // and Delete claim dialogs of a service page from its current revision, as
 // the app's planner does from the newest published one: retiring a version
-// some consumer accepts alone is VersionInUse naming it, a version nobody
-// uses retires though the tab's fleet is read in part, and a publish
+// some consumer accepts alone is VersionInUse naming it, and a publish
 // answers what a live host answers.
 func TestDemoServiceLifecycle(t *testing.T) {
 	partners, err := NewEmbedSource(os.DirFS("partners"))
@@ -39,6 +38,32 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.Contains(r.Message, "checkout") || strings.Contains(r.Message, "could not be read") {
 		t.Fatalf("retire: want VersionInUse naming checkout: %v", err)
 	}
+	deprecate := block.Change{Kind: block.KindService, Name: "payments", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": "2026-12-03"}}}
+	p, _, err := w.Plan(nil, nil, deprecate)
+	if err != nil || !strings.Contains(string(p.Declarations), "deprecated: \"2026-12-03\"") || !strings.Contains(string(p.Declarations), `pactoVersion: "2.4"`) {
+		t.Fatalf("deprecate: %s %v", p.Declarations, err)
+	}
+	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+		t.Fatalf("publish: %v", err)
+	}
+	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "nobody", Edit: deprecate.Edit}); err == nil {
+		t.Fatal("a service the fleet does not show planned")
+	}
+}
+
+// TestDemoServiceNobodyUsesRetires: the tab's fleet is read in part by
+// design, yet a service version nobody uses retires: who uses it is every
+// consumer the fleet shows, never unknown.
+func TestDemoServiceNobodyUsesRetires(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
 	if fleet.ReadGap(snap) == "" {
 		t.Fatal("the tab's fleet is no longer read in part: this test proves nothing")
 	}
@@ -53,17 +78,6 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	}
 	if u, err := uses(nil, block.KindService, block.Ref{Repo: "demo.pacto.local/" + free}); free == "" || len(u) != 0 || err != nil {
 		t.Fatalf("a service nobody uses (%q): %+v %v", free, u, err)
-	}
-	deprecate := block.Change{Kind: block.KindService, Name: "payments", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": "2026-12-03"}}}
-	p, _, err := w.Plan(nil, nil, deprecate)
-	if err != nil || !strings.Contains(string(p.Declarations), "deprecated: \"2026-12-03\"") || !strings.Contains(string(p.Declarations), `pactoVersion: "2.4"`) {
-		t.Fatalf("deprecate: %s %v", p.Declarations, err)
-	}
-	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
-		t.Fatalf("publish: %v", err)
-	}
-	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "nobody", Edit: deprecate.Edit}); err == nil {
-		t.Fatal("a service the fleet does not show planned")
 	}
 }
 

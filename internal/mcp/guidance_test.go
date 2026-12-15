@@ -164,24 +164,31 @@ func TestCreateInfrastructureBranchesOnModes(t *testing.T) {
 	live.Bundle = nil
 	for name, m := range map[string]Modes{"default": defaultModes(), "live": live, "fleet": fleetOnlyModes(t)} {
 		calls, text := createSteps(t, m, args)
-		var steps []int
-		for _, c := range calls {
-			if !slices.Contains(steps, c.Step) {
-				steps = append(steps, c.Step)
-			}
-		}
-		for i := 1; i <= len(steps); i++ {
-			if !slices.Contains(steps, i) {
-				t.Errorf("%s: _meta skips step %d: %v", name, i, steps)
-			}
-		}
-		if strings.Contains(text, "\n"+strconv.Itoa(len(steps)+1)+". ") {
-			t.Errorf("%s: a numbered step carries no call:\n%s", name, text)
-		}
+		stepsNumbered(t, name, calls, text)
 	}
 	_, text = createSteps(t, live, args)
 	if strings.Contains(text, "pacto_fleet_entity ") || !strings.Contains(text, "pacto_fleet_get") || !strings.Contains(text, "pacto_fleet_entities with consumable true") {
 		t.Errorf("the live prompt reads with the canonical tools:\n%s", text)
+	}
+}
+
+// stepsNumbered fails t when the calls' steps skip a number or a numbered
+// step of text carries no call.
+func stepsNumbered(t *testing.T, name string, calls []stepCall, text string) {
+	t.Helper()
+	var steps []int
+	for _, c := range calls {
+		if !slices.Contains(steps, c.Step) {
+			steps = append(steps, c.Step)
+		}
+	}
+	for i := 1; i <= len(steps); i++ {
+		if !slices.Contains(steps, i) {
+			t.Errorf("%s: _meta skips step %d: %v", name, i, steps)
+		}
+	}
+	if strings.Contains(text, "\n"+strconv.Itoa(len(steps)+1)+". ") {
+		t.Errorf("%s: a numbered step carries no call:\n%s", name, text)
 	}
 }
 

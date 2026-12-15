@@ -82,8 +82,8 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 // RouteBehind is one route a gateway service serves: the service whose
 // newest contract names the gateway and the route's configuration.
 type RouteBehind struct {
-	Service string `json:"service"`
-	Route   string `json:"route"`
+	Service       string `json:"service"`
+	Configuration string `json:"route"`
 }
 
 // routesBehind are the routes behind the service s as its detail lists
@@ -97,7 +97,7 @@ func routesBehind(snap *FleetSnapshot, s *ServiceRecord) []RouteBehind {
 	}
 	var out []RouteBehind
 	for _, u := range routeUses(snap, s.Name) {
-		out = append(out, RouteBehind{Service: u.Service, Route: u.Route})
+		out = append(out, RouteBehind{Service: u.Service, Configuration: u.Route})
 	}
 	return out
 }

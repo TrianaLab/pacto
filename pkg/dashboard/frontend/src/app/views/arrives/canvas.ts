@@ -320,7 +320,7 @@ const plainKey = (k: string) => (k.split('.').pop() ?? k).replace(/([a-z0-9])([A
 export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
   const m = missingOf(c, offs);
   if (!m.length) return null;
-  return { code: 'ValuesMissing', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map(plainKey))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
+  return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map(plainKey))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
 }
 // whether a block runs today, in plain words: only a published block a target runs does
 // undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does

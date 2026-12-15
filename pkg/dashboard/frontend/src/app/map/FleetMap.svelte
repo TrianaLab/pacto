@@ -226,7 +226,7 @@
   }
   // drag pans, the wheel zooms about the pointer, a click on a service opens its 3D neighbourhood
   let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
-  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; cv?.setPointerCapture?.(e.pointerId); }
+  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; try { cv?.setPointerCapture?.(e.pointerId); } catch { /* no active pointer (a synthetic event): nothing to capture */ } }
   function move(e: PointerEvent) {
     if (!cv) return;
     if (!drag) {

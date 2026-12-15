@@ -38,9 +38,8 @@ func TestBackupHandsTheAdapterOneBackupChange(t *testing.T) {
 }
 
 // TestBackupRefusedOrUnknown: a configuration whose offering keeps no
-// backup is refused, a running revision Pacto cannot tell asks a person, a
-// stale plan digest is refused and a backup that names a snapshot is
-// rejected before any gate.
+// backup is refused, and a running revision Pacto cannot tell asks a
+// person.
 func TestBackupRefusedOrUnknown(t *testing.T) {
 	p := planOf(backupIn(pgSchema, &RestoreParams{Configuration: "database"}))
 	if v := verdictOf(t, p, GateBackup); v.Result != Fail || v.Citation["code"] != string(refusal.BackupNotAllowed) || p.Predicted != PredictRejected {
@@ -62,12 +61,17 @@ func TestBackupRefusedOrUnknown(t *testing.T) {
 		!strings.HasPrefix(p.Question, "Back up invoices configuration that keeps a backup now. pacto.backup: ") {
 		t.Fatalf("unknown: %+v", p)
 	}
-	in = backupIn(pgRestoreSchema, nil)
+}
+
+// TestBackupStaleOrSnapshot: a stale plan digest is refused and a backup
+// that names a snapshot is rejected before any gate.
+func TestBackupStaleOrSnapshot(t *testing.T) {
+	in := backupIn(pgRestoreSchema, nil)
 	in.Spec.Params.PlanDigest = "sha256:0000000000000000"
 	if v := verdictOf(t, planOf(in), GateBackup); v.Result != Fail || v.Citation["code"] != string(refusal.PlanStale) {
 		t.Fatalf("stale: %+v", v)
 	}
-	p = planOf(backupIn(pgRestoreSchema, &RestoreParams{Snapshot: "nightly"}))
+	p := planOf(backupIn(pgRestoreSchema, &RestoreParams{Snapshot: "nightly"}))
 	if p.Predicted != PredictRejected || !strings.HasPrefix(p.Conflicts[0], "NoBackup") {
 		t.Fatalf("snapshot: %+v", p)
 	}

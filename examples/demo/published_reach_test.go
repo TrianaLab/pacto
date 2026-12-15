@@ -256,7 +256,7 @@ func TestDemoRouteReachesBothServices(t *testing.T) {
 	gw := serviceDetail(t, h, "edge-gateway")
 	found := false
 	for _, r := range gw.RoutesBehind {
-		found = found || (r.Service == svc && r.Route == "http-route-edge-gateway-api")
+		found = found || (r.Service == svc && r.Configuration == "http-route-edge-gateway-api")
 	}
 	if !found {
 		t.Errorf("edge-gateway lists no route of %s: %+v", svc, gw.RoutesBehind)
