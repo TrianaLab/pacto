@@ -747,6 +747,34 @@ func TestHeldPromoteReasonCarriesPlacement(t *testing.T) {
 	}
 }
 
+// TestAutomaticPromoteAsksThePlacementItself: an automatic promote raised
+// without the placement sentence in its reason is held on it by its plan,
+// and the person's approval confirms the placement once it runs: the
+// pointer is unsuspended.
+func TestAutomaticPromoteAsksThePlacementItself(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	// Raised before the placement was known: the reason names none.
+	op := e.ops()[0]
+	op.Spec.Reason = "automatic promote of the newest eligible candidate"
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, e.getStage().Spec)
+	must(t, e.c.Update(t.Context(), &op))
+	held := e.drive(op.Name)
+	if held.Status.Phase != delivery.PhaseHeld || !strings.HasPrefix(held.Status.Question, "deploy payments to namespace "+ns) {
+		t.Fatalf("not held on the placement: %+v", held.Status)
+	}
+	e.approve(held, "a1", "alice", delivery.Approve)
+	e.drive(op.Name)
+	e.drive(op.Name)
+	ptr := &unstructured.Unstructured{}
+	ptr.SetGroupVersionKind(gvkOCIRepository)
+	if err := e.c.Get(t.Context(), client.ObjectKey{Namespace: ns, Name: "payments-prod"}, ptr); err != nil || suspended(ptr) {
+		t.Fatalf("pointer %v %v; op %+v", err, ptr.Object, e.getOp(op.Name).Status)
+	}
+}
+
 func TestUnapprovedPromoteNeverUnsuspends(t *testing.T) {
 	e := managedStageWorld(t, false, inferredHere())
 	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
@@ -826,7 +854,7 @@ func TestApprovalOfTheHeldQuestionConfirmsPlacement(t *testing.T) {
 	s := pe.stage(t, "staging", "payments-staging")
 	op := approved("staging", "payments-staging", "alice")
 	op.Spec.Reason = "automatic promote of the newest eligible candidate"
-	op.Status.Question = q1(t, pe.r, s) + " Approve sha256:abc? Asked of: team-payments"
+	op.Status.Plan = &delivery.Plan{Question: q1(t, pe.r, s) + " Approve sha256:abc? Asked of: team-payments"}
 	if err := pe.r.confirmPlacement(t.Context(), op, s); err != nil {
 		t.Fatal(err)
 	}
