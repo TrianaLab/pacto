@@ -417,7 +417,18 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: s
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
-  return { title: `Build ${name}`, ref: `service-builder/${name}`, cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+  return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+}
+
+// The selected block's own code (cold test 3 C12): its definition as the builder holds it, then the change its service
+// makes, in the shared Code view
+export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[]): ReturnType<typeof codeOf> {
+  const own = n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '') : n, on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id);
+  const def = n.kind === 'offering'
+    ? { name: n.name, offering: n.offering, ...(own ? { usedBy: own.name } : {}), ...(on ? { attachedTo: on.to === 'env' ? c.env : node(c, on.to)?.name } : {}), values: n.values ?? {} }
+    : { name: n.name, ...(n.owner ? { owner: n.owner } : {}), interfaces: n.ports ?? [] };
+  const mine = cs.filter((x) => x.name === own?.name), k = codeOf(own?.name ?? n.name, mine);
+  return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: n.pub ? 'published block' : 'draft block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
 }
 
 // ── geometry: free positions and edges routed around boxes ──

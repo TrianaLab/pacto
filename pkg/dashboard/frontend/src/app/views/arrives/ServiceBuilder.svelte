@@ -29,7 +29,7 @@
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, issuerHint, defaultIssuer, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, issuerHint, defaultIssuer, blockCodeOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -596,6 +596,8 @@
   const selN = $derived(node(c, sel));
   const selEdge = $derived(c.edges.find((e) => e.id === sel));
   const selE = () => { tab = 'settings'; };
+  // Produces shows only once the plan lists objects (cold test 3 M6): a hidden tab falls back to Settings
+  $effect(() => { if (tab === 'produces' && selN && !renderOf(selN).length) tab = 'settings'; });
   function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e) return; edit(() => removeEdge(c, eid)); sel = ''; say(`Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`); }
   const selOff = $derived(selN?.kind === 'offering' ? offs.find((o) => o.n === selN.offering) : undefined);
   const renderOf = (n: CNode) => probe.plans.filter((p) => p.c.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)).flatMap((p) => p.plan?.render ?? []);
@@ -603,7 +605,7 @@
   // an empty or invalid name is said at the field and keeps the draft (and its name) until a valid one is typed
   let nameErr = $state('');
   const nameWhy = (v: string) => (!v.trim() ? 'Give it a name: lower-case letters, digits and dashes.' : !validName(v.trim()) ? 'Use lower-case letters, digits and dashes, at most 63, starting and ending with a letter or digit.' : c.nodes.some((x) => x.name === v.trim() && x.id !== sel) ? `${v.trim()} is taken here: pick another name.` : '');
-  const rename = (n: CNode, v: string) => { nameErr = nameWhy(v); if (nameErr) return; v = v.trim(); if (v === n.name) return; const was = n.name === scope; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; };
+  const rename = (n: CNode, v: string) => { nameErr = nameWhy(v); if (nameErr) return; v = v.trim(); if (v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); };
   $effect(() => { void sel; nameErr = ''; });
   const setPorts = (n: CNode, ps: Port[]) => edit(() => { n.ports = ps; });
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers
@@ -675,12 +677,12 @@
 
   <section class="cb-room card" aria-label={scope ? `${scope} and what it connects to` : 'Build a service'} data-live>
     {#snippet roomTools()}<span class="cb-tools">
-      {#if me}<button type="button" class="btn sm" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={() => (palOpen = !palOpen)}>Add</button>{/if}
+      {#if me}<button type="button" class="btn sm cb-tg" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={() => (palOpen = !palOpen)}>Add</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
       {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Temporary environment</button></span>{/if}
       <span class="cb-hsp"></span>
       <button type="button" class="btn sm" data-cb-tidy="1" disabled={!Object.keys(pos).length} title="Put every block you moved back in its place" onclick={tidy}>Tidy up</button>
-      <button type="button" class="btn sm" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the settings of what you select" onclick={() => (sideOpen = !sideOpen)}>Settings</button>
+      <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
@@ -689,7 +691,7 @@
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
-        <button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!pv || !!blocked} title={blocked ? blocked.message : pv ? 'A temporary environment runs already: discard it to start another' : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button></p>{/snippet}
+        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!blocked} title={blocked ? blocked.message : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
@@ -701,12 +703,12 @@
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true"> · </span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
     <!-- the preview has its own row: its status, the time left and every control always fit -->
     {#if pv}<div class="cb-pvrow" role="region" aria-label="Preview" data-cb-pv={pvState}>
-      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p>{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
+      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Add an HTTP route to open it in a browser.</p>{/if}{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
       <span class="cb-pvacts">{#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}<button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" disabled={extBusy} aria-busy={extBusy ? 'true' : undefined} onclick={extend}>{extBusy ? 'Extending…' : 'Extend 2 h'}</button><button type="button" class="btn sm" data-cb-discard="1" title="Retire the preview's environment" onclick={discard}>Discard</button></span>
     </div>{/if}
   </section>
 
-  {#if sideOpen}<aside class="cb-side card" aria-label="Settings" bind:this={sideEl}>
+  {#if sideOpen}<aside class="cb-side card" aria-label="Details" bind:this={sideEl}>
     {#if scope && !me}<p class="more" role="status">{unknown ? `Pacto has no contract for ${unknown}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
     {:else if !me}
       {#if through}<h2 class="h4" data-cb-throughh>Route a service through {through}</h2>
@@ -733,13 +735,13 @@
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{selN.name} <span class="more">{kindOf(selN)}</span></h2>
-      <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ['produces', 'Produces'], ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
+      <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         {#if selN.pub && selN.kind === 'service' && selN.id !== me.id}
           <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it to ${selN.gateway ? 'route through it' : 'call it'}.`}</p>
           <p class="more">To change {selN.name} itself, open its own builder.</p>
           <p><a class="btn sm" href={withQ(`#/build/service/${encodeURIComponent(selN.name)}`, { env })} data-cb-open-builder={selN.name}>Build {selN.name}</a> <a class="linkb more" href="#/services/{encodeURIComponent(selN.name)}">Its page</a></p>
-        {:else if selN.pub && selN.kind === 'service'}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>
+        {:else if selN.pub && selN.kind === 'service'}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p><p class="more" data-cb-svcwhy>Its name, owner and interfaces come from its published contract, so they have no fields here: <a href="#/services/{encodeURIComponent(selN.name)}/contract">open its contract</a> to read them.</p>
         {:else if selN.tmpl}<p class="more" data-cb-tmpl>{selN.offering}, from the golden path {selN.tmpl}: {node(c, ownerOf(c, selN.id) ?? '')?.name} gets it when you publish. Change it once the service is published.</p>
         {:else if selN.pub && selOff}<p class="more" data-cb-runs>{boxRuns(selN)}. Changing a value writes it again when you publish.</p>
           {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}.</p>{@const own = node(c, ownerOf(c, selN.id) ?? '')?.name}{#if own}<p><a class="linkb more" href={boxHref(own, selN.name)} data-cb-mark title="Its backups, back up now and restore are on its own page">{marks[selN.id]?.text ?? 'Its backups'}</a></p>{/if}
@@ -770,15 +772,16 @@
             <SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." />
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
-          {#if can}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}
         {/if}
         {#each refusedOf(selN) as r (r.code + r.message)}<p class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}</p>{/each}
-      {:else if tab === 'produces'}
-        {@const objs = renderOf(selN)}{#if objs.length}<ul class="rows" aria-label="Objects it writes">{#each objs as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>{:else}<p class="more">{probe.busy ? 'Pacto is planning it…' : 'Nothing to list yet: once Pacto plans the change, the objects it creates show here.'}</p>{/if}
+      {:else if tab === 'produces' && renderOf(selN).length}
+        <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}
       {:else}
         <p data-cb-live>{#if selN.tmpl}It comes with the golden path {selN.tmpl}: nothing runs until you publish.{:else if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
+      <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}</p>
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if 'parts' in s && s.parts}<details class="cb-parts"><summary class="t1">{s.text} <span class="more">{s.parts.length} parts</span></summary><ul>{#each s.parts as p (p)}<li class="more">{p}</li>{/each}</ul></details>{:else}<span class="t1">{s.text}</span>{/if}</li>{/each}</ol>{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}

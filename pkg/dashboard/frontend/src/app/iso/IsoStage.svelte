@@ -1,7 +1,7 @@
 <script lang="ts">
   // mount() and legend() (#600 M15e): one isometric scene in one SVG; zoom (wheel, buttons, keys),
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
-  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Models list scrolls on its own
+  // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, fits, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
@@ -16,7 +16,7 @@
     crumb?: string; up?: string; level?: number; onLevel?: (l: number) => void; onUp?: () => void;
     // a drill on a platform or a pick on a model that redraws the scene in place
     onDrill?: (d: string) => boolean | void; onPick?: (n: INode) => boolean;
-    // more controls of the page the stage stands in, after Models (the fleet view's Full screen)
+    // more controls of the page the stage stands in, after Legend (the fleet view's Full screen)
     tools?: Snippet;
     // the edit mode (the canvas of Build): models drag on the ground, a model's port connects, palette items drop
     edit?: IsoEdit;
@@ -38,7 +38,7 @@
   let svgEl = $state<SVGSVGElement>();
   let tlEl = $state<HTMLDivElement>();
   let vb = $state<number[]>([0, 0, 100, 100]);
-  // top: where the drawing starts below the controls, however they wrap; the Models and side panels start there too
+  // top: where the drawing starts below the controls, however they wrap; the Legend and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
   let lod = $state('');
   let dragging = $state(false);
@@ -206,14 +206,14 @@
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
-  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Models</button>{@render tools?.()}</div>
+  <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Legend</button>{@render tools?.()}</div>
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
   <p class="iso-note" title={sc.note || ''} hidden={leg || !!sideList}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%{framedSay ? `. ${framedSay}` : ''}</span>
   <div class="iso-tip" hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
-  {#if leg}<section class="iso-leg" aria-label="Models in the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the models list">✕</button><h2>Models</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
+  {#if leg}<section class="iso-leg" aria-label="Legend of the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the legend">✕</button><h2>Legend</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
     <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li><IsoMini kind="service" st={s} />{ST_WORD[s]}</li>{/each}</ul>
-    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved']] as [c, l] (c)}<span class="iso-e {c}"><i></i>{l}</span>{/each}</div>
+    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved'], ['calls draft', 'not published yet']] as [c, l] (c)}<span class="iso-e {c}"><svg width="34" height="8" aria-hidden="true"><path class="flw" d="M2 4H32" /></svg>{l}</span>{/each}</div>
     {#each fam as [f, ks] (f)}<h3>{f}</h3><ul>{#each ks as [kk, m] (kk)}<li data-kind={kk}><IsoMini kind={kk} /><b>{m[0]}</b><small>{m[1]}</small></li>{/each}</ul>{/each}</section>{/if}
 </div>

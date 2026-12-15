@@ -118,7 +118,7 @@ test.describe('UC-ASK-OWNER', () => {
 });
 
 test.describe('UC-SERVICE', () => {
-  test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Models list', async ({ page }) => {
+  test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/services/orders-service');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the neighbourhood stands in isometric').toBeVisible();
@@ -128,8 +128,8 @@ test.describe('UC-SERVICE', () => {
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the scene' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole scene back' }).toBe(t0);
-    await st.getByRole('button', { name: 'Models' }).click();
-    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    await st.getByRole('button', { name: 'Legend' }).click();
+    await expect(st.getByRole('region', { name: 'Legend of the isometric view' })).toBeVisible();
   });
   // #600 M15n2: a fan-in service draws every caller it has, declared or observed: on the drawing or one "+N more" away in
   // the drawing's side panel, never in a table; one more hop draws the callers of its callers on request
@@ -160,7 +160,7 @@ test.describe('UC-SERVICE', () => {
     await st.locator('[data-iso-far]').click();
     await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
   });
-  test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Models list', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/build/path?focus=ladder:test%3Eprod');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the ladder stands in isometric').toBeVisible();
@@ -171,8 +171,8 @@ test.describe('UC-SERVICE', () => {
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the ladder' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole ladder back' }).toBe(t0);
-    await st.getByRole('button', { name: 'Models' }).click();
-    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    await st.getByRole('button', { name: 'Legend' }).click();
+    await expect(st.getByRole('region', { name: 'Legend of the isometric view' })).toBeVisible();
   });
   test('[UC-SERVICE] happy: a service shows what it uses and what calls it, its History and its Cost', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
@@ -295,8 +295,8 @@ test.describe('UC-CONTRACT', () => {
 
 test.describe('UC-CONTRACT isometric', () => {
   // a contract with a dependency's details open stands in isometric as the contract page does (#600 M15e, the 3D copy):
-  // its zoom, Fit and Models list; the completeness list's sections stay the folds under it
-  test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Models list', async ({ page }) => {
+  // its zoom, Fit and Legend; the completeness list's sections stay the folds under it
+  test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/services/payments-reconciler/contract?dep=payments-ledger');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the contract stands in isometric').toBeVisible();
@@ -306,8 +306,8 @@ test.describe('UC-CONTRACT isometric', () => {
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the contract' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole contract back' }).toBe(t0);
-    await st.getByRole('button', { name: 'Models' }).click();
-    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    await st.getByRole('button', { name: 'Legend' }).click();
+    await expect(st.getByRole('region', { name: 'Legend of the isometric view' })).toBeVisible();
     for (const id of ['c-deps', 'c-config', 'c-fields']) await expect(view(page).locator(`details.fold#${id}, #${id}`).first(), `the ${id} section is a fold under the drawing`).toBeAttached();
   });
   // the second service, drawn flat on the baseline, stands in isometric too: its Table view stays (an audit link's

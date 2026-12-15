@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -558,5 +558,17 @@ describe('a certificate\'s issuer (cold test 3 C4)', () => {
     expect(issuerHint('internal-ca')).toMatch(/inside the platform/);
     expect(issuerHint('public-ca')).toMatch(/browsers/);
     expect(issuerHint('corp')).toMatch(/platform team/);
+  });
+});
+
+describe('a block\'s own code (cold test 3 C12)', () => {
+  it('shows the selected box\'s definition, then the change its service makes', () => {
+    const c = empty(); const a = svc(c, 'a', { pub: true }); const db = offering(c, 'orders-db', 'postgresql');
+    edge(connect(c, a.id, db.id, PAIRS));
+    const k = blockCodeOf(c, db, changesOf(c, OFFS, {}).now);
+    expect(k.title).toBe('orders-db');
+    expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
+    expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
+    expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\ninterfaces: []');
   });
 });
