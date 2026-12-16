@@ -35,6 +35,7 @@
 #      hosts are HostsDisagree, a second stack in one service is
 #      ProvisionTooLarge and an offering with a configurations[].ref
 #      is OfferingClaimsDirectly;
+#   8. impact: obs-platform without lgtm names checkout by its use;
 #   9. retire: removing lgtm while checkout uses it is BlockInUse; once
 #      checkout drops backend lgtm goes and grafana-db stays.
 name: composable-blocks
@@ -681,6 +682,14 @@ steps:
       - use: deliver
         with: {svc: "${STACK}", ver: 2.0.0, ns: "${APP_NS}", env: staging}
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.0}", refused: BlockInUse, text: checkout}
+      # Step 8: the revision without lgtm serves no otlp, and impact follows
+      # checkout's use to it.
+      - platformJQ:
+          pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "", --k8s]
+          anyExit: true
+          filter: 'any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))'
+        dir: ${WORK}
+        because: pacto impact of obs-platform without lgtm names checkout through its service_reference use
       - use: collector
         with: {ver: 1.1.0, backend: ""}
       - use: deliver
