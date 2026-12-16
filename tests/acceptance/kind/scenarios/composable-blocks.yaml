@@ -97,6 +97,35 @@ templates:
               extraArgs:
                 service-account-issuer: ${MEMBER_ISSUER}
                 service-account-jwks-uri: ${MEMBER_ISSUER}/openid/v1/jwks
+  # provider-helm, which installs the stack's charts (lgtm-helm's setup):
+  # pinned by digest, running as the ServiceAccount provider-helm, which may
+  # manage what the charts create in the stack's namespace.
+  provider-helm: |
+    apiVersion: pkg.crossplane.io/v1
+    kind: Provider
+    metadata: {name: provider-helm}
+    spec:
+      runtimeConfigRef: {name: provider-helm}
+      # v1.5.0
+      package: xpkg.crossplane.io/crossplane-contrib/provider-helm@sha256:8d728a9e5243ab0033a0edca3f897e015d8d118aae65388d691c40f867ca68fe
+    ---
+    apiVersion: pkg.crossplane.io/v1beta1
+    kind: DeploymentRuntimeConfig
+    metadata: {name: provider-helm}
+    spec:
+      serviceAccountTemplate:
+        metadata: {name: provider-helm}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: provider-helm-admin, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+    subjects: [{kind: ServiceAccount, name: provider-helm, namespace: ${NS}}]
+  provider-helm-config: |
+    apiVersion: helm.m.crossplane.io/v1beta1
+    kind: ClusterProviderConfig
+    metadata: {name: default}
+    spec: {credentials: {source: InjectedIdentity}}
   # Anyone may read a cluster's issuer discovery document and JWKS, as the
   # Kubernetes documentation of ServiceAccount issuer discovery describes:
   # the ingest fetches them with no credential.
@@ -417,6 +446,35 @@ setup:
       - run: [openssl, rand, -hex, "6"]
         save: RUN
       - pass: the starter catalog ${PACK} is copied, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}, run ${RUN}
+
+  - name: providers
+    title: provider-helm installs the stack's charts and the chart's external-dns serves DNSEndpoints
+    context: {phase: setup}
+    do:
+      - apply: {template: provider-helm}
+      - run: [kubectl, wait, provider.pkg.crossplane.io/provider-helm, --for=condition=Healthy, --timeout=300s]
+        because: provider-helm reads Healthy
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, get, crd, releases.helm.m.crossplane.io]
+            because: provider-helm serves the namespaced Release
+      - apply: {template: provider-helm-config}
+      # external-dns with the in-memory provider: it reads every DNSEndpoint
+      # and records it under the run's domain, which is all a dns-record
+      # resource waits for; the hosts are reached by address.
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, platform.externalDNS.install=true,
+          --set, platform.externalDNS.provider=inmemory, --set, "platform.externalDNS.extraArgs[0]=--inmemory-zone=${DOMAIN}", --wait, --timeout, 300s]
+        because: helm upgrade with platform.externalDNS (provider inmemory) rolls out
+      - wait:
+          timeout: 600s
+          check:
+            run: [kubectl, -n, "${NS}", get, helmreleases.helm.toolkit.fluxcd.io, pacto-operator-external-dns, -o, 'jsonpath={.status.conditions[?(@.type=="Ready")].status}']
+            expect: {equals: "True"}
+            because: the HelmRelease pacto-operator-external-dns reads Ready
+      - run: [kubectl, get, crd, dnsendpoints.externaldns.k8s.io]
+        because: external-dns serves the DNSEndpoint API
+      - pass: provider-helm and external-dns (provider inmemory) run
 
   - name: member
     title: the member kind cluster beside the hub, its issuer reachable from the hub
