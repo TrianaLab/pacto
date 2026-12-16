@@ -43,6 +43,9 @@
   let host: HTMLDivElement;
   let svgEl = $state<SVGSVGElement>();
   let tlEl = $state<HTMLDivElement>();
+  // the controls' height whenever they wrap to another row (a narrow screen, a control that appears): the zoom stack
+  // stands under them, never over the last row
+  $effect(() => { const el = tlEl; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => { top = el.offsetHeight + 20; }); ro.observe(el); return () => ro.disconnect(); });
   let vb = $state<number[]>([0, 0, 100, 100]);
   // top: where the drawing starts below the controls, however they wrap; the Legend and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
