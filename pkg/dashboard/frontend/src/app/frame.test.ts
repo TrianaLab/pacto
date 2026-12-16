@@ -199,13 +199,15 @@ describe('Frame', () => {
     // the Code view loads with the dialog, outside the first-load budget: load it first so the dialog draws at once
     await import('./CodeDialog.svelte');
     app = mount(Frame, { target: document.body, props });
+    // the address the palette test navigated to fires its hashchange in a later task, and a hashchange closes the open
+    // dialog: let it land before the dialog opens (a busy runner delivered it after openDialog)
+    await new Promise((r) => setTimeout(r, 0));
     openDialog({ kind: 'code', code: { title: '<img src=x data-taint>', ref: 'oci://r/x:1', cmd: 'pacto fleet get x', mcp: 'pacto_fleet_get', files: [{ name: 'a.yaml', kind: 'contract', text: 'name: "<img src=x data-taint>"' }] } });
     flushSync();
-    // the dialog's lazy chunks resolve in seconds on a busy runner, past waitFor's 1 s default
-    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull(), { timeout: 10_000 });
+    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
     expect(document.querySelector('[data-taint]')).toBeNull();
     expect(document.querySelector('.codeview')!.textContent).toBe('name: "<img src=x data-taint>"');
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Code: <img src=x data-taint>');
     closeDialog();
-  }, 20_000);
+  });
 });

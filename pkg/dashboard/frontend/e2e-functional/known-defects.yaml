@@ -48,6 +48,8 @@ asymmetry:
   # ---- M16 13d/13e: the team page draws its slice of the one to do rail beside a narrower drawing; its Problems fold
   # counts every problem and never repeats a rail item, so Message owner lives on Home's Problems (UC-ASK-OWNER) ----
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner extra button:(Approve|Confirm|Fix|Ask an agent|Show # more|Show all #)( > .+)?$' }
+  # a found-running service draws what Pacto saw beside the rail (#452): a source's long edge line is cut narrower
+  - { spec: UC-DECLARE, asserts: 'What did Pacto see, and what would a contract say?', match: '^service-(declare|inferred) (missing|copy|extra) link:(\*|<env>) → .*legac.*$' }
   # an advisory draws the to do items it raises in the rail beside its model, with its What to do (#452)
   - { spec: UC-SECURITY-LENS, asserts: 'an advisory keeps its actions in the rail beside its model', match: '^vulnerability extra (button:(Approve|Confirm|Fix|Ask an agent|Show # more|Show all #)|link:Why\?)( > .+)?$' }
   - { spec: UC-OWNERS, asserts: 'its Problems fold counts the rest', match: '^owner (copy|missing|extra) button:Problems# .*worst.*$' }
