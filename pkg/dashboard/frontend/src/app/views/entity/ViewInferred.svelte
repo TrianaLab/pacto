@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import TodoRail from '../../kit/TodoRail.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewInferred: a service nobody declared (Found running), titled by its workload name, its one primary Describe it in a
   // contract. What Pacto saw on the left, what a contract would say on the right, then Declare this service (the fields a source proposes, picked one by one, then the one Declare dialog: the
@@ -25,12 +26,14 @@
   const version = $derived(plan?.version || '0.1.0');
   let accept = $state<Record<string, boolean>>({});
   const on = (f: InferredModel['fields'][number]) => accept[f.path] ?? f.accepted;
+  // a field reads by its last name and value (payments-service: ^2.1.0), its whole path in the line under it, so the drawing
+  // beside the rail keeps every value whole
   const spec = $derived({
     center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
     lt: 'What Pacto saw', rt: 'What the contract would say',
     left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
       ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: s.status === 'available' ? 'ok' : 'inferred', ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
-    right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+    right: m.fields.map((f) => ({ label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
   const n = $derived(spec.left.length);
   // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
@@ -60,7 +63,7 @@
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk"><i></i>Inferred</span>{/snippet}{#snippet sub()}no contract describes it{/snippet}{#snippet primary()}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}?declare=1">Describe it in a contract</a>{/snippet}</PageHeader>
-<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
+<TodoRail of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet acts()}<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</TodoRail>
 <Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1' || !!loaded || !!editing}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
     <div class="actions"><Declare bind:this={dlg} serviceKey={m.key} name={m.name} kind="service" accept={m.fields.filter(on).map((f) => f.accept)} fromDraft={loaded} supersedes={editing} primary /></div>
@@ -76,4 +79,3 @@
 <SecSection name={m.name} sbom={null} inferred />
 <AuditSection {...m.aud} ref="service/{m.name}" />
 <Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />
-<OpsGroup svc={m.name} consumers={m.consumers} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />

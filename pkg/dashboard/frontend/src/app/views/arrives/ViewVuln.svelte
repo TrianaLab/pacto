@@ -8,6 +8,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
+  import TodoRail from '../../kit/TodoRail.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import VRing, { type RingHit } from './VRing.svelte';
@@ -107,17 +108,22 @@
   <PageHeader title={id} asOf={adv.asOf} /><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
 {:else}
   <PageHeader title={id} asOf={adv.asOf} code={code || null} ask={readSpec}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}</PageHeader>
+  <!-- the model and its actions: What to do stands in the rail beside the model (TodoRail), with the to-dos this advisory
+       raises (a failing security check on a service that carries it) -->
+  <TodoRail of={{ name: id, keep: (x) => /:security$/.test(x.key) && A.some((it) => it.service === x.svc) }}>{#snippet acts()}
+  <section aria-labelledby="v-act"><h3 class="h4" id="v-act">What to do</h3>
+    <div class="actions vacts"><button type="button" class="btn primary" onclick={() => (location.hash = vHref({ do: 'notify' }))}>Notify {plural(owners, 'owner')}</button><AgentPrompt spec={notifySpec} /><a class="btn" href={vHref({ do: 'plan' })}>Plan the upgrade</a><AgentPrompt spec={planSpec()} /><a class="btn" href={vHref({ do: 'vex' })}>{SECW.vexDl}</a><AgentPrompt spec={vexSpec} /><a class="btn" href={vHref({ do: 'exception' })}>Add an exception</a><AgentPrompt spec={excSpec} /></div><p class="more">An exception needs a person who owns the service; an agent prepares it.</p>
+  </section>
+  {/snippet}{#snippet drawing()}
   <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
     <VRing {id} {line} {pkg} {fix} {sev} sevTone={TONE[sev] ?? 'unknown'} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus {spec} /></div>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
   <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
+  {/snippet}</TodoRail>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Affected revisions <span class="more">{plural(S.length, 'service')}{unk.length ? ` · ${plural(adv.summary.unknown, 'revision')} Unknown` : ''}</span></h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.items.length}</span></h3><ul class="rows">{#each g.items as it (it.service)}{#if it.status === 'unknown'}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={it.status === 'notAffected' ? 'ok' : st(it) === 'err' ? 'err' : 'warn'} word={it.status === 'notAffected' ? 'not affected (VEX)' : it.status === 'underInvestigation' ? 'under investigation' : 'affected'} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}</span></li>{/if}{/each}</ul>{/each}
-  </section>
-  <section class="sec" aria-labelledby="v-act"><h2 class="h4" id="v-act">What to do</h2>
-    <div class="actions vacts"><button type="button" class="btn primary" onclick={() => (location.hash = vHref({ do: 'notify' }))}>Notify {plural(owners, 'owner')}</button><AgentPrompt spec={notifySpec} /><a class="btn" href={vHref({ do: 'plan' })}>Plan the upgrade</a><AgentPrompt spec={planSpec()} /><a class="btn" href={vHref({ do: 'vex' })}>{SECW.vexDl}</a><AgentPrompt spec={vexSpec} /><a class="btn" href={vHref({ do: 'exception' })}>Add an exception</a><AgentPrompt spec={excSpec} /></div><p class="more">An exception needs a person who owns the service; an agent prepares it.</p>
   </section>
   {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {ageWords(G0.age)}</span></h2>
     <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}"><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span>{#if g.code}<span class="mono vg-c">{g.code}</span>{/if}</a></li>{/each}</ul>
