@@ -1,6 +1,7 @@
 package adapterkit
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -26,10 +27,44 @@ func CanonicalDigest(files map[string][]byte) string {
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		h.Write([]byte(p))
 		h.Write([]byte{0})
-		h.Write(pinnedRef.ReplaceAll(files[p], []byte("$5")))
+		h.Write(unpinned(files[p]))
 		h.Write([]byte{0})
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// unpinned is pinnedRef.ReplaceAll(b, "$5"), run only on the runs of characters a reference is made of that hold
+// "@sha256:": a match never spans another character and always holds it, so the answer is the same, and the pattern no
+// longer backtracks at every lowercase run of a whole file (the costliest step of the WASM demo's boot).
+func unpinned(b []byte) []byte {
+	sha := []byte("@sha256:")
+	if !bytes.Contains(b, sha) {
+		return b
+	}
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); {
+		j := i
+		for j < len(b) && refByte(b[j]) {
+			j++
+		}
+		if j == i {
+			out = append(out, b[i])
+			i++
+			continue
+		}
+		if tok := b[i:j]; bytes.Contains(tok, sha) {
+			out = append(out, pinnedRef.ReplaceAll(tok, []byte("$5"))...)
+		} else {
+			out = append(out, tok...)
+		}
+		i = j
+	}
+	return out
+}
+
+// refByte reports whether c can stand in a reference pinnedRef matches.
+func refByte(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.IndexByte("._-:/@", c) >= 0
 }
 
 // CoreDigest is the canonical digest of what every adapter of iface

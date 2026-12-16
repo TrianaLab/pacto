@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"syscall/js"
@@ -56,6 +57,9 @@ var version = "dev"
 
 func main() {
 	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
+	// The boot allocates about 280 MB for a 9 MB live heap, and wasm collects on the one thread the boot runs on:
+	// the collector waits until the build is done (or the heap reaches 128 MiB) and is restored before ready.
+	gcPercent, memLimit := debug.SetGCPercent(-1), debug.SetMemoryLimit(128<<20)
 	root, err := fs.Sub(embeddedBundles, "bundles")
 	if err != nil {
 		panic(err)
@@ -214,6 +218,8 @@ func main() {
 	}
 	// The garbage of the build is collected before the page is told the engine is ready: wasm runs one thread, so a
 	// collection the first reads set off stalls every answer of the first paint with it (half a second at 3000 services).
+	debug.SetGCPercent(gcPercent)
+	debug.SetMemoryLimit(memLimit)
 	runtime.GC()
 	if cb := js.Global().Get("__pactoOnReady"); cb.Type() == js.TypeFunction {
 		cb.Invoke()
