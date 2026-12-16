@@ -122,14 +122,7 @@ func coreFindings(core map[string]any) []string {
 		out = append(out, "marks a field "+schemax.OwnerKeyword+", which only an adapter's extensions schema carries")
 	}
 	required, _ := core["required"].([]any)
-	filled := map[string]bool{}
-	for _, sl := range schemax.Slots(core) {
-		for sibling := range sl.Fills {
-			if !strings.Contains(sl.Path, ".") {
-				filled[sibling] = true
-			}
-		}
-	}
+	filled := filledFields(core)
 	var untiered, unset []string
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		node, _ := props[name].(map[string]any)
@@ -139,10 +132,7 @@ func coreFindings(core map[string]any) []string {
 		if t, _ := node[schemax.TierKeyword].(string); t != schemax.TierContract && t != schemax.TierTunable {
 			untiered = append(untiered, name)
 		}
-		// Pacto renders backend on a part route only: absent, the route is
-		// no part, one meaning everywhere.
-		// A field a use fills needs neither: absent, the use fills it.
-		if _, def := node["default"]; !def && !namesOnly(node) && name != schemax.BackendProperty && !filled[name] && !slices.Contains(required, any(name)) {
+		if _, def := node["default"]; !def && !namesOnly(node) && !filled[name] && !slices.Contains(required, any(name)) {
 			unset = append(unset, name)
 		}
 	}
@@ -151,6 +141,22 @@ func coreFindings(core map[string]any) []string {
 	}
 	if len(unset) > 0 {
 		out = append(out, "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: "+strings.Join(unset, ", "))
+	}
+	return out
+}
+
+// filledFields are the root fields of core that need neither a required
+// entry nor a default: one a root use fills (absent, the use fills it) and
+// backend, which Pacto renders on a part route only (absent, the route is
+// no part): one meaning everywhere.
+func filledFields(core map[string]any) map[string]bool {
+	out := map[string]bool{schemax.BackendProperty: true}
+	for _, sl := range schemax.Slots(core) {
+		for sibling := range sl.Fills {
+			if !strings.Contains(sl.Path, ".") {
+				out[sibling] = true
+			}
+		}
 	}
 	return out
 }
