@@ -1,0 +1,590 @@
+# Composable building blocks (#452), on profile platform-starter: one Grafana
+# LGTM stack, created from the golden path observability-stack, serves
+# collectors in every kind of environment through the same path, the stack's
+# ingest route on the shared gateway with TLS and workload identity:
+#
+#   namespace  checkout in staging, a namespace of the hub (team-b): its
+#              tokens come from the hub's own issuer;
+#   vcluster   checkout in pr-482, a vcluster environment the vcluster
+#              offering produced on the hub: its tokens come from the
+#              vcluster's own API server;
+#   cluster    checkout in qa, an environment backed by the member kind
+#              cluster MEMBER: its tokens come from MEMBER's issuer, which
+#              the hub reaches on the kind docker network.
+#
+# Claims, spec section 10 of the composable blocks design:
+#   1. publish: the starter catalog is copied, and every service version is
+#      signed by the organization's CI;
+#   2. obs-platform from the golden path in staging: 11 changes, every one
+#      Ready in a signed report, the ten parts folded under lgtm;
+#   3. Grafana: an anonymous visit redirects to Dex and a user outside the
+#      group observability is refused;
+#   4. backups: the Grafana database archives WAL to the bucket backups, and
+#      no GRAFANA_DB_* or BACKUPS_* variable reaches a workload;
+#   5. use before allow: checkout's backend obs-platform is refused
+#      UseNotAllowed until obs-platform lists it; then checkout's rendered
+#      endpoint is the stack's signed endpoints.otlp;
+#   6. signals: from the namespace environment a trace, a log line and a
+#      metric arrive in Tempo, Loki and Mimir under payments.checkout; the
+#      member's issuer answers the hub and the operator lists the issuer of
+#      the vcluster environment;
+#   7. negatives: an unadmitted ServiceAccount is refused at the ingest, a
+#      signal is absent under another tenant and a client's X-Scope-OrgID is
+#      ignored, another team cannot read the stack's database or its
+#      Secrets, removing an allow entry cuts the next export, disagreeing
+#      hosts are HostsDisagree and an offering with a configurations[].ref
+#      is OfferingClaimsDirectly;
+#   9. retire: removing lgtm while checkout uses it is BlockInUse; once
+#      checkout drops backend lgtm goes and grafana-db stays.
+name: composable-blocks
+summary: one LGTM stack from the observability-stack golden path admits collectors in a namespace, a vcluster and a member cluster environment, each in its own tenant, and refuses everything the allow lists and hosts do not admit
+profile: platform-starter
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-composable}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5891"
+  LOCAL_VC_PORT: "5892"
+  LOCAL_TEMPO_PORT: "5893"
+  LOCAL_LOKI_PORT: "5894"
+  LOCAL_MIMIR_PORT: "5895"
+  LOCAL_GW_PORT: "5896"
+  LOCAL_DEX_PORT: "5897"
+  MEMBER: pacto-composable-member
+  MEMBER_KUBECONFIG: ${WORK}/kubeconfig-${MEMBER}
+  # The member's API server names itself as the issuer of its tokens at the
+  # address the hub reaches it by on the kind network.
+  MEMBER_ISSUER: https://${MEMBER}-control-plane:6443
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  SC_PROD_NS: team-prod
+  STACK: obs-platform
+  UI_HOST: grafana.obs.${DOMAIN}
+  INGEST_HOST: otlp.obs.${DOMAIN}
+  CURL_IMG: curlimages/curl:8.11.1
+  TELEMETRYGEN_IMG: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.116.0
+  # The tenants of checkout's three environments.
+  T_NS: payments.checkout
+  T_VC: payments.checkout.${ENV}
+  T_MEMBER: payments.checkout.qa
+  STACK_XR_KINDS: lgtms.${GROUP},postgresqls.${GROUP},buckets.${GROUP},routes.${GROUP},grpcroutes.${GROUP},tlscertificates.${GROUP},dnsrecords.${GROUP},oidcauths.${GROUP}
+clusters:
+  member: ${VC_KUBECONFIG}
+  b: ${MEMBER_KUBECONFIG}
+
+templates:
+  # The member kind cluster: its API server issues tokens as MEMBER_ISSUER
+  # and serves their discovery document there.
+  member-kind: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+    nodes:
+      - role: control-plane
+        kubeadmConfigPatches:
+          - |
+            kind: ClusterConfiguration
+            apiServer:
+              certSANs: [${MEMBER}-control-plane]
+              extraArgs:
+                service-account-issuer: ${MEMBER_ISSUER}
+                service-account-jwks-uri: ${MEMBER_ISSUER}/openid/v1/jwks
+  # Anyone may read a cluster's issuer discovery document and JWKS, as the
+  # Kubernetes documentation of ServiceAccount issuer discovery describes:
+  # the ingest fetches them with no credential.
+  issuer-discovery: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: e2e-service-account-issuer-discovery}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:service-account-issuer-discovery}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: system:unauthenticated}]
+  # The shared gateway: one public Gateway every route of the stack attaches to.
+  shared-gateway-values: |
+    configurations:
+      - {name: gateway, ref: "${ref:gateway}", configuration: provisioning, required: true,
+         values: {class: public, listeners: [{protocol: https, port: 443, hostname: "*.obs.${DOMAIN}"}]}}
+  # obs-platform's configurations: the golden path's eleven with this run's
+  # hosts, CA and identity provider; allow names checkout in each
+  # environment kind once the owner admits it (allow).
+  stack-values: |
+    configurations:
+      - name: lgtm
+        ref: "${ref:lgtm}"
+        configuration: provisioning
+        required: true
+        values:
+          database: grafana-db
+          storage: telemetry
+          ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}
+          ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: ${allow}}
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${ui_host}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # obs-platform without lgtm: its parts only.
+  stack-parts: |
+    configurations:
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${ui_host}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # checkout: a collector that sends to obs-platform by workload identity.
+  checkout: |
+    pactoVersion: "2.6"
+    service:
+      name: checkout
+      version: ${ver}
+      domain: payments
+      owner: {team: team-b}
+    configurations:
+      - name: telemetry
+        ref: "${ref:observability}"
+        configuration: provisioning
+        required: true
+        values: {${backend} auth: {mode: workloadIdentity}, samplingRatio: 1}
+  # The Stage of svc in env in namespace ns, applied by Flux from the
+  # registry, with no workload: the provision is the whole delivery.
+  stage: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${svc}
+      namespace: ${ns}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-${env}}
+    spec: {interval: 1m, url: "oci://${REG_HOST}/acme/apps/${svc}", insecure: true, ref: {tag: unreleased}}
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}-${env}, namespace: ${ns}}
+    spec:
+      service: {name: ${svc}}
+      environment: ${env}
+      applyRef: {kind: OCIRepository, name: ${svc}}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  # An offering that claims a configuration directly, which only a service may.
+  claiming-offering: |
+    pactoVersion: "2.6"
+    service: {name: claiming, version: 1.0.0, owner: {team: platform}, offering: lgtm}
+    interfaces: [{name: lgtm, ref: "${ref:lgtm}"}]
+    configurations: [{name: db, ref: "${ref:postgresql}", configuration: provisioning, required: true}]
+
+macros:
+  # publish svc ver dir: push the contract in dir, then its deploy artifact
+  # (no workload: the Stage's provision is the delivery) at
+  # acme/apps/svc:held-ver, both signed by the organization's CI; saves
+  # C_svc_ver and D_svc_ver.
+  publish:
+    - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${dir}"]
+      save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
+      because: pushing ${svc}:${ver} resolves a digest
+    - artifact:
+        ref: ${LREG}/acme/apps/${svc}:held-${ver}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files: {kustomization.yaml: "resources: []\n"}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_${svc}_${ver}}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${svc}_${ver}
+    - sign:
+        refs: ["acme/${svc}@${C_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
+  # stack ver allow ui_host: obs-platform ver with allow and the Grafana host.
+  stack:
+    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
+      with: {allow: "${allow}", ui_host: "${ui_host}"}
+    - use: stack-publish
+      with: {ver: "${ver}"}
+  # stack-without-lgtm ver: obs-platform ver with its parts and no lgtm.
+  stack-without-lgtm:
+    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-parts}
+      with: {ui_host: "${UI_HOST}"}
+    - use: stack-publish
+      with: {ver: "${ver}"}
+  # stack-publish ver: pacto init obs-platform ver from the golden path with
+  # WORK/stack-ver.yaml, then publish it.
+  stack-publish:
+    - pacto: [init, "${STACK}", --from, "${ref:observability-stack}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/stack-${ver}.yaml", --set, "service.version=${ver}", --set, service.domain=platform]
+      dir: ${WORK}/${STACK}-${ver}
+      because: pacto init ${STACK} ${ver} --from observability-stack succeeds
+    - use: publish
+      with: {svc: "${STACK}", ver: "${ver}", dir: "${WORK}/${STACK}-${ver}/${STACK}"}
+  # collector ver backend: checkout ver naming backend ("backend: X," or "").
+  collector:
+    - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
+      with: {ver: "${ver}", backend: "${backend}"}
+    - use: publish
+      with: {svc: checkout, ver: "${ver}", dir: "${WORK}/checkout-${ver}"}
+  # deliver svc ver ns env: svc ver promoted in env (namespace ns) with no
+  # provision wait; the scenario judges the provision.
+  deliver:
+    - deliver: {service: "${svc}", environment: "${env}", namespace: "${ns}", version: "${ver}", artifact: "${D_${svc}_${ver}}",
+        repository: "acme/apps/${svc}", contract: "${C_${svc}_${ver}}", noProvision: true}
+  # signals kind cluster ns tenant: checkout's collector in ns of cluster
+  # sends a trace, a log line and a metric tagged RUN-kind, and Tempo, Loki
+  # and Mimir hold them under tenant and under no other.
+  signals:
+    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", endpoint: "http://${COLLECTOR}:4317", traceID: "${RUN}-${kind}", log: true, metric: true,
+        image: "${TELEMETRYGEN_IMG}"}
+    - wait:
+        timeout: 180s
+        check:
+          all:
+            - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${tenant}", traceID: "${RUN}-${kind}", expect: found}}
+            - step: {tenantQuery: {backend: loki, url: "http://127.0.0.1:${LOCAL_LOKI_PORT}", tenant: "${tenant}", traceID: "${RUN}-${kind}", expect: found}}
+            - step: {tenantQuery: {backend: mimir, url: "http://127.0.0.1:${LOCAL_MIMIR_PORT}", tenant: "${tenant}", traceID: "${RUN}-${kind}", expect: found}}
+          because: the ${kind} collector's trace, log line and metric reach Tempo, Loki and Mimir under ${tenant}
+    - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-${kind}", expect: absent}
+    - pass: "${kind}: checkout's signals arrive under ${tenant} and under no other tenant"
+  # refused-at-ingest kind cluster ns: a ServiceAccount no allow entry
+  # names sends straight to the ingest with its own token and is refused.
+  refused-at-ingest:
+    - run: [kubectl, -n, "${ns}", create, serviceaccount, intruder]
+      cluster: ${cluster}
+      expect: {exit: any}
+    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: intruder, endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-${kind}-intruder",
+        image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}
+      expect: {contains: [Unauthenticated]}
+      because: the ingest refuses a token of a ServiceAccount no allow entry names, from the ${kind} environment
+    - pass: "${kind}: an unadmitted ServiceAccount is refused at the ingest"
+
+setup:
+  - name: catalog
+    title: the starter catalog copied, the vcluster offering served and this build's operator chart pinned as the member chart
+    context: {phase: setup}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      - apply: {template: issuer-discovery}
+      - run: [openssl, rand, -hex, "6"]
+        save: RUN
+      - pass: the starter catalog ${PACK} is copied, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}, run ${RUN}
+
+  - name: member
+    title: the member kind cluster beside the hub, its issuer reachable from the hub
+    context: {phase: setup}
+    do:
+      - write: {path: "${WORK}/member-kind.yaml", template: member-kind}
+      - member: {name: "${MEMBER}", config: "${WORK}/member-kind.yaml"}
+      - apply: {template: issuer-discovery}
+        cluster: b
+      - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${MEMBER}-control-plane"]
+        save: {var: MEMBER_IP, regex: '^(\S+)'}
+      # The hub's pods resolve the member's control plane by its container
+      # name, as the issuer names it.
+      - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, "jsonpath={.data.Corefile}"]
+        save: COREFILE
+      - platformJQ:
+          input: ${COREFILE}
+          rawInput: true
+          filter: '{data: {Corefile: sub("ready\n"; "ready\n    hosts {\n       \($$ip) \($$name)\n       fallthrough\n    }\n")}}'
+          args: {ip: "${MEMBER_IP}", name: "${MEMBER}-control-plane"}
+        save: COREFILE_PATCH
+      - write: {path: "${WORK}/coredns.json", content: "${COREFILE_PATCH}"}
+      - run: [kubectl, -n, kube-system, patch, configmap, coredns, --type=merge, --patch-file, "${WORK}/coredns.json"]
+      - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=120s]
+      - wait:
+          timeout: 180s
+          check:
+            step: {jwksReachable: {issuer: "${MEMBER_ISSUER}", namespace: "${APP_NS}", image: "${CURL_IMG}"}}
+            because: the member's issuer ${MEMBER_ISSUER} serves its JWKS to the hub
+      - pass: the member ${MEMBER} runs and its issuer ${MEMBER_ISSUER} answers the hub on the kind network
+
+steps:
+  - name: gateway
+    title: the shared gateway the stack's routes attach to
+    context: {step: gateway}
+    do:
+      - write: {path: "${WORK}/shared-gateway-values.yaml", template: shared-gateway-values}
+      - pacto: [init, shared-gateway, --from, "${ref:shared-gateway}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+          --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/shared-gateway-values.yaml", --set, service.version=1.0.0, --set, service.domain=platform]
+        dir: ${WORK}/shared-gateway-1.0.0
+        because: pacto init shared-gateway --from the shared-gateway golden path succeeds
+      - use: publish
+        with: {svc: shared-gateway, ver: 1.0.0, dir: "${WORK}/shared-gateway-1.0.0/shared-gateway"}
+      - apply: {template: stage}
+        with: {svc: shared-gateway, env: staging, ns: "${APP_NS}"}
+        as: break-glass
+      - use: deliver
+        with: {svc: shared-gateway, ver: 1.0.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: shared-gateway-staging, contract: "${C_shared-gateway_1.0.0}"}
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].status.loadBalancer.ingress[0].ip}", empty: false}]}
+        save: {var: GW_IP, path: "{.items[0].status.loadBalancer.ingress[0].ip}"}
+        because: the shared gateway's public Service has an address
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        save: {var: PUBLIC_SVC, path: "{.items[0].metadata.name}"}
+      - pass: shared-gateway runs in staging at ${GW_IP}
+
+  - name: stack
+    title: obs-platform from the golden path, 11 changes Ready in signed reports and ten parts folded under lgtm
+    context: {step: create}
+    do:
+      - use: stack
+        with: {ver: 1.0.0, allow: "[]", ui_host: "${UI_HOST}"}
+      - apply: {template: stage}
+        with: {svc: "${STACK}", env: staging, ns: "${APP_NS}"}
+        as: break-glass
+      - use: deliver
+        with: {svc: "${STACK}", ver: 1.0.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.0.0}"}
+        save: STACK_OP
+      - get: {kind: operation, name: "${STACK_OP}", namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.plan.provision.changes[*].name}", matches: '^(\S+ ){10}\S+$'}]}
+        because: the stack's provision plans 11 changes
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${STACK_OP}", -o, json]
+          filter: '[.status.plan.provision.changes[] | select(.partOf == "lgtm")] | length == 10'
+        because: ten of the stack's changes are parts of lgtm
+      - platformJQ:
+          pacto: [fleet, status, --service, "${STACK}", --output-format, json, --local, "", --k8s]
+          filter: '[.. | objects | select(.provisioning? != null) | .provisioning[] | select(.verified and .phase == "Ready")] | length >= 11'
+          wait: 900s
+        dir: ${WORK}
+        because: every change of the stack reads Ready in a signed provisioning report
+      - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, "jsonpath={.items[0].status.endpoints.otlp}"]
+        expect: {equals: "https://${INGEST_HOST}:443"}
+        save: OTLP
+        because: the stack reports endpoints.otlp at its ingest host
+      - pass: obs-platform 1.0.0 runs in staging, its ingest at ${OTLP}
+
+  - name: grafana
+    title: Grafana behind Dex admits the group observability
+    context: {step: grafana}
+    do:
+      - run: [kubectl, -n, "${NS}", get, secret, pacto-dashboard-oidc, -o, 'go-template={{index .data "admin-password" | base64decode}}']
+        save: DEX_ADMIN_PASSWORD
+        because: the chart generated Dex's admin password
+      - portForward: {namespace: "${GWNS}", target: "svc/${PUBLIC_SVC}", local: "${LOCAL_GW_PORT}", remote: "443"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dex, local: "${LOCAL_DEX_PORT}", remote: "5554"}
+      - grafanaLogin: {host: "${UI_HOST}", expect: 302, ca: "${KEYS}/e2e-ca.crt", resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}"}}
+      - grafanaLogin: {host: "${UI_HOST}", user: admin@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 403, ca: "${KEYS}/e2e-ca.crt",
+          resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}
+      - pass: an anonymous visit to ${UI_HOST} redirects to Dex and a user outside observability is refused
+
+  - name: backups
+    title: WAL objects land in backups and no part's variable reaches a workload
+    context: {step: backups}
+    do:
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db", -o, json]
+          filter: '.items[0].status.backup.lastWALArchived // .items[0].status.backup.lastArchived // empty | length > 0'
+          wait: 600s
+        because: the Grafana database archives WAL objects to the bucket backups
+      - platformJQ:
+          run: [kubectl, get, "deploy,statefulset", -A, -o, json]
+          filter: '[.items[].spec.template.spec.containers[].env[]?.name | select(startswith("GRAFANA_DB_") or startswith("BACKUPS_"))] | length == 0'
+        because: no workload reads a GRAFANA_DB_* or BACKUPS_* variable
+      - pass: WAL objects reach backups and no workload reads a part's connection
+
+  - name: use-before-allow
+    title: checkout's backend is refused until obs-platform admits it
+    context: {step: admission, environment: namespace}
+    do:
+      - use: collector
+        with: {ver: 1.0.0, backend: "backend: obs-platform,"}
+      - apply: {template: stage}
+        with: {svc: checkout, env: staging, ns: "${OTHER_NS}"}
+        as: break-glass
+      - use: deliver
+        with: {svc: checkout, ver: 1.0.0, ns: "${OTHER_NS}", env: staging}
+      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.0.0}", refused: UseNotAllowed, text: obs-platform}
+      - use: stack
+        with: {ver: 1.1.0, allow: '[payments/checkout, "payments/checkout@${ENV}", payments/checkout@qa]', ui_host: "${UI_HOST}"}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 1.1.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.1.0}"}
+      - use: collector
+        with: {ver: 1.0.1, backend: "backend: obs-platform,"}
+      - use: deliver
+        with: {svc: checkout, ver: 1.0.1, ns: "${OTHER_NS}", env: staging}
+      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.0.1}"}
+      - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.endpoint}"]
+        expect: {equals: "${OTLP}"}
+        because: checkout's rendered endpoint is the stack's signed endpoints.otlp
+      - run: [kubectl, -n, "${OTHER_NS}", get, svc, -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].metadata.name}"]
+        save: COLLECTOR
+      - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.auth.serviceAccount}"]
+        expect: {matches: ['^checkout-otlp-staging-[0-9a-f]{8}$']}
+        save: COLLECTOR_SA
+        because: Pacto names checkout's ServiceAccount from obs-platform's allow entry
+      - pass: checkout's use was refused UseNotAllowed until obs-platform 1.1.0 admitted it; its endpoint is ${OTLP}
+
+  - name: signals-namespace
+    title: signals from the hub's namespace environment arrive under payments.checkout
+    context: {step: signals, environment: namespace}
+    do:
+      - run: [kubectl, -n, "${APP_NS}", get, svc, -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/serves=otlp", -o, "jsonpath={.items[0].metadata.name}"]
+        save: {var: STACK_BASE, regex: '^(\S+)-otlp$'}
+      - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-tempo", local: "${LOCAL_TEMPO_PORT}", remote: "3200"}
+      - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-loki", local: "${LOCAL_LOKI_PORT}", remote: "3100"}
+      - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-mimir-query-frontend", local: "${LOCAL_MIMIR_PORT}", remote: "8080"}
+      - use: signals
+        with: {kind: namespace, cluster: "", ns: "${OTHER_NS}", tenant: "${T_NS}"}
+      # A client that sets its own tenant: the ingest drops the header and
+      # files the trace under the tenant of the token's (issuer, subject).
+      - otlpSend: {namespace: "${OTHER_NS}", serviceAccount: "${COLLECTOR_SA}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-spoof",
+          image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}", headers: {X-Scope-OrgID: other.tenant}}
+      - wait:
+          timeout: 180s
+          check:
+            step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${T_NS}", traceID: "${RUN}-spoof", expect: found}}
+            because: the trace of a client that set X-Scope-OrgID other.tenant lands under ${T_NS}
+      - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-spoof", expect: absent}
+      - use: refused-at-ingest
+        with: {kind: namespace, cluster: "", ns: "${OTHER_NS}"}
+
+  - name: environments
+    title: a vcluster environment and the member cluster each list their issuer for the stack
+    context: {step: issuers}
+    do:
+      - envRequest: {provisioning: {extra: "{platform: {compositionInstaller: {namespaces: [${APP_NS}, ${SC_PROD_NS}]}}}"}}
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}]
+        save: DEPLOY_090
+      - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0]}}
+      - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust]}}
+      - envRequest: {created: {environment: "${ENV}"}}
+        save: OP
+      - wait:
+          budget: {offering: vcluster, environment: hub}
+          check:
+            get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster of ${ENV} reads Ready
+      - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
+        save: M_UID
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, json]
+          filter: (.data.environments // "") | contains($$e)
+          args: {e: "${ENV}"}
+          wait: 300s
+        because: the operator lists the issuer of ${ENV}'s vcluster in pacto-operator-idp-members
+      - run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, "jsonpath={.data.issuers}"]
+        save: IDP_ISSUERS
+      - pass: "the operator lists the issuers ${IDP_ISSUERS}"
+
+  - name: negatives
+    title: other teams, removed entries, disagreeing hosts and claiming offerings are refused
+    context: {step: negatives}
+    do:
+      - run: [kubectl, auth, can-i, get, secrets, -n, "${APP_NS}", "--as=system:serviceaccount:${OTHER_NS}:default"]
+        expect: {exit: failure, contains: ["no"]}
+        because: team-b's workloads cannot read obs-platform's connection Secrets
+      - pod:
+          namespace: ${OTHER_NS}
+          name: reach-db
+          image: ${CURL_IMG}
+          script: '! curl -s --max-time 5 telnet://${STACK_BASE}-grafana-db-rw.${APP_NS}.svc:5432'
+        because: the NetworkPolicy keeps team-b's pods away from obs-platform's database
+      # Removing checkout's same-environment entry cuts its next export.
+      - use: stack
+        with: {ver: 1.2.0, allow: '["payments/checkout@${ENV}", payments/checkout@qa]', ui_host: "${UI_HOST}"}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 1.2.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.2.0}"}
+      - wait:
+          timeout: 180s
+          check:
+            step: {otlpSend: {namespace: "${OTHER_NS}", serviceAccount: "${COLLECTOR_SA}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-removed",
+              image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}}
+            expect: {contains: [Unauthenticated]}
+            because: once checkout leaves allow its next export is refused
+      # A route whose host its certificate does not name.
+      - use: stack
+        with: {ver: 1.3.0, allow: "[]", ui_host: "grafana2.obs.${DOMAIN}"}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 1.3.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.3.0}", refused: HostsDisagree, text: ui-route}
+      - write: {path: "${WORK}/claiming/pacto.yaml", template: claiming-offering}
+      - platformJQ:
+          pacto: [validate, --output-format, json, "${WORK}/claiming"]
+          anyExit: true
+          filter: .valid == false and any(.errors[]; .code == "OfferingClaimsDirectly")
+        because: an offering with a configurations[].ref is refused OfferingClaimsDirectly
+      - pass: team-b cannot read the stack's data, removing an entry cuts the next export, disagreeing hosts are HostsDisagree, a claiming offering is OfferingClaimsDirectly
+
+  - name: retire
+    title: lgtm in use is BlockInUse; once checkout drops backend the stack's data is kept
+    context: {step: retire}
+    do:
+      - use: stack-without-lgtm
+        with: {ver: 2.0.0}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 2.0.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.0}", refused: BlockInUse, text: checkout}
+      - use: collector
+        with: {ver: 1.1.0, backend: ""}
+      - use: deliver
+        with: {svc: checkout, ver: 1.1.0, ns: "${OTHER_NS}", env: staging}
+      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.1.0}"}
+      - use: stack-without-lgtm
+        with: {ver: 2.0.1}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 2.0.1, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.1}", approver: carol}
+      - check:
+          all:
+            - get: {kind: "postgresqls.${GROUP}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db"}
+              expect: {json: [{path: "{.items[0].metadata.name}", empty: false}]}
+          because: the Grafana database is kept once lgtm is removed
+      - pass: removing lgtm while checkout uses it is BlockInUse; once checkout drops backend lgtm goes and grafana-db stays
+
+diagnostics:
+  - run: [kubectl, get, "${STACK_XR_KINDS}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, pacto-operator-idp-allowed, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, pods, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=opentelemetry-collector, --tail=100]
+    expect: {exit: any}
+
+teardown:
+  - member: {name: "${MEMBER}", teardown: true}

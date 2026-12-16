@@ -55,6 +55,10 @@ var kindGroups = []group{
 	// on its own cluster.
 	{"idp-starter", []string{"idp-starter"}},
 	{"idp-starter-extend", []string{"idp-starter-extend"}},
+	// Composable blocks (#452) installs profile platform and creates a
+	// member kind cluster and a vcluster environment beside it, so it runs
+	// alone.
+	{"composable-blocks", []string{"composable-blocks"}},
 	// The starter catalog end to end (#452 Lane J): each family installs
 	// profile platform with the catalog and its own operators, so each runs
 	// on its own runner and cluster.

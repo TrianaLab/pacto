@@ -186,6 +186,27 @@
           "tests/acceptance/kind/scenarios/profiles/two-cluster.yaml"
         ]
       },
+      "composable-blocks": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "cmd/pacto/**",
+          "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
+          "tests/acceptance/kind/fixtures/environments/**",
+          "tests/acceptance/kind/fixtures/starter-catalog/**",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/composable-blocks.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
+        ]
+      },
       "crossplane-provisioning": {
         "go": [
           "cmd/pacto",
@@ -1439,6 +1460,12 @@
         "name": "idp-starter-extend",
         "scenarios": [
           "idp-starter-extend"
+        ]
+      },
+      {
+        "name": "composable-blocks",
+        "scenarios": [
+          "composable-blocks"
         ]
       },
       {
