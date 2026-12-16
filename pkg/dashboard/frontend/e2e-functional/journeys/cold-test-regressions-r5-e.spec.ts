@@ -106,4 +106,61 @@ test.describe('cold test round 5, lane F', () => {
     await page.waitForTimeout(1000);
     await expect(page.locator('#sres [role=option]').filter({ hasText: NAME }), 'no Change, Deliver or Add a database for a service that is gone').toHaveCount(0);
   });
+  // ── phase 2: counts, environment order and empty states (C6, C1, r4 M11) ──
+  test('r5 C6: a gateway counts its callers the same in its list and its drawing, and its environments follow the platform order', async ({ page }) => {
+    await open(page, '#/services/edge-gateway');
+    const called = view(page).locator('h2', { hasText: 'Is called by' });
+    await expect(called).toBeVisible({ timeout: 20_000 });
+    const n = Number((await called.locator('.more').innerText()).trim());
+    expect(n, 'routes through the gateway count as callers').toBeGreaterThan(0);
+    await expect(view(page).locator('#live'), 'the drawing says the same number').toContainText(`${n} services call it`, { timeout: 20_000 });
+    // the platform's ladders put dev and test first and prod last, whatever order the gateway's Stages were read in
+    const envs = view(page).locator('.svc-lad [role=list] a').filter({ hasText: /^(dev|test|staging|prod)$/ });
+    await expect(envs).toHaveText(['dev', 'test', 'staging', 'prod']);
+    // one wording for a missing domain, in the header and in the drawing
+    await expect(view(page).getByText(/no domain/).first()).toBeVisible();
+    await expect(view(page).getByText('domain unknown')).toHaveCount(0);
+  });
+
+  test('r5 C6: the Build card counts services and says what a ladder is; Dependencies fit uses the list\'s word', async ({ page }) => {
+    await open(page, '#/build');
+    await expect(view(page).locator('[data-bk-count="service"]')).toHaveText(/^(more than )?[\d,]+ services to change$/, { timeout: 20_000 });
+    await expect(view(page).locator('[data-bk-count="path"]')).toContainText('the orders a version moves through them');
+    await open(page, '#/services/payments-webhooks');
+    const fit = view(page).locator('.strip4 .s4', { hasText: 'Dependencies fit' }).locator('.s4w');
+    await expect(fit).toHaveText(/^(OK|Problem|Can't tell)$/, { timeout: 20_000 });
+  });
+
+  test('r5 C1: searching to restore a service with no database says why and offers Add data, never an unrelated command', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click();
+    await page.locator('#sq').fill('restore payments-webhooks');
+    const opt = page.locator('#sres [role=option]').filter({ hasText: 'Restore payments-webhooks' }).first();
+    await expect(opt).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#sres')).not.toContainText('approve');
+    await opt.click();
+    await expect(page).toHaveURL(/#\/services\/payments-webhooks\?edit=1&find=database/);
+  });
+
+  test('r5 C1: a data page with nothing there says why in plain words and offers Add data', async ({ page }) => {
+    await open(page, '#/services/payments-webhooks/data/database');
+    const e = view(page).locator('[data-db-none]');
+    await expect(e).toContainText('No database yet on payments-webhooks', { timeout: 20_000 });
+    await expect(e).toContainText('published and delivered');
+    await expect(e).not.toContainText('configuration');
+    await expect(e.getByRole('link', { name: 'Add data' })).toHaveAttribute('href', '#/services/payments-webhooks?edit=1&find=database');
+  });
+
+  test('r4 M11: search never offers to change another team\'s service, and Escape only closes it', async ({ page }) => {
+    await open(page, '#/services/edge-gateway');
+    await expect(view(page).locator('h1')).toHaveText('edge-gateway', { timeout: 20_000 });
+    await page.locator('#top-search').click();
+    await page.locator('#sq').fill('edge-gateway');
+    await expect(page.locator('#sres [role=option]').filter({ hasText: 'edge-gateway' }).first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(800);
+    await expect(page.locator('#sres [role=option]').filter({ hasText: /^(Change|Add a database to|Preview a change to) edge-gateway/ }), 'bookings owns it').toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sq')).toHaveCount(0);
+    await expect(page, 'Escape opens no edit mode').not.toHaveURL(/edit=1/);
+  });
 });
