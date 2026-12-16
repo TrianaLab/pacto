@@ -750,7 +750,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await publishes(page, d.locator('[data-cf-publish]'), { timeout: 20_000 });
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(800);
-    expect(Math.abs((await vb()) - before), 'the zoom stays where it was').toBeLessThanOrEqual(0.02);
+    expect(Math.abs((await vb()) - before), 'the zoom stays where it was').toBeLessThanOrEqual(0.02 + 1e-9); // both rounded to 0.01
     expect(await geometry(page), 'a clean drawing after the publish').toEqual([]);
     // C12: selecting the published box shows that box, never its connection; its own code opens in the shared Code view
     await named(page, 'postgresql').click();
