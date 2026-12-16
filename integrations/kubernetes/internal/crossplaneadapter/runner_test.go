@@ -834,6 +834,64 @@ func TestRunnerOrphanDeletePausesFirst(t *testing.T) {
 	}
 }
 
+// deleteXR fails, and is retried on the next tick, when the pause cannot be
+// written or the XR cannot be read, and waits while the garbage collector
+// has not orphaned a terminating XR's composed resources, for ReadyBound or
+// until the tick is cancelled.
+func TestDeleteXRWaitsForTheCollector(t *testing.T) {
+	orphan := metav1.DeletePropagationOrphan
+	opts := metav1.DeleteOptions{PropagationPolicy: &orphan}
+	xr := func(finalizers ...string) *unstructured.Unstructured {
+		u := newXR()
+		u.SetNamespace("team-billing")
+		u.SetName("db")
+		now := metav1.Now()
+		u.SetDeletionTimestamp(&now)
+		u.SetFinalizers(finalizers)
+		return u
+	}
+	fail := func(verb string) *dynfake.FakeDynamicClient {
+		dyn := fakeCluster(t, func() bool { return true }, xr(metav1.FinalizerOrphanDependents))
+		dyn.PrependReactor(verb, "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errors.New(verb + " refused")
+		})
+		return dyn
+	}
+	r := &Runner{ReadyBound: time.Hour, ReadyPoll: time.Nanosecond}
+	live := xr(metav1.FinalizerOrphanDependents)
+	live.SetDeletionTimestamp(nil)
+	if err := r.deleteXR(t.Context(), fail("patch").Resource(xrGVR).Namespace("team-billing"), live, opts); err == nil || err.Error() != "patch refused" {
+		t.Fatalf("pause refused: %v", err)
+	}
+	if err := r.deleteXR(t.Context(), fail("get").Resource(xrGVR).Namespace("team-billing"), xr(), opts); err == nil || err.Error() != "get refused" {
+		t.Fatalf("read refused: %v", err)
+	}
+	// The collector drops the orphan finalizer on its second read.
+	dyn := fakeCluster(t, func() bool { return true }, xr(metav1.FinalizerOrphanDependents))
+	reads := 0
+	dyn.PrependReactor("get", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if reads++; reads > 1 {
+			return true, xr("composite.apiextensions.crossplane.io"), nil
+		}
+		return false, nil, nil
+	})
+	ri := dyn.Resource(xrGVR).Namespace("team-billing")
+	if err := r.deleteXR(t.Context(), ri, xr(metav1.FinalizerOrphanDependents), opts); err != nil || reads != 2 {
+		t.Fatalf("orphaned after %d reads: %v", reads, err)
+	}
+	ri = fakeCluster(t, func() bool { return true }, xr(metav1.FinalizerOrphanDependents)).Resource(xrGVR).Namespace("team-billing")
+	short := &Runner{ReadyBound: time.Nanosecond}
+	if err := short.deleteXR(t.Context(), ri, xr(), opts); err == nil || !strings.Contains(err.Error(), "orphaned by the garbage collector") {
+		t.Fatalf("bound: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	slow := &Runner{ReadyBound: time.Hour, ReadyPoll: time.Hour}
+	if err := slow.deleteXR(ctx, ri, xr(), opts); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled: %v", err)
+	}
+}
+
 func TestRunnerRefusesDeletes(t *testing.T) {
 	// A foreign object, and one whose kind cannot keep its resources.
 	foreign := render(t, change(delivery.ProvisionDelete), "staging", 1)
