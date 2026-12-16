@@ -82,7 +82,7 @@ test.describe('UC-FEED', () => {
       const d = dialog(page);
       await expect(d).toBeVisible();
       const t = await d.innerText();
-      const miss = ['Impact', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
+      const miss = ['Consumers', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
       if (miss.length) bad.push(`${k} lacks ${miss.join(', ')}`);
       if (/As far as it goes/.test(t)) bad.push(`${k} waits yet says "As far as it goes"`);
     }
