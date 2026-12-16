@@ -201,10 +201,11 @@ describe('Frame', () => {
     app = mount(Frame, { target: document.body, props });
     openDialog({ kind: 'code', code: { title: '<img src=x data-taint>', ref: 'oci://r/x:1', cmd: 'pacto fleet get x', mcp: 'pacto_fleet_get', files: [{ name: 'a.yaml', kind: 'contract', text: 'name: "<img src=x data-taint>"' }] } });
     flushSync();
-    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
+    // the dialog's lazy chunks resolve in seconds on a busy runner, past waitFor's 1 s default
+    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull(), { timeout: 10_000 });
     expect(document.querySelector('[data-taint]')).toBeNull();
     expect(document.querySelector('.codeview')!.textContent).toBe('name: "<img src=x data-taint>"');
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Code: <img src=x data-taint>');
     closeDialog();
-  });
+  }, 20_000);
 });

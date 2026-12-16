@@ -327,9 +327,10 @@ window.__vqa = function () {
     if (lone) add('lone-surrogate', lone, 'a lone surrogate (a cut emoji)'); }
   // label-wrap: at the two desktop sizes (1280x800 and 1440x900) a button's or a tab's label stays on one line, and no word of
   // it breaks inside itself ("fi" over "t" in a 36px zoom button). A whole-card button that stacks a name over its
-  // description (an audit block, a candidate card) is no label: its description may wrap, so it is skipped.
+  // description (an audit block, a candidate card) is no label: its description may wrap, so it is skipped. So is a menu's
+  // item (.ovm-l): a full-width row that wraps to its text, as sibling-button-mismatch reads it.
   if (innerWidth >= 1280) for (const root of scope) for (const el of root.querySelectorAll('button, a.btn, summary.btn, [role=tab]')) {
-    if (!vis(el) || srOnly(el) || el.closest('svg, [data-vqa-overlay], [aria-hidden=true]')) continue;
+    if (!vis(el) || srOnly(el) || el.closest('svg, [data-vqa-overlay], [aria-hidden=true], .ovm-l, [role=menu]')) continue;
     const texts = []; { const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n; n = tw.nextNode()) if ((n.textContent || '').trim() && n.parentElement && vis(n.parentElement) && !srOnly(n.parentElement)) texts.push(n); }
     const first = (n) => { const r = document.createRange(); r.selectNodeContents(n); const q = [...r.getClientRects()].find((x) => x.width > 0.5); return q ? q.top : NaN; };
     const lh0 = parseFloat(cs(el).fontSize) || 14; const starts = texts.map(first).filter((x) => !isNaN(x));

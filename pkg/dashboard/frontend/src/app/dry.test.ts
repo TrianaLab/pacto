@@ -144,7 +144,8 @@ describe('a page with a model keeps its actions in the rail beside it', () => {
     }
   };
   const loose = (src: string) => {
-    let s = src.slice(src.lastIndexOf('</script>') + 9).replace(/<!--[\s\S]*?-->/g, '');
+    // the markup without its comments, cut at each comment's start and resumed after its end (a comment may name a button)
+    let s = src.slice(src.lastIndexOf('</script>') + 9).split('<!--').map((p, i) => (i ? p.slice(p.indexOf('-->') + 3) : p)).join('');
     if (!MODEL.test(s)) return [];
     for (const t of ['TodoRail', 'ModelRail', 'Drawer', 'Fold', 'PageHeader', 'details', 'Fig']) s = cut(s, t);
     return [...cutSnippets(s).matchAll(ACTION)].map((m) => m[0]);

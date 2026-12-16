@@ -462,15 +462,15 @@ describe('the catalog pages', () => {
     // the Offerings page reads: Start from it, Edit in Build, no removal and no Bundled editor (13b-2)
     show('#/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'What does http-service start from, and what did it create?', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
     // how a developer uses it stands in the rail beside the model, never under it
-    expect(document.querySelector('.todo-wrap > #todo-rail [data-rail-acts] .gp-use h3')?.textContent).toBe('How a developer uses it');
+    expect(document.querySelector('.todo-wrap > #todo-rail [data-rail-acts] .gp-use h2')?.textContent).toBe('How a developer uses it');
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Edit in Build', 'Start from it', '{ } Code']);
     expect(document.querySelector('[data-del], [data-owedit]')).toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'What does http-service start from, and what did it create?', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Bundled offerings', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
