@@ -203,6 +203,8 @@ macros:
     - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${dir}"]
       save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
       because: pushing ${svc}:${ver} resolves a digest
+    - run: [echo, "${C_${svc}_${ver}}"]
+      save: {var: "CD_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}'}
     - artifact:
         ref: ${LREG}/acme/apps/${svc}:held-${ver}
         mediaType: ${FLUX_LAYER_TYPE}
@@ -212,7 +214,7 @@ macros:
           org.opencontainers.image.source: ${SOURCE}
       save: D_${svc}_${ver}
     - sign:
-        refs: ["acme/${svc}@${C_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
+        refs: ["acme/${svc}@${CD_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
   # stack ver allow ui_host: obs-platform ver with allow and the Grafana host.
   stack:
     - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
