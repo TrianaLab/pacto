@@ -510,7 +510,7 @@ func useServices(name string) (*contract.Contract, error) {
 	}
 	route := func(to string) map[string]any { return map[string]any{"ingest": map[string]any{"route": to}} }
 	services := map[string][]contract.Configuration{
-		"stack": {cfg("junk", "down", nil), cfg("ingest-route", "grpc", map[string]any{"gateway": "shared-gateway"}), cfg("lgtm", "helm", route("ingest-route"))},
+		"stack":          {cfg("junk", "down", nil), cfg("ingest-route", "grpc", map[string]any{"gateway": "shared-gateway"}), cfg("lgtm", "helm", route("ingest-route"))},
 		"shared-gateway": {cfg("gateway", "gw", nil)},
 		"plain":          {cfg("edge", "gw", nil), cfg("deep", "deep", nil), cfg("collector", "otlp", nil)},
 		"loop":           {cfg("g", "relay", map[string]any{"via": "r"}), cfg("r", "grpc", map[string]any{"gateway": "loop"})},
