@@ -199,7 +199,7 @@
   const checks = $derived([...routeChecks, ...(nextV ? c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => ({ code: 'PROVISIONING_NONCONFORMANT', text: `${node(c, e.to)?.name} is ready before ${scope} uses it: until ${nextV} is delivered, the running ${scope} does not use ${node(c, e.to)?.name}, and Pacto flags this on ${scope}.`, fix: `Deliver ${nextV} after you publish.`, href: `#/services/${encodeURIComponent(scope)}` })) : [])]);
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
-  const deliverNote = $derived(`Publishing does not deliver: ${nextV || 'the new version'} then waits for an approval into each environment, ${runsIn.length ? andList(runsIn) : 'starting with the first'}.`);
+  const deliverNote = $derived(`Publishing does not deliver it: it then waits for an approval into ${runsIn.length ? andList(runsIn) : 'each environment'}.`);
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service
@@ -788,7 +788,7 @@
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
         {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!blocked} title={blocked ? blocked.message : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={[...routeNotes, ...(scope && !actor().agent ? [deliverNote] : [])]} {after} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} {after} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
