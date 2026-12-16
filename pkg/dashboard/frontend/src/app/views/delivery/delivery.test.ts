@@ -51,8 +51,8 @@ describe('the Delivery data layer', () => {
   it('previews what a waiting change rests on first, and lists a frozen Stage as a held line and a held chip (delivery-11, delivery-13)', () => {
     const fr = [{ environment: 'prod', service: 'orders-service', stage: 'ord-prod', namespace: 'orders', version: '2.0.0', frozenReason: 'change freeze' }] as never;
     const M = modelOf(ENV, { ...INBOX, frozen: fr } as never);
-    expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Impact', 'Readiness', 'Waiting for']);
-    expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service calls it');
+    expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Consumers', 'Readiness', 'Waiting for']);
+    expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service');
     expect(M.toks.filter((t) => t.st === 'held').map((t) => [t.svc, M.rungs[t.k].id])).toEqual([['orders-service', 'prod']]);
     expect(frozenOf(fr)).toEqual([expect.objectContaining({ held: true, title: 'orders-service 2.0.0: frozen in prod', href: '#/stages/orders-service/prod', acts: [] })]);
     expect(M.needs.at(-1)!.held).toBe(true);

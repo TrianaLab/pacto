@@ -372,7 +372,8 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r5 M8: the Code view ends its first line once, names the service\'s owner and the blocks it uses, and says what the agent line is', async ({ page }) => {
     await open(page, '#/services/subscriptions?edit=1');
-    await view(page).locator('.cb-blkacts [data-code]').click({ timeout: 30_000 });
+    await view(page).locator('.cb-room .iso-n[data-name="subscriptions"]').last().click({ timeout: 30_000 });
+    await view(page).locator('.cb-blkacts [data-code]').click();
     const d = page.locator('[role=dialog]');
     await expect(d.locator('.codeview')).toContainText('owner:');
     await expect(d.locator('.codeview')).toContainText('uses:');
