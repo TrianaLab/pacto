@@ -143,6 +143,7 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
 		Inventory: demoInventory{},
 		Uses:      demoUses(q),
+		Runs:      tab.runsOf,
 		Facts: func(context.Context) block.Facts {
 			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})

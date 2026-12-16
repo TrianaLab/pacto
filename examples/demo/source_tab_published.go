@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strconv"
 	"sync"
@@ -50,6 +51,10 @@ type tabPublished struct {
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.
 	taken func(service string) []string
+	// runs are the environments a service has Stages in
+	// (demoDelivery.runsIn), what the kernel judges a route against; nil
+	// knows none.
+	runs func(service string) []string
 }
 
 // newTab is the tab's publish wiring as main_wasm.go runs it: a platform
@@ -65,7 +70,7 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			report(err)
 		}
 	}
-	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: d.release,
+	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, runs: d.runsIn, onRelease: d.release,
 		onPublished: func(rev fleet.RawRevision, who string) {
 			if err := world.personPublished(who, rev); err != nil {
 				report(err)
@@ -191,4 +196,13 @@ func (t *tabPublished) resolve(_ context.Context, ref block.Ref) (block.Block, b
 		}
 	}
 	return block.Block{}, false
+}
+
+// runsOf is the environments the service published at repo has Stages in,
+// none when the tab knows no Stages (a nil tab or runs).
+func (t *tabPublished) runsOf(_ context.Context, repo string) []string {
+	if t == nil || t.runs == nil {
+		return nil
+	}
+	return t.runs(path.Base(repo))
 }

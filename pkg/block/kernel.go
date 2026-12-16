@@ -295,6 +295,10 @@ type Options struct {
 	Registry Resolver
 	Facts    func(context.Context) Facts
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
+	// Runs reads the environments the service published at repo runs in
+	// (its Stages, or its targets); nil, or none read, judges no route
+	// against where its gateway runs.
+	Runs func(ctx context.Context, repo string) []string
 	// Availability reads the platform map: the offerings each environment
 	// of each ladder offers.
 	Availability func(context.Context) (Availability, error)
@@ -583,6 +587,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	if !removes(c) {
 		gw := k.gateways(ctx, planned)
 		planned.Impact = append(planned.Impact, gw.impact...)
+		planned.Notes = append(planned.Notes, gw.notes...)
 		planned.Refusals = append(planned.Refusals, gw.refusals...)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, contractRefusals(spec, planned)...)

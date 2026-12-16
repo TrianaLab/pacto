@@ -221,3 +221,19 @@ func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBlockRunsReadsTheTargets: where a service runs is the environments
+// its targets in the caller's view report, each once and sorted; a view
+// that cannot be read says nothing.
+func TestBlockRunsReadsTheTargets(t *testing.T) {
+	snap := &fleet.FleetSnapshot{Targets: map[fleet.TargetKey]*fleet.TargetRecord{
+		"a": {Service: "pay", Environment: "prod"}, "b": {Service: "pay", Environment: "dev"}, "c": {Service: "pay", Environment: "prod"},
+		"d": {Service: "pay"}, "e": {Service: "orders", Environment: "test"}}}
+	s := NewService(nil, nil)
+	if got := s.blockRuns(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), "reg.io/acme/pay"); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Fatalf("pay runs in %v", got)
+	}
+	if got := s.blockRuns(t.Context(), "reg.io/acme/pay"); got != nil {
+		t.Fatalf("an unread view: %v", got)
+	}
+}

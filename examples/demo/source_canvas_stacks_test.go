@@ -185,3 +185,22 @@ func TestStackGatewayHasAHead(t *testing.T) {
 		t.Fatalf("head of nothing %q", d)
 	}
 }
+
+// TestStackRunsWhereItsStagesAre: the kernel judges a route against the
+// environments a service has Stages in, the ones the builder reads.
+func TestStackRunsWhereItsStagesAre(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := &tabPublished{runs: d.runsIn}
+	if got := tab.runsOf(t.Context(), demoRegistry+stackGateway); !slices.Equal(got, []string{"dev", "staging", "test", "prod"}) {
+		t.Errorf("%s runs in %v", stackGateway, got)
+	}
+	if got := tab.runsOf(t.Context(), demoRegistry+"availability-sync"); !slices.Equal(got, []string{"dev"}) {
+		t.Errorf("availability-sync runs in %v", got)
+	}
+	if (*tabPublished)(nil).runsOf(t.Context(), "x") != nil {
+		t.Error("a nil tab knows where something runs")
+	}
+}
