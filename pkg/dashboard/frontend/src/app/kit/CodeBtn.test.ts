@@ -8,7 +8,9 @@ import { join, relative } from 'node:path';
 
 const SRC = join(__dirname, '..', '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(svelte|ts)$/.test(p) && !/\.test\.ts$/.test(p) ? [p] : []; });
-const where = (re: RegExp) => files(SRC).filter((p) => re.test(readFileSync(p, 'utf8'))).map((p) => relative(SRC, p)).sort();
+// read once at import, so a loaded runner's file reads never count against one test's timeout
+const sources = files(SRC).map((p) => [relative(SRC, p), readFileSync(p, 'utf8')] as const);
+const where = (re: RegExp) => sources.filter(([, text]) => re.test(text)).map(([p]) => p).sort();
 
 describe('kit CodeBtn', () => {
   it('is the one place that opens the Code view', () => {

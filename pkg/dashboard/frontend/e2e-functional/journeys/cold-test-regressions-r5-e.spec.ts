@@ -413,4 +413,3 @@ test.describe('cold test round 5, lane F', () => {
     await expect(view(page).locator('.svc-by a[href="#svc-map"]'), 'the callers and the drawing link never share a line').toHaveCount(0);
   });
 });
-
