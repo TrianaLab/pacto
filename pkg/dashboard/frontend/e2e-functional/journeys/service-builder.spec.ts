@@ -645,7 +645,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row, 'the Data row says the version is not delivered').toContainText(/backup \S+.*not delivered to \w+ yet/, { timeout: 20_000 });
+    await expect(row, 'the Data row says the version is not delivered').toContainText(/with backup.*not delivered to \w+ yet/, { timeout: 20_000 });
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
     await row.locator('a.t1').click();
@@ -798,7 +798,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // C10: Try in a temporary environment is a primary action beside Change, never under More
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
     await expect(t).toHaveText('Try in a temporary environment');
-    await expect(t).toHaveAttribute('href', `#/services/${SVC}?edit=1&try=1`);
+    await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);
     await expect(view(page).locator('[data-cb-pq]'), 'where a change starts').toBeFocused({ timeout: 10_000 });
