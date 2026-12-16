@@ -12,6 +12,7 @@
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import Act from '../../kit/Act.svelte';
   import SchemaForm, { cronWords, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import ConnectionEnv from './ConnectionEnv.svelte';
@@ -24,7 +25,7 @@
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
-  import { plural, withQ, q, andList } from '../../kit/kit.ts';
+  import { plural, withQ, q, andList, offWhy } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
@@ -790,8 +791,8 @@
     </div>
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
-        <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
-        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!blocked} title={blocked ? blocked.message : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button>{/if}</p>{/snippet}
+        <Act class="btn sm" data-cb-undo="1" why={undo.length ? '' : 'Nothing to undo yet.'} onclick={back}>Undo</Act>
+        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title="Pacto runs the change in a temporary environment you can open and try, before you publish it" onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} {after} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>

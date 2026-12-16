@@ -1136,7 +1136,7 @@ legend:not(.visually-hidden) + * { clear: both; }
 .pe-lock { display: block; padding: 6px 0 0; font-weight: var(--weight-semibold); color: var(--c-text); } .pe-lock .more { display: block; font-weight: var(--weight-regular); }
 .pe-note { margin: 2px 0 0; font-size: var(--text-xs); color: var(--c-text-2); } .pe-note:empty { display: none; }
 .pe-def { align-self: end; min-block-size: 34px; }
-.flow-nav { flex-wrap: wrap; } .nav-why { flex-basis: 100%; margin: 4px 0 0; font-size: var(--text-sm); color: var(--c-err); }
+.flow-nav { flex-wrap: wrap; }
 .flow-nav [aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .tm-list li a > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a flex link cannot draw the ellipsis itself */
 .ph > *, .ph-actions > * { min-width: 0; max-inline-size: 100%; overflow-wrap: anywhere; }

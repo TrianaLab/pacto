@@ -393,13 +393,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg, 'nobody uses it, so the retire plans with no refusal').toContainText('Nothing uses it.', { timeout: 15_000 });
     await expect(dlg.locator('[role=alert]'), 'no VersionInUse for a consumer that does not exist').toHaveCount(0);
-    await publishes(page, dlg.locator('[data-act-del]:enabled'));
     // cold test 4 B4: its only version, so the menu item is Remove service and its dialog says the service goes
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg.locator('[data-del-note]')).toContainText(`removes the service ${NAME}`);
-    await expect(dlg.locator('[role=status]').last()).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
-    await expect(page.locator('#dlg-root .dlg'), 'one dialog: the removal never opens a second confirm').toHaveCount(1);
-    await page.keyboard.press('Escape');
+    // cold test 5 C13: Confirm is a step of the same dialog, and the removal lands on Home with what it did
+    await dlg.locator('[data-act-del]:enabled').click();
+    await publishes(page, dlg.locator('[data-del-confirm]'));
+    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
+    await expect(page.locator('#dlg-root .dlg'), 'the dialog closes once it lands on Home').toHaveCount(0);
     await go(`#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);
     await expect(page.getByText(`Reading ${NAME}`)).toHaveCount(0);
@@ -535,7 +536,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
     // cold test 3, C8: the review button and its reason come from the same check: closed, the reason beside it, no code
     await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a field is empty').toBeDisabled();
-    await expect(view(page).locator('[data-cf-blocked]'), 'and says why beside it').toContainText(/needs its host/);
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item with its parts
     await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);

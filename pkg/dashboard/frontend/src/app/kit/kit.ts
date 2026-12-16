@@ -200,3 +200,6 @@ export function contactLine(cs: { type?: string; value?: string; purpose?: strin
 }
 // an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });
+
+// offWhy is the first reason an action cannot run, or '' when it can: each rule is [blocks, why]. kit/Act shows it.
+export const offWhy = (...rules: [unknown, string][]): string => rules.find(([b]) => b)?.[1] ?? '';

@@ -30,7 +30,8 @@ describe('a data box\'s page', () => {
     expect(a.getAttribute('href')).toBe('#/stages/payments/prod');
     expect(t.querySelector('[data-db-notdelivered]')!.textContent).toContain('prod runs payments 1.7.0, which does not have database yet');
     expect(t.querySelector('[data-db-range]'), 'no range belongs to a box that does not run').toBeNull();
-    expect(t.querySelector('[data-db-why]')!.textContent, 'the reason stands beside the closed buttons').toBe('Both wait until payments 1.9.0 runs in prod.');
+    expect(t.querySelector('[data-act-why]')!.textContent, 'the reason stands beside the closed buttons').toBe('Both wait until payments 1.9.0 runs in prod.');
+    for (const s of ['[data-db-backup-now]', '[data-db-restore]']) expect(t.querySelector(s)!.getAttribute('aria-describedby'), 'each names it (kit/Act)').toBe(t.querySelector('[data-act-why]')!.id);
   });
   it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } }, ['test', 'prod']);

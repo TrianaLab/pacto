@@ -130,6 +130,8 @@ describe('ChangeFlow', () => {
   it('M11: Nothing to publish looks disabled, never like the primary action', () => {
     const { q } = put({ sentences: [] });
     expect(q('[data-cf-review]')!.classList.contains('primary')).toBe(false);
+    // cold test 4 C18: and says why beside it (kit/Act)
+    expect(q('[data-act-why]')!.textContent).toBe('Add or change something first.');
   });
 
   it('M4: offers no link to the page you are already on', async () => {
@@ -174,7 +176,7 @@ describe('ChangeFlow', () => {
     expect(q('[data-cf-check]')!.getAttribute('data-cf-check'), 'the blocking finding first').toBe('RouteServesNoEnvironment');
     expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
-    expect(q<HTMLButtonElement>('[data-cf-publish]')!.title).toBe('Fix the problems above first');
+    expect(q(`[id="${q('[data-cf-publish]')!.getAttribute('aria-describedby')}"]`)!.textContent, 'its reason beside it (kit/Act)').toBe('Fix the problems above first.');
   });
 
   it('r4 B1: the result names the next step and links to it', async () => {
@@ -190,7 +192,7 @@ describe('ChangeFlow', () => {
   it('C8: the review button and its reason come from one check: closed, with the reason beside it, never a code', () => {
     const { q } = put({ sentences: [{ text: 'x' }], blocked: 'http-route needs its host: select it and fill it in.' });
     expect(q<HTMLButtonElement>('[data-cf-review]')!.disabled).toBe(true);
-    expect(q('[data-cf-blocked]')!.textContent).toBe('http-route needs its host: select it and fill it in.');
+    expect(q(`[id="${q('[data-cf-review]')!.getAttribute('aria-describedby')}"]`)!.textContent).toBe('http-route needs its host: select it and fill it in.');
   });
 
   it('C8: says where a route answers and who must accept it, under What changes', async () => {

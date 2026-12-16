@@ -1,6 +1,7 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
-  import { refusalOf } from '../../data/errors.ts';
+  import { refusalOf, personLine } from '../../data/errors.ts';
+  import Act from '../../kit/Act.svelte';
   // viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
   // the snapshot's (srcModel), what Pacto found are the detected providers no connected source reads yet. Each kind fills
   // its source block's closed fields (SRC_DOC); Review and publish plans the block (POST /api/block/plan, kind source),
@@ -102,7 +103,7 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<a class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} onclick={(e) => bad && e.preventDefault()} aria-disabled={bad ? 'true' : undefined} aria-describedby={bad ? 'nav-why' : undefined}>{lbl}</a>{/if}<AgentPrompt {spec} /><p class="nav-why" id="nav-why" role="status" hidden={!bad}>{bad ? `Fix this before you continue: ${bad.code}` : ''}</p></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="Pacto reads it, never writes to it; the connection is a signed declaration." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a></li>{/each}</ol>
@@ -128,6 +129,6 @@
     {#if bad}<div class="callout err" role="alert"><b class="mono">{bad.code}</b> {bad.msg} <a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></div>
     {:else if busy && !plan}<p class="more" role="status">Pacto is checking the connection…</p>
     {:else if refusals.length}<div class="callout err" role="alert"><b>Pacto refused the connection.</b><ul class="rows">{#each refusals as r, i (i)}<li><span class="t1"><b class="mono">{r.code}</b> {r.message}</span></li>{/each}</ul><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></div>
-    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if plan.needsPerson?.length}<p class="more">A person clears {plan.needsPerson.join(', ')} before it applies.</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a></div>{/if}
+    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a></div>{/if}
   </section>{@render nav(null)}
 {/if}
