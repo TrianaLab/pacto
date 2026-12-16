@@ -472,9 +472,6 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	if q.Kind == block.KindCatalog {
 		return g.s.importedCatalogs(ctx, q)
 	}
-	if q.Registry == "" {
-		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "the blocks are listed from a registry's organization index: pass --registry <host/path>")
-	}
 	var page block.ListPage
 	var consumable map[string]bool
 	if q.Consumable {
@@ -483,12 +480,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
-	// push of host/path/<name> keeps its entry in the index of a repository
-	// under it: read the candidates such a push writes to.
-	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
-	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
-		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+q.Registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer"))
+	rd, err := g.index(ctx, q.Registry)
+	if err != nil {
+		return block.ListPage{}, err
 	}
 	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
@@ -503,6 +497,22 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
+}
+
+// index reads the organization index of registry: q.Registry is a prefix
+// (host/path) the blocks are pushed under, and a push of host/path/<name>
+// keeps its entry in the index of a repository under it, so it reads the
+// candidates such a push writes to. No registry is NoRegistry and an index
+// that could not be read at all RegistryUnreadable (cold test 5, C21).
+func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
+	if registry == "" {
+		return nil, refusal.New(refusal.NoRegistry, "registry", "the blocks are listed from a registry's organization index: pass --registry <host/path>")
+	}
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
+	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer"))
+	}
+	return rd, nil
 }
 
 // envOfferingUse is what a page of environment offerings says of them:

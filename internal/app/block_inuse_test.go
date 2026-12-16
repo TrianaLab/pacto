@@ -233,7 +233,7 @@ func TestBlockRunsReadsTheTargets(t *testing.T) {
 	if got := s.blockRuns(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), "reg.io/acme/pay"); !slices.Equal(got, []string{"dev", "prod"}) {
 		t.Fatalf("pay runs in %v", got)
 	}
-	if got := s.blockRuns(t.Context(), "reg.io/acme/pay"); got != nil {
+	if got := s.blockRuns(t.Context(), "reg.io/a@b/pay"); got != nil {
 		t.Fatalf("an unread view: %v", got)
 	}
 }
