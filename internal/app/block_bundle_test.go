@@ -41,6 +41,24 @@ func TestPushBlockPlansThenPublishes(t *testing.T) {
 	}
 }
 
+// TestBundleRegistryNamesThePushDomain: a service a pushed contract's uses
+// name is a service of the registry path the push writes under; a publish
+// takes its registry, and none leaves it to the change.
+func TestBundleRegistryNamesThePushDomain(t *testing.T) {
+	for _, tc := range []struct {
+		w    BundleWrite
+		want string
+	}{
+		{BundleWrite{Push: &PushOptions{Ref: "oci://reg.io:5000/acme/obs-platform:1.0.0"}}, "reg.io:5000/acme"},
+		{BundleWrite{Publish: &PublishOptions{Registry: "oci://reg.io/acme"}}, "reg.io/acme"},
+		{BundleWrite{Publish: &PublishOptions{}}, ""},
+	} {
+		if got := bundleRegistry(tc.w); got != tc.want {
+			t.Errorf("bundleRegistry(%+v) = %q, want %q", tc.w, got, tc.want)
+		}
+	}
+}
+
 // TestBundleContentOfAnUnreadableFolder: a folder that cannot be read gives
 // the secret scan nothing; the engine gives the error.
 func TestBundleContentOfAnUnreadableFolder(t *testing.T) {
