@@ -4,7 +4,10 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
-import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import IsoModel from './IsoModel.svelte';
+import IsoMini from './IsoMini.svelte';
+import { readFileSync } from 'node:fs';
+import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
@@ -513,5 +516,43 @@ describe('kindOfOffering (#600 M16 phase 13c)', () => {
     expect(kindOfOffering('pay-agent', 'agent')).toBe('offering-sandbox');
     expect(kindOfOffering('orders-db', 'unknownFamily'), 'an unknown family falls back to the name').toBe('offering-database');
     for (const k of new Set(starter.map((x) => x[2]).concat('offering-gateway', 'golden-path-http', 'golden-path-worker', 'golden-path-agent'))) expect(M[k]?.[3]().length, `${k} is drawn`).toBeGreaterThan(2);
+  });
+});
+
+// Visual direction A: every drawing shades a model by its kind (and the fleet's neighbourhood by its state), from the
+// k-* and s-* tokens, and a label is measured again once a web font arrives.
+describe('kind shading and the font re-layout', () => {
+  const css = (f: string) => readFileSync(`${process.cwd()}/src/app/styles/${f}`, 'utf8');
+  it('names a face set for each kind, and every face set has its rule and its tokens', () => {
+    expect([kindCls('service'), kindCls('offering-database'), kindCls('external'), kindCls('policy'), kindCls('stage'), kindCls('offering-dns')]).toEqual([' k-svc', ' k-db', ' k-edge ext', ' k-att', ' k-ground', '']);
+    const iso = css('iso.css'), tokens = css('tokens.css');
+    for (const f of new Set(Object.keys(M).map((k) => /k-(\w+)/.exec(kindCls(k))?.[1]).filter(Boolean))) {
+      expect(iso, `.iso-n.k-${f}`).toContain(`.iso-n.k-${f} { --iso-top: var(--k-${f}-t); --iso-l: var(--k-${f}-l); --iso-r: var(--k-${f}-r); }`);
+      for (const side of ['t', 'l', 'r']) expect(tokens, `--k-${f}-${side}`).toMatch(new RegExp(`--k-${f}-${side}:`));
+    }
+    for (const s of ['ok', 'attention', 'breaking', 'unknown']) expect(iso, `state ${s}`).toMatch(new RegExp(`\\.by-state [^{]*\\.iso-n\\.s-${s} \\{`));
+    // the marked faces resolve on the model, so its faces and its --k reach them (they once resolved on :root)
+    expect(iso).toMatch(/^\.iso-n \{ --iso-qta: [^}]*--iso-qla: [^}]*--iso-qra: /m);
+  });
+  it('gives the scene, the Legend and a card the same kind class', () => {
+    const L = scene({ label: 't', plats: [], edges: [], nodes: [{ kind: 'offering-database', name: 'db', state: 'ok', x: 0, y: 0 }, { kind: 'external', name: 'x', state: 'ok', x: 3, y: 0 }] });
+    expect(L.nodes.map((n) => n.cls)).toEqual(['iso-n s-ok k-db', 'iso-n s-ok k-edge ext']);
+    const host = document.createElement('div'); document.body.append(host);
+    const a = mount(IsoModel, { target: host, props: { kind: 'offering-cache' } }), b = mount(IsoMini, { target: host, props: { kind: 'service', st: 'breaking' } });
+    expect([...host.querySelectorAll('svg > g')].map((g) => g.getAttribute('class'))).toEqual(['iso-n k-cache', 'iso-n s-breaking k-svc']);
+    unmount(a); unmount(b);
+  });
+  it('measures every label again once a web font arrives', () => {
+    const fonts = new EventTarget(); Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+    const was = measure.width;
+    try {
+      const host = stage(() => ({ label: 't', plats: [], edges: [], nodes: [{ kind: 'service', name: 'checkout', state: 'ok', x: 0, y: 0 }] }));
+      const w = () => Number(host.querySelector('.iso-n .pl rect')!.getAttribute('width'));
+      const before = w();
+      measure.width = (t: string) => t.length * 9;
+      fonts.dispatchEvent(new Event('loadingdone')); flushSync();
+      expect(w(), 'the plate takes the new face\'s width').toBe(8 * 9 + 18);
+      expect(before).not.toBe(w());
+    } finally { measure.width = was; delete (document as { fonts?: unknown }).fonts; }
   });
 });

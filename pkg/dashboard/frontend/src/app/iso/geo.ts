@@ -120,6 +120,16 @@ export const M: Record<string, Model> = {
   stage: ['Stage', 'Stage (a service on its path)', 'Delivery', () => [...box(-.48, -.3, 0, .96, .6, .18), ...[-.36, -.18, 0, .18, .36].map((x) => ln([x, .3, .03], [x, .3, .15])), ...box(-.16, -.16, .18, .32, .32, .28, 'a'), lamp(.36, -.18, .18)]],
   operation: ['operation', 'Day-2 operation', 'Delivery', () => [...box(-.36, -.36, 0, .72, .72, .3), ln([0, 0, .3], [.16, .18, .78]), ball(.16, .18, .8, 4.5), pg([[-.2, -.06, .3], [.2, -.06, .3], [.2, .06, .3], [-.2, .06, .3]], 'qh'), lamp(-.24, -.24, .3)]],
 };
+// the face set each model takes (iso.css .k-*): pastel faces per kind, so a database reads as one at a glance; a kind not
+// listed keeps the neutral faces. kindCls(kind) is the class a model's group carries, wherever it is drawn.
+const FAMILY: Record<string, string> = {
+  service: 'svc', 'golden-path-http': 'svc', 'golden-path-worker': 'svc', 'golden-path-agent': 'svc',
+  'offering-database': 'db', 'offering-cache': 'cache', 'offering-queue': 'queue', 'offering-bucket': 'bucket', 'offering-model': 'model',
+  external: 'edge', 'offering-gateway': 'edge',
+  policy: 'att', 'offering-backup': 'att', 'offering-certificate': 'att',
+  domain: 'ground', environment: 'ground', 'environment-offering': 'ground', ladder: 'ground', stage: 'ground', placement: 'ground', 'cluster-member': 'ground', owner: 'ground',
+};
+export const kindCls = (kind: string) => (FAMILY[kind] ? ` k-${FAMILY[kind]}` : '') + (kind === 'external' ? ' ext' : '');
 // the models, drawn once per stage inside <defs> and placed with <use>
 let DEFS: [string, Shape[]][] | null = null;
 export const defs = () => (DEFS ||= Object.entries(M).map(([k, m]) => [k, m[3]()]));
@@ -228,8 +238,8 @@ function probeOf(): typeof probe {
   return (probe = t);
 }
 const tw = (s: string, k: Exclude<Probe, 'eng' | 'engBig'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
-// a platform's engraved name (small capitals, letter spacing) as it draws; without layout, the copy's estimate per character
-const engW = (s: string, big?: boolean) => { const p = probeOf(); if (!p) return s.length * 7.4 * (big ? 1.35 : 1); const t = p[big ? 'engBig' : 'eng']; t.textContent = s; return t.getComputedTextLength(); };
+// a platform's engraved name as it draws; without layout, Plex Mono's advance (0.6em: 7.2px at 12px, the big name 17px)
+const engW = (s: string, big?: boolean) => { const p = probeOf(); if (!p) return s.length * 7.2 * (big ? 17 / 12 : 1); const t = p[big ? 'engBig' : 'eng']; t.textContent = s; return t.getComputedTextLength(); };
 // a link to the page it is on does nothing: it is no hit target
 const away = (h?: string | null) => (h && (typeof location === 'undefined' || h !== location.hash) ? h : undefined);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -313,7 +323,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
     const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    return { i, n, cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
