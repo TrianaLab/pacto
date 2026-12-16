@@ -101,7 +101,8 @@ test.describe('cold test round 5, lane F', () => {
     const confirm = dlg.locator('[data-del-confirm]');
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
     await signInAgain(page);
-    await expect(page.getByText(`Removed ${NAME}`).first()).toBeVisible({ timeout: 20_000 });
+    // the toast says so (Home's folded Done today list holds the same words, hidden)
+    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}`, { timeout: 20_000 });
     await page.keyboard.press('Escape');
     await go(page, `#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);

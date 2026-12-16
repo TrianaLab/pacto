@@ -276,8 +276,8 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 .wa-seg .segb { max-inline-size: none; white-space: normal; overflow: visible; text-overflow: clip; line-height: var(--btn-lh); min-block-size: 32px; padding-block: var(--sp-1); }
 .bmore summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; } .bmore ul { } .bmore ul:not(#\#):not(#\#):not(#\#) { margin-top: 6px; }
 .agt .tag { white-space: normal; }
-/* Von Restorff and Hick: one primary action per group of cards and per queue */
-.cards > .dcard .btn.primary, .mq-i .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
+/* Von Restorff and Hick: one primary action per group of cards (the to-do rail marks only its first row primary) */
+.cards > .dcard .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
 #dlg-root .dlg > * { flex-shrink: 0; }
 
 

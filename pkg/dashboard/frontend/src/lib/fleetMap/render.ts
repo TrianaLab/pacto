@@ -702,7 +702,8 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
     if (w) px += w + 3;
   }
   const fs = Math.max(MIN_FONT, Math.min(19, R * 0.3)), cs = Math.max(MIN_FONT, Math.round(fs * 0.7));
-  const tf = `600 ${fs}px ${P.display}`, cf = `400 ${cs}px ${P.sans}`;
+  // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
+  const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
   const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
   const pct = gr.match.percent;

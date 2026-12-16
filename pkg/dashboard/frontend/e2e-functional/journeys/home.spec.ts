@@ -534,9 +534,9 @@ test.describe('the view a page keeps', () => {
     await settled(page);
     await expect(view(page).locator('#ladder [aria-current=step]')).toBeVisible();
     const start = await level(page);
-    // this framing stands on a level past Groups: zooming out leaves it
-    for (let i = 0; i < 3; i++) await view(page).locator('#zout:not([disabled])').click();
-    await expect.poll(() => level(page), { message: 'zoomed out a level' }).not.toBe(start);
+    // the full-width map opens this framing on Names, as far out as the map goes: zooming in leaves it
+    for (let i = 0; i < 3; i++) await view(page).locator('#zin:not([disabled])').click();
+    await expect.poll(() => level(page), { message: 'zoomed in a level' }).not.toBe(start);
     // the glide settles before the level is read: two reads a moment apart agree
     let lv: string | null = null;
     await expect.poll(async () => { const a = await level(page); await page.waitForTimeout(400); const b = await level(page); lv = b; return a === b; }).toBe(true);
