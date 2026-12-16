@@ -431,8 +431,12 @@ func boundaryFixtures(t *testing.T, iface, adapter adapterkit.Bundle) []adapterk
 // rendered with them. A public route names its certificate
 // (PublicRouteWithoutTLS), more than one cache replica needs persistence
 // (ReplicasNeedPersistence) and an exposed UI names its route, TLS,
-// hostname and login slots (UIExposedWithoutLogin).
+// hostname and login slots (UIExposedWithoutLogin). A nil companion removes
+// the sibling a slot fills: an observability backend fills endpoint and a
+// DNS record's gateway fills target, so neither pair is set together.
 var companions = map[string]map[string]any{
+	"backend":    {"endpoint": nil},
+	"gateway":    {"target": nil},
 	"visibility": {"tls.certificate": "certificate"},
 	"replicas":   {"persistence": true},
 	"expose":     {"route": "web", "tls": "web-cert", "hostname": "web-dns", "login": "web-login"},
@@ -549,7 +553,8 @@ func cloneMap(v map[string]any) map[string]any {
 	return out
 }
 
-// setAt sets v at the path segs of root, making the objects on the way.
+// setAt sets v at the path segs of root, making the objects on the way; a
+// nil v removes the leaf.
 func setAt(root map[string]any, segs []string, v any) {
 	for _, s := range segs[:len(segs)-1] {
 		next, ok := root[s].(map[string]any)
@@ -558,6 +563,10 @@ func setAt(root map[string]any, segs []string, v any) {
 			root[s] = next
 		}
 		root = next
+	}
+	if v == nil {
+		delete(root, segs[len(segs)-1])
+		return
 	}
 	root[segs[len(segs)-1]] = v
 }
