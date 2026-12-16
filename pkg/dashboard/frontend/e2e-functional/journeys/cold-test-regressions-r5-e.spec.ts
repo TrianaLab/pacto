@@ -333,4 +333,83 @@ test.describe('cold test round 5, lane F', () => {
     await page.locator('[data-leave-go]').click();
     await expect(page).toHaveURL(/#\/delivery/);
   });
+
+  // ── phase 5: service and data pages, restore and the remaining minors ──
+
+  test('r4 C12: a data box says where it stands, what the app receives and what is attached, and its attachment never shows under Uses', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    const what = view(page).locator('.db-what');
+    await expect(what).not.toContainText('claimed');
+    await expect(what.locator('[data-db-status], [data-db-status-none]').first()).toContainText(/receives its connection details|whether it is ready/);
+    await expect(what.locator('[data-db-attached]')).toHaveText('Attached to it: nightly (backup).');
+    await open(page, '#/services/subscriptions');
+    await expect(view(page).locator('[data-svc-box="database"]')).toContainText('with nightly', { timeout: 20_000 });
+    await expect(view(page).locator('#svc-infra a[href="#/offerings/backup"]'), 'the backup sits on its database, never under Uses').toHaveCount(0);
+  });
+
+  test('r5 M5: the Restore dialog shows the backup list for A backup and the point in time only for A point in time', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    await view(page).locator('[data-db-restore]').click();
+    const d = page.locator('[role=dialog]');
+    await expect(d.locator('select[data-opf=snap] option').first()).not.toHaveText(/reading/, { timeout: 15_000 });
+    await expect(d.locator('input[data-opf=pitr]'), 'A backup hides the point in time').toHaveCount(0);
+    await d.locator('input[data-opf=from][value=pitr]').check();
+    await expect(d.locator('input[data-opf=pitr]')).toBeVisible();
+    await expect(d.locator('select[data-opf=snap]'), 'a point in time hides the backup list').toHaveCount(0);
+  });
+
+  test('r5 M4: each environment card has one link, the drawing\'s caption is plain words and Change is a button like More and Code', async ({ page }) => {
+    await open(page, '#/services/payments-webhooks');
+    const rungs = view(page).locator('.svc-lad [data-rung]');
+    await expect(rungs.first()).toBeVisible({ timeout: 20_000 });
+    for (const r of await rungs.all()) {
+      const env = (await r.getAttribute('data-rung'))!;
+      await expect(r.locator('a, button').filter({ hasText: new RegExp(`^(Environment )?${env}$`) }), `${env}: one link`).toHaveCount(1);
+    }
+    await expect(view(page).locator('.iso-note').first()).not.toContainText(/models? on|platforms?/, { timeout: 20_000 });
+    for (const a of ['[data-svc-change]', '.ph-more > button', '[data-code]']) await expect(view(page).locator(`.ph-actions ${a}`).first()).toHaveJSProperty('tagName', 'BUTTON');
+  });
+
+  test('r5 M8: the Code view ends its first line once, names the service\'s owner and the blocks it uses, and says what the agent line is', async ({ page }) => {
+    await open(page, '#/services/subscriptions?edit=1');
+    await view(page).locator('.cb-blkacts [data-code]').click({ timeout: 30_000 });
+    const d = page.locator('[role=dialog]');
+    await expect(d.locator('.codeview')).toContainText('owner:');
+    await expect(d.locator('.codeview')).toContainText('uses:');
+    await expect(d).not.toContainText('..');
+    await expect(d).not.toContainText('Git');
+    await expect(d.locator('.agentline')).toContainText('An AI agent connected to Pacto makes the same change with its tool');
+  });
+
+  test('r4 M1: Home\'s data sources tally says what the sources that did not answer leave out', async ({ page }) => {
+    await open(page, '#/');
+    const t = view(page).locator('[data-src-tally]');
+    await expect(t).toBeVisible({ timeout: 20_000 });
+    if (/did not answer/.test(await t.innerText())) await expect(t).toContainText('so Pacto may miss', { timeout: 20_000 });
+  });
+
+  test('r4 M8: a request that is creating says what it waits for, sets no placeholder in code font and keeps its Revision row on a reload', async ({ page }) => {
+    await open(page, '#/offerings/requests/subscriptions.postgresql');
+    const ph = view(page).locator('.ph-verdict');
+    await expect(ph).toBeVisible({ timeout: 20_000 });
+    if (/^Creating/.test(await ph.innerText())) await expect(ph).not.toHaveText('Creating: Pacto shows Ready once the provider reports it.');
+    for (const k of ['[data-rq-name]', '[data-rq-secret]']) {
+      const el = view(page).locator(k).first();
+      if (/^unknown/.test(await el.innerText())) await expect(el).not.toHaveClass(/\bmono\b/);
+    }
+    await expect(view(page).locator('.rq-facts'), 'the Revision row with no ?ref, as after a reload').toContainText(/version \S+ of subscriptions's contract/, { timeout: 20_000 });
+  });
+
+  test('r4 M9 and M18: the More menu opens at once with its items, and Is called by keeps one gap under its heading', async ({ page }) => {
+    await open(page, '#/services/payments-webhooks');
+    const t0 = Date.now();
+    await view(page).locator('.ph-more > button').click();
+    await expect(page.locator('.ovm-i:visible').first()).toBeVisible();
+    expect(Date.now() - t0, 'More opens within a second').toBeLessThan(1000);
+    await page.keyboard.press('Escape');
+    const gap = await view(page).locator('#s-by-h').evaluate((h) => (h.nextElementSibling as HTMLElement).getBoundingClientRect().top - h.getBoundingClientRect().bottom);
+    expect(gap, 'one gap between the heading and its first line').toBeLessThanOrEqual(20);
+    await expect(view(page).locator('.svc-by a[href="#svc-map"]'), 'the callers and the drawing link never share a line').toHaveCount(0);
+  });
 });
+
