@@ -105,7 +105,9 @@
   let undo: string[] = [];
   // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
   let edits = $state(0);
-  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; edits = 0; if (!s && c.scope) scope = c.scope; } }); });
+  // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
+  // shows, never which draft it is (cold test 5 B1)
+  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (!c.id || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; edits = 0; if (!s && c.scope) scope = c.scope; } else if (c.env !== e) c.env = e; }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -201,6 +203,8 @@
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   const deliverNote = $derived(`Publishing does not deliver it: it then waits for an approval into ${runsIn.length ? andList(runsIn) : 'each environment'}.`);
   const sentences = $derived(items.map((x) => ({ text: x.text })));
+  // leaving the page asks first while the draft holds a change not published (cold test 5 B1), and only then
+  const leaving = (e: BeforeUnloadEvent) => { if (sentences.length) e.preventDefault(); };
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service
   const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); return items.length === 1 && cl.length === 1 ? `${node(c, cl[0].to)?.offering} for ${scope}` : ''; });
@@ -746,6 +750,8 @@
   const NO_SETTINGS = 'This block has no settings: the platform creates it as its catalog entry describes.';
   const checkOf = (o: Off) => { const ref = configsOf(o)[0]?.ref; return ref ? (v: Record<string, unknown>) => checkValues(ref, v) : null; };
 </script>
+
+<svelte:window onbeforeunload={leaving} />
 
 {#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && can && selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">

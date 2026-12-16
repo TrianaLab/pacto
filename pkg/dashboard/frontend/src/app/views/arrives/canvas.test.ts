@@ -189,28 +189,33 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(connect(c, 'gone', b.id, PAIRS)).toMatchObject({ why: 'Pick two different blocks.' });
   });
 
-  it('keeps one draft per environment in the tab; a draft that does not parse starts over', () => {
+  it('keeps one draft per service in this browser, whatever environment shows it; a draft that does not parse starts over (cold test 5 B1)', () => {
     const c = empty(); svc(c, 'a');
     saveCanvas(c);
     expect(loadCanvas('dev').nodes.map((n) => n.name)).toEqual(['a']);
-    expect(loadCanvas('prod')).toMatchObject({ env: 'prod', scope: '', nodes: [], edges: [] });
+    // the environment read late (or picked) shows the same draft: it is no part of the key
+    expect(loadCanvas('prod')).toMatchObject({ env: 'prod', id: loadCanvas('dev').id });
+    expect(loadCanvas('prod').nodes.map((n) => n.name)).toEqual(['a']);
+    // kept where a new tab or a browser opened again reads it, as the publishes are
+    expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('pacto-canvas-draft')!)).toHaveProperty(loadCanvas('dev').id!);
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas({ ...empty(), id: loadCanvas('dev').id });
-    expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
-    sessionStorage.setItem('pacto-canvas-draft', '{nope');
+    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    localStorage.setItem('pacto-canvas-draft', '{nope');
     expect(loadCanvas('dev').nodes).toEqual([]);
     saveCanvas(null);
   });
 
   it('keeps each draft apart, so a refresh, an environment switch or a rename never writes over another (cold test 1 B7)', () => {
-    sessionStorage.removeItem('pacto-canvas-draft');
+    localStorage.removeItem('pacto-canvas-draft');
     // a new service started at Build a service: its draft is filed under its own id
     const mine = loadCanvas('dev', '');
     const n = addNode(mine, { kind: 'service', name: 'svc', start: { k: 'scratch' }, owner: '' });
     mine.scope = n.name; saveCanvas(mine);
-    // a seed of another service's builder, in another environment and in the same one, saves its own draft
+    // a seed of another service's builder saves its own draft; the same service in another environment is the same draft
     const other = loadCanvas('dev', 'payments'); svc(other, 'payments'); saveCanvas(other);
-    const prod = loadCanvas('prod', 'svc'); expect(prod.nodes).toEqual([]); saveCanvas(prod);
+    const prod = loadCanvas('prod', 'svc'); expect(prod).toMatchObject({ id: mine.id, env: 'prod' }); saveCanvas(prod);
     expect(loadCanvas('dev', 'svc').nodes.map((x) => x.name), 'the new service is still there').toEqual(['svc']);
     // Build a service with nothing picked (the page read again, or the person came back) opens the unpublished new service
     expect(loadCanvas('dev', '')).toMatchObject({ scope: 'svc', id: mine.id });
@@ -226,7 +231,7 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas({ ...pub, nodes: [], edges: [] });
     expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
     expect(loadCanvas('dev', 'payments').nodes, 'the other draft is untouched').toHaveLength(1);
-    sessionStorage.removeItem('pacto-canvas-draft');
+    localStorage.removeItem('pacto-canvas-draft');
   });
 
   it('lists every catalog offering and golden path, grouped, and says which are not offered yet', () => {
