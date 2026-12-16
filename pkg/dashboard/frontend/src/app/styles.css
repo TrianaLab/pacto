@@ -2184,6 +2184,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
 .cb-status { flex: 1 1 240px; min-inline-size: 0; display: flex; align-items: center; justify-content: flex-end; font-size: var(--text-sm); }
+.cb-status:has(> p:empty) { flex-basis: 0; } /* an empty status takes no row of its own beside a reason (kit/Act) */
 .cb-status > p { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; } /* a status wraps, never cut off (cold test 2 M4) */
 .cb-st-err { color: var(--c-err); }
 .cb-muted { margin: 0; }
