@@ -8,7 +8,7 @@ import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
 import { decisionPlan, modelOf, setHeld } from './api/delivery.ts';
 import { decisionOf } from './api/decision.ts';
-import { DIM, FAMILY } from './api/findings.ts';
+import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
 
 type Item = Parameters<typeof findingOf>[0];
 const it0 = (service: string, category: string, severity: string, summary = `${category} finding`): Item => ({ code: 'X', category, severity, service, summary, entity: { key: `service:${service}`, kind: 'service', label: service, owner: '' } }) as never;
@@ -69,8 +69,25 @@ describe('the verdict source', () => {
     expect(f.owner).toBe('payments');
     expect(keepsText(f.waits)).toBe('Keeps chargebacks-service 1.3.0 waiting at prod');
     expect(keepsText(null)).toBe('Not keeping a release waiting');
-    // a finding named by its repository matches the wait named by its service
-    expect(findingOf(it0('registry.pacto.demo/story/orders', 'readiness', 'error'), { waits: [{ svc: 'orders', ver: '1.4.1', env: 'prod', dim: 'readiness' }] }).waits?.ver).toBe('1.4.1');
+    // a finding keyed in a domain (registry.pacto.demo%2Fstory/orders, each part escaped) is its service by name, and
+    // matches the wait named by its service
+    expect(findingOf(it0('registry.pacto.demo%2Fstory/orders', 'readiness', 'error'), { waits: [{ svc: 'orders', ver: '1.4.1', env: 'prod', dim: 'readiness' }] }).waits?.ver).toBe('1.4.1');
+  });
+
+  it('names a service keyed in a domain by its name on every surface, never its escaped key', () => {
+    const it = it0('registry.pacto.demo%2Fstory/orders', 'readiness', 'error', 'readiness 70 of 90');
+    expect(keyName('registry.pacto.demo%2Fstory/orders')).toBe('orders');
+    expect(keyName('payments-service')).toBe('payments-service');
+    expect(keyName('a%25b%2Fc/x%2Fy')).toBe('x/y');
+    expect(svcOf(it)).toBe('orders');
+    expect(findingOf(it).svc).toBe('orders');
+    const M = attentionOf({ agent: false, label: 'the orders team', findings: [it], waits: [], decisions: [], drafts: [], ciGap: null });
+    const fix = M!.fix[0];
+    expect(fix.title).toMatch(/^orders: /);
+    expect(fix.href).toBe('#/services/orders');
+    const p = problemsOf([it])[0];
+    expect(p.v.name).toBe('orders');
+    for (const t of [fix.title, fix.href, p.text, p.pk]) expect(t, 'no percent-encoding reaches a subject').not.toMatch(/%[0-9A-F]{2}/);
   });
 
   it('r4 C2: a step still ahead of the decision is pending, never a green check', () => {

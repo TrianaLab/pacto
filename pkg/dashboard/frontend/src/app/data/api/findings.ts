@@ -10,7 +10,12 @@ export const DIM: Record<string, [dim: string, label: string]> = {
   lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
   vulnerability: ['security', 'No open vulnerability'],
 };
-export const svcOf = (it: AttItem) => it.service || it.entity?.parentService || it.entity?.label || it.label;
+// keyName: the service a fleet service key names. A key in a domain names its domain first, each part escaped
+// (registry.pacto.demo%2Fstory/orders); every page names the service by its name (orders), as Home and its address do.
+// ponytail: two domains that both hold an orders read as one name here; carry the domain when the fleet holds such a pair
+export const keyName = (key: string) => key.slice(key.indexOf('/') + 1).replace(/%2F/g, '/').replace(/%25/g, '%');
+// svcOf: the service an item is about, by name, for every subject and drill key the dashboard writes
+export const svcOf = (it: AttItem) => { const k = it.service || it.entity?.parentService; return k ? keyName(k) : it.entity?.label || it.label; };
 // an item about an entity that is no service (an external system, a source, a cluster) opens a drill keyed by its kind
 // and key (ent:<kind>:<key>), so its findings are read by that key and never matched by a name another entity shares
 const SVC_KINDS = new Set(['service', 'target', 'revision']);

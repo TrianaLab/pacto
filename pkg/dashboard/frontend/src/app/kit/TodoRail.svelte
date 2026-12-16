@@ -17,6 +17,7 @@
   // Approve, the first item's Approve the one primary) and one Ask an agent for the whole list in its header.
   import type { Snippet } from 'svelte';
   import ApAll from './ApAll.svelte';
+  import ModelRail from './ModelRail.svelte';
   import FixFlow from './FixFlow.svelte';
   import { G, withQ, pathOf } from './kit.ts';
   import { svcLink } from './selection.ts';
@@ -33,8 +34,10 @@
   // it; picked: that node's name and the way back to the whole fleet
   // of: an entity page's slice (its name, which items are its); drawing: the page's main drawing, laid out beside the rail
   // decide: the Decide part alone, its items already ordered, and the prompt for all of them
-  type Props = { probs?: Problem[] | null; done?: { t: string; at: string }[] | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; keep: (x: AttItem) => boolean } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec } | null };
-  let { probs = null, done = null, onhi, model, near = null, picked = null, of = null, drawing, decide = null }: Props = $props();
+  // acts: the page's own actions (an advisory's What to do, a Stage's operations): every page that draws a model keeps them
+  // here, in the rail beside the model, never below it (dry.test.ts holds every view to it)
+  type Props = { probs?: Problem[] | null; done?: { t: string; at: string }[] | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; keep: (x: AttItem) => boolean } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec } | null; acts?: Snippet };
+  let { probs = null, done = null, onhi, model, near = null, picked = null, of = null, drawing, decide = null, acts }: Props = $props();
   const M = $derived(model !== undefined ? model : attention());
   // a list drawn alone (a test, a page Root does not frame) reads the store itself; every read is cached and shared
   $effect(() => { void live.tick; if (model === undefined) void refreshAttention(); });
@@ -83,6 +86,7 @@
 <aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} data-ap-one={decide ? '' : undefined} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
   {#if decide}<h2 id="mq-h" class="mq-oh">To decide <span class="more" id="mq-n">{dec.length}</span>{#if M}{' '}<span class="more">(the Decide part of {M.label}'s {M.total})</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
   {:else}<h2 id="mq-h" class={of ? 'mq-oh' : 'visually-hidden'}>To do</h2>{/if}
+  {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !of || M}
@@ -105,4 +109,4 @@
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}
-{#if drawing}<div class="todo-wrap" class:todo-wide={!!decide}>{@render rail()}<div class="todo-draw">{@render drawing()}</div></div>{:else}{@render rail()}{/if}
+{#if drawing}<ModelRail side={rail} {drawing} wide={!!decide} />{:else}{@render rail()}{/if}

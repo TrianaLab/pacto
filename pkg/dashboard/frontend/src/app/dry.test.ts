@@ -113,3 +113,54 @@ describe('one rendering per concept', () => {
     expect(files.filter((f) => f.rel !== 'kit/OwnerLine.svelte' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
 });
+
+// A page that draws a model (an isometric scene, a focus drawing or the fleet map) keeps its own actions in the rail beside
+// the model (kit/ModelRail.svelte, the layout kit/TodoRail.svelte lays its list out in, and its acts), as Home and the
+// service page do; an advisory once drew its What to do under the model in a layout of its own. Markup inside the rail, a drawer, a fold, the page header, a disclosure, the figure or a
+// snippet is not the page's action row; anything else that is a button or an action group fails.
+describe('a page with a model keeps its actions in the rail beside it', () => {
+  const MODEL = /<Fig\b[^>]*\biso=|<Focus\b|<FleetMap\b|<IsoStage\b/;
+  const ACTION = /<OpsGroup\b|<AgentPrompt\b|<ApAll\b|<Acts\b|class="[^"]*\b(?:btn|actions)\b[^"]*"|data-act=/g;
+  // the overlays that are no page: the drill draws its cause with the actions in a card of its own beside the drawing, and
+  // Home's last line links to Delivery (Home's own actions sit in the map's rail)
+  // the service builder is the edit mode of the service page: its controls are an editor's palette, toolbar and panels,
+  // never a page's action row
+  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte', 'views/arrives/ServiceBuilder.svelte']);
+  // cut(s, tag): s without each balanced <tag ...>...</tag> block (nested ones included) and each <tag .../>
+  const cut = (s: string, tag: string) => {
+    let out = '', i = 0; const open = new RegExp(`<${tag}\\b`, 'g');
+    for (;;) {
+      open.lastIndex = i; const m = open.exec(s); if (!m) return out + s.slice(i);
+      out += s.slice(i, m.index); let depth = 0; const re = new RegExp(`<${tag}\\b[^>]*?(/?)>|</${tag}>`, 'g'); re.lastIndex = m.index;
+      for (let t; (t = re.exec(s)); ) { if (t[0].startsWith('</')) depth--; else if (!t[1]) depth++; if (!depth) { i = re.lastIndex; break; } }
+      if (depth) return out;
+    }
+  };
+  const cutSnippets = (s: string) => {
+    let out = '', i = 0;
+    for (;;) {
+      const a = s.indexOf('{#snippet', i); if (a < 0) return out + s.slice(i);
+      out += s.slice(i, a); let d = 0; const re = /\{#snippet\b|\{\/snippet\}/g; re.lastIndex = a;
+      for (let t; (t = re.exec(s)); ) { d += t[0] === '{/snippet}' ? -1 : 1; if (!d) { i = re.lastIndex; break; } }
+      if (d) return out;
+    }
+  };
+  const loose = (src: string) => {
+    // the markup without its comments, cut at each comment's start and resumed after its end (a comment may name a button)
+    let s = src.slice(src.lastIndexOf('</script>') + 9).split('<!--').map((p, i) => (i ? p.slice(p.indexOf('-->') + 3) : p)).join('');
+    if (!MODEL.test(s)) return [];
+    for (const t of ['TodoRail', 'ModelRail', 'Drawer', 'Fold', 'PageHeader', 'details', 'Fig']) s = cut(s, t);
+    return [...cutSnippets(s).matchAll(ACTION)].map((m) => m[0]);
+  };
+  it('renders no action outside the rail on any page that draws a model', () => {
+    const bad = files.filter((f) => f.rel.startsWith('views/') && f.rel.endsWith('.svelte') && !NOT_A_PAGE.has(f.rel)).flatMap((f) => loose(f.src).map((a) => `${f.rel}: ${a}`));
+    expect(bad).toEqual([]);
+  });
+  it('catches an action row drawn under the model', () => {
+    expect(loose('<script></script><Fig question="q"><Focus {spec} /></Fig><section><h2>What to do</h2><div class="actions"><a class="btn" href="#">Plan</a></div></section>')).toEqual(['class="actions"', 'class="btn"']);
+    expect(loose('<script></script><TodoRail>{#snippet acts()}<div class="actions"><a class="btn" href="#">Plan</a></div>{/snippet}{#snippet drawing()}<Fig question="q"><Focus {spec} /></Fig>{/snippet}</TodoRail>')).toEqual([]);
+  });
+  it('lays the actions out in the rail: the advisory, the Stage, the found-running service and the golden path', () => {
+    for (const f of ['views/arrives/ViewVuln.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewInferred.svelte', 'views/offerings/ViewGoldenPath.svelte']) expect(src(f), f).toMatch(/<TodoRail\b[^]*\{#snippet acts\(\)\}|<ModelRail\b[^>]*\bacts=/);
+  });
+});
