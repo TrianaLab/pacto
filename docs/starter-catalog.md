@@ -39,6 +39,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
 | `shared-gateway` | golden path | A service with no workload that owns one shared `gateway` |
+| `observability-stack` | golden path | A service with no workload that owns one Grafana LGTM stack and its ten parts, for the services that send to it |
 
 Each offering implements the canonical interface of its name, published
 beside it under `interfaces/<name>`: the core every implementation honours,

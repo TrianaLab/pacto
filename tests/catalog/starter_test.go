@@ -419,7 +419,7 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 18 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 42 ||
+	if kinds[catalogpack.KindOffering] != 18 || kinds[catalogpack.KindTemplate] != 5 || kinds[catalogpack.KindPackage] != 42 ||
 		kinds[catalogpack.KindInterface] != 18 || kinds[catalogpack.KindAdapter] != 24 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}

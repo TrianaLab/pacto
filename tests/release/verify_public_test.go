@@ -113,6 +113,7 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/worker-queue",
 		"starter-catalog trianalab/pacto/catalog/agent-service",
 		"starter-catalog trianalab/pacto/catalog/shared-gateway",
+		"starter-catalog trianalab/pacto/catalog/observability-stack",
 		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql",
 		"starter-catalog trianalab/pacto/catalog/crossplane/bucket",
 		"starter-catalog trianalab/pacto/catalog/crossplane/queue",
