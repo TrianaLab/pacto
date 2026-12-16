@@ -911,7 +911,7 @@
         <p data-cb-live>{#if selN.tmpl}It comes with the golden path {selN.tmpl}: nothing runs until you publish.{:else if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
       <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
-      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}</p>
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => { const nm = selN.name; edit(() => removeNode(c, selN.id)); sel = ''; say(`Removed ${nm}.`); }}>Remove</button>{/if}</p>
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if 'parts' in s && s.parts}<details class="cb-parts"><summary class="t1">{s.text} <span class="more">{s.parts.length} parts</span></summary><ul>{#each s.parts as p (p)}<li class="more">{p}</li>{/each}</ul></details>{:else}<span class="t1">{s.text}</span>{/if}</li>{/each}</ol>{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}

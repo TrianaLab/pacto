@@ -506,12 +506,15 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: s
 }
 
 // The selected block's own code (cold test 3 C12): its definition as the builder holds it, then the change its service
-// makes, in the shared Code view
-export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[]): ReturnType<typeof codeOf> {
+// makes, in the shared Code view; a service's names its owner (team: the one the builder reads when the node carries
+// none), the blocks it uses and the services it calls, beside its interfaces (r5 M8)
+const listed = (k: string, l: unknown[]) => (l.length ? { [k]: l } : {});
+export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[], team = ''): ReturnType<typeof codeOf> {
   const own = n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '') : n, on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id);
   const def = n.kind === 'offering'
     ? { name: n.name, offering: n.offering, ...(own ? { usedBy: own.name } : {}), ...(on ? { attachedTo: on.to === 'env' ? c.env : node(c, on.to)?.name } : {}), values: n.values ?? {} }
-    : { name: n.name, ...(n.owner ? { owner: n.owner } : {}), interfaces: n.ports ?? [] };
+    : { name: n.name, ...(n.owner || team ? { owner: n.owner || team } : {}), ...listed('uses', c.nodes.filter((x) => x.kind === 'offering' && ownerOf(c, x.id) === n.id).map((x) => ({ name: x.name, offering: x.offering ?? '' }))),
+      ...listed('calls', c.edges.filter((e) => e.kind === 'dep' && e.from === n.id).map((e) => node(c, e.to)?.name ?? '').filter(Boolean)), interfaces: n.ports ?? [] };
   const mine = cs.filter((x) => x.name === own?.name), k = codeOf(own?.name ?? n.name, mine);
   return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: n.pub ? 'published block' : 'draft block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
 }

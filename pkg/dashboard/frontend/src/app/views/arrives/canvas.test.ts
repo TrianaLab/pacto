@@ -671,7 +671,12 @@ describe('a block\'s own code (cold test 3 C12)', () => {
     expect(k.title).toBe('orders-db');
     expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
     expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
-    expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\ninterfaces: []');
+    expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\nuses:\n  - name: orders-db\n    offering: postgresql\ninterfaces: []');
+  });
+  it('r5 M8: a service\'s code names its owner and the blocks it uses, beside its interfaces', () => {
+    const c = empty(); const a = svc(c, 'a', { pub: true }); const db = offering(c, 'orders-db', 'postgresql');
+    edge(connect(c, a.id, db.id, PAIRS));
+    expect(blockCodeOf(c, a, [], 'payments').files[0].text).toBe('name: a\nowner: payments\nuses:\n  - name: orders-db\n    offering: postgresql\ninterfaces: []');
   });
 });
 // The builder's details panel for the service it edits (cold test 3 lane J): a service it had that disappears (removed from

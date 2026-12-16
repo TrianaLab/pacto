@@ -292,7 +292,11 @@ describe('Frame', () => {
     await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
     const t = document.querySelector('#dlg-root')!.textContent ?? '';
     expect(t).not.toMatch(/\bOCI\b|GitOps|operator|Read from/);
-    expect(document.querySelector('#dlg-root .agentline')!.textContent).toMatch(/an AI agent/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent).toMatch(/an AI agent/i);
+    // r5 M8: one full stop, no Git or registry paragraph, and the agent's tool said in words before its name
+    expect(t).not.toMatch(/\.\./);
+    expect(t).not.toMatch(/\bGit\b|container registry/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent!.replace(/\s+/g, ' ')).toMatch(/An AI agent connected to Pacto makes the same change with its tool pacto_block_plan/);
     closeDialog();
   });
 });
