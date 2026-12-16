@@ -146,4 +146,47 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('.cb-side h2')).not.toContainText(/Connection (uses|calls)/);
     await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('such as', { timeout: 15_000 });
   });
+  // ── phase 3: public addresses, where a route serves and where the other end runs ──
+  test('[UC-SERVICE-BUILD] edge: r5 B4: a route through a gateway shows its public address in each environment, under the gateway\'s base domain', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
+    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    await expect(view(page).locator('[data-cb-pubaddr]')).toBeVisible({ timeout: 15_000 });
+    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-cb-addr="${env}"] input`), `an editable address in ${env}`).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    const d = await review(page);
+    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' })).toContainText(`https://${SVC}.apps.example.io/`);
+    await d.locator('summary', { hasText: 'Show the change' }).click();
+    await expect(d, 'never a host with no domain').not.toContainText(`${SVC}.edge-gateway`);
+    // and the gateway's own page says its base domain
+    await open(page, '#/services/edge-gateway');
+    await expect(view(page).locator('[data-svc-basedomain]')).toHaveText('base domain apps.example.io', { timeout: 20_000 });
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 phase 1: a route says its gateway\'s sign-off once, under Who publishes', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await pal(page, 'http-route');
+    await named(page, 'http-route').click();
+    await view(page).locator('.cb-side select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
+    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    await view(page).locator('.cb-side select[name="p.visibility"]').selectOption('public', { force: true });
+    const d = await review(page);
+    await expect(d.locator('[data-cf-who]')).toContainText('who do not need to sign');
+    await expect(d.locator('[data-cf-note]'), 'the notes leave the sign-off to Who publishes').not.toContainText('who do not need to sign');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r4 C11: the service page says which environments a route serves and where people open it', async ({ page }) => {
+    await open(page, '#/services/bookings-api');
+    const row = view(page).locator('#svc-infra li', { has: page.locator('a', { hasText: /^edge-gateway$/ }) });
+    await expect(row.locator('.s')).toContainText('serves dev and staging', { timeout: 20_000 });
+    await expect(row.locator('.s')).toContainText('https://bookings-api.apps.example.io/');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 rule c: connecting to a service that runs in none of the service\'s environments warns at once with the fix', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('bookings-search');
+    await view(page).locator('[data-cb-palsvc="bookings-search"]').click();
+    await named(page, SVC).focus(); await page.keyboard.press('Enter');
+    await named(page, 'bookings-search').focus(); await page.keyboard.press('Enter');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`bookings-search runs only in dev and staging and ${SVC} in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run bookings-search in test and prod.`, { timeout: 15_000 });
+  });
 });
