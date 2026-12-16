@@ -100,7 +100,7 @@ func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
 	if why != "" {
 		return bad(why)
 	}
-	if pv := mapValue(root, "pactoVersion"); pv != nil {
+	if pv := contract.MapValue(root, "pactoVersion"); pv != nil {
 		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < 4 {
 			pv.Value = "2.4"
 		}
@@ -162,7 +162,7 @@ func environmentValues(root *yaml.Node, files map[string][]byte, name string, a 
 
 // raiseVersion raises service.version's minor.
 func raiseVersion(root *yaml.Node, name string) error {
-	ver := mapValue(mapValue(root, "service"), "version")
+	ver := contract.MapValue(contract.MapValue(root, "service"), "version")
 	v, err := semver.NewVersion(valueOr(ver))
 	if err != nil {
 		return refusal.New(refusal.ArgumentInvalid, "name", "the published contract of "+name+" declares no service.version Pacto can raise")
@@ -178,25 +178,12 @@ func valueOr(n *yaml.Node) string {
 	return n.Value
 }
 
-// mapValue is the value of key in mapping m, nil when absent.
-func mapValue(m *yaml.Node, key string) *yaml.Node {
-	if m == nil || m.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
-}
-
 // valueOf is the scalar under key in mapping m, "" when absent.
-func valueOf(m *yaml.Node, key string) string { return valueOr(mapValue(m, key)) }
+func valueOf(m *yaml.Node, key string) string { return valueOr(contract.MapValue(m, key)) }
 
 // seqOf is the sequence under key in root, added empty when absent.
 func seqOf(root *yaml.Node, key string) *yaml.Node {
-	if s := mapValue(root, key); s != nil {
+	if s := contract.MapValue(root, key); s != nil {
 		return s
 	}
 	s := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}

@@ -10,6 +10,7 @@
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { api } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
+  import { UNSAVED } from '../../kit/vocab.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
   import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
@@ -71,7 +72,7 @@
 
 {#if said && !sentences.length}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
 {#if map && d && (sentences.length || flow.published.length || flow.plans.length)}
-  <div class="bk-bar" role="region" aria-label="Unsaved changes" data-bk-bar={sentences.length}>
+  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={sentences.length}>
     {#snippet edit()}<p class="bk-n"><b>{plural(sentences.length, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
     {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: plural(sentences.length, 'unsaved change'), change }]} primary onasked={asked} /></p>{/if}
