@@ -465,9 +465,12 @@ steps:
     title: WAL objects land in backups and no part's variable reaches a workload
     context: {step: backups}
     do:
+      # The CloudNativePG Cluster takes the name of the PostgreSQL resource.
+      - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db", -o, "jsonpath={.items[0].metadata.name}"]
+        save: GRAFANA_DB
       - platformJQ:
-          run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db", -o, json]
-          filter: '.items[0].status.backup.lastWALArchived // .items[0].status.backup.lastArchived // empty | length > 0'
+          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_DB}", -o, json]
+          filter: 'any(.status.conditions[]?; .type == "ContinuousArchiving" and .status == "True")'
           wait: 600s
         because: the Grafana database archives WAL objects to the bucket backups
       - platformJQ:
@@ -501,7 +504,9 @@ steps:
       - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.endpoint}"]
         expect: {equals: "${OTLP}"}
         because: checkout's rendered endpoint is the stack's signed endpoints.otlp
-      - run: [kubectl, -n, "${OTHER_NS}", get, svc, -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].metadata.name}"]
+      # The OpenTelemetry Operator serves the collector of the Observability
+      # resource NAME as Service NAME-collector.
+      - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].metadata.name}-collector"]
         save: COLLECTOR
       - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.auth.serviceAccount}"]
         expect: {matches: ['^checkout-otlp-staging-[0-9a-f]{8}$']}
@@ -513,8 +518,10 @@ steps:
     title: signals from the hub's namespace environment arrive under payments.checkout
     context: {step: signals, environment: namespace}
     do:
-      - run: [kubectl, -n, "${APP_NS}", get, svc, -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/serves=otlp", -o, "jsonpath={.items[0].metadata.name}"]
-        save: {var: STACK_BASE, regex: '^(\S+)-otlp$'}
+      # lgtm names its releases BASE-<part>: its ingest collector's release
+      # BASE-ingest gives BASE.
+      - run: [kubectl, -n, "${APP_NS}", get, deploy, -l, app.kubernetes.io/name=opentelemetry-collector, -o, 'jsonpath={.items[0].metadata.labels.app\.kubernetes\.io/instance}']
+        save: {var: STACK_BASE, regex: '^(\S+)-ingest$'}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-tempo", local: "${LOCAL_TEMPO_PORT}", remote: "3200"}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-loki", local: "${LOCAL_LOKI_PORT}", remote: "3100"}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-mimir-query-frontend", local: "${LOCAL_MIMIR_PORT}", remote: "8080"}
@@ -576,7 +583,7 @@ steps:
           namespace: ${OTHER_NS}
           name: reach-db
           image: ${CURL_IMG}
-          script: '! curl -s --max-time 5 telnet://${STACK_BASE}-grafana-db-rw.${APP_NS}.svc:5432'
+          script: '! curl -s --max-time 5 telnet://${GRAFANA_DB}-rw.${APP_NS}.svc:5432'
         because: the NetworkPolicy keeps team-b's pods away from obs-platform's database
       # Removing checkout's same-environment entry cuts its next export.
       - use: stack
