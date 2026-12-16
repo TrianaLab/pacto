@@ -1004,6 +1004,17 @@ func TestUnrecordedStageRaisesNoQuestionlessPromote(t *testing.T) {
 	if err := e.reconcileStage("payments-prod"); err == nil || !strings.Contains(err.Error(), "not recorded") || len(e.ops()) != 0 {
 		t.Fatalf("promote raised on an unrecorded Stage: %v %d", err, len(e.ops()))
 	}
+	// A Stage block recorded at the name with another UID is the block's
+	// Stage, not one waiting for the state write: it is not read unknown.
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[],"stageBlocks":[{"block":"payments-prod","namespace":"` + ns + `","name":"payments-prod","uid":"other"}]}`
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err != nil && strings.Contains(err.Error(), "not recorded") {
+		t.Fatalf("a Stage block's Stage read as unrecorded: %v", err)
+	}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[]}`
+	must(t, e.c.Update(t.Context(), cm))
 	op := opObj("p1", delivery.TypePromote, dA, dB, bot)
 	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, e.getStage().Spec)
 	must(t, e.c.Create(t.Context(), op))
