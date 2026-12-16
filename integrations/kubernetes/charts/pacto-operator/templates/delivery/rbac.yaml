@@ -197,6 +197,12 @@ rules:
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
     verbs: [list]
+  # It reads whether the environment's composite (a kind of the Pacto
+  # catalog, VCluster included) is gone before it deletes that namespace;
+  # unread, the delete waits out the whole bound.
+  - apiGroups: [catalog.pacto.trianalab.io]
+    resources: ["*"]
+    verbs: [get]
   {{- end }}
   {{- end }}
 ---
