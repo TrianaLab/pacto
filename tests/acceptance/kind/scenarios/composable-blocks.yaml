@@ -102,10 +102,13 @@ templates:
     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:service-account-issuer-discovery}
     subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: system:unauthenticated}]
   # The shared gateway: one public Gateway every route of the stack attaches to.
+  # Its own listener serves edge.obs.DOMAIN with the certificate edge-cert;
+  # each route of the stack adds a listener for its host with its own.
   shared-gateway-values: |
     configurations:
       - {name: gateway, ref: "${ref:gateway}", configuration: provisioning, required: true,
-         values: {class: public, listeners: [{protocol: https, port: 443, hostname: "*.obs.${DOMAIN}"}]}}
+         values: {class: public, tls: {certificate: edge-cert}, listeners: [{protocol: https, port: 443, hostname: "edge.obs.${DOMAIN}"}]}}
+      - {name: edge-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "edge.obs.${DOMAIN}", issuer: e2e-ca}}
   # obs-platform's configurations: the golden path's eleven with this run's
   # hosts, CA and identity provider; allow names checkout in each
   # environment kind once the owner admits it (allow).
