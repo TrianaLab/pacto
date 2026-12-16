@@ -346,7 +346,7 @@ not_installed() { mk -n "$APP_NS" get operation "$PROV" -o json | jq -e '[.statu
 eventually 60 not_installed || fail "$PROV does not read ProducerNotInstalled: $(mk -n "$APP_NS" get operation "$PROV" -o jsonpath='{.status.plan}')"
 PK_VALUES="$(jq -nc --arg p "$PROVIDER_KUBERNETES" --arg m "$M_UID" '{type: "provider", package: $p, install: [{member: $m}]}')"
 PK_DIGEST="$(publish_producer provider-kubernetes "$PK_VALUES" --version 1.4.1)"
-eventually 200 healthy mk providers.pkg.crossplane.io provider-kubernetes || fail "provider-kubernetes never read Healthy on the member"
+infra "Crossplane on the member fetches provider-kubernetes from xpkg.crossplane.io" package_healthy mk providers.pkg.crossplane.io provider-kubernetes
 sed "s/CROSSPLANE_NAMESPACE/$NS/; s/SERVICE_NAMESPACE/$APP_NS/" "$FIX/member/provider-kubernetes.yaml" | mk apply -f - >/dev/null
 mk delete "$COMP" kube-secret >/dev/null || fail "deleting the changed kube-secret Composition failed"
 cleared() { ! not_installed || [ "$(mk -n "$APP_NS" get operation "$PROV" -o jsonpath='{.status.phase}')" = Concluded ]; }

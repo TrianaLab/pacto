@@ -144,8 +144,7 @@ jq -e '.needsPerson // [] | index("ProducerNeedsPerson")' "$WORK/plan-provider-k
   || fail "the plan of producer/provider-kubernetes does not ask a person (ProducerNeedsPerson): $(jq -c .needsPerson "$WORK/plan-provider-kubernetes.json")"
 accepted() { kubectl -n "$NS" get configmap "$INSTALLER-accepted" -o jsonpath='{.data.packages}' | grep -qxF "$1"; }
 eventually 60 accepted "$PROVIDER_KUBERNETES" || fail "the operator never accepted $PROVIDER_KUBERNETES: $(kubectl -n "$NS" get configmap "$INSTALLER-accepted" -o jsonpath='{.data}')"
-eventually 200 healthy kubectl providers.pkg.crossplane.io provider-kubernetes \
-  || fail "provider-kubernetes never read Healthy: $(kubectl get providers.pkg.crossplane.io provider-kubernetes -o jsonpath='{.status}' 2>&1)"
+infra "Crossplane fetches provider-kubernetes from xpkg.crossplane.io" package_healthy kubectl providers.pkg.crossplane.io provider-kubernetes
 prov="$(kubectl get providers.pkg.crossplane.io provider-kubernetes -o json --show-managed-fields)"
 jq -e --arg p "$PROVIDER_KUBERNETES" '.spec.package == $p and .spec.skipDependencyResolution == true and .spec.runtimeConfigRef.name == "pacto-provider-kubernetes"' \
   <<<"$prov" >/dev/null || fail "the Provider is not pinned, with dependency resolution off, on pacto-provider-kubernetes: $(jq -c .spec <<<"$prov")"
