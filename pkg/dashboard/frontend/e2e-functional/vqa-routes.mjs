@@ -4,6 +4,7 @@ import { real } from './names.mjs';
 // ?variant= explorations and the ?demo= ?load= ?org= fixture switches, which only the demo engine reads. Every
 // route-map.yaml route is one of them, so its `dashboard:` hash is in REAL_ROUTES too. ROUTES is the set the run uses.
 export const MOCK_ROUTES = `#/
+#/?show=all
 #/audit
 #/audit?act=promoted&range=7d
 #/audit?range=custom&from=2026-11-18T00:00&to=2026-11-19T23:59

@@ -16,6 +16,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import FleetMap from '../../map/FleetMap.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
+  import { keptFold } from '../../kit/keep.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
@@ -60,7 +61,7 @@
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
 <TodoRail model={T} of={{ name: m.name, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
-<details class="fold" id="o-more" open={p.get('more') === '1'}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
+<details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <section class="sec"><h2>Every service it owns</h2>
   <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>

@@ -50,6 +50,7 @@
   import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
+  import { keyName } from '../../data/api/findings.ts';
   import { attention, todoOf, nextOf } from '../../data/attention.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
@@ -128,7 +129,7 @@
   // the service's cost row in each currency its OpenCost sources report; Unknown when no source reads it or no row names it
   const costRows = $derived.by(() => {
     const why = 'pods labelled pacto.trianalab.io/service=' + m.name, c = m.cost;
-    const row = (c?.items ?? []).find((r) => !r.unknown && (r.key === m.key || r.key.replace(/^service:/, '').split('/').pop() === m.name));
+    const row = (c?.items ?? []).find((r) => !r.unknown && (r.key === m.key || keyName(r.key.replace(/^service:/, '')) === m.name));
     const am = row?.amounts ?? [];
     if (!am.length) return [[`Workloads of ${m.name}`, null, why]] as [string, number | null, string, string?, string?][];
     const srcOf = (cur: string) => (c?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');

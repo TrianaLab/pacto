@@ -10,6 +10,7 @@
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
   import TodoRail from '../kit/TodoRail.svelte';
+  import { camKey, keptCam, keepCam } from '../kit/keep.ts';
   import FleetTable from './FleetTable.svelte';
   import { neighbourhood } from '../iso/scenes.ts';
   import { scene, type St } from '../iso/geo.ts';
@@ -135,11 +136,15 @@
     return best;
   };
   const groupAt = (sx: number, sy: number) => { if (level(gapOf(cam.view.k)) > 0) return null; const [wx, wy] = toWorld(cam.view, sx, sy); return circleAt(store.answer?.groups ?? [], wx, wy); };
-  function flyToGroup(g: MapGroup) { cam.go(viewFor(vp, g.x, g.y, clampK(Math.max(Math.min((vp.w - 80) / (2 * g.r), (vp.h - 120) / (2 * g.r)), kForGap(L1 * 1.3)), fitk))); request(); }
+  function flyToGroup(g: MapGroup) { moved = true; cam.go(viewFor(vp, g.x, g.y, clampK(Math.max(Math.min((vp.w - 80) / (2 * g.r), (vp.h - 120) / (2 * g.r)), kForGap(L1 * 1.3)), fitk))); request(); }
   const groupMatch = (g: MapGroup) => { const s = g.match?.services, d = g.match?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; };
 
   const request = () => { if (!raf && cv) raf = requestAnimationFrame(frame); };
-  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); }
+  // the camera this page keeps for this grouping and scope (kit/keep.ts): a move the reader made is kept once it settles,
+  // Fit forgets it, and a reload lands where the reader left the map
+  const mapKey = () => camKey(`map:${groupBy}|${scopeKey}`);
+  let moved = false;
+  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view); } }
   function groupsInView() {
     const a = store.answer;
     if (!a?.groups) return [];
@@ -212,15 +217,16 @@
   // a new grouping or scope starts on the Groups level: a team's scope grouped by team is one group, whose fit alone would land on its services
   function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
   // Fit and the Whole fleet crumb (whole) land on the Groups level where the fit of what is drawn would land closer
-  function fit(whole = false) { const b = drawnBounds(); if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
+  function fit(whole = false) { keepCam(mapKey(), null); const b = drawnBounds(); if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (an animated move restarted by every wheel event kept a sliver of each step)
-  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { cam.go(zoomAt(cam.view, sx, sy, f, fitk), animate); request(); }
+  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { moved = true; cam.go(zoomAt(cam.view, sx, sy, f, fitk), animate); request(); }
   // the zoom buttons say where they leave the view (a canvas change no one can read otherwise); zoom out stops at its floor
   let zoomSaid = $state(''), atFloor = $state(false);
   function zoomBtn(f: number) { const k = zoomAt(cam.view, vp.w / 2, vp.h / 2, f, fitk).k; zoomBy(f); zoomSaid = `zoom ${Math.round((k / fitk) * 100)}% of the whole fleet`; }
   function ladder(l: number) {
     const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
+    moved = true;
     cam.go(viewFor(vp, cx, cy, l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target)));
     request();
   }
@@ -239,6 +245,7 @@
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     cam.set({ k: cam.view.k, tx: drag.tx + dx, ty: drag.ty + dy });
+    moved = true;
     request();
   }
   function upPtr(e: PointerEvent) {
@@ -265,11 +272,11 @@
     if (k === '+' || k === '=') zoomBy(1.5);
     else if (k === '-') zoomBy(1 / 1.5);
     else if (k === '0') fit();
-    else if (k.startsWith('Arrow')) { const v = cam.view; cam.set({ k: v.k, tx: v.tx + (k === 'ArrowLeft' ? P : k === 'ArrowRight' ? -P : 0), ty: v.ty + (k === 'ArrowUp' ? P : k === 'ArrowDown' ? -P : 0) }); request(); }
+    else if (k.startsWith('Arrow')) { moved = true; const v = cam.view; cam.set({ k: v.k, tx: v.tx + (k === 'ArrowLeft' ? P : k === 'ArrowRight' ? -P : 0), ty: v.ty + (k === 'ArrowUp' ? P : k === 'ArrowDown' ? -P : 0) }); request(); }
     else return;
     e.preventDefault();
   }
-  function miniDown(e: PointerEvent) { const t = miniT; if (!t) return; cam.go(viewFor(vp, (e.offsetX - t.ox) / t.s, (e.offsetY - t.oy) / t.s, cam.view.k)); request(); }
+  function miniDown(e: PointerEvent) { const t = miniT; if (!t) return; moved = true; cam.go(viewFor(vp, (e.offsetX - t.ox) / t.s, (e.offsetY - t.oy) / t.s, cam.view.k)); request(); }
 
   // the answer for the grouping and the scope of the address; a new grouping or scope fits the fleet once, a new snapshot keeps the view
   let fitted = '';
@@ -281,7 +288,7 @@
       rev++;
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
-      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
+      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(keptCam(mapKey()) ?? fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });
@@ -295,7 +302,9 @@
   }
   $effect(() => { void pick; if (store.answer) untrack(flyToPick); });
   $effect(() => { void lens; void only; void gaps; void sec; void inf; request(); });
-  $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
+  // full screen on or off fits the fleet again; the first run keeps a camera the reader left on this page
+  let fsRun = 0;
+  $effect(() => { void fs; const first = !fsRun++; requestAnimationFrame(() => { resize(); if (!(first && keptCam(mapKey()))) fit(); }); });
 
   // the bench (window.__perf.bench): frames zooming from the fitted fleet into its largest group and back, timed per
   // level; with a service in focus, the time to lay out its 3D neighbourhood

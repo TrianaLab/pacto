@@ -518,3 +518,58 @@ test.describe('UC-HOME rebuilt', () => {
     if (await other.count()) await expect(other.locator('[data-fix]'), 'never a Fix the dashboard cannot carry out').toHaveCount(0);
   });
 });
+
+// A reload keeps the view (#452): the overview's choices and the folds a reader opened stay in the address, and the map's
+// camera in the tab's session, keyed by the page; Fit and another page or entity start fresh.
+test.describe('the view a page keeps', () => {
+  const level = (page: Page) => view(page).locator('#ladder [aria-current=step]').getAttribute('data-l');
+  test('[UC-HOME] happy: a reload keeps the map\'s camera, the overview\'s choices and the folds a reader opened', async ({ page }) => {
+    await open(page, '#/');
+    await view(page).getByRole('button', { name: 'Team', exact: true }).click();
+    await expect(page).toHaveURL(/group=team/);
+    await view(page).getByRole('button', { name: 'Expected', exact: true }).click();
+    await expect(page).toHaveURL(/layer=expected/);
+    // the framing this address opens on, which Fit comes back to
+    await page.reload();
+    await settled(page);
+    await expect(view(page).locator('#ladder [aria-current=step]')).toBeVisible();
+    const start = await level(page);
+    // this framing stands on a level past Groups: zooming out leaves it
+    for (let i = 0; i < 3; i++) await view(page).locator('#zout:not([disabled])').click();
+    await expect.poll(() => level(page), { message: 'zoomed out a level' }).not.toBe(start);
+    // the glide settles before the level is read: two reads a moment apart agree
+    let lv: string | null = null;
+    await expect.poll(async () => { const a = await level(page); await page.waitForTimeout(400); const b = await level(page); lv = b; return a === b; }).toBe(true);
+    const fold = view(page).locator('#ov-ext');
+    await fold.locator(':scope > summary').click();
+    await expect(fold).toHaveAttribute('open', '');
+    await page.reload();
+    await settled(page);
+    await expect(page, 'the overview\'s choices stay in the address').toHaveURL(/group=team/);
+    await expect(page).toHaveURL(/layer=expected/);
+    await expect.poll(() => level(page), { message: 'the camera is where the reader left it' }).toBe(lv);
+    await expect(view(page).locator('#ov-ext'), 'the fold the reader opened stays open').toHaveAttribute('open', '');
+    // Fit forgets the camera: the next reload opens on the address's own framing
+    await view(page).locator('#zfit').click();
+    await page.reload();
+    await settled(page);
+    await expect.poll(() => level(page)).toBe(start);
+  });
+  const cam = (page: Page) => view(page).locator('.iso-stage g.vp').first().getAttribute('transform');
+  const FRAMED = 'translate(0,0) scale(1.000)';
+  for (const [what, a, b] of [['a service page', '#/services/payments-service', '#/services/orders-service'], ['an offering', '#/offerings/postgresql', '#/offerings/s3-bucket']] as const) {
+    test(`[UC-HOME] edge: a reload keeps the model's camera on ${what}, and another one starts framed`, async ({ page }) => {
+      await open(page, a);
+      await expect.poll(() => cam(page)).toBe(FRAMED);
+      await view(page).locator('.iso-stage [data-z="1.25"]').first().click();
+      await view(page).locator('.iso-stage [data-z="1.25"]').first().click();
+      const zoomed = await cam(page);
+      expect(zoomed, 'the camera moved').not.toBe(FRAMED);
+      await page.reload();
+      await settled(page);
+      await expect.poll(() => cam(page), { message: 'the reload keeps the camera' }).toBe(zoomed);
+      await open(page, b);
+      await expect.poll(() => cam(page), { message: 'another entity does not inherit it' }).toBe(FRAMED);
+    });
+  }
+});
