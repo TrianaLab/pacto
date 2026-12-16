@@ -256,7 +256,11 @@ pacto block drafts [flags]
 
 ### `pacto block get`
 
-Reads one published block. --detail schema explains its fields instead, from
+Reads one published block: its kind, parameters, outputs, requirements and
+setup steps, the needs of its schema (each sibling configuration it needs, by
+path and offering) and what its interface serves (each name with its protocol,
+port, the need that routes it and the path of its allow list). --detail schema
+explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
@@ -368,6 +372,11 @@ declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering,
 golden-path, producer, environment-offering or adoption; the name is the
 block's.
+
+A service plan also names the parts of each head (the configurations a head
+needs, folded under it) and each required need a configuration leaves empty,
+with the call that fills it: the configuration to add (name=ref) and the
+value to set (configuration.path=name).
 
 A producer takes its spec fields as values (type, package pinned by digest,
 dependencies, install, identity, hosted) and resolves each member it installs

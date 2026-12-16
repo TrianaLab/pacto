@@ -231,6 +231,11 @@ type Plan struct {
 	// RemoveParts, set when the plan drops a head no use needs, proposes
 	// the parts only it used (removedHeads); nil for none.
 	RemoveParts *PartRemoval
+	// Parts are, on a service plan, the parts of each head (PartsOf), by
+	// head, sorted; Slots the required needs its configurations leave
+	// unset, each with the call that fills it.
+	Parts map[string][]string
+	Slots []EmptySlot
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
@@ -584,6 +589,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		used := k.uses(ctx, planned)
 		planned.Impact = append(planned.Impact, used.impact...)
 		planned.Refusals = append(planned.Refusals, used.refusals...)
+		k.planSlots(ctx, &planned)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal

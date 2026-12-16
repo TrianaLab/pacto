@@ -207,7 +207,9 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		if env != "" {
 			who += " in " + env
 		}
-		out.refusals = append(out.refusals, *refusal.New(refusal.UseNotAllowed, at, u.Service+" does not allow "+who))
+		r := refusal.New(refusal.UseNotAllowed, at, u.Service+" does not allow "+who)
+		r.Next = allowNext(got, u, c.Service.Domain, cmp.Or(c.Service.Name, p.Name), env)
+		out.refusals = append(out.refusals, *r)
 		return
 	}
 	out.pins[v] = got.digest
@@ -216,6 +218,21 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
 			"route "+cfg.Name+" is public through gateway "+u.Service+", which names no tls.certificate: attach a certificate to "+u.Service+", or make the route internal"))
 	}
+}
+
+// allowNext is the draft that admits service of domain, refused in env, on
+// the configuration got: the entry its allow list takes, with env after @
+// when the use u reaches another environment. nil when got serves only its
+// own service or the consumer names no domain, as no entry admits either.
+func allowNext(got servedConfig, u UseValue, domain, service, env string) *refusal.Next {
+	if got.serve.Allow == "" || domain == "" {
+		return nil
+	}
+	entry := domain + "/" + service
+	if u.Environment != "" && u.Environment != env {
+		entry += "@" + env
+	}
+	return &refusal.Next{Draft: string(KindService) + "/" + u.Service, Set: got.cfg.Name + "." + got.serve.Allow + "+=" + entry}
 }
 
 // admitted reports whether the serving configuration got admits the
@@ -274,14 +291,25 @@ func Admits(serve contract.InterfaceServe, values map[string]any, provider, doma
 	case "":
 		return service == provider
 	}
+	_, ok := Admitting(serve, values, domain, service, consumerEnv, providerEnv)
+	return ok
+}
+
+// Admitting is the first entry of the allow list at serve.Allow in values
+// that admits service of domain running in consumerEnv to use it in
+// providerEnv (see [Admits]); false when none does.
+func Admitting(serve contract.InterfaceServe, values map[string]any, domain, service, consumerEnv, providerEnv string) (AllowEntry, bool) {
 	list, _ := valueAt(values, strings.Split(serve.Allow, "."))
 	items, _ := list.([]any)
-	return slices.ContainsFunc(items, func(item any) bool {
+	for _, item := range items {
 		s, _ := item.(string)
 		e, err := ParseAllowEntry(s)
-		return err == nil && e.Domain == domain && e.Service == service &&
-			(e.Environment == "" && consumerEnv == providerEnv || e.Environment != "" && e.Environment == consumerEnv)
-	})
+		if err == nil && e.Domain == domain && e.Service == service &&
+			(e.Environment == "" && consumerEnv == providerEnv || e.Environment != "" && e.Environment == consumerEnv) {
+			return e, true
+		}
+	}
+	return AllowEntry{}, false
 }
 
 // familyGateway is the interface family whose served name a public route

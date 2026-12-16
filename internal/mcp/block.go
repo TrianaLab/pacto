@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -141,6 +142,10 @@ type blockView struct {
 	Produces  []block.Output      `json:"produces,omitempty"`
 	Requires  []block.Requirement `json:"requires,omitempty"`
 	Setup     []string            `json:"setup,omitempty"`
+	// Needs and Serves are, in pacto_block_get's summary, the needs of the
+	// block's schema and the names its interface serves.
+	Needs  []block.Need              `json:"needs,omitempty"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty"`
 }
 
 func viewOfBlock(b block.Block) blockView {
@@ -331,7 +336,9 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_get",
 		Annotations: readOnly(true),
-		Description: "Read one published block by its pinned reference: its kind, outputs, requirements and setup providers. " +
+		Description: "Read one published block by its pinned reference: its kind, outputs, requirements, setup providers, needs (each sibling " +
+			"configuration its schema needs, by path and offering) and serves (each name its interface serves, with protocol, port, the need " +
+			"that routes it and the path of its allow list). " +
 			"detail answers one view instead: schema (its fields, one page at a time in the schema's order, each with its type, bounds, default, " +
 			"deprecation, the field it binds to and its reference page; path narrows the page to one field and the fields under it, and a page's " +
 			"nextCursor passed as cursor with the same ref and path reads the next), input_schema (the JSON Schema of the values a consumer " +
@@ -728,6 +735,7 @@ func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest
 	}
 	v := viewOfBlock(b)
 	v.Setup = idx.Providers
+	v.Needs, v.Serves = bm.Kernel.NeedsAndServes(ctx, b)
 	return v, nil
 }
 

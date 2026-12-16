@@ -74,6 +74,8 @@ type Refusal struct {
 	Closest string `json:"closest,omitempty"`
 	CLI     string `json:"cli"`
 	MCP     string `json:"mcp,omitempty"`
+	// Next, when set, is the exact call that clears the refusal.
+	Next *Next `json:"next,omitempty"`
 	// bare is Message without the cause WithCause appended; caused marks it
 	// set. Served answers bare and fixed words for the cause.
 	bare   string
@@ -90,6 +92,16 @@ func (r *Refusal) WithCause(err error) *Refusal {
 		r.Message += ": " + err.Error()
 	}
 	return r
+}
+
+// Next is the exact call that clears a refusal or fills an empty slot:
+// the draft to plan (a block, kind/name), the value to set on it (a
+// dotted path, = to set, += to append to a list) and the configuration
+// to add first (name=ref). Each is empty when the call needs none.
+type Next struct {
+	Draft                string `json:"draft,omitempty"`
+	Set                  string `json:"set,omitempty"`
+	AddConfigurationRefs string `json:"add_configuration_refs,omitempty"`
 }
 
 // Error is "path: message", or the message alone when the refusal names no

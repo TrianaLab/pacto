@@ -151,3 +151,12 @@ func checkPlanAgain(t *testing.T, s *mcpsdk.ClientSession, name any, rest *restC
 		t.Errorf("%s: answered again under the cap, it names no call that answers it whole: %+v", name, c)
 	}
 }
+
+// TestBlockPlanStackWithinBudget: the plan of an eleven-configuration
+// stack answers whole, parts included, within pacto_block_plan's row.
+func TestBlockPlanStackWithinBudget(t *testing.T) {
+	res := blockCall(t, stackServer(t, stackDecl(stackValues, "")), "pacto_block_plan", map[string]any{"kind": "service", "name": "obs-platform"})
+	if res.IsError || answerBytes(res) > planBudget(t) || planCapped(t, res) != nil || !strings.Contains(contentText(res), `"parts":`) {
+		t.Fatalf("%d bytes of %d: %s", answerBytes(res), planBudget(t), contentText(res))
+	}
+}

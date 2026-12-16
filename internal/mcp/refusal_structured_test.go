@@ -305,9 +305,12 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // canvas's ordered publish (intent_digests, resume_from and change_set on
 // pacto_block_publish) and inline interfaces in the start keys over that
 // measure 505.0 KB; the starter-catalog end-to-end codes (DataKept and
-// the delete-data arguments) over that measure 505.5 KB; the ceiling keeps
-// about 0.9 KB of headroom.
-const toolsListCeiling = 506_400
+// the delete-data arguments) over that measure 505.5 KB; the composable
+// blocks' codes (UseNotAllowed, OfferingClaimsDirectly, HostsDisagree), the
+// needs and serves pacto_block_get answers and the consumers of
+// pacto_fleet_get over that measure 508.9 KB; the ceiling keeps about 0.9 KB
+// of headroom.
+const toolsListCeiling = 509_800
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
