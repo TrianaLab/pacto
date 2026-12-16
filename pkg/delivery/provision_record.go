@@ -185,7 +185,7 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 	if got := ProvisionPlanDigest(plan.Changes); got != op.Spec.Params.PlanDigest {
 		return ProvisionIntent{}, fmt.Errorf("the changes of %s (%s) are not the ones it was approved for (%s)", op.Metadata.Name, short(got), short(op.Spec.Params.PlanDigest))
 	}
-	reqs, unknown := provisionRequests(to, plan.Environment)
+	reqs, unknown := stageRequests(to, svc, plan.Environment)
 	p := ProvisionIntent{Cluster: cluster, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Environment: plan.Environment,
 		Service: svc, Revision: cmp.Or(op.Spec.Params.To, to.ContractRef, plan.Revision), PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	for _, c := range plan.Changes {

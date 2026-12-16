@@ -535,6 +535,27 @@ func TestPartRouteRendersBackendFromServes(t *testing.T) {
 	}
 }
 
+// TestPartRouteBackendNamesTheHeadAsPlanned: the claim a part route sends
+// to is the name the plan gives the head, from the Stage's service
+// identity, even when the contract names another domain.
+func TestPartRouteBackendNamesTheHeadAsPlanned(t *testing.T) {
+	to := servingStack()
+	to.Bundle.Contract.Service.Domain = "platform"
+	var head string
+	for _, c := range planProvision(Revision{}, to, nil).Changes {
+		if c.Configuration == "lgtm" {
+			head = c.Name
+		}
+	}
+	reqs, _ := stageRequests(to, ServiceRef{Name: "invoices"}, "staging")
+	if got := reqs["ingest-route"].values["backend"].(map[string]any)["claim"]; head == "" || got != head {
+		t.Fatalf("backend claim %v, planned head %q", got, head)
+	}
+	if reqs, _ := stageRequests(Revision{Digest: c2}, ServiceRef{Name: "invoices"}, "staging"); reqs != nil {
+		t.Fatalf("an unreadable revision: %+v", reqs)
+	}
+}
+
 // TestHeadRouteKeepsInterfacePorts: a route that is no part takes its port
 // from the interface it names, with no backend, even one it wrote itself.
 func TestHeadRouteKeepsInterfacePorts(t *testing.T) {

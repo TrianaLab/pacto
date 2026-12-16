@@ -435,8 +435,8 @@ func moved(old, cur *request) bool {
 // nothing and says why in Unknown.
 func PlanProvision(in ProvisionInput) ProvisionPlan {
 	p := ProvisionPlan{Environment: in.Environment, Revision: in.To.ContractRef}
-	from, fromUnknown := provisionRequests(in.From, in.Environment)
-	to, toUnknown := provisionRequests(in.To, in.Environment)
+	from, fromUnknown := stageRequests(in.From, in.Service, in.Environment)
+	to, toUnknown := stageRequests(in.To, in.Service, in.Environment)
 	if p.Unknown = append(fromUnknown, toUnknown...); from == nil || to == nil {
 		return p
 	}
@@ -561,6 +561,15 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 	}
 	routeBackends(out, c.Service.Domain, c.Service.Name, env)
 	return out, unknown
+}
+
+// stageRequests is provisionRequests of rev with each part route's backend
+// naming its head as the plan names the head's resource: by the Stage's
+// service identity svc, which may name another domain than the contract.
+func stageRequests(rev Revision, svc ServiceRef, env string) (map[string]*request, []string) {
+	reqs, unknown := provisionRequests(rev, env)
+	routeBackends(reqs, svc.Domain, svc.Name, env)
+	return reqs, unknown
 }
 
 // routeBackends sets, in each route a serves[].route of another request of
