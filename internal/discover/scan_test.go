@@ -107,3 +107,33 @@ func TestScanLibraryChart(t *testing.T) {
 		t.Fatalf("library %v, %v", sc.Library, err)
 	}
 }
+
+// Candidates are the Dockerfile and chart folders, less any inside another.
+func TestScanCandidates(t *testing.T) {
+	sc, err := Dir(writeFiles(t, map[string]string{
+		"svc/a/Dockerfile": "FROM scratch\n", "svc/a/worker/Dockerfile": "FROM scratch\n",
+		"svc/b/Chart.yaml": "apiVersion: v2\nname: b\nversion: 0.1.0\n",
+	}))
+	if err != nil || !slices.Equal(sc.Candidates(), []string{"svc/a", "svc/b"}) {
+		t.Fatalf("candidates %v, %v", sc.Candidates(), err)
+	}
+}
+
+// A cluster URL in chart values is a dependency named by its value key, and
+// a dotted object of an API group is listed with its source.
+func TestScanValuesDependencyAndObjects(t *testing.T) {
+	sc, err := Dir(writeFiles(t, map[string]string{
+		"chart/Chart.yaml":  "apiVersion: v2\nname: c\nversion: 0.1.0\n",
+		"chart/values.yaml": "api:\n  url: http://ledger.money.svc.cluster.local:8080\n  password: http://secret:1\n",
+		"db.yaml":           "apiVersion: platform.example.org/v1\nkind: Bucket\nmetadata: {name: files}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sc.Dependencies("c"); !slices.Equal(got, []Finding{{Name: "ledger", Where: "chart/values.yaml:2, value url"}}) {
+		t.Errorf("dependencies %+v", got)
+	}
+	if got := sc.Objects(); !slices.Equal(got, []Object{{Group: "platform.example.org", Kind: "Bucket", Name: "files", Source: "db.yaml:2"}}) {
+		t.Errorf("objects %+v", got)
+	}
+}

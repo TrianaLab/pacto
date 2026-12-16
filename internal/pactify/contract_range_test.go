@@ -300,7 +300,8 @@ func TestChartValuesURLIsAFleetDependency(t *testing.T) {
 // compatibility unknown. Two providers of one offering propose none.
 func TestClaimProposesOfferingFromFleet(t *testing.T) {
 	claim := "apiVersion: platform.example.org/v1alpha1\nkind: PostgreSQL\nmetadata: {name: orders-db}\nspec: {size: small}\n"
-	dir := writeTree(t, filepath.Join(t.TempDir(), "orders"), map[string]string{"Dockerfile": "FROM scratch\n", "k8s/db.yaml": claim})
+	dir := writeTree(t, filepath.Join(t.TempDir(), "orders"), map[string]string{"Dockerfile": "FROM scratch\n", "k8s/db.yaml": claim,
+		"k8s/replica.yaml": strings.Replace(claim, "orders-db", "orders-replica", 1)})
 	fleetDir := writeTree(t, t.TempDir(), map[string]string{
 		"pg/pacto.yaml": "pactoVersion: \"2.4\"\nservice: {name: pg, version: 1.2.0, offering: postgresql}\npublish: {bundle: oci://reg.example/platform/pg, sign: {key: k}}\n",
 	})
