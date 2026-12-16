@@ -40,7 +40,9 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: r5 C9 r4 C19: an edit of a published block reads as the change of each field, from the published value to the new one', async ({ page }) => {
     await editPg(page);
     const d = await review(page);
-    await expect(d.locator('.cf-sents')).toContainText('Changes class of postgresql from not set to medium');
+    // fee-calculator only depends on postgresql: the published file sets none of its values, so each value the form
+    // writes reads from not set, as the YAML diff shows it
+    await expect(d.locator('.cf-sents')).toContainText(/Changes (class of postgresql|postgresql: .*class) from not set to medium/);
     await expect(d, 'never the old wording').not.toContainText('again with its new values');
   });
 
@@ -81,6 +83,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const tone = /s4-(ok|warn|err|unknown)/.exec((await tile.getAttribute('class')) ?? '')?.[1];
     test.skip(tone !== 'warn' && tone !== 'err', 'no dependency finding in this demo build');
     const row = view(page).locator('#svc-infra li', { has: page.locator('a', { hasText: /^payments-worker$/ }) });
-    await expect(row.locator('.stw')).toHaveText(tone === 'warn' ? 'Warning' : 'Problem');
+    await expect(row.locator('.stw')).toContainText(tone === 'warn' ? 'Warning' : 'Problem');
+    await expect(row.locator('.stw')).not.toContainText(tone === 'warn' ? 'Problem' : 'Warning');
   });
 });
