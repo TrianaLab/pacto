@@ -9,7 +9,7 @@ copy package crossplane/vcluster:2.0.0
 copy package crossplane/secrets-store:2.0.0
 copy package crossplane/agent-sandbox:2.0.0
 copy package crossplane/cache:2.0.0
-copy package crossplane/observability:2.0.0
+copy package crossplane/observability:2.1.0
 copy package crossplane/backup:2.0.0
 copy package crossplane/model:2.0.0
 copy package crossplane/pacto:2.0.0
@@ -32,7 +32,7 @@ copy package crossplane/secrets-store-openbao:1.0.0
 copy package crossplane/secrets-store-aws-secrets-manager:1.0.0
 copy package crossplane/secrets-store-azure-key-vault:1.0.0
 copy package crossplane/secrets-store-gcp-secret-manager:1.0.0
-copy package crossplane/observability-otel-collector:1.0.0
+copy package crossplane/observability-otel-collector:1.1.0
 copy package crossplane/backup-velero:1.0.0
 copy package crossplane/agent-sandbox-gvisor:1.0.0
 copy package crossplane/agent-sandbox-kata:1.0.0
@@ -51,7 +51,7 @@ copy interface interfaces/dns-record:1.2.0
 copy interface interfaces/http-route:1.2.0
 copy interface interfaces/oidc-auth:1.1.0
 copy interface interfaces/secrets-store:1.0.0
-copy interface interfaces/observability:1.0.0
+copy interface interfaces/observability:1.1.0
 copy interface interfaces/backup:1.0.0
 copy interface interfaces/agent-sandbox:1.0.0
 copy interface interfaces/pacto:1.0.0
@@ -74,7 +74,7 @@ rewrite adapter adapters/secrets-store/openbao:1.0.0
 rewrite adapter adapters/secrets-store/aws-secrets-manager:1.0.0
 rewrite adapter adapters/secrets-store/azure-key-vault:1.0.0
 rewrite adapter adapters/secrets-store/gcp-secret-manager:1.0.0
-rewrite adapter adapters/observability/otel-collector:1.0.0
+rewrite adapter adapters/observability/otel-collector:1.1.0
 rewrite adapter adapters/backup/velero:1.0.0
 rewrite adapter adapters/agent-sandbox/gvisor:1.0.0
 rewrite adapter adapters/agent-sandbox/kata:1.0.0
@@ -93,7 +93,7 @@ rewrite offering vcluster:2.0.0
 rewrite offering secrets-store:2.0.0
 rewrite offering agent-sandbox:2.0.0
 rewrite offering cache:2.1.0
-rewrite offering observability:2.0.0
+rewrite offering observability:2.1.0
 rewrite offering backup:2.0.0
 rewrite offering model:2.0.0
 rewrite offering pacto:2.0.0
@@ -102,7 +102,7 @@ rewrite offering grpc-route:1.1.0
 rewrite offering lgtm:1.0.0
 copy template http-postgres:1.2.0
 copy template worker-queue:2.1.0
-copy template agent-service:2.0.0
+copy template agent-service:2.1.0
 copy template shared-gateway:1.1.0
 ImageConfig pacto-catalog-starter-catalog <host>/upstream/catalog/ -> <host>/startercatalogplan/
 Configuration postgresql crossplane/postgresql

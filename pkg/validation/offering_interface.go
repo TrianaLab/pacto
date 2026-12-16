@@ -29,7 +29,8 @@ func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResul
 // c whose core (its CoreConfiguration) breaks a rule: it is open, lacks the
 // reserved extensions property, marks a field x-pacto-owner, has a field
 // with no tier or with neither a required entry nor a default (a field
-// that only names other configurations needs neither, see namesOnly), or
+// that only names other configurations needs neither, see namesOnly, nor
+// does one a use fills), or
 // is not a
 // subset of the v<major> spec of its embedded XRD, or whose outputs name a
 // status path the XRD cannot report; and, with ProducerResourceNotAllowed,
@@ -121,6 +122,14 @@ func coreFindings(core map[string]any) []string {
 		out = append(out, "marks a field "+schemax.OwnerKeyword+", which only an adapter's extensions schema carries")
 	}
 	required, _ := core["required"].([]any)
+	filled := map[string]bool{}
+	for _, sl := range schemax.Slots(core) {
+		for sibling := range sl.Fills {
+			if !strings.Contains(sl.Path, ".") {
+				filled[sibling] = true
+			}
+		}
+	}
 	var untiered, unset []string
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		node, _ := props[name].(map[string]any)
@@ -132,7 +141,8 @@ func coreFindings(core map[string]any) []string {
 		}
 		// Pacto renders backend on a part route only: absent, the route is
 		// no part, one meaning everywhere.
-		if _, def := node["default"]; !def && !namesOnly(node) && name != schemax.BackendProperty && !slices.Contains(required, any(name)) {
+		// A field a use fills needs neither: absent, the use fills it.
+		if _, def := node["default"]; !def && !namesOnly(node) && name != schemax.BackendProperty && !filled[name] && !slices.Contains(required, any(name)) {
 			unset = append(unset, name)
 		}
 	}

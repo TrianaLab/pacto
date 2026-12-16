@@ -12,7 +12,7 @@ service:
     team: checkout
   origin:
     digest: <the path's bundle digest>
-    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-service:2.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-service:2.1.0
     skeleton: node
 capabilities:
   - type: health
@@ -40,7 +40,7 @@ configurations:
       serviceAccountName: agent
   - configuration: provisioning
     name: telemetry
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0
     required: true
     values:
       endpoint: https://otlp.example.com
@@ -66,28 +66,28 @@ readiness:
   claims:
     - category: testing
       description: The agent's eval suite passes on the model it calls
-      evidence: required by golden path agent-service 2.0.0; add evidence
+      evidence: required by golden path agent-service 2.1.0; add evidence
       id: eval-suite
       status: not-done
       type: report
       weight: 30
     - category: security
       description: A person reviewed which tools the agent may call and what its sandbox may reach
-      evidence: required by golden path agent-service 2.0.0; add evidence
+      evidence: required by golden path agent-service 2.1.0; add evidence
       id: tool-scope-review
       status: not-done
       type: document
       weight: 30
     - category: security
       description: The certificate of the agent's tools endpoint is Ready and not expiring
-      evidence: required by golden path agent-service 2.0.0; add evidence
+      evidence: required by golden path agent-service 2.1.0; add evidence
       id: tls-certificate
       status: not-done
       type: other
       weight: 20
     - category: documentation
       description: An on-call runbook for the agent, including what to do when its quota runs out
-      evidence: required by golden path agent-service 2.0.0; add evidence
+      evidence: required by golden path agent-service 2.1.0; add evidence
       id: runbook
       status: not-done
       type: document

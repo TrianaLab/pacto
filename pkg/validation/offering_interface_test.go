@@ -191,6 +191,22 @@ func TestCoreBackendNeedsNoDefault(t *testing.T) {
 	}
 }
 
+// TestCoreFilledFieldNeedsNoDefault: a field a use fills needs neither a
+// required entry nor a default; a field no use fills still does.
+func TestCoreFilledFieldNeedsNoDefault(t *testing.T) {
+	core := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"extensions": map[string]any{"type": "object"},
+		"endpoint":   map[string]any{"type": "string", "x-pacto-tier": "contract"},
+		"backend":    map[string]any{"type": "string", "x-pacto-tier": "contract", "x-pacto-service": "otlp", "x-pacto-fills": map[string]any{"endpoint": "endpoints.otlp"}}}}
+	if got := coreFindings(core); got != nil {
+		t.Fatalf("got %v", got)
+	}
+	delete(core["properties"].(map[string]any)["backend"].(map[string]any), "x-pacto-fills")
+	if got := coreFindings(core); len(got) != 1 || !strings.HasSuffix(got[0], ": endpoint") {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func TestCanonicalBlocksInTheContractSchema(t *testing.T) {
 	const iface = "interface: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, xrd: crossplane/xrd.yaml, category: database, family: relational, outputs: {keys: [uri]}, conditions: [Ready], creates: [{group: postgresql.cnpg.io}]}\n"
 	for name, tc := range map[string]struct {

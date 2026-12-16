@@ -19,7 +19,7 @@ entries:
   - {name: http-route, kind: interface, path: interfaces/http-route, version: 1.2.0}
   - {name: oidc-auth, kind: interface, path: interfaces/oidc-auth, version: 1.1.0}
   - {name: secrets-store, kind: interface, path: interfaces/secrets-store, version: 1.0.0}
-  - {name: observability, kind: interface, path: interfaces/observability, version: 1.0.0}
+  - {name: observability, kind: interface, path: interfaces/observability, version: 1.1.0}
   - {name: backup, kind: interface, path: interfaces/backup, version: 1.0.0}
   - {name: agent-sandbox, kind: interface, path: interfaces/agent-sandbox, version: 1.0.0}
   - {name: pacto, kind: interface, path: interfaces/pacto, version: 1.0.0}
@@ -42,7 +42,7 @@ entries:
   - {name: secrets-store-aws-secrets-manager, kind: adapter, path: adapters/secrets-store/aws-secrets-manager, version: 1.0.0, interface: secrets-store, adapter: awsSecretsManager}
   - {name: secrets-store-azure-key-vault, kind: adapter, path: adapters/secrets-store/azure-key-vault, version: 1.0.0, interface: secrets-store, adapter: azureKeyVault}
   - {name: secrets-store-gcp-secret-manager, kind: adapter, path: adapters/secrets-store/gcp-secret-manager, version: 1.0.0, interface: secrets-store, adapter: gcpSecretManager}
-  - {name: observability-otel-collector, kind: adapter, path: adapters/observability/otel-collector, version: 1.0.0, interface: observability, adapter: otelCollector}
+  - {name: observability-otel-collector, kind: adapter, path: adapters/observability/otel-collector, version: 1.1.0, interface: observability, adapter: otelCollector}
   - {name: backup-velero, kind: adapter, path: adapters/backup/velero, version: 1.0.0, interface: backup, adapter: velero}
   - {name: agent-sandbox-gvisor, kind: adapter, path: adapters/agent-sandbox/gvisor, version: 1.0.0, interface: agent-sandbox, adapter: gvisor}
   - {name: agent-sandbox-kata, kind: adapter, path: adapters/agent-sandbox/kata, version: 1.0.0, interface: agent-sandbox, adapter: kata}
@@ -61,7 +61,7 @@ entries:
   - {name: secrets-store, kind: offering, path: offerings/secrets-store, version: 2.0.0}
   - {name: agent-sandbox, kind: offering, path: offerings/agent-sandbox, version: 2.0.0}
   - {name: cache, kind: offering, path: offerings/cache, version: 2.1.0}
-  - {name: observability, kind: offering, path: offerings/observability, version: 2.0.0}
+  - {name: observability, kind: offering, path: offerings/observability, version: 2.1.0}
   - {name: backup, kind: offering, path: offerings/backup, version: 2.0.0}
   - {name: model, kind: offering, path: offerings/model, version: 2.0.0}
   - {name: pacto, kind: offering, path: offerings/pacto, version: 2.0.0}
@@ -70,7 +70,7 @@ entries:
   - {name: lgtm, kind: offering, path: offerings/lgtm, version: 1.0.0}
   - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.2.0}
   - {name: worker-queue, kind: template, path: templates/worker-queue, version: 2.1.0}
-  - {name: agent-service, kind: template, path: templates/agent-service, version: 2.0.0}
+  - {name: agent-service, kind: template, path: templates/agent-service, version: 2.1.0}
   - {name: shared-gateway, kind: template, path: templates/shared-gateway, version: 1.1.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 2.0.0}
   - {name: bucket, kind: package, path: crossplane/bucket, version: 2.0.0}
@@ -83,7 +83,7 @@ entries:
   - {name: secrets-store, kind: package, path: crossplane/secrets-store, version: 2.0.0}
   - {name: agent-sandbox, kind: package, path: crossplane/agent-sandbox, version: 2.0.0}
   - {name: cache, kind: package, path: crossplane/cache, version: 2.0.0}
-  - {name: observability, kind: package, path: crossplane/observability, version: 2.0.0}
+  - {name: observability, kind: package, path: crossplane/observability, version: 2.1.0}
   - {name: backup, kind: package, path: crossplane/backup, version: 2.0.0}
   - {name: model, kind: package, path: crossplane/model, version: 2.0.0}
   - {name: pacto, kind: package, path: crossplane/pacto, version: 2.0.0}
@@ -106,7 +106,7 @@ entries:
   - {name: secrets-store-aws-secrets-manager, kind: package, path: adapters/secrets-store/aws-secrets-manager/crossplane, version: 1.0.0}
   - {name: secrets-store-azure-key-vault, kind: package, path: adapters/secrets-store/azure-key-vault/crossplane, version: 1.0.0}
   - {name: secrets-store-gcp-secret-manager, kind: package, path: adapters/secrets-store/gcp-secret-manager/crossplane, version: 1.0.0}
-  - {name: observability-otel-collector, kind: package, path: adapters/observability/otel-collector/crossplane, version: 1.0.0}
+  - {name: observability-otel-collector, kind: package, path: adapters/observability/otel-collector/crossplane, version: 1.1.0}
   - {name: backup-velero, kind: package, path: adapters/backup/velero/crossplane, version: 1.0.0}
   - {name: agent-sandbox-gvisor, kind: package, path: adapters/agent-sandbox/gvisor/crossplane, version: 1.0.0}
   - {name: agent-sandbox-kata, kind: package, path: adapters/agent-sandbox/kata/crossplane, version: 1.0.0}
