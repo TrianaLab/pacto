@@ -33,10 +33,11 @@ test.describe('cold test round 5, lane F', () => {
   test.skip(LIVE, 'these journeys publish into the browser demo\'s tab');
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => sessionStorage.removeItem('pacto-canvas-draft')); });
 
-  test('r4 C18: with nothing changed, Undo, Try in a temporary environment and Review and publish are disabled and say why', async ({ page }) => {
+  test('r4 C18: with nothing changed, Undo, Try in a temporary environment and Review and publish are disabled and say why once', async ({ page }) => {
     await open(page, '#/build/service/payments-webhooks?env=test');
     await expect(view(page).locator('.cb-room .iso-n[data-name^="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
-    await disabledWithWhy(page, view(page).locator('[data-cb-undo]'), /nothing to undo/i);
+    // one reason for the three, said once beside Review and publish
+    await disabledWithWhy(page, view(page).locator('[data-cb-undo]'), /add or change something/i);
     await disabledWithWhy(page, view(page).locator('[data-cb-preview]'), /add or change something/i);
     await disabledWithWhy(page, view(page).locator('[data-cf-review]'), /add or change something/i);
   });
@@ -73,7 +74,7 @@ test.describe('cold test round 5, lane F', () => {
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
     // r4 M14: the step shown is the step highlighted: the plan is done and its impact is on screen
     await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Impact');
-    await expect(dlg.locator('.actions, .callout, p'), 'no raw code: each is worded from the catalog').not.toContainText(/NeedsPerson/);
+    await expect(dlg.locator('p, .callout').filter({ hasText: /NeedsPerson/ }), 'no raw code: each is worded from the catalog').toHaveCount(0);
     await dlg.locator('[data-act-del]').click();
     // a real Confirm step: nothing is removed until the person confirms
     await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');

@@ -103,7 +103,8 @@
 
   let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   const can = $derived(!actor().agent);
-  let undo: string[] = [];
+  // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
+  const undo = $state<string[]>([]);
   // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
   let edits = $state(0);
   $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; edits = 0; if (!s && c.scope) scope = c.scope; } }); });
@@ -791,7 +792,7 @@
     </div>
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
-        <Act class="btn sm" data-cb-undo="1" why={undo.length ? '' : 'Nothing to undo yet.'} onclick={back}>Undo</Act>
+        <Act class="btn sm" data-cb-undo="1" why={undo.length ? '' : sentences.length ? 'Nothing to undo since this page opened.' : 'Add or change something first.'} whyId={!sentences.length && !actor().agent ? 'cf-why' : ''} whyShared={!sentences.length && !actor().agent} onclick={back}>Undo</Act>
         {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title="Pacto runs the change in a temporary environment you can open and try, before you publish it" onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} {after} drawer edit={bar} />
       {:else}{@render bar()}{/if}
