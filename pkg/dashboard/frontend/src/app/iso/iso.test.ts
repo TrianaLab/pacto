@@ -159,7 +159,7 @@ describe('the scenes on real data', () => {
     const d = isoDlv(env as never, 'checkout', targets);
     expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default', gates: {} }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
     expect(d.rows.map((r) => r.env)).toEqual(['staging', 'production']);
-    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no promoter here/);
+    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no Stage of checkout here/);
     // an approved change on its way is rolling out; one that waits for a person is not
     const mv = (environment: string, state: string, service = 'checkout') => ({ service, environment, state });
     expect(isoDlv({ ...env, moving: [mv('production', 'moving'), mv('staging', 'waiting'), mv('production', 'verifying'), mv('dev', 'moving', 'ledger')] } as never, 'checkout', targets).rolling).toEqual(['production']);

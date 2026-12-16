@@ -184,7 +184,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
   const lad = ladderOf(placed);
   return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, order, from: 'targets', rolling,
-    why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no promoter here, so these are the environments the targets of ${service} report.` };
+    why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no Stage of ${service} here, so these are the environments its targets report.` };
 }
 
 const TOK_ST: Record<string, Tok['st']> = { moving: 'moving', verifying: 'running', waiting: 'waiting' };
@@ -370,7 +370,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
     const l = ladders.find((x) => x.id === t.lad); const rd = t.from && l ? (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).find((g) => g.type === 'readiness') : undefined;
     const ask: [string, string][] = [
-      ['Impact', h?.consumers?.length ? `${h.consumers.join(', ')} ${h.consumers.length > 1 ? 'call' : 'calls'} it` : h ? 'none named by the decision' : 'unknown: Pacto could not read the decision'],
+      ['Consumers', consumerWords(isRaise(h?.type), h ? h.consumers ?? [] : null).fact],
       ['Readiness', rd ? `${GST[rd.state] ?? rd.state}: ${rd.label}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
@@ -960,7 +960,7 @@ export function ladderPlan(id: string): ActionPlan | null {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
   const names = (l.proposal ?? []).map((r) => r.name).join(', ');
   // the approve:ladder-perf: Consumers, Gate and Signer
-  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`, why: 'You may confirm the installation ladder; the promoter counts the signed record.', signed: true, done: `Confirmed ${names}`,
+  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`, why: 'You may confirm the installation ladder; Pacto counts the signed record.', signed: true, done: `Confirmed ${names}`,
     facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Gate', 'the gates its Stages declare'], ['Signer', `${caller?.user || 'you'}, as yourself`]] };
 }
 async function ladderConfirm(id: string): Promise<Done> {

@@ -81,9 +81,9 @@ export function tempEnvItems(svc: string, env: string, now = new Date(), days = 
     what: `${verb.toLowerCase()} the temporary environment ${env} of ${svc}`, change: { kind: 'service', name: svc, edit: { set_environment_expires: [{ name: env, expires: when }] } } });
   return [
     move('Renew', later, [`it expires ${words(later)} instead`, `${svc} gets a new version with that expiry`]),
-    move('Expire', at(now), ['it expires now, and the promoter retires it', `${svc} gets a new version with that expiry`]),
+    move('Expire', at(now), ['it expires now, and Pacto removes what runs in it', `${svc} gets a new version with that expiry`]),
     { key: `delete:${svc}:${env}`, label: 'Delete', short: 'Delete', verb: 'Delete', kind: 'temporary environment', name, usesLabel: 'Impact', what: `delete the temporary environment ${env} of ${svc}`,
-      uses: ['the entry and its values file leave the contract', 'the promoter retires what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
+      uses: ['the entry and its values file leave the contract', 'Pacto removes what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
   ];
 }
 

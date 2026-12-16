@@ -13,7 +13,7 @@ export type PreviewTodo = { name: string; from: string; ready: boolean; ttlLeft:
 export function previewItem(p: PreviewTodo): AttItem | null {
   const soon = p.ttlLeft > 0 && p.ttlLeft < 3600;
   if (!p.ready && !soon) return null;
-  const why = soon ? `It ends in ${plural(Math.max(1, Math.round(p.ttlLeft / 60)), 'minute')}: publish or discard it before the promoter retires it` : `${p.name} runs the changes you reviewed`;
+  const why = soon ? `It ends in ${plural(Math.max(1, Math.round(p.ttlLeft / 60)), 'minute')}: publish or discard it before Pacto removes it` : `${p.name} runs the changes you reviewed`;
   return { key: `preview:${p.name}`, group: 'review', svc: '', title: p.ready ? 'Your preview is ready: try it, then publish or discard' : `Your preview ${p.name} ends soon`, why, href: canvasHref(p.name, p.from), acts: [] };
 }
 // previewsOf reads the state of each preview who asked for (a temporary environment preview-<id> they own), at most five

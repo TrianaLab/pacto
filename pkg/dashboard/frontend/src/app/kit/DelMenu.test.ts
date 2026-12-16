@@ -73,6 +73,8 @@ describe('kit DelMenu', () => {
     expect(rn.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-17T08:00:00Z' }] } });
     expect(ex.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-10T08:00:00Z' }] } });
     expect(dl.change).toEqual({ kind: 'service', name: 'orders', edit: { remove_environments: ['pr-1'] } });
+    // r5 leftover: the expiry copy says what happens in plain words, never 'the promoter'
+    expect([rn, ex, dl].flatMap((x) => x.uses ?? []).join(' ')).not.toMatch(/promoter/i);
     expect(cliOf(dl.change!)).toBe(`pacto block plan service/orders --set remove_environments='["pr-1"]'`);
     // the plan the kernel answers is what the dialog says: a destructive delete asks a person before it applies
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'], needsPersonWhy: 'it deletes a stateful offering, which only a person decides' } as never);

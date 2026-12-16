@@ -23,6 +23,7 @@ describe('preview to-do', () => {
   it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {
     expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your preview preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
     expect(previewItem({ name: 'preview-ab12', from: '', ready: true, ttlLeft: 20 })?.why).toContain('1 minute');
+    expect(previewItem({ name: 'preview-ab12', from: '', ready: true, ttlLeft: 20 })?.why).not.toMatch(/promoter/i);
     expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
     expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 0 })).toBeNull();
     expect(canvasHref('preview-a b')).toBe('#/build/service?preview=preview-a%20b');

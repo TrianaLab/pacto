@@ -61,3 +61,15 @@ describe('isoDlv with the platform order', () => {
     expect(L!.rows.map((r) => r.env)).toEqual(['dev', 'test', 'staging', 'prod']);
   });
 });
+
+// r5 leftover (lane F phase 2): the map's waiting token says who calls the service through the same consumerWords
+describe('withAsk consumers', () => {
+  it('says no service calls it, never "none named by the decision", and unknown without the decision', async () => {
+    const { withAsk } = await import('./delivery.ts');
+    const tok = { st: 'waiting', key: 'prod/pay', lad: 'main', from: '', pi: 1, pv: [] };
+    const row = (h: unknown) => withAsk([tok] as never, h ? [h] as never : [], [])[0].pv[0];
+    expect(row({ namespace: 'prod', name: 'pay', consumers: [] })).toEqual(['Consumers', 'no service calls it']);
+    expect(row({ namespace: 'prod', name: 'pay', consumers: ['a', 'b'] })).toEqual(['Consumers', 'a, b']);
+    expect(row(null)[1]).toMatch(/^unknown/);
+  });
+});
