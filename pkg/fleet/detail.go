@@ -2117,7 +2117,7 @@ func (q *Query) inferredOfferings(unresolved []UnresolvedDependency) []InferredO
 // resolved and visible dependency or configuration or policy reference to
 // another service, from from when it is set. An observed call is no declared use.
 func offeringRelationship(rel *Relationship, from ServiceKey) bool {
-	return rel.Provenance == ProvenanceDeclared && rel.Resolved && !rel.Hidden && rel.ToService != rel.FromService && (from == "" || rel.FromService == from)
+	return rel.Provenance == ProvenanceDeclared && rel.Resolved && !rel.Hidden && !rel.tried && rel.ToService != rel.FromService && (from == "" || rel.FromService == from)
 }
 
 func (q *Query) sourceDetail(key string) (*EntityDetail, error) {

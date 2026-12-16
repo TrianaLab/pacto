@@ -2944,6 +2944,11 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 			continue
 		}
 		edges := append(revisionDependencyEdges(snap, cat, rk, rev), revisionReferenceEdges(snap, rk, rev)...)
+		if triedOnly(snap, rev) {
+			for i := range edges {
+				edges[i].tried = true
+			}
+		}
 		inferred := revisionInferredEdges(snap, rk, rev)
 		edges = append(edges, inferred...)
 		if !snap.Services[rev.ServiceKey].Template {
@@ -3579,10 +3584,24 @@ func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRe
 	return out
 }
 
+// triedOnly says a preview published rev while its service has a version of
+// its own, the rule [newestInUse] picks the current revision by: the
+// published revision stands for the service, so what only a preview tried
+// (and its discard) never reads as the service's current state.
+func triedOnly(snap *FleetSnapshot, rev *ContractRevision) bool {
+	if !isPreview(rev) {
+		return false
+	}
+	return slices.ContainsFunc(snap.Services[rev.ServiceKey].Revisions, func(k RevisionKey) bool { r := snap.Revisions[k]; return r != nil && !isPreview(r) })
+}
+
 // indexConsumption records that revision rk of service from consumes the
 // service to in the revision-accurate and aggregated dependency indexes.
 func indexConsumption(snap *FleetSnapshot, rk RevisionKey, from, to ServiceKey) {
 	snap.forwardDepsByRevision[rk] = appendUnique(snap.forwardDepsByRevision[rk], to)
+	if triedOnly(snap, snap.Revisions[rk]) {
+		return // the preview's own graph reads it by revision; the service's never does
+	}
 	snap.forwardDeps[from] = appendUnique(snap.forwardDeps[from], to)
 	snap.reverseDeps[to] = appendUnique(snap.reverseDeps[to], from)
 }
