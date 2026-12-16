@@ -521,6 +521,47 @@ func TestRunnerWaitsForReady(t *testing.T) {
 	}
 }
 
+// TestRunnerWaitsOutATransientFailed: Crossplane writes Synced False for any
+// reconcile error, a write conflict included, and clears it on the next
+// reconcile; a resource that reads Failed once and then Ready reports Ready,
+// and one that keeps reading Failed for failedSettle reports Failed.
+func TestRunnerWaitsOutATransientFailed(t *testing.T) {
+	failed := func(u *unstructured.Unstructured) {
+		_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Synced", "status": "False"}}, "status", "conditions")
+	}
+	for _, tc := range []struct {
+		name  string
+		ready bool
+		want  evidence.ProvisionPhase
+	}{{"transient", true, evidence.PhaseReady}, {"held", false, evidence.PhaseFailed}} {
+		e := newAdapterEnv(t)
+		e.ready = false
+		gets := 0
+		e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			gets++
+			u, _ := e.dyn.Tracker().Get(xrGVR, "team-billing", a.(k8stesting.GetAction).GetName())
+			switch {
+			case gets == 3 || (gets > 3 && !tc.ready): // the existence check and the apply's read, then Failed
+				failed(u.(*unstructured.Unstructured))
+			case gets > 3:
+				markReady(u.(*unstructured.Unstructured))
+			}
+			if gets > 2 {
+				must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+			}
+			return false, nil, nil
+		})
+		clock := time.Now().Add(-time.Hour)
+		e.runner.ReadyBound, e.runner.ReadyPoll = time.Hour, time.Millisecond
+		e.runner.Now = func() time.Time { clock = clock.Add(10 * time.Second); return clock }
+		e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+		e.tick()
+		if p := provisioned(t, e.reports()[0]); p.Phase != tc.want {
+			t.Fatalf("%s: phase %s", tc.name, p.Phase)
+		}
+	}
+}
+
 func TestAdapterRefusesUnverifiedIntent(t *testing.T) {
 	e := newAdapterEnv(t)
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
