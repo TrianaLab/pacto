@@ -353,3 +353,31 @@ func TestGoldenPathHasNoOffering(t *testing.T) {
 		t.Errorf("providers = %+v", d.Offering.Providers.Items)
 	}
 }
+
+// TestGoldenPathListsCreatedServicesWithBehind: the golden path lists the
+// services made from it and marks Behind each that came from an older
+// revision than the newest, with the version it came from.
+func TestGoldenPathListsCreatedServicesWithBehind(t *testing.T) {
+	newer := fstest.MapFS{"README.md": {Data: []byte("# http-service 1.1\n")}}
+	hash, err := lock.HashFS(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vouchers := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "vouchers", Version: "0.1.0", Owner: contract.Owner{Team: "checkout"},
+		Origin: &contract.Origin{Ref: "oci://ghcr.io/acme/http-service:1.1.0", Digest: hash}}}
+	q := goldenFleet(t, ociRev(acme, templated("http-service", "1.1.0"), newer), ociRev(acme, vouchers, nil))
+	d := goldenDetail(t, q, "http-service").Template
+	keys := map[string]string{}
+	for _, it := range d.CreatedServices.Items {
+		keys[it.Label] = it.Key
+	}
+	if len(d.CreatedBehind) != 1 || d.CreatedBehind[keys["gift-cards"]] == nil || d.CreatedBehind[keys["gift-cards"]].Version != "1.0.0" {
+		t.Fatalf("created %+v, behind %+v", d.CreatedServices.Items, d.CreatedBehind)
+	}
+	if d.CreatedBehind[keys["vouchers"]] != nil {
+		t.Error("a service on the newest revision is behind")
+	}
+	if goldenDetail(t, goldenFleet(t), "http-service").Template.CreatedBehind != nil {
+		t.Error("a golden path with one revision marks a service behind")
+	}
+}

@@ -238,11 +238,16 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 	reqs := q.templateRequirements(s, edges)
 	createdRefs := []EntityRef{}
 	usage := map[string]int{}
+	behind := map[string]*OriginBehind{}
 	for _, c := range q.snap.Services {
 		if !c.Template && !c.Inferred() && q.createdFrom(c.Key, string(s.Key)) {
-			createdRefs = append(createdRefs, serviceEntityRef(c))
+			ref := serviceEntityRef(c)
+			createdRefs = append(createdRefs, ref)
 			if r := q.snap.Revisions[c.Origin.Revision]; r != nil {
 				usage[r.Version]++
+				if b := q.behind(c, r); b != nil {
+					behind[ref.Key] = b
+				}
 			}
 		}
 	}
@@ -259,6 +264,14 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		NoReadiness:            rev.Contract.Readiness == nil,
 		Ladder:                 rev.Contract.Service.Template.Ladder,
 		Skeletons:              slices.Clone(rev.Contract.Service.Template.Skeletons),
+	}
+	for _, it := range d.CreatedServices.Items {
+		if b := behind[it.Key]; b != nil {
+			if d.CreatedBehind == nil {
+				d.CreatedBehind = map[string]*OriginBehind{}
+			}
+			d.CreatedBehind[it.Key] = b
+		}
 	}
 	for _, v := range slices.SortedFunc(maps.Keys(usage), semver.Compare) {
 		d.ByRevision = append(d.ByRevision, RevisionUsage{Version: v, Services: usage[v]})

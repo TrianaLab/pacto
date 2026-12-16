@@ -12049,6 +12049,10 @@ export interface components {
         ProductTemplateDetail: {
             /** @description The created services this view shows per golden path revision they came from, oldest version first */
             byRevision?: components["schemas"]["Fleet.RevisionUsage"][] | null;
+            /** @description Behind: the created services of this preview that came from an older golden path revision than the newest in the view, by service key, each with the version it came from and the upgrade command */
+            createdBehind?: {
+                [key: string]: components["schemas"]["Fleet.OriginBehind"];
+            };
             createdServices: components["schemas"]["ProductRefPreview"];
             /** Format: int64 */
             hiddenCreatedServices?: number;
