@@ -4,7 +4,7 @@
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { actorWord } from '../../../lib/format.ts';
 import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
-import { gateDim, checklistOf, gateWords, questionWords, type Check } from '../verdict.ts';
+import { gateDim, changeGates, checkCount, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
@@ -513,7 +513,7 @@ export type DecisionM = {
   // waits: why it waits, in one sentence ('Waiting for you because prod needs a person from team payments-leads to
   // approve'); '' once it no longer waits
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
-  facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
+  facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
   // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between
@@ -582,7 +582,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const long = prose(A.explanation?.summary || s.message || '');
   const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'none named by the decision']];
   const q = s.question || plan?.question || '';
-  const checks = decisionChecklist(A);
+  const gates = stepGatesOf(M.ladders, where0, mv?.ladder);
+  const checks = decisionChecklist(A, gates);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
@@ -604,7 +605,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : `Waiting for ${mayDecide ? 'you' : 'a person'} because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`;
   // inside the undo window the page reads as the reader decided it: no second decision is offered
   const dd = waiting ? dlvDone(key) : '';
-  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type });
+  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates });
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
@@ -617,7 +618,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : consumers.length ? `${plural(consumers.length, 'consumer')} move with it: ${consumers.join(', ')}.` : 'No consumer is listed as moving with it.',
-    facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
+    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
 }
@@ -800,20 +801,22 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // The decision is written only after the 10 s undo window: Undo inside it writes nothing; a refusal after it (a person-only
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>>;
+// gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[] };
 let held: Pending[] = [];
 export const setHeld = (h: Pending[]) => { held = h; };
 const remember = (h: Pending) => { held = [...held.filter((x) => x.namespace !== h.namespace || x.name !== h.name), h]; };
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
-// The gates on the step the change waits at, from the read the map drew: each one's state and rule (the Impact gate
-// and Readiness gate facts). A change the map did not place has none listed.
-const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
-function gateFacts(key: string): [string, string][] {
-  const t = last?.toks.find((x) => x.key === key); const l = t && last?.ladders.find((x) => x.id === t.lad);
-  if (!t || !l || !t.from) return [];
-  return (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).map((g) => [`${g.type[0].toUpperCase()}${g.type.slice(1)} gate`, `${GATE_ST[g.state] ?? g.state}: ${g.rule}`]);
+// The gates on the step into env a change moves along (its ladder's, else the first ladder through env), from the read the
+// map drew; none where no ladder steps into env. The decision page and its confirm step list them through changeGates.
+export function stepGatesOf(ladders: readonly Ladder[], env: string, lad = ''): Gate[] {
+  const l = ladders.find((x) => x.id === lad && x.path.includes(env)) ?? ladders.find((x) => x.path.includes(env)); const i = l ? l.path.indexOf(env) : -1;
+  return l && i > 0 ? l.gates[`${l.path[i - 1]}>${env}`] ?? [] : [];
 }
+const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
+// a held change's step gates: the ones its decision page read, else the map's for its step
+const gatesOfHeld = (h: Pending) => h.gates ?? stepGatesOf(last?.ladders ?? [], envOfHeld(h), last?.toks.find((t) => t.key === opKey(h.namespace, h.name))?.lad);
 export function planOf(id: string): ActionPlan | null {
   const p = parse(id); if (!p) return null;
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
@@ -824,36 +827,37 @@ export function planOf(id: string): ActionPlan | null {
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
   if (p.verb === 'approve' && isPromote(h.type)) facts.push(['Approvals', h.question || (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
-  facts.push(...gateFacts(opKey(p.ns, p.name)));
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
   if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const g = l && Object.entries(l.gates).find(([k]) => /prod/i.test(k.split('>')[1] ?? ''))?.[1].find((x) => x.type === 'readiness'); if (g) facts.push(['Readiness gate', `${GATE_ST[g.state] ?? g.state}: ${g.rule} (production only)`]); }
   facts.push(signerOf(caller));
+  // the gates that apply to it, as its decision page lists them (decisionPlan adds the operation's own checks)
+  const gs = gatesOfHeld(h), checks = isRaise(h.type) ? [] : changeGates(gs);
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
-  if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
-  if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts };
-  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts };
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${plural(h.consumers.length, 'consumer')} ${h.consumers.length === 1 ? 'moves' : 'move'} with it: ${h.consumers.join(', ')}.` : 'No consumer is listed as moving with it.', why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}, starting in 10 s`, facts };
+  if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts, ...(checks.length ? { checks } : {}) };
+  if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
+  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts, ...(checks.length ? { checks } : {}) };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${plural(h.consumers.length, 'consumer')} ${h.consumers.length === 1 ? 'moves' : 'move'} with it: ${h.consumers.join(', ')}.` : 'No consumer is listed as moving with it.', why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}, starting in 10 s`, facts, ...(checks.length ? { checks } : {}) };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
 // named as the map names them (pacto.readiness is the Readiness gate).
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 // The decision's checklist, from the verdict source: the decision page and its confirm step both draw exactly this list,
-// the operation's own release check results (a digest in a check's words reads as the version it names).
-export function decisionChecklist(A: DeliveryOperation | null): Check[] {
+// the gates on its step with the operation's own release check results (changeGates; a digest in a check's words reads
+// as the version it names).
+export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate[] = []): Check[] {
   const op = A?.operation; if (!op) return [];
   const plan = op.status.plan; const ver = plan?.toVersion || '';
-  return checklistOf(A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver));
+  return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver));
 }
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const sp = planOf(id); const p = parse(id);
   if (!sp || !p || p.verb === 'withdraw') return sp;
-  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null));
-  if (!cl.length) return sp;
-  // the operation's checks replace the map's step states, so the confirm step lists what the decision page lists
-  const facts = (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate'));
-  return { ...sp, facts, checks: cl };
+  const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
+  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : []);
+  // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
+  return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;
 }
 
 // A refusal only a person can clear (AgentsMayNotApprove) opens the prompt that prepares the decision for a person.
