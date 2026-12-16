@@ -16,6 +16,12 @@ import { machineFactor, walkDemo } from './page';
 //   iPhone                open-ready 38 ms after DOMContentLoaded; frame 1 2.33 s after the wasm response
 // Measured on 2026-11-30 before the redesign: desktop frame 1 p50 2.49 s and p95 2.90 s after the wasm response, the
 // iPhone's p50 2.21 s and p95 5.4 s. The budgets are never loosened silently.
+// Measured locally on 2026-12-16, eight runs: frame 1 401 to 495 ms after engine-ready (CI's scale leg: 689 ms, before
+// machineFactor). The engine's worker fetches app.wasm itself, and Chromium refuses network conditions on a worker
+// target ("Not supported"), so the 10 Mbit/s throttle never reaches that download (it measures 1 s, not 8 s): the wasm
+// compile that streams during a real download lands after it instead. Desktop frame 1 is therefore measured from
+// engine-ready, the boot the visitor waits for once the engine is there; its budget is twice the slowest measured run.
+const FRAME1_AFTER_ENGINE_MS = 1_000;
 const OPEN_MS = 1_500;
 const FRAME1_MS = { desktop: 3_000, webkit: 6_000 } as const;
 // Start to frame 1: what is left of the download when Start is pressed, plus the boot
@@ -65,6 +71,7 @@ function report(name: string, m: Marks, clicked: number, wasm: { start: number; 
     download: Math.round(wasm.end - wasm.start),
     engineAfterWasm: Math.round(m.engine - wasm.end),
     frame1AfterWasm: Math.round(m.frame1 - wasm.end),
+    frame1AfterEngine: Math.round(m.frame1 - m.engine),
     startToFrame1: Math.round(m.frame1 - clicked),
   };
   console.log(`${name} story timing (ms): ${JSON.stringify(r)}`);
@@ -82,7 +89,7 @@ test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download
   const r = report('desktop', m, clicked, wasm);
   const k = await machineFactor(page, 'desktop');
   expect(r.openAfterDcl, 'the opening is interactive after DOMContentLoaded').toBeLessThanOrEqual(OPEN_MS * k);
-  expect(r.frame1AfterWasm, 'frame 1 is interactive after the engine lands').toBeLessThanOrEqual(FRAME1_MS.desktop * k);
+  expect(r.frame1AfterEngine, 'frame 1 is interactive soon after the engine answers').toBeLessThanOrEqual(FRAME1_AFTER_ENGINE_MS * k);
   // Start is pressed at once, so the wait is the rest of the download plus the boot.
   expect(r.startToFrame1, 'Start to frame 1').toBeLessThanOrEqual(Math.max(0, wasm.end - clicked) + PAST_DOWNLOAD_MS.desktop * k);
 });
