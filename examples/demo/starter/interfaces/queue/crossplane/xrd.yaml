@@ -1,0 +1,50 @@
+# The XRD of the queue interface: a durable message queue for one service, a
+# NATS JetStream stream served from its namespace. The core every adapter
+# honours sits at spec, each adapter's extensions at
+# spec.extensions.<adapterKey>, which Pacto validates against that adapter's
+# schema; the adapter picks the Composition. Status carries the outputs the
+# interface declares.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: queues.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Queue, plural: queues}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A durable message queue for one service, a NATS JetStream stream served from its namespace.
+          properties:
+            spec:
+              type: object
+              properties:
+                retentionHours:
+                  type: integer
+                  description: How long the stream keeps a message, in hours, set once.
+                  minimum: 168
+                  maximum: 720
+                  default: 168
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: retentionHours is set once}
+                maxMessageKiB:
+                  type: integer
+                  description: The largest message the server accepts, in KiB.
+                  minimum: 1
+                  maximum: 8192
+                  default: 1024
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                configMapName:
+                  type: string
+                  description: The ConfigMap holding NATS_URL, NATS_STREAM and NATS_SUBJECTS.

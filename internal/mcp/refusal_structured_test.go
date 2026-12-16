@@ -291,23 +291,19 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // HandoffRepositoryNotAllowed added 1.4 KB. A gate verdict's cause, the
 // failed call kept apart from its message (sec-c p12 fixI), added 1.3 KB.
 // Merging main's ForeignWriter into the code enum every tool repeats added
-// 0.6 KB. Merging 515-S12 (ReplicasNeedPersistence in the code enum every
-// tool repeats, and its other tool changes) over that measures 493.2 KB, so
-// the ceiling leaves about 0.8 KB of headroom. Lane G2's WrittenOutsideBlock,
-// in the code enum every tool repeats, measures 494.5 KB; Lane G4's
-// ToolNotGranted there measures 495.4 KB; Lane F's Stage block codes over
-// that measure 495.9 KB, so the ceiling keeps about 0.9 KB of headroom.
-// The canvas gateway codes PublicGatewayWithoutTLS and
-// RoutePortNotAnInterface, in the code enum every tool repeats, over the
-// secret scan's SecretInBlock measure 499.5 KB; the canvas network codes
-// NoPortForPolicy, NoEgressTarget, EgressUnenforceable and
-// WouldDenyObservedFlow and pacto_block_plan's origin measure 504.0 KB; the
-// canvas's ordered publish (intent_digests, resume_from and change_set on
-// pacto_block_publish) and inline interfaces in the start keys over that
-// measure 505.0 KB; the starter-catalog end-to-end codes (DataKept and
-// the delete-data arguments) over that measure 505.5 KB; the ceiling keeps
-// about 0.9 KB of headroom.
-const toolsListCeiling = 506_400
+// 0.6 KB. The #600 integration raised it by 10 KB: the pacto_block detail
+// consumers and history (wave 8) and the refusal codes the fix lines added,
+// repeated on each tool, and joining it with the interfaces line 5 KB more;
+// joining it with the release-C security round, 4 KB more; merging #647 (the
+// revision edit and its dotted lifecycle paths named apart) 3 KB more.
+// Merging release C's backlog (ReplicasNeedPersistence, WrittenOutsideBlock,
+// ToolNotGranted and the Stage block codes in the code enum every tool
+// repeats) over that adds about 3 KB. Merging the canvas building blocks
+// (its gateway and network codes in the code enum every tool repeats, the
+// ordered publish and inline interfaces) measures 519.8 KB; the
+// starter-catalog end-to-end codes (DataKept and the delete-data arguments)
+// over that measure 520.3 KB, with about 0.9 KB of headroom.
+const toolsListCeiling = 521_200
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -464,6 +460,14 @@ func TestCallFailedSaysWhatFailed(t *testing.T) {
 	// A read wrote nothing: its next step is the read itself, never a plan.
 	if r.MCP != "pacto_fleet_get again: it only reads, so it wrote nothing" || strings.Contains(e.MCP, "pacto_block_plan") {
 		t.Fatalf("a read's next step: %q, catalog %q", r.MCP, e.MCP)
+	}
+}
+
+// TestCallFailedReadsAKnownCodePrefix: a failure worded "Code: why" with a
+// code of the catalog is that refusal, not CallFailed.
+func TestCallFailedReadsAKnownCodePrefix(t *testing.T) {
+	if r := failed("pacto_fleet_get", "PlanStale: the plan moved"); r.Code != refusal.PlanStale || r.Message != "the plan moved" {
+		t.Fatalf("%+v", r)
 	}
 }
 

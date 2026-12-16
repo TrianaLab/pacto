@@ -1,21 +1,23 @@
 package main
 
 import (
+	"context"
 	"io/fs"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
-// demoXBucketKey is the key of the contributed xbucket.
-var demoXBucketKey = fleet.NewServiceKeyDomain("ghcr.io/acme/pacto-inferred/"+demoOfferingProducer, "xbucket")
+// demoXBucketKey is the key of the contributed s3-bucket.
+var demoXBucketKey = fleet.NewServiceKeyDomain("ghcr.io/acme/pacto-inferred/"+demoOfferingProducer, "s3-bucket")
 
 func offeringList(t *testing.T, q *fleet.Query, d string) *fleet.EntityList {
 	t.Helper()
@@ -48,8 +50,8 @@ func TestDemoOfferingBundlesValid(t *testing.T) {
 	}
 }
 
-// TestDemoInferredOfferingListed: declaration=inferred lists xbucket and
-// objectstore with their source object, generation and classes; objectstore
+// TestDemoInferredOfferingListed: declaration=inferred lists s3-bucket,
+// objectstore and the four XRDs nobody offers yet, s3-bucket and objectstore with their source object, generation and classes; objectstore
 // names the declared offering it was accepted as. The declared list counts
 // them apart.
 func TestDemoInferredOfferingListed(t *testing.T) {
@@ -59,13 +61,13 @@ func TestDemoInferredOfferingListed(t *testing.T) {
 	for _, e := range res.Entities {
 		got[e.InferredOffering.Offering] = e.InferredOffering
 	}
-	x, o := got["xbucket"], got["objectstore"]
-	if res.Total != 2 || x == nil || o == nil {
+	x, o := got["s3-bucket"], got["objectstore"]
+	if res.Total != len(demoFoundXRDs()) || x == nil || o == nil || got["rds-postgres"] == nil {
 		t.Fatalf("inferred offerings = %+v", res.Entities)
 	}
 	if x.Producer != demoOfferingProducer || x.From != "CompositeResourceDefinition xbuckets.storage.acme.io" || x.Generation != 2 ||
 		!slices.Equal(x.Classes, []string{"large", "small"}) || x.AsOf == nil || x.AcceptedAs != nil {
-		t.Errorf("xbucket = %+v", x)
+		t.Errorf("s3-bucket = %+v", x)
 	}
 	if o.Generation != 4 || o.AcceptedAs == nil || o.AcceptedAs.Label != "objectstore" {
 		t.Errorf("objectstore = %+v", o)
@@ -78,12 +80,12 @@ func TestDemoInferredOfferingListed(t *testing.T) {
 func testDeclaredListCountsApart(t *testing.T, q *fleet.Query) {
 	t.Helper()
 	declared := offeringList(t, q, "")
-	if declared.InferredTotal != 2 {
+	if declared.InferredTotal != len(demoFoundXRDs()) {
 		t.Errorf("declared list inferredTotal = %d", declared.InferredTotal)
 	}
 	for _, e := range declared.Entities {
-		if e.Key == "xbucket" {
-			t.Error("the declared list holds the inferred xbucket")
+		if e.Key == "s3-bucket" {
+			t.Error("the declared list holds the inferred s3-bucket")
 		}
 	}
 }
@@ -111,19 +113,19 @@ func TestDemoOfferingDriftShown(t *testing.T) {
 	}
 }
 
-// TestDemoInferredOfferingNeverConsumable: the contributed xbucket is an
+// TestDemoInferredOfferingNeverConsumable: the contributed s3-bucket is an
 // inferred service with no offering of its own: nothing consumes it.
 func TestDemoInferredOfferingNeverConsumable(t *testing.T) {
 	snap := demoFleet(t)
 	s := snap.Services[demoXBucketKey]
 	if s == nil || !s.Inferred() || s.Contribution == nil || s.Contribution.Cluster != prodClusterID || s.Contribution.KeyID == "" {
-		t.Fatalf("xbucket = %+v", s)
+		t.Fatalf("s3-bucket = %+v", s)
 	}
-	if _, err := fleet.NewQuery(snap).EntityDetail(fleet.KindOffering, "xbucket"); err == nil {
-		t.Error("xbucket is an offering a consumer can name")
+	if _, err := fleet.NewQuery(snap).EntityDetail(fleet.KindOffering, "s3-bucket"); err == nil {
+		t.Error("s3-bucket is an offering a consumer can name")
 	}
-	if s := snap.Services[fleet.NewServiceKey("xbucket")]; s != nil {
-		t.Errorf("xbucket joined the installation domain: %+v", s)
+	if s := snap.Services[fleet.NewServiceKey("s3-bucket")]; s != nil {
+		t.Errorf("s3-bucket joined the installation domain: %+v", s)
 	}
 }
 
@@ -136,7 +138,7 @@ func planOfferingIn(t *testing.T, key fleet.ServiceKey, in dashboard.OfferingInp
 	return a
 }
 
-// TestDemoAcceptOfferingPlan: accepting xbucket plans a declared offering
+// TestDemoAcceptOfferingPlan: accepting s3-bucket plans a declared offering
 // that names its inferred record, signed by nobody, with no draft.
 func TestDemoAcceptOfferingPlan(t *testing.T) {
 	a := planOfferingIn(t, demoXBucketKey, dashboard.OfferingInput{Version: "1.0.0", Owner: "team-storage"})
@@ -144,12 +146,12 @@ func TestDemoAcceptOfferingPlan(t *testing.T) {
 		t.Fatalf("answer = %+v", a)
 	}
 	p := a.Plan
-	want := contract.OfferingInferredFrom(demoOfferingProducer, "xbucket", demoXBucket.digest())
-	if p.InferredFrom != want || p.Version != "1.0.0" || p.Owner != "team-storage" || p.BundleRepo != demoDeclareRegistry+"/xbucket" ||
-		!strings.Contains(p.Contract.Text, "offering: xbucket") || !strings.Contains(p.Record.Text, want) {
+	want := contract.OfferingInferredFrom(demoOfferingProducer, "s3-bucket", demoXBucket.digest())
+	if p.InferredFrom != want || p.Version != "1.0.0" || p.Owner != "team-storage" || p.BundleRepo != demoDeclareRegistry+"/s3-bucket" ||
+		!strings.Contains(p.Contract.Text, "offering: s3-bucket") || !strings.Contains(p.Record.Text, want) {
 		t.Errorf("plan = %+v", p)
 	}
-	if a.Signing.Mode != "none" || a.NoDraft == "" || !strings.HasPrefix(a.Command, "pacto block publish offering/xbucket --start inferred:"+demoOfferingRepository+"@") ||
+	if a.Signing.Mode != "none" || a.NoDraft == "" || !strings.HasPrefix(a.Command, "pacto block publish offering/s3-bucket --start inferred:"+demoOfferingRepository+"@") ||
 		!strings.HasSuffix(a.Command, "--intent "+p.IntentDigest) {
 		t.Errorf("answer = %+v", a)
 	}
@@ -213,25 +215,66 @@ func TestDemoAcceptOfferingSignsNothing(t *testing.T) {
 	}
 }
 
-// TestDemoTourAcceptOfferingStep: after the claim step the fleet tour opens
-// xbucket's page, the one its key routes to, and lights its Accept fold.
-func TestDemoTourAcceptOfferingStep(t *testing.T) {
-	steps := tourSteps(t, "FLEET_TOUR")
-	claim, accept := -1, -1
-	for i, s := range steps {
-		if strings.Contains(s.target, `[data-testid="external-owner"]`) {
-			claim = i
-		}
-		if s.title == "Accept an inferred offering" {
-			accept = i
+// TestDemoOfferingPlanNoInferredStart: a create flow that starts from a
+// starter or a catalog of your own sends no inferred start; the planner
+// refuses it instead of dereferencing a nil start (build-01).
+func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
+	for _, st := range []*block.Start{nil, {}} {
+		_, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid {
+			t.Errorf("start %+v: err = %v", st, err)
 		}
 	}
-	if accept < 0 || accept < claim || steps[accept].gated || steps[accept].target != `'[data-testid="offering-accept"]'` {
-		t.Fatalf("accept step at %d after the claim at %d: %+v", accept, claim, steps)
+}
+
+// TestDemoOfferingPlanNamesItsStart: a running release the create flow
+// picked is refused in words about that start, never with the inferred
+// offering's "pick one under Found in your clusters" the reader just did
+// (wizard-walk).
+func TestDemoOfferingPlanNamesItsStart(t *testing.T) {
+	for st, want := range map[*block.Start]string{
+		{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}: "wrapping postgres-legacy",
+	} {
+		_, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid || !strings.Contains(r.Message, want) || !strings.Contains(r.Message, "on a live host") {
+			t.Errorf("start %+v: err = %v", st, err)
+		}
 	}
-	js, _ := os.ReadFile("tours.js")
-	want := `var XBUCKET = "#/fleet/services/` + url.PathEscape(string(demoXBucketKey)) + `";`
-	if !strings.Contains(string(js), want) {
-		t.Errorf("tours.js lacks %s", want)
+}
+
+// TestDemoAcceptOfferingFoldsForAPerson: a person who signs s3-bucket with
+// the plan they reviewed publishes its first revision into the fleet the tab
+// reads: the declared list then holds s3-bucket, accepted from its inferred
+// record, so Offerings lists it at once (the "Offer something to teams" demo).
+func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
+	who := "alice@example.com"
+	var claims []fleet.RawRevision
+	h, _ := claimDemo(t, &who, &claims)
+	in := dashboard.OfferingInput{Version: "1.0.0", Owner: "team-storage"}
+	var p dashboard.DeclareAnswer
+	post(t, h, "/api/fleet/declare", dashboard.DeclareInput{ServiceKey: string(demoXBucketKey), OfferingAcceptance: &in}, &p)
+	if p.Plan == nil {
+		t.Fatalf("plan = %+v", p)
+	}
+	var a dashboard.DeclareAcceptAnswer
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "sign", IntentDigest: p.Plan.IntentDigest, OfferingAcceptance: &in}, &a)
+	if a.Refusal != nil || !a.Signed || len(claims) != 1 {
+		t.Fatalf("accept = %+v (%d revisions)", a, len(claims))
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := buildDemoFleet(bundlesFS(t), partners, claims...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	found := false
+	for _, e := range offeringList(t, q, "").Entities {
+		found = found || e.Key == "s3-bucket"
+	}
+	if !found {
+		t.Errorf("the declared list misses s3-bucket after a person signed it: %+v", snap.Limitations)
 	}
 }

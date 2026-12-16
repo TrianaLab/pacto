@@ -1,0 +1,29 @@
+# The model offering: the organization's OpenAI-compatible model endpoints,
+# one per service, from a model one of its adapters serves. It implements
+# the model interface: its parameter schema is a byte-identical copy of the
+# interface's core, and producers.yaml binds an adapter per model: the
+# self-hosted models run on KServe, the provider model goes through the
+# in-cluster AI gateway, which holds the provider key. Every call passes
+# the gateway, which keys the quota on the calling workload's service
+# account token.
+pactoVersion: "2.6"
+service:
+  name: model
+  version: 2.0.0
+  offering: model
+  summary: OpenAI-compatible model endpoints, self-hosted on KServe or from a provider, with a quota per calling workload
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/model:1.0.0
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

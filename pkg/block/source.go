@@ -39,14 +39,25 @@ type SourceSettings struct {
 	AllowedHosts []string `json:"allowedHosts,omitempty" yaml:"allowedHosts,omitempty"`
 }
 
-var allowedHost = regexp.MustCompile(`^(\*\.)?[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+// allowedHost is a host or *.<domain> with an optional port; the host's
+// length (at most 253) is bounded in code so the pattern stays shallow.
+var allowedHost = regexp.MustCompile(`^(\*\.)?[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]{1,5})?$`)
+
+// hostLen is the length of h without its wildcard and port.
+func hostLen(h string) int {
+	h = strings.TrimPrefix(h, "*.")
+	if i := strings.LastIndexByte(h, ':'); i >= 0 {
+		h = h[:i]
+	}
+	return len(h)
+}
 
 func (s SourceSettings) validate() error {
 	if len(s.AllowedHosts) > MaxAllowedHosts {
 		return fmt.Errorf("sources.allowedHosts: %d hosts, more than %d", len(s.AllowedHosts), MaxAllowedHosts)
 	}
 	for i, h := range s.AllowedHosts {
-		if !allowedHost.MatchString(h) {
+		if !allowedHost.MatchString(h) || hostLen(h) > 253 {
 			return fmt.Errorf("sources.allowedHosts[%d]: %q is no host or *.<domain>", i, h)
 		}
 	}
@@ -149,11 +160,15 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.token",
 			"a static token is read from a Secret: set token.secretKeyRef {name, key}, never the token itself")}, nil
 	}
-	if out = schemaRefusals(schema, s.Doc); out != nil {
-		return out, nil
+	// the host is judged with the schema and comes first: a plan answers its first refusal, and a person filling the
+	// form in order hears about the URL before the fields under it
+	out = schemaRefusals(schema, s.Doc)
+	invalid := out != nil
+	if r := hostRefusal(s, f, invalid); r != nil {
+		out = append([]refusal.Refusal{*r}, out...)
 	}
-	if r := HostRefusal(s, f); r != nil {
-		out = append(out, *r)
+	if invalid {
+		return out, nil
 	}
 	if !slices.Contains(appliers, s.Type()) {
 		return out, nil
@@ -228,12 +243,21 @@ func scope(a, b Source) string {
 
 // HostRefusal refuses a source URL whose host sources.allowedHosts does
 // not list, or any URL when the settings were not read.
-func HostRefusal(s Source, f Facts) *refusal.Refusal {
+func HostRefusal(s Source, f Facts) *refusal.Refusal { return hostRefusal(s, f, false) }
+
+// hostRefusal refuses a source URL whose host sources.allowedHosts does
+// not list, or any URL when the settings were not read. A URL that does
+// not parse, or names no host in a document the schema refuses, is the
+// schema's to refuse.
+func hostRefusal(s Source, f Facts, invalid bool) *refusal.Refusal {
 	raw := s.str("url")
 	if raw == "" {
 		return nil
 	}
-	u, _ := url.Parse(raw) // the schema checked its format
+	u, err := url.Parse(raw)
+	if err != nil || invalid && u.Host == "" {
+		return nil
+	}
 	switch {
 	case !f.Read || f.Trust == nil:
 		return refusal.New(refusal.HostNotAllowed, "values.url", "the installation's sources.allowedHosts was not read, so "+u.Host+" is not allowed: read the installation with --detected or --trust-file")

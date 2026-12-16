@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -273,7 +274,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	// A preview's revision is a prerelease of the version the edit
 	// publishes, which never becomes the head the reviewed plan publishes over.
 	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview)
-	d.files[DefaultContractPath], _ = setYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return d, nil
 }
 
@@ -289,8 +290,8 @@ func (d *revisionDraft) raise(newest string, set any) error {
 		return nil
 	}
 	d.version, _ = diff.Floor(newest, need) // newest passed semver.Filter, so it parses
-	// The edited contract parsed, so its service is a mapping setYAML sets.
-	d.files[DefaultContractPath], _ = setYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
+	// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
+	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return nil
 }
 

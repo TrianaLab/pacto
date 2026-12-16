@@ -178,6 +178,12 @@ func (s *FleetSnapshot) ObservedNameResolver() func(string) (ServiceKey, Observe
 	byName := map[string][]ServiceKey{}
 	byWorkload := map[workloadName][]ServiceKey{}
 	for k, svc := range s.Services {
+		// An interface or adapter runs nowhere: the offering that implements
+		// it often shares its name, and telemetry naming it names that
+		// offering.
+		if svc.Canonical != "" {
+			continue
+		}
 		byName[svc.Name] = append(byName[svc.Name], k)
 		if w := svc.Workload; w != nil {
 			wn := workloadName{namespace: w.Namespace, name: w.Name}
@@ -1270,6 +1276,10 @@ type ContractRevision struct {
 	// LimitationRevisionDocConflict, and turns every document read into an explicit
 	// unavailable rather than an arbitrary, order-dependent winner.
 	docConflict string
+	// source is the bundle's pacto.yaml, fingerprinted at Build like a document
+	// (see docDigest), so Query.RevisionDocument serves it byte for byte or says
+	// why it cannot. Zero when the bundle has no filesystem.
+	source DocRef
 	// recordUnreadable says Build dropped this revision's pacto.inferred.yaml
 	// (LimitationInferredRecordUnreadable), so detail reads "unknown", never
 	// "nothing inferred".
@@ -1344,6 +1354,9 @@ type SBOMSummary struct {
 	// Format is the source document format the parser recognized ("spdx" or
 	// "cyclonedx").
 	Format string `json:"format,omitempty"`
+	// Version is the specification version the document declares (SPDX 2.3,
+	// CycloneDX 1.5), empty when it declares none.
+	Version string `json:"version,omitempty"`
 	// Packages is the COMPLETE package count of the document, never a bounded one.
 	Packages int `json:"packages"`
 	// Licenses buckets packages by declared license, most common first, with
@@ -1537,9 +1550,12 @@ type Relationship struct {
 	Compatibility  string `json:"compatibility,omitempty"`
 	Resolved       bool   `json:"resolved"`
 	RequestedRef   string `json:"requestedRef,omitempty"`
-	LockedDigest   string `json:"lockedDigest,omitempty"`
-	LockedVersion  string `json:"lockedVersion,omitempty"`
-	Reason         string `json:"reason,omitempty"`
+	// Identity is the identity a declared dependency names: the external
+	// system's, or the SPIFFE ID the provider's workload presents.
+	Identity      string `json:"identity,omitempty"`
+	LockedDigest  string `json:"lockedDigest,omitempty"`
+	LockedVersion string `json:"lockedVersion,omitempty"`
+	Reason        string `json:"reason,omitempty"`
 	// NameFromRef marks a declared dependency whose name the contract does not
 	// declare: it was derived from the ref, so it resolves only to a service
 	// published at that repository.

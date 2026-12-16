@@ -8,8 +8,8 @@ kind `external`, so "who depends on Stripe?" has an answer before anyone
 [operational graph reference](operational-graph-reference.md#external-systems)
 covers how queries return them.
 
-![The External systems list: two vendor APIs, each with its class, consumer count and the catalog entry that joined it](assets/screenshots/dashboard-fleet-externals-light.png#only-light)
-![The External systems list: two vendor APIs, each with its class, consumer count and the catalog entry that joined it](assets/screenshots/dashboard-fleet-externals-dark.png#only-dark)
+![Home with the External systems fold open: each external system with its consumers](assets/screenshots/dashboard-fleet-externals-light.png#only-light)
+![Home with the External systems fold open: each external system with its consumers](assets/screenshots/dashboard-fleet-externals-dark.png#only-dark)
 
 An external system never clears a gate. Pacto delivers none, never checks a
 version range against one and reports its status as `Unknown`.
@@ -288,8 +288,8 @@ answer.
 | `EXTERNAL_CATALOG_MISMATCH` | A source classified external uses with a catalog other than the one the snapshot classifies with |
 | `EXTERNALS_UNREPORTED` | A target's source cannot say which external systems it uses (an older operator, partial coverage or a stale status) |
 
-![The page of one external system: its consumers with each declared version, and the catalog entry and digest that classified it](assets/screenshots/dashboard-external-entity-light.png#only-light)
-![The page of one external system: its consumers with each declared version, and the catalog entry and digest that classified it](assets/screenshots/dashboard-external-entity-dark.png#only-dark)
+![The page of one external system: the services that call it and the catalog entry that classified it](assets/screenshots/dashboard-external-entity-light.png#only-light)
+![The page of one external system: the services that call it and the catalog entry that classified it](assets/screenshots/dashboard-external-entity-dark.png#only-dark)
 
 ## What's next
 

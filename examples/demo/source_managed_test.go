@@ -31,7 +31,7 @@ func TestDemoManagedOutsideContract(t *testing.T) {
 		t.Fatalf("orders-db resources = %+v, want one", rs)
 	}
 	r := rs[0]
-	if r.Source != "crossplane" || r.Type != "rds.aws.upbound.io/Instance" || r.ClusterName != "production" || r.Engine != "postgres 16" ||
+	if r.Source != "crossplane" || r.Type != "rds.aws.upbound.io/Instance" || r.ClusterName != demoHubName || r.Engine != "postgres 16" ||
 		r.Contract != fleet.ContractOutside || r.Offering != nil || r.Provenance != fleet.ProvenanceInferred || r.ObservedAt == nil {
 		t.Errorf("orders-db resource = %+v, want an inferred Crossplane object outside the contract", r)
 	}
@@ -157,7 +157,7 @@ func TestDemoCloudInventoryRowOff(t *testing.T) {
 	}
 	c := rows["cloud-inventory"]
 	if c.Status != fleet.SourceUnavailable || len(c.Limitations) != 1 ||
-		c.Limitations[0].Message != "set controller.cloudInventory to read the inventory with "+demoOperatorIdentity ||
+		c.Limitations[0].Message != "the cloud inventory is off; turn it on in the chart to read it with "+demoOperatorIdentity ||
 		!strings.Contains(c.Hint, "controller.cloudInventory=<cloud>") {
 		t.Errorf("cloud-inventory row = %+v, want off naming the opt-in", c)
 	}

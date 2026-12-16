@@ -33,6 +33,8 @@ const (
 
 // fakeDelivery is a cluster as one caller sees it.
 type fakeDelivery struct {
+	// readiness is what the contract of dRun declares.
+	readiness *contract.Readiness
 	// members is what Members answers; membersAsked records each ask.
 	members      []delivery.MemberPlan
 	membersAsked []string
@@ -275,8 +277,8 @@ func (f *fakeDelivery) Cancel(_ context.Context, ns, name string) error {
 
 func (f *fakeDelivery) Describe(_ context.Context, _ *delivery.StageObject, digest string) delivery.Revision {
 	if digest == dRun {
-		return delivery.Revision{Digest: digest, ContractRef: cmp.Or(f.contract, "oci://r/payments@sha256:c"), SourceRevision: f.source,
-			Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: f.owner}, Domain: f.businessDomain}}}}
+		return delivery.Revision{Digest: digest, Repository: "r/payments-deploy", ContractRef: cmp.Or(f.contract, "oci://r/payments@sha256:c"), SourceRevision: f.source,
+			Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: f.owner}, Domain: f.businessDomain}, Readiness: f.readiness}}}
 	}
 	if v, ok := f.known[digest]; ok {
 		return delivery.Revision{Digest: digest, Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Version: v}}}}
@@ -628,13 +630,14 @@ func TestPublishedSourceRevision(t *testing.T) {
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	versions := page(pub["services"].([]any)[0])["versions"].([]any)
 	expect(t, page(versions[0])["sourceRevision"] == "abc1234" && page(versions[1])["sourceRevision"] == nil, "only dRun's artifact names one: %v", versions)
+	expect(t, page(versions[0])["repository"] == "r/payments-deploy" && page(versions[1])["repository"] == nil, "only dRun's repository is known: %v", versions)
 }
 
 // service and domain narrow the Publish counts; signed still does not.
 func TestPublishedServiceFilter(t *testing.T) {
 	f := sampleCluster("acme:team-payments")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
-	want := "map[firstUnsigned:[] services:1 signed:2 unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
+	want := "map[firstUnsigned:[] running:1 services:1 signed:2 unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	expect(t, fmt.Sprint(pub["counts"]) == want && len(pub["services"].([]any)) == 1, "only payments: %v", pub)
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?service=payments&signed=no", nil)
@@ -1094,10 +1097,19 @@ func TestDeliveryErrorAndRequestContext(t *testing.T) {
 	}
 }
 
-func TestCompareVersions(t *testing.T) {
-	vs := []string{"", "1.9.0", "not-a-version", "1.10.0", "1.10.0-rc.1"}
-	slices.SortFunc(vs, func(a, b string) int { return compareVersions(b, a) })
-	if got := strings.Join(vs, ","); got != "1.10.0,1.10.0-rc.1,1.9.0,not-a-version," {
+// The published list orders a service's versions newest first by pkg/semver, a version that does not parse after
+// every one that does (D2).
+func TestPublishedVersionOrder(t *testing.T) {
+	var vs []PublishedVersion
+	for _, v := range []string{"", "1.9.0", "not-a-version", "1.10.0", "1.10.0-rc.1"} {
+		vs = append(vs, PublishedVersion{Version: v})
+	}
+	slices.SortFunc(vs, newestVersionFirst)
+	var names []string
+	for _, v := range vs {
+		names = append(names, v.Version)
+	}
+	if got := strings.Join(names, ","); got != "1.10.0,1.10.0-rc.1,1.9.0,not-a-version," {
 		t.Fatalf("newest first, as versions: %s", got)
 	}
 }
@@ -1171,6 +1183,8 @@ func TestPeopleAndVersionLabels(t *testing.T) {
 	vs, people := h["versions"].(map[string]any), h["people"].(map[string]any)
 	expect(t, vs[dRun] == "1.0.0" && vs[dNext] == "2.0.0" && len(vs) == 2, "history versions: %v", vs)
 	expect(t, people[person().User] == "Carol Diaz" && len(people) == 1, "history people: %v", people)
+	// and the repository each was read from, only where it is known
+	expect(t, fmt.Sprint(h["repositories"]) == "map["+dRun+":r/payments-deploy]", "history repositories: %v", h["repositories"])
 	_, h = call(t, http.MethodGet, base+"/api/delivery/history?namespace=prod&stage=payments", nil)
 	expect(t, h["versions"].(map[string]any)[dNext] == "2.0.0", "one Stage's history versions: %v", h)
 	// A Stage that cannot be read still has a history, without versions.
@@ -1491,8 +1505,9 @@ func TestDescribedKeepsContractWithoutVersion(t *testing.T) {
 }
 
 // TestDeliveryRoutesAreReadsExceptExisting: every delivery route that is not
-// a GET is one of the four writes that existed before offers: offers only
-// describe, and nothing new can change what runs.
+// a GET is one of the four writes that existed before offers or the ladder
+// confirmation, a person's signed confirmation of the installation ladder:
+// offers only describe, and nothing else new can change what runs.
 func TestDeliveryRoutesAreReadsExceptExisting(t *testing.T) {
 	base := startDelivery(t, sampleCluster(), (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, doc := call(t, http.MethodGet, base+"/openapi.json", nil)
@@ -1508,7 +1523,7 @@ func TestDeliveryRoutesAreReadsExceptExisting(t *testing.T) {
 		}
 	}
 	slices.Sort(writes)
-	if strings.Join(writes, ",") != "delivery-cancel,delivery-decide,delivery-plan,delivery-propose" {
+	if strings.Join(writes, ",") != "delivery-cancel,delivery-decide,delivery-ladder-confirm,delivery-plan,delivery-propose" {
 		t.Fatalf("delivery writes: %v", writes)
 	}
 }
@@ -1781,6 +1796,20 @@ func TestHistoryUndoOffersEveryStage(t *testing.T) {
 		expect(t, o["available"] == true, "every-Stage offer %v", o)
 	}
 	expect(t, f.cans.Load()-before == 1, "one review for prod, got %d", f.cans.Load()-before)
+}
+
+// TestHistoryEnvironmentFilter: environment keeps only the Stages in that
+// environment, so the page total follows the filter the dashboard draws.
+func TestHistoryEnvironmentFilter(t *testing.T) {
+	f := historyFake(person())
+	f.stages = append(f.stages, stage("test", "payments-test", "payments", delivery.StageStatus{Pointer: dRun}))
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	_, body := call(t, http.MethodGet, base+"/api/delivery/history", nil)
+	all := len(body["histories"].([]any))
+	_, body = call(t, http.MethodGet, base+"/api/delivery/history?environment=test", nil)
+	hs := body["histories"].([]any)
+	expect(t, all > 1 && len(hs) == 1 && hs[0].(map[string]any)["namespace"] == "test", "only the test Stage of %d: %v", all, hs)
+	expect(t, body["page"].(map[string]any)["total"] == float64(1), "the total follows the filter: %v", body["page"])
 }
 
 // TestHistoryTimelineFiltered: the timeline counts only the changes the

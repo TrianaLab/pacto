@@ -163,3 +163,22 @@ func replaceScalar(root, n *yaml.Node, bom, body []byte, text string, quote bool
 	}
 	return reencode(root, bom, body)
 }
+
+// SetServiceDomain returns raw with service.domain set to d: a declared
+// domain is replaced in place, on its own line; an undeclared one is added
+// at the end of service.
+func SetServiceDomain(raw []byte, d string) ([]byte, error) {
+	bom, body, root, top, err := decodeRoot(raw)
+	if err != nil {
+		return nil, fmt.Errorf("set service.domain: %w", err)
+	}
+	svc := mappingPath(top, "service")
+	if svc == nil || svc.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("set service.domain: pacto.yaml declares no service")
+	}
+	if n := valueOf(svc, "domain"); n != nil && n.Kind == yaml.ScalarNode {
+		return replaceScalar(root, n, bom, body, d, false), nil
+	}
+	svc.Content = append(svc.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "domain"}, &yaml.Node{Kind: yaml.ScalarNode, Value: d})
+	return reencode(root, bom, body), nil
+}

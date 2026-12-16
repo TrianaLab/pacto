@@ -86,8 +86,9 @@ func checkHandoverFields(t *testing.T, q *fleet.Query) {
 }
 
 // TestDemoRampServiceIsItsOwn: the simulated service of the service-wide
-// raise is no fleet service, so its inbox item never links to the page of a
-// service another team owns.
+// raise is owned by team payments, the team its raise asks, so its inbox item
+// never links to the page of a service another team owns and team payments'
+// Showing filter keeps it.
 func TestDemoRampServiceIsItsOwn(t *testing.T) {
 	partners, err := NewEmbedSource(os.DirFS("partners"))
 	if err != nil {
@@ -97,7 +98,8 @@ func TestDemoRampServiceIsItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fleet.NewQuery(snap).GetService(rampService); err == nil {
-		t.Fatalf("the ramp's service %s is also a fleet service", rampService)
+	v, err := fleet.NewQuery(snap).GetService(rampService)
+	if err != nil || v.Service.Owner.KeyString() != "team:payments" {
+		t.Fatalf("the ramp's service %s: %v %+v", rampService, err, v)
 	}
 }

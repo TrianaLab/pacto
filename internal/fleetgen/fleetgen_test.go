@@ -324,6 +324,7 @@ func TestScaleFixturesPresent(t *testing.T) {
 			wide = r.Bundle
 		}
 	}
+	checkPageEntities(t, col, revs)
 	for _, tr := range col.Targets {
 		targets[tr.Service]++
 		if envs[tr.Service] == nil {
@@ -352,6 +353,29 @@ func TestScaleFixturesPresent(t *testing.T) {
 	}
 	checkWide(t, wide)
 	checkEphemeral(t, col, spread)
+}
+
+// checkPageEntities checks the entities the offering, team, person and compare
+// pages open: several offerings, a DRI on every service and a service with two
+// revisions.
+func checkPageEntities(t *testing.T, col *fleet.Collection, revs map[string]int) {
+	t.Helper()
+	offerings := map[string]bool{}
+	for _, r := range col.Revisions {
+		c := r.Bundle.Contract
+		if c.Service.Offering != "" {
+			offerings[c.Service.Offering] = true
+		}
+		if c.Service.Owner.DRI == "" {
+			t.Errorf("%s names no DRI, so its team has no member", c.Service.Name)
+		}
+	}
+	if len(offerings) < 2 {
+		t.Errorf("offerings %v, want several", offerings)
+	}
+	if !slices.Contains(slices.Collect(maps.Values(revs)), 2) {
+		t.Errorf("no service with two revisions to compare: %v", revs)
+	}
 }
 
 // checkWide checks the wide revision's configuration keys, operations,
@@ -437,6 +461,14 @@ func TestClusterDisplayNamesAndUids(t *testing.T) {
 	if len(names) != 6 || !seen["production"] {
 		t.Errorf("clusters %v", names)
 	}
+	// Past the named clusters each name takes its round.
+	p := ProfileFor(100)
+	p.Clusters = len(clusterNames) + 1
+	if g := CollectionWith(p, 1, genNow); g.Cluster == nil || !slices.ContainsFunc(g.Targets, func(tr fleet.RawTarget) bool {
+		return tr.Cluster != nil && tr.Cluster.Name == "production-1"
+	}) {
+		t.Error("the seventh cluster is not production-1")
+	}
 }
 
 func TestCollectionKeepsSignature(t *testing.T) {
@@ -499,5 +531,35 @@ func TestFleetgenRepositories(t *testing.T) {
 	}
 	if c[fleet.LimitationInferredRecordUnreadable] != 0 {
 		t.Errorf("%d inferred records unread", c[fleet.LimitationInferredRecordUnreadable])
+	}
+}
+
+// TestMembersPerTeam: with Members set, a team's services name that many
+// DRIs, so a team page lists its members at scale; unset, one lead each.
+func TestMembersPerTeam(t *testing.T) {
+	people := func(members int) map[string]map[string]bool {
+		p := ProfileFor(400)
+		p.Members = members
+		out := map[string]map[string]bool{}
+		for _, c := range running(CollectionWith(p, 1, genNow)) {
+			o := c.Service.Owner
+			if out[o.Team] == nil {
+				out[o.Team] = map[string]bool{}
+			}
+			out[o.Team][o.DRI] = true
+		}
+		return out
+	}
+	most := func(m map[string]map[string]bool) (n int) {
+		for _, dris := range m {
+			n = max(n, len(dris))
+		}
+		return n
+	}
+	if n := most(people(0)); n > 2 {
+		t.Fatalf("no members asked: %d DRIs on one team", n)
+	}
+	if n := most(people(5)); n < 5 || n > 6 { // the wide fixture's DRI may join a team's five
+		t.Fatalf("5 members asked: %d DRIs on the largest team", n)
 	}
 }

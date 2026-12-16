@@ -105,9 +105,9 @@ func (c *dashboardCreator) request(r *http.Request, p dashboard.CreateServicePat
 		req.FromDraft = in.FromDraft.Tag
 	}
 	consumable, partial, asOf := consumableOfferings(p.View, p.Installations)
-	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision, Skeleton: in.Language,
+	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision, Skeleton: in.Language, Variables: in.Variables,
 		Caller: c.caller(r), Offerings: picksOf(in.Offerings), Consumable: consumable, ConsumablePartial: partial, ConsumableAsOf: asOf,
-		Trust: c.id.trust, ReviewURL: "#/fleet/services/" + url.PathEscape(string(p.Key)), AllowedFor: allowedFor(p.View, p.Installations)}
+		Trust: c.id.trust, ReviewURL: "#/golden-paths/" + url.PathEscape(p.Name) + "/create", AllowedFor: allowedFor(p.View, p.Installations)}
 	if c.push != nil {
 		req.Create.OpenIndex = pushRepo(c.push, oci.InstallationRepository(strings.TrimSuffix(c.registry, "/"), oci.IndexRepository))
 	}
@@ -246,6 +246,7 @@ func createPlanView(p dashboard.CreateServicePath, plan *app.DeclarePlan, decl d
 		Revision: cp.Revision, InitCLI: cp.InitCLI, ConsumableAsOf: cp.ConsumableAsOf, ConsumableCompleteness: cp.ConsumableCompleteness,
 		Contract: dashboard.NewDeclareText(decl.Contract()), Record: dashboard.NewDeclareText(decl.Record())}
 	out.ValuesFile = createValuesFile(cp.ValuesFile)
+	out.VariablesFile = createFile(app.CreateVariablesFile, cp.VariablesFile)
 	files := decl.Files()
 	delete(files, app.DefaultContractPath)
 	delete(files, contract.InferredRecordFile)
@@ -256,10 +257,15 @@ func createPlanView(p dashboard.CreateServicePath, plan *app.DeclarePlan, decl d
 
 // createValuesFile is the values file InitCLI reads, nil for none.
 func createValuesFile(text string) *dashboard.CreateServiceFile {
+	return createFile(app.CreateValuesFile, text)
+}
+
+// createFile is a file InitCLI reads at path, nil for none.
+func createFile(path, text string) *dashboard.CreateServiceFile {
 	if text == "" {
 		return nil
 	}
-	return &dashboard.CreateServiceFile{Path: app.CreateValuesFile, DeclareText: dashboard.NewDeclareText([]byte(text))}
+	return &dashboard.CreateServiceFile{Path: path, DeclareText: dashboard.NewDeclareText([]byte(text))}
 }
 
 // Accept implements dashboard.ServiceCreator: the review in the namespace,
@@ -333,6 +339,7 @@ func (c *dashboardCreator) write(ctx context.Context, req app.DeclareRequest, wh
 	if cr := res.Created; cr != nil {
 		ans.InitCLI, ans.GitCLI, ans.PullCLI, ans.Index = res.Plan.Create.InitCLI, cr.GitCLI, cr.PullCLI, cr.Index
 		ans.ValuesFile = createValuesFile(res.Plan.Create.ValuesFile)
+		ans.VariablesFile = createFile(app.CreateVariablesFile, res.Plan.Create.VariablesFile)
 		// The fleet shows a created service through its index entry alone.
 		if cr.Indexed {
 			ans.AppearsWithin = createAppearsWithin

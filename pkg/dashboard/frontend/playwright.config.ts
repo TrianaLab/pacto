@@ -1,30 +1,31 @@
 import { defineConfig, devices } from '@playwright/test';
 import { APP_PORT, DOC_PORT } from './e2e/ports';
 
-// Browser E2E for the dashboard, run against the BUILT WASM demo (the real Svelte
-// bundle + the real Huma dashboard compiled to wasm, serving from embedded data).
-// This is the closest thing to the operator-managed dashboard that runs with no
-// cluster: the same frontend, the same API surface, deterministic data.
+// Browser E2E for the dashboard, run against the BUILT WASM demo (the real bundle + the real Huma dashboard compiled to
+// wasm, serving from embedded data): the closest thing to the operator-managed dashboard that runs with no cluster.
+// The detector suite and the functional checks (e2e-functional/) are the page gates;
+// these specs cover what they do not: the CSP, WebKit, the vulnerability evidence, the offline export and scale.
 //
-// A second server carries the offline `pacto doc --format html` export, which is a
-// NON-Fleet host and the only place the retained legacy views are ever served.
+// A second server carries the offline `pacto doc --format html` export (offline-export.spec.ts).
 //
-// Both must be built first: `make -C examples/demo build doc-export`
-// (the `make e2e-dashboard-wasm` target does this, then runs these tests).
+// Both must be built first: `make -C examples/demo build doc-export` (the `make test-browser` target does this).
 const DIST = '../../../examples/demo/dist';
 const DOC_DIST = '../../../examples/demo/.doc-export';
 
-// PW_LEG splits the suite by weight for CI (make test-browser PW_LEG=...): the layout
-// matrix (with the G1 gate it carries) is about 80% of the browser minutes, so sharding
-// by test count put slow layout tests next to fast ones and left the shards unbalanced.
-// `layout` runs only the layout matrix, `rest` runs everything else; unset runs the whole suite.
-// The two legs partition the suite, so every spec runs exactly once.
-const LAYOUT = /[\\/]layout-matrix\.spec\.ts$/;
-const MOBILE = /mobile\.spec\.ts/;
-// The one WebKit smoke: the engine has to boot in Safari's smaller worker stack too.
+// PW_LEG splits the suite by weight for CI (make test-browser PW_LEG=...): `scale` runs only the cardinality stress
+// harness (stress.spec.ts) and the demo story's timing (desktop and iPhone WebKit) with their time budgets asserted,
+// alone on one worker (wall-clock budgets do not survive a neighbour), and `rest` runs everything else; unset runs
+// the whole suite (the story's timing on desktop only). The two legs partition the suite.
+const SCALE = /[\\/](stress|story-timing)\.spec\.ts$/;
+const TIMING = /[\\/]story-timing\.spec\.ts$/;
+// The WebKit demo run: the engine has to boot in Safari's smaller worker stack and the main pages have to work by
+// touch, on a phone (webkit) and a tablet (webkit-tablet, which also turns to landscape inside the spec).
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;
+// The demo story walks on desktop Chromium and again on the iPhone and the iPad.
+const STORY = /[\\/]story\.spec\.ts$/;
 const leg = process.env.PW_LEG;
-if (leg && leg !== 'layout' && leg !== 'rest') throw new Error(`PW_LEG=${leg}: want layout or rest`);
+if (leg && leg !== 'rest' && leg !== 'scale') throw new Error(`PW_LEG=${leg}: want scale or rest`);
+const scaleOnly = leg === 'scale';
 
 export default defineConfig({
   testDir: './e2e',
@@ -35,7 +36,7 @@ export default defineConfig({
   // page: each worker is a whole Chromium whose main thread also runs the Go engine, so
   // a worker needs more than one core to itself. That is 6 on a 12-core laptop and 2 on
   // GitHub's 4-vCPU ubuntu-latest, which is what keeps the CI job fast without starving it.
-  workers: '50%',
+  workers: scaleOnly ? 1 : '50%',
   forbidOnly: !!process.env.CI,
   // No retry on a PR or a push: a retry turns a flake green and hides it. Only the
   // scheduled nightly keeps one, where Playwright still reports the test as flaky.
@@ -43,6 +44,9 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
   use: {
     baseURL: `http://127.0.0.1:${APP_PORT}/`,
+    // A returning reader: the first-visit Start here strip (#600 P37a) is dismissed, so it
+    // never shifts the pages the specs measure.
+    storageState: { cookies: [], origins: [{ origin: `http://127.0.0.1:${APP_PORT}`, localStorage: [{ name: 'pacto-hint-scope', value: '1' }] }] },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
@@ -50,13 +54,13 @@ export default defineConfig({
     {
       name: 'desktop',
       use: { ...devices['Desktop Chrome'] },
-      ...(leg === 'layout' ? { testMatch: LAYOUT } : { testIgnore: leg === 'rest' ? [MOBILE, LAYOUT, WEBKIT] : [MOBILE, WEBKIT] }),
+      ...(scaleOnly ? { testMatch: SCALE } : { testIgnore: leg === 'rest' ? [WEBKIT, SCALE] : [WEBKIT] }),
     },
-    ...(leg === 'layout'
-      ? []
+    ...(scaleOnly
+      ? [{ name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: TIMING }]
       : [
-          { name: 'mobile', use: { ...devices['Pixel 5'] }, testMatch: MOBILE },
-          { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: WEBKIT },
+          { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: [WEBKIT, STORY] },
+          { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: [WEBKIT, STORY] },
         ]),
   ],
   webServer: [
@@ -66,8 +70,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
-    // The layout leg opens no doc export page, and make test-browser builds none for it.
-    ...(leg === 'layout'
+    // The scale leg opens no doc export page, and make test-browser builds none for it.
+    ...(scaleOnly
       ? []
       : [
           {

@@ -549,8 +549,8 @@ func requestSchema(extra ...string) map[string]any {
 		"delete_data_configuration": {Type: "string", Description: "For delete-data: the retired configuration whose kept objects to delete; only a person approves it"},
 		"replicas":                  {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
 		"expires_at":                {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
-		"claim":                     {Type: "string", Description: "rotate-secret: the secrets-store offering claim"},
-		"key":                       {Type: "string", Description: "rotate-secret: the key of the claim to rotate; never a value"},
+		"claim":                     {Type: "string", Description: "rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service"},
+		"key":                       {Type: "string", Description: "rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim"},
 		// No enum: the core refuses a role outside the set with ParameterOutOfRange,
 		// as the CLI and the dashboard answer it; a schema enum would refuse it
 		// first with ArgumentInvalid, a second code for one mistake.

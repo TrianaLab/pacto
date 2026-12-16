@@ -28,23 +28,23 @@ func createDemo(t *testing.T) http.Handler {
 var httpServicePath = string(fleet.NewServiceKey("http-service"))
 
 func createInput(values map[string]any) dashboard.CreateServiceInput {
-	in := dashboard.CreateServiceInput{Path: httpServicePath, Name: "invoices", Owner: "billing", Namespace: "team-billing"}
+	in := dashboard.CreateServiceInput{Path: httpServicePath, Name: "invoice-runs", Owner: "billing", Namespace: "team-billing"}
 	if values != nil {
 		in.Offerings = []dashboard.CreateServiceOffering{{Offering: "postgresql", Values: values}}
 	}
 	return in
 }
 
-// TestDemoCreatorPlansHTTPService: the demo plans invoices from http-service
-// 1.0.0 into demo.pacto.local/invoices, nobody signs and the requested
-// postgresql 17.0.0 leads the offerings.
+// TestDemoCreatorPlansHTTPService: the demo plans invoice-runs from http-service
+// 1.1.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
+// postgresql 17.1.0 leads the offerings.
 func TestDemoCreatorPlansHTTPService(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
 	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"storageGi": 50}), &ans)
 	checkDemoCreatePlan(t, &ans)
 }
 
-// checkDemoCreatePlan: ans is the demo's plan of invoices with storageGi 50.
+// checkDemoCreatePlan: ans is the demo's plan of invoice-runs with storageGi 50.
 func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 	t.Helper()
 	p := ans.Plan
@@ -53,14 +53,14 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 	}
 	o := ans.Offerings[0]
 	for what, ok := range map[string]bool{
-		"path":         p.PathName == "http-service" && p.PathVersion == "1.0.0" && strings.Contains(p.Path, "@sha256:"),
-		"repository":   p.BundleRepo == "demo.pacto.local/invoices" && p.Version == "0.1.0",
+		"path":         p.PathName == "http-service" && p.PathVersion == "1.1.0" && strings.Contains(p.Path, "@sha256:"),
+		"repository":   p.BundleRepo == "demo.pacto.local/invoice-runs" && p.Version == "0.1.0",
 		"signature":    p.Signature.Status == fleet.StepStatusUnknown,
-		"signer":       p.Signer.Why == demoNoSignIn && ans.Signing.Mode == "none",
+		"signer":       p.Signer.Subject == "alice" && p.Signer.Class == "human" && ans.Signing.Mode == "fresh-login",
 		"revision":     strings.HasPrefix(p.Revision, "pacto-create:alice:"),
-		"init":         strings.Contains(p.InitCLI, "pacto init invoices --from "),
+		"init":         strings.Contains(p.InitCLI, "pacto init invoice-runs --from "),
 		"contract":     strings.Contains(p.Contract.Text, `"storageGi":50`),
-		"offering":     o.Offering == "postgresql" && o.Version == "17.0.0" && o.Requested,
+		"offering":     o.Offering == "postgresql" && o.Version == "17.1.0" && o.Requested,
 		"completeness": p.ConsumableCompleteness == string(fleet.CompletenessPartial),
 	} {
 		if !ok {
@@ -71,7 +71,7 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 
 // TestDemoCreatorSavesDraft: Save draft keeps draft-1, a second save answers
 // it again, the next plan lists it, and reviewing it plans it with its digest
-// while nobody signs it here.
+// and a person signs it with the simulated login.
 func TestDemoCreatorSavesDraft(t *testing.T) {
 	h := createDemo(t)
 	var ans dashboard.CreateServiceAnswer
@@ -82,7 +82,7 @@ func TestDemoCreatorSavesDraft(t *testing.T) {
 	for range 2 {
 		var saved dashboard.CreateServiceAcceptAnswer
 		post(t, h, "/api/fleet/services/accept", accept, &saved)
-		if saved.Tag != "draft-1" || !saved.Draft || !strings.HasPrefix(saved.Published, "demo.pacto.local/invoices@sha256:") {
+		if saved.Tag != "draft-1" || !saved.Draft || !strings.HasPrefix(saved.Published, "demo.pacto.local/invoice-runs@sha256:") {
 			t.Fatalf("saved = %+v", saved)
 		}
 	}
@@ -96,19 +96,31 @@ func TestDemoCreatorSavesDraft(t *testing.T) {
 	if ans.Plan == nil || ans.Plan.IntentDigest == intent {
 		t.Fatalf("draft plan = %+v", ans.Plan)
 	}
-	var signed dashboard.CreateServiceAcceptAnswer
+	checkDemoSignDraft(t, h, from, ans)
+}
+
+// checkDemoSignDraft: a person signs the draft with the tab's simulated
+// login; the plan bound to a stale intent is refused.
+func checkDemoSignDraft(t *testing.T, h http.Handler, from dashboard.CreateServiceInput, ans dashboard.CreateServiceAnswer) {
+	t.Helper()
+	if ans.SignTicket != ans.Plan.IntentDigest || ans.Signing.Mode != "fresh-login" {
+		t.Fatalf("signing = %+v ticket %q", ans.Signing, ans.SignTicket)
+	}
+	var signed, stale dashboard.CreateServiceAcceptAnswer
+	post(t, h, "/api/fleet/services/accept", dashboard.CreateServiceAcceptInput{CreateServiceInput: from, Mode: "sign"}, &stale)
+	from.IntentDigest = ans.Plan.IntentDigest
 	post(t, h, "/api/fleet/services/accept", dashboard.CreateServiceAcceptInput{CreateServiceInput: from, Mode: "sign"}, &signed)
-	if code(signed.Refusal) != "NotAllowed" || !strings.Contains(signed.Refusal.Command, "pacto init invoices") {
-		t.Fatalf("sign = %+v", signed.Refusal)
+	if code(stale.Refusal) != "PlanStale" || !signed.Signed || signed.Tag != "0.1.0" || !strings.HasPrefix(signed.Published, "demo.pacto.local/invoice-runs@sha256:") {
+		t.Fatalf("stale = %+v, signed = %+v", stale.Refusal, signed)
 	}
 }
 
-// TestDemoCreatorEnumRefusalMatchesServer: a size outside postgresql's enum
+// TestDemoCreatorEnumRefusalMatchesServer: a class outside postgresql's enum
 // answers as the real dashboard does: the closest value and no allowed list,
 // which the server never fills.
 func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
-	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"size": "smal"}), &ans)
+	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"class": "smal"}), &ans)
 	if len(ans.Refusals) != 1 || ans.Refusals[0].Closest == "" || ans.Refusals[0].Allowed != nil {
 		t.Fatalf("refusals = %+v", ans.Refusals)
 	}
@@ -121,7 +133,7 @@ func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
 }
 
 // TestDemoCreatorRefusesOutOfRange: storageGi 2000 is outside postgresql
-// 17.0.0's closed schema, refused at its field with the closest value 1000
+// 17.1.0's closed schema, refused at its field with the closest value 500
 // and both fixes, and nothing can be saved from it.
 func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 	h := createDemo(t)
@@ -131,10 +143,10 @@ func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 		t.Fatalf("answer = %+v", ans)
 	}
 	r := ans.Refusals[0]
-	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != "1000" {
+	if r.Code != "ParameterOutOfRange" || r.Field != "configurations[database].values.storageGi" || r.Closest != "500" {
 		t.Fatalf("refusal = %+v", r)
 	}
-	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=1000'") || r.MCP != `{"values":{"postgresql":{"storageGi":1000}}}` {
+	if !strings.Contains(r.CLI, "--set 'configurations[database].values.storageGi=500'") || r.MCP != `{"values":{"postgresql":{"storageGi":500}}}` {
 		t.Fatalf("fixes = %q %q", r.CLI, r.MCP)
 	}
 	var out dashboard.CreateServiceAcceptAnswer
@@ -150,7 +162,7 @@ func TestDemoCreatorRefusals(t *testing.T) {
 	h := createDemo(t)
 	var ans dashboard.CreateServiceAnswer
 	in := createInput(nil)
-	in.Repository = "ghcr.io/acme/invoices"
+	in.Repository = "ghcr.io/acme/invoice-runs"
 	post(t, h, "/api/fleet/services", in, &ans)
 	if code(ans.Refusal) != "RepositoryOutsideRegistry" {
 		t.Fatalf("repository refusal = %+v", ans.Refusal)
@@ -191,5 +203,17 @@ func TestDemoCreatorOfferingNotAccepted(t *testing.T) {
 	}
 	if demoProviderConfiguration(fleet.ConsumableProvider{}) != "" {
 		t.Fatal("a provider with no parameters names a configuration")
+	}
+}
+
+// TestDemoCreatorRefusesTakenName: a name a fleet service holds is refused
+// with ServiceExists, never planned as a draft.
+func TestDemoCreatorRefusesTakenName(t *testing.T) {
+	in := createInput(nil)
+	in.Name = "payments-service"
+	var ans dashboard.CreateServiceAnswer
+	post(t, createDemo(t), "/api/fleet/services", in, &ans)
+	if ans.Plan != nil || ans.Refusal == nil || ans.Refusal.Code != "ServiceExists" {
+		t.Fatalf("answer = %+v", ans)
 	}
 }

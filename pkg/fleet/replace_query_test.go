@@ -39,6 +39,18 @@ func TestGetServiceByReplacedKey(t *testing.T) {
 	}
 }
 
+// LookupService resolves as GetService does, the replacement included, and
+// answers the record alone.
+func TestLookupServiceByReplacedKey(t *testing.T) {
+	q := replacedQuery(t, 1)
+	s, err := q.LookupService(cartName)
+	if err != nil || s.Key != NewServiceKey("cart-svc") {
+		t.Fatalf("lookup %s: %+v %v", cartName, s, err)
+	}
+	_, err = q.LookupService("no-such-service")
+	notFound(t, "an unknown name", err)
+}
+
 func TestGraphRootByReplacedKey(t *testing.T) {
 	g, err := replacedQuery(t, 1).Graph(GraphQuery{Service: cartName})
 	if err != nil {

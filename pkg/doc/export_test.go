@@ -32,6 +32,10 @@ func TestBuildStaticExport(t *testing.T) {
 	if !bytes.Contains(idx, []byte(`\"svc\"`)) && !bytes.Contains(idx, []byte(`"svc"`)) {
 		t.Error("service name not embedded")
 	}
+	// the export opens on the dashboard's own page
+	if !bytes.Contains(idx, []byte("/assets/index-")) {
+		t.Error("index.html is not the dashboard's page")
+	}
 	if _, ok := files["assets"]; ok {
 		t.Error("assets should be individual files, not a dir key")
 	}

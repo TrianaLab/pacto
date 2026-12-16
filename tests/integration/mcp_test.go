@@ -157,7 +157,7 @@ func TestMCPFleetEditExplainsTheChain(t *testing.T) {
 	bin := buildPactoBinary(t)
 	demo := filepath.Join(repoRoot, "examples", "demo")
 	dir := filepath.Join(t.TempDir(), "audit-log")
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join(demo, "bundles", "audit-log"))); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(demo, "bundles", "audit-log", "v1.0.1"))); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(filepath.Join(dir, "pacto.yaml"))

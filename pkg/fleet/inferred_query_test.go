@@ -3,6 +3,7 @@ package fleet
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -571,4 +572,51 @@ func reasonCodes(rs []Reason) []string {
 		out = append(out, r.Code)
 	}
 	return out
+}
+
+// TestNeedsSomeoneIsTheUnionOfItsReasons pins the Needs someone list to the
+// lists of its four reasons, so the lens count agrees with them.
+func TestNeedsSomeoneIsTheUnionOfItsReasons(t *testing.T) {
+	for name, q := range map[string]*Query{"golden": goldenWith(t, true), "product": productFleet(t)} {
+		got := needsSomeoneAgrees(t, q)
+		if slices.Contains(got, string(NewServiceKey(cartName))) {
+			t.Errorf("%s: an inferred service needs someone", name)
+		}
+	}
+	svc := []EntityKind{KindService}
+	if ks := ListKinds("", EntityFilter{NeedsSomeone: true}); !slices.Equal(ks, svc) {
+		t.Errorf("kinds %v", ks)
+	}
+	if _, err := productFleet(t).Entities(EntityFilter{Kinds: []EntityKind{KindRevision}, NeedsSomeone: true}); err == nil {
+		t.Error("needsSomeone on revisions accepted")
+	}
+}
+
+// needsSomeoneAgrees checks the Needs someone list is the union of the lists of
+// its four reasons, also when revisions are asked for beside services.
+func needsSomeoneAgrees(t *testing.T, q *Query) []string {
+	t.Helper()
+	svc := []EntityKind{KindService}
+	want := map[string]bool{}
+	for _, f := range []EntityFilter{{Kinds: svc, Status: StatusNonCompliant}, {Kinds: svc, Status: StatusInvalid}, {Kinds: svc, Ownership: OwnershipUnowned}, {Kinds: svc, Ownership: OwnershipConflicting}} {
+		for _, k := range refKeys(entityList(t, q, f).Entities) {
+			want[k] = true
+		}
+	}
+	got := refKeys(entityList(t, q, EntityFilter{Kinds: svc, NeedsSomeone: true}).Entities)
+	if len(want) == 0 || !maps.Equal(want, setOf(got)) {
+		t.Errorf("needs someone %v, want %v", got, slices.Sorted(maps.Keys(want)))
+	}
+	if mixed := refKeys(entityList(t, q, EntityFilter{Kinds: []EntityKind{KindService, KindRevision}, NeedsSomeone: true}).Entities); !slices.Equal(mixed, got) {
+		t.Errorf("mixed kinds %v, want the services only", mixed)
+	}
+	return got
+}
+
+func setOf(keys []string) map[string]bool {
+	m := map[string]bool{}
+	for _, k := range keys {
+		m[k] = true
+	}
+	return m
 }

@@ -1,0 +1,31 @@
+{
+  "properties": {
+    "cluster": {
+      "description": "The identity of the virtual cluster, as Pacto reads it from a cluster an offering produces.",
+      "properties": {
+        "memberKeyID": {
+          "description": "The key id the member Pacto signs its target snapshots with, once it runs.",
+          "type": "string"
+        },
+        "oidcIssuer": {
+          "description": "The issuer of the virtual cluster's service account tokens.",
+          "type": "string"
+        },
+        "uid": {
+          "description": "The cluster id the member Pacto inside the virtual cluster reports, once it runs.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "expiresAt": {
+      "description": "When the virtual cluster expires, RFC 3339, with ttlHours.",
+      "type": "string"
+    },
+    "kubeconfigSecret": {
+      "description": "The Secret in the XR's namespace whose key kubeconfig holds a kubeconfig for the virtual cluster, reachable inside the host cluster.",
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

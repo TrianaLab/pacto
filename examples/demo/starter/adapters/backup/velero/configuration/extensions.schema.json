@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Backup on velero",
+  "description": "The velero extensions: volumeSnapshotClass (platform-owned).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "volumeSnapshotClass": {
+      "type": "object",
+      "description": "The CSI VolumeSnapshotClass the csiSnapshot method snapshots with, and the CSI driver it belongs to. Unset, Velero picks the driver's class labelled velero.io/csi-volumesnapshot-class.",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The VolumeSnapshotClass name.",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "driver": {
+          "type": "string",
+          "description": "The CSI driver of the class, such as ebs.csi.aws.com.",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 63
+        }
+      },
+      "x-pacto-tier": "tunable",
+      "dependentRequired": {
+        "name": ["driver"],
+        "driver": ["name"]
+      },
+      "default": {},
+      "x-pacto-owner": "platform"
+    }
+  }
+}

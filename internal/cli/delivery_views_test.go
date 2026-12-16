@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
@@ -118,4 +119,14 @@ func TestDeliveryViewPagesWithCursor(t *testing.T) {
 	_, err = runDelivery(t, d, "json", "environments", "--cursor", p1.NextCursor, "--tier", "prod")
 	expect(t, err != nil, "a cursor for other flags is refused")
 	expect(t, newDeliveryViewCommand(nil, d, "inbox", "").Flags().Lookup("cursor") == nil, "the inbox takes no cursor")
+}
+
+// TestRefusalsPromptOfAnUnreadableView: --agent-prompt on a refusals view
+// that does not parse fails instead of printing nothing.
+func TestRefusalsPromptOfAnUnreadableView(t *testing.T) {
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("agent-prompt", true, "")
+	if err := printDeliveryView(cmd, "refusals", []byte("{")); err == nil {
+		t.Fatal("an unreadable refusals view printed its prompts")
+	}
 }

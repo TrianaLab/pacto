@@ -17,8 +17,8 @@ that shows the change and the one it was compared with. Chips above the table
 filter it by kind. A sequential owner handover is an owner change, never an
 ownership conflict.
 
-![The Changes section of a service page: domain, environment and owner changes by version, each with the revision it was compared with and when it reached a Stage or time not recorded](assets/screenshots/dashboard-service-changes-light.png#only-light)
-![The Changes section of a service page: domain, environment and owner changes by version, each with the revision it was compared with and when it reached a Stage or time not recorded](assets/screenshots/dashboard-service-changes-dark.png#only-dark)
+![The payments-service contract page with its version history](assets/screenshots/dashboard-service-changes-light.png#only-light)
+![The payments-service contract page with its version history](assets/screenshots/dashboard-service-changes-dark.png#only-dark)
 
 Version order is the order Pacto reads from the versions themselves. No source
 lists every version, so a change happened after the revision it was compared
@@ -65,8 +65,8 @@ The **As of (UTC)** field of Delivery history answers which revision each
 Stage ran at one past time, from its signed records, when you select **Ask**.
 On one Stage the timeline then shows the 24 hours before that time:
 
-![Delivery history as of a past time: each Stage with the version it ran, its owner, since when and whether the records make it known](assets/screenshots/dashboard-delivery-history-as-of-light.png#only-light)
-![Delivery history as of a past time: each Stage with the version it ran, its owner, since when and whether the records make it known](assets/screenshots/dashboard-delivery-history-as-of-dark.png#only-dark)
+![Delivery History: the changes signed records name, newest first, grouped by day](assets/screenshots/dashboard-delivery-history-as-of-light.png#only-light)
+![Delivery History: the changes signed records name, newest first, grouped by day](assets/screenshots/dashboard-delivery-history-as-of-dark.png#only-dark)
 
 Each Stage reads **known** when a verified record names what ran and nothing
 after it is missing or unsigned, **partial** when a record names it but a

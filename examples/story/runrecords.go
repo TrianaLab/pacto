@@ -62,9 +62,13 @@ type StatsEvent struct {
 }
 
 // StatsServices is the demo's topology: the story services on test then prod,
-// checkout's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
+// checkout's and pay-agent's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
 // new artifacts, notification-worker's prod Stage fed by another cluster's
-// records and receipts, whose Stages Pacto created, on test then prod.
+// records, receipts, whose Stages Pacto created, on test then prod, and
+// search-indexer, which climbs test, prod-eu then prod-us while the tab is
+// open (the demo's source_delivery_rollout.go), shipping-rates, whose two
+// production Stages fed by test move in waves, and carrier-gateway, whose
+// production Stage fed by test reads its error budget (the demo's source_delivery_waves.go).
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -86,7 +90,7 @@ func StatsServices() []StatsService {
 			}
 			s.Revisions = append(s.Revisions, StatsRevision{Version: v.Name(), Digest: delivery.ContractDigest(rev.ContractRef), Artifact: rev.Digest})
 		}
-		if name == "checkout" {
+		if name == "checkout" || name == "pay-agent" {
 			for _, region := range []string{"prod-eu", "prod-us"} {
 				s.Stages = append(s.Stages, StatsStage{Namespace: region, Name: name, Environment: region, Upstream: "stage:" + Test + "/" + name})
 			}
@@ -99,6 +103,20 @@ func StatsServices() []StatsService {
 		StatsService{Name: "receipts", Stages: []StatsStage{
 			{Namespace: Test, Name: "receipts", Environment: Test, Upstream: "artifact"},
 			{Namespace: Prod, Name: "receipts", Environment: Prod, Upstream: "stage:" + Test + "/receipts"},
+		}},
+		StatsService{Name: "search-indexer", Stages: []StatsStage{
+			{Namespace: Test, Name: "search-indexer", Environment: Test, Upstream: "artifact"},
+			{Namespace: "prod-eu", Name: "search-indexer", Environment: "prod-eu", Upstream: "stage:" + Test + "/search-indexer"},
+			{Namespace: "prod-us", Name: "search-indexer", Environment: "prod-us", Upstream: "stage:prod-eu/search-indexer"},
+		}},
+		StatsService{Name: "shipping-rates", Stages: []StatsStage{
+			{Namespace: Test, Name: "shipping-rates", Environment: Test, Upstream: "artifact"},
+			{Namespace: "shipping-eu", Name: "shipping-rates", Environment: Prod, Upstream: "stage:" + Test + "/shipping-rates"},
+			{Namespace: "shipping-us", Name: "shipping-rates", Environment: Prod, Upstream: "stage:" + Test + "/shipping-rates"},
+		}},
+		StatsService{Name: "carrier-gateway", Stages: []StatsStage{
+			{Namespace: Test, Name: "carrier-gateway", Environment: Test, Upstream: "artifact"},
+			{Namespace: Prod, Name: "carrier-gateway", Environment: Prod, Upstream: "stage:" + Test + "/carrier-gateway"},
 		}})
 }
 
@@ -207,8 +225,9 @@ const CIRef = "refs/heads/main"
 func CIRepository(service string) string { return "trianalab/" + service }
 
 // ciRecord is a diff, impact or publish record as the CLI writes it with
-// --stats-context repository,ref: diff and impact name bundle digests,
-// publish names versions, and impact and publish name the ref they ran on.
+// --stats-context repository,ref,ciRunUrl: diff and impact name bundle
+// digests, publish names versions and the image the bundle deploys, and
+// impact and publish name the ref and the CI run they ran on.
 func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevision) runrecord.Record {
 	at := now.Add(-ev.At).UTC().Truncate(time.Second)
 	r := runrecord.Record{Version: runrecord.Version, Kind: ev.Kind, Service: s.Name, OldRevision: from.Digest, NewRevision: to.Digest,
@@ -232,13 +251,30 @@ func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevisi
 			r.Gate, r.Outcome = &runrecord.Gate{Verdict: ev.Verdict, Reason: ev.Reason}, runrecord.OutcomeRefused
 		} else {
 			r.Outcome, r.BundleDigest, r.DeployDigest = runrecord.OutcomePublished, to.Digest, to.Artifact
+			r.Images = []string{storyImage(s.Name, to.Version)}
 		}
 	}
 	if ev.Actor.User != "" { // a run the event names a persona for, such as pay-agent's PACTO_AGENT diff
 		r.ActorClass = string(ev.Actor.Class())
 	}
+	if r.Ref != "" {
+		r.CIRunURL = ciRunURL(r)
+	}
 	r.ID = runrecord.ID(r.Kind, r.Service, r.OldRevision, r.NewRevision)
 	return r
+}
+
+// ciRunURL is the GitHub Actions run of the record r: its run id is over
+// what ran, never over when, so the records shift with the story's clock.
+func ciRunURL(r runrecord.Record) string {
+	d := sha256.Sum256([]byte(r.Kind + r.Service + r.OldRevision + r.NewRevision))
+	return "https://github.com/" + CIRepository(r.Service) + "/actions/runs/" + strconv.FormatUint(uint64(d[0])<<24|uint64(d[1])<<16|uint64(d[2])<<8|uint64(d[3]), 10)
+}
+
+// storyImage is the image a story service's version deploys, by digest.
+func storyImage(service, version string) string {
+	d := sha256.Sum256([]byte("image:" + service + "@" + version))
+	return "ghcr.io/" + CIRepository(service) + "@sha256:" + hex.EncodeToString(d[:])
 }
 
 var verifyResults = map[string]delivery.Result{
@@ -476,6 +512,17 @@ func storyEvents() []StatsEvent {
 		// until its service-wide raise: alice approves one in test, then in prod.
 		held(promote(ago(9, 8), "receipts", Test, -1, -1), 20*time.Minute, Alice),
 		held(promote(ago(9, 6), "receipts", Prod, -1, -1), 20*time.Minute, Alice),
+		// search-indexer climbs its regions with no person on any step.
+		promote(ago(9, 5), "search-indexer", Test, -1, -1),
+		promote(ago(9, 4), "search-indexer", "prod-eu", -1, -1),
+		promote(ago(9, 3), "search-indexer", "prod-us", -1, -1),
+		// shipping-rates verifies in test, then moves through its two production Stages in waves, and
+		// carrier-gateway's production Stage, which reads its error budget, asks alice once.
+		promote(ago(9, 2)+30*time.Minute, "shipping-rates", Test, -1, -1),
+		promote(ago(9, 2), "shipping-rates", "shipping-eu", -1, -1),
+		promote(ago(9, 1), "shipping-rates", "shipping-us", -1, -1),
+		promote(ago(8, 21), "carrier-gateway", Test, -1, -1),
+		held(promote(ago(8, 20), "carrier-gateway", Prod, -1, -1), 30*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),
@@ -488,6 +535,9 @@ func storyEvents() []StatsEvent {
 		StatsEvent{At: ago(6, 9), Kind: runrecord.KindPublish, Service: "pay-agent", From: 0, To: 1, Classification: "POTENTIAL_BREAKING"},
 		held(failedPromote(ago(6, 7), "pay-agent", Test, 0, 1, PayAgent), time.Hour, Alice),
 		rollback(ago(6, 6), "pay-agent", Test, 1, 0),
+		// alice sets pay-agent's new region Stages to advise, so every promote there waits for team payments.
+		operation(ago(5, 12), delivery.TypeAutonomy, "pay-agent", "prod-eu", -1, -1, delivery.Succeeded, "", Alice),
+		operation(ago(5, 11), delivery.TypeAutonomy, "pay-agent", "prod-us", -1, -1, delivery.Succeeded, "", Alice),
 		// notification-worker accepts a record from another cluster.
 		operation(ago(5, 10), delivery.TypeAcknowledge, "notification-worker", Prod, -1, -1, delivery.Succeeded, "", Alice),
 	}

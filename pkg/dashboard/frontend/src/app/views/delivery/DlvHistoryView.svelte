@@ -1,0 +1,28 @@
+<script lang="ts">
+  // dlvHistoryView() (#600 M16 phase 8): Delivery's History is the Timeline filtered to promotions: every decision Pacto
+  // stored about a change on its way through the ladders (requested, approved, rejected, refused, promoted), newest first,
+  // with the Timeline's Who, Where and When. The Audit log with the same filters reads the same events.
+  import DlvHead from './DlvHead.svelte';
+  import Timeline from '../../kit/Timeline.svelte';
+  import TimelineFilters from '../../kit/TimelineFilters.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import { withQ } from '../../kit/kit.ts';
+  import { AUD_PER } from '../../data/api/ops.ts';
+  import type { AuditPage } from '../../data/api/audit.ts';
+  import type { Route } from '../../router.ts';
+  import type { CodeSpec } from '../../ui.svelte.ts';
+  let { page, asOf, code = null, route, teams = null }: { page: AuditPage; asOf: string; code?: CodeSpec | null; route: Route; teams?: string[] | null } = $props();
+  const events = $derived(page.events ?? []);
+  const audit = $derived(withQ('#/audit', { ...Object.fromEntries(route.query), type: PROMOTIONS, hp: '' }));
+</script>
+
+<script module lang="ts">
+  // the decisions about changes moving through the ladders, as the Audit log names their kind
+  export const PROMOTIONS = 'application/vnd.pacto.decision.v1+json';
+</script>
+
+<DlvHead cur="history" purpose="Every promotion and decision, newest first." {asOf} {code} shown={!!teams} />
+<TimelineFilters {page} q={route.query} {events} pageKey="hp" />
+<div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<p class="calm">No promotion matches these filters.</p>{/if}</div>
+<p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>
+<Cli s="pacto fleet audit --kind {PROMOTIONS}" mcp="pacto_fleet_audit" />

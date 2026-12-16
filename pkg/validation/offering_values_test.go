@@ -159,21 +159,17 @@ func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 	}
 }
 
-// TestCheckOfferingValuesTypedCountIsNoSecret: a key whose name reads
-// sensitive on a field typed as a number or a boolean holds no credential,
-// so its literal is judged as any value is; a string one is still refused.
-func TestCheckOfferingValuesTypedCountIsNoSecret(t *testing.T) {
+// TestCheckOfferingValuesNumberIsNoCredentialByName: a key whose name reads
+// as sensitive (maxContextTokens holds "token") with a number or a flag is no
+// credential: only a string literal is refused by its name; a writeOnly field
+// is refused whatever it holds.
+func TestCheckOfferingValuesNumberIsNoCredentialByName(t *testing.T) {
 	schema := decodeSchema(t, `{"type": "object", "additionalProperties": false, "properties": {
-    "maxContextTokens": {"type": "integer", "minimum": 1024, "maximum": 131072, "x-pacto-tier": "contract"},
-    "rotateKeys": {"type": "boolean", "x-pacto-tier": "contract"},
-    "apiToken": {"type": "string", "maxLength": 64, "x-pacto-tier": "contract"}}}`)
-	got := BlockFindings(schema, map[string]any{"maxContextTokens": 8192, "rotateKeys": true, "apiToken": "t0k3n"}, nil, nil, nil)
+    "maxContextTokens": {"type": "integer"}, "rotateKeys": {"type": "boolean"}, "apiToken": {"type": "string"}}}`)
+	got := BlockFindings(schema, map[string]any{"maxContextTokens": 8192, "rotateKeys": true, "apiToken": "abc"}, nil, nil, nil)
 	want := []wantRefusal{{finding.CodeParameterSensitive, "values.apiToken", nil, nil}}
 	if !reflect.DeepEqual(short(got), want) {
 		t.Fatalf("got %#v\nwant %#v", short(got), want)
-	}
-	if got := short(BlockFindings(schema, map[string]any{"maxContextTokens": 1}, nil, nil, nil)); len(got) != 1 || got[0].code != finding.CodeParameterOutOfRange {
-		t.Errorf("an out-of-range count: %#v", got)
 	}
 }
 

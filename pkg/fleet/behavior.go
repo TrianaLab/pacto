@@ -191,7 +191,7 @@ func foldBehavior(e *NeighborhoodEdge, rel Relationship) {
 func declaredClaim(rel Relationship) DeclaredClaim {
 	return DeclaredClaim{
 		SourceRevision: rel.FromRevision, Required: rel.Required, Compatibility: rel.Compatibility,
-		Reconciliation: rel.Reconciliation, RequestedRef: rel.RequestedRef,
+		Reconciliation: rel.Reconciliation, RequestedRef: rel.RequestedRef, Identity: rel.Identity,
 		LockedVersion: rel.LockedVersion, LockedDigest: rel.LockedDigest,
 		RangeStatus: rel.RangeStatus, RangeReason: rel.RangeReason, NameFromRef: rel.NameFromRef, DependencyBehavior: rel.copyBehavior(),
 	}

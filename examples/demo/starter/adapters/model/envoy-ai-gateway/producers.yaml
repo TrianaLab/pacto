@@ -1,0 +1,18 @@
+# How the envoyAiGateway adapter implements the model interface: the
+# package that installs its Compositions, the interface's composite kind it
+# writes, the Composition each model it serves picks, where its
+# providerAuthRef lands (the field the XRD keeps for starter 1.0.0
+# composites) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/model-envoy-ai-gateway:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Model}
+classes:
+  claude-sonnet-4-5: model-envoy-ai-gateway-claude-sonnet-4-5
+fields:
+  extensions.envoyAiGateway.providerAuthRef: spec.providerAuthRef
+creates:
+  - {group: gateway.envoyproxy.io, kind: Backend}
+  - {group: aigateway.envoyproxy.io, kind: AIServiceBackend}
+  - {group: aigateway.envoyproxy.io, kind: BackendSecurityPolicy}
+  - {group: aigateway.envoyproxy.io, kind: AIGatewayRoute}
+  - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
+  - {group: gateway.envoyproxy.io, kind: BackendTrafficPolicy}

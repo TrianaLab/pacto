@@ -24,6 +24,19 @@ type MapNodesQuery struct {
 	Environment string
 	Offset      int
 	Limit       int
+	// Audience pages the group of the map drawn with the same audience
+	// (see [MapQuery.Audience]).
+	Audience *Audience
+}
+
+// nodeMembers is the build a page of nq reads: the shared one, or with an
+// audience its own.
+func (q *Query) nodeMembers(nq MapNodesQuery) (*mapBuild, error) {
+	if nq.Audience == nil {
+		return q.pageMembers(nq.GroupBy)
+	}
+	// ponytail: a scoped page rebuilds its members, O(fleet) a page; cache per audience if pages get slow.
+	return q.mapMembers(MapQuery{GroupBy: nq.GroupBy, Audience: nq.Audience})
 }
 
 // MapNodes is one page of a group's nodes in sunflower order, with their
@@ -70,6 +83,11 @@ type MapNode struct {
 	Missing         []string `json:"missing,omitempty" doc:"Contract sections it leaves out"`
 	InEnvironment   *bool    `json:"inEnvironment,omitempty" doc:"Whether it runs in the requested environment; absent without one and when Pacto cannot tell"`
 	OutsideContract int      `json:"outsideContract,omitempty" doc:"Managed resources of this external system no offering produced"`
+	// BusinessDomain and Environments are a focus node's own grouping
+	// facts, so a focus groups its neighbours by domain or environment
+	// without another read; a page of the map carries neither.
+	BusinessDomain string   `json:"businessDomain,omitempty" doc:"On a focus node: the service's business domain; absent for an external system and when it has none or Pacto cannot tell"`
+	Environments   []string `json:"environments,omitempty" doc:"On a focus node: the environments its visible targets run in, sorted; absent when Pacto sees none"`
 }
 
 // MapEdge is one dependency between two nodes of a group. From and To are
@@ -121,7 +139,7 @@ func (q *Query) MapNodes(nq MapNodesQuery) (*MapNodes, error) {
 	if nq.Environment != "" && nq.GroupBy == MapGroupByEnvironment {
 		return nil, &InvalidQueryError{Field: "environment", Value: nq.Environment, Reason: "the environment grouping already places each target in its environment"}
 	}
-	b, err := q.pageMembers(nq.GroupBy)
+	b, err := q.nodeMembers(nq)
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +183,28 @@ func mapNodesLimit(nq MapNodesQuery) (int, error) {
 	return cmp.Or(nq.Limit, DefaultMapNodes), nil
 }
 
+// placed adds to a focus node the grouping facts of its service: its
+// business domain and the environments its visible targets run in.
+func (q *Query) placed(n MapNode) MapNode {
+	s := q.snap.Services[ServiceKey(n.Key)]
+	if t := q.snap.Targets[TargetKey(n.Key)]; t != nil {
+		s = q.snap.Services[t.ServiceKey]
+	}
+	if s == nil {
+		return n
+	}
+	if !s.BusinessDomainUnknown {
+		n.BusinessDomain = s.BusinessDomain
+	}
+	for _, tk := range s.Targets {
+		if t := q.snap.Targets[tk]; t != nil && t.Environment != "" && !slices.Contains(n.Environments, t.Environment) {
+			n.Environments = append(n.Environments, t.Environment)
+		}
+	}
+	slices.Sort(n.Environments)
+	return n
+}
+
 // serviceOfNode is the service a node key names: a target's service, the
 // service itself, or "" for an external system.
 func (b *mapBuild) serviceOfNode(key string) ServiceKey {
@@ -199,6 +239,11 @@ func (f *nodeFacts) serviceNode(s *ServiceRecord, counts func(AttentionItem) boo
 	q := f.b.q
 	n := MapNode{Key: string(s.Key), Name: s.Name, Status: s.Status, Match: q.serviceMatch(s), Inferred: s.Inferred(),
 		Owner: s.Owner.DisplayString(), In: f.in[s.Key], Out: f.out[s.Key]}
+	if w := s.Workload; s.Inferred() && w != nil {
+		// An inferred service is named after its workload's canonical key, cluster UID included: the map labels it
+		// "namespace/kind/name", as a target's DisplayName reads, and the key stays its identity
+		n.Label = w.Namespace + "/" + w.Kind + "/" + w.Name
+	}
 	n.Severity, n.Worst = worstItem(slices.DeleteFunc(slices.Clone(f.attention[s.Key]), func(it AttentionItem) bool { return !counts(it) }))
 	if rev := q.currentRevision(s); rev != nil {
 		n.Version = rev.Version

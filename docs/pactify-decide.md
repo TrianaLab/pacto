@@ -73,10 +73,8 @@ pacto delivery explain -n prod <change>                       # what is asked an
 ```
 
 The `question:` line `explain` prints ends with what it asks for, for
-example `Approve shipping it anyway?` or `Accept the unknown?`. Give that
-answer, or reject.
-
-Then give one answer:
+example `Approve shipping it anyway?` or `Accept the unknown?`. Give one
+answer:
 
 | Answer | Use it when | What happens |
 |---|---|---|
@@ -95,17 +93,18 @@ A held change that nobody answers ends on its own after 24 hours. If it had
 not shipped, it ends as `Expired` and the Stage keeps the version it runs. If
 it had shipped and the question was about a later Unknown check, the Stage
 freezes instead, so a person looks at it. The person
-who asked can withdraw it at any time with `pacto delivery cancel -n prod <change>`.
+who asked can withdraw it with `pacto delivery cancel -n prod <change>`.
 
-In the dashboard (`pacto dashboard`), **Delivery** in the sidebar opens the
-**Inbox**, which lists the changes **Waiting for your decision**. Changes
+In the dashboard (`pacto dashboard`), **Delivery** in the sidebar opens a live
+map of your environments and, under it, **Needs you**: the changes waiting for
+your decision. Changes
 another team may answer too sit behind a **Shared with other teams** count, and
 frozen Stages and changes that could not finish behind their own counts. Open a change: the
 page leads with the question and two cards, **If you approve** and **If you
-reject**, each saying what happens and each with its own button. Write your
+reject**, each saying what happens, with its own button. Write your
 note, then press **Approve shipping** (or **Accept the unknown**) or
-**Reject**. The checks, the affected services and the timeline are folded
-below, one click away.
+**Reject** and confirm it: the dashboard holds it ten seconds so you can undo,
+then sends it and shows the signed record. The checks, affected services and timeline are folded below.
 
 ## What you need to be allowed
 

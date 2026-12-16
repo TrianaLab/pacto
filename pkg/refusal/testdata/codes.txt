@@ -10,6 +10,7 @@ VersionConflict
 SignerNotAllowed
 SignerUnverified
 DraftNotFound
+ExceptionNotFound
 ExecuteNeedsStdio
 BaselineNeedsMigration
 BundleRepoMismatch

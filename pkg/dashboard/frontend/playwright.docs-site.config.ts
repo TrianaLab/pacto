@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 // Browser acceptance for the REAL built documentation site — the MkDocs output
-// itself, not documentation rendered inside the dashboard (that is e2e/mermaid.spec.ts).
+// itself, not the dashboard.
 // It lives in this package because this package is the repository's one pinned
 // Playwright + Chromium installation; it is a separate suite, config and Make
 // target because the dashboard bundle and the docs site are separate products.

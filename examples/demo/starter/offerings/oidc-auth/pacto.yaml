@@ -1,0 +1,27 @@
+# The oidc-auth offering: the organization's oidc-auth, one per service. It
+# implements the oidc-auth interface: its parameter schema is a
+# byte-identical copy of the interface's core, and producers.yaml binds the
+# adapter each environment provisions through (envoyGateway by default). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
+pactoVersion: "2.6"
+service:
+  name: oidc-auth
+  version: 2.0.0
+  offering: oidc-auth
+  summary: OpenID Connect login in front of a route, from the installation's identity providers
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.0.0
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
