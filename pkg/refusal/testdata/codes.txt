@@ -171,7 +171,6 @@ ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
 AttachmentNotAccepted
-RouteServesNoEnvironment
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -316,3 +315,4 @@ COMPOSITES_UNCHECKED
 STAGE_UNREAD
 STAGE_HAND_WRITTEN
 PLACEMENT_HAND_WRITTEN
+RouteServesNoEnvironment

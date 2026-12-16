@@ -458,7 +458,7 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 		t.Errorf("draft server requires %v", got)
 	}
 	for _, c := range calls[1:] {
-		if want := published; c.Tool == "pacto_block_get" {
+		if want := running; c.Tool == "pacto_block_get" {
 			continue
 		} else if c.Tool == "pacto_block_plan" {
 			want = notDeclared
@@ -515,7 +515,7 @@ func TestCreatePublishesAndPromotesBeforeProvision(t *testing.T) {
 		t.Errorf("a server with no publish tool: %s", text)
 	}
 	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
-	want = []call{{"pacto_fleet_entities", ""}, {"pacto_block_get", needParams}, {"pacto_block_plan", notDeclared}, {"pacto_delivery_operation_plan", published}, {"pacto_delivery_operation_propose", published}}
+	want = []call{{"pacto_fleet_entities", ""}, {"pacto_block_get", needParams}, {"pacto_block_plan", notDeclared}, {"pacto_delivery_operation_plan", running}, {"pacto_delivery_operation_propose", running}}
 	if got := order(drafts)[:5]; !slices.Equal(got, want) {
 		t.Errorf("draft server: %v, want %v", got, want)
 	}

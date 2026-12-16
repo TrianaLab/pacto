@@ -201,7 +201,6 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PublicGatewayWithoutTLS` | Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS | name a certificate configuration in tls.certificate, or make the gateway's class internal | `pacto_check` |
 | `RoutePortNotAnInterface` | Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to | name one of the service's interfaces in interface, and give that interface a port | `pacto_check` |
 | `AttachmentNotAccepted` | Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it | attach it to a target that accepts it, or choose an adapter that consumes it in every environment | `pacto_block_plan` |
-| `RouteServesNoEnvironment` | Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere | ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there | `pacto_fleet_get` |
 
 ## Delivery
 
@@ -373,3 +372,4 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `STAGE_UNREAD` | Pacto checked for a cluster to read whether a Stage of the block's name was written by hand and had none, so whether publishing adopts or leaves one is unknown | plan the Stage again from a context that reaches the cluster | `pacto_block_plan` |
 | `STAGE_HAND_WRITTEN` | Pacto checked the cluster for a Stage of the block's name and read one written by hand: the promoter applies the block over it only when the document's adopts names its uid, and otherwise leaves it as it is | set adopts to the uid the note names to adopt it, or name the block another way | `pacto_block_plan` |
 | `PLACEMENT_HAND_WRITTEN` | Pacto checked the tag placement beside the delivery policy and read a placement policy pushed by hand: publishing a placement block whose adopts names its digest adopts it, so where services run is a block in OCI, signed and audited like every other | set adopts to the digest the note names to adopt it | `pacto_block_plan` |
+| `RouteServesNoEnvironment` | Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere | ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there | `pacto_fleet_get` |
