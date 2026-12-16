@@ -10,7 +10,7 @@ import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
-import { stageFile, isoDlv, envOrder, byEnvOrder, type IsoDlv } from './delivery.ts';
+import { stageFile, isoDlv, envOrderOf, byEnvOrder, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
@@ -445,18 +445,18 @@ export async function loadService(name: string) {
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
   // each Stage's error budget the promoter last read (null: Pacto could not ask, so unknown, never a pass)
-  const [t0, dlv, runs, budgets] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
-    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null)]);
+  const [t0, dlv, runs, budgets, order] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
+    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder()]);
   // what the service cost over 30 days, read for its owner's services (a failed read is unknown, never zero)
   const owner = d.service.ownership?.owner;
   const cost = await readCost('service', '30d', owner ? [owner] : []).catch(() => null);
   const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
-  const stages = stagesOf(dlv, name);
+  const stages = stagesOf(dlv, name, order);
   // the ladders the delivery read lists for this one service: the ones its Stages follow
   const ladders = dlv ? (dlv.ladders ?? []).filter((l) => l.services > 0).map((l) => ({ id: l.id, name: l.name, provenance: l.provenance, source: l.source })) : null;
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets), ladders, runs, budgets, cost });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets, order), ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: await withRing(sm) };
 }
@@ -464,22 +464,25 @@ export async function loadService(name: string) {
 // The service as the isometric neighbourhood draws it (#600 M15e), from reads its page already made: its detail and its
 // delivery read. The offerings it consumes are its dependencies on an offering; whether each claim is ready is not read
 // here, so it is unknown.
-export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null): ServiceModel {
+export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): ServiceModel {
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
-  return { ...pre, claims, stages: stagesOf(dlv, pre.name), dlv: isoDlv(dlv, pre.name, pre.targets) };
+  return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: isoDlv(dlv, pre.name, pre.targets, order) };
 }
 // the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every
 // page and the builder's review name (cold test 2, C1); null when the delivery read did not answer
 // in the platform's one environment order (cold test 5 C6)
-export const stagesOf = (dlv: DeliveryEnvironments | null, name: string): string[] | null => (dlv ? byEnvOrder([...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))], envOrder((dlv.ladders ?? []).map((l) => ({ path: l.stations ?? [] })))) : null);
+export const stagesOf = (dlv: DeliveryEnvironments | null, name: string, platform?: string[]): string[] | null => (dlv ? byEnvOrder([...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))], platform ?? envOrderOf(dlv)) : null);
+// platformOrder is the platform's one environment order, from the unscoped environments read every page shares
+export const platformOrder = (): Promise<string[] | undefined> => readEnvironments().then(envOrderOf, () => undefined);
 // loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
 export async function loadIso(name: string): Promise<ServiceModel | null> {
   const r = await resolve('service', name).catch(() => null);
   if (!r || 'candidates' in r) return null;
   const d = await detail('service', r.key).catch(() => null);
   if (!d || !isServiceDetail(d) || d.entity.declaration === 'inferred') return null;
-  return withRing(isoModel(d, await readEnvironments({ service: name }).catch(() => null)));
+  const [dlv, order] = await Promise.all([readEnvironments({ service: name }).catch(() => null), platformOrder()]);
+  return withRing(isoModel(d, dlv, order));
 }
 
 // A model with no contract is still a model (#600 M15n3): an inferred service or an external system draws its
@@ -697,12 +700,12 @@ export async function loadContract(name: string, version?: string) {
   const code = await withDrift(withStageFiles(code0, name, dlv), svc?.deployments?.items ?? []);
   // field provenance describes the current revision only; an earlier revision's is unknown
   const ver = d.revision.version ?? '';
-  const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
+  const [aud, order] = await Promise.all([audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined), platformOrder()]);
   const cm = contractModel(d, name, hist, code, svc?.currentRevision?.key === revKey ? svc.fields : undefined, aud);
   // the current revision reads the same observed workload as the service page: its targets' kinds, when no target
   // matches this revision's digest exactly
   const observed = cm.observed.length || !cm.current ? cm.observed : [...new Set((svc?.deployments?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))];
-  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? isoModel(s, dlv) : null } };
+  return { model: { ...cm, observed, consumers: svc?.dependents?.total ?? 0, svc: s && isServiceDetail(s) ? isoModel(s, dlv, order) : null } };
 }
 
 // ── target ───────────────────────────────────────────────────────────────────

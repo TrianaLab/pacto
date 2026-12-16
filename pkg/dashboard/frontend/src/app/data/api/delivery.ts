@@ -130,6 +130,8 @@ export function envOrder(ladders: { path: string[] }[], more: string[] = []): st
   const key = (e: string) => at.get(e) ?? [2, 0];
   return [...ids].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
 }
+// envOrderOf is envOrder on one environments read (its ladders' stations, then the environments it lists)
+export const envOrderOf = (env: Pick<Env, 'ladders' | 'environments'> | null): string[] => envOrder((env?.ladders ?? []).map((l) => ({ path: l.stations ?? [] })), (env?.environments ?? []).map((r) => r.environment));
 export const byEnvOrder = (names: string[], order: string[]): string[] => { const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; }; return [...names].sort((a, b) => at(a) - at(b)); };
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
@@ -169,9 +171,11 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
 // (planned, applying or verifying; a change waiting for a person is not rolling out).
 export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
 export type Placed = { env: string; cluster: string; version: string };
-export function isoDlv(env: Env | null, service: string, targets: Placed[] = []): IsoDlv {
+// platform: the platform's one environment order (envOrderOf on the unscoped read); a read scoped to one service names
+// only the ladders it follows, so its own order would put the rest last
+export function isoDlv(env: Env | null, service: string, targets: Placed[] = [], platform?: string[]): IsoDlv {
   const ladders = env ? graphOf(env).ladders : [];
-  const order = envOrder(ladders, (env?.environments ?? []).map((r) => r.environment));
+  const order = platform ?? envOrderOf(env);
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '' }));

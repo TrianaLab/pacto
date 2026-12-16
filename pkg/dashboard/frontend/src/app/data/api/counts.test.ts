@@ -49,3 +49,15 @@ describe('consumerWords', () => {
     expect(consumerWords(true, ['x']).fact).toBe('none change: this raises autonomy only');
   });
 });
+
+// cold test 5 C6: a service's own read names only the ladders it follows, so its rows follow the platform's order
+describe('isoDlv with the platform order', () => {
+  it('puts environments off the service\'s ladder where the platform puts them, never last', async () => {
+    const { isoDlv, envOrderOf } = await import('./delivery.ts');
+    const own = { ladders: [{ id: 'main', name: 'main', stations: ['test', 'prod'] }], environments: ['dev', 'prod', 'staging', 'test'].map((e) => ({ service: 'gw', environment: e, namespace: e, stage: 'gw' })) };
+    const all = { ladders: [{ stations: ['test', 'prod'] }, { stations: ['dev', 'staging', 'production'] }], environments: [] };
+    const d = isoDlv(own as never, 'gw', [], envOrderOf(all as never));
+    const L = ladderRows({ name: 'gw', targets: [], dlv: d } as never);
+    expect(L!.rows.map((r) => r.env)).toEqual(['dev', 'test', 'staging', 'prod']);
+  });
+});
