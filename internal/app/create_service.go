@@ -66,7 +66,7 @@ type CreateFrom struct {
 	// scoped to it; nil opens it with the process's own credentials.
 	OpenIndex func(repo string) (*remote.Repository, error)
 	// ReviewURL is the dashboard page a created draft is reviewed and signed
-	// at (<dashboard URL>#/fleet/services/<golden path key>), set by a host
+	// at (<dashboard URL>#/golden-paths/<golden path name>/create), set by a host
 	// that serves one; a written draft's AcceptURL adds its name and tag.
 	ReviewURL string
 	// AllowedFor is the allowed lists of the installation an environment

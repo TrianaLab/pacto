@@ -118,7 +118,7 @@ func TestDashboardMCPGoldenPathReadsDashboardTrust(t *testing.T) {
 	// The fleet the dashboard reads lists agent-service, as the kind run's does.
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 		fleet.RevisionKey(reg + "/agent-service"): {ResolvedRef: ref + "@" + digest}}})
-	outside, err := newDashboardMCP(w.v, svc, "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d)
+	outside, err := newDashboardMCP(w.v, svc, "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d, nil)
 	expect(t, err == nil, "dashboard mcp: %v", err)
 	args, _ := json.Marshal(map[string]any{"kind": "golden-path", "name": "triage-agent", "owner": "team-a", "language": "go",
 		"start": map[string]any{"golden_path": ref + "@" + digest}, "variables": map[string]any{"requestsPerMinute": 120}})

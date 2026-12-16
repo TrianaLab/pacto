@@ -505,7 +505,7 @@ func exclusionEntry(offering, why string) string {
 // them.
 var consumableExclusions = []struct{ reason, why, fix, code string }{
 	{ConsumableExcludedObservedOnly, "only targets report the offering", "the provider declares service.offering in its contract and publishes it", ""},
-	{ConsumableExcludedSunset, "past the sunset date", "consume the successor", ""},
+	{ConsumableExcludedSunset, "past the sunset date", "consume its replacement", ""},
 	{ConsumableExcludedNotPublished, "no registry repository to reference", "publish the provider to a registry", ""},
 	{ConsumableExcludedNothingToConsume, "its newest revision declares nothing a consumer references (no workload, interface, required configuration or policy)",
 		"declare a workload, an interface, a required configuration or a policy", ""},

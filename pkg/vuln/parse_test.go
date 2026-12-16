@@ -226,12 +226,13 @@ func TestCycloneDXSBOMIsNotVEX(t *testing.T) {
 }
 
 func TestSBOMInventories(t *testing.T) {
-	for rel, format := range map[string]Format{"spdx/payments.spdx.json": FormatSPDX, "cdx/payments.cdx.json": FormatCycloneDX} {
+	// each inventory carries the specification version its document declares
+	for rel, fv := range map[string][2]string{"spdx/payments.spdx.json": {string(FormatSPDX), "2.3"}, "cdx/payments.cdx.json": {string(FormatCycloneDX), "1.5"}} {
 		v, _, err := Parse(fixture(t, rel))
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := &Inventory{Format: format, Packages: []Package{
+		want := &Inventory{Format: Format(fv[0]), Version: fv[1], Packages: []Package{
 			{Name: "openssl", Version: "3.0.7", PURL: "pkg:deb/debian/openssl@3.0.7", Ecosystem: "deb"},
 			{Name: "lodash", Version: "4.17.20", PURL: "pkg:npm/lodash@4.17.20", Ecosystem: "npm"},
 		}}

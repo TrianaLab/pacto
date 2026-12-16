@@ -1,6 +1,6 @@
 package fleet
 
-// ResourceActionsNote is the one sentence every surface prints under a
+// ResourceActionsNote is the one sentence the CLI and MCP print under a
 // service's resources: where a provider's adapter runs, a change follows the
 // revision through a gated provision Operation, elsewhere Pacto changes no
 // resource, and the provider's schema checks a request where Pacto resolves it.

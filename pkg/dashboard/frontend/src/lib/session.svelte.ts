@@ -5,7 +5,7 @@
  * delivery is served, the store also holds who delivery classifies the caller
  * as (their class and the published team rule).
  */
-import { api, type DeliveryCaller, type Session } from './api.ts';
+import type { DeliveryCaller, Session } from './api.ts';
 
 export const session = $state<{
   data: Session | null;
@@ -14,70 +14,8 @@ export const session = $state<{
   loaded: boolean;
 }>({ data: null, caller: null, error: null, loaded: false });
 
-let inflight: Promise<void> | null = null;
-
-/** loadSession reads the session and, for a signed-in caller, who delivery
- *  classifies them as; concurrent callers share one request. It never
- *  rejects: a failure lands in session.error. A delivery read that fails
- *  leaves session.caller empty, and the views then offer no decision. */
-export function loadSession(): Promise<void> {
-  inflight ??= Promise.resolve()
-    .then(() => api.session())
-    .then(async (s) => {
-      session.data = s;
-      session.error = null;
-      session.caller = s?.signedIn ? await api.deliveryCaller().catch(() => null) : null;
-    })
-    .catch((e) => { session.error = e; })
-    .finally(() => { session.loaded = true; inflight = null; });
-  return inflight;
-}
-
 /** How to get a Kubernetes token to sign in with. */
 export const TOKEN_DOCS = 'https://pacto.run/latest/integrations/kubernetes/access-and-security/#token-sign-in';
-
-/** Who the signed-in person is, as personLabel reads it. */
-export interface Me {
-  user?: string;
-  name?: string;
-  groups?: string[] | null;
-}
-
-/**
- * me is the signed-in person as the API server names them: their username,
- * their groups (the identity their Kubernetes RBAC is checked for) and the
- * name their identity provider gave, which only ever labels that username.
- * The header, every Person, the inbox and the decision read it, so they all
- * name the same person. Read inside $derived, it follows the session.
- */
-export function me(): Me {
-  const d = session.data;
-  return { user: d?.user, name: d?.name, groups: d?.groups };
-}
-
-/**
- * personLabel names a cluster username for a reader: the name of a person who
- * signed in to this dashboard, a service account by its own name and an
- * `issuer#subject` username by its subject. Person prints the full username
- * next to it, never only in a tooltip.
- */
-export function personLabel(user: string | undefined, people?: Record<string, string> | null, self: Me | null = me()): string {
-  if (!user) return '';
-  if (people?.[user]) return people[user];
-  if (self?.name && self.user === user) return self.name;
-  const sa = /^system:serviceaccount:[^:]+:(.+)$/.exec(user);
-  if (sa) return sa[1];
-  const hash = user.lastIndexOf('#');
-  return hash > 0 && hash < user.length - 1 ? user.slice(hash + 1) : user;
-}
-
-/**
- * teamGroups are the groups that can name a team. A Kubernetes system: group
- * (system:authenticated) names no team, as the promoter's team rule says.
- */
-export function teamGroups(groups: string[] | undefined | null): string[] {
-  return (groups ?? []).filter((g) => !g.startsWith('system:'));
-}
 
 /**
  * signIn sends the person to sign in and back to `hash`; fresh makes them log
@@ -101,3 +39,35 @@ export function loginUrl(hash: string, fresh = false): string {
   const ret = '/' + (hash.startsWith('#') ? hash : `#${hash}`);
   return `/auth/login?return=${encodeURIComponent(ret)}${fresh ? '&fresh=1' : ''}`;
 }
+
+/**
+ * Who acts, as every label reads it: the display name, whether it is an agent
+ * and the teams its groups name ('team-payments' and 'payments' are team
+ * payments). An agent is what delivery classifies as one, or a Kubernetes
+ * service account or a member of pacto:agents when delivery is not served.
+ */
+export type Actor = { name: string; agent: boolean; teams: string[] };
+export function actorOf(s: Session | null, c: DeliveryCaller | null = null): Actor {
+  const groups = s?.groups ?? [];
+  const agent = c ? c.class === 'agent' : !!s?.user?.startsWith('system:serviceaccount:') || groups.includes('pacto:agents');
+  const teams = [...new Set(groups.filter((g) => !g.includes(':')).map((g) => g.replace(/^team-/, '')))];
+  return { name: s?.name || s?.user || '', agent, teams };
+}
+export const actor = (): Actor => actorOf(session.data, session.caller);
+
+/** The owner of every platform object (offering, golden path, ladder, environment, gate, producer, cluster, source,
+ * catalog and settings): a person on team platform changes them. */
+export const PLATFORM = 'platform';
+
+/**
+ * Whether who acts may change or remove what owner owns. An agent never may: it proposes and a person publishes. A
+ * person may when their groups name the owner team. Only a shared dashboard tells people apart: a local dashboard (and a
+ * session not read yet) acts as the one person running it, who may change everything, and the server refuses the rest.
+ */
+export function canChangeOf(s: Session | null, c: DeliveryCaller | null, owner: string): boolean {
+  const a = actorOf(s, c);
+  if (a.agent) return false;
+  if (s?.mode !== 'shared') return true;
+  return a.teams.includes(owner.replace(/^team-/, ''));
+}
+export const canChange = (owner: string): boolean => canChangeOf(session.data, session.caller, owner);

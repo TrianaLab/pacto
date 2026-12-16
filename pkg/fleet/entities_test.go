@@ -59,6 +59,15 @@ func TestEntities_TextScopeStatus(t *testing.T) {
 		t.Errorf("text beta = %d, want 4", byText.Total)
 	}
 
+	// a name is a lookup: beta and only beta, where the text beta also finds beta-app
+	byName, _ := q.Entities(EntityFilter{Name: "beta", Kinds: []EntityKind{KindService, KindTarget}})
+	if byName.Total != 1 || byName.Entities[0].Label != "beta" {
+		t.Errorf("name beta = %+v", byName.Entities)
+	}
+	if !matchEntityName(EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}, "web-api") || matchEntityName(EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}, "web") {
+		t.Error("a key's last step, its escaping undone, names the entity exactly")
+	}
+
 	byScope, _ := q.Entities(EntityFilter{Scope: "prod"})
 	if byScope.Total != 5 { // only targets carry a scope
 		t.Errorf("scope prod = %d, want 5", byScope.Total)

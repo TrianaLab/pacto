@@ -221,7 +221,7 @@ func TestLadderAndCatalogUses(t *testing.T) {
 		Services:            map[fleet.ServiceKey]*fleet.ServiceRecord{pg: {Key: pg, Name: "pg", Revisions: []fleet.RevisionKey{rk}}},
 		Revisions:           map[fleet.RevisionKey]*fleet.ContractRevision{rk: {Key: rk, ServiceKey: pg, Contract: &contract.Contract{Service: contract.Service{Name: "pg", Version: "1.0.0"}}, Provenance: &fleet.BundleProvenance{Import: &fleet.BlockImport{Catalog: "starter"}}}},
 		UncontractedCallers: []fleet.UncontractedCaller{{Caller: "legacy", ToService: pg}}}
-	uses, err := snapUses(snap, block.KindCatalog, block.Ref{Repo: "reg.io/acme/pacto-catalogs/starter"})
+	uses, err := fleet.BlockUses(snap, block.KindCatalog, block.Ref{Repo: "reg.io/acme/pacto-catalogs/starter"})
 	if err != nil || len(uses) != 1 || uses[0].Service != "pg" {
 		t.Fatalf("%+v %v", uses, err)
 	}

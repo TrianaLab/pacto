@@ -13,6 +13,6 @@ spec:
     spec:
       containers:
         - name: fraud
-          image: registry.example/story/images/fraud:1.0.0
+          image: registry.pacto.demo/story/images/fraud:1.0.0
           ports:
             - containerPort: 8080

@@ -1,7 +1,7 @@
 /* ===========================================================================
    Pacto docs theme: the dashboard's "signed document" identity on Material.
 
-   The tokens below are copied from pkg/dashboard/frontend/src/styles/tokens.css
+   The tokens below are copied from pkg/dashboard/frontend/src/app/styles.css
    (same names, same values) so the docs and the dashboard read as one product:
    serif titles in Source Serif 4, a double rule under the page title, italic
    subsections, small caps labels and the dashboard palette in light and dark.

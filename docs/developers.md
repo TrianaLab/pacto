@@ -148,7 +148,7 @@ pacto delivery explain -n prod <change>
 pacto delivery approve -n prod <change> --decision approve
 ```
 
-In the dashboard, **Delivery** opens the **Inbox** of changes waiting for your decision ([Deliver a change](integrations/kubernetes/delivery-operations.md)).
+In the dashboard, **Delivery** opens **Needs you**, the changes waiting for your decision ([Deliver a change](integrations/kubernetes/delivery-operations.md)).
 
 </section>
 </div>
@@ -220,8 +220,8 @@ List the paths with `pacto fleet entities --template`, the MCP tool
 dashboard's sidebar. Each path shows its summary, requirements, plugins,
 signature and a command to copy.
 
-![The dashboard's Golden paths page: a figure ranks the paths by the services they created, http-service created 1 of the 46 services and 45 declare none, above the list of paths](assets/screenshots/dashboard-golden-paths-light.png#only-light)
-![The dashboard's Golden paths page: a figure ranks the paths by the services they created, http-service created 1 of the 46 services and 45 declare none, above the list of paths](assets/screenshots/dashboard-golden-paths-dark.png#only-dark)
+![The Golden paths tab of Offerings: each path with the services it created](assets/screenshots/dashboard-golden-paths-light.png#only-light)
+![The Golden paths tab of Offerings: each path with the services it created](assets/screenshots/dashboard-golden-paths-dark.png#only-dark)
 
 Each surface finds the paths
 [published](integrations/kubernetes/delivery-setup.md#the-organization-index-entry) under a registry: the

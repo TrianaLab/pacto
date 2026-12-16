@@ -35,6 +35,9 @@ type AuthState struct {
 	CSRF     string
 	// Name is the person's name from their ID token (name, else email).
 	Name string
+	// Email, Subject and Issuer are the email, sub and iss claims of the
+	// person's ID token, when they signed in with one.
+	Email, Subject, Issuer string
 	// User and Groups are the person as the cluster names them: the identity
 	// the fleet views ask Kubernetes RBAC about.
 	User   string

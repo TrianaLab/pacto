@@ -448,15 +448,20 @@ func TestInferredOfferingAcceptedAsOtherRegistryPath(t *testing.T) {
 
 func TestInferredOfferingAcceptedAs(t *testing.T) {
 	q := offFleet(t, nil, []RawRevision{xbucket(2)}, []OfferingObservation{freshObs("xbucket")})
-	if row := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0]; row.InferredOffering.AcceptedAs != nil {
-		t.Fatalf("an offering nobody accepted names one: %+v", row.InferredOffering.AcceptedAs)
+	if res := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}); res.Entities[0].InferredOffering.AcceptedAs != nil || res.Aggregate.AcceptedOfferings != 0 {
+		t.Fatalf("an offering nobody accepted names one: %+v", res.Entities[0].InferredOffering.AcceptedAs)
 	}
 	// Two declared offerings accepted from one source: the first key wins.
 	src := xbucket(2)
 	q = offFleet(t, []RawRevision{offAccepted("xbucket", "1.0.0", offRoot+"/b", fromOf(src)), offAccepted("xbucket", "1.0.0", offRoot+"/a", fromOf(src))},
 		[]RawRevision{src}, []OfferingObservation{freshObs("xbucket")})
-	if a := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities[0].InferredOffering.AcceptedAs; a == nil || a.Key != string(NewServiceKeyDomain(offRoot+"/a", "xbucket")) {
+	res := offEntities(t, q, EntityFilter{Declaration: DeclarationInferred, Limit: 1})
+	if a := res.Entities[0].InferredOffering.AcceptedAs; a == nil || a.Key != string(NewServiceKeyDomain(offRoot+"/a", "xbucket")) {
 		t.Fatalf("acceptedAs = %+v", a)
+	}
+	// The aggregate counts the accepted ones over the whole match, not one page.
+	if res.Aggregate.AcceptedOfferings != 1 {
+		t.Fatalf("acceptedOfferings = %d", res.Aggregate.AcceptedOfferings)
 	}
 }
 

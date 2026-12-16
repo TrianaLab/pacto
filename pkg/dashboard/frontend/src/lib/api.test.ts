@@ -36,6 +36,77 @@ beforeEach(() => {
   mockFetch.mockReset();
 });
 
+describe('identical reads in flight', () => {
+  it('share one request, each caller reading its own answer; a later read asks again', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.0' }));
+    const [a, b] = await Promise.all([api.health(), api.health()]);
+    expect(a).toEqual({ version: '1.0.0' });
+    expect(b).toEqual({ version: '1.0.0' });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.1' }));
+    expect(await api.health()).toEqual({ version: '1.0.1' });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a sharer aborting an identical read in flight', () => {
+  /** pending answers the shared fetch only when released, and rejects when its signal aborts. */
+  function pending(): { release: () => void; signal: () => AbortSignal } {
+    let release = () => {};
+    let seen: AbortSignal | undefined;
+    mockFetch.mockImplementation((req: Request) => {
+      seen = req.signal;
+      return new Promise<Response>((resolve, reject) => {
+        release = () => resolve(jsonResponse({ version: '1.0.0' }));
+        req.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    });
+    return { release: () => release(), signal: () => seen as AbortSignal };
+  }
+
+  it('detaches only that caller: the other sharer still gets its answer', async () => {
+    const { dashboardFetch } = await import('./transport.ts');
+    const fetchState = pending();
+    const first = new AbortController();
+    const a = dashboardFetch(new Request('http://x.local/health', { signal: first.signal }));
+    const b = dashboardFetch(new Request('http://x.local/health'));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    first.abort();
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchState.signal().aborted).toBe(false);
+    fetchState.release();
+    expect(await (await b).json()).toEqual({ version: '1.0.0' });
+  });
+
+  it('aborts the shared request when the last sharer leaves', async () => {
+    const { dashboardFetch } = await import('./transport.ts');
+    const fetchState = pending();
+    const one = new AbortController();
+    const two = new AbortController();
+    const a = dashboardFetch(new Request('http://x.local/health', { signal: one.signal }));
+    const b = dashboardFetch(new Request('http://x.local/health', { signal: two.signal }));
+    one.abort();
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchState.signal().aborted).toBe(false);
+    two.abort();
+    await expect(b).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchState.signal().aborted).toBe(true);
+    // A new read after everyone left starts a fresh request.
+    mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.1' }));
+    const c = await dashboardFetch(new Request('http://x.local/health'));
+    expect(await c.json()).toEqual({ version: '1.0.1' });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a caller whose signal is already aborted without fetching', async () => {
+    const { dashboardFetch } = await import('./transport.ts');
+    const gone = new AbortController();
+    gone.abort();
+    await expect(dashboardFetch(new Request('http://x.local/health', { signal: gone.signal }))).rejects.toBeDefined();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('legacy endpoint serialization (generated client owns the URL)', () => {
   it('GET /health', async () => {
     mockFetch.mockResolvedValue(jsonResponse({ version: '1.0.0' }));
@@ -88,15 +159,6 @@ describe('legacy endpoint serialization (generated client owns the URL)', () => 
     expect(await req.clone().json()).toEqual({ snapshotId: 's1', fromRevisionKey: 'a', toRevisionKey: 'b' });
   });
 
-  it('POSTs refresh and returns the generated status body', async () => {
-    // The Huma refresh operation returns 200 with a JSON body {"status":"ok"}, and
-    // the generated SDK types the response as { status: string }. Exercise the real
-    // server/SDK contract, not a 204/null the endpoint never emits.
-    mockFetch.mockImplementation(() => Promise.resolve(jsonResponse({ status: 'ok' })));
-    expect(await api.refresh()).toEqual({ status: 'ok' });
-    expect(requestFor(last()).method).toBe('POST');
-    expect(urlFor(last()).pathname).toBe('/api/refresh');
-  });
 });
 
 describe('product endpoint serialization + schema validation', () => {
@@ -190,6 +252,13 @@ describe('product endpoint serialization + schema validation', () => {
     expect(urlFor(last()).pathname).toBe('/api/fleet/impact');
     expect(req.method).toBe('POST');
     expect(await req.clone().json()).toEqual({ snapshotId: 'snap-1', fromRevisionKey: 'svc@a', toRevisionKey: 'svc@b', includeObserved: true });
+  });
+
+  it('fleetImpactRefs GETs the impact of two references', async () => {
+    mockFetch.mockImplementation(() => Promise.resolve(productResponse({ classification: 'BREAKING' })));
+    await api.fleetImpactRefs('oci://r/a@sha256:1', 'oci://r/a@sha256:2');
+    expect(urlFor(last()).pathname).toBe('/api/fleet/impact');
+    expect(urlFor(last()).searchParams.get('new')).toBe('oci://r/a@sha256:2');
   });
 
   it('fleetProviders GET /api/fleet/providers resolves the rows with a product meta', async () => {
@@ -484,15 +553,14 @@ describe('delivery endpoints', () => {
     await api.deliveryCancel('prod', 'op1');
     // The fleet's own mutating calls too: the server asks for the token on any
     // POST that carries the session cookie.
-    await api.refresh();
     await api.fleetImpactByIdentity({ snapshotId: 's1', fromRevisionKey: 'a', toRevisionKey: 'b' }).catch(() => {});
     const calls = mockFetch.mock.calls.map((c) => c[0] as Request);
     expect(calls.filter((r) => new URL(r.url).pathname === '/api/session')).toHaveLength(1);
     const mutating = calls.filter((r) => r.method !== 'GET');
-    expect(mutating.map((r) => r.headers.get('X-Pacto-CSRF'))).toEqual(['tok', 'tok', 'tok', 'tok', 'tok', 'tok', 'tok']);
+    expect(mutating.map((r) => r.headers.get('X-Pacto-CSRF'))).toEqual(['tok', 'tok', 'tok', 'tok', 'tok', 'tok']);
     expect(mutating.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
       'POST /api/delivery/plan', 'POST /api/delivery/operations', 'POST /api/delivery/operations/prod/op1/decision',
-      'POST /api/delivery/operations/prod/op1/decision', 'DELETE /api/delivery/operations/prod/op1', 'POST /api/refresh',
+      'POST /api/delivery/operations/prod/op1/decision', 'DELETE /api/delivery/operations/prod/op1',
       'POST /api/fleet/impact']);
     expect(await mutating[2].json()).toEqual({ decision: 'approve', note: 'ok' });
     expect(await mutating[3].json()).toEqual({ decision: 'reject' });
@@ -503,10 +571,10 @@ describe('delivery endpoints', () => {
       ? jsonResponse({ mode: 'shared', login: true, signedIn: true, csrf: 'shared' }) : jsonResponse({ status: 'ok' })));
     await api.signOut().catch(() => {}); // forget any token an earlier test left
     mockFetch.mockClear();
-    await Promise.all([api.session(), api.refresh()]);
+    await Promise.all([api.session(), api.deliveryCancel('prod', 'op1')]);
     const calls = mockFetch.mock.calls.map((c) => c[0] as Request);
     expect(calls.filter((r) => new URL(r.url).pathname === '/api/session')).toHaveLength(1);
-    expect(calls.find((r) => r.method === 'POST')?.headers.get('X-Pacto-CSRF')).toBe('shared');
+    expect(calls.find((r) => r.method === 'DELETE')?.headers.get('X-Pacto-CSRF')).toBe('shared');
   });
 
   it('reads the session again and retries once when a new sign-in replaced the token', async () => {
@@ -537,7 +605,7 @@ describe('delivery endpoints', () => {
     mockFetch.mockReset();
     mockFetch.mockImplementation((req: Request) => Promise.resolve(
       new URL(req.url).pathname === '/api/session' ? new Response('', { status: 501 }) : jsonResponse({ status: 'ok' })));
-    expect(await api.refresh()).toEqual({ status: 'ok' });
+    await api.deliveryCancel('prod', 'op1');
     expect(requestFor(last()).headers.get('X-Pacto-CSRF')).toBeNull();
   });
 
@@ -573,6 +641,14 @@ describe('delivery endpoints', () => {
     expect([err.code, err.differs, err.plan.intentDigest]).toEqual(['PlanStale', 'reason', 'sha256:new']);
     mockFetch.mockResolvedValue(jsonResponse({ status: 409, code: 'PlanStale', detail: 'moved', plan: { intentDigest: 'sha256:new' } }, 409));
     expect((await api.deliveryOperation('prod', 'op1').catch((e) => e)).differs).toBeFalsy();
+  });
+
+  it('carries a refused block plan: its draft, its intent digest and each use it counts', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 422, code: 'OfferingInUse', detail: 'in use', kind: 'offering', declarations: 'service: {}', intentDigest: 'sha256:d', impact: [{ service: 'checkout', why: 'uses it' }] }, 422));
+    const err = await api.blockPlan({ kind: 'offering', name: 'pg', action: 'delete' }).catch((e) => e);
+    expect([err.code, err.blockPlan?.intentDigest, err.blockPlan?.declarations, err.impact]).toEqual(['OfferingInUse', 'sha256:d', 'service: {}', ['checkout']]);
+    mockFetch.mockResolvedValue(jsonResponse({ status: 422, code: 'ArgumentInvalid', detail: 'no' }, 422));
+    expect((await api.blockPlan({ kind: 'offering', name: 'pg' }).catch((e) => e)).blockPlan).toBeUndefined();
   });
 
   it('sends every 401 but the session read to the sign-in gate', async () => {

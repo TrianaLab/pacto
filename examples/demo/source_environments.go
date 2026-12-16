@@ -58,23 +58,30 @@ configurations:
 `
 
 // demoPreviewPacto is checkout-web 0.9.0, which declares pr-482 on the
-// offering revision %[2]s, expiring at %[1]s.
+// offering revision %[2]s, expiring at %[1]s, and pr-479, whose preview
+// expires at %[3]s, within the day: one temporary environment that expires
+// soon and one later.
 const demoPreviewPacto = `pactoVersion: "2.6"
 service:
   name: checkout-web
   version: 0.9.0
   owner:
-    team: team-payments
+    team: payments
   summary: The checkout pages, previewed per pull request
 environments:
 - name: ` + demoPreviewEnv + `
   lifetime: temporary
   expires: "%[1]s"
   owner:
-    team: team-payments
+    team: payments
   offering:
     ref: %[2]s
     compatibility: ^1.0.0
+- name: pr-479
+  lifetime: temporary
+  expires: "%[3]s"
+  owner:
+    team: payments
 `
 
 // demoEnvOffering is the environment offering name as a revision whose
@@ -92,7 +99,7 @@ func demoEnvironmentRevisions() []fleet.RawRevision {
 	vcluster := demoEnvOffering("environment-vcluster", "A temporary cluster inside the hub, with no cloud account", demoEnvironmentSchema)
 	cloud := demoEnvOffering("environment-cloud", "A cluster in the organization's cloud account", demoCloudSchema)
 	b, doc, h := offeringBundle(fstest.MapFS{"pacto.yaml": {Data: fmt.Appendf(nil, demoPreviewPacto,
-		demoNow().Add(26*time.Hour).UTC().Format(time.RFC3339), vcluster.ResolvedRef)}})
+		demoNow().Add(26*time.Hour).UTC().Format(time.RFC3339), vcluster.ResolvedRef, demoNow().Add(6*time.Hour).UTC().Format(time.RFC3339))}})
 	preview := fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, "checkout-web", "0.9.0"),
 		ResolvedRef: demoRegistry + "checkout-web@" + h, Digest: h}
 	return []fleet.RawRevision{vcluster, cloud, preview}
@@ -114,7 +121,7 @@ func demoPreviewProvisioning(preview, vcluster fleet.RawRevision) fleet.RawProvi
 // 1.3.0 in pr-482.
 func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fleet.Source {
 	at := demoNow().Add(-3 * time.Minute)
-	cl := &fleet.Cluster{ID: demoPreviewClusterUID, Name: demoPreviewEnv, NameSource: fleet.ClusterNameFromApproval,
+	cl := &fleet.Cluster{ID: demoPreviewClusterUID, Name: "vc-" + demoPreviewEnv, NameSource: fleet.ClusterNameFromApproval,
 		ProducedBy: &fleet.EnvironmentRef{Name: demoPreviewEnv, Offering: vcluster.Bundle.Contract.Service.Offering, Revision: vcluster.Digest}}
 	target := func(scope, service, digest string) fleet.RawTarget {
 		return fleet.RawTarget{Scope: scope, Kind: "Deployment", Name: service, Service: service, Digest: digest,
@@ -122,7 +129,7 @@ func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fl
 			Labels: map[string]string{fleet.TargetEnvironmentLabel: demoPreviewEnv, "app.kubernetes.io/name": service}}
 	}
 	st := &fleet.SourceState{Status: fleet.SourceAvailable, Ref: demoTargetsRepository + "@sha256:" + vcluster.Digest[len("sha256:"):],
-		Signer: "member:" + demoPreviewEnv, Cluster: cl, LastSuccessfulSync: &at}
+		Signer: "member:" + cl.Name, Cluster: cl, LastSuccessfulSync: &at}
 	return fleet.NewMemorySource("targets-"+demoPreviewClusterUID, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, State: st,
 		Targets: []fleet.RawTarget{target("pr-482-checkout", "checkout-web", preview.Digest),
 			target("pr-482-catalog", "catalog-service", demoDigest(src, "catalog-service", "1.3.0"))}})

@@ -210,7 +210,7 @@ func dashboardInstall(d deps, cluster *rest.Config, detected string, joins *app.
 		if err != nil {
 			return nil, dashboard.HubReadError{Err: err}
 		}
-		opts, err := joinsOn(ctx, dyn, "", detected, "")
+		opts, err := app.JoinsOn(ctx, dyn, "", detected, "")
 		if err != nil {
 			return nil, dashboard.HubReadError{Err: err}
 		}

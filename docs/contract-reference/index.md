@@ -899,7 +899,7 @@ Declares dependencies on other services via their Pacto contracts.
 | `compatibility` | string | With `ref`; optional by name | Non-empty. Valid semver constraint, or `unknown` in 2.5. See [Unknown compatibility](#unknown-compatibility) |
 | `external` | boolean | No | `true` when something outside this Pacto system delivers the dependency. Needs `pactoVersion: "2.1"` |
 | `version` | string | Only for `external` without `ref` | The version it runs against, as free text |
-| `identity` | string | No | Only for `external` without `ref`. The canonical identity of the external system. See [Name an external system](#name-an-external-system). Needs `pactoVersion: "2.5"` |
+| `identity` | string | No | On `external` without `ref`, the canonical identity of the external system. See [Name an external system](#name-an-external-system). Needs `pactoVersion: "2.5"`. With `ref`, the SPIFFE ID the provider's workload presents. See [Name the provider's workload](#name-the-providers-workload). Needs `pactoVersion: "2.6"` |
 | `cidrs` | string list | No | Only for `external`. The address ranges the dependency is reached at, which an environment that denies by default allows egress to. See [Allow only the traffic contracts declare](../network-policies.md). Needs `pactoVersion: "2.6"` |
 | `requires` | list | No | Guarantees this service relies on from the provider. See [Required guarantees](#required-guarantees). Needs `pactoVersion: "2.2"` |
 
@@ -1051,7 +1051,8 @@ dependencies:
 - An identity is lower-case path segments: a vendor (`stripe`),
   `host/<registrable-domain>` or `<provider>/<service>/<account>/<region>/<id>`
   (`aws/rds/123456789012/eu-west-1/orders-db`).
-- It needs `external: true` and no `ref` (`IDENTITY_WITHOUT_EXTERNAL`). An
+- An identity other than `spiffe://` needs `external: true` and no `ref`
+  (`IDENTITY_WITHOUT_EXTERNAL`). An
   unparseable identity or the reserved `other-egress` fails with
   `INVALID_EXTERNAL_IDENTITY`. Changing it is never breaking. See the
   [external catalog reference](../operational-graph-reference.md#external-catalog-reference).
@@ -1059,6 +1060,27 @@ dependencies:
   [inferred record](#inferred-record-external-dependencies), never here, and
   the fleet shows them as inferred edges of source kind `repository` until you
   declare them.
+
+#### Name the provider's workload
+
+On a dependency with `ref`, `identity` is the SPIFFE ID the provider's
+workload presents when this service calls it. The dashboard shows it on the
+dependency:
+
+```yaml
+pactoVersion: "2.6"
+dependencies:
+  - ref: oci://ghcr.io/acme/payments-ledger
+    compatibility: "^1.0.0"
+    required: true
+    identity: spiffe://acme.io/ns/payments/sa/payments-ledger
+```
+
+- A SPIFFE ID is `spiffe://`, a lower-case trust domain and a path, with no
+  port, query or fragment. Anything else, or a SPIFFE ID on a dependency
+  without `ref`, fails with `INVALID_WORKLOAD_IDENTITY`.
+- Pacto does not check the ID against the running workload. Changing it is
+  never breaking.
 
 #### A dependency whose contract is not published yet
 
@@ -1264,7 +1286,7 @@ Readiness is a **declared self-assessment**: it records what the service's
 authors say they have done. Pacto checks the arithmetic and the expiry. The
 underlying work stays the authors' claim. **Compliance** is a separate verdict,
 decided from observed [evidence](../how-pacto-works.md#collectors-and-the-evidence-boundary) about a running workload. The
-dashboard shows readiness on a revision and as a *Needs attention* category,
+dashboard shows readiness on a revision and as a *Fix* item on Home,
 and keeps it out of compliance verdicts.
 
 ```yaml
@@ -1821,6 +1843,7 @@ environments:
 | Task | Command |
 |---|---|
 | Add environments to a contract | `pacto_edit` with `add_environments`, such as `[{"name":"pr-482","lifetime":"temporary","expires":"2026-11-20T00:00:00Z"}]` |
+| Renew or expire a temporary environment | `pacto_edit` with `set_environment_expires`, such as `[{"name":"pr-482","expires":"2026-12-31T00:00:00Z"}]`. A later time renews it; the current time expires it. The dashboard's Temporary environments panel plans the same edit |
 | Retire an environment | `pacto_edit` with `remove_environments`, such as `["pr-482"]`. A file no other environment names is deleted. Once that version is published, a Stage Pacto created for it retires. An environment built from an offering retires through a plan a person approves, which for a temporary one also deletes its namespace and volume claims ([what retires](../integrations/kubernetes/delivery-setup.md#what-retires-and-what-orphans)) |
 | List a service's environments | `pacto fleet entity service <name>`, `pacto_fleet_entity` or the [service page](../investigate-a-problem.md#environments) |
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
@@ -2570,8 +2593,9 @@ Validates semantic references and consistency:
 | A dependency by name gives no `version` | `VERSION_WITHOUT_REF` |
 | An external dependency without `ref` has a `version` | `EXTERNAL_VERSION_REQUIRED` |
 | `compatibility` appears only with `ref`, and `version` only without it | `COMPATIBILITY_WITHOUT_REF`, `VERSION_WITH_REF` |
-| `identity` appears only on an `external` dependency without `ref` | `IDENTITY_WITHOUT_EXTERNAL` |
+| An `identity` other than `spiffe://` appears only on an `external` dependency without `ref` | `IDENTITY_WITHOUT_EXTERNAL` |
 | `identity` and `service.external` are canonical external identities, other than `other-egress` | `INVALID_EXTERNAL_IDENTITY` |
+| A `spiffe://` `identity` appears only on a dependency with `ref` and is a SPIFFE ID | `INVALID_WORKLOAD_IDENTITY` |
 | A dependency with `ref` has a `compatibility` range | `EMPTY_COMPATIBILITY` |
 | Compatibility ranges are valid semver constraints | `INVALID_COMPATIBILITY` |
 | OCI dependency pins a digest | `TAG_NOT_DIGEST` (warning) |
@@ -5479,6 +5503,8 @@ Each offering row of `pacto fleet entities --kind offering`,
 
 - `owner`: the providers' owner, "2 owners claim it" when they disagree or
   "declared by contacts only" for one owner that names no team or DRI;
+- `ownerClaims`: when the providers disagree, each owner they claim, sorted,
+  so the dashboard can name the teams that must agree;
 - `lifecycle`: the worst lifecycle over the providers' current revisions,
   each the newest revision a target runs, else the newest readable one
   (`supported`, `deprecated` or `sunset`); `unknown` when a provider is
@@ -5506,8 +5532,8 @@ names the three offerings with the most failures in `failedByOffering`, where
 The dashboard's **Inferred offerings** checkbox switches the list to the
 [inferred offerings](#inferred-offerings).
 
-![The Offerings list: 20 provisioning requests across 5 offerings drawn as a phase track, with one failed postgresql request and the lifecycle and failed-request filters](../assets/screenshots/dashboard-offerings-list-light.png#only-light)
-![The Offerings list: 20 provisioning requests across 5 offerings drawn as a phase track, with one failed postgresql request and the lifecycle and failed-request filters](../assets/screenshots/dashboard-offerings-list-dark.png#only-dark)
+![The Offerings page: the catalog grouped by category, with the requests teams made](../assets/screenshots/dashboard-offerings-list-light.png#only-light)
+![The Offerings page: the catalog grouped by category, with the requests teams made](../assets/screenshots/dashboard-offerings-list-dark.png#only-dark)
 
 ### Consumers
 
@@ -6007,8 +6033,8 @@ once another provider places the offering.
 
 The offering page shows availability first, per environment.
 
-![The postgresql offering page: the What if it becomes unavailable? action, the availability, providers, consumers and other callers sections and the phase track of its 11 requests](../assets/screenshots/dashboard-offering-postgresql-light.png#only-light)
-![The postgresql offering page: the What if it becomes unavailable? action, the availability, providers, consumers and other callers sections and the phase track of its 11 requests](../assets/screenshots/dashboard-offering-postgresql-dark.png#only-dark)
+![The postgresql offering page: its providers, where it is available and the services that use it](../assets/screenshots/dashboard-offering-postgresql-light.png#only-light)
+![The postgresql offering page: its providers, where it is available and the services that use it](../assets/screenshots/dashboard-offering-postgresql-dark.png#only-dark)
 
 ### Deprecated providers and successors
 
@@ -6202,8 +6228,7 @@ index repository, never another repository or a digest:
 | `template` (search) | `only`, `exclude` | The same filter on search; the default keeps golden paths, each hit marked `template` |
 
 A golden path row in an entity list carries `created`, the number of services
-created from it, golden paths derived from it left out like the Services list
-leaves them out, `nonCompliant`, how many of those are non-compliant, and its
+created from it, golden paths derived from it left out, `nonCompliant`, how many of those are non-compliant, and its
 signature status: `not-checked` when no source that read the path checks
 signatures, and the path's detail then has no `signature`.
 
@@ -6225,7 +6250,7 @@ origin, over the whole population before paging:
 The `services` of `byPath`, `beyond`, `unresolved` and `none` sum to the
 matched services, and their `nonCompliant` counts sum to the non-compliant
 ones. `pacto fleet entities` prints the ranking under the list, and the
-dashboard's Golden paths page draws it.
+dashboard's Golden paths tab of Offerings draws it.
 
 ### Follow the creation
 
@@ -6929,16 +6954,15 @@ with `OfferingWithoutProducer`; [Producers](#producers) describes the file.
 A change that deletes or retires a block always needs a person
 (`DestructiveNeedsPerson`). Before that, Pacto reads who uses the block and
 refuses the change with the kind's in-use code, such as `VersionInUse` for a
-service version or `OfferingInUse` for an offering. The refusal names up to
-ten places and only counts the places you may not see. When
-the uses cannot be read, or a kind cannot tell yet, the change is refused
-too: an unknown answer never counts as "not in use".
+service version or `OfferingInUse` for an offering. Retiring an offering or a
+golden path is never refused for its uses: new requests stop and what uses
+it keeps running. The refusal names up to ten places and counts, unnamed, the
+ones you may not see. Unreadable uses refuse it too: unknown never counts
+as "not in use".
 
 `pacto block publish` checks the uses again, so a consumer that appears after
-the plan still blocks the delete. Publish also compares the block's head in
-the registry with the head the plan read. When another publish moved it in
-between, the publish is refused with `PlanStale`; plan again and review the
-new plan.
+the plan still blocks it. If another publish moved the block's
+registry head since the plan, publish refuses with `PlanStale`.
 
 `pacto block plan cluster-member/<name> --action delete` refuses with
 `EnvironmentInUse` while an environment is placed on the member, and names
@@ -7370,8 +7394,8 @@ reads it beside `blocks.catalogs`, up to 16 catalogs in all:
 pacto block plan catalog/a --registry ghcr.io/acme --values catalog.yaml
 ```
 
-`catalog.yaml` holds the same four fields. The plan reads the catalog and
-refuses one whose signature does not carry that identity
+`catalog.yaml` holds `name`, `ref`, `identity` and `issuer`. The plan reads
+the catalog and refuses one whose signature does not carry that identity
 (`BlockSignatureUnverified`). A person publishes it with
 `pacto block publish`. On MCP, call `pacto_block_plan` with
 `{kind: "catalog", name, values}`. Removing it

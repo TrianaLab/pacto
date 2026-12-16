@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP } from './palette.ts';
+import { paletteItem } from './data/api/home.ts';
+
+const items = [
+  { k: 'Service', t: 'payments-service', h: '#/services/payments-service', mine: true },
+  { k: 'Service', t: 'billing', h: '#/services/billing' },
+  { k: 'Owner', t: 'payments-team', h: '#/teams/payments-team' },
+  { k: 'Action', t: 'Check impact', s: 'impact', h: '#/changes' },
+];
+
+describe('paletteGroups', () => {
+  it('opens on recent, actions and my services', () => {
+    const { groups } = paletteGroups('', items, ['#/services/billing'], () => []);
+    expect(groups.map((g) => [g.g, g.list.map((r) => r.t)])).toEqual([['Recent', ['billing']], ['Actions', ['Check impact']], ['Services', ['payments-service']]]);
+  });
+  it('shows one result per concept and folds the rest, matching action keywords', () => {
+    const v = paletteGroups('pay', items, [], () => []);
+    expect(v.groups.map((g) => [g.g, g.list.map((r) => r.t)])).toEqual([['Results', ['payments-service', 'payments-team']]]);
+    expect(paletteGroups('impact', items, [], () => []).groups[0].list[0].s).toBe('');
+    // one name several kinds share is one result, its main page first; the others are folded
+    const pg = [{ k: 'Adapter', t: 'postgresql', h: '#/adapters/pg' }, { k: 'Offering', t: 'postgresql', s: 'a database you can request', h: '#/offerings/postgresql' }, { k: 'Interface', t: 'postgresql', h: '#/interfaces/postgresql' }];
+    const p = paletteGroups('postgres', pg, [], () => []);
+    expect(p.groups[0].list.map((r) => r.h)).toEqual(['#/offerings/postgresql']);
+    expect(p.more.map((r) => r.k)).toEqual(['Interface', 'Adapter']);
+    const many = Array.from({ length: 20 }, (_, i) => ({ k: 'Service', t: 'svc-' + i, h: '#/services/svc-' + i }));
+    const m = paletteGroups('svc', many, [], () => []);
+    expect([m.groups[0].list.length, m.more.length]).toEqual([TOP, 20 - TOP]);
+  });
+  it('answers name@major from the versions callback', () => {
+    const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
+    expect(v.groups[0].list.map((r) => r.t)).toEqual(['billing@1.2.0']);
+  });
+});
+
+describe('catalog kinds (#600 M15l D15)', () => {
+  it('finds golden paths, interfaces and adapters as themselves, each opening its page, and offers an import per kind', () => {
+    const gp = paletteItem({ kind: 'service', key: 'service:http-service', label: 'http-service', template: true, href: '/fleet/services/http-service' } as never);
+    const ifc = paletteItem({ kind: 'interface', key: 'postgresql', label: 'postgresql', href: '/fleet/interfaces/postgresql' } as never);
+    const adp = paletteItem({ kind: 'adapter', key: 'acme/aws-rds', label: 'aws-rds', href: '/fleet/adapters/aws-rds' } as never);
+    expect([gp, ifc, adp].map((x) => [x.k, x.h])).toEqual([['Golden path', '#/golden-paths/http-service'], ['Interface', '#/interfaces/postgresql'], ['Adapter', '#/adapters/aws-rds']]);
+    expect(paletteGroups('p', [gp, ifc, adp], [], () => []).groups[0].list.map((r) => r.k)).toEqual(['Interface', 'Golden path']);
+    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/offer?import=interface', '#/build/offer?import=adapter', '#/sources?focus=src:crossplane&install=1', '#/build/offer?import=catalog']);
+    expect(PAL_ACTIONS.find((a) => a.t === 'Request an offering for a service')?.h).toBe('#/offerings?tab=add');
+  });
+});
+
+describe('marks', () => {
+  it('marks the first occurrence of each word', () =>
+    expect(marks('payments-service', ['pay', 'serv'])).toEqual([{ t: 'pay', mark: true }, { t: 'ments-' }, { t: 'serv', mark: true }, { t: 'ice' }]));
+});
+
+// metrics-01: the palette runs commands, not only searches: an empty query lists actions and the command words answer
+describe('palette commands', async () => {
+  const { paletteGroups: pg, PAL_ACTIONS } = await import('./palette.ts');
+  const first = (q: string) => { const v = pg(q, PAL_ACTIONS, [], () => []); return [...(q ? v.groups[0]?.list ?? [] : v.groups.find((g) => g.g === 'Actions')?.list ?? []), ...v.more].map((r) => r.h); };
+  it('lists actions on an empty query', () => expect(first('').length).toBe(6));
+  it.each([['settings', '#/settings'], ['approve', '#/delivery'], ['theme', 'theme'], ['create', '#/build/new?goal=offer&step=1'], ['agents', 'ap:agents'], ['metrics', '#/metrics'], ['connect', '#/sources/connect?step=1'], ['add a cluster', '#/sources/add-cluster'], ['agent access', '#/build/new?goal=agent&step=1']])('answers %s', (q, h) => expect(first(q)).toContain(h));
+});
+
+// #600 M16 phase 3: search answers glossary words, audit questions and people by email or handle
+describe('palette answers (#600 M16 phase 3)', () => {
+  it('finds a glossary word by its old name: rung is Step', () => {
+    const v = paletteGroups('rung', PAL_TERMS, [], () => []);
+    expect(v.groups[0].list[0]).toMatchObject({ k: 'Term', t: 'Step', h: 'gloss:step' });
+  });
+  it('answers who changed prod with the Audit log filtered to Where prod', () => {
+    expect(auditAnswer('who changed prod')).toMatchObject({ t: 'Audit log: who changed, Where prod', h: '#/audit?env=prod' });
+    expect(auditAnswer('Who approved payments-service yesterday?')?.h).toBe('#/audit?range=yesterday&q=payments-service');
+    expect(auditAnswer('who changed prod yesterday')).toMatchObject({ t: 'Audit log: who changed, Where prod, yesterday', h: '#/audit?env=prod&range=yesterday' });
+    expect(auditAnswer('payments')).toBeNull();
+    expect(paletteGroups('who changed prod', PAL_ACTIONS, [], () => []).groups[0].list[0].h).toBe('#/audit?env=prod');
+  });
+  it('keeps a team and a domain that share a name as two results, and never pulls a word in by its sentence', () => {
+    const v = paletteGroups('payments', [{ k: 'Owner', t: 'payments', h: '#/teams/payments' }, { k: 'Domain', t: 'payments', h: '#/domains/payments' }, ...PAL_TERMS], [], () => []);
+    expect(v.groups[0].list.map((r) => r.k)).toEqual(['Owner', 'Domain']);
+    // an exact name comes before your own services that only start with it
+    const ex = paletteGroups('payments', [{ k: 'Service', t: 'payments-batch', h: '#/services/payments-batch', mine: true }, { k: 'Domain', t: 'payments', h: '#/domains/payments' }], [], () => []);
+    expect(ex.groups[0].list[0].h).toBe('#/domains/payments');
+    expect(paletteGroups('settings', [...PAL_ACTIONS, ...PAL_TERMS], [], () => []).groups[0].list[0].h).toBe('#/settings');
+  });
+  it('opens a person by email address or @handle', () => {
+    expect(paletteGroups('alice@example.com', [], [], () => []).groups[0].list[0]).toMatchObject({ k: 'Person', h: '#/people/alice%40example.com' });
+    expect(paletteGroups('@alice', [], [], () => []).groups[0].list[0]).toMatchObject({ k: 'Person', t: 'alice', h: '#/people/alice' });
+  });
+});

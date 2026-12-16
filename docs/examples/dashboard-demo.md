@@ -42,16 +42,30 @@ take a few minutes to start.
 
 ## In your browser
 
-![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
-![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-light.png#only-light)
+![The demo's Home page: Now with what is moving, at a gate and held, What Pacto did, then the dependency map grouped by domain beside Waiting for you](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
-The overview answers **Is anything wrong?** first and names what Pacto could
-not see. Press **Take the guided tour**, then open `payments-service`: its
-change from `v1.2.1` to `v2.0.1` removes the `/charges` API and shows which
-[consumers](../glossary.md#consumer) the break reaches.
+<a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
+<a href="../../demo/#/" class="md-button">Open the dashboard without the story</a>
 
-**Play the delivery story** shows a safe change, a rollback and a breaking
-change that asks only the teams it breaks. Those screens use recorded data.
+The live demo runs the dashboard and the real Pacto engine, compiled to
+WebAssembly, in your browser. You act as Alice, of team payments, and follow
+one change from Home to production in about three minutes:
+
+1. **Fix.** payments-service accepts postgresql `^16.0.0`, which excludes the
+   platform's 17.0.0. Its **Fix** shows the one contract line it changes.
+2. **Publish.** Publish payments-service 2.2.1, signed as you.
+3. **Reach prod.** The promoter takes 2.2.1 through test and stops at the gate
+   into prod.
+4. **Approve.** The decision says why it waits. You have 10 seconds to undo.
+5. **Audit log.** Your approval and your publish are at the top, each with its
+   signature.
+
+**Show me how** on Home, Delivery, Offerings and Build opens a shorter demo:
+ship a change, offer something to teams, request infrastructure or add an
+environment. `demo/?frame=approve` opens one chapter directly. The registry,
+the signing key, the clock and the sign-in are simulated in the tab; the
+checks on running services use recorded data.
 
 </section>
 <section data-for="compose" data-kicker="Your laptop" markdown>
@@ -69,11 +83,13 @@ docker compose -f "oci://ghcr.io/trianalab/pacto/demo@$DEMO" \
   -p pacto-demo up -d --wait -y
 ```
 
-Open <http://localhost:8080/#/fleet>. The fleet map shows `checkout` calling
+Open <http://localhost:8080/#/>. The map on Home shows `checkout` calling
 `payments` with no contract declaring it, so a change to `payments` could
 break `checkout` with no one warned. Within a minute `inventory` shows
 `INTERFACE_ABSENT`: its container is up but nothing listens on its API port,
-and only [`pacto agent`](../runtime-conformance.md#watch-a-host-with-pacto-agent) sees that. `--pull never` reruns
+and only [`pacto agent`](../runtime-conformance.md#watch-a-host-with-pacto-agent) sees that. The
+`organization` service publishes the browser demo's teams and services, so
+Home's feed shows each revision arrive. `--pull never` reruns
 it offline, a second project name runs another version beside it and
 `down -v` removes everything:
 
@@ -116,7 +132,7 @@ that `pacto delivery record verify` checks.
 </section>
 </div>
 
-The browser demo's last step asks the same fleet questions from a terminal:
+The same fleet questions also run from a terminal:
 
 ```mermaid
 flowchart TB
@@ -231,9 +247,7 @@ pacto mcp examples/demo/bundles/payments-service/v2.1.0 --base-url http://127.0.
 
 === "Browser"
 
-    Open the demo and press **Take the guided tour**:
-
-    <a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
+    <a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
 
 === "Docker Compose"
 

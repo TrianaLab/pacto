@@ -160,8 +160,11 @@ pacto delivery approve -n prod <change> --decision approve    # or accept-unknow
 | `accept-unknown` | A check said Unknown and you accept the risk | The version goes ahead and the record says "accepted" |
 | `reject` | You do not want this version here | The Stage keeps what it runs, or rolls back if it already shipped |
 
-In the dashboard, **Delivery** opens the **Inbox**: each change leads with the
-question and the cards **If you approve** and **If you reject**. A held change
+In the dashboard, **Delivery** opens a live map of your environments and,
+under it, **Needs you**: the changes waiting for your decision. Each change
+leads with the question and the cards **If you approve** and **If you
+reject**. The dashboard holds your answer ten seconds so you can undo, then
+sends it and shows the signed record. A held change
 nobody answers ends after 24 hours as `Expired`, and the person who asked can
 withdraw it with `pacto delivery cancel`.
 

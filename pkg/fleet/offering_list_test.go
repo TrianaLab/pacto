@@ -61,6 +61,12 @@ func TestOfferingRowOwners(t *testing.T) {
 	if got := rows["cache"].Owner; got != "a" {
 		t.Errorf("cache owner = %q", got)
 	}
+	if got := rows["postgresql"].OwnerClaims; !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("postgresql owner claims = %v", got)
+	}
+	if got := rows["cache"].OwnerClaims; got != nil {
+		t.Errorf("cache owner claims = %v, want none when one owner claims it", got)
+	}
 	// Providers that agree on an owner claim it once.
 	var c ownerClaimSet
 	c.merge(ownerClaimSet{keys: []string{"team:a"}, keyless: []contract.Owner{{Contacts: []contract.OwnerContact{{Type: "email", Value: "x@y"}}}}})
@@ -308,6 +314,25 @@ func TestOfferingListOneUsesPass(t *testing.T) {
 	}
 	if n := offeringUsesInCalls.Load() - before; n != 1 || l.Total != 50 || l.Aggregate.OfferingCount != 50 {
 		t.Errorf("uses passes = %d, total %d", n, l.Total)
+	}
+}
+
+// TestOfferingListBuiltOncePerQuery: the catalog asks the offering list and
+// the consumable list on one page; the query builds the rows once, and a
+// caller that reorders its answer leaves the next answer as it was.
+func TestOfferingListBuiltOncePerQuery(t *testing.T) {
+	a := newAvailSnap()
+	for i := range 5 {
+		a.svc(fmt.Sprintf("p%d", i), fmt.Sprintf("o%d", i))
+	}
+	q := a.query()
+	first, _ := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}})
+	before := offeringUsesInCalls.Load()
+	slices.Reverse(first.Entities)
+	again, _ := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}})
+	_, _ = q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Consumable: true})
+	if n := offeringUsesInCalls.Load() - before; n != 0 || again.Total != 5 || again.Entities[0].Key != "o0" {
+		t.Errorf("uses passes after the first = %d, total %d, first %s", n, again.Total, again.Entities[0].Key)
 	}
 }
 

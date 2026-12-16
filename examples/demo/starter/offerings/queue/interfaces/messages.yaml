@@ -1,0 +1,30 @@
+asyncapi: 3.0.0
+info:
+  title: Queue messages
+  version: 1.0.0
+  description: A JetStream stream. A service publishes to subjects under NATS_SUBJECTS and consumes with acknowledgements; messages of one subject arrive in order.
+servers:
+  nats:
+    host: queue:4222
+    protocol: nats
+    description: NATS_URL from the queue's ConfigMap
+channels:
+  messages:
+    address: "{stream}.{key}"
+    parameters:
+      stream:
+        description: NATS_STREAM
+      key:
+        description: The ordering key; messages with the same key are delivered in order
+    messages:
+      message:
+        payload:
+          type: string
+          format: binary
+operations:
+  publish:
+    action: send
+    channel: {$ref: "#/channels/messages"}
+  consume:
+    action: receive
+    channel: {$ref: "#/channels/messages"}

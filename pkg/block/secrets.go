@@ -129,7 +129,9 @@ var secretDetectors = []secretDetector{
 		re: regexp.MustCompile(`(?m)^\s*(?:client-key-data|token|password|client-secret):\s*["']?([^\s"'#]{8,})`)},
 	{name: "kubeconfig-credential", group: 1, re: regexp.MustCompile(`client-key-data:\s*["']?([A-Za-z0-9+/=]{20,})`)},
 	{name: "connection-string-password", group: 1,
-		re: regexp.MustCompile(`\b(?:[a-zA-Z][a-zA-Z0-9+.-]{0,29})://[^\s:/@"'<>{}]{1,128}:([^\s/@"'<>]{1,256})@[^\s"'<>]+`)},
+		// unbounded repeats: a counted one compiles to hundreds of instructions at init in the WASM demo's WebKit worker
+		// (pkg/contract TestEveryPatternStaysShallow), and RE2 matches in linear time whatever the length
+		re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@"'<>{}]+:([^\s/@"'<>]+)@[^\s"'<>]+`)},
 	{name: "connection-string-password", group: 1,
 		re: regexp.MustCompile(`(?i)\b(?:server|data source|host)=[^;\n]+;[^\n]*?\b(?:password|pwd)=([^;"'\s]+)`)},
 	{name: "env-secret", group: 1, entropy: 3,

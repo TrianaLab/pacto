@@ -152,8 +152,8 @@ func TestEntitiesListExternalOnlyWhenAsked(t *testing.T) {
 	}
 	l := listExternals(t, q, EntityFilter{})
 	want := []EntityRef{
-		{Kind: KindExternal, Key: "legacy-mq", Label: "legacy-mq", Secondary: externalcatalog.ClassUnclassified, Status: StatusUnknown, Consumers: 1, JoinedBy: externalcatalog.MatchNormalizedName},
-		{Kind: KindExternal, Key: "stripe", Label: "Stripe", Secondary: externalcatalog.ClassVendorAPI, Status: StatusUnknown, Consumers: 2, CatalogEntry: "stripe", JoinedBy: externalcatalog.MatchCatalogAlias},
+		{Kind: KindExternal, Key: "legacy-mq", Label: "legacy-mq", Secondary: externalcatalog.ClassUnclassified, Status: StatusUnknown, Consumers: 1, JoinedBy: externalcatalog.MatchNormalizedName, Unclaimed: true},
+		{Kind: KindExternal, Key: "stripe", Label: "Stripe", Secondary: externalcatalog.ClassVendorAPI, Status: StatusUnknown, Consumers: 2, CatalogEntry: "stripe", JoinedBy: externalcatalog.MatchCatalogAlias, Unclaimed: true},
 	}
 	if !reflect.DeepEqual(l.Entities, want) || l.Hidden != 0 {
 		t.Fatalf("externals = %+v", l.Entities)

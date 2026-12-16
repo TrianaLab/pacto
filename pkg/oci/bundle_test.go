@@ -1365,3 +1365,19 @@ func TestBundleFromFSRejectsUndeclaredContract(t *testing.T) {
 		t.Errorf("declared: %v", err)
 	}
 }
+
+// ExtractTar reads a plain tar stream with the bundle's limits.
+func TestExtractTarReadsAPlainStream(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	_ = tw.WriteHeader(&tar.Header{Name: "pacto.yaml", Mode: 0o644, Size: 2, Typeflag: tar.TypeReg})
+	_, _ = tw.Write([]byte("a\n"))
+	_ = tw.Close()
+	fsys, err := ExtractTar(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := fs.ReadFile(fsys, "pacto.yaml"); err != nil || string(b) != "a\n" {
+		t.Fatalf("pacto.yaml = %q, %v", b, err)
+	}
+}

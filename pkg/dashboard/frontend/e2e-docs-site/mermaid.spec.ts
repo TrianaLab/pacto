@@ -6,7 +6,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 //
 // What the surrounding gates already prove, and therefore what this one must not
 // re-prove: `make mermaid-check` parses every fence outside the site, and
-// e2e/mermaid.spec.ts renders bundle documentation inside the dashboard. Neither
+// the dashboard renders no bundle documentation as a diagram. Neither
 // one loads the MkDocs site, so neither can see the Material theme, the
 // integration-doc injection hook, or instant navigation. Those three are the
 // whole subject here.

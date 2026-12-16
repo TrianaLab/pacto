@@ -53,11 +53,25 @@ to link a service page to Mira.
 
 ## The service page
 
-The service page answers what Pacto knows about one service. An empty area
-always says why it is empty.
+The service page answers what Pacto knows about one service. Its header names
+the owner and says in one sentence whether the service is OK, with the action
+that fixes the most urgent problem. An empty area always says why it is empty.
 
-![The payments service page in the dashboard](assets/screenshots/dashboard-service-light.png#only-light)
-![The payments service page in the dashboard](assets/screenshots/dashboard-service-dark.png#only-dark)
+- **Overview** draws **Where it runs**, one box per environment that opens its
+  Stage. Beside it, **To do** is Home's to-do list narrowed to the service,
+  next to an isometric drawing of what is around the service and whether
+  every version fits. **Uses** and **Is called by** list its dependencies and
+  callers.
+- **Changes** shows the running revision, the next draft and **What would my
+  next change break?**.
+- **History** lists what happened to the service, newest first, and **Cost**
+  what it costs where Pacto can read it.
+
+Operations such as Promote, Freeze and Roll back live on each Stage page.
+**More details**, closed by default, holds every finding and the rest below.
+
+![The payments-service page: owner, domain, claim, four checks and what needs attention](assets/screenshots/dashboard-service-light.png#only-light)
+![The payments-service page: owner, domain, claim, four checks and what needs attention](assets/screenshots/dashboard-service-dark.png#only-dark)
 
 ### Owner and contract { #owner-and-contract }
 
@@ -155,13 +169,13 @@ citations.
 
 ## Act on what you found
 
-A target, revision or Change analysis page offers the actions you may take
+A Stage, target or Impact page offers the actions you may take
 now, such as a promote or an undo. **Plan…** shows the plan and **Propose**
-sends it with your identity. A `?correlationID=CHG-2041` in the URL fills the
-"Ticket or incident id" field, and every later rollback or freeze inherits it.
+sends it with your identity. Name the ticket or incident in the plan's
+reason, so the signed record carries it.
 
-![The Plan promote button on the payments target page and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-light.png#only-light)
-![The Plan promote button on the payments target page and the plan it opened, with CHG-2041 in the ticket field](assets/screenshots/dashboard-act-from-investigation-dark.png#only-dark)
+![The page of the payments-service target in production: what runs matched against what the contract declares, compliant, then its findings, coverage and observed runtime](assets/screenshots/dashboard-act-from-investigation-light.png#only-light)
+![The page of the payments-service target in production: what runs matched against what the contract declares, compliant, then its findings, coverage and observed runtime](assets/screenshots/dashboard-act-from-investigation-dark.png#only-dark)
 
 An agent plans with `pacto_delivery_operation_plan` and proposes with
 `pacto_delivery_operation_propose`, the person who asked in `on_behalf_of` and
@@ -326,11 +340,14 @@ pacto stats --registry ghcr.io/acme/pacto-stats --since 30d --by owner
 ```
 
 An MCP server answers `pacto_stats` when started with `--stats-read-registry`.
-The Metrics page draws the same totals with lead time and gate outcomes, and
-an unknown is never drawn as 0.
+The Metrics page's **Speed and safety** tab opens on time to prod, the
+changes stopped before they reached consumers and the promotions in the
+window, then charts each by week and per environment. Each chart has a
+**Why?** note, and an unknown is never drawn as 0. The **Cost** tab reads
+OpenCost.
 
-![The dashboard Metrics page, labelled unsigned statistics](assets/screenshots/dashboard-metrics-light.png#only-light)
-![The dashboard Metrics page, labelled unsigned statistics](assets/screenshots/dashboard-metrics-dark.png#only-dark)
+![The Metrics page with the demo's run records: what Pacto caught over time, labelled unsigned statistics](assets/screenshots/dashboard-metrics-light.png#only-light)
+![The Metrics page with the demo's run records: what Pacto caught over time, labelled unsigned statistics](assets/screenshots/dashboard-metrics-dark.png#only-dark)
 
 A [signed-in dashboard](integrations/kubernetes/access-and-security.md#sign-in)
 counts only the records of services the viewer may list, and marks the answer

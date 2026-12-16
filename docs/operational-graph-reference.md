@@ -191,7 +191,7 @@ limitation per source.
 | `status`, `access`, `targets` | The worst source status, why a restricted view shows nothing of the cluster and how many targets it shows |
 | `link.channel` | A [member](multi-cluster.md#member-clusters)'s outbound channel: `live`, or `down` when it dropped in the last 15 minutes; absent when it has none |
 | `link.since` | When the channel last came up or dropped |
-| `link.issuers[]` | Per token issuer, `model`: `shared-issuer`, `group-mapping` (with `mappedBy`, `mappedAt` and `mapping`) or `issuer-not-accepted`. Such issuers raise `CLUSTER_ISSUER_DIFFERS` on Needs attention ([tallies](#operational-graph-tallies)) |
+| `link.issuers[]` | Per token issuer, `model`: `shared-issuer`, `group-mapping` (with `mappedBy`, `mappedAt` and `mapping`) or `issuer-not-accepted`. Such issuers raise `CLUSTER_ISSUER_DIFFERS` in Home's Fix list ([tallies](#operational-graph-tallies)) |
 
 ### What a target-state fixture looks like
 
@@ -752,6 +752,7 @@ sidebar badge counts only items above `info`.
 | `unowned` | `UNOWNED_SERVICE` | info |
 | `cluster` | `CLUSTER_ISSUER_DIFFERS`, member clusters read under a group mapping: their apiservers refuse the hub's sign-in issuer, or the hub exchanges no token | warning |
 | `unowned` | `UNOWNED_EXTERNAL`, an external system with consumers that no declared contract claims, or whose claiming service has no verified owner | info |
+| `vulnerability` | `VULNERABILITY_OPEN`, a running revision carries an open advisory that no trusted VEX statement clears and no signed exception accepts; the item names the package, its version, the fixed version and the exceptions and VEX statements in force | error for critical or high, warning for medium or unknown, info for low |
 
 A revision with no readiness assessment raises a `readiness` item, so
 `noReadiness` raises no `knowledge` item. A service whose contract Pacto cannot
@@ -1054,7 +1055,7 @@ of several clusters. `pacto fleet entities --group`, `group` on
 `pacto_fleet_entities` and `GET /api/fleet/entities?group` take the key, which
 `pacto fleet entity` prints on its `group key` line. The
 dashboard shows the group and repository in the Workload section of the
-inferred service page, and the Services list shows the group under the image.
+inferred service page.
 
 #### Ambiguous groups
 
@@ -2167,7 +2168,7 @@ classification or the version `pacto publish` requires. A change that is not
 `BREAKING` reads `unverified` with the gate code `INFERRED_POSSIBLE_BREAK`; a
 `BREAKING` change keeps its own gate. Without the old record or a spec file
 that reads, Pacto reports no advisory. To classify the change, add the `declare` YAML to
-`pacto.yaml`. `pacto diff`, `pacto ci`, `pacto_impact` and Change analysis
+`pacto.yaml`. `pacto diff`, `pacto ci`, `pacto_impact` and the dashboard's Impact page
 show the same advisory.
 
 ### Evidence freshness
@@ -2852,8 +2853,8 @@ kind `external`, so "who depends on Stripe?" has an answer before anyone
 [operational graph reference](#external-systems)
 covers how queries return them.
 
-![The External systems list: two vendor APIs, each with its class, consumer count and the catalog entry that joined it](assets/screenshots/dashboard-fleet-externals-light.png#only-light)
-![The External systems list: two vendor APIs, each with its class, consumer count and the catalog entry that joined it](assets/screenshots/dashboard-fleet-externals-dark.png#only-dark)
+![Home with the External systems fold open: each external system with its consumers](assets/screenshots/dashboard-fleet-externals-light.png#only-light)
+![Home with the External systems fold open: each external system with its consumers](assets/screenshots/dashboard-fleet-externals-dark.png#only-dark)
 
 An external system never clears a gate. Pacto delivers none, never checks a
 version range against one and reports its status as `Unknown`.
@@ -3132,8 +3133,8 @@ answer.
 | `EXTERNAL_CATALOG_MISMATCH` | A source classified external uses with a catalog other than the one the snapshot classifies with |
 | `EXTERNALS_UNREPORTED` | A target's source cannot say which external systems it uses (an older operator, partial coverage or a stale status) |
 
-![The page of one external system: its consumers with each declared version, and the catalog entry and digest that classified it](assets/screenshots/dashboard-external-entity-light.png#only-light)
-![The page of one external system: its consumers with each declared version, and the catalog entry and digest that classified it](assets/screenshots/dashboard-external-entity-dark.png#only-dark)
+![The page of one external system: the services that call it and the catalog entry that classified it](assets/screenshots/dashboard-external-entity-light.png#only-light)
+![The page of one external system: the services that call it and the catalog entry that classified it](assets/screenshots/dashboard-external-entity-dark.png#only-dark)
 
 ### What's next { #external-catalog-reference-whats-next }
 
@@ -3566,6 +3567,18 @@ pacto block plan service/oci://ghcr.io/acme/reports \
 ```
 
 On MCP, `pacto_block_plan` takes `accept_vulnerability: {id, until, reason}`.
+
+The newest record per service, version and vulnerability wins. To extend or
+shorten an exception, plan it again with a new `--until`. To end it, withdraw
+it:
+
+```bash
+pacto block plan service/oci://ghcr.io/acme/reports \
+  --withdraw-vulnerability CVE-2026-0001 --reason 'fixed in 1.6.1'
+```
+
+On MCP, send `accept_vulnerability: {id, reason, withdraw: true}`. A withdrawal
+with no exception in force is refused with `ExceptionNotFound`.
 Only a person who owns the service signs the exception; an agent writes a
 draft a person accepts. The exception is attached to the newest published
 version and covers that version only: a later version needs its own. An

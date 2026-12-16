@@ -1,0 +1,183 @@
+package main
+
+import (
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// TestDemoServiceLifecycle: the tab's kernel plans the Deprecate, Retire
+// and Delete claim dialogs of a service page from its current revision, as
+// the app's planner does from the newest published one: retiring a version
+// some consumer accepts alone is VersionInUse naming it, and a publish
+// answers what a live host answers.
+func TestDemoServiceLifecycle(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	retire := block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire, Version: "2.1.0"}
+	// The tab's fleet is read in part (a pending cluster), so who uses the
+	// version is unknown, never "nobody".
+	_, _, err = w.Plan(nil, nil, retire)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.Contains(r.Message, "could not be read") {
+		t.Fatalf("retire: want VersionInUse, unread: %v", err)
+	}
+	deprecate := block.Change{Kind: block.KindService, Name: "payments", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": "2026-12-03"}}}
+	p, _, err := w.Plan(nil, nil, deprecate)
+	if err != nil || !strings.Contains(string(p.Declarations), "deprecated: \"2026-12-03\"") || !strings.Contains(string(p.Declarations), `pactoVersion: "2.4"`) {
+		t.Fatalf("deprecate: %s %v", p.Declarations, err)
+	}
+	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+		t.Fatalf("publish: %v", err)
+	}
+	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "nobody", Edit: deprecate.Edit}); err == nil {
+		t.Fatal("a service the fleet does not show planned")
+	}
+}
+
+// TestDemoOfferingRetire: retiring an offering in use plans its next
+// version, deprecated and sunset, from its current revision: its users keep
+// running, so what uses it never refuses the retire; a publish answers
+// that a person publishes it from the offering's folder.
+func TestDemoOfferingRetire(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Action: block.ActionRetire, Version: "17.0.1"})
+	if err != nil || !strings.Contains(string(p.Declarations), "sunset:") || p.IntentDigest == "" {
+		t.Fatalf("retire: %s %v", p.Declarations, err)
+	}
+	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+		t.Fatalf("publish: %v", err)
+	}
+}
+
+// TestDemoCatalogInUse: removing the catalog postgresql-ha was imported from
+// is refused with CatalogInUse, and no planner is needed to say so; the
+// tab's fleet is read in part, so what uses it is unknown, never "nothing".
+func TestDemoCatalogInUse(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	_, _, err = w.Plan(nil, nil, block.Change{Kind: block.KindCatalog, Name: demoImportCatalog, Action: block.ActionDelete})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.CatalogInUse {
+		t.Fatalf("want CatalogInUse: %v", err)
+	}
+	snap.Completeness, snap.Limitations = fleet.CompletenessComplete, nil
+	uses, err := fleet.BlockUses(snap, block.KindCatalog, block.Ref{Repo: demoImportCatalog})
+	if err != nil || len(uses) == 0 || uses[0].Service != demoKeySigned {
+		t.Fatalf("uses: %+v %v", uses, err)
+	}
+}
+
+// TestDemoContractEdits: the next version of a published offering or golden
+// path that sets its summary or owner plans from its current revision, as
+// the app's planners do; publishing it happens from the block's folder.
+func TestDemoContractEdits(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	for _, c := range []block.Change{
+		{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"service.summary": "Managed PostgreSQL, edited"}}},
+		{Kind: block.KindGoldenPath, Name: "http-service", Edit: &block.Edit{Set: map[string]any{"service.owner.team": "platform-e2e"}}},
+	} {
+		p, _, err := w.Plan(nil, nil, c)
+		want := "Managed PostgreSQL, edited"
+		if c.Kind == block.KindGoldenPath {
+			want = "team: platform-e2e"
+		}
+		if err != nil || !strings.Contains(string(p.Declarations), want) {
+			t.Fatalf("%s: %s %v", c.Kind, p.Declarations, err)
+		}
+	}
+}
+
+// TestDemoRequest (#600 M16 phase 10): the tab plans a request from
+// Offerings as the app's pacto_edit engine plans it: the service's next
+// minor version with the dependency and the configuration added, an
+// environment's values in its file; asking again for an offering it already
+// uses is refused, and a person's publish folds the next revision in.
+func TestDemoRequest(t *testing.T) {
+	w, folded := newDemoRequestWriter(t)
+	set := map[string]any{
+		"add_dependencies":       demoRequestPostgres,
+		"add_configuration_refs": []any{map[string]any{"name": "database", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:17.1.0", "required": true, "values": map[string]any{"size": "medium"}}},
+		"add_environments":       []any{map[string]any{"name": "test", "file": "environments/test.yaml"}},
+		"set_environment_values": []any{map[string]any{"environment": "test", "configuration": "database", "values": map[string]any{"size": "small"}}},
+	}
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-api", Edit: &block.Edit{Set: set}})
+	d := string(p.Declarations)
+	if err != nil || !strings.Contains(d, "version: 4.3.0") || !strings.Contains(d, "compatibility: ^17.0.0") || !strings.Contains(d, "size: medium") || !strings.Contains(d, "file: environments/test.yaml") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+	if got := string(p.Files["environments/test.yaml"]); !strings.Contains(got, "database:\n    size: small") {
+		t.Fatalf("test values: %q", got)
+	}
+	ref, draft, err := w.Publish(nil, nil, p, "")
+	if err != nil || draft || len(*folded) != 1 || (*folded)[0].Bundle.Contract.Service.Version != "4.3.0" || ref.Version != "4.3.0" {
+		t.Fatalf("publish: %v %v %v %d", ref, draft, err, len(*folded))
+	}
+}
+
+var demoRequestPostgres = []any{map[string]any{"name": "postgresql", "ref": "oci://ghcr.io/trianalab/pacto/postgresql", "required": true, "compatibility": "^17.0.0"}}
+
+// newDemoRequestWriter builds the tab's block writer over the demo fleet and
+// returns it with the revisions a publish folds in.
+func newDemoRequestWriter(t *testing.T) (demoBlockWriter, *[]fleet.RawRevision) {
+	t.Helper()
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	folded := &[]fleet.RawRevision{}
+	return demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q }), who: func(*http.Request) string { return "alice@acme.io" },
+		tab: &tabPublished{onRevision: func(r fleet.RawRevision) error { *folded = append(*folded, r); return nil }}}, folded
+}
+
+// TestDemoRequestRefusesSecond: asking again for an offering the service
+// already uses is refused with a pointer to its settings.
+func TestDemoRequestRefusesSecond(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	again := block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"add_dependencies": demoRequestPostgres}}}
+	if _, _, err := w.Plan(nil, nil, again); err == nil || !strings.Contains(err.Error(), "change its settings") {
+		t.Fatalf("a second postgresql planned: %v", err)
+	}
+}

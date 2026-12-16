@@ -1,6 +1,5 @@
 /**
- * Draws the fleet map on a 2D canvas, ported from the approved mockup
- * (docs/superpowers/mockups/fleet-graph-semantic-zoom.html, rendering).
+ * Draws the fleet map on a 2D canvas.
  *
  * Groups level: one neutral bubble per group with its match ring, attention
  * pills and a centred label, and one thin, low-contrast ribbon per group pair
@@ -25,7 +24,17 @@ import { attentionCategoryLabel } from '../entityLabels';
 import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdge, type MapGroup, type MapNode, type MapRibbon, type Visibility, nodeVisibility } from './lens';
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
 import { L1, L2, L3, NODE_R, gapOf, smooth, toScreen, toWorld, type View } from './view';
-import type { GroupPage } from './store.svelte';
+import { Occupancy, type Rect } from '../collide.ts';
+
+/** Every node of one group read so far, in sunflower order, and the edges between them. */
+export interface GroupPage {
+  group: string;
+  nodes: MapNode[];
+  edges: MapEdge[];
+  total: number;
+  /** Every page of the group is in. */
+  complete: boolean;
+}
 
 export interface Palette {
   bg: string; raised: string; border: string; borderStrong: string;
@@ -75,7 +84,7 @@ export function placeEdges(page: GroupPage, nodes: readonly PlacedNode[]): Place
   return out;
 }
 
-export type Rect = [number, number, number, number];
+export type { Rect } from '../collide.ts';
 
 /** One drawn label: its text, rectangle in CSS pixels and font size in pixels. */
 export interface DrawnLabel { text: string; x: number; y: number; w: number; h: number; size: number; font: string }
@@ -109,7 +118,6 @@ export interface RenderResult { labels: DrawnLabel[]; nodes: number; ribbons: nu
 /** The smallest text the map draws, in px: above the 12.19px floor of the type ramp. */
 export const MIN_FONT = 13;
 
-
 /**
  * Line dash per match state: matched solid, expected-only dashed, observed-only
  * dotted, insufficient fine dots; a call across environments dash-dotted.
@@ -121,52 +129,54 @@ export const NODE_DASH = { inferred: [2, 2], expectedOnly: [4, 2], insufficient:
 /** Glyphs that carry severity beside colour. */
 export const SEVERITY_GLYPH = { error: '✕', warning: '▲', info: 'i' } as const;
 
-/** One legend entry and the cue that carries it beside colour: a shape, a glyph or a dash. */
-export interface LegendEntry { key: string; label: string; shape: 'dot' | 'ring' | 'ring2' | 'line' | 'badge'; glyph?: string; dash?: readonly number[]; tone: keyof Palette }
+type RGB = [number, number, number];
+/** rgbOf reads a colour token: '#rgb', '#rrggbb' or 'rgb(r, g, b)'; null for any other form. */
+function rgbOf(c: string): RGB | null {
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (h) {
+    const x = h[1].length === 3 ? h[1].replace(/./g, (d) => d + d) : h[1];
+    return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)) as RGB;
+  }
+  const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+const lum = (c: RGB) => c.reduce((s, v, i) => {
+  const f = v / 255;
+  return s + [0.2126, 0.7152, 0.0722][i] * (f <= 0.04045 ? f / 12.92 : ((f + 0.055) / 1.055) ** 2.4);
+}, 0);
 
-/** The map's legend, every state it draws. No two entries differ by colour alone. */
-export const LEGEND: readonly LegendEntry[] = [
-  { key: 'ok', label: 'Nothing to do', shape: 'dot', tone: 'text3' },
-  { key: 'error', label: 'Error', shape: 'ring2', glyph: SEVERITY_GLYPH.error, tone: 'err' },
-  { key: 'warning', label: 'Warning', shape: 'ring', glyph: SEVERITY_GLYPH.warning, tone: 'warn' },
-  { key: 'expected-only', label: 'Declared, nothing running', shape: 'ring', dash: NODE_DASH.expectedOnly, tone: 'info' },
-  { key: 'inferred', label: 'Inferred (runs without a contract)', shape: 'ring', dash: NODE_DASH.inferred, tone: 'neutral' },
-  { key: 'insufficient', label: 'Insufficient evidence', shape: 'ring', dash: NODE_DASH.insufficient, tone: 'neutral' },
-  { key: 'external', label: 'External system', shape: 'ring', tone: 'text2' },
-  { key: 'outside-contract', label: 'Resources outside contract', shape: 'badge', glyph: '#', tone: 'text2' },
-  { key: 'matched', label: 'Matched', shape: 'line', dash: EDGE_DASH.matched, tone: 'text3' },
-  { key: 'expected-not-observed', label: 'Expected, not observed', shape: 'line', dash: EDGE_DASH.expectedOnly, tone: 'info' },
-  { key: 'observed-not-expected', label: 'Observed, not expected', shape: 'line', dash: EDGE_DASH.observedOnly, tone: 'warn' },
-  { key: 'insufficient-edge', label: 'No evidence either way', shape: 'line', dash: EDGE_DASH.insufficient, tone: 'neutral' },
-  { key: 'problem', label: 'Problem on the dependency', shape: 'line', glyph: '!', tone: 'err' },
-  { key: 'cross-environment', label: 'Call across environments', shape: 'line', dash: EDGE_DASH.crossEnvironment, tone: 'err' },
-];
+/** lineContrast is the contrast of colour c drawn at opacity alpha over bg; null when either cannot be read. */
+export function lineContrast(c: string, bg: string, alpha = 1): number | null {
+  const fc = rgbOf(c), fb = rgbOf(bg);
+  if (!fc || !fb) return null;
+  const a = lum(fc.map((v, i) => fb[i] + (v - fb[i]) * alpha) as RGB), b = lum(fb);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 
-/** Occupancy of screen rectangles, so labels never overlap and never cross the canvas edge. */
-class Occ {
-  private m = new Map<number, Rect[]>();
-  constructor(private w: number, private h: number) {}
-  private cells(r: Rect, f: (k: number) => void) {
-    for (let x = Math.floor(r[0] / 64); x <= Math.floor(r[2] / 64); x++) for (let y = Math.floor(r[1] / 64); y <= Math.floor(r[3] / 64); y++) f(x * 100000 + y);
+const floors = new Map<string, number>();
+/**
+ * edgeFloor is the least opacity at which a line of colour c over bg keeps 3:1 (UX
+ * review A6: encoded lines stay readable in both themes). 0 when a colour cannot be
+ * read, so the frame keeps its own opacity; 1 when the colour itself is weaker.
+ */
+function edgeFloor(c: string, bg: string): number {
+  const k = `${c}|${bg}`;
+  let f = floors.get(k);
+  if (f === undefined) {
+    const full = lineContrast(c, bg);
+    if (full === null) f = 0;
+    else if (full < 3) f = 1;
+    else {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if ((lineContrast(c, bg, mid) ?? 0) >= 3) hi = mid; else lo = mid; }
+      f = hi;
+    }
+    floors.set(k, f);
   }
-  /** count is how many held rectangles r overlaps. */
-  count(r: Rect): number {
-    const seen = new Set<Rect>();
-    this.cells(r, (k) => { for (const q of this.m.get(k) ?? []) if (r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) seen.add(q); });
-    return seen.size;
-  }
-  free(r: Rect): boolean { return this.count(r) === 0; }
-  add(r: Rect) { this.cells(r, (k) => { const a = this.m.get(k); if (a) a.push(r); else this.m.set(k, [r]); }); }
-  tryAdd(r: Rect): boolean {
-    if (r[0] < 0 || r[1] < 0 || r[2] > this.w || r[3] > this.h || !this.free(r)) return false;
-    this.add(r);
-    return true;
-  }
+  return f;
 }
 
 const widths = new Map<string, number>();
-/** clearWidths forgets every measured width: a webfont that arrived late draws wider or narrower than its fallback. */
-export function clearWidths(): void { widths.clear(); }
 function textW(ctx: CanvasRenderingContext2D, s: string, font: string): number {
   const k = `${font}|${s}`;
   let w = widths.get(k);
@@ -198,7 +208,7 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   const edges = a1 > 0 ? drawEdges(ctx, s, a1, a2, inView) : 0;
   const nodes = a1 > 0 ? drawDots(ctx, s, a1, inView) : 0;
 
-  const occ = new Occ(s.w, s.h);
+  const occ = new Occupancy(s.w, s.h);
   for (const r of s.reserved ?? []) occ.add(r);
   const halo: Halo = (txt, x, y, size, font, color, alpha, align) => {
     ctx.font = font; ctx.globalAlpha = alpha; ctx.textAlign = align; ctx.textBaseline = 'middle';
@@ -213,7 +223,7 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   // Cards first: each needs room around its own service only.
   const carded = new Set<PlacedNode>();
   if (a3 > 0 && shown.length) {
-    const dots = new Occ(Infinity, Infinity);
+    const dots = new Occupancy(Infinity, Infinity);
     for (const p of shown) { const [sx, sy] = toScreen(s.view, p.x, p.y); dots.add([sx - rpx, sy - rpx, sx + rpx, sy + rpx]); }
     for (const p of shown.filter((q) => q.vis === 1).sort(prio)) {
       if (carded.size >= MAX_CARDS) break;
@@ -262,6 +272,9 @@ function prio(a: PlacedNode, b: PlacedNode): number {
     || ((y.in ?? 0) + (y.out ?? 0)) - ((x.in ?? 0) + (x.out ?? 0)) || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0);
 }
 
+/** Past this many ribbons, ribbon dashes are drawn DASH_LOD times as long. */
+const MANY_RIBBONS = 200, DASH_LOD = 3;
+
 /** The ribbon strands of Both: field, gap kind, colour and dash. */
 const STRANDS = [
   ['matched', null, 'text3', EDGE_DASH.matched],
@@ -275,17 +288,22 @@ function drawRibbons(ctx: CanvasRenderingContext2D, s: Scene, a1: number, hg: st
   // Ribbons are the Groups level's edges; at the Services level they stay as faint bundles.
   const al = a1 < 1 ? 1 - a1 * 0.4 : 0.6;
   let drawn = 0;
+  // Past MANY_RIBBONS the dashes are drawn DASH_LOD times as long: a dash costs the canvas a segment, and at fleet scale
+  // the ribbons' fine dots were most of the Groups level's frame. Pattern and colour still tell the strands apart.
+  const lod = s.ribbons.length > MANY_RIBBONS ? DASH_LOD : 1;
   const curve = (A: MapGroup, B: MapGroup, off: number, w: number, color: string, alpha: number, dash: readonly number[]) => {
     const [ax, ay] = toScreen(s.view, A.x, A.y), [bx, by] = toScreen(s.view, B.x, B.y);
     const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
     const p0x = ax + ux * (A.r * k + 6) + nx * off, p0y = ay + uy * (A.r * k + 6) + ny * off;
     const p1x = bx - ux * (B.r * k + 6) + nx * off, p1y = by - uy * (B.r * k + 6) + ny * off;
-    const bend = Math.min(40, len * 0.08);
+    const bend = Math.min(40, len * 0.08), cx = (p0x + p1x) / 2 + nx * bend, cy = (p0y + p1y) / 2 + ny * bend;
+    // a curve wholly off screen (its ends and control point bound it) is not drawn
+    if (Math.max(p0x, p1x, cx) < -w || Math.min(p0x, p1x, cx) > s.w + w || Math.max(p0y, p1y, cy) < -w || Math.min(p0y, p1y, cy) > s.h + w) return;
     ctx.beginPath();
     ctx.moveTo(p0x, p0y);
-    ctx.quadraticCurveTo((p0x + p1x) / 2 + nx * bend, (p0y + p1y) / 2 + ny * bend, p1x, p1y);
+    ctx.quadraticCurveTo(cx, cy, p1x, p1y);
     // ponytail: the canvas dashes the whole path, off-screen part included; very long dashed curves draw solid.
-    ctx.setLineDash(dash.length && len > Math.max(s.w, s.h) * 1.5 ? [] : [...dash]);
+    ctx.setLineDash(dash.length && len > Math.max(s.w, s.h) * 1.5 ? [] : dash.map((d) => d * lod));
     ctx.lineWidth = w; ctx.strokeStyle = color; ctx.globalAlpha = al * alpha;
     ctx.stroke();
   };
@@ -405,14 +423,17 @@ function drawEdges(ctx: CanvasRenderingContext2D, s: Scene, a1: number, a2: numb
   const quiet = hot ? 0.3 : 1;
   const base = a1 * quiet * (P.dark ? 0.12 : 0.15) * (1 + 0.5 * a2);
   const loud = m?.kind === 'gaps' ? a1 * 0.9 : a1 * quiet * (0.35 + 0.45 * a2);
+  // Every line that encodes a state keeps 3:1 against the map (A6); only grey context and
+  // the lines a hover quiets go below it.
+  const keep = (c: string, al: number) => Math.max(al, a1 * quiet * edgeFloor(c, P.bg));
   stroke('ctx', P.text3, a1 * 0.06, 1, []);
-  stroke('inferred', P.neutral, base * 0.7, 1, EDGE_DASH.observedOnly);
-  stroke('matched', P.text3, base, 1, EDGE_DASH.matched);
-  stroke('insufficient', P.neutral, m?.kind === 'gaps' ? loud : base * 0.7, 1, EDGE_DASH.insufficient);
-  stroke('expectedOnly', P.info, loud * 0.8, 1.1, EDGE_DASH.expectedOnly);
-  stroke('observedOnly', P.warn, loud, 1.4, EDGE_DASH.observedOnly);
-  stroke('probW', P.warn, loud, 1.6, []);
-  stroke('probE', P.err, loud, 1.6, []);
+  stroke('inferred', P.neutral, keep(P.neutral, base * 0.7), 1, EDGE_DASH.observedOnly);
+  stroke('matched', P.text3, keep(P.text3, base), 1, EDGE_DASH.matched);
+  stroke('insufficient', P.neutral, keep(P.neutral, m?.kind === 'gaps' ? loud : base * 0.7), 1, EDGE_DASH.insufficient);
+  stroke('expectedOnly', P.info, keep(P.info, loud * 0.8), 1.1, EDGE_DASH.expectedOnly);
+  stroke('observedOnly', P.warn, keep(P.warn, loud), 1.4, EDGE_DASH.observedOnly);
+  stroke('probW', P.warn, keep(P.warn, loud), 1.6, []);
+  stroke('probE', P.err, keep(P.err, loud), 1.6, []);
   stroke('hot', P.accent, a1, 1.75, []);
   ctx.setLineDash([]);
   // Problem marks at the Names level: a "!" at the middle of each problem edge on screen.
@@ -444,13 +465,14 @@ function drawDots(ctx: CanvasRenderingContext2D, s: Scene, a1: number, inView: (
   const fills = new Map<string, PlacedNode[]>();
   const ghosts: PlacedNode[] = [], dim: PlacedNode[] = [];
   const hollow: [PlacedNode[], string, readonly number[]][] = [[[], P.neutral, NODE_DASH.inferred], [[], P.text2, []], [[], P.info, NODE_DASH.expectedOnly]];
-  const errors: PlacedNode[] = [], warnings: PlacedNode[] = [];
+  const errors: PlacedNode[] = [], warnings: PlacedNode[] = [], unknown: PlacedNode[] = [];
   let n = 0;
   for (const p of s.nodes) {
     if (!p.vis || !inView(p.x, p.y)) continue;
     n++;
     if (p.vis === 2) { ghosts.push(p); continue; }
     if (isDim(s, p)) { dim.push(p); continue; }
+    if (s.mode?.kind === 'security') { unknown.push(p); continue; } // an external system is grey context: not judged
     if (p.node.inferred) { hollow[0][0].push(p); continue; }
     if (p.node.external) { hollow[1][0].push(p); continue; }
     if (s.lens === 'both' && p.node.match === 'expected-only') { hollow[2][0].push(p); continue; }
@@ -488,6 +510,15 @@ function drawDots(ctx: CanvasRenderingContext2D, s: Scene, a1: number, inView: (
     ctx.setLineDash(rpx > 2.5 ? [...dash] : []);
     ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
   }
+  // The Security lens's Unknown: a hatched disc with a dotted ring, never a clean colour.
+  if (unknown.length) {
+    const r = rpx + 1.5;
+    path(unknown, r); ctx.fill();
+    ctx.save(); ctx.clip(); ctx.strokeStyle = P.neutral; ctx.lineWidth = 1; ctx.beginPath();
+    for (const p of unknown) { const [sx, sy] = toScreen(s.view, p.x, p.y); for (let k = -r * 2; k < r * 2; k += 3) { ctx.moveTo(sx + k - r, sy + r); ctx.lineTo(sx + k + r, sy - r); } }
+    ctx.stroke(); ctx.restore();
+    ctx.setLineDash(r > 2.5 ? [2, 2] : []); ctx.strokeStyle = P.neutral; ctx.lineWidth = 1.25; path(unknown, r); ctx.stroke(); ctx.setLineDash([]);
+  }
   // An error is a double ring with a soft glow, a warning a single ring: never colour alone.
   for (const p of errors) {
     const [sx, sy] = toScreen(s.view, p.x, p.y);
@@ -514,8 +545,12 @@ function clip(ctx: CanvasRenderingContext2D, s: string, font: string, max: numbe
   return `${t}…`;
 }
 
+/** Where a name with no free side moves to: rings out from the dot (px past its edge), diagonals first. */
+const FAR_STEPS = [26, 48, 72, 100, 130, 165, 200];
+const FAR_DIRS: readonly [number, number][] = [[1, -1], [-1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1], [2, -1], [-2, -1], [2, 1], [-2, 1], [1, -2], [-1, -2], [1, 2], [-1, 2]];
+
 /** labelNode names a service with its version beside its dot, or omits it when no side is free. */
-function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha: number, rpx: number, occ: Occ, halo: Halo): boolean {
+function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha: number, rpx: number, occ: Occupancy, halo: Halo): boolean {
   const P = s.palette, n = p.node;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const nf = `500 ${MIN_FONT}px ${P.sans}`, vf = `400 ${MIN_FONT}px ${P.sans}`, gf = `700 ${MIN_FONT}px ${P.sans}`;
@@ -524,9 +559,27 @@ function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha
   const wg = glyph ? textW(ctx, glyph, gf) + 4 : 0, w1 = textW(ctx, name, nf), w2 = ver ? textW(ctx, ver, vf) + 6 : 0;
   const w = wg + w1 + w2, h = 16, r0 = rpx + (glyph ? 6 : 0);
   const cands: [number, number][] = [[sx + r0 + 11, sy - h / 2], [sx - r0 - 11 - w, sy - h / 2], [sx - w / 2, sy - r0 - 7 - h], [sx - w / 2, sy + r0 + 7]];
-  for (const [x, y] of cands) {
-    // Generous padding: omit rather than squeeze.
-    if (!occ.tryAdd([x - 8, y - 4, x + w + 8, y + h + 4])) continue;
+  // A dot in a dense cluster has no free side (home-16): its name moves out along a leader line, diagonals first, so
+  // a problem or an inferred service, named first, is never left unnamed while room is a few steps away.
+  // ponytail: seven rings of sixteen spots (the core of a 28-service group needs the outer ones); a
+  // force-directed label layout if a denser group still leaves names out
+  const placeAt = (x: number, y: number) => occ.tryAdd([x - 8, y - 4, x + w + 8, y + h + 4]);
+  let at = cands.find(([x, y]) => placeAt(x, y)) ?? null;
+  for (const d of at ? [] : FAR_STEPS) {
+    const hit = FAR_DIRS.find(([ux, uy]) => {
+      const ex = sx + ux * (r0 + d), ey = sy + uy * (r0 + d);
+      const x = ux > 0 ? ex + 4 : ux < 0 ? ex - 4 - w : ex - w / 2, y = uy > 0 ? ey : uy < 0 ? ey - h : ey - h / 2;
+      if (!placeAt(x, y)) return false;
+      const len = Math.hypot(ux, uy);
+      ctx.globalAlpha = alpha * 0.7; ctx.strokeStyle = P.text3; ctx.lineWidth = 1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(sx + (ux / len) * (r0 + 1), sy + (uy / len) * (r0 + 1)); ctx.lineTo(ex, ey); ctx.stroke();
+      at = [x, y];
+      return true;
+    });
+    if (hit) break;
+  }
+  if (at) {
+    const [x, y] = at;
     const dim = isDim(s, p);
     if (glyph) halo(glyph, x, y + h / 2, MIN_FONT, gf, n.severity === 'error' ? P.err : P.warn, alpha, 'left');
     halo(name, x + wg, y + h / 2, MIN_FONT, nf, dim ? P.text3 : n.inferred ? P.text2 : P.text, alpha * (dim ? 0.6 : 1), 'left');
@@ -540,7 +593,7 @@ function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha
 const KNOWN: Record<string, string> = { matched: 'observed', 'expected-only': 'not running', 'observed-only': 'observed, not declared', insufficient: 'no evidence' };
 
 /** drawCard draws a service's card beside its dot: name, version and owner, interfaces and what Pacto knows, worst attention item. */
-function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: Occ, dots: Occ, alpha: number, halo: Halo): boolean {
+function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: Occupancy, dots: Occupancy, alpha: number, halo: Halo): boolean {
   const P = s.palette, n = p.node;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const nf = `600 ${MIN_FONT}px ${P.sans}`, mf = `400 ${MIN_FONT}px ${P.sans}`;
@@ -557,7 +610,7 @@ function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: O
   // The dot sits on the card's left edge, or on its right edge when the right side is taken.
   for (const cx of [sx - 8, sx - w + 8]) {
     const r: Rect = [cx - 2, y - 2, cx + w + 2, y + h + 2];
-    if (dots.count(r) <= 1 && occ.tryAdd(r)) { x = cx; break; }
+    if (dots.count(r, 1) <= 1 && occ.tryAdd(r)) { x = cx; break; }
   }
   if (x === null) return false;
   const dim = isDim(s, p);
@@ -578,7 +631,7 @@ function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: O
 
 const compact = (n: number) => (n > 999 ? `${(n / 1000).toFixed(1)}K` : String(n));
 
-function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: number, sev: 'error' | 'warning', alpha: number, occ: Occ, labels: Halo): number {
+function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: number, sev: 'error' | 'warning', alpha: number, occ: Occupancy, labels: Halo): number {
   const P = s.palette, col = sev === 'error' ? P.err : P.warn;
   const txt = `${SEVERITY_GLYPH[sev]} ${compact(n)}`, font = `600 ${MIN_FONT}px ${P.sans}`;
   const w = Math.max(24, textW(ctx, txt, font) + 10), h = 18;
@@ -592,7 +645,7 @@ function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: 
 
 /** outsideBadge draws a node's count of resources outside the contract at its top-right
  *  corner, in the neutral outline of the attention pills: no new colour, no ring change. */
-function outsideBadge(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, rpx: number, alpha: number, occ: Occ, labels: Halo) {
+function outsideBadge(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, rpx: number, alpha: number, occ: Occupancy, labels: Halo) {
   const P = s.palette;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const txt = compact(p.node.outsideContract ?? 0), font = `600 ${MIN_FONT}px ${P.sans}`;
@@ -607,7 +660,22 @@ function outsideBadge(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, rp
   labels(txt, x + w / 2, y + 0.5, MIN_FONT, font, P.text2, alpha, 'center');
 }
 
-function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: number, occ: Occ, halo: Halo, dense: boolean) {
+/**
+ * onDisc says whether a screen rectangle touches the disc of a group other than its
+ * own, so a group's name never sits on another group. O(groups) per label: the map
+ * folds past a few hundred groups, so the frame stays in its budget.
+ */
+function onDisc(s: Scene, r: Rect, self: MapGroup): boolean {
+  for (const g of s.groups) {
+    if (g === self) continue;
+    const [cx, cy] = toScreen(s.view, g.x, g.y), R = g.r * s.view.k;
+    const dx = cx - Math.max(r[0], Math.min(cx, r[2])), dy = cy - Math.max(r[1], Math.min(cy, r[3]));
+    if (dx * dx + dy * dy < R * R) return true;
+  }
+  return false;
+}
+
+function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: number, occ: Occupancy, halo: Halo, dense: boolean) {
   const P = s.palette, m = s.mode ?? null;
   const [sx, sy] = toScreen(s.view, gr.x, gr.y);
   const R = gr.r * s.view.k;
@@ -623,29 +691,35 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const fs = Math.max(MIN_FONT, Math.min(19, R * 0.3)), cs = Math.max(MIN_FONT, Math.round(fs * 0.7));
   const tf = `600 ${fs}px ${P.display}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, 'service');
+  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;
-  // A two-word name wraps onto two lines before it gives up ("Previews (30)" stays whole).
-  const sp = title.indexOf(' ');
-  const tl: [string, string, number, string][] = sp > 0 && title[sp + 1] !== '(' && textW(ctx, title, tf) > R * 1.9
-    ? [[title.slice(0, sp), tf, fs, P.text], [title.slice(sp + 1), tf, fs, P.text]]
-    : [[title, tf, fs, P.text]];
+  // A name too wide for its bubble wraps after a space or a dash, at most three lines, the dash kept on its line
+  // ("partner-integrations", "Orders growth"); "Previews (30)" stays whole.
+  const toks = title.match(/[^\s-]+(?:-|\s+(?!\())?|\s*\([^)]*\)/g) ?? [title];
+  const wrap: string[] = [];
+  if (textW(ctx, title, tf) > R * 1.9) for (const t of toks) { const last = wrap.length ? wrap[wrap.length - 1] : null; if (last !== null && (/^\s*\(/.test(t) || textW(ctx, (last + t).trim(), tf) <= R * 1.9)) wrap[wrap.length - 1] = last + t; else wrap.push(t); }
+  const tl: [string, string, number, string][] = (wrap.length > 1 && wrap.length <= 3 ? wrap.map((x) => x.trim()) : [title]).map((x) => [x, tf, fs, P.text]);
   const lines = tl.concat([[count, cf, cs, P.text2]], third ? [[third, cf, cs, P.text2]] : []);
   const lh = lines.map(([, f]) => (f === tf ? fs * 1.15 : cs * 1.35));
   const nt = tl.length;
-  // The full label inside, then shorter ones; below the bubble only when bubbles are few.
-  const tries: [number, boolean][] = dense ? [[lines.length, true], [nt + 1, true], [nt, true]]
-    : [[lines.length, true], [nt + 1, true], [nt, true], [lines.length, false], [nt, false]];
-  for (const [nl, inside] of tries) {
+  // The full label inside, then shorter ones; below the bubble only when bubbles are few. A bubble too small for its
+  // title still carries it (home-18): the title alone goes under it, over it, right of it, then left of it (a
+  // neighbour's pills or title may hold one side), before only the count is drawn.
+  const tries: [number, 0 | 1 | -1 | 2 | -2][] = dense ? [[lines.length, 0], [nt + 1, 0], [nt, 0], [nt, 1], [nt, -1], [nt, 2], [nt, -2]]
+    : [[lines.length, 0], [nt + 1, 0], [nt, 0], [lines.length, 1], [nt, 1], [nt, -1], [nt, 2], [nt, -2]];
+  for (const [nl, at] of tries) {
     const ls = lines.slice(0, nl);
     const w = Math.max(...ls.map(([t, f]) => textW(ctx, t, f))), h = ls.reduce((a, _, i) => a + lh[i], 0);
-    if (inside && !(w < R * 2.05 && h < R * 1.6)) continue;
-    const y0 = inside ? sy - h / 2 : sy + R + 8;
-    if (!occ.tryAdd([sx - w / 2 - 3, y0, sx + w / 2 + 3, y0 + h])) continue;
+    if (!at && !(w < R * 2.05 && h < R * 1.6)) continue;
+    const side = Math.abs(at) === 2;
+    const x = side ? sx + Math.sign(at) * (R + 6 + w / 2) : sx;
+    const y0 = !at || side ? sy - h / 2 : at > 0 ? sy + R + 8 : sy - R - 8 - h;
+    const box: Rect = [x - w / 2 - 3, y0, x + w / 2 + 3, y0 + h];
+    if (onDisc(s, box, gr) || !occ.tryAdd(box)) continue;
     let y = y0;
-    ls.forEach(([t, f, size, c], i) => { halo(t, sx, y + lh[i] / 2, size, f, c, al, 'center'); y += lh[i]; });
+    ls.forEach(([t, f, size, c], i) => { halo(t, x, y + lh[i] / 2, size, f, c, al, 'center'); y += lh[i]; });
     return;
   }
   const short = formatCount(n);
@@ -654,7 +728,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
 }
 
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
-function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occ, halo: Halo) {
+function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette;
   const [sx, sy] = toScreen(s.view, gr.x, gr.y);
   const R = gr.r * s.view.k;
@@ -665,7 +739,8 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
   const y = sy - R - 12;
-  if (!occ.tryAdd([sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10])) return;
+  const box: Rect = [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
+  if (onDisc(s, box, gr) || !occ.tryAdd(box)) return;
   let x = sx - (w + we) / 2;
   halo(txt, x, y, MIN_FONT, tf, P.text2, a1, 'left');
   x += w + 10;
@@ -674,7 +749,7 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
 }
 
 /** Sub-clusters (teams inside a domain past 40 teams, each preview) are named over their rim from the Services level on. */
-function subLabels(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occ, halo: Halo) {
+function subLabels(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette, f = `500 ${MIN_FONT}px ${P.sans}`;
   for (const c of gr.subs ?? []) {
     const [cx, cy] = toScreen(s.view, gr.x + c.x, gr.y + c.y);

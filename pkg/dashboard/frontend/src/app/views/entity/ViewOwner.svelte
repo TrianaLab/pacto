@@ -1,0 +1,80 @@
+<script lang="ts">
+  // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
+  // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
+  // it, every service it owns, its folds and its Audit log sit under More details.
+  import Crumb from '../../kit/Crumb.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import Pager from '../../kit/Pager.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import ProbRows from '../../kit/ProbRows.svelte';
+  import Focus from '../../kit/Focus.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import TeamCard from './TeamCard.svelte';
+  import SvcCard from './SvcCard.svelte';
+  import Fold from '../../kit/Fold.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
+  import FleetMap from '../../map/FleetMap.svelte';
+  import TodoRail from '../../kit/TodoRail.svelte';
+  import OwnerEdit from './OwnerEdit.svelte';
+  import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam } from '../../kit/kit.ts';
+  import type { OwnerModel } from '../../data/api/entity.ts';
+  import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
+  import { ownerKey } from '../../kit/scope.ts';
+  import { live } from '../../../lib/live.svelte.ts';
+  let { m }: { m: OwnerModel } = $props();
+  // the team's to-do count: the attention query with this team as the scope, the number Home shows with it selected
+  let tin = $state<AttInput | null>(null);
+  const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
+  $effect(() => { void live.tick; const k = tk; let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
+  const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
+  // the Problems fold never repeats a problem the to do rail shows
+  const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
+  const p = $derived(q());
+  const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
+  const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
+  const per = 24;
+  const pages = $derived(Math.max(1, Math.ceil(list.length / per))), page = $derived(pageParam('wpage', pages, p));
+  const groups = $derived.by(() => {
+    const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
+    const g = new Map<string, typeof list>(); for (const v of s.slice((page - 1) * per, page * per)) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'No domain declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
+  });
+  const rel = $derived(m.team?.relations);
+  const tn = (l: { owner?: string; label?: string; dependencies?: number }) => {
+    const ext = l.owner?.startsWith('team:external/');
+    const name = l.label || l.owner || '';
+    return ext ? { label: name.replace(/^external\//, ''), sub: 'external system', tone: 'reference', href: detailHref('ext', name.replace(/^external\//, '')), edge: { label: plural(l.dependencies ?? 0, 'call') } }
+      : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? 'team:' + name : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: plural(l.dependencies ?? 0, 'call') } };
+  };
+  // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
+  type Rl = { owner?: string; label?: string; dependencies?: number };
+  const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = unk.reduce((a, l) => a + (l.dependencies ?? 0), 0); return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
+  const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
+  // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
+  const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
+  const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
+  const decHref = (x: (typeof pending)[number]) => `#/delivery/decisions/${encodeURIComponent(x.name)}`;
+</script>
+
+<Crumb parts={[[m.name]]} />
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
+<TodoRail model={T} of={{ name: m.name, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
+<details class="fold" id="o-more" open={p.get('more') === '1'}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
+<Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
+<section class="sec"><h2>Every service it owns</h2>
+  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
+    <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
+    <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}{#if v.state === 'inferred'}<SvcCard {v} />{:else}<div class="scard-w"><SvcCard {v} /><OwnerEdit sm name={v.name} team={m.name} /></div>{/if}{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
+  <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
+  {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
+<div class="folds">
+  <Fold title="Problems" summary="{plural(m.problemsTotal, 'problem')}{rest.length < m.problems.length ? `, ${m.problems.length - rest.length} of them in the to do list` : ''}, worst first" open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
+  {#if m.repos}<Fold title="Repositories" summary={plural(m.repos.length, 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
+  <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {plural(o.services ?? 0, 'service')}</a>{/each}</div></Fold>
+  <Fold title="Delivery" summary="{m.stages ? plural(m.stages.length, 'Stage') : 'Stages unknown'} · {pending.length} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
+</div>
+<Tv n={m.services.length}><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
+<AuditSection {...m.aud} ref="team/{m.name}" />
+</div></details>

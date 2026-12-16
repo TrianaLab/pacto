@@ -173,8 +173,8 @@ The common way AI agents call tools. Fleet answers carry `asOf` and `completenes
 
 The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` say how healthy the organization is and how much Pacto knows. Pacto computes no score: each count opens the list it counts. Each target answers three questions apart: does it obey its contract, is its health check passing and how recently Pacto looked.
 
-![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-light.png#only-light)
-![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-dark.png#only-dark)
+![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-light.png#only-light)
+![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-dark.png#only-dark)
 
 - [Operational graph tallies](operational-graph-reference.md#operational-graph-tallies)
 
@@ -262,7 +262,7 @@ Every answer ends in a release gate, `gate`, with the reason in `gateReason`:
 
 ### The MCP tool and the dashboard { #the-mcp-tool-and-the-dashboard }
 
-`pacto_impact` returns the same answer, and the dashboard shows it in **Change analysis**.
+`pacto_impact` returns the same answer, and the dashboard shows it on a service's **Impact** page.
 
 </section>
 <section data-for="gate-to-stages" data-kicker="Arrow" data-tone="ok" markdown>

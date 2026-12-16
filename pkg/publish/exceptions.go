@@ -35,7 +35,8 @@ type ExceptionQuery struct {
 
 // ReadExceptions reads at most delivery.MaxAcceptances acceptance records
 // attached to q.Digest in repo, referrers first then write-once tags sorted
-// by name, and returns the vulnerability exceptions among them that count.
+// by name, and returns the vulnerability exceptions among them that count:
+// each id's newest record, none once it is withdrawn.
 // A record that cannot be read, is no acceptance of that subject or does
 // not verify covers nothing; only a listing that fails is an error. A
 // client plan and the promoter read exceptions through it, so both count
@@ -65,14 +66,14 @@ func ReadExceptions(ctx context.Context, repo *remote.Repository, q ExceptionQue
 			cands, seen[d.Digest] = append(cands, d), true
 		}
 	}
-	var out []vuln.Exception
+	var judged []delivery.JudgedException
 	for _, d := range cands[:min(len(cands), delivery.MaxAcceptances)] {
 		bundle := exceptionLayer(ctx, repo, d, subject.Digest)
 		if x, ok := delivery.JudgeException(bundle, q.Verify, q.Digest, q.Service, q.Version, q.Rules, q.Owner, q.AsOf); ok {
-			out = append(out, x)
+			judged = append(judged, x)
 		}
 	}
-	return out, nil
+	return delivery.NewestExceptions(judged), nil
 }
 
 // exceptionLayer is the record layer of the acceptance manifest d attached

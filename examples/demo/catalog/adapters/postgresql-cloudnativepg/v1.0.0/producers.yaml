@@ -1,0 +1,19 @@
+# How the cloudnativepg adapter implements the postgresql interface: the
+# package that installs its Compositions, the interface's composite kind
+# it writes, the Composition each class picks and what it composes. Core
+# fields land at spec.<field>, extensions at spec.extensions.cloudnativepg.
+# CloudNativePG writes the connection Secret <name>-app itself.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-cloudnativepg:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+classes:
+  small: postgresql-cloudnativepg-small
+  medium: postgresql-cloudnativepg-medium
+  large: postgresql-cloudnativepg-large
+creates:
+  - {group: postgresql.cnpg.io, kind: Cluster}
+  - {group: postgresql.cnpg.io, kind: ScheduledBackup}
+outputs:
+  keys: [uri, host, port, dbname, user, password]
+  # The connection Secret every class writes; a consumer's workload reads
+  # it (Pacto wires it as a connection).
+  secret: "{name}-app"

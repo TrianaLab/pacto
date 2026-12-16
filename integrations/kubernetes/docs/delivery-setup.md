@@ -1517,7 +1517,7 @@ pacto delivery propose -n prod --stage checkout --type promote --to 2.3.0 \
 ```
 
 The Operation and its record are the whole trail of the task. When the plan
-needs a person, the change is held in the **Inbox** of the team the approval
+needs a person, the change is held in **Needs you** for the team the approval
 floor names: the team that owns the service, or for a
 breaking change the consumer that would break. `pacto delivery inbox` and
 `pacto_delivery_inbox` list it there. A person in that team other than you
@@ -3408,10 +3408,10 @@ it. Its blockers add `hand-written-stage`, `not-guarded`, `readiness` and
 | `incident` | A failure or rollback in the window | Wait for N clean changes |
 | `partial-graph` | The newest plan could not see the whole graph | Fix the missing sources |
 
-The dashboard's **Autonomy** tab groups the blockers by kind across every Stage:
+The dashboard's **Path to autonomy** page, opened from the Delivery map, groups the blockers by kind across every Stage:
 
-![The Autonomy tab in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](../../assets/screenshots/dashboard-autonomy-light.png#only-light)
-![The Autonomy tab in the demo: 11 blockers stand in the way, and a figure counts the Stages at each autonomy level and who approved their promotions](../../assets/screenshots/dashboard-autonomy-dark.png#only-dark)
+![The autonomy page: each Stage's autonomy level and what it would take to move up](../../assets/screenshots/dashboard-autonomy-light.png#only-light)
+![The autonomy page: each Stage's autonomy level and what it would take to move up](../../assets/screenshots/dashboard-autonomy-dark.png#only-dark)
 
 ### Changing the level
 

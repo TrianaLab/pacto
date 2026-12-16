@@ -22,7 +22,7 @@ A contract is one YAML file per service: who owns it, what it offers, which
 services it calls and which of their versions it accepts. You publish it to
 the OCI registry you already run.
 
-**[Live demo](https://pacto.run/latest/demo/#/fleet)** · **[Pacto for agents](https://pacto.run/latest/mcp-integration/)** · **[Quickstart](https://pacto.run/latest/quickstart/)** · **[Adopt Pacto in minutes](https://pacto.run/latest/quickstart/#run-it-on-a-cluster)** · **[Documentation](https://pacto.run)**
+**[Live demo](https://pacto.run/latest/demo/)** · **[Pacto for agents](https://pacto.run/latest/mcp-integration/)** · **[Quickstart](https://pacto.run/latest/quickstart/)** · **[Adopt Pacto in minutes](https://pacto.run/latest/quickstart/#run-it-on-a-cluster)** · **[Documentation](https://pacto.run)**
 
 > **Why Pacto exists:** [MANIFEST.md](MANIFEST.md)
 
@@ -62,7 +62,7 @@ folder, so it cannot know who else consumes the service.
 job.
 
 The dashboard's Change analysis shows both answers on one page. Here it compares two
-versions of `payments-service` in the [live demo](https://pacto.run/latest/demo/#/fleet):
+versions of `payments-service` in the [live demo](https://pacto.run/latest/demo/#/):
 
 ![Change analysis in the dashboard for payments-service 1.2.1 to 2.0.1: breaking and blocked, with four affected consumers, two of them incompatible](docs/assets/screenshots/dashboard-change-analysis-light.png#gh-light-mode-only)
 ![Change analysis in the dashboard for payments-service 1.2.1 to 2.0.1: breaking and blocked, with four affected consumers, two of them incompatible](docs/assets/screenshots/dashboard-change-analysis-dark.png#gh-dark-mode-only)
@@ -231,7 +231,7 @@ its checksum and provenance. `pacto ci init` writes the caller; see
 Full documentation at **[pacto.run](https://pacto.run)**.
 
 Start where the site starts: the
-[live demo](https://pacto.run/latest/demo/#/fleet), then the path for what you
+[live demo](https://pacto.run/latest/demo/), then the path for what you
 came to do.
 
 - **Context:** [Pacto for agents](https://pacto.run/latest/mcp-integration/)

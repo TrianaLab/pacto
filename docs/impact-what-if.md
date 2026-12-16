@@ -36,16 +36,14 @@ flowchart LR
 
 ## Who owns what and what is wrong
 
-<!-- TODO(494-rebase): rename the dashboard views in this table to the #600 navigation (Overview, Needs attention and Operational graph merge into the fleet map). -->
-
 | Question | MCP tool | CLI command | Dashboard view |
 |---|---|---|---|
-| Which services does my team own? | `pacto_fleet_entities` with `kind=owner`, then `pacto_fleet_search` with `owner` | `pacto fleet entities --kind owner`, `pacto fleet search --owner` | Owners |
-| Which services have no owner claim? | `pacto_fleet_entities` with `ownership=unknown` | `pacto fleet entities --ownership unknown` | Services, filtered by Owner unknown |
+| Which services does my team own? | `pacto_fleet_entities` with `kind=owner`, then `pacto_fleet_search` with `owner` | `pacto fleet entities --kind owner`, `pacto fleet search --owner` | Home grouped by team, then the team's page |
+| Which services have no owner claim? | `pacto_fleet_entities` with `ownership=unknown` | `pacto fleet entities --ownership unknown` | Home, *services declare no owner* under the map |
 | Which infrastructure capabilities are available? | `pacto_fleet_entities` with `kind=offering` | `pacto fleet entities --kind offering` | Offerings |
-| What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Overview, Needs attention list |
-| How healthy is the organization and how much do we know? | `pacto_fleet_overview` | `pacto fleet overview` | Overview |
-| Where do our contracts leave knowledge out? | `pacto_fleet_attention` with `category=knowledge` | `pacto fleet attention --category knowledge` | The Overview's Contract completeness band |
+| What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Home, the to-do list (Decide, Fix and Review) |
+| How healthy is the organization and how much do we know? | `pacto_fleet_overview` | `pacto fleet overview` | Home |
+| Where do our contracts leave knowledge out? | `pacto_fleet_attention` with `category=knowledge` | `pacto fleet attention --category knowledge` | Contract completeness on Metrics |
 | What can this server do? | `pacto_capabilities` | Not needed: the CLI runs every command as you | `GET /api/capabilities` |
 
 </section>
@@ -88,12 +86,12 @@ of an artifact digest cites delivery's recorded failures of that digest.
 
 The event gate is `unverified` (exit `2`) when anything depends on the
 service or the answer is partial, and `clear` (exit `0`) only when the
-complete snapshot holds no consumer. In the dashboard, switch Change analysis
-to **What if this service…**; the service page links to it with **What if it
-becomes unavailable?**.
+complete snapshot holds no consumer. In the dashboard, set **Mode** on a
+service's Impact page to **If it becomes unavailable**; an offering's page
+opens the same answer with **Impact if unavailable**.
 
-![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-light.png#only-light)
-![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-dark.png#only-dark)
+![Changes of redis in event mode, redis becoming unavailable: the consumers that break or may degrade](assets/screenshots/dashboard-change-analysis-event-light.png#only-light)
+![Changes of redis in event mode, redis becoming unavailable: the consumers that break or may degrade](assets/screenshots/dashboard-change-analysis-event-dark.png#only-dark)
 
 ### Ask about an offering { #ask-about-an-offering }
 
@@ -151,25 +149,22 @@ pins one.
 
 ## A service's changes and history
 
-The **What changed in this service?** section of the service page,
-`pacto fleet entity` and `pacto_fleet_entity` list each declared change
-between the revisions Pacto holds, in version order: the owner, the domain, a
-dependency, the lifecycle, an environment or a validation finding. The
-**Reached** column says when the revision first reached each Stage you may
-read, from its signed delivery records; with no record it reads **time not
-recorded**.
+The version history on a service's contract page, `pacto fleet entity` and
+`pacto_fleet_entity` list each declared change between the revisions Pacto
+holds, in version order: the owner, the domain, a dependency, the lifecycle,
+an environment or a validation finding. **Only breaking and unknown** keeps
+the changes that need a look, and **Compare** opens two revisions side by
+side.
 
-![The Changes section of a service page: domain, environment and owner changes by version, each with the revision it was compared with and when it reached a Stage or time not recorded](assets/screenshots/dashboard-service-changes-light.png#only-light)
-![The Changes section of a service page: domain, environment and owner changes by version, each with the revision it was compared with and when it reached a Stage or time not recorded](assets/screenshots/dashboard-service-changes-dark.png#only-dark)
+![The payments-service contract page with its version history](assets/screenshots/dashboard-service-changes-light.png#only-light)
+![The payments-service contract page with its version history](assets/screenshots/dashboard-service-changes-dark.png#only-dark)
 
 ### Recorded impact and today's graph { #recorded-impact-and-todays-graph }
 
-A delivery history line carries the `pacto.impact` verdict its record signed
-when the change shipped, labelled **Impact recorded**. **Analyse against
-today's graph** opens Change analysis for the same two revisions: who the
-change reaches today, which may differ from the record. Pacto never rebuilds
-a past graph. The **As of (UTC)** field of Delivery history shows what each
-Stage ran at a past time.
+A delivery record carries the `pacto.impact` verdict it signed when the
+change shipped. A history entry's **Who this change breaks, on the Impact
+page** link analyses the same two revisions against today's graph, which may
+differ from the record. Pacto never rebuilds a past graph.
 
 ### From the CLI and MCP { #from-the-cli-and-mcp }
 
@@ -215,21 +210,27 @@ Each fact says how Pacto knows it:
 
 ## The fleet map { #the-headline-figures }
 
-The dashboard draws every service on one map, with what needs attention
-beside it, whether the fleet has 40 services or 10000.
+Home draws every service on one map, with its problems on it, whether the
+fleet has 40 services or 10000. Beside the map, one to-do rail lists what
+needs you in three groups: **Decide** (promotions waiting for a person),
+**Fix** (problems, each saying whether it keeps a release waiting) and
+**Review** (agent drafts, sign-offs and offering requests). The sidebar's one
+count, on **Home**, is the sum of the three. A service, team or Stage page
+shows its part of the same list.
 
-![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-light.png#only-light)
-![The Operational graph page for the demo: the toolbar groups by Domain, Owner team or Environment and shows Both, Expected or Observed; the map draws the commerce, fulfillment and payments domains with their error and warning counts, the external systems and the services with no domain](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
+![The Fleet map grouped by team, each team with its services and their problems](assets/screenshots/dashboard-fleet-map-light.png#only-light)
+![The Fleet map grouped by team, each team with its services and their problems](assets/screenshots/dashboard-fleet-map-dark.png#only-dark)
 
 - **Declared ↔ observed match** is how much of what Pacto can observe matches
   the contracts; with no observation source it reads "Pacto observes nothing
   yet", never 100%.
 - **Group by** places services by domain, owner team or environment, and
-  **Show** draws what is declared, observed or both.
-- Zoom from groups to services to cards; **Find a service** (`/`) focuses one,
+  **Only problems** keeps errors and warnings.
+- Zoom from groups to services to cards; **Find a service** (`/`) opens one,
   with its callers on the left and what it calls on the right.
-- An attention item about a service focuses it on the map, and the address
-  keeps the view, so a link opens the same map.
+- The address keeps the view, so a link opens the same map; `#/?full=1`
+  opens it full screen. Links from earlier dashboards (`#/fleet/...`) still
+  open the matching page.
 
 `pacto fleet map` and the MCP tool `pacto_fleet_map` give the same answer as
 text and JSON, with `--group <key>` and `--focus <service>`.

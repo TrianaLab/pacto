@@ -203,7 +203,7 @@ func (a Proofs) Judge(rep Report, byPerson bool) (held bool, unknown, refused st
 	if len(why) == 0 {
 		why = []string{"no proof is attached"}
 	}
-	return false, "", "no conformance proof holds: " + strings.Join(why, "; ")
+	return false, "", "no conformance proof is valid: " + strings.Join(why, "; ")
 }
 
 // whyNot is why p does not prove the adapter rep checked, "" when it

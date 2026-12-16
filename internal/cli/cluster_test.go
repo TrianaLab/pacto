@@ -563,9 +563,6 @@ func TestClusterNeedsRegistry(t *testing.T) {
 	if err != nil || !strings.Contains(out, "reads "+e.repo+" ") {
 		t.Fatalf("%q %v", out, err)
 	}
-	if got := targetsRepository("oci://ghcr.io/acme/"); got != "ghcr.io/acme/pacto-targets" {
-		t.Fatal(got)
-	}
 }
 
 // TestClusterHubContext: --context reads the hub through that context, and a

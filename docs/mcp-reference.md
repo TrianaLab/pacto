@@ -367,6 +367,7 @@ Over HTTP only `pacto_schema` is served from the contract-file tools.
 - `remove_configuration_refs` removes references by name or ref, and removes their values from every environment file.
 - `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/index.md#temporary-environments).
 - `remove_environments` removes environments by name, such as `["pr-482"]`, and deletes each file no remaining environment names. Nothing in a cluster changes.
+- `set_environment_expires` moves the `expires` of declared temporary environments, such as `[{"name":"pr-482","expires":"2026-12-31T00:00:00Z"}]`. A later time renews one; the current time expires it, and the promoter retires it.
 - `set_environment_values` merges values into environment files. Objects merge key by key and a `null` removes its key.
 - `set_bindings` replaces `bindings.yaml`, which says where the service runs on Kubernetes: its Service, workload, interface ports and the ConfigMap or Secret behind each configuration. Each must be declared (`BINDINGS_INVALID` otherwise), and `{}` removes the file. For a service with no deploy artifact, the promoter writes each environment's Pacto resource from it.
 - `lifecycle` sets `service.lifecycle` (`deprecated`, `sunset`, `successor`), and `{"clear": true}` removes it. Setting it raises `pactoVersion` to 2.4.
@@ -831,19 +832,34 @@ engineers](quickstart.md#run-it-on-a-cluster).
 ### Dashboard
 
 `pacto dashboard` opens a web dashboard over the contracts the CLI manages
-and the operator checks. Its Overview leads with the
-[fleet map](impact-what-if.md#the-headline-figures) and what needs attention,
-and its sidebar opens the services, Change analysis, the Operational graph and
-the other views. Beside the Kubernetes operator it needs no OCI arguments: it
+and the operator checks. Home leads with the
+[fleet map](impact-what-if.md#the-headline-figures) and the to-do list beside
+it, and its sidebar opens Delivery, Offerings, Build, Metrics, Data sources,
+the Audit log and Settings. Beside the Kubernetes operator it needs no OCI arguments: it
 reads registry addresses from each Pacto resource's `resolvedRef` status field
 and shows version history, interfaces, configuration schemas and diffs. The
 [`pacto dashboard` reference](cli-reference.md#pacto-dashboard) lists its flags
 and environment variables; [the service page](investigate-a-problem.md#the-service-page)
 describes a service's page and how it marks what Pacto does not know.
-The Overview counts inferred services apart and the Services list filters them.
+Home counts inferred services apart, and its **inferred services** link shows them on the map.
 
-![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-light.png#only-light)
-![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-dark.png#only-dark)
+Each sidebar area answers one kind of question:
+
+- **Offerings** is what teams consume: a dense grid of the platform's
+  offerings, each drawn as its own 3D model, with **Request** on each, and
+  the **Golden paths** to start a new service from.
+- **Build** is where the platform team builds what Offerings lists:
+  **Offer something to teams**, **Golden paths** and **Path to production**.
+- **Metrics** shows **Speed and safety** and **Cost**, from
+  [run records](investigate-a-problem.md#measure-what-pacto-does).
+- **Audit log** lists what Pacto stored in the registries and who signed it,
+  exports it as NDJSON or CSV and verifies an event again.
+- **Settings** groups the installation's settings in tabs, each a form. The
+  page header's **Code** button shows the settings block's reference and the
+  command and MCP call that read it.
+
+![The payments-service page: owner, domain, claim, four checks and what needs attention](assets/screenshots/dashboard-service-light.png#only-light)
+![The payments-service page: owner, domain, claim, four checks and what needs attention](assets/screenshots/dashboard-service-dark.png#only-dark)
 
 Its HTTP API is described at `/openapi.json`; see [Dashboard container](integrations/kubernetes/installation.md#operational-endpoints).
 
@@ -906,7 +922,7 @@ For [inferred services](operational-graph-reference.md#operational-graph-inferre
   paths by the services created from them;
 - `pacto fleet search --template` filters a search the same way;
 - the MCP tools take `template` and `created_from`, and the dashboard lists
-  golden paths on its Golden paths page.
+  golden paths on the Golden paths tab of Offerings.
 
 [Platform offerings](contract-reference/index.md#platform-offerings) answer the same questions on
 every surface:
@@ -1075,6 +1091,10 @@ dash marks a surface without the answer; the note says where it lives.
 | How healthy is the organization and how much do we know? | `pacto fleet overview` | `pacto_fleet_overview` | `GET /api/fleet/overview` | |
 | What did Pacto detect in my cluster, and what does it use each for? | `pacto fleet providers` | `pacto_fleet_status` (`providers`) | `GET /api/fleet/providers` | No separate tool; the status answer carries the rows |
 | What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
+| How has this contract changed over its versions? | `pacto fleet entity revision` | `pacto_fleet_entity` | `GET /api/fleet/history` | The dashboard reads a long history in windows; the CLI and MCP read one revision at a time |
+| What changed between these two revisions, and which version made each change? | `pacto diff` | - | `GET /api/fleet/compare` | The CLI compares two contracts; only the dashboard names the version behind each change |
+| Who is on this team, and how do I reach them? | `pacto delivery trust`, `pacto delivery history` | `pacto_delivery_trust`, `pacto_delivery_history` | `GET /api/fleet/team` | The dashboard joins the contracts, the owner policy and the signed records you may read into one team |
+| Which teams is this person on, and what did they decide? | `pacto delivery history` | `pacto_delivery_history` | `GET /api/fleet/people/{id}` | The dashboard joins the same sources for one person, newest decision first |
 | What is this service's dependency tree? | `pacto fleet graph` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
 | Why does Pacto say this, and what is related to it? | `pacto fleet explain` | `pacto_fleet_explain` | `GET /api/fleet/related` | The route answers the related entities with their drills; the dashboard explains the reasons on its entity pages |
 | What changed since I last read? | - | `pacto://changes/fleet`, `pacto://changes/attention`, `pacto://changes/delivery`, `pacto://changes/clusters`; `pacto://changes/{topic}{?since}` | - | MCP resources on a server with a live source: subscribe to be notified, read with `since` after a reconnect. An open dashboard page listens on `GET /api/live/stream`, a Server-Sent Events stream whose events name the snapshot's `asOf` and the services, revisions and targets that changed, then rereads those; it polls when the stream is unavailable. The CLI reads the fleet again |
@@ -1103,16 +1123,22 @@ dash marks a surface without the answer; the note says where it lives.
 | Discard a preview | `pacto block preview --discard <ref>` | `pacto_block_publish` with `discard_preview` | `POST /api/block/preview/discard` | Each preview revision publishes again without the environment, and a person approves the retire |
 | Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
 | Which agent drafts wait for a person? | `pacto block drafts` | `pacto_block_drafts` | `GET /api/block/drafts` | Drafts an agent planned over HTTP, unsigned and never applied; MCP and the dashboard list those in your view |
+| Ask for a change you may not publish | - | `pacto_block_plan` | `POST /api/block/drafts/ask` | Kept as a pending draft named by you for a person who may publish it; an agent's plan is kept the same way |
 | Withdraw a pending draft | `pacto block drafts --withdraw` | `pacto_block_withdraw` | `POST /api/block/drafts/withdraw` | Over MCP only the draft's author withdraws it |
 | Publish a pending draft | `pacto block publish --pending` | - | `POST /api/block/drafts/plan`, then `POST /api/block/drafts/publish` | A person publishes a draft of any kind with their own signature; nothing over MCP publishes |
 | A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
 | What did Pacto install and govern, as a chart I can reinstall? | `pacto export helm` | `pacto_export` with `format: helm` | - | The tool returns the chart's files and writes nothing; `--push` (CLI only) pushes and signs it. The dashboard hands off the command |
+| What did Pacto store in the registries, and who signed it? | `pacto fleet audit` | `pacto_fleet_audit` | `GET /api/audit` | The Audit log; an unreachable registry is unknown, never empty |
+| Which events do these filters select, as a file? | `pacto fleet audit --format` | - | `GET /api/audit/export` | NDJSON or CSV, every row with its digest and signature verdict |
+| Does this export still hold? | `pacto fleet audit verify` | - | `POST /api/audit/verify` | The dashboard verifies one event again; the CLI re-reads a whole file |
 | Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_fleet_clusters` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
 | How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |
+| Which tools can an agent call? | - | `tools/list`, `pacto_capabilities` | `GET /api/agent-tools` | Every MCP tool this version registers: the names an agent-access grant binds to |
 | Who am I to delivery? | `pacto delivery caller` | `pacto_delivery_caller` | `GET /api/delivery/caller` | |
 | What waits on me? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/inbox` | |
+| Which break-glass grants are open? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/breakglass` | The inbox lists the grants held for a person; Settings also names the approved ones still inside their window |
 | Which environments run which version? | `pacto delivery environments` | `pacto_delivery_environments` | `GET /api/delivery/environments` | |
 | How far is each Stage from autonomy? | `pacto delivery autonomy` | `pacto_delivery_autonomy` | `GET /api/delivery/autonomy` | |
 | Which versions do the Stages know, and are they signed? | `pacto delivery published` | `pacto_delivery_published` | `GET /api/delivery/published` | |
@@ -1131,11 +1157,13 @@ dash marks a surface without the answer; the note says where it lives.
 | Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
 | Which operation types exist? | `pacto delivery types` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
 | What does this operation type check? | `pacto delivery describe <type>` | `pacto_delivery_operation_types` with `type` | - | |
+| How far can a scale-override go, and which backups can a restore name? | - | `pacto_delivery_operation_plan` | `GET /api/delivery/day2-facts` | The Stage's replicas, the pod room its namespace's ResourceQuota leaves and the backups there; an agent plans the operation and reads its verdicts |
 | What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
 | Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |
 | Cancel this operation | `pacto delivery cancel` | `pacto_delivery_cancel` | `DELETE /api/delivery/operations/{namespace}/{name}` | |
 | Answer this operation | `pacto delivery approve` | - | `POST /api/delivery/operations/{namespace}/{name}/decision` | People answer; MCP has no approve tool |
+| Confirm the installation ladder | `pacto delivery ladder confirm` | - | `POST /api/delivery/ladder/confirmation` | A person signs it; MCP has no ladder tool |
 | Create a contract | `pacto init` | `pacto_block_plan` with kind `service` and start `scratch` | - | The tool writes nothing and returns the files; the dashboard writes no contract files |
 | Edit a contract | - | `pacto_edit` | - | People edit `pacto.yaml` and run `pacto validate` |
 | Is this contract valid? | `pacto validate` | `pacto_check` | - | The dashboard validates nothing |

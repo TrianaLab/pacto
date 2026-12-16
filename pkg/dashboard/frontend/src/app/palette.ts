@@ -1,0 +1,123 @@
+// The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
+import type { PaletteItem } from './ui.svelte.ts';
+import { NEW_LADDER } from './kit/vocab.ts';
+import { GLOSSARY } from './kit/kit.ts';
+
+export type Group = { g: string; list: PaletteItem[]; n: number };
+
+// paletteIndex() commands: navigation, the frame's own commands (theme, shortcuts, agents, prompts) and the
+// Showing scope. s holds the words a command also answers to; they are matched, never shown. The decisions waiting for
+// the person join them from the Delivery inbox (data layer).
+const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
+export const PAL_ACTIONS: PaletteItem[] = [
+  A('Build: Path to production, offerings, golden paths', '#/build?home=1', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  A('Start a new service', '#/offerings?tab=start', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
+  A('Create an environment', '#/build/path?focus=new:env', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
+  A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
+  A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
+  // the import or install of every other catalog kind, each opening its one place in Build (#600 M16 phase 9)
+  A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
+  A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
+  A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
+  A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
+  A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
+  A('Home: everything', '#/?show=all', 'overview fleet map platform'),
+  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
+  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
+  A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
+  A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
+  A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
+];
+
+// Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
+// its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
+export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+// A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
+// When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
+// text search, which matches every field.
+const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
+const STOP = new Set(['the', 'in', 'on', 'to', 'at', 'of', 'a', 'an', 'last', 'this', 'did', 'has', 'have', 'was', 'what']);
+export function auditAnswer(input: string): PaletteItem | null {
+  const m = norm(input).replace(/\?$/, '').match(/^who (changed|approved|published|promoted|deployed|rejected|froze|unfroze|edited|deleted|signed)\b(.*)$/);
+  if (!m) return null;
+  const words = m[2].split(' ').filter(Boolean);
+  const p = new URLSearchParams();
+  const rest: string[] = [];
+  for (const w of words) {
+    if (w === 'yesterday') p.set('range', 'yesterday');
+    else if (w === 'today') p.set('range', '24h');
+    else if (w === 'week') p.set('range', '7d');
+    else if (w === 'month') p.set('range', '30d');
+    else if (ENV_WORDS.has(w)) p.set('env', w);
+    else if (!STOP.has(w)) rest.push(w);
+  }
+  if (rest.length) p.set('q', rest.join(' '));
+  const where = [p.get('env') && `Where ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
+  return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: '#/audit' + (p.size ? '?' + p : ''), pin: 2 };
+}
+
+// A person by email address or @handle opens their page, which resolves either.
+const personOf = (input: string): PaletteItem | null => {
+  const t = input.trim();
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t)) return { k: 'Person', t, s: 'person', h: '#/people/' + encodeURIComponent(t) };
+  if (/^@[\w.-]+$/.test(t)) return { k: 'Person', t: t.slice(1), s: 'person', h: '#/people/' + encodeURIComponent(t.slice(1)) };
+  return null;
+};
+
+// Which kind stands for a name several kinds share: the concept's main page first.
+const KIND_RANK = ['Service', 'Offering', 'Golden path', 'Owner', 'Person', 'Domain', 'External system', 'Inferred service', 'Stage', 'Environment', 'Ladder', 'Cluster', 'Repository', 'Interface', 'Adapter', 'Advisory', 'Contract', 'Action', 'Term'];
+const rank = (k: string) => { const i = KIND_RANK.indexOf(k); return i < 0 ? KIND_RANK.length : i; };
+// One concept, several kinds: an offering and the interface and adapters behind it, a service and its contract. Any
+// other kind is its own concept, so a team and a domain that share a name stay two results.
+const FAMILY: Record<string, string> = { Offering: 'offering', Interface: 'offering', Adapter: 'offering', Service: 'service', Contract: 'service', 'Inferred service': 'service' };
+const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + norm(r.t);
+// Results show one per concept, at most eight; everything else is folded under 'More results (N)'.
+export const TOP = 8;
+
+export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[] } {
+  const all = items.map((r) => (r.k === 'Action' ? { ...r, kw: r.s || '', s: '' } : r)); // keywords match, they are never shown
+  let s = norm(input);
+  let ver: string | null = null;
+  const m = s.match(/^(.+?)@(\d+)(\.\d+)?$/);
+  if (m) { s = m[1]; ver = m[2]; }
+  const words = s ? s.split(' ') : [];
+  if (!s) {
+    const rec = recent.map((h) => all.find((r) => r.h === h)).filter((r): r is PaletteItem => !!r).slice(0, 5);
+    return { words, more: [], groups: [{ g: 'Recent', list: rec, n: rec.length }, { g: 'Actions', list: all.filter((r) => r.k === 'Action').slice(0, 6), n: 6 }, { g: 'Services', list: all.filter((r) => r.mine && r.k === 'Service').slice(0, 6), n: 6 }].filter((g) => g.list.length) };
+  }
+  let res = all.filter((r) => words.every((w) => norm(r.t).includes(w) || (r.k !== 'Term' && norm(r.s || '').includes(w)) || norm(r.kw || '').includes(w)));
+  if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
+  for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
+  // an exact name first, then yours, then a name that starts with what was typed
+  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  const seen = new Set<string>(), concepts = new Set<string>();
+  res = res.filter((r) => !seen.has(r.h) && !!seen.add(r.h));
+  const top: PaletteItem[] = [], more: PaletteItem[] = [];
+  for (const r of res) {
+    const c = conceptOf(r);
+    if (top.length < TOP && !concepts.has(c)) { concepts.add(c); top.push(r); } else more.push(r);
+  }
+  return { groups: top.length ? [{ g: 'Results', list: top, n: top.length }] : [], words, more };
+}
+
+// palMark: the first occurrence of each typed word, marked; text segments only, so nothing is parsed as markup.
+export function marks(t: string, words: string[]): { t: string; mark?: boolean }[] {
+  const ranges: [number, number][] = [];
+  for (const w of words.filter((x) => x.length > 1)) {
+    const i = t.toLowerCase().indexOf(w.toLowerCase());
+    if (i >= 0 && !ranges.some(([a, b]) => i < b && i + w.length > a)) ranges.push([i, i + w.length]);
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const out: { t: string; mark?: boolean }[] = [];
+  let at = 0;
+  for (const [a, b] of ranges) {
+    if (a > at) out.push({ t: t.slice(at, a) });
+    out.push({ t: t.slice(a, b), mark: true });
+    at = b;
+  }
+  if (at < t.length) out.push({ t: t.slice(at) });
+  return out;
+}

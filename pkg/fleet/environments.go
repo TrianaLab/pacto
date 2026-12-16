@@ -3,6 +3,8 @@ package fleet
 import (
 	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,6 +76,19 @@ type EnvironmentResult struct {
 	Owner    *contract.Owner        `json:"owner,omitempty" doc:"Declared owner of this environment"`
 	Expired  bool                   `json:"expired,omitempty" doc:"Inferred: expires is at or before this answer's asOf. Nothing is deleted"`
 	Offering string                 `json:"offering,omitempty" doc:"The declared reference of the offering that produces this environment's cluster; empty when no offering produces it"`
+	// Sets and SetsUnread are read from the values file on a revision page
+	// request only (see [withEnvironmentSets]); every other answer leaves them out.
+	Sets       []EnvironmentSet `json:"sets,omitempty" doc:"Declared: each configuration value path this environment's values file sets, never the value; at most 200"`
+	SetsTotal  int              `json:"setsTotal,omitempty" doc:"How many value paths the values file sets, when more than sets holds"`
+	SetsUnread string           `json:"setsUnread,omitempty" doc:"Why the values file could not be read; which values it sets is then unknown"`
+}
+
+// EnvironmentSet is one configuration value path an environment's values file
+// sets. It names the path only: the value itself, which may be a secret, is
+// never carried.
+type EnvironmentSet struct {
+	Configuration string `json:"configuration"`
+	Path          string `json:"path" doc:"Dotted path inside the configuration, as the schema properties name it"`
 }
 
 // LifetimeNotDeclared is [EnvironmentResult.Lifetime] for an environment that
@@ -212,4 +227,60 @@ func environmentsPreview(rs []EnvironmentResult) EnvironmentsPreview {
 		}
 	}
 	return p
+}
+
+// withEnvironmentSets reads each environment's values file from rev's bundle
+// and records which configuration value paths it sets (never the values), so
+// a page can tell a value set by the file from a schema default. An
+// environment with no file sets nothing; a file that cannot be read or parsed
+// says why, and its sets are unknown. rs must already be a copy (see
+// [environmentsPreview]).
+func withEnvironmentSets(rev *ContractRevision, rs []EnvironmentResult) {
+	for i := range rs {
+		if rs[i].File == "" {
+			continue
+		}
+		data, reason := readBundleFile(rev, rs[i].File, maxSchemaBytes)
+		var values map[string]any
+		if reason == "" {
+			var err error
+			if values, err = contract.ParseEnvironmentValues(data); err != nil {
+				reason = "the values file could not be parsed: " + err.Error()
+			}
+		}
+		if reason != "" {
+			rs[i].SetsUnread = capLen(reason, maxRuntimeValueLen)
+			continue
+		}
+		var sets []EnvironmentSet
+		for _, cfg := range slices.Sorted(maps.Keys(values)) {
+			for _, path := range valuePaths("", values[cfg]) {
+				sets = append(sets, EnvironmentSet{Configuration: capLen(cfg, maxRuntimeKeyLen), Path: capLen(path, maxRuntimeKeyLen)})
+			}
+		}
+		var trunc bool
+		rs[i].Sets, rs[i].SetsTotal, trunc = boundSlice(sets, MaxDetailPreview)
+		if !trunc {
+			rs[i].SetsTotal = 0
+		}
+	}
+}
+
+// valuePaths is every leaf path of a values tree in dotted form, sorted, the
+// way schema properties are flattened (a nested object recurses, anything
+// else is a leaf).
+// ponytail: walks the whole file; it is already bounded by maxSchemaBytes.
+func valuePaths(prefix string, v any) []string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		if prefix == "" {
+			return nil
+		}
+		return []string{prefix}
+	}
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		out = append(out, valuePaths(strings.TrimPrefix(prefix+"."+k, "."), m[k])...)
+	}
+	return out
 }

@@ -1,0 +1,49 @@
+# The helm adapter of the pacto interface: a child Pacto installation from
+# the Pacto operator chart, installed by Flux through the kubeconfig Secret.
+# It honours every core field and guarantee of the interface. It declares no
+# extension.
+pactoVersion: "2.6"
+service:
+  name: pacto-helm
+  version: 1.0.0
+  summary: A child Pacto installation from the Pacto operator chart, installed by Flux through the kubeconfig Secret
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/pacto:1.0.0
+    adapter: helm
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-flux readiness claim checks it.
+  - name: flux
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-flux
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: Flux's source and helm controllers run and the parent's publisher rule is set; the check at the end of the setup steps passes

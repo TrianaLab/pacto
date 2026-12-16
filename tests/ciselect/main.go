@@ -45,6 +45,14 @@ func main() {
 		log.Fatal(err)
 	}
 	changed := readLines(os.Stdin)
+	if spec := os.Getenv("PACTO_CI_SCENARIOS"); spec != "" {
+		r, err := targeted(spec, m)
+		if err != nil {
+			log.Fatal(err)
+		}
+		emit(changed, r)
+		return
+	}
 	name := os.Getenv("GITHUB_EVENT_NAME")
 	var headTxn, baseTxn []byte
 	if name == "merge_group" {
@@ -59,7 +67,12 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	r := selectJobs(changed, ev, idx, m)
+	emit(changed, selectJobs(changed, ev, idx, m))
+}
+
+// emit writes the outputs to GITHUB_OUTPUT (stdout outside Actions) and the
+// summary to the log.
+func emit(changed []string, r result) {
 	var b strings.Builder
 	writeOutputs(&b, r)
 	if p := os.Getenv("GITHUB_OUTPUT"); p != "" {
@@ -106,8 +119,22 @@ func outputs(r result) [][2]string {
 		{"kind_delivery", fmt.Sprint(slices.Contains(r.KindOwn, "delivery"))},
 		{"vitest_related", strings.Join(r.VitestRelated, " ")},
 		{"dashboard_e2e", js(r.DashboardE2E)},
+		{"dashboard_journeys", journeyGrep(r.DashboardJourneys)},
 		{"version_pr", fmt.Sprint(r.VersionPR)},
+		{"targeted", fmt.Sprint(r.Targeted)},
 	}
+}
+
+// journeyGrep is the Playwright --grep over the journey titles ("[<use case>] happy: ..."): "" runs every journey,
+// "none" none.
+func journeyGrep(ucs []string) string {
+	switch {
+	case ucs == nil:
+		return ""
+	case len(ucs) == 0:
+		return "none"
+	}
+	return `\[(` + strings.Join(ucs, "|") + `)\]`
 }
 
 // pkgs is a GO_AFFECTED value: empty runs every package, so a selection that
@@ -134,6 +161,9 @@ func summary(changed []string, r result) {
 	if r.All {
 		log.Printf("running everything: %s", r.Reason)
 		return
+	}
+	if r.Targeted {
+		log.Print(r.Reason)
 	}
 	log.Printf("affected Go packages: %d core, %d kubernetes; engine shards %v", len(r.GoRoot), len(r.GoK8s), r.EngineShards)
 	for _, g := range r.KindGroups {
