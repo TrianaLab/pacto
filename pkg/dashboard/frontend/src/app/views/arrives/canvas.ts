@@ -699,6 +699,10 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
 // pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
 // whether a gateway and a service share no environment, once Pacto read where both run
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
+// Where both sides run, checked the moment two services are connected (cold test 4, B2): the same rule the review blocks
+// on, said at once; '' when they share an environment or Pacto has not read where one of them runs.
+export const connectWarn = (to: { name: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) =>
+  apartOf(to, svc) ? `${to.name} runs only in ${andList([...to.envs])} and ${svc.name} in ${andList([...svc.envs])}: this connection reaches nothing until they share an environment.` : '';
 // The blocking finding of a route through a gateway that runs nowhere its service runs (cold test 4, B2): the route would
 // answer nowhere, so the review stops on it and says whom to ask.
 export function routeApartCheck(route: string, gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) {

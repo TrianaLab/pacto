@@ -405,6 +405,12 @@ describe('the edit mode of the shared scene', () => {
     // a body drag: moves while it goes and once more when it lands
     ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); ptr(window, 'pointerup', 10, 60);
     expect(got.filter((g) => g.startsWith('move a')).at(-1), 'it lands where it was dragged').toBe('move a 2,2 true');
+    // r4 B5: a body dropped onto another model connects them and goes back where it was
+    const realAll = document.elementsFromPoint; document.elementsFromPoint = () => [a.querySelector('use')!, b.querySelector('use')!];
+    got.length = 0; ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); ptr(window, 'pointerup', 10, 60); document.elementsFromPoint = realAll;
+    expect(got.at(-2), 'back where it was').toMatch(/^move a -?\d+,-?\d+ true$/);
+    expect(got.at(-1)).toBe('connect a b');
+    expect(got.at(-2)).not.toBe('move a 2,2 true');
     // a port drag onto another model connects them
     const real = document.elementFromPoint; document.elementFromPoint = () => b.querySelector('use');
     ptr(a.querySelector('.iso-port')!, 'pointerdown', 10, 10); expect(host.querySelector('.iso-ghost')).toBeNull(); flushSync(); expect(host.querySelector('.iso-ghost')).not.toBeNull();

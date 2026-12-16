@@ -2177,7 +2177,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 /* cold test 3: the selected connection stands out in the accent colour, solid; the ring to connect from shows on every
    block in the edit mode, larger; the tooltip there is small; a new connection is said next to its block */
 .iso-e.sel .flw { stroke: var(--c-accent); stroke-dasharray: none; stroke-width: 4; } .iso-e.sel .ch { stroke: var(--c-accent-bg); stroke-width: 10; }
-.iso-port { opacity: .55; stroke-width: 2.5; }
+.iso-port { opacity: .9; stroke-width: 2.5; fill: var(--c-accent-bg); } /* cold test 4 B5: the ring reads as a handle without hovering */
 .iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
 .cb-flash { position: absolute; z-index: var(--z-float); transform: translateX(-50%); max-inline-size: 260px; margin: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-accent-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); box-shadow: var(--shadow-md); color: var(--c-text); font-size: var(--text-sm); pointer-events: none; }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
