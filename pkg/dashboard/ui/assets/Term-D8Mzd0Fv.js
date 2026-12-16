@@ -1,1 +1,0 @@
-import{Co as e,Eo as t,Go as n,Ro as r,as as i,io as a,os as o,pi as s,wo as c}from"./index-oLibhjM6.js";var l=t(`<dfn class="term" tabindex="0"> </dfn>`);function u(t,u){o(u,!0);var d=l(),f=n(d,!0);r(()=>{a(d,`data-term`,u.k),e(f,u.text||s[u.k][0])}),c(t,d),i()}export{u as t};
