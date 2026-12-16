@@ -32,7 +32,8 @@
 #      signal is absent under another tenant and a client's X-Scope-OrgID is
 #      ignored, another team cannot read the stack's database or its
 #      Secrets, removing an allow entry cuts the next export, disagreeing
-#      hosts are HostsDisagree and an offering with a configurations[].ref
+#      hosts are HostsDisagree, a second stack in one service is
+#      ProvisionTooLarge and an offering with a configurations[].ref
 #      is OfferingClaimsDirectly;
 #   9. retire: removing lgtm while checkout uses it is BlockInUse; once
 #      checkout drops backend lgtm goes and grafana-db stays.
@@ -164,6 +165,54 @@ templates:
       - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
       - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
          values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # obs-platform with a second stack of its own beside the first: 22
+  # changes, two past the bound of one provision.
+  stack-doubled: |
+    configurations:
+      - name: lgtm
+        ref: "${ref:lgtm}"
+        configuration: provisioning
+        required: true
+        values:
+          database: grafana-db
+          storage: telemetry
+          ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}
+          ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: ${allow}}
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${ui_host}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+      - name: lgtm-2
+        ref: "${ref:lgtm}"
+        configuration: provisioning
+        required: true
+        values:
+          database: grafana-db-2
+          storage: telemetry-2
+          ui: {expose: true, route: ui-route-2, tls: ui-cert-2, hostname: ui-dns-2, login: ui-login-2}
+          ingest: {route: ingest-route-2, tls: ingest-cert-2, hostname: ingest-dns-2, allow: []}
+      - {name: grafana-db-2, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups-2}}
+      - {name: backups-2, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry-2, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route-2, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "grafana-2.obs.${DOMAIN}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert-2}, auth: {policy: ui-login-2}}}
+      - {name: ingest-route-2, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "otlp-2.obs.${DOMAIN}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert-2}}}
+      - {name: ui-cert-2, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "grafana-2.obs.${DOMAIN}", issuer: e2e-ca}}
+      - {name: ingest-cert-2, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "otlp-2.obs.${DOMAIN}", issuer: e2e-ca}}
+      - {name: ui-dns-2, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "grafana-2.obs.${DOMAIN}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns-2, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "otlp-2.obs.${DOMAIN}", type: A, gateway: shared-gateway}}
+      - {name: ui-login-2, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route-2, claims: [{name: groups, values: [observability]}]}}
   # obs-platform without lgtm: its parts only.
   stack-parts: |
     configurations:
@@ -606,13 +655,22 @@ steps:
       - use: deliver
         with: {svc: "${STACK}", ver: 1.3.0, ns: "${APP_NS}", env: staging}
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.3.0}", refused: HostsDisagree, text: ui-route}
+      # A second stack in the same service: 22 changes in one provision.
+      - write: {path: "${WORK}/stack-1.4.0.yaml", template: stack-doubled}
+        with: {allow: "[]", ui_host: "${UI_HOST}"}
+      - use: stack-publish
+        with: {ver: 1.4.0}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 1.4.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.4.0}", refused: ProvisionTooLarge,
+          text: create another service from the observability-stack golden path}
       - write: {path: "${WORK}/claiming/pacto.yaml", template: claiming-offering}
       - platformJQ:
           pacto: [validate, --output-format, json, "${WORK}/claiming"]
           anyExit: true
           filter: .valid == false and any(.errors[]; .code == "OfferingClaimsDirectly")
         because: an offering with a configurations[].ref is refused OfferingClaimsDirectly
-      - pass: team-b cannot read the stack's data, removing an entry cuts the next export, disagreeing hosts are HostsDisagree, a claiming offering is OfferingClaimsDirectly
+      - pass: team-b cannot read the stack's data, removing an entry cuts the next export, disagreeing hosts are HostsDisagree, a second stack is ProvisionTooLarge, a claiming offering is OfferingClaimsDirectly
 
   - name: retire
     title: lgtm in use is BlockInUse; once checkout drops backend the stack's data is kept
