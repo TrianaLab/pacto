@@ -121,14 +121,17 @@ func objectName(parts ...string) string {
 // environment are rendered from: its contract, the contract of each
 // provider it depends on and the endpoint of the adapter that serves each
 // of its data configurations there, by name (ReadNetwork), the slots of
-// each configuration's offering schema, by configuration name, and whether
-// the cluster's CNI enforces FQDN egress policies.
+// each configuration's offering schema, by configuration name, the
+// configurations whose offering schema closes a property with
+// x-pacto-interface (routes, by name), and whether the cluster's CNI
+// enforces FQDN egress policies.
 type NetworkInput struct {
 	Service     *contract.Contract
 	Environment string
 	Providers   map[string]*contract.Contract
 	Endpoints   map[string]producer.Endpoint
 	Uses        map[string][]schemax.Slot
+	Routes      map[string]bool
 	FQDN        bool
 }
 
@@ -186,9 +189,12 @@ type network struct {
 //     carrying ToLabel(service, interface) or ToLabel(service, "");
 //   - <service>-route-<configuration>: ingress on the routed interface's
 //     port from the gateway's pods (any pod for a route with its own
-//     Gateway); a route names an interface or a gateway;
+//     Gateway); a route is a configuration whose offering schema closes a
+//     property with x-pacto-interface;
 //   - <service>-to-<configuration>: egress to the endpoint of the adapter
-//     serving a data configuration (NoPortForPolicy with no port).
+//     serving a data configuration (NoPortForPolicy with no port);
+//   - <service>-uses-<configuration>: egress to the pods of each service
+//     a data configuration's use names.
 //
 // The namespace is the applier's to set.
 func Network(in NetworkInput) ([]Object, []refusal.Refusal, []Note) {
@@ -205,11 +211,14 @@ func Network(in NetworkInput) ([]Object, []refusal.Refusal, []Note) {
 		}
 	}
 	for _, cfg := range c.Configurations {
-		if route(cfg, in.Uses[cfg.Name]) {
+		if in.Routes[cfg.Name] {
 			n.route(cfg)
-		} else if e, ok := in.Endpoints[cfg.Name]; ok {
+			continue
+		}
+		if e, ok := in.Endpoints[cfg.Name]; ok {
 			n.data(cfg, e)
 		}
+		n.use(cfg)
 	}
 	return n.objs, n.refused, n.notes
 }
@@ -306,13 +315,18 @@ func (n *network) external(d contract.Dependency) {
 	}
 }
 
-// route reports whether cfg, whose offering's schema has slots, is a
-// route: it names an interface or sets a use.
-// ponytail: the interface is read from values alone; read the offering's
-// x-pacto-interface property when a route offering names it otherwise.
-func route(cfg contract.Configuration, slots []schemax.Slot) bool {
-	_, iface := cfg.Values["interface"].(string)
-	return iface || len(usedServices(cfg, slots)) > 0
+// use adds the egress of data configuration cfg to the pods of each
+// service its uses name (an otel-collector's backend), in any namespace.
+// ponytail: every port; narrow it to the served port once uses resolve it here.
+func (n *network) use(cfg contract.Configuration) {
+	svc := n.in.Service.Service.Name
+	var to []any
+	for _, used := range usedServices(cfg, n.in.Uses[cfg.Name]) {
+		to = append(to, podsOf(map[string]string{LabelService: used}))
+	}
+	if to != nil {
+		n.policy(ConfigID(svc, cfg.Name), nil, []any{map[string]any{"to": to}}, svc, "uses", cfg.Name)
+	}
 }
 
 // route adds the ingress of route cfg: from the pods of the service its
@@ -374,8 +388,9 @@ func (n *network) data(cfg contract.Configuration, e producer.Endpoint) {
 type ReadFile func(ref, file string) ([]byte, error)
 
 // ReadNetwork is the input of c's NetworkPolicies in env: the contract of
-// each provider a dependency names by ref, and for each configuration
-// that is no route, the endpoint of the adapter that serves
+// each provider a dependency names by ref, the slots of each
+// configuration's offering schema and whether it is a route, and for each
+// configuration that is no route, the endpoint of the adapter that serves
 // it there (the offering's adapter for env and the configuration's class),
 // its port and protocol the interface's network when the adapter names no
 // port. A configuration whose offering binds no adapter, or whose adapter
@@ -385,7 +400,7 @@ type ReadFile func(ref, file string) ([]byte, error)
 // the same policies from the same contract.
 func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput, []Note) {
 	read = pinnedOnly(read)
-	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}, Uses: map[string][]schemax.Slot{}}
+	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}, Uses: map[string][]schemax.Slot{}, Routes: map[string]bool{}}
 	var notes []Note
 	for _, d := range c.Dependencies {
 		if d.External || d.Ref == "" {
@@ -403,10 +418,12 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 		if cfg.Ref == "" {
 			continue
 		}
-		if slots := offeringSlots(cfg, read); slots != nil {
+		slots, isRoute := offeringSlots(cfg, read)
+		if slots != nil {
 			in.Uses[cfg.Name] = slots
 		}
-		if route(cfg, in.Uses[cfg.Name]) {
+		if isRoute {
+			in.Routes[cfg.Name] = true
 			continue
 		}
 		e, err := endpointOf(cfg, env, read)
@@ -423,23 +440,25 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 }
 
 // offeringSlots are the slots of the schema of the offering configuration
-// cfg takes values for, nil when it cannot be read: such a configuration
-// reads as no route, and its endpoint read reports what failed.
-func offeringSlots(cfg contract.Configuration, read ReadFile) []schemax.Slot {
+// cfg takes values for and whether that schema is a route's (a root
+// property closed with x-pacto-interface), nil when it cannot be read: such
+// a configuration reads as no route, and its endpoint read reports what
+// failed.
+func offeringSlots(cfg contract.Configuration, read ReadFile) ([]schemax.Slot, bool) {
 	offering, err := contractAt(read, cfg.Ref)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	sel, code, _ := validation.SelectConfiguration(cfg, offering)
 	if code != "" || sel.Schema == "" {
-		return nil
+		return nil, false
 	}
 	data, err := read(cfg.Ref, path.Clean(sel.Schema))
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	doc, _ := schemax.Parse(data, sel.Schema)
-	return schemax.Slots(doc)
+	return schemax.Slots(doc), len(schemax.InterfaceSiblings(doc)) > 0
 }
 
 // pinnedOnly is read refusing a reference that names no digest.

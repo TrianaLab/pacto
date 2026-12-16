@@ -196,6 +196,24 @@ func Interface(node map[string]any) (sibling string, ok bool) {
 	return sibling, propertyName.MatchString(sibling)
 }
 
+// InterfaceSiblings are the siblings the root properties of doc closed
+// with x-pacto-interface set the port of: a route's schema names one.
+func InterfaceSiblings(doc any) []string {
+	root, _ := doc.(map[string]any)
+	if d, ok := doc.(Doc); ok {
+		root = d
+	}
+	props, _ := root["properties"].(map[string]any)
+	var out []string
+	for _, node := range props {
+		n, _ := node.(map[string]any)
+		if sibling, ok := Interface(n); ok {
+			out = append(out, sibling)
+		}
+	}
+	return out
+}
+
 // Below is the sibling property node's value must stay below, when it names
 // one by a property name.
 func Below(node map[string]any) (sibling string, ok bool) {

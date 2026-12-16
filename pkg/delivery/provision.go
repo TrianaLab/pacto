@@ -578,26 +578,11 @@ func routeBackends(reqs map[string]*request, domain, service, env string) {
 				continue
 			}
 			r.values[schemax.BackendProperty] = map[string]any{"claim": ResourceName(domain, service, head, env), "serves": s.Name, "port": s.Port}
-			for _, sibling := range interfaceSiblings(r.doc) {
+			for _, sibling := range schemax.InterfaceSiblings(r.doc) {
 				r.values[sibling] = s.Port
 			}
 		}
 	}
-}
-
-// interfaceSiblings are the siblings the root properties of doc closed
-// with x-pacto-interface set the port of.
-func interfaceSiblings(doc any) []string {
-	root, _ := doc.(map[string]any)
-	props, _ := root["properties"].(map[string]any)
-	var out []string
-	for _, node := range props {
-		n, _ := node.(map[string]any)
-		if sibling, ok := schemax.Interface(n); ok {
-			out = append(out, sibling)
-		}
-	}
-	return out
 }
 
 // environment is the entry of rev's contract for env: the one it declares,

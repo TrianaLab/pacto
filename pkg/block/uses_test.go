@@ -476,7 +476,7 @@ func TestOfferingSlotsUnread(t *testing.T) {
 				return b.read(ref, file)
 			}
 		}
-		if got := offeringSlots(cfg, read); got != nil {
+		if got, isRoute := offeringSlots(cfg, read); got != nil || isRoute {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}

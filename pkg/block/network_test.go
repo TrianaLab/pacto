@@ -114,8 +114,12 @@ var endpoints = map[string]producer.Endpoint{
 // uses a gateway.
 var gatewaySlots = []schemax.Slot{{Path: "gateway", Kind: schemax.SlotUse, Serves: "gateway"}}
 
+// routes are checkout's route configurations: their offering schemas close
+// interface with x-pacto-interface.
+var routes = map[string]bool{"public": true, "private": true, "legacy": true}
+
 func TestNetworkGoldens(t *testing.T) {
-	objs, refused, notes := Network(NetworkInput{Service: checkout(), Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}})
+	objs, refused, notes := Network(NetworkInput{Service: checkout(), Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}, Routes: routes})
 	if len(refused) != 0 || len(notes) != 0 {
 		t.Fatalf("%v %v", refused, notes)
 	}
@@ -173,7 +177,8 @@ func TestNetworkRefusals(t *testing.T) {
 		contract.Configuration{Name: "port-route", Values: map[string]any{"interface": "none", "port": 7070}},
 		contract.Configuration{Name: "json-route", Values: map[string]any{"interface": "none", "port": float64(7071)}},
 		contract.Configuration{Name: "blob", Ref: "x"}, contract.Configuration{Name: "queue", Ref: "y"})
-	objs, refused, notes := Network(NetworkInput{Service: c, Environment: "staging", Providers: bare, Endpoints: map[string]producer.Endpoint{"blob": {Port: 8333}, "queue": {}}})
+	objs, refused, notes := Network(NetworkInput{Service: c, Environment: "staging", Providers: bare, Endpoints: map[string]producer.Endpoint{"blob": {Port: 8333}, "queue": {}},
+		Routes: map[string]bool{"public": true, "private": true, "legacy": true, "events-route": true, "port-route": true, "json-route": true}})
 	codes := func(rs []refusal.Refusal) (out []string) {
 		for _, r := range rs {
 			out = append(out, string(r.Code)+"@"+r.Path)
@@ -246,7 +251,7 @@ func TestDataEndpoints(t *testing.T) {
 		"down":                 "fail",
 		"ledger#pacto.yaml":    "pactoVersion: \"2.6\"\nservice: {name: ledger-core, version: 1.0.0}\n",
 		"rt#pacto.yaml":        "pactoVersion: \"2.6\"\nservice: {name: http-route, version: 1.0.0, offering: http-route}\nconfigurations: [{name: provisioning, schema: s.json}]\n",
-		"rt#s.json":            `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`,
+		"rt#s.json":            `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"},"interface":{"type":"string","x-pacto-interface":"port"}}}`,
 	}
 	c := &contract.Contract{Service: contract.Service{Name: "checkout"}, Dependencies: []contract.Dependency{
 		{Name: "ledger", Ref: "ledger@sha256:d"}, {Name: "fraud", Ref: "down@sha256:d"}, {Name: "local"}, {Name: "stripe", External: true},
@@ -259,7 +264,7 @@ func TestDataEndpoints(t *testing.T) {
 		len(notes) != 2 || notes[0].Path != "dependencies.fraud" || notes[1].Path != "configurations.down" || len(in.Providers) != 1 || in.Providers["ledger"].Service.Name != "ledger-core" {
 		t.Fatalf("%+v %v", in.Endpoints, notes)
 	}
-	if len(in.Uses) != 1 || !reflect.DeepEqual(in.Uses["route"], gatewaySlots) {
+	if len(in.Uses) != 1 || !reflect.DeepEqual(in.Uses["route"], gatewaySlots) || !reflect.DeepEqual(in.Routes, map[string]bool{"route": true}) {
 		t.Fatalf("uses %+v", in.Uses)
 	}
 	if in, _ := ReadNetwork(c, "production", files.read); in.Endpoints["db"].Port != 5433 {
@@ -464,7 +469,7 @@ func TestNetworkPolicyFollowsUses(t *testing.T) {
 	render := func(value any) []Object {
 		c := checkout()
 		c.Configurations[0].Values["gateway"] = value
-		objs, _, _ := Network(NetworkInput{Service: c, Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}})
+		objs, _, _ := Network(NetworkInput{Service: c, Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}, Routes: routes})
 		return objs
 	}
 	want := render("edge-gw")
@@ -475,5 +480,38 @@ func TestNetworkPolicyFollowsUses(t *testing.T) {
 	}
 	if reflect.DeepEqual(render("edge-gw@1.0.0"), want) || reflect.DeepEqual(render(7), want) {
 		t.Error("a value that names no service still peers with its pods")
+	}
+}
+
+// TestDataUseIsNoRoute: a data configuration whose use names a service (an
+// otel-collector's backend) is no route, so it never asks for a port; it
+// egresses to its adapter's endpoint and to the pods of the used service.
+func TestDataUseIsNoRoute(t *testing.T) {
+	files := bundles{
+		"obs#pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: observability, version: 2.1.0, offering: observability}\nconfigurations: [{name: provisioning, schema: s.json}]\n",
+		"obs#s.json":     `{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"}}}`,
+	}
+	c := &contract.Contract{Service: contract.Service{Name: "checkout"}, Configurations: []contract.Configuration{
+		{Name: "telemetry", Ref: "obs@sha256:d", Values: map[string]any{"backend": "obs-platform@ops"}},
+	}}
+	in, _ := ReadNetwork(c, "staging", files.read)
+	if in.Routes["telemetry"] || len(in.Uses["telemetry"]) != 1 {
+		t.Fatalf("%+v", in)
+	}
+	in.Endpoints = map[string]producer.Endpoint{"telemetry": {Port: 4317, Selector: map[string]string{"app": "collector"}}}
+	objs, refused, _ := Network(in)
+	if len(refused) != 0 {
+		t.Fatalf("%v", refused)
+	}
+	var names []string
+	for _, o := range objs {
+		names = append(names, o["metadata"].(map[string]any)["name"].(string))
+	}
+	if !slices.Equal(names, []string{"checkout-dns", "checkout-to-telemetry", "checkout-uses-telemetry"}) {
+		t.Fatalf("%v", names)
+	}
+	to := objs[2]["spec"].(map[string]any)["egress"].([]any)[0].(map[string]any)["to"].([]any)[0]
+	if !reflect.DeepEqual(to, podsOf(map[string]string{LabelService: "obs-platform"})) {
+		t.Fatalf("%v", to)
 	}
 }

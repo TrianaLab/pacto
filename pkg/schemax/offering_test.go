@@ -251,3 +251,19 @@ func TestRouteFits(t *testing.T) {
 		t.Fatal("RouteFits")
 	}
 }
+
+// TestInterfaceSiblings: a route's schema closes a root property with
+// x-pacto-interface, as a Doc or a decoded map; a data schema closes none.
+func TestInterfaceSiblings(t *testing.T) {
+	route := `{"properties":{"interface":{"type":"string","x-pacto-interface":"port"},"host":{"type":"string"}}}`
+	doc, _ := Parse([]byte(route), "s.json")
+	if got := InterfaceSiblings(doc); !slices.Equal(got, []string{"port"}) {
+		t.Fatalf("doc: %v", got)
+	}
+	if got := InterfaceSiblings(decode(t, route)); !slices.Equal(got, []string{"port"}) {
+		t.Fatalf("map: %v", got)
+	}
+	if got := InterfaceSiblings(decode(t, `{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"}}}`)); got != nil {
+		t.Fatalf("data: %v", got)
+	}
+}
