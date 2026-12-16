@@ -165,7 +165,7 @@
     on(window, 'pointerup', (e: PointerEvent) => {
       if (link) { const to = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest<SVGElement>('.iso-n[data-i]'); const from = link.n; link = null; if (to && sc.nodes[+to.dataset.i!] !== from) edit?.connect?.(from, sc.nodes[+to.dataset.i!]); noclick = true; setTimeout(() => (noclick = false)); return; }
       // dropping a block onto another block connects them and puts it back (cold test 4, B5): moving is for open ground
-      const onto = mv?.moved && edit?.connect ? (document.elementsFromPoint?.(e.clientX, e.clientY) ?? []).map((x) => x.closest<SVGElement>('.iso-n[data-i]')).find((g) => g && sc.nodes[+g.dataset.i!] !== mv!.n) : null;
+      const onto = mv?.moved && edit?.connect ? (document.elementsFromPoint?.(e.clientX, e.clientY) ?? []).filter((x) => x.tagName === 'use').map((x) => x.closest<SVGElement>('.iso-n[data-i]')).find((g) => g && sc.nodes[+g.dataset.i!] !== mv!.n) : null;
       if (mv && onto) { edit?.move(mv.n, mv.nx, mv.ny, true); edit?.connect?.(mv.n, sc.nodes[+onto.dataset.i!]); noclick = true; setTimeout(() => (noclick = false)); }
       else if (mv?.moved) { edit?.move(mv.n, mv.lx, mv.ly, true); noclick = true; setTimeout(() => (noclick = false)); }
       mv = null;

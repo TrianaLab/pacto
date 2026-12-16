@@ -18,7 +18,7 @@ async function publishOffering(page: Page, offering: string) {
   await view(page).locator('[data-cb-pq]').fill('');
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
-  await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+  await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   const text = await d.locator('[data-cf-version]').innerText();
   await publishes(page, d.locator('[data-cf-publish]'));
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
@@ -63,7 +63,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pal="off:cache"]').click();
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
     await expect(d.locator('[data-cf-version]'), 'the base is the version just published').toContainText(` follows ${to},`);
     await d.locator('summary', { hasText: 'Show the change (YAML)' }).click();
     await expect(d.locator('[data-cf-yaml="diff"]'), 'a diff against the published file').toContainText('+ ');

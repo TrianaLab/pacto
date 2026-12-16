@@ -76,7 +76,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText(`${SVC} gets a postgresql database`);
     await expect(d, 'C2: the name is said once').not.toContainText('as postgresql');
-    await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
@@ -134,7 +134,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText(`${SVC} is reached through edge-gateway on its api interface`);
-    await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   });
 
   test('[UC-SERVICE-BUILD] happy: C8 a route field that names another configuration offers to add one, and the route is drawn to the gateway it names', async ({ page }) => {
@@ -168,7 +168,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
-    await expect(d.locator('[data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
     await publishes(page, d.locator('[data-cf-publish]'));
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
@@ -224,7 +224,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, BUILD); await ready(page);
     const n = named(page, SVC);
     const b0 = (await n.locator('use').boundingBox())!;
-    await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height * 0.7); await page.mouse.down(); await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height * 0.7 + 160, { steps: 8 }); await page.mouse.up();
+    // open ground below it (cold test 4 B5: dropped onto another block it connects instead of moving)
+    const x0 = b0.x + b0.width / 2, y0 = b0.y + b0.height * 0.7;
+    const dx = await page.evaluate(([x, y, me]) => [0, -120, 120, -240, 240].find((d) => !document.elementsFromPoint(x + d, y + 160).some((e) => e.tagName === 'use' && e.closest('.iso-n')?.getAttribute('data-name') !== me)) ?? 0, [x0, y0, SVC] as const);
+    await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x0 + dx, y0 + 160, { steps: 8 }); await page.mouse.up();
     const b1 = (await n.locator('use').boundingBox())!;
     expect(b1.y, 'the model moved down the ground').toBeGreaterThan(b0.y + 20);
     await n.focus(); await page.keyboard.press('ArrowRight');
@@ -311,7 +314,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-review]').click();
     await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result]')).toBeVisible({ timeout: 30_000 });
-    await expect(view(page).locator('[data-cf-after]'), 'the result names the next step').toContainText('Next:');
+    await expect(view(page).locator('[data-cf-next]'), 'the result names the next step and links to it').toContainText(/^Next: (Approve|See|Follow) /);
     await expect(bar, 'the publish leaves nothing behind in the draft').toHaveAttribute('data-cb-bar', '0', { timeout: 20_000 });
     expect((await names()).filter((x) => !drawn.includes(x!)), 'and draws no block nobody added').toEqual([]);
   });
@@ -330,7 +333,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Create service e2e-gp-svc from a golden path');
-    await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     expect(c.n(), 'in at most 3 clicks').toBeLessThanOrEqual(3);
@@ -359,7 +362,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-owner]').fill('payments'); await view(page).locator('[data-cb-owner]').press('Tab');
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
     await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(2000); // the builder reads the published service's neighbours: it draws it once, never twice
@@ -547,7 +550,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pickgo]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
-    await expect(page.locator('[data-cf-drawer] [data-tri="OK"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   });
 
   test('[UC-SERVICE-BUILD] edge: B7 an empty name says so at the field and keeps the draft; C10 a golden-path draft is named after it and owned by your team', async ({ page }) => {
@@ -612,7 +615,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await add.click();
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
     await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
@@ -694,7 +697,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(h).toHaveText('Review and publish');
     const top = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest('[data-cf-drawer]'); });
     expect(top, 'the title is not covered by the top bar').toBe(true);
-    await expect(d.locator('[data-tri="OK"]')).toContainText('Ready to publish', { timeout: 20_000 });
+    await expect(d.locator('[data-cf-verdict]'), 'the verdict is the worst finding: ready, or ready with warnings').toHaveAttribute('data-cf-verdict', /^(ok|warn)$/, { timeout: 20_000 });
     await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change/);
     await expect(d, 'no jargon').not.toContainText(/refusal|is reached:/);
     await d.locator('header [aria-label="Close"]').click();

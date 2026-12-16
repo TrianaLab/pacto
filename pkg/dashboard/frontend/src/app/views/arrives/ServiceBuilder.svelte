@@ -395,7 +395,7 @@
     if (r.kind === 'attach' && r.to === 'env') availOnEnv(node(c, r.from)?.offering ?? '');
     // where both sides run, checked now and not only at review (cold test 4, B2)
     const t = node(c, r.to), self = scope;
-    if ((r.kind === 'route' || r.kind === 'dep') && t?.kind === 'service' && runsIn.length) void loadIso(t.name).then((m) => { const envs = m?.stages ?? []; if (r.kind === 'route') gwFacts[t.name] = { owner: m?.team ?? '', envs }; const w = scope === self ? connectWarn({ name: t.name, envs }, { name: self, envs: runsIn }) : ''; if (w) say(w); });
+    if ((r.kind === 'route' || r.kind === 'dep') && t?.kind === 'service' && runsIn.length) void loadIso(t.name).then((m) => { const envs = m?.stages ?? []; if (r.kind === 'route') gwFacts[t.name] = { owner: m?.team ?? '', envs }; const w = scope === self ? connectWarn({ name: t.name, envs }, { name: self, envs: runsIn }) : ''; if (w && !msg.includes(w)) say(`${msg} ${w}`); });
   }
   // C11 (cold test 3): a new connection is said next to the block it reaches, on the drawing, for a few seconds (the
   // status line under the drawing keeps the longer words)

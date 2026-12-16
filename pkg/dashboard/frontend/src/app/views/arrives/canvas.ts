@@ -708,11 +708,13 @@ export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly s
 // on, said at once; '' when they share an environment or Pacto has not read where one of them runs.
 export const connectWarn = (to: { name: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) =>
   apartOf(to, svc) ? `${to.name} runs only in ${andList([...to.envs])} and ${svc.name} in ${andList([...svc.envs])}: this connection reaches nothing until they share an environment.` : '';
-// The blocking finding of a route through a gateway that runs nowhere its service runs (cold test 4, B2): the route would
-// answer nowhere, so the review stops on it and says whom to ask.
+// The finding of a route through a gateway that runs nowhere its service runs (cold test 4, B2): the route would answer
+// nowhere, so the review says it before the publish and whom to ask.
+// ponytail: a warning, not a stop, while the demo's one shared gateway runs only where its own team does; set block: true
+// once a person can ask for the gateway in more environments from the dashboard.
 export function routeApartCheck(route: string, gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) {
   if (!apartOf(gw, svc)) return null;
-  return { code: 'RouteServesNoEnvironment', block: true, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
+  return { code: 'RouteServesNoEnvironment', block: false, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
 }
 export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
   const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;

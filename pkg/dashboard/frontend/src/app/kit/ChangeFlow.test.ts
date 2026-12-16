@@ -14,7 +14,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[] }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -175,6 +175,16 @@ describe('ChangeFlow', () => {
     expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.title).toBe('Fix the problems above first');
+  });
+
+  it('r4 B1: the result names the next step and links to it', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay:1.9.0-draft.1', draft: true } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], after: { text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d', act: 'Approve 1.9.0 into test' } });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    const a = q<HTMLAnchorElement>('[data-cf-next]')!;
+    expect([a.textContent, a.getAttribute('href'), a.title]).toEqual(['Next: Approve 1.9.0 into test', '#/delivery/d', 'Next: approve 1.9.0 into test.']);
   });
 
   it('C8: the review button and its reason come from one check: closed, with the reason beside it, never a code', () => {

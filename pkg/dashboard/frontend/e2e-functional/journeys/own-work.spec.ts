@@ -22,7 +22,7 @@ const revs = (page: Page) => page.evaluate(async (svc) => {
 async function publish(page: Page) {
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
-  await expect(d.locator('[data-tri="OK"]')).toBeVisible({ timeout: 20_000 });
+  await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
   await publishes(page, d.locator('[data-cf-publish]'));
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
 }

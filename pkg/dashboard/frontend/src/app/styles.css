@@ -2105,7 +2105,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pl { min-inline-size: 0; overflow-wrap: anywhere; } /* a long name wraps, never cut (cold test 4, C6) */
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
-.cb-pi .cb-pl .cb-tag { margin-inline-start: var(--sp-1); } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
+.cb-pi .cb-pl .cb-tag { display: block; margin-inline-start: 0; white-space: normal; } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
 .cb-pi .iso-mini { --iso-edge: var(--c-text-2); --iso-sw: 2.4; } /* the Add list's models read on both themes (M3) */
 .cb-svcmore { margin: 0 0 var(--sp-1); }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
