@@ -206,6 +206,32 @@ func (sc *Scan) chartValues(p, rel string) {
 	}
 }
 
+// Candidates are the folders that each look like a service root: those
+// holding a Dockerfile or a Helm chart, less any inside another, sorted. A
+// folder whose root holds one is a single candidate, ".".
+func (sc *Scan) Candidates() []string {
+	set := map[string]bool{}
+	for _, d := range sc.Dockerfiles {
+		set[path.Dir(d)] = true
+	}
+	for _, c := range sc.Charts {
+		set[c] = true
+	}
+	var out []string
+	for d := range set {
+		inside := false
+		for a := d; a != "." && !inside; {
+			a = path.Dir(a)
+			inside = set[a]
+		}
+		if !inside {
+			out = append(out, d)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // dockerRank orders Dockerfiles shallowest first, a plain Dockerfile first.
 func dockerRank(p string) string {
 	plain := "1"

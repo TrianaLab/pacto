@@ -3,6 +3,7 @@ package pactify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
@@ -1003,5 +1005,39 @@ func TestFixtureFoldersAndLibraryCharts(t *testing.T) {
 	lib := writeTree(t, t.TempDir(), map[string]string{"Chart.yaml": "apiVersion: v2\nname: common\ntype: library\nversion: 0.1.0\n"})
 	if _, err := Init(context.Background(), Options{Dir: lib, Plan: true}, os.WriteFile); err == nil || !strings.Contains(err.Error(), "library chart") || strings.Contains(err.Error(), "\n") {
 		t.Fatalf("a library chart was not refused in one line: %v", err)
+	}
+}
+
+// TestSeveralServicesHint: a folder whose Dockerfiles and charts sit in
+// several subfolders, or whose read stopped at the file bound, names the
+// folders to pass to pacto init; a service folder with its own Dockerfile
+// does not.
+func TestSeveralServicesHint(t *testing.T) {
+	root := writeTree(t, t.TempDir(), map[string]string{
+		"services/cart/Dockerfile":   "FROM scratch\n",
+		"services/cart/k8s/app.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: cart}\n",
+		"services/search/Dockerfile": "FROM scratch\n",
+		"deploy/billing/Chart.yaml":  "apiVersion: v2\nname: billing\nversion: 0.1.0\n",
+		"tests/fixture/Dockerfile":   "FROM scratch\n",
+	})
+	r, err := Init(context.Background(), Options{Dir: root, Plan: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "looks like several services: pacto init " + strings.Join([]string{filepath.Join(root, "deploy/billing"), filepath.Join(root, "services/cart"), filepath.Join(root, "services/search")}, " ")
+	if !hasLine(r.Next, want) {
+		t.Fatalf("next: %q, want %q", r.Next, want)
+	}
+	big := map[string]string{"app/Dockerfile": "FROM scratch\n"}
+	for i := range discover.MaxFiles {
+		big[fmt.Sprintf("docs/%d.md", i)] = "x\n"
+	}
+	bigDir := writeTree(t, t.TempDir(), big)
+	if r, err := Init(context.Background(), Options{Dir: bigDir, Plan: true}, nil); err != nil || !hasLine(r.Next, "looks like several services: pacto init "+filepath.Join(bigDir, "app")) {
+		t.Fatalf("a truncated read named no folder: %q %v", r.Next, err)
+	}
+	one := writeTree(t, t.TempDir(), map[string]string{"Dockerfile": "FROM scratch\n", "worker/Dockerfile": "FROM scratch\n"})
+	if r, err := Init(context.Background(), Options{Dir: one, Plan: true}, nil); err != nil || hasLine(r.Next, "several services") {
+		t.Fatalf("a service folder was named several: %q %v", r.Next, err)
 	}
 }
