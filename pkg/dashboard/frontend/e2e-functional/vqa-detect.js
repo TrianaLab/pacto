@@ -325,6 +325,20 @@ window.__vqa = function () {
       const wr = document.createRange(); wr.setStart(n, best.at); wr.setEnd(n, best.at + best.len); const rs = [...wr.getClientRects()].filter((r) => r.width > 0.5); if (rs.length < 2) continue;
       const lines = new Set(rs.map((r) => Math.round(r.top))).size; if (lines > 1 && best.len / lines < 3) add('squeezed', pe, `${lines} lines for a ${best.len}-character word`); }
     if (lone) add('lone-surrogate', lone, 'a lone surrogate (a cut emoji)'); }
+  // label-wrap: at the two desktop sizes (1280x800 and 1440x900) a button's or a tab's label stays on one line, and no word of
+  // it breaks inside itself ("fi" over "t" in a 36px zoom button). A whole-card button that stacks a name over its
+  // description (an audit block, a candidate card) is no label: its description may wrap, so it is skipped.
+  if (innerWidth >= 1280) for (const root of scope) for (const el of root.querySelectorAll('button, a.btn, summary.btn, [role=tab]')) {
+    if (!vis(el) || srOnly(el) || el.closest('svg, [data-vqa-overlay], [aria-hidden=true]')) continue;
+    const texts = []; { const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n; n = tw.nextNode()) if ((n.textContent || '').trim() && n.parentElement && vis(n.parentElement) && !srOnly(n.parentElement)) texts.push(n); }
+    const first = (n) => { const r = document.createRange(); r.selectNodeContents(n); const q = [...r.getClientRects()].find((x) => x.width > 0.5); return q ? q.top : NaN; };
+    const lh0 = parseFloat(cs(el).fontSize) || 14; const starts = texts.map(first).filter((x) => !isNaN(x));
+    if (starts.length > 1 && Math.max(...starts) - Math.min(...starts) >= lh0 * 0.6) continue; // a card: its parts stand on rows of their own
+    for (const n of texts) { const t = n.textContent || '';
+      const lh = parseFloat(cs(n.parentElement).fontSize) || 14; const r = document.createRange(); r.selectNodeContents(n);
+      const tops = [...r.getClientRects()].filter((x) => x.width > 0.5).map((x) => x.top); if (!tops.length || Math.max(...tops) - Math.min(...tops) < lh * 0.6) continue;
+      const cut = [...t.matchAll(/\S+/g)].find((m) => { const wr = document.createRange(); wr.setStart(n, m.index); wr.setEnd(n, m.index + m[0].length); const q = [...wr.getClientRects()].filter((x) => x.width > 0.5).map((x) => x.top); return q.length > 1 && Math.max(...q) - Math.min(...q) >= lh * 0.6; });
+      add('label-wrap', el, cut ? `label breaks inside the word "${cut[0].slice(0, 30)}"` : `label "${t.trim().slice(0, 40)}" wraps onto more than one line`); break; } }
   // table-column: no table column holding words is narrower than 6ch.
   for (const cell of document.querySelectorAll('th, td')) { if (!vis(cell) || srOnly(cell) || cell.closest('[aria-hidden=true]') || (cell.textContent || '').trim().length < 3) continue; const st = cs(cell);
     const ctx = (window.__vqaCtx ||= document.createElement('canvas').getContext('2d')); ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; const ch = ctx.measureText('0').width;
