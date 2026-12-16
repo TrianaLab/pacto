@@ -162,6 +162,8 @@ export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.
 // The sources that did not answer: an instance Pacto reads and could not reach. Only these put the dot on Data sources;
 // a kind never connected is a gap, never down.
 export const srcDown = (K: SrcKind[]) => K.flatMap((k) => k.I.filter((x) => x.st === 'unknown').map((x) => x.n.replace(/^[a-z-]+:/, '')));
+// What the sources that did not answer read (each kind's words), so Home says what may be missing (r4 M1)
+export const srcAffects = (K: SrcKind[]) => [...new Set(K.filter((k) => k.I.some((x) => x.st === 'unknown')).map((k) => k.g))];
 // srcGap(): the Data sources page's one sentence (#600 M16 phase 11): what you cannot see without the kinds nothing
 // connects, and which sources did not answer, in place of the coverage counts.
 export function srcGap(K: SrcKind[]): string {
