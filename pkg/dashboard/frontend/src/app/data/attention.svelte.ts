@@ -10,6 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
+import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
 import { plural } from '../kit/kit.ts';
@@ -26,8 +27,9 @@ export type AttItem = {
   key: string; group: Group; svc: string; title: string; why: string; href: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
   acts: [string, string][];
-  // a Decide item's version and environment: '2.2.0 is waiting for you at prod'
-  ver?: string; env?: string;
+  // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
+  // service also waiting, which replaces this one (r4 C1)
+  ver?: string; env?: string; newer?: string;
   // a Fix item's delivery consequence: 'Keeps <svc> <v> waiting at <env>' or 'Not keeping a release waiting'
   keeps?: string;
   // the finding a Fix item is about (its name and owner, from the verdict source), and the server's item it reads
@@ -59,6 +61,8 @@ export type AttInput = {
   known?: { decide: boolean; fix: boolean };
   // keys acted on in this tab and not read back yet: they leave every surface at once
   acted?: ReadonlySet<string>;
+  // the versions this person published in this tab ("svc@ver", data/mine.ts): their decisions come first (r4 C1)
+  mine?: ReadonlySet<string>;
 };
 
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
@@ -94,7 +98,10 @@ export function attentionOf(i: AttInput): Attention | null {
   // superseded and acted are judged on what was read, so acting on the newest version never brings an older one back
   const decs = supersede(i.decisions);
   const promos = decs.filter((d) => d.type === PROMOTE || !d.type);
-  for (const d of promos) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: d.acts });
+  // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1)
+  const newest = new Map<string, string>();
+  for (const d of promos) if (!newest.has(d.svc) || cmpVer(d.ver, newest.get(d.svc)!) > 0) newest.set(d.svc, d.ver);
+  for (const d of promos) { const n = newest.get(d.svc)!; add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: d.acts, ...(cmpVer(n, d.ver) > 0 ? { newer: n } : {}) }); }
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
   const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
   const waits = i.waits.filter((w) => !decided.has(`${w.svc}\u0000${w.env}`));
@@ -121,9 +128,20 @@ export function attentionOf(i: AttInput): Attention | null {
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: '#/?rf=gap', acts: [] });
   const items = [...out.values()];
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
-  const decide = items.filter((x) => x.group === 'decide'), review = items.filter((x) => x.group === 'review');
+  // To decide, one order for every surface (r4 C1): the person's own newest changes first, a replaced one last; between them
+  // a change only a person holds back before one a gate keeps, nearest to production first
+  const mine = i.mine ?? new Set<string>();
+  const rank = (x: AttItem) => (mine.has(`${x.svc}@${x.ver}`) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
+  const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b)), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.length, known: i.known ?? { decide: true, fix: true } };
+}
+
+// deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
+// environment first, else wherever it waits now; with none, the service's Stage page in that environment
+export function deliverHref(A: Attention | null, svc: string, ver: string, env: string): string {
+  const ds = (A?.decide ?? []).filter((x) => x.svc === svc && x.ver === ver);
+  return (ds.find((x) => x.env === env) ?? ds[0])?.href ?? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`;
 }
 
 // canvasHref opens a preview in the service builder, in the environment it previews from: the builder reads which
@@ -226,6 +244,7 @@ export async function readInput(sq: Sq, label: string): Promise<AttInput> {
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     known: { decide: !!raw, fix: !!att },
+    mine: mineSet(),
   };
 }
 

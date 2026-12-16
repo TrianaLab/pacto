@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import MeQueueHTML from '../map/MeQueueHTML.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
+import { att, attention, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 
 // the store holds what each case scripts; nothing reads the network behind it
@@ -134,6 +134,23 @@ describe('the one attention count', () => {
     expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
     expect(A.decide.map((x) => x.key)).toEqual(['prod/b']);
+  });
+
+  it('r4 C1: To decide lists the person\'s own newest change first and marks a decision a newer version replaced', () => {
+    const d = (svc: string, ver: string, env: string, why = 'Waiting for a person.') => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: PROMOTE, title: `${svc} ${ver} → ${env}`, why, href: '', acts: [] as [string, string][] });
+    const decisions = [d('pay-agent', '1.0.0', 'prod-eu'), d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-ledger', '1.6.0', 'test'), d('carrier-gateway', '3.2.0', 'prod', 'Error budget: 12% left'), d('payments-webhooks', '1.9.0', 'test')];
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) })!;
+    expect(A.decide.map((x) => `${x.svc} ${x.ver}`)).toEqual(['payments-webhooks 1.9.0', 'pay-agent 1.0.0', 'payments-service 2.2.0', 'payments-ledger 1.6.0', 'carrier-gateway 3.2.0', 'payments-webhooks 1.8.0']);
+    expect(A.decide.find((x) => x.ver === '1.8.0')!.newer, 'the older decision says which version replaced it').toBe('1.9.0');
+    expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
+  });
+
+  it('r4 C1: the version a link names opens the decision for that version, else its Stage page', () => {
+    const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/delivery/decisions/pay-${ver}-${env}`, acts: [] as [string, string][] });
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], drafts: [], ciGap: null })!;
+    expect(deliverHref(A, 'pay', '1.9.0', 'prod'), 'deliver 1.9.0 to prod: its decision, wherever it waits now').toBe('#/delivery/decisions/pay-1.9.0-test');
+    expect(deliverHref(A, 'pay', '1.8.0', 'prod')).toBe('#/delivery/decisions/pay-1.8.0-prod');
+    expect(deliverHref(A, 'pay', '2.0.0', 'prod'), 'no decision waits for it: its Stage page').toBe('#/stages/pay/prod');
   });
 
   it('r4 B1: after a publish, one next step: the decision waiting for the version, else its delivery ahead', () => {

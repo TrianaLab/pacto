@@ -651,7 +651,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await row.locator('a.t1').click();
     const b = view(page).locator('[data-db-backups]');
     await expect(b.locator('[data-db-deliver]')).toHaveText(/^Deliver \S+ to \w+ first$/, { timeout: 20_000 });
-    await expect(b.locator('[data-db-deliver]')).toHaveAttribute('href', new RegExp(`^#/stages/${SVC}/\\w+$`));
+    // the decision waiting for that version when one waits (r4 C1), else the Stage page
+    await expect(b.locator('[data-db-deliver]')).toHaveAttribute('href', new RegExp(`^#/(stages/${SVC}/\\w+|delivery/decisions/\\S+)$`));
     await expect(b.locator('[data-db-backup-now]')).toBeDisabled();
     await expect(b.locator('[data-db-restore]')).toBeDisabled();
     await expect(b.locator('[data-db-range]'), 'no range of another database').toHaveCount(0);

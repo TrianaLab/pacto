@@ -11,6 +11,7 @@
   import Act from '../../kit/Act.svelte';
   import Empty from '../../kit/Empty.svelte';
   import { serviceNames } from '../../data/api/entity.ts';
+  import { attention, deliverHref } from '../../data/attention.svelte.ts';
   import { canChange } from '../../../lib/session.svelte.ts';
   import { plural, withQ, addDataHref } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
@@ -47,7 +48,7 @@
     <p><a href="#/offerings/{encodeURIComponent(box.offering)}">{box.offering}</a>, claimed by <a href="#/services/{encodeURIComponent(svc)}">{svc}</a> as its configuration {name}.</p></section>
   {#if showsBackups(b)}
     <section class="card db-bk" aria-labelledby="db-bk-h" data-db-backups="1"><h2 class="h4" id="db-bk-h">Backups <span class="more">{heading}</span></h2>
-      {#if nd}<p class="callout" data-db-notdelivered>{svc} {nd.version} adds {name}; {ndEnv} runs {svc} {nd.running}, which does not have {name} yet. Back up now and Restore act on what runs. <a href="#/stages/{encodeURIComponent(svc)}/{encodeURIComponent(ndEnv)}" data-db-deliver="1">Deliver {nd.version} to {ndEnv} first</a></p>{/if}
+      {#if nd}<p class="callout" data-db-notdelivered>{svc} {nd.version} adds {name}; {ndEnv} runs {svc} {nd.running}, which does not have {name} yet. Back up now and Restore act on what runs. <a href={deliverHref(attention(), svc, nd.version, ndEnv)} data-db-deliver="1">Deliver {nd.version} to {ndEnv} first</a></p>{/if}
       {#if b!.range}<p data-db-range>You can return to any moment from {fmtT(b!.range.from) || 'the oldest backup'} to {fmtT(b!.range.to) || 'now'}.</p>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}

@@ -3,6 +3,7 @@
 // deliver first and links to where delivery happens.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
+import { att } from '../../data/attention.svelte.ts';
 import ViewDataBox from './ViewDataBox.svelte';
 import { api } from '../../../lib/api.ts';
 
@@ -32,6 +33,15 @@ describe('a data box\'s page', () => {
     expect(t.querySelector('[data-db-range]'), 'no range belongs to a box that does not run').toBeNull();
     expect(t.querySelector('[data-act-why]')!.textContent, 'the reason stands beside the closed buttons').toBe('Both wait until payments 1.9.0 runs in prod.');
     for (const s of ['[data-db-backup-now]', '[data-db-restore]']) expect(t.querySelector(s)!.getAttribute('aria-describedby'), 'each names it (kit/Act)').toBe(t.querySelector('[data-act-why]')!.id);
+  });
+  it('r4 C1: Deliver … first opens the decision waiting for that version, wherever it waits now', () => {
+    att.input = { agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null, decisions: [
+      { key: 'p/a', svc: 'payments', ver: '1.8.0', env: 'prod', type: '', title: '', why: '', href: '#/delivery/decisions/pay-1-8-0', acts: [] },
+      { key: 't/b', svc: 'payments', ver: '1.9.0', env: 'test', type: '', title: '', why: '', href: '#/delivery/decisions/pay-1-9-0', acts: [] }] };
+    try {
+      const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } });
+      expect(t.querySelector('[data-db-deliver]')!.getAttribute('href')).toBe('#/delivery/decisions/pay-1-9-0');
+    } finally { att.input = null; }
   });
   it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } }, ['test', 'prod']);
