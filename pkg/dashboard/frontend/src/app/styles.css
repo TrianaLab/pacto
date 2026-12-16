@@ -2017,6 +2017,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-svg.lod-far .iso-n:is(:hover, :focus-visible) .pl { display: inline; }
 /* a hovered or focused model owns its whole box, so the gap up to the plate it just showed never hands the pointer to the platform under it */
 .iso-svg .iso-n:is(:hover, :focus-visible) { pointer-events: bounding-box; }
+.cb-iso .iso-svg .iso-n { pointer-events: bounding-box; } /* cold test 4 C9: in the builder a block and its name take a click before a line under them */
 .iso-e .mv { fill: var(--ec); stroke: var(--c-surface); stroke-width: 1.5; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .iso-lv { background: var(--c-surface); }

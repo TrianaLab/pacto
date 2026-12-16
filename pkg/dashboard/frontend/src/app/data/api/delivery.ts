@@ -358,7 +358,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
     const l = ladders.find((x) => x.id === t.lad); const rd = t.from && l ? (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).find((g) => g.type === 'readiness') : undefined;
     const ask: [string, string][] = [
-      ['Impact', h?.consumers?.length ? `${h.consumers.join(', ')} ${h.consumers.length > 1 ? 'call' : 'calls'} it` : h ? 'not listed by the decision' : 'unknown: Pacto could not read the decision'],
+      ['Impact', h?.consumers?.length ? `${h.consumers.join(', ')} ${h.consumers.length > 1 ? 'call' : 'calls'} it` : h ? 'none named by the decision' : 'unknown: Pacto could not read the decision'],
       ['Readiness', rd ? `${GST[rd.state] ?? rd.state}: ${rd.label}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
@@ -575,18 +575,18 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
   const path = lad ? lad.path : [where0];
   const ri = path.indexOf(where0);
-  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? `${what}: ${st === 'waiting' ? 'waits' : (s.phase || '').toLowerCase()}` : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : 'unknown') : 'ok' }));
+  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? `${what}: ${st === 'waiting' ? 'waits' : (s.phase || '').toLowerCase()}` : k === ri + 1 ? 'next, once its gate passes' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : 'unknown') : k < ri ? 'ok' : 'pending' })); // a step still ahead is pending, never a green check (cold test 4, C2)
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
   // the figure answers in the map's words; the server's own
   // explanation is the first fact
   const long = prose(A.explanation?.summary || s.message || '');
-  const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'not listed by the decision']];
+  const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', raise ? 'none change: this raises autonomy only' : consumers.length ? consumers.join(', ') : 'none named by the decision']];
   const q = s.question || plan?.question || '';
   const checks = decisionChecklist(A);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
-  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`]);
+  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   if (refusal) facts.push(['Your decision', refusal]);
   if (waiting) facts.push(signerOf(more.caller ?? null));
@@ -713,7 +713,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const arrived = st.events?.find((e) => e.role === 'arrived');
   const at = (t?: string) => localStamp(t);
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
-  return `${L.version || L.digest.slice(0, 19)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`;
+  return `${L.version || L.digest.slice(0, 19)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`;
 }
 
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null } = {}): StageM {
@@ -820,7 +820,7 @@ export function planOf(id: string): ActionPlan | null {
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const facts: [string, string][] = [['Consumers', isRaise(h.type) ? 'none change: this raises autonomy only' : h.consumers?.length ? h.consumers.join(', ') : 'not listed by the decision'], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
+  const facts: [string, string][] = [['Consumers', isRaise(h.type) ? 'none change: this raises autonomy only' : h.consumers?.length ? h.consumers.join(', ') : 'none named by the decision'], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
   if (p.verb === 'approve' && isPromote(h.type)) facts.push(['Approvals', h.question || (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);

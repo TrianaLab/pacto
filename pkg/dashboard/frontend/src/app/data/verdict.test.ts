@@ -71,6 +71,14 @@ describe('the verdict source', () => {
     expect(findingOf(it0('registry.pacto.demo/story/orders', 'readiness', 'error'), { waits: [{ svc: 'orders', ver: '1.4.1', env: 'prod', dim: 'readiness' }] }).waits?.ver).toBe('1.4.1');
   });
 
+  it('r4 C2: a step still ahead of the decision is pending, never a green check', () => {
+    const op = { metadata: { namespace: 'test', name: 'pay-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'pay', actor: { user: 'promoter' } }, status: { phase: 'Held', question: 'Promote?', plan: { toVersion: '1.9.0', verdicts: [] } } };
+    const env = { asOf: '2026-12-11T10:00:00Z', completeness: 'complete', environments: [], moving: [], ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'test', 'prod'], services: 1, provenance: 'declared', source: 'stages', segments: [] }] } as never;
+    const D = decisionOf({ operation: op, actions: ['approve'], environment: 'test' } as never, modelOf(env, null), env, null);
+    expect(D.where.map((x) => [x.name, x.state])).toEqual([['dev', 'ok'], ['test', 'unknown'], ['prod', 'pending']]);
+    expect(D.where[2].sub).toBe('next, once its gate passes');
+  });
+
   it('gives a decision page and its confirm step the same checklist', async () => {
     const op = {
       metadata: { namespace: 'prod', name: 'payments-service-2-2-0' },
