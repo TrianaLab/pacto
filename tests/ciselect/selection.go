@@ -72,13 +72,16 @@ type dashboardMap struct {
 	Full []string `json:"full"`
 	// E2E is the whole dashboard-e2e matrix.
 	E2E []legShard `json:"e2e"`
-	// Routes is every hash route the browser specs open, by its first one or
-	// two path segments: the views that render it (src/views) and the specs
-	// that open it. AnyRoute are the specs that name no route (they follow
-	// the links they find, or walk the layout gate's ROUTES): any route
-	// change runs them.
+	// Routes is every hash route the browser specs open (routeViews): the
+	// areas that render it (src/app/views/<area>) and the specs that open it.
+	// AnyRoute are the specs that name no route (they follow the links they
+	// find): any route change runs them.
 	Routes   map[string]routeSpecs `json:"routes"`
 	AnyRoute []string              `json:"anyRoute"`
+	// Journeys are the use cases of e2e-functional/use-cases.yaml whose routes
+	// each area renders: a change to an area runs their journeys in
+	// dashboard-functional.
+	Journeys map[string][]string `json:"journeys"`
 }
 
 type routeSpecs struct {

@@ -182,7 +182,7 @@ pacto cluster map-groups 9f1c4e2a --issuer https://login.other.example --map ops
 - An issuer counts as refused only after two people are refused within a
   minute, so one bad token never switches a member to the mapping. The mark
   lasts 10 minutes.
-- A `CLUSTER_ISSUER_DIFFERS` item on Needs attention names the members of each
+- A `CLUSTER_ISSUER_DIFFERS` item in Home's Fix list names the members of each
   issuer and who approved the mapping, or the `map-groups` command when no one
   did. `--clear` removes a mapping. `--signer-issuer` picks your signer when
   the hub lists several approver signers.

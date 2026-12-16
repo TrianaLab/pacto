@@ -1,0 +1,35 @@
+# The queue offering: the organization's queue, one per service. It
+# implements the queue interface: its parameter schema is a byte-identical
+# copy of the interface's core, and producers.yaml binds the adapter each
+# environment provisions through (natsJetstream by default). A consumer
+# names it in configurations[].ref with the values the core accepts.
+pactoVersion: "2.6"
+service:
+  name: queue
+  version: 2.1.0
+  offering: queue
+  summary: Durable message queues on NATS JetStream, served from the service's namespace
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/queue:1.1.0
+interfaces:
+  - name: messages
+    type: asyncapi
+    ref: interfaces/messages.yaml
+    visibility: internal
+    guarantees:
+      delivery: at-least-once
+      ordering: per-key
+      retention: 168h
+workload: service
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

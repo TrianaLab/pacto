@@ -1,6 +1,9 @@
 package contract
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"regexp/syntax"
 	"strings"
@@ -75,6 +78,33 @@ func TestLengthBoundsMatchTheRepeats(t *testing.T) {
 	} {
 		if got := c.ok(c.in); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestEveryPatternStaysShallow holds every raw-string pattern compiled in the
+// module's non-test code to the same bound, since any package the WASM demo
+// links compiles its patterns at init in the same WebKit worker.
+func TestEveryPatternStaysShallow(t *testing.T) {
+	lit := regexp.MustCompile("regexp\\.MustCompile\\(`([^`]*)`\\)")
+	for _, dir := range []string{"../../pkg", "../../internal", "../../examples", "../../cmd"} {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			for _, m := range lit.FindAllStringSubmatch(string(b), -1) {
+				if n := patternInsts(t, regexp.MustCompile(m[1])); n > maxPatternInsts {
+					t.Errorf("%s: %s compiles to %d instructions, want at most %d: bound its length in code", p, m[1], n, maxPatternInsts)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

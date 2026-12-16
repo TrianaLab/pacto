@@ -60,7 +60,7 @@ func (r *OperationReconciler) day2(ctx context.Context, op *dv1.Operation, stage
 	case delivery.TypeRotateSecret:
 		// ponytail: the recorder's intent carries claim and key to the
 		// secrets-store adapter, as a provision's plan; no value is ever here.
-		c = conclusion{outcome: delivery.Succeeded, reason: "HandedOff: the rotation of " + p.Key + " of claim " + p.Claim +
+		c = conclusion{outcome: delivery.Succeeded, reason: "HandedOff: the rotation of " + delivery.RotationOf(p, stage.Spec.Service.Name) +
 			" is handed to the secrets-store offering's adapter; no value is recorded"}
 	case delivery.TypeRestart:
 		c, err = r.restart(ctx, op, stage)

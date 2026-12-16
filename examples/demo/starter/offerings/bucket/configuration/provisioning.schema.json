@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bucket",
+  "description": "The common core of an S3-compatible bucket for one service: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "quotaGi": {
+      "type": "integer",
+      "description": "The space the bucket may use in GiB.",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 10,
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}

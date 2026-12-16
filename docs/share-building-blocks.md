@@ -90,8 +90,9 @@ reads it beside `blocks.catalogs`, up to 16 catalogs in all:
 pacto block plan catalog/a --registry ghcr.io/acme --values catalog.yaml
 ```
 
-`catalog.yaml` holds the same four fields. The plan reads the catalog and refuses one whose signature does not
-carry that identity (`BlockSignatureUnverified`). A person publishes it with
+`catalog.yaml` holds `name`, `ref`, `identity` and `issuer`. The plan reads
+the catalog and refuses one whose signature does not carry that identity
+(`BlockSignatureUnverified`). A person publishes it with
 `pacto block publish`. On MCP, call `pacto_block_plan` with
 `{kind: "catalog", name, values}`. Removing it
 (`pacto block plan catalog/a --action delete`) is refused with

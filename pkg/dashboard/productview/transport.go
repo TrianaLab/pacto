@@ -27,8 +27,10 @@ type ProductRef struct {
 	Href string `json:"href"`
 }
 
-// Ref wraps an entity reference with its canonical dashboard href.
+// Ref wraps an entity reference with its canonical dashboard href and a
+// label with no raw identifier (see [fleet.DisplayLabel]).
 func Ref(e fleet.EntityRef) ProductRef {
+	e.Label = fleet.DisplayLabel(e)
 	return ProductRef{EntityRef: e, Href: Entity(e.Kind, e.Key)}
 }
 
@@ -86,12 +88,13 @@ func productEvidencePreview(p fleet.EvidencePreview) ProductEvidencePreview {
 // ProductAttentionItem is a navigable attention row.
 type ProductAttentionItem struct {
 	fleet.AttentionItem
-	Entity ProductRef  `json:"entity"`
-	Caller *ProductRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	Entity   ProductRef  `json:"entity"`
+	Caller   *ProductRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
+	Provider *ProductRef `json:"provider,omitempty" doc:"The provider a dependency item names, by the key the fleet graph uses"`
 }
 
 func productAttentionItem(it fleet.AttentionItem) ProductAttentionItem {
-	return ProductAttentionItem{AttentionItem: it, Entity: Ref(it.Entity), Caller: RefPtr(it.Caller)}
+	return ProductAttentionItem{AttentionItem: it, Entity: Ref(it.Entity), Caller: RefPtr(it.Caller), Provider: RefPtr(it.Provider)}
 }
 
 // ProductAttentionPreview is a bounded preview of attention items.
@@ -610,6 +613,7 @@ type ProductRevisionDetail struct {
 	EvidenceSources ProductRefPreview            `json:"evidenceSources"`
 	Previous        *ProductRef                  `json:"previous,omitempty"`
 	Next            *ProductRef                  `json:"next,omitempty"`
+	CurrentRevision *ProductRef                  `json:"currentRevision,omitempty"`
 	Ownership       *ProductOwnership            `json:"ownership,omitempty"`
 }
 
@@ -626,6 +630,7 @@ func toProductRevisionDetail(d *fleet.RevisionDetailData) *ProductRevisionDetail
 		EvidenceSources:    RefPreview(d.EvidenceSources),
 		Previous:           RefPtr(d.Previous),
 		Next:               RefPtr(d.Next),
+		CurrentRevision:    RefPtr(d.CurrentRevision),
 		Ownership:          productOwnership(d.Ownership),
 	}
 }

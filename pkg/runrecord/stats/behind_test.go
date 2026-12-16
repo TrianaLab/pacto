@@ -244,3 +244,24 @@ func TestMetricNamesHaveOneDefinitionEach(t *testing.T) {
 		}
 	}
 }
+
+// TestBehindChangesIsEveryVerdict: changes lists the newest gate record of
+// each change, clear, blocked and unverified alike: the bars of the verdict
+// figure added up, and exactly what the three verdict metrics list together.
+func TestBehindChangesIsEveryVerdict(t *testing.T) {
+	a := gated(rec(runrecord.KindImpact, "sha256:a", hoursAgo(3)), runrecord.VerdictClear, 0, 0)
+	b := gated(rec(runrecord.KindImpact, "sha256:b", hoursAgo(2)), runrecord.VerdictBlocked, 1, 0)
+	c := gated(rec(runrecord.KindImpact, "sha256:c", hoursAgo(1)), runrecord.VerdictUnverified, 0, 0)
+	s := set(a, b, c)
+	got := ids(behind(t, s, Scope{}, "changes", ""))
+	var each []string
+	for _, m := range []string{"clear", "blocked", "unverified"} {
+		each = append(each, ids(behind(t, s, Scope{}, m, ""))...)
+	}
+	slices.Sort(each)
+	sorted := slices.Clone(got)
+	slices.Sort(sorted)
+	if len(got) != 3 || !slices.Equal(sorted, each) {
+		t.Fatalf("changes = %v, verdicts = %v", got, each)
+	}
+}

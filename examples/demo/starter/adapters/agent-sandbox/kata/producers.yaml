@@ -1,0 +1,12 @@
+# How the kata adapter implements the agent-sandbox interface: the package
+# that installs its Composition, the interface's composite kind it writes,
+# the Composition every provision picks (the interface has no class, so
+# default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/agent-sandbox-kata:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: AgentSandbox}
+classes:
+  default: agent-sandbox-kata
+creates:
+  - {group: extensions.agents.x-k8s.io, kind: SandboxTemplate}
+  - {group: extensions.agents.x-k8s.io, kind: SandboxWarmPool}
+  - {group: networking.k8s.io, kind: NetworkPolicy}

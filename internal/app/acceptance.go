@@ -510,6 +510,10 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	for _, j := range judged {
 		p.Existing = append(p.Existing, j.ForImpact())
 	}
+	if v := r.Vulnerability; v != nil && v.Withdrawn && !liveException(judged, v.ID) {
+		return nil, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability",
+			fmt.Sprintf("%s %s has no exception for %s to withdraw", p.Service, version, v.ID)).WithCLI("pacto fleet affected " + v.ID)
+	}
 	p.Notes = notes
 	if opts.draftOf == "" {
 		p.Drafts, p.DraftsTotal, p.Notes = s.acceptDrafts(ctx, repo, p.Notes)
@@ -545,6 +549,18 @@ func (s *Service) planRecord(ctx context.Context, reg publish.Registry, repo str
 	return nil
 }
 
+// liveException reports whether judged leaves an exception for id: its
+// newest record the owner signed, unexpired and not withdrawn.
+func liveException(judged []delivery.JudgedAcceptance, id string) bool {
+	var js []delivery.JudgedException
+	for _, j := range judged {
+		if x, ok := j.Judged(); ok && x.ID == id {
+			js = append(js, x)
+		}
+	}
+	return len(delivery.NewestExceptions(js)) > 0
+}
+
 // vulnerabilityID is the shape of a vulnerability id an exception names:
 // CVE-…, GHSA-…, a distribution's or a scanner's own id.
 var vulnerabilityID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
@@ -552,19 +568,29 @@ var vulnerabilityID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 // checkException refuses an exception whose id is not an id,
 // whose until date is not after today or more than delivery.MaxExceptionDays ahead
 // of now, or whose reason is empty or over 500 characters.
+//
+// A withdrawal names the id and why, and no until.
 func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 	until, err := time.Parse(time.DateOnly, v.Until)
 	field, msg := "", ""
 	switch {
+	case !vulnerabilityID.MatchString(v.ID) && v.Withdrawn:
+		field, msg = "--withdraw-vulnerability", "name the vulnerability whose exception you withdraw by its id, such as CVE-2026-0001"
 	case !vulnerabilityID.MatchString(v.ID):
 		field, msg = "--accept-vulnerability", "name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
+	case v.Withdrawn && v.Until != "":
+		field, msg = "--until", "a withdrawal ends the exception now: drop --until"
+	case v.Withdrawn:
 	case err != nil:
 		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
 	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
 		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", delivery.MaxExceptionDays, v.Until)
-	case strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500:
-		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
 	default:
+	}
+	if field == "" && (strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500) {
+		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
+	}
+	if field == "" {
 		return nil
 	}
 	return refusal.New(refusal.ArgumentInvalid, field, msg)
@@ -683,6 +709,8 @@ func acceptCommand(opts AcceptOptions, extra string) string {
 		cmd, fields = cmd+" --from-draft "+opts.draftOf, nil
 	case opts.Break != "":
 		cmd += " --break " + opts.Break
+	case opts.Vulnerability != nil && opts.Vulnerability.Withdrawn:
+		cmd += " --withdraw-vulnerability " + opts.Vulnerability.ID + " --reason " + strconv.Quote(opts.Vulnerability.Reason)
 	case opts.Vulnerability != nil:
 		v := opts.Vulnerability
 		cmd += " --accept-vulnerability " + v.ID + " --until " + v.Until + " --reason " + strconv.Quote(v.Reason)
@@ -1130,4 +1158,42 @@ func (s *Service) acceptDrafts(ctx context.Context, repo string, notes []string)
 			OnBehalfOf: d.OnBehalfOf, Asker: d.Asker, Signed: bundle != nil, Intent: d.Record.Intent})
 	}
 	return out, len(ns), notes
+}
+
+// revisionAcceptances reads and judges every acceptance record attached to
+// repo@digest, a bundle of c, for the revision page: ranges and breaks, with
+// why they could not all be read.
+// ponytail: an attested owner is not read here (prov.Check would check this
+// same bundle again) and a break's expiry is not looked up from the
+// provider, so such records read routed or expired; impact judges them in
+// full.
+func (s *Service) revisionAcceptances(prov *ProvenanceChecker) func(ctx context.Context, repo, dgst string, c *contract.Contract) *fleet.RevisionAcceptances {
+	return func(ctx context.Context, repo, dgst string, c *contract.Contract) *fleet.RevisionAcceptances {
+		out := &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}}
+		st := s.ownerRuled(newAcceptanceStore(ctx, s.env(), prov.Trust), nil)
+		judged, notes, err := st.readAcceptances(ctx, acceptanceQuery{Subject: repo + "@" + dgst, Repo: repo,
+			Service: string(fleet.NewServiceKeyDomain(contract.OCIDomain(repo), c.Service.Name)), Version: c.Service.Version,
+			Owner: delivery.DeclaredOwner(c, nil), Contract: c, Wants: func(impact.Acceptance) bool { return false }})
+		switch {
+		case err != nil:
+			out.Unavailable = capReason("The acceptance records could not be read: " + err.Error())
+			return out
+		case slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, AcceptancesTruncated) }):
+			out.Unavailable = fmt.Sprintf("More than %d acceptance records are attached: only the first were read.", delivery.MaxAcceptances)
+		}
+		for _, j := range judged {
+			a := j.ForImpact()
+			v := fleet.RevisionAcceptance{Record: a.Record, State: a.State, Reason: capReason(a.Reason), Signer: a.By, Fields: a.Fields}
+			if !a.SignedAt.IsZero() {
+				v.SignedAt = &a.SignedAt
+			}
+			if a.Break == nil {
+				out.Ranges = append(out.Ranges, v)
+				continue
+			}
+			v.Provider, v.Version = fleet.ServiceKey(a.Break.Provider), a.Break.Version
+			out.Breaks = append(out.Breaks, v)
+		}
+		return out
+	}
 }

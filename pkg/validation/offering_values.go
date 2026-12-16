@@ -220,8 +220,10 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 			}
 			return
 		}
-		if v == nil || !writeOnlyAt(c.doc, at) && !schemax.SensitiveKey(at[len(at)-1]) {
-			return // a null removes a value; it sets no literal
+		_, isString := v.(string)
+		byName := isString && schemax.SensitiveKey(at[len(at)-1])
+		if v == nil || !writeOnlyAt(c.doc, at) && !byName {
+			return // a null removes a value; a number or a flag is no credential by its name (maxContextTokens)
 		}
 		refused[paramKey(at)] = true
 		c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterSensitive, Field: fieldAt(prefix, at),

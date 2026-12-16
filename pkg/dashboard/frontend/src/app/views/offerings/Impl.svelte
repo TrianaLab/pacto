@@ -1,0 +1,27 @@
+<script lang="ts">
+  import Sw from '../../kit/Sw.svelte';
+  import Fold from '../../kit/Fold.svelte';
+  // The offering's How it is built (#600 M15a, CI11; M16 phase 10 and 13b-2): what teams ask for (the canonical interface),
+  // one node per adapter its producers file binds with the environments it serves and what it writes, and each consumer
+  // configuration with a portability mark (portable, or tied to the offering or an adapter, and why). It only reads: the
+  // Offerings page draws it as is, and Build's page of the offering (arrives/ImplEdit) adds the binding editor and the
+  // interface's and each adapter's own actions through act and foot.
+  import type { Snippet } from 'svelte';
+  import { detailHref, plural } from '../../kit/kit.ts';
+  import { confOf, providedBy, type Implementation, type Provided } from '../../data/api/canonical.ts';
+  import Station from '../../kit/Station.svelte';
+
+  let { impl, name, asks = '', act, foot, none }: { impl: Implementation; name: string; asks?: string; act?: Snippet<[Provided]>; foot?: Snippet; none?: Snippet } = $props();
+  const nodes = $derived(providedBy(impl));
+  const P = $derived(impl.portability);
+</script>
+
+<section class="sec" id="off-impl" data-impl="1" aria-labelledby="impl-h"><h2 class="h4" id="impl-h">How it is built <span class="more">1 interface · {plural(nodes.length, 'adapter')} · everyone reads this; {act ? 'only the owner changes it' : 'its owner changes it in Build'}</span></h2>
+  {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
+  <ul class="rows" data-impl-adapters="1">{#each nodes as a (a.key)}{@const c = confOf(a.conf.state)}<li><div class="flow"><Station name="{impl.interface.name}{impl.interface.version ? ` ${impl.interface.version}` : ''}" sub="What teams ask for{asks ? `: ${asks}` : ''}" state={impl.interface.read ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name={a.adapter || a.ref} sub="How it is provided: {a.where}" state={c[0]} /><span class="arrow"></span><Station name={a.target || 'unknown'} sub="Writes" state={a.target ? 'ok' : 'unknown'} /></div>
+    <span class="s" data-bind-at={a.key}>{#if a.conf.reason}<span title="The conformance kit's own words">{a.conf.reason}</span>{/if}{#if act}{a.conf.reason ? ' · ' : ''}{@render act(a)}{/if}</span></li>{:else}<li class="more">{impl.unread ? 'The adapters are unknown.' : 'No adapter is bound yet.'} {@render none?.()}</li>{/each}</ul>
+  <p class="more">Services that ask for <b>{impl.interface.name}</b> get the same thing on every platform; an adapter provides it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'} {@render foot?.()}</p>
+  <div class="folds"><Fold title="Which users could move to another adapter">{#snippet summary()}{P.portable} portable, {P.nonPortable} not portable{/snippet}
+  {#if P.items.length}<ul class="rows" data-portability="1">{#each P.items as c (c.consumer.key + c.configuration)}<li><a class="t1" href={detailHref('svc', c.consumer.label)}>{c.consumer.label}</a><span class="r">{#if c.keysUnread}<Sw status="unknown" word="portability unknown" title={c.keysUnread} />{:else if c.portable}<Sw status="ok" word="portable" />{:else}<Sw status="warn" word="tied to {c.adapters?.length ? c.adapters.join(', ') : name}" title={(c.reasons ?? []).map((r) => `${r.code}: ${r.message}`).join('\n')} />{/if}</span><span class="s">{c.configuration} · asks for {c.via === 'interface' ? `the interface${c.environments?.length ? ` in ${c.environments.join(', ')}` : ''}` : 'the offering'}</span></li>{/each}</ul>
+  {:else}<p class="more">No service uses it yet.</p>{/if}</Fold></div>
+</section>

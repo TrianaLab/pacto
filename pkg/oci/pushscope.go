@@ -44,6 +44,9 @@ const (
 	// imports, one <catalog>-<n> tag each, written through the block
 	// kernel; the kernel's catalog listing reads them beside the trust list.
 	CatalogsRepository = "pacto-catalogs"
+	// AuditIndexRepository holds the signed checkpoints of the dashboard's
+	// Audit log index. Only the dashboard writes it, with a key of its own.
+	AuditIndexRepository = "pacto-audit-index"
 	// SettingsValuesRepository holds the values of the newest verified
 	// settings declaration, tagged values: the operator writes it, and a
 	// GitOps tool that applies Pacto's release reads it (OCIOps). Only the

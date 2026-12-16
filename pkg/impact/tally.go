@@ -95,7 +95,7 @@ func outcomeOf(verdict string, refused bool, effect string) string {
 
 type consumerFact struct {
 	verdict, owner, ownerKey, effect string
-	refused                          bool
+	refused, unseen                  bool
 }
 
 func tallyFacts(facts []consumerFact, event bool) ConsumerTallies {
@@ -103,7 +103,7 @@ func tallyFacts(facts []consumerFact, event bool) ConsumerTallies {
 	byOwner := map[string]*OwnerTally{}
 	var t ConsumerTallies
 	for _, f := range facts {
-		o := outcomeOf(f.verdict, f.refused, f.effect)
+		o := seenOutcome(outcomeOf(f.verdict, f.refused, f.effect), f.unseen)
 		byOutcome[o]++
 		if f.owner == "" {
 			t.NoOwner++
@@ -170,7 +170,7 @@ func (r *Result) tally() {
 func tallyProductConsumers(all []ProductConsumer, event bool) ConsumerTallies {
 	facts := make([]consumerFact, 0, len(all))
 	for _, c := range all {
-		facts = append(facts, consumerFact{verdict: c.CompatibilityVerdict, owner: c.Owner, ownerKey: c.OwnerKey, effect: c.Effect, refused: len(c.Unmet) > 0})
+		facts = append(facts, consumerFact{verdict: c.CompatibilityVerdict, owner: c.Owner, ownerKey: c.OwnerKey, effect: c.Effect, refused: len(c.Unmet) > 0, unseen: c.Unseen})
 	}
 	return tallyFacts(facts, event)
 }

@@ -13,8 +13,9 @@ import (
 )
 
 // pinnedRef is an OCI reference pinned by digest, with or without its
-// scheme and tag.
-var pinnedRef = regexp.MustCompile(`(oci://)?[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})`)
+// scheme and tag. ponytail: the tag is unbounded here (a reference only
+// ever names a valid one), so the pattern stays shallow for the WASM demo.
+var pinnedRef = regexp.MustCompile(`(oci://)?[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]*)?(@sha256:[a-f0-9]{64})`)
 
 // CanonicalDigest is the digest of files, by path, with every OCI
 // reference pinned by digest reduced to @sha256:<hex>: a registry rewrite

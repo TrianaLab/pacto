@@ -111,6 +111,14 @@
       "format": "int64",
       "type": "integer"
     },
+    "PACTO_DASHBOARD_PORTAL_ENTITY_URL": {
+      "description": "The portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}",
+      "type": "string"
+    },
+    "PACTO_DASHBOARD_PORTAL_NAME": {
+      "description": "The organization's portal name, as in Open in \u003cname\u003e on every entity page",
+      "type": "string"
+    },
     "PACTO_DASHBOARD_REGISTRY": {
       "description": "The registry declarations made in the dashboard are published to (\u003chost\u003e/\u003cpath\u003e); without it the dashboard offers no Declare",
       "type": "string"

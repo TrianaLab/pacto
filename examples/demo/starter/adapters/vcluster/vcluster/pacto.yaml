@@ -1,0 +1,35 @@
+# The vcluster adapter of the vcluster interface: vcluster in the
+# environment's namespace, run through Flux, with the Pacto member baseline
+# inside it. It honours every core field and guarantee of the interface and
+# declares no extension.
+pactoVersion: "2.6"
+service:
+  name: vcluster-vcluster
+  version: 1.0.0
+  summary: Virtual clusters run by vcluster in the environment's namespace, with the Pacto member baseline
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/vcluster:1.0.0
+    adapter: vcluster
+state:
+  type: stateful
+  persistence:
+    scope: local
+    durability: persistent
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 100
+      description: What the adapter composes and what the host cluster runs for it

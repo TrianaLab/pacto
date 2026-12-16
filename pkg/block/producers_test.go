@@ -330,3 +330,15 @@ func TestCheckLabelsMissingKey(t *testing.T) {
 		t.Fatalf("an empty wanted value passed: %+v", got)
 	}
 }
+
+// TestEnvironmentOfferingNameIsItsOffering: an environment offering is
+// published as the offering it is, so the offering's repository is its own.
+func TestEnvironmentOfferingNameIsItsOffering(t *testing.T) {
+	repo := repoOf(KindEnvironmentOffering, "reg.io/acme", "pg")
+	reg := (&fakeRegistry{}).add(Block{Ref: pinned(repo), Kind: KindOffering, Name: "pg"})
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindEnvironmentOffering: &fakePlanner{files: observed}}, Registry: reg})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindEnvironmentOffering, Name: "pg", Registry: "reg.io/acme", Start: &Start{Inferred: &Ref{Repo: "reg.io/acme/contrib"}}})
+	if codeOf(err) == refusal.NameTaken {
+		t.Fatal(err)
+	}
+}

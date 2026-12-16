@@ -750,6 +750,8 @@ COVER_PKGS = $$($(COVER_LIST))
 # other package plus the remaining legs. Profiles are per package (no -coverpkg),
 # so each shard with no uncovered statement is the same gate as the whole run.
 # Unset runs everything, as on a laptop.
+# The per-package timeout leaves room above the slowest package under -race
+# (internal/cli, which runs whole commands), so a loaded runner does not fail it.
 ENGINE_SHARD ?=
 ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
 $(error ENGINE_SHARD=$(ENGINE_SHARD): want app, rest or unset)
@@ -767,11 +769,12 @@ ci-test:
 	@echo "==> Running unit tests with race detector and coverage..."
 	@pkgs="$(ENGINE_PKGS)"; \
 	if [ -z "$$pkgs" ]; then echo "    no affected package in this shard: unit tests skipped"; exit 0; fi; \
-	go test -race -timeout 20m $$pkgs -coverprofile=coverage.out || exit 1; \
+	go test -race -timeout 40m $$pkgs -coverprofile=coverage.out || exit 1; \
 	bash scripts/ci/cover-exact.sh coverage.out
 ifneq ($(ENGINE_SHARD),app)
 	@echo "==> Running example tests (no coverage gate)..."
-	@go test -race ./examples/...
+# The demo package alone ran 597 s under -race on a CI runner, against go test's 10 m default.
+	@go test -race -timeout 30m ./examples/...
 	@echo "==> Validating demo contracts (offline, full validator over the closure)..."
 	@$(MAKE) -C examples/demo validate
 endif

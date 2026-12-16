@@ -139,7 +139,7 @@ func (c *envCounts) metrics(lt LeadTime) EnvironmentMetrics {
 
 // environmentMetrics counts the operation entries per environment, joining
 // lead times against history, alphabetically.
-func environmentMetrics(entries, history []Entry) []EnvironmentMetrics {
+func environmentMetrics(entries []Entry, history historyIndex) []EnvironmentMetrics {
 	byEnv := map[string]*envCounts{}
 	var ops []Entry
 	for _, e := range entries {
@@ -185,7 +185,7 @@ type leadSample struct {
 // digest to its Stage, and a publish rerun never moves the start. A promotion
 // that joins nothing, or would lead by a negative or unparsable time, is
 // unjoined. This is the only D7-specific function.
-func leadDurations(ops, history []Entry) map[string]*leadSample {
+func leadDurations(ops []Entry, history historyIndex) map[string]*leadSample {
 	byEnv := map[string]*leadSample{}
 	for _, j := range joinPromotes(ops, history) {
 		env, _, ok := environmentOf(j.op.Record)
@@ -214,7 +214,7 @@ func leadTimeOf(a leadSample) LeadTime {
 }
 
 // leadTimes is the lead time per environment.
-func leadTimes(ops, history []Entry) map[string]LeadTime {
+func leadTimes(ops []Entry, history historyIndex) map[string]LeadTime {
 	out := map[string]LeadTime{}
 	for env, a := range leadDurations(ops, history) {
 		out[env] = leadTimeOf(*a)
@@ -229,7 +229,7 @@ func leadTimes(ops, history []Entry) map[string]LeadTime {
 // whose environments joined nothing is unknown. It does no I/O.
 func LeadTimesIn(set RecordSet, q Query, sc Scope, now time.Time, groups map[string][]string) map[string]LeadTime {
 	sel := selectRecords(set, q, sc, now)
-	byEnv := leadDurations(sel.inWindow, sel.history)
+	byEnv := leadDurations(sel.inWindow, indexHistory(sel.history))
 	out := make(map[string]LeadTime, len(groups))
 	for key, names := range groups {
 		var pooled leadSample
@@ -252,10 +252,22 @@ type promoteJoin struct {
 	lead int64
 }
 
+// historyIndex is the publish and first-promote indexes of the visible
+// history, built once per answer: a fleet's groups each join against it,
+// so grouping stays linear in the records.
+type historyIndex struct {
+	pub   map[string]*Entry
+	first map[string]string
+}
+
+func indexHistory(history []Entry) historyIndex {
+	return historyIndex{pub: publishIndex(history), first: firstPromotes(history)}
+}
+
 // joinPromotes is the first promotions among ops, each joined to its publish
 // in history: the one join leadTimes and Behind share.
-func joinPromotes(ops, history []Entry) []promoteJoin {
-	pub, first := publishIndex(history), firstPromotes(history)
+func joinPromotes(ops []Entry, history historyIndex) []promoteJoin {
+	pub, first := history.pub, history.first
 	var out []promoteJoin
 	for _, e := range ops {
 		key, ok := promoteKey(e.Record)

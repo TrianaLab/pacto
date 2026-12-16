@@ -159,6 +159,20 @@ func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 	}
 }
 
+// TestCheckOfferingValuesNumberIsNoCredentialByName: a key whose name reads
+// as sensitive (maxContextTokens holds "token") with a number or a flag is no
+// credential: only a string literal is refused by its name; a writeOnly field
+// is refused whatever it holds.
+func TestCheckOfferingValuesNumberIsNoCredentialByName(t *testing.T) {
+	schema := decodeSchema(t, `{"type": "object", "additionalProperties": false, "properties": {
+    "maxContextTokens": {"type": "integer"}, "rotateKeys": {"type": "boolean"}, "apiToken": {"type": "string"}}}`)
+	got := BlockFindings(schema, map[string]any{"maxContextTokens": 8192, "rotateKeys": true, "apiToken": "abc"}, nil, nil, nil)
+	want := []wantRefusal{{finding.CodeParameterSensitive, "values.apiToken", nil, nil}}
+	if !reflect.DeepEqual(short(got), want) {
+		t.Fatalf("got %#v\nwant %#v", short(got), want)
+	}
+}
+
 // TestCheckOfferingValuesAcceptsSecretReference: a sensitive field set to
 // a Secret reference is no literal and no violation, a writeOnly object
 // included; a per-environment reference still needs a tunable field, and

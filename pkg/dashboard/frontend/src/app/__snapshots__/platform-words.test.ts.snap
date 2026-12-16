@@ -1,0 +1,24 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lexicon lint > bans exactly these terms 1`] = `
+[
+  "idp /\\bIDPs?\\b/",
+  "hold /\\b(?:hold|holds|holding|held)\\b/i",
+  "needs-you /\\bneeds attention\\b|\\bneeds someone\\b|\\bthings need you\\b/i",
+  "mock /\\bmock-?ups?\\b/i",
+  "release-path /\\brelease (?:paths?|checks?)\\b/i",
+  "confirm-placement /\\bconfirm (?:placement|perf)\\b/i",
+  "break-glass /\\bbreak-?glass\\b/i",
+  "dri /\\bDRIs?\\b/",
+  "successor /\\bsuccessors?\\b/i",
+  "did-for-you /\\bwhat pacto did for you\\b/i",
+  "autonomy /\\bautonomy levels?\\b/i",
+  "explain-cause /\\bexplain cause\\b/i",
+  "digest /sha256:/",
+  "service-account /system:serviceaccount:/",
+  "cli /\\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\\b/",
+  "tool /\\bpacto_[a-z_]+/",
+  "code /\\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\\b/",
+  "gate-id /(?<![\\w.\\/-])pacto\\.(?!(?:ya?ml|lock|json|run)\\b)([a-z][a-zA-Z]*)\\b(?!\\.[a-z])/",
+]
+`;

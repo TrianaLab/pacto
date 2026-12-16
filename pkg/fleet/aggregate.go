@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"sort"
 	"time"
@@ -418,6 +419,9 @@ type EntityAggregate struct {
 	Offerings     []TypeCount `json:"offerings,omitempty"`
 	OfferingTypes int         `json:"offeringTypes,omitempty"`
 	OfferingCount int         `json:"offeringCount"`
+	// AcceptedOfferings counts, on the inferred offering list, the matched
+	// rows a person accepted as a declared offering.
+	AcceptedOfferings int `json:"acceptedOfferings,omitempty" doc:"On the inferred offering list: the matched offerings a person accepted as a declared one"`
 	// OfferingPhases counts the provisioning statuses of every use of the
 	// matched offerings by phase, the sum of each offering's Consumers.Phases;
 	// Unknown is the requests no provider reported a phase for.
@@ -557,8 +561,32 @@ func typeFacet(counts map[string]int) ([]TypeCount, int) {
 // ([serviceOwnerClaims], the rule deriveOwner applies). One walk answers three
 // questions that must never disagree: how the service is partitioned, which owner
 // it ranks under, and which owners are present at all.
-func (q *Query) ownerClaimsOf(s *ServiceRecord) ownerClaimSet {
-	return serviceOwnerClaims(q.snap, s)
+//
+// The set is memoized and shared by every reader of the query, so it comes back
+// as ownerClaims, a read-only view: no caller can change what the next reads.
+func (q *Query) ownerClaimsOf(s *ServiceRecord) ownerClaims {
+	if q.claimsBySvc == nil { // a build-time query (linkExternalClaims) walks a snapshot still changing
+		return ownerClaims{serviceOwnerClaims(q.snap, s)}
+	}
+	return ownerClaims{q.claimsBySvc()[s.Key]}
+}
+
+// ownerClaims is a read-only view of one service's owner claims.
+type ownerClaims struct{ c ownerClaimSet }
+
+func (o ownerClaims) len() int               { return o.c.len() }
+func (o ownerClaims) soleKey() string        { return o.c.soleKey() }
+func (o ownerClaims) hasKey(k string) bool   { return slices.Contains(o.c.keys, k) }
+func (o ownerClaims) keys() iter.Seq[string] { return slices.Values(o.c.keys) }
+
+// buildOwnerClaims is every service's owner claims, read only once built:
+// a caller that needs a set of its own merges into a fresh one.
+func (q *Query) buildOwnerClaims() map[ServiceKey]ownerClaimSet {
+	out := make(map[ServiceKey]ownerClaimSet, len(q.snap.Services))
+	for k, s := range q.snap.Services {
+		out[k] = serviceOwnerClaims(q.snap, s)
+	}
+	return out
 }
 
 // ownershipState classifies a service's declared ownership: how many DISTINCT
@@ -619,6 +647,7 @@ func (q *Query) aggregate(refs []EntityRef, offerings map[string]*offeringFacts)
 	capabilities, provided := map[string]int{}, map[string]int{}
 	byPath := map[string]*OriginCount{}
 	for _, r := range refs {
+		agg.AcceptedOfferings += b2i(r.InferredOffering != nil && r.InferredOffering.AcceptedAs != nil)
 		switch r.Kind {
 		case KindService:
 			if r.Declaration == DeclarationInferred {
@@ -743,10 +772,10 @@ func rankOwners(m map[string]*OwnerCount) ([]OwnerCount, int) {
 
 // tallyOwner buckets one service by its owner claims: the ownership partition, the
 // owner ranking and the non-compliant services no owner row can name.
-func (agg *EntityAggregate) tallyOwner(claims ownerClaimSet, bucket string, s *ServiceRecord, nc bool, byOwner map[string]*OwnerCount, present map[string]bool) {
+func (agg *EntityAggregate) tallyOwner(claims ownerClaims, bucket string, s *ServiceRecord, nc bool, byOwner map[string]*OwnerCount, present map[string]bool) {
 	// Every canonical owner the service names is present in the population,
 	// including the two sides of a dispute — neither of which can rank.
-	for _, k := range claims.keys {
+	for k := range claims.keys() {
 		present[k] = true
 	}
 	agg.Ownership.add(bucket)

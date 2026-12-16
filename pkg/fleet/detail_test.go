@@ -521,6 +521,67 @@ func TestServiceDetailSources(t *testing.T) {
 // count, also when a provider is hidden by permissions, declared under two names
 // or only observed.
 func TestServiceDetailUnresolvedDependencies(t *testing.T) {
+	snap := unresolvedFixture()
+	check := func(name string, q *Query, hidden int) {
+		t.Helper()
+		d, err := q.EntityDetail(KindService, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := d.Service
+		u := s.UnresolvedDependencies.Items
+		if len(u) != 2 || u[0].Ref != "oci://reg/db" || !u[0].External || u[0].Version != "15" || u[1].Ref != "oci://reg/missing" || u[1].External || u[0].From.Key != "a" {
+			t.Errorf("%s: unresolved = %+v", name, u)
+		}
+		if s.HiddenDependencies != hidden || s.Dependencies.Total+s.UnresolvedDependencies.Total+s.HiddenDependencies != s.Summary.DeclaredDependencies || s.Summary.DeclaredDependencies != 3 {
+			t.Errorf("%s: %d + %d + %d != %d", name, s.Dependencies.Total, s.UnresolvedDependencies.Total, s.HiddenDependencies, s.Summary.DeclaredDependencies)
+		}
+	}
+	q := NewQuery(snap)
+	check("visible", q, 0)
+	check("hidden", q.Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil)), 1)
+}
+
+// TestRevisionDetailDependencies: the contract page of a@1 lists what that
+// revision declares, its own unresolved dependencies and the ones the viewer may
+// not see, counted; an older revision names the current one, and both carry the
+// checklist the service page draws.
+func TestRevisionDetailDependencies(t *testing.T) {
+	snap := unresolvedFixture()
+	rev := func(name string, q *Query, key string, hidden int) *RevisionDetailData {
+		t.Helper()
+		d, err := q.EntityDetail(KindRevision, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := d.Revision
+		if key == "a@1" && (r.UnresolvedDependencies.Total != 2 || r.UnresolvedDependencies.Items[0].Ref != "oci://reg/db" || r.UnresolvedDependencies.Items[0].External) {
+			t.Errorf("%s: revision unresolved = %+v", name, r.UnresolvedDependencies)
+		}
+		if r.HiddenDependencies != hidden {
+			t.Errorf("%s: revision hidden = %d, want %d", name, r.HiddenDependencies, hidden)
+		}
+		return r
+	}
+	q := NewQuery(snap)
+	// No target names a revision, so the newest known (a@2) is current: a@1
+	// names it, a@2 names none.
+	old := rev("visible", q, "a@1", 0)
+	if old.Current || old.CurrentRevision == nil || old.CurrentRevision.Key != "a@2" {
+		t.Errorf("current of a@1 = %v %+v", old.Current, old.CurrentRevision)
+	}
+	if c := old.ContractCompleteness; c == nil || len(c.Sections) != len(contract.SectionNames()) {
+		t.Errorf("completeness of a@1 = %+v", c)
+	}
+	if cur := rev("visible", q, "a@2", 0); !cur.Current || cur.CurrentRevision != nil {
+		t.Errorf("current of a@2 = %v %+v", cur.Current, cur.CurrentRevision)
+	}
+	rev("hidden", q.Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil)), "a@1", 1)
+}
+
+// unresolvedFixture is service a with two revisions declaring resolved,
+// unresolved, external and hidden dependencies, and an observed-only call.
+func unresolvedFixture() *FleetSnapshot {
 	a, b, c := ServiceKey("a"), ServiceKey("b"), ServiceKey("c")
 	dep := func(rev, to string, mut func(*Relationship)) Relationship {
 		r := Relationship{FromService: a, FromRevision: RevisionKey(rev), To: to, RequestedRef: to, Type: RelationshipDependency, Provenance: ProvenanceDeclared}
@@ -528,15 +589,15 @@ func TestServiceDetailUnresolvedDependencies(t *testing.T) {
 		return r
 	}
 	ext := func(r *Relationship) { r.External, r.Version = true, "15" }
-	snap := &FleetSnapshot{
+	return &FleetSnapshot{
 		Services: map[ServiceKey]*ServiceRecord{
 			a: {Key: a, Name: "a", Revisions: []RevisionKey{"a@1", "a@2"}, Targets: []TargetKey{"ta"}},
 			b: {Key: b, Name: "b", Targets: []TargetKey{"tb"}},
 			c: {Key: c, Name: "c", Targets: []TargetKey{"tc"}},
 		},
 		Revisions: map[RevisionKey]*ContractRevision{
-			"a@1": {Key: "a@1", Service: "a", ServiceKey: a, Version: "1.0.0"},
-			"a@2": {Key: "a@2", Service: "a", ServiceKey: a, Version: "2.0.0"},
+			"a@1": {Key: "a@1", Service: "a", ServiceKey: a, Version: "1.0.0", Contract: &contract.Contract{}},
+			"a@2": {Key: "a@2", Service: "a", ServiceKey: a, Version: "2.0.0", Contract: &contract.Contract{}},
 		},
 		Targets: map[TargetKey]*TargetRecord{
 			"ta": {Key: "ta", Name: "a", Kind: SourceKindKubernetes, Scope: "shop", ServiceKey: a},
@@ -556,24 +617,18 @@ func TestServiceDetailUnresolvedDependencies(t *testing.T) {
 			{FromService: a, ToService: c, To: "c", Type: RelationshipDependency, Provenance: ProvenanceObserved},
 		},
 	}
-	check := func(name string, q *Query, hidden int) {
-		t.Helper()
-		d, err := q.EntityDetail(KindService, "a")
-		if err != nil {
-			t.Fatal(err)
-		}
-		s := d.Service
-		u := s.UnresolvedDependencies.Items
-		if len(u) != 2 || u[0].Ref != "oci://reg/db" || !u[0].External || u[0].Version != "15" || u[1].Ref != "oci://reg/missing" || u[1].External || u[0].From.Key != "a" {
-			t.Errorf("%s: unresolved = %+v", name, u)
-		}
-		if s.HiddenDependencies != hidden || s.Dependencies.Total+s.UnresolvedDependencies.Total+s.HiddenDependencies != s.Summary.DeclaredDependencies || s.Summary.DeclaredDependencies != 3 {
-			t.Errorf("%s: %d + %d + %d != %d", name, s.Dependencies.Total, s.UnresolvedDependencies.Total, s.HiddenDependencies, s.Summary.DeclaredDependencies)
-		}
+}
+
+// TestUnresolvedDependencyIdentity: an external dependency names the external
+// system it joins, read from the first declaring revision that knows it.
+func TestUnresolvedDependencyIdentity(t *testing.T) {
+	rel := func(ext ExternalKey) Relationship {
+		return Relationship{To: "db", External: true, ToExternal: ext, Type: RelationshipDependency, Provenance: ProvenanceDeclared}
 	}
-	q := NewQuery(snap)
-	check("visible", q, 0)
-	check("hidden", q.Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil)), 1)
+	got := unresolvedDependencyItems(EntityRef{Key: "a"}, []Relationship{rel(""), rel("postgres"), rel("other")})
+	if got.Total != 1 || got.Items[0].Identity != "postgres" {
+		t.Fatalf("unresolved = %+v", got)
+	}
 }
 
 func TestRevisionEntityRefFetchedAt(t *testing.T) {
@@ -1245,4 +1300,45 @@ func TestRevisionEntityCapabilityCarriesCheck(t *testing.T) {
 	if chk := items[1].Check; chk == nil || chk.State != ExtensionCovered || chk.Producer != "acme-backup" || !chk.CountsTowardStatus {
 		t.Errorf("check = %+v", chk)
 	}
+}
+
+// TestEntityDetail_ServiceDeploymentsCarryWhatRuns proves each target of a
+// service detail says the version it runs, how that revision was linked and its
+// findings, so the service page reads "1.0.0 · exact digest match" per target
+// without one target read each.
+func TestEntityDetail_ServiceDeploymentsCarryWhatRuns(t *testing.T) {
+	q := productFleet(t)
+	alpha, err := q.EntityDetail(KindService, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exact := false
+	for _, d := range alpha.Service.Deployments.Items {
+		if d.Running == nil {
+			t.Fatalf("deployment %s carries no running facts", d.Key)
+		}
+		if d.Running.Match == "exact" {
+			exact = true
+			if d.Running.Version != "1.0.0" {
+				t.Errorf("exact deployment %s version = %q, want 1.0.0", d.Key, d.Running.Version)
+			}
+		}
+	}
+	if !exact {
+		t.Error("alpha must run one exact-linked target")
+	}
+	beta, err := q.EntityDetail(KindService, "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := beta.Service.Findings.Items[0]
+	for _, d := range beta.Service.Deployments.Items {
+		if d.Key == want.Entity.Key {
+			if d.Running.Findings != 1 || d.Running.FirstFinding != string(want.Finding.Code) {
+				t.Errorf("deployment %s running = %+v, want 1 finding %s", d.Key, d.Running, want.Finding.Code)
+			}
+			return
+		}
+	}
+	t.Errorf("no deployment of beta is %s", want.Entity.Key)
 }

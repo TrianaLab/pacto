@@ -36,8 +36,8 @@ func TestDemoNewsletterOwnerAttested(t *testing.T) {
 	if s == nil {
 		t.Fatal("newsletter-service is not in the fleet")
 	}
-	if s.OwnerProvenance != fleet.OwnerProvenanceAttested || s.Owner.Team != "team-growth" {
-		t.Errorf("owner = %+v (%s), want team-growth attested", s.Owner, s.OwnerProvenance)
+	if s.OwnerProvenance != fleet.OwnerProvenanceAttested || s.Owner.Team != "growth-team" {
+		t.Errorf("owner = %+v (%s), want growth-team attested", s.Owner, s.OwnerProvenance)
 	}
 	if !strings.Contains(s.OwnerSource, "catalog-info.yaml") {
 		t.Errorf("owner source = %q, want it to name catalog-info.yaml", s.OwnerSource)

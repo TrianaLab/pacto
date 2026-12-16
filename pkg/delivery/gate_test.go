@@ -479,3 +479,10 @@ func TestGatesReadAnAnswerOverOneMiBAsUnknown(t *testing.T) {
 		t.Fatalf("an answer over 1 MiB: %+v", v)
 	}
 }
+
+// mira and http verdicts carry no signature: both providers are advisors.
+func TestUnsignedProvidersAreAdvisors(t *testing.T) {
+	for _, p := range []advisor{Mira{}, Webhook{}} {
+		p.advisory()
+	}
+}

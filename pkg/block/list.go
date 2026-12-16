@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -169,14 +167,15 @@ func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Cat
 	}
 	page, err := k.listRegistry(ctx, ListQuery{Kind: KindCatalog, Registry: q.Registry, Visible: q.Visible, Limit: MaxCatalogs})
 	if r, ok := refusal.As(err); ok && r.Code == refusal.NoRegistry {
+		// ponytail: catalogs are imported under the installation's registry; with none named only the trust list's are read
 		return out, ""
 	}
 	if err != nil {
 		return out, "the imported catalogs could not be read, so their entries are unknown: " + err.Error()
 	}
 	for _, b := range page.Blocks {
-		var c Catalog
-		if yaml.Unmarshal(b.Files[catalogFile], &c) != nil || c.validate() != nil || slices.ContainsFunc(out, func(x Catalog) bool { return x.Name == c.Name }) {
+		c, err := ParseCatalog(b.Values())
+		if err != nil || slices.ContainsFunc(out, func(x Catalog) bool { return x.Name == c.Name }) {
 			continue
 		}
 		if len(out) == MaxCatalogs {
@@ -186,9 +185,6 @@ func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Cat
 	}
 	return out, page.Partial
 }
-
-// catalogFile is the file a listed catalog block carries its values in.
-const catalogFile = "catalog.yaml"
 
 // ParseCatalog reads a catalog block's values: the trust list's entry it
 // adds, refused as the trust list refuses one nobody could judge by.

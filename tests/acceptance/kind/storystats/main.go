@@ -36,7 +36,8 @@ import (
 
 // kindStages are the Stages delivery-demo.sh creates, per service, by
 // namespace with each one's upstream (TestKindTopologyMatchesHarness reads
-// the script).
+// the script). checkout's preview Stage (preview_move) is left out: it
+// exists only to hold one change in flight, so it has no history to seed.
 var kindStages = map[string]map[string]string{
 	"payments":  {story.Test: "artifact", story.Prod: "stage:test/payments", "prod-eu": "stage:test/payments"},
 	"checkout":  {story.Test: "artifact", story.Prod: "stage:test/checkout"},

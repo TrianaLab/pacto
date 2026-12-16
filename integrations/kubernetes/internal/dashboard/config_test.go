@@ -238,3 +238,28 @@ func TestConfigRefusesSignClientWithoutIssuer(t *testing.T) {
 		t.Fatalf("a sign client without a redirect URL: %v", err)
 	}
 }
+
+// TestValidateImageAndResourceErrors (R2.5, operator-11) pins the dashboard's
+// image and resource errors verbatim: component.Workload words them for every
+// managed workload.
+func TestValidateImageAndResourceErrors(t *testing.T) {
+	for _, tc := range []struct {
+		cfg  Config
+		want string
+	}{
+		{Config{Enabled: true, Image: "r/dashboard:latest", Namespace: "ns"}, "dashboard image must not use 'latest' tag: r/dashboard:latest"},
+		{Config{Enabled: true, Image: "r/dashboard", Namespace: "ns"}, "dashboard image must not use 'latest' tag: r/dashboard"},
+		{Config{Enabled: true, Image: "r/dashboard:v1", Namespace: "ns", Resources: ResourcesConfig{MemoryRequest: "not-a-quantity"}}, ""},
+	} {
+		err := tc.cfg.Validate()
+		if err == nil {
+			t.Fatalf("%+v validated", tc.cfg)
+		}
+		if tc.want == "" {
+			tc.want = (ResourcesConfig{MemoryRequest: "not-a-quantity"}).Validate("dashboard").Error()
+		}
+		if err.Error() != tc.want {
+			t.Errorf("Validate() = %q, want %q", err, tc.want)
+		}
+	}
+}

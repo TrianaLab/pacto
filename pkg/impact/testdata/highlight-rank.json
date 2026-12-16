@@ -4,6 +4,7 @@
   {"name": "refused while compatible", "compatibilityVerdict": "compatible", "unmet": [{"guarantee": "delivery"}], "rank": 1},
   {"name": "refused while unknown", "compatibilityVerdict": "unknown", "unmet": [{"guarantee": "delivery"}], "rank": 1},
   {"name": "unknown", "compatibilityVerdict": "unknown", "rank": 2},
+  {"name": "compatible on a cluster Pacto cannot see", "compatibilityVerdict": "compatible", "unseen": true, "rank": 2},
   {"name": "no verdict", "compatibilityVerdict": "", "rank": 2},
   {"name": "unrecognised verdict", "compatibilityVerdict": "maybe", "rank": 2},
   {"name": "compatible", "compatibilityVerdict": "compatible", "rank": 3}

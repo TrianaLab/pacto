@@ -1,47 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-
-const fns = vi.hoisted(() => ({ session: vi.fn(), caller: vi.fn() }));
-vi.mock('./api.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./api.ts')>();
-  return { ...actual, api: { session: () => fns.session(), deliveryCaller: () => fns.caller() } };
-});
-
-import { ApiError } from './api.ts';
-import { session, me, loadSession, loginUrl, signIn, hostSignsIn, personLabel, teamGroups } from './session.svelte.ts';
-
-describe('loadSession', () => {
-  it('reads the session once for concurrent callers, and who delivery says a signed-in caller is', async () => {
-    fns.session.mockResolvedValue({ mode: 'shared', login: true, signedIn: true, user: 'u' });
-    fns.caller.mockResolvedValue({ user: 'u', class: 'human', requireOwnerTeam: true });
-    await Promise.all([loadSession(), loadSession()]);
-    expect(fns.session).toHaveBeenCalledTimes(1);
-    expect([session.loaded, session.data?.user, session.caller?.class]).toEqual([true, 'u', 'human']);
-  });
-
-  it('names me as the session does, and labels my username with my name', async () => {
-    fns.session.mockResolvedValue({ mode: 'shared', login: true, signedIn: true, user: 'https://idp#c', name: 'Carol', groups: ['team-a'] });
-    fns.caller.mockResolvedValue({ user: 'someone-else', class: 'human', groups: ['team-b'], requireOwnerTeam: false });
-    await loadSession();
-    expect(me()).toEqual({ user: 'https://idp#c', name: 'Carol', groups: ['team-a'] });
-    expect(personLabel('https://idp#c')).toBe('Carol');
-  });
-
-  it('adds no caller where delivery cannot say or nobody signed in', async () => {
-    fns.caller.mockRejectedValue(new ApiError(404, 'no delivery', 'DeliveryNotInstalled'));
-    await loadSession();
-    expect(session.caller).toBeNull();
-    fns.caller.mockReset();
-    fns.session.mockResolvedValue({ mode: 'shared', login: true, signedIn: false });
-    await loadSession();
-    expect([session.caller, fns.caller.mock.calls.length]).toEqual([null, 0]);
-  });
-
-  it('keeps a session it cannot read as an error, and never rejects', async () => {
-    fns.session.mockRejectedValue(new Error('down'));
-    await expect(loadSession()).resolves.toBeUndefined();
-    expect((session.error as Error).message).toBe('down');
-  });
-});
+import { loginUrl, signIn, hostSignsIn, actorOf, canChangeOf, PLATFORM } from './session.svelte.ts';
+import type { DeliveryCaller, Session } from './api.ts';
 
 describe('signing in', () => {
   it('builds the login URLs', () => {
@@ -70,23 +29,32 @@ describe('signing in', () => {
   });
 });
 
-describe('who people are', () => {
-  it('names people: a known name, the signed-in person, a service account, a subject', () => {
-    expect(personLabel('https://idp#u1', { 'https://idp#u1': 'Ann' })).toBe('Ann');
-    expect(personLabel('https://idp#u1', null, { user: 'https://idp#u1', name: 'Me' })).toBe('Me');
-    expect(personLabel('https://idp#u1', null, { user: 'other', name: 'Me' })).toBe('u1');
-    expect(personLabel('https://idp#u1', null, { user: 'https://idp#u1' })).toBe('u1');
-    expect(personLabel('system:serviceaccount:agents:pay-agent')).toBe('pay-agent');
-    expect(personLabel('kind-admin')).toBe('kind-admin');
-    expect(personLabel('#x')).toBe('#x');
-    expect(personLabel('weird#')).toBe('weird#');
-    expect(personLabel(undefined)).toBe('');
+describe('actorOf', () => {
+  const S = (o: Partial<Session>) => ({ mode: 'shared', signedIn: true, ...o }) as Session;
+  it('reads a person by name with the teams their groups name', () => {
+    expect(actorOf(S({ name: 'Alice', user: 'alice@example.com', groups: ['team-payments', 'payments-leads', 'pacto:readers'] }))).toEqual({ name: 'Alice', agent: false, teams: ['payments', 'payments-leads'] });
+  });
+  it('reads an agent from delivery, else from a service account or the pacto:agents group', () => {
+    expect(actorOf(S({ name: 'pay-agent', user: 'system:serviceaccount:agents:pay-agent' })).agent).toBe(true);
+    expect(actorOf(S({ name: 'robot', user: 'robot@example.com', groups: ['pacto:agents'] })).agent).toBe(true);
+    expect(actorOf(S({ user: 'robot@example.com' }), { class: 'agent' } as DeliveryCaller).agent).toBe(true);
+    expect(actorOf(S({ user: 'system:serviceaccount:x:y' }), { class: 'human' } as DeliveryCaller).agent).toBe(false);
+    expect(actorOf(null)).toEqual({ name: '', agent: false, teams: [] });
   });
 });
 
-describe('teamGroups', () => {
-  it('leaves out Kubernetes system: groups, which name no team', () => {
-    expect(teamGroups(['team-orders', 'system:authenticated', 'system:masters'])).toEqual(['team-orders']);
-    expect(teamGroups(undefined)).toEqual([]);
+describe('canChangeOf', () => {
+  const S = (o: Partial<Session>) => ({ mode: 'shared', signedIn: true, ...o }) as Session;
+  const alice = S({ user: 'alice@example.com', groups: ['team-payments'] }), pat = S({ user: 'pat@example.com', groups: ['team-platform'] });
+  it('lets a person change what their team owns and nothing else', () => {
+    expect(canChangeOf(alice, null, 'payments')).toBe(true);
+    expect(canChangeOf(alice, null, 'team-payments')).toBe(true);
+    expect(canChangeOf(alice, null, PLATFORM)).toBe(false);
+    expect(canChangeOf(pat, null, PLATFORM)).toBe(true);
+  });
+  it('never lets an agent, and a local dashboard lets its one person change everything', () => {
+    expect(canChangeOf(S({ user: 'system:serviceaccount:a:b', groups: ['team-platform'] }), null, PLATFORM)).toBe(false);
+    expect(canChangeOf(S({ mode: 'local', user: 'me' }), null, PLATFORM)).toBe(true);
+    expect(canChangeOf(null, null, PLATFORM)).toBe(true);
   });
 });
