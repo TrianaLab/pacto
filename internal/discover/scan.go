@@ -172,7 +172,7 @@ func (sc *Scan) dir(p, rel, name string) error {
 			return fs.SkipDir
 		}
 	}
-	if slices.Contains(sc.Charts, ".") && (rel == "templates" || rel == "charts" || rel == "crds") {
+	if chartInternal(p) {
 		return fs.SkipDir
 	}
 	return nil
