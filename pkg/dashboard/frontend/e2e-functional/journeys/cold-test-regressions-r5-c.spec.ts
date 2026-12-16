@@ -3,7 +3,7 @@
 // findings, next steps apart from problems, sentences from the diff, why a gateway's team does not sign, and the service
 // page's Uses with the strip's severity.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, LIVE } from './lib';
+import { test, expect, open, view, settled, publishes, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
@@ -11,6 +11,8 @@ const pal = async (page: Page, offering: string) => { await view(page).locator('
 // payments-webhooks: team payments (Alice), runs in test and prod; fee-calculator: team payments, depends on postgresql ^16.0.0
 const SVC = 'payments-webhooks', FEE = 'fee-calculator';
 const build = (svc: string) => `#/build/service/${svc}?env=test`;
+// in-page navigation: the demo's engine keeps what was published only while the tab lives
+const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
 const review = async (page: Page) => { await view(page).locator('[data-cf-review]').click(); const d = page.locator('[data-cf-drawer]'); await expect(d.locator('[data-cf-verdict]')).toBeVisible({ timeout: 20_000 }); return d; };
 // fee-calculator's postgresql, with one setting changed
 const editPg = async (page: Page) => {
@@ -188,5 +190,46 @@ test.describe('UC-SERVICE-BUILD', () => {
     await named(page, SVC).focus(); await page.keyboard.press('Enter');
     await named(page, 'bookings-search').focus(); await page.keyboard.press('Enter');
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`bookings-search runs only in dev and staging and ${SVC} in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run bookings-search in test and prod.`, { timeout: 15_000 });
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 rule b: after a publish the builder, the service page and Delivery name the same next step with the same link', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await pal(page, 'cache');
+    const d = await review(page);
+    await publishes(page, d.locator('[data-cf-publish]'));
+    const res = view(page).locator('[data-cf-next]');
+    await expect(res).toBeVisible({ timeout: 30_000 });
+    // a person approves every change of payments-webhooks: once the promoter asks, the result names that decision
+    await expect(res, 'the builder names the decision that delivers it').toHaveAttribute('title', /^Next: approve \d+\.\d+\.\d+ into test\.$/, { timeout: 60_000 });
+    const href = (await res.getAttribute('href'))!, text = (await res.getAttribute('title'))!, act = (await res.innerText()).replace(/^Next: /, '');
+    expect(text, 'the builder names the next step').toMatch(/^Next: /);
+    for (const [where, h] of [['the service page', `#/services/${SVC}`], ['Delivery', '#/delivery/published']] as const) {
+      await go(page, h);
+      const n = view(page).locator('[data-next-step]').filter({ hasText: text });
+      await expect(n, `${where} says the same next step`).toHaveCount(1, { timeout: 20_000 });
+      await expect(n.locator('[data-next-act]'), `${where} links to the same place with the same words`).toHaveAttribute('href', href);
+      await expect(n.locator('[data-next-act]')).toHaveText(act);
+    }
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r4 C3 r5 C6: the decision page, the service page and the Stage list the same gates for one change', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    // the service page's ladder strip: the gates on the step into prod, where a change of payments-webhooks waits
+    const chip = view(page).locator('.svc-lad .lad-gate').last();
+    await expect(chip).toBeVisible({ timeout: 20_000 });
+    const gates = (await chip.getAttribute('data-gates'))!.split(' '), count = (await chip.getAttribute('data-checks'))!;
+    expect(gates.length, 'more than one gate applies').toBeGreaterThan(1);
+    await expect(chip, 'its words count the same gates').toContainText(`${gates.length} checks`);
+    await view(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
+    await expect(view(page).locator('h1')).toHaveText(/ to prod$/, { timeout: 20_000 });
+    const list = (p: Page) => view(p).locator('.checklist');
+    await expect(list(page).locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });
+    expect(await list(page).locator('[data-check]').evaluateAll((L) => L.map((x) => x.getAttribute('data-check'))), 'the decision lists the gates the strip counts').toEqual(gates);
+    await expect(list(page).locator('[data-checks]'), 'under the same count').toHaveAttribute('data-checks', count);
+    await go(page, `#/stages/${SVC}/prod`);
+    await expect(list(page).locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });
+    expect(await list(page).locator('[data-check]').evaluateAll((L) => L.map((x) => x.getAttribute('data-check'))), 'the Stage lists the same gates').toEqual(gates);
+    await expect(list(page).locator('[data-checks]')).toHaveAttribute('data-checks', count);
+    await expect(list(page).locator('[data-tri]').first(), 'each with its result').toHaveAttribute('data-tri', /OK|Problem|Can't tell/);
   });
 });
