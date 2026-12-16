@@ -44,15 +44,25 @@
   var KEPT = "pacto.demo.writes";
   var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
   function keptBuild() { return new URL(scriptURL).search; }
-  function keptWrites() {
+  function kept() {
     try {
       var v = JSON.parse(window.localStorage.getItem(KEPT) || "null");
-      return v && v.build === keptBuild() && Array.isArray(v.writes) ? v.writes : [];
-    } catch (e) { return []; }
+      return v && v.build === keptBuild() ? v : null;
+    } catch (e) { return null; }
+  }
+  function keptWrites() { var v = kept(); return v && Array.isArray(v.writes) ? v.writes : []; }
+  // keptStart is when this browser first opened this build of the demo, kept beside the writes (cold test 5 B3): the
+  // engine stamps the ends of its environments and its seeded records from it, so a reload never moves an end.
+  function keptStart() {
+    var v = kept();
+    if (v && v.start > 0) { return v.start; }
+    var start = Date.now();
+    try { window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: start, writes: keptWrites() })); } catch (e) { /* storage off: this load's start */ }
+    return start;
   }
   function keepWrite(w) {
     if (storyMode || !WRITES.test(w.path.split("?")[0])) { return; }
-    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
+    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
   }
   // The dashboard says it beside every publish (kit/ChangeFlow.svelte): the one place this copy lives.
   window.__pactoKeepsWrites = storyMode ? "" : "This demo keeps your changes in this browser.";
@@ -95,8 +105,9 @@
   if (org) { engineURL.searchParams.set("org", org); }
   var scale = new URLSearchParams(window.location.search).get("scale"); // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
-  // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart).
-  if (storyMode) { engineURL.searchParams.set("story", "0"); }
+  // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
+  // only the dashboard hands over the kept start (engine.js, __pactoStart).
+  if (storyMode) { engineURL.searchParams.set("story", "0"); } else { engineURL.searchParams.set("start", String(keptStart())); }
   var worker;
   var down = false;
   var calls = {};
@@ -235,6 +246,8 @@
     var headers = {};
     new Headers(isRequest ? input.headers : undefined).forEach(function (v, k) { headers[k] = v; });
     new Headers(init.headers || {}).forEach(function (v, k) { headers[k] = v; });
+    // x-pacto-at: when the person made a write, kept with it, so its replay leaves the same stamps (cold test 5 B3, M10)
+    if (method !== "GET" && method !== "HEAD") { headers["x-pacto-at"] = String(Date.now()); }
     if (down) { restartEngine(); }
     return window.__pactoReady
       .then(function () { return bodyPromise; })

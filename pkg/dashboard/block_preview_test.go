@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -77,6 +78,23 @@ func TestBlockPreviewRoute(t *testing.T) {
 	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}}, http.StatusServiceUnavailable, nil)
 	if len(w.got) != 0 {
 		t.Fatalf("a refused preview published %+v", w.got)
+	}
+}
+
+// TestBlockPreviewOnTheServerClock: a preview starts on the server's clock,
+// so the same start run again (a demo replaying its writes) names the same
+// environment with the same end (r5 B3).
+func TestBlockPreviewOnTheServerClock(t *testing.T) {
+	at := time.Date(2026, 12, 16, 4, 48, 0, 0, time.UTC)
+	q := vclusterFleet(t)
+	base := serveOptions(t, Options{Fleet: fleetOf(q), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}),
+		BlockWrites: &fakeBlockWriter{}, Now: func() time.Time { return at }})
+	in := BlockPreviewInput{Changes: []BlockPublishInput{{BlockChangeInput: BlockChangeInput{Kind: "service", Name: "invoices", Edit: map[string]any{"summary": "s"}}, IntentDigest: "sha256:i"}}}
+	var a, b block.Preview
+	postJSON(t, base+"/api/block/preview", in, http.StatusOK, &a)
+	postJSON(t, base+"/api/block/preview", in, http.StatusOK, &b)
+	if a.Environment != b.Environment || a.Expires != "2026-12-16T08:48:00Z" || b.Expires != a.Expires {
+		t.Fatalf("%+v %+v", a, b)
 	}
 }
 

@@ -2,7 +2,7 @@ package block
 
 import (
 	"cmp"
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"maps"
 	"path"
@@ -56,11 +56,17 @@ var previewVersion = regexp.MustCompile(`-preview\.([a-z0-9]{1,16})(?:\.([1-9][0
 // previewExpires is the edit field an extend sets.
 const previewExpires = "set_environment_expires"
 
-// NewPreviewID is a fresh preview id, 8 hex digits.
-func NewPreviewID() string {
-	b := make([]byte, 4)
-	_, _ = rand.Read(b) // crypto/rand never fails on supported platforms
-	return hex.EncodeToString(b)
+// PreviewID is the id of the preview of the reviewed plans started at now,
+// 8 hex digits: made once from what runs and when it started, so the same
+// start read or run again (a host that replays its writes) names the same
+// preview, and its environment, revisions and end never change.
+func PreviewID(reviewed []Plan, now time.Time) string {
+	h := sha256.New()
+	h.Write([]byte(now.UTC().Format(time.RFC3339Nano)))
+	for _, p := range reviewed {
+		h.Write([]byte("\n" + p.IntentDigest))
+	}
+	return hex.EncodeToString(h.Sum(nil))[:8]
 }
 
 // PreviewEnvironment is the name of preview id's environment.
@@ -265,7 +271,7 @@ type Preview struct {
 // first failure stops the rest.
 func RunPreview(reviewed []Plan, o contract.EnvironmentOffering, ttl time.Duration, set string, now time.Time,
 	plan func(i int, c Change) (Plan, error), publish func(i int, p Plan) (Ref, error)) (Preview, error) {
-	id := NewPreviewID()
+	id := PreviewID(reviewed, now)
 	entry, err := PreviewEntry(id, o, ttl, now)
 	if err != nil {
 		return Preview{}, err

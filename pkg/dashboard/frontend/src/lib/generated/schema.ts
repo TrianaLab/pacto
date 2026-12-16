@@ -9691,6 +9691,8 @@ export interface components {
             configuration?: string;
             /** @enum {string} */
             kind: "service" | "offering";
+            /** @description For a service: the namespace a target that runs it reports, where its status and logs are read; empty while none does */
+            namespace?: string;
             /** @description The service the preview runs */
             service: string;
             /**

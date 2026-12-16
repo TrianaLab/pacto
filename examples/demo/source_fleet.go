@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"maps"
+	"strconv"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -55,6 +56,41 @@ var demoDetected []byte
 
 // demoNow is the clock the fleet snapshot is built against.
 func demoNow() time.Time { return demoClock }
+
+// demoStart is when this browser first opened the demo: boot.js keeps it beside the writes it replays and hands it to
+// the engine (main_wasm.go), demoClock when it keeps none. Every end the demo's own environments declare, the story's
+// records and the seeded Audit log are stamped from it, so a reload never moves an end or a record (cold test 5 B3).
+var demoStart = demoClock
+
+// startOf is the start boot.js kept, Unix milliseconds as text, to the second; def when it kept none.
+func startOf(ms string, def time.Time) time.Time {
+	if n, err := strconv.ParseInt(ms, 10, 64); err == nil && n > 0 {
+		return time.UnixMilli(n).UTC().Truncate(time.Second)
+	}
+	return def
+}
+
+// writeClock is when the write being served was made: boot.js sends that time with a write, and again when it replays
+// the write into a new engine; zero between writes.
+var writeClock time.Time
+
+// writeNow is when the write being served was made, else now. Every stamp a write leaves reads it (its Audit log
+// record, a preview's id and end), so a replayed write leaves the stamps it left the first time (cold test 5 B3, M10).
+func writeNow() time.Time {
+	if !writeClock.IsZero() {
+		return writeClock
+	}
+	return time.Now()
+}
+
+// atWrite runs fn as the write made at ms, Unix milliseconds (0 or less: now). The engine serves one request at a time.
+func atWrite(ms int64, fn func()) {
+	if ms > 0 {
+		writeClock = time.UnixMilli(ms).UTC()
+		defer func() { writeClock = time.Time{} }()
+	}
+	fn()
+}
 
 // prodClusterID is the kube-system UID of the demo's production cluster.
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"

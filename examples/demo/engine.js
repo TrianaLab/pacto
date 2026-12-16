@@ -16,7 +16,8 @@
 // for every profile; org= and scale= ride along the same way. A story=k (the
 // story's boot) is handed over as __pactoStoryStart the same way: the engine
 // then runs the story's requests only up to k, and op "story" runs the rest as
-// the story reaches them (__pactoStory).
+// the story reaches them (__pactoStory). A start=<ms> (boot.js keptStart) is
+// handed over as __pactoStart the same way.
 "use strict";
 
 var query = new URLSearchParams(self.location.search);
@@ -28,6 +29,8 @@ query.delete("cluster");
 query.delete("org");
 self.__pactoStoryStart = query.get("story") || "";
 query.delete("story");
+self.__pactoStart = query.get("start") || ""; // when this browser first opened the demo (boot.js keptStart)
+query.delete("start");
 var v = query.toString() ? "?" + query.toString() : "";
 importScripts("wasm_exec.js" + v);
 

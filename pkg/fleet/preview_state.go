@@ -36,6 +36,7 @@ type PreviewBox struct {
 	State         string `json:"state" enum:"ready,provisioning,failed,unknown" doc:"Observed: ready, provisioning or failed as the fleet reads it; unknown when it cannot tell"`
 	Why           string `json:"why,omitempty" doc:"Why the box is not ready, in words"`
 	URL           string `json:"url,omitempty" doc:"For a route: the address its declared host serves"`
+	Namespace     string `json:"namespace,omitempty" doc:"For a service: the namespace a target that runs it reports, where its status and logs are read; empty while none does"`
 }
 
 // PreviewConnection is one connection between two boxes of a preview: a
@@ -192,6 +193,7 @@ func serviceBox(rev *ContractRevision, targets []*TargetRecord, env *Provisionin
 	}
 	b.State, b.Why = BoxReady, ""
 	for _, t := range mine {
+		b.Namespace = cmp.Or(b.Namespace, t.Scope)
 		s, why := targetBox(t, rev.Digest)
 		if boxRank[s] > boxRank[b.State] {
 			b.State, b.Why = s, why
