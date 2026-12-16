@@ -1,4 +1,7 @@
 {
+  "docs/stylesheets/extra.css": {
+    "scale-unlimited/declaration-strict-value": 64
+  },
   "src/app/kit/Focus.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },

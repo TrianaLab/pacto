@@ -79,6 +79,17 @@ jobs:
               - 'pkg/dashboard/frontend/playwright.docs-site.config.ts'
               - 'pkg/dashboard/frontend/e2e/serve.py'
               - 'pkg/dashboard/frontend/package.json'
+              # The site's tokens and fonts are generated from the dashboard's
+              # (make docs-tokens), and the docs style ratchet runs from there, so a
+              # token, font or style-gate change re-runs this gate.
+              - 'pkg/dashboard/frontend/src/app/styles/tokens.css'
+              - 'pkg/dashboard/frontend/src/app/assets/*.woff2'
+              - 'pkg/dashboard/frontend/public/licenses/ibm-plex-OFL.md'
+              - 'pkg/dashboard/frontend/scripts/gen-docs-tokens.mjs'
+              - 'pkg/dashboard/frontend/scripts/stylelint-ratchet.mjs'
+              - 'pkg/dashboard/frontend/stylelint.config.mjs'
+              - 'pkg/dashboard/frontend/stylelint.docs.config.mjs'
+              - 'pkg/dashboard/frontend/stylelint-allowlist.json'
               - 'pkg/dashboard/frontend/package-lock.json'
               - 'Makefile'
               - 'ci.mk'
@@ -194,6 +205,13 @@ jobs:
       # docs-lint, so the gate holds even if this step is removed.
       - name: Documentation quality gate
         run: make docs-lint
+      # Tokens only on the docs site: extra.css may hold no raw colour and only
+      # fewer raw values than its listed count (stylelint-allowlist.json), and
+      # never more than the base branch lists. The same ratchet runs in ci-ui.
+      - name: Docs style ratchet
+        run: |
+          make pkg/dashboard/frontend/node_modules/mermaid/dist/mermaid.min.js
+          cd pkg/dashboard/frontend && node scripts/stylelint-ratchet.mjs --base origin/main
       # Full documentation gate: regenerate + zero-drift + strict build + validate
       # every fenced contract / CR example / flag / chart / artifact coordinate, and
       # prove docs-generate is deterministic (twice = no diff). See docs_check.py.

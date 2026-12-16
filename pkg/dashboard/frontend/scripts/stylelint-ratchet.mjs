@@ -9,6 +9,9 @@
 // `git show`: a count above the base's, or a file or rule the base does not list, fails. That catches a hand edit to
 // the JSON, which the per-run check above cannot see. A change to stylelint.config.mjs (a rule added, a property made
 // strict) skips this comparison once, since its new baseline is written by hand and read by the reviewer.
+//
+// The docs site (section 6.6): docs/stylesheets/extra.css is linted with stylelint.docs.config.mjs and listed in the
+// same file under its repository path, so the same ratchet and base comparison hold it.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
@@ -16,20 +19,22 @@ import stylelint from 'stylelint';
 
 const LIST = new URL('../stylelint-allowlist.json', import.meta.url);
 const root = new URL('..', import.meta.url).pathname;
+const repo = new URL('../../../../', import.meta.url).pathname;
 const allow = JSON.parse(readFileSync(LIST, 'utf8'));
 const write = process.argv.includes('--write');
 const baseAt = process.argv.indexOf('--base');
 const base = baseAt > 0 ? process.argv[baseAt + 1] : '';
 
-const { results } = await stylelint.lint({ files: 'src/**/*.{css,svelte}', cwd: root });
+const dash = await stylelint.lint({ files: 'src/**/*.{css,svelte}', cwd: root });
+const docs = await stylelint.lint({ files: `${repo}docs/stylesheets/extra.css`, configFile: `${root}stylelint.docs.config.mjs` });
 const found = {};
 const warnings = {};
-for (const r of results) {
+for (const [r, from] of [...dash.results.map((x) => [x, root]), ...docs.results.map((x) => [x, repo])]) {
   if (r.parseErrors?.length || r.invalidOptionWarnings?.length) {
     console.error(r.source, r.parseErrors, r.invalidOptionWarnings);
     process.exitCode = 1;
   }
-  const rel = relative(root, r.source);
+  const rel = relative(from, r.source);
   for (const w of r.warnings) {
     (found[rel] ??= {})[w.rule] = (found[rel][w.rule] ?? 0) + 1;
     (warnings[rel] ??= []).push(w);
@@ -68,10 +73,10 @@ if (base) {
     git('fetch', '--no-tags', '--depth=1', remote, `+refs/heads/${branch.join('/')}:refs/remotes/${base}`);
   }
   const show = (f) => { try { return git('show', `${base}:./${f}`); } catch { return null; } };
-  const baseConfig = show('stylelint.config.mjs');
   const baseList = show('stylelint-allowlist.json');
-  if (baseConfig !== readFileSync(new URL('../stylelint.config.mjs', import.meta.url), 'utf8') || baseList === null) {
-    console.log(`stylelint ratchet: stylelint.config.mjs differs from ${base}; the base comparison waits for the new baseline to land`);
+  const changed = ['stylelint.config.mjs', 'stylelint.docs.config.mjs'].filter((f) => show(f) !== readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
+  if (changed.length || baseList === null) {
+    console.log(`stylelint ratchet: ${changed.join(' and ') || 'the allowlist'} ${changed.length > 1 ? 'differ' : 'differs'} from ${base}; the base comparison waits for the new baseline to land`);
   } else {
     const was = JSON.parse(baseList);
     let grown = 0;
