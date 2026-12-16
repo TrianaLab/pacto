@@ -8,6 +8,11 @@ export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred'
 export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
+// addDataHref is the one way to add a database, a cache or a bucket to a service: its builder, the palette filtered
+// (the Data section, the data box page and search all open it, cold test 5 C1)
+export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc)}?edit=1&find=database`;
+// domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
+export const domainName = (d?: string | null) => d || 'no domain';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
@@ -46,7 +51,11 @@ export function limitWords(code: string): string {
   return w ? w[0].toUpperCase() + w.slice(1) : code;
 }
 
-export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
+// decisionHref: one decision's page. Two environments can hold operations of the same name (test and prod each propose
+// payments-webhooks-promote-…), so the address names the namespace too and never turns into the other one (cold test 4 C2).
+export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
+// wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
+export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○' };
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
@@ -191,3 +200,6 @@ export function contactLine(cs: { type?: string; value?: string; purpose?: strin
 }
 // an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });
+
+// offWhy is the first reason an action cannot run, or '' when it can: each rule is [blocks, why]. kit/Act shows it.
+export const offWhy = (...rules: [unknown, string][]): string => rules.find(([b]) => b)?.[1] ?? '';

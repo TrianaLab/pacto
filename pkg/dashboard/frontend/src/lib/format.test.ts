@@ -49,6 +49,8 @@ describe('actorWord', () => {
   it('names a service account as the agent it is and leaves a person alone', () => {
     expect(actorWord('system:serviceaccount:agents:pay-agent')).toBe('pay-agent (agent)');
     expect(actorWord('alice@example.com')).toBe('alice@example.com');
+    // Pacto's own controllers read as Pacto, never as an agent named after their service account (r4 M12)
+    expect(actorWord('system:serviceaccount:pacto-system:pacto-operator-delivery')).toBe('Pacto');
     expect(actorWord('verified by keyless system:serviceaccount:agents:pay-agent on behalf of dana')).toBe('verified by keyless pay-agent (agent) on behalf of dana');
   });
 });

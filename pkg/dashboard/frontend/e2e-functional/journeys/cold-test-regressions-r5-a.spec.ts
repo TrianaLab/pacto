@@ -107,7 +107,7 @@ test.describe('cold test round 5, lane A', () => {
     await expect(row).toHaveCount(1, { timeout: 30_000 });
     await expect(row, 'Delivery says the same end').toContainText(`expires ${first.end}`);
     const href = (await row.locator('[data-tmp-canvas]').getAttribute('href')) ?? '';
-    expect(href).toContain(`/build/service/${SVC}?`);
+    expect(href).toContain(`#/services/${SVC}?edit=1&`);
     // the link in a new page reopens the same preview on its service
     const again = await context.newPage();
     await go(again, href);

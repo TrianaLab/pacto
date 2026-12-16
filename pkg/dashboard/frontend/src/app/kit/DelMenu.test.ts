@@ -37,6 +37,9 @@ describe('kit DelMenu', () => {
     expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0' });
     document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
     await settle();
+    expect(publish, 'nothing publishes before the confirm').not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('[data-del-confirm="retire-mgp:go-http"]')!.click();
+    await settle();
     expect(publish).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0', intentDigest: 'sha256:i' });
     expect(read).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Retired go-http. The change is published.');
@@ -50,6 +53,8 @@ describe('kit DelMenu', () => {
     g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
     await settle();
     document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-del-confirm="retire-mgp:go-http"]')!.click();
     await settle();
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2'));
   });
@@ -68,14 +73,18 @@ describe('kit DelMenu', () => {
     expect(rn.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-17T08:00:00Z' }] } });
     expect(ex.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-10T08:00:00Z' }] } });
     expect(dl.change).toEqual({ kind: 'service', name: 'orders', edit: { remove_environments: ['pr-1'] } });
+    // r5 leftover: the expiry copy says what happens in plain words, never 'the promoter'
+    expect([rn, ex, dl].flatMap((x) => x.uses ?? []).join(' ')).not.toMatch(/promoter/i);
     expect(cliOf(dl.change!)).toBe(`pacto block plan service/orders --set remove_environments='["pr-1"]'`);
     // the plan the kernel answers is what the dialog says: a destructive delete asks a person before it applies
-    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'] } as never);
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'], needsPersonWhy: 'it deletes a stateful offering, which only a person decides' } as never);
     const g = await show([rn, ex, dl] as never);
     g.querySelector<HTMLButtonElement>('[data-del="delete:orders:pr-1"]')!.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(dl.change);
-    expect(document.querySelector('[role=dialog]')?.textContent).toContain('a person clears DestructiveNeedsPerson');
+    // cold test 5 C13: in the catalog's words, never the code
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('Only a person approves this: it deletes a stateful offering, which only a person decides.');
+    expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('DestructiveNeedsPerson');
   });
 
   it('Remove from the fleet shows the person\'s own command, as Approve does (#600 M15p)', async () => {
@@ -121,6 +130,35 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
     await settle();
     expect(document.querySelector('[data-del-note]')!.textContent).toBe('When 0.1.0 is the only version of trial, retiring it removes the service trial: it leaves the fleet, search and the builder. The Audit log keeps its records.');
+  });
+
+  it('cold test 5 C13 and r4 M14: the step shown is the step highlighted, Confirm is a real step and Remove service lands on Home', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/trial:0.1.0', draft: false } as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+    location.hash = '#/services/trial';
+    const g = await show(svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1));
+    g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
+    await settle();
+    const step = () => document.querySelector('.del-steps [aria-current=step]')?.textContent;
+    expect(step(), 'the plan is done and its impact is shown').toBe('Impact');
+    document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
+    await settle();
+    expect(step()).toBe('Confirm');
+    expect(publish).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-del-ask]')!.textContent).toContain('trial');
+    document.querySelector<HTMLButtonElement>('[data-del-back]')!.click();
+    await settle();
+    expect(step(), 'Back returns to the impact').toBe('Impact');
+    document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-del-confirm]')!.click();
+    await settle();
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(location.hash, 'never left open over Service not found').toBe('#/');
+    expect(ui.dialog).toBeNull();
+    expect(ui.toast).toContain('Removed trial.');
+    location.hash = '';
   });
 
   it('the only published version reads Remove service and says the service goes (cold test 4, B4)', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, asksRestore } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, asksRestore, restoreTarget } from './palette.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
@@ -129,5 +129,18 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
     for (const q of ['restore', 'recover', 'point in time', 'snapshot', 'restore database', 'last backup']) expect(titles(q).some((t) => t.includes('of subscriptions')), q).toBe(true);
     for (const q of ['restore', 'recover', 'Back up', 'backup', 'snapshot', 'point in time']) expect(asksRestore(q), q).toBe(true);
     expect(asksRestore('payments')).toBe(false);
+  });
+});
+
+// cold test 4 M11: another team's service brings only its delivery, never Change or Add; cold test 5 C1: a restore search
+// names its service besides the verb
+describe('svcCommands and restoreTarget', () => {
+  it('offers Change, Add and Preview only on a service the person may change', () => {
+    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Deliver gw']);
+    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Preview a change to mine', 'Deliver mine']);
+  });
+  it('reads the service a restore search names', () => {
+    expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
+    expect(restoreTarget('back up orders')).toBe('orders');
   });
 });

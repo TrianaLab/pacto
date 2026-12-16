@@ -136,6 +136,8 @@ func TestEditMinVersionTable(t *testing.T) {
 		{"file-less environment", EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", NoFile: true}},
 			AddDependencies: []DependencyInput{{Name: "a", Ref: "oci://r/a"}}}, "2.6"},
 		{"external dependency", EditInput{AddDependencies: []DependencyInput{{Name: "model", External: true, Version: "v1"}}}, "2.1"},
+		{"interface port", EditInput{AddInterfaces: []InterfaceInput{{Name: "api", Type: "openapi", Port: 8080}}}, "2.5"},
+		{"interface", EditInput{AddInterfaces: []InterfaceInput{{Name: "api", Type: "openapi"}}}, ""},
 		{"ranged dependency", EditInput{AddDependencies: []DependencyInput{{Name: "a", Ref: "oci://r/a", Compatibility: "^1.0.0"}}}, ""},
 	} {
 		if got := editMinVersion(tc.input); got != tc.want {

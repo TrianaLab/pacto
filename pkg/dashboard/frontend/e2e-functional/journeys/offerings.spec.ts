@@ -36,7 +36,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await c.click(view(page).locator(`[data-request="${OFFER}"]`));
     await expect(page, 'Request opens Build a service with the offering to add').toHaveURL(/#\/build\/service\?add=postgresql/);
     await view(page).locator('[data-cb-pick]').fill(NO_PG); // a name that names a service opens its builder as it is typed
-    await expect(page).toHaveURL(new RegExp(`#/build/service/${NO_PG}`));
+    await expect(page).toHaveURL(new RegExp(`#/services/${NO_PG}\\?edit=1`));
     await expect(view(page).locator(`.cb-room .iso-n[data-name^="${OFFER}"]`), 'the offering is added at once').toBeVisible({ timeout: 30_000 });
     // what the app receives opens on request from the connection listed under Your changes (cold test 2 M2)
     await c.click(view(page).locator(`[data-cb-conn="${NO_PG} uses ${OFFER}"]`));
@@ -52,7 +52,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(pub).toBeEnabled({ timeout: 15_000 });
     await expect(pub, 'the button names the offering').toHaveText(`Publish ${OFFER} for ${NO_PG}`);
     await c.click(pub); await signInAgain(page);
-    await expect(view(page).locator('[data-cb-msg]'), 'the service and its version are named').toContainText(new RegExp(`${NO_PG} \\d+\\.\\d+\\.\\d+ published`), { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-bar]'), 'the service and its version are named, once').toContainText(new RegExp(`${NO_PG} \\d+\\.\\d+\\.\\d+ (is )?published`), { timeout: 30_000 });
     await c.click(view(page).locator(`[data-cb-follow-off="${OFFER}"]`));
     await expect(page, 'the result has its own address').toHaveURL(new RegExp(`#/offerings/requests/${NO_PG}\\.${OFFER}`), { timeout: 15_000 });
     await expect(view(page).locator('.rq-steps li')).toHaveText(['Requested', 'Approved', 'Creating', 'Ready']);

@@ -14,6 +14,7 @@ import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
 import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
+import { personLine } from '../errors.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
@@ -66,7 +67,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
       ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
     impact: p.grade ? `graded ${p.grade} against what is published` : '',
     why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
-    facts: [['Intent digest', p.intentDigest ?? ''], ...(p.needsPerson?.length ? [['Needs a person', p.needsPerson.join(', ')] as [string, string]] : [])],
+    facts: [['Intent digest', p.intentDigest ?? ''], ...(personLine(p) ? [['Needs a person', personLine(p)] as [string, string]] : [])],
     refused: r ? `${r.code}: ${r.message}` : undefined,
   };
 }

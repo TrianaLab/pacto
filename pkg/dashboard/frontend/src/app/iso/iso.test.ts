@@ -96,6 +96,9 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.map((n) => n.kind).sort()).toEqual(['owner', 'service', 'service', 'service']);
     expect(sc.nodes.find((n) => n.name === 'orders')!.state).toBe('unknown');
     expect(sc.plats.map((p) => p.label)).not.toContain('Providers');
+    // r5 M4: the caption says what is drawn in plain words, never '4 models on 2 platforms'
+    expect(sc.note).not.toMatch(/model|platform/);
+    expect(sc.note).toMatch(/^Each box is a service, team, offering or environment: 4 boxes in \d+ groups?\./);
   });
   it('draws the offerings it consumes and who provides them', () => {
     const sc = neighbourhood(svc({ claims: [{ offering: 'postgresql', provider: 'pg-operator', phase: 'unknown', required: true, compatibility: '' }] }));
@@ -159,7 +162,7 @@ describe('the scenes on real data', () => {
     const d = isoDlv(env as never, 'checkout', targets);
     expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default', gates: {} }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
     expect(d.rows.map((r) => r.env)).toEqual(['staging', 'production']);
-    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no promoter here/);
+    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no Stage of checkout here/);
     // an approved change on its way is rolling out; one that waits for a person is not
     const mv = (environment: string, state: string, service = 'checkout') => ({ service, environment, state });
     expect(isoDlv({ ...env, moving: [mv('production', 'moving'), mv('staging', 'waiting'), mv('production', 'verifying'), mv('dev', 'moving', 'ledger')] } as never, 'checkout', targets).rolling).toEqual(['production']);

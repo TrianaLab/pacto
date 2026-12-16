@@ -20,6 +20,8 @@ export type DelItem = {
   ask?: string;
   // note: what the removal takes away that its label does not say, said before the person confirms (cold test 4, B4)
   note?: string;
+  // away: where the person lands once the removal took the page's subject away (Remove service lands on Home)
+  away?: string;
 };
 
 // delOwner: the team that may remove these items (owner, a service's team); unset, items a service's team removes
@@ -45,7 +47,7 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
   // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
   // version), never a count of every consumer
   const gone = `it leaves the fleet, search and the builder. The Audit log keeps its records.`;
-  if (version && revisions === 1) it.push({ key: `retire:${name}@${version}`, label: `${VERB.remove} service`, verb: VERB.remove, kind: 'service', name, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `${version} is the only version of ${name}, so this retires it and removes the service ${name}: ${gone}` });
+  if (version && revisions === 1) it.push({ key: `retire:${name}@${version}`, label: `${VERB.remove} service`, verb: VERB.remove, kind: 'service', name, uses: [], usesLabel: 'Consumers', away: '#/', change: { kind: 'service', name, action: 'retire', version }, note: `${version} is the only version of ${name}, so this retires it and removes the service ${name}: ${gone}` });
   else if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `When ${version} is the only version of ${name}, retiring it removes the service ${name}: ${gone}` });
   it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
   // two requests of one offering (a configuration and a dependency on postgresql) are two items, keyed apart by the request
@@ -79,9 +81,9 @@ export function tempEnvItems(svc: string, env: string, now = new Date(), days = 
     what: `${verb.toLowerCase()} the temporary environment ${env} of ${svc}`, change: { kind: 'service', name: svc, edit: { set_environment_expires: [{ name: env, expires: when }] } } });
   return [
     move('Renew', later, [`it expires ${words(later)} instead`, `${svc} gets a new version with that expiry`]),
-    move('Expire', at(now), ['it expires now, and the promoter retires it', `${svc} gets a new version with that expiry`]),
+    move('Expire', at(now), ['it expires now, and Pacto removes what runs in it', `${svc} gets a new version with that expiry`]),
     { key: `delete:${svc}:${env}`, label: 'Delete', short: 'Delete', verb: 'Delete', kind: 'temporary environment', name, usesLabel: 'Impact', what: `delete the temporary environment ${env} of ${svc}`,
-      uses: ['the entry and its values file leave the contract', 'the promoter retires what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
+      uses: ['the entry and its values file leave the contract', 'Pacto removes what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
   ];
 }
 

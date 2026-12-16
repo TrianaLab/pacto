@@ -210,7 +210,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const theirs = room(page).locator(`.iso-e[data-key$=":${SVC}"]`).first();
     test.skip(!(await theirs.count()), 'nothing calls it');
     await theirs.focus(); await page.keyboard.press('Enter');
-    await expect(view(page).locator('[data-cb-theirs]')).toContainText('to change it, build');
+    await expect(view(page).locator('[data-cb-theirs]')).toContainText('to change it, edit');
   });
 
   test('[UC-SERVICE-BUILD] happy: a neighbour links to its own builder', async ({ page }) => {
@@ -220,8 +220,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const name = (await n.getAttribute('data-name'))!;
     await n.click();
     await view(page).locator(`[data-cb-open-builder="${name}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`#/build/service/${name}`));
-    await expect(view(page).locator('h1')).toHaveText(`Build ${name}`);
+    await expect(page).toHaveURL(new RegExp(`#/services/${name}\\?edit=1`));
+    await expect(view(page).locator('h1')).toHaveText(`Editing ${name}`);
   });
 
   test('[UC-SERVICE-BUILD] happy: drag a block anywhere, nudge it with the arrows, keep it across a reload and Tidy up; nothing to publish', async ({ page }) => {
@@ -347,10 +347,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     const gp = view(page).locator('[data-cb-start="golden-path"]').first();
     await expect(gp).toBeVisible();
     await c.click(gp);
-    await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^Build /);
-    await view(page).locator('[data-cb-name-input]').fill('e2e-gp-svc'); await view(page).locator('[data-cb-name-input]').press('Tab');
-    await view(page).locator('[data-cb-owner]').fill('payments'); await view(page).locator('[data-cb-owner]').press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Build e2e-gp-svc');
+    await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^Editing /);
+    await view(page).locator('[name="svc.name"]').fill('e2e-gp-svc'); await view(page).locator('[name="svc.name"]').press('Tab');
+    await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
+    await expect(view(page).locator('h1')).toHaveText('Editing e2e-gp-svc');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Create service e2e-gp-svc from a golden path');
@@ -363,7 +363,7 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: cold test 3 lane J a new service deleted from the builder leaves no read waiting: it says so and offers the next step', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await expect(view(page).locator('h1')).toHaveText('Build payments-new-service');
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service');
     await view(page).locator('[data-cb-remove]').click();
     const side = view(page).locator('.cb-side');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-new-service was deleted.');
@@ -379,8 +379,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const go = async (hash: string) => { await page.evaluate((h) => { location.hash = h; }, hash); await settled(page); };
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await view(page).locator('[data-cb-name-input]').fill(NAME); await view(page).locator('[data-cb-name-input]').press('Tab');
-    await view(page).locator('[data-cb-owner]').fill('payments'); await view(page).locator('[data-cb-owner]').press('Tab');
+    await view(page).locator('[name="svc.name"]').fill(NAME); await view(page).locator('[name="svc.name"]').press('Tab');
+    await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -394,13 +394,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg, 'nobody uses it, so the retire plans with no refusal').toContainText('Nothing uses it.', { timeout: 15_000 });
     await expect(dlg.locator('[role=alert]'), 'no VersionInUse for a consumer that does not exist').toHaveCount(0);
-    await publishes(page, dlg.locator('[data-act-del]:enabled'));
     // cold test 4 B4: its only version, so the menu item is Remove service and its dialog says the service goes
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg.locator('[data-del-note]')).toContainText(`removes the service ${NAME}`);
-    await expect(dlg.locator('[role=status]').last()).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
-    await expect(page.locator('#dlg-root .dlg'), 'one dialog: the removal never opens a second confirm').toHaveCount(1);
-    await page.keyboard.press('Escape');
+    // cold test 5 C13: Confirm is a step of the same dialog, and the removal lands on Home with what it did
+    await dlg.locator('[data-act-del]:enabled').click();
+    await publishes(page, dlg.locator('[data-del-confirm]'));
+    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
+    await expect(page.locator('#dlg-root .dlg'), 'the dialog closes once it lands on Home').toHaveCount(0);
     await go(`#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);
     await expect(page.getByText(`Reading ${NAME}`)).toHaveCount(0);
@@ -425,7 +426,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pick]').dispatchEvent('change');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('No published service is called no-such-service-e2e');
     await view(page).locator('[data-cb-pick]').fill(SVC); // a name that names a service opens its builder as it is typed
-    await expect(page).toHaveURL(new RegExp(`#/build/service/${SVC}`));    // a link to a preview that ended says so, in plain words
+    await expect(page).toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1`));    // a link to a preview that ended says so, in plain words
     await open(page, `#/build/service?env=${ENV}&preview=preview-gone-e2e`);
     await expect(view(page).locator('[data-cb-pverr]')).toContainText('has ended or was discarded');
   });
@@ -537,7 +538,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
     // cold test 3, C8: the review button and its reason come from the same check: closed, the reason beside it, no code
     await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a field is empty').toBeDisabled();
-    await expect(view(page).locator('[data-cf-blocked]'), 'and says why beside it').toContainText(/needs its host/);
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item with its parts
     await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
@@ -581,17 +582,17 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: B7 an empty name says so at the field and keeps the draft; C10 a golden-path draft is named after it and owned by your team', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="golden-path"]').first().click();
-    const name = view(page).locator('[data-cb-name-input]');
+    const name = view(page).locator('[name="svc.name"]');
     await expect(name, 'the name takes the focus').toBeFocused();
     await expect(name, 'named after the team and the template, never svc').toHaveValue(/^payments-/);
-    await expect(view(page).locator('[data-cb-owner]'), 'owned by your team').toHaveValue('payments');
+    await expect(view(page).locator('[name="svc.owner"]'), 'owned by your team').toHaveValue('payments');
     const was = await name.inputValue();
     await name.fill(''); await name.press('Tab');
     await expect(view(page).locator('[data-cb-name-err]')).toContainText('Give it a name');
-    await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`Build ${was}`);
+    await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`Editing ${was}`);
     await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
     await name.fill('payments-notify'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Build payments-notify');
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-notify');
     // M18: the status line says the new name, and Tab from the name never lands on Remove
     await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-notify');
     expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-cb-remove')), 'Remove is later in the tab order').toBe(false);
@@ -646,13 +647,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row, 'the Data row says the version is not delivered').toContainText(/backup \S+.*not delivered to \w+ yet/, { timeout: 20_000 });
+    await expect(row, 'the Data row says the version is not delivered').toContainText(/with backup.*not delivered to \w+ yet/, { timeout: 20_000 });
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
     await row.locator('a.t1').click();
     const b = view(page).locator('[data-db-backups]');
     await expect(b.locator('[data-db-deliver]')).toHaveText(/^Deliver \S+ to \w+ first$/, { timeout: 20_000 });
-    await expect(b.locator('[data-db-deliver]')).toHaveAttribute('href', new RegExp(`^#/stages/${SVC}/\\w+$`));
+    // the decision waiting for that version when one waits (r4 C1), else the Stage page
+    await expect(b.locator('[data-db-deliver]')).toHaveAttribute('href', new RegExp(`^#/(stages/${SVC}/\\w+|delivery/decisions/\\S+)$`));
     await expect(b.locator('[data-db-backup-now]')).toBeDisabled();
     await expect(b.locator('[data-db-restore]')).toBeDisabled();
     await expect(b.locator('[data-db-range]'), 'no range of another database').toHaveCount(0);
@@ -689,7 +691,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const use = view(page).locator('[data-svc-usetmpl]');
     test.skip(!(await use.count()), 'the demo shows no template page for http-service');
     await use.click();
-    await expect(view(page).locator('[data-cb-name-input]')).toHaveValue(/http-service/, { timeout: 20_000 });
+    await expect(view(page).locator('[name="svc.name"]')).toHaveValue(/http-service/, { timeout: 20_000 });
   });
 
   test('[UC-SERVICE-BUILD] edge: B5 Add a database finds the databases, scrolls the editor into view with the search in focus, and an empty search says so with Clear', async ({ page }) => {
@@ -798,7 +800,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // C10: Try in a temporary environment is a primary action beside Change, never under More
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
     await expect(t).toHaveText('Try in a temporary environment');
-    await expect(t).toHaveAttribute('href', `#/services/${SVC}?edit=1&try=1`);
+    await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);
     await expect(view(page).locator('[data-cb-pq]'), 'where a change starts').toBeFocused({ timeout: 10_000 });

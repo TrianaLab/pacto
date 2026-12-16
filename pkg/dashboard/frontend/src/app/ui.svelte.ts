@@ -10,8 +10,9 @@ export type CodeSpec = { title: string; ref: string; digest?: string; cmd: strin
 export type AgentTool = [tool: string, what: string, scope: string];
 export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string };
 
-// a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it
-export type SignInReq = { hash: string; fresh: boolean; done?: (ok: boolean) => void };
+// a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
+// why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
+export type SignInReq = { hash: string; fresh: boolean; done?: (ok: boolean) => void; why?: string; from?: Element | null };
 export type Dialog =
   | { kind: 'help' }
   | { kind: 'glossary'; term?: string }
@@ -26,7 +27,8 @@ export type Dialog =
 // act is the toast of an action just confirmed, with its Undo
 // drill is true while Home's drill (?drill=) covers the page: the shell behind it is inert, as under a dialog
 // tx is what the toast is about (ToastOpt): its link, its button and the state it describes
-export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; tx: ToastOpt; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, drill: false, toast: '', tx: {}, act: null });
+// signin: a publish's sign-in drawn inside the dialog or drawer (host) whose control asked for it
+export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; tx: ToastOpt; act: { msg: string; id: string } | null; signin: { req: SignInReq; host: HTMLElement } | null }>({ dialog: null, palette: false, drill: false, toast: '', tx: {}, act: null, signin: null });
 
 // The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every

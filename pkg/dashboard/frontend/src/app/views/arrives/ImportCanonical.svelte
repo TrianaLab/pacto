@@ -1,6 +1,6 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
-  import { refusalOf } from '../../data/errors.ts';
+  import { refusalOf, personLine } from '../../data/errors.ts';
   // Import an interface or an adapter (#600 M15b, the create cell of each): another installation's published block,
   // copied into your registry by digest (POST /api/block/plan with start import, the same call pacto_block_plan makes).
   // The kernel pins the reference, judges its signer against the publishers you trust for the kind and runs its suite
@@ -45,7 +45,7 @@
     <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>
   {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
-  {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}. Publishing writes it as you.</p>{/if}
+  {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''} Publishing writes it as you.</p>{/if}
   <p class="more mono">{cli}</p>
   <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-icpub="1" disabled={busy} onclick={publish}>Import</button>{:else if !done}<button type="button" class="btn primary" data-icplan="1" disabled={busy || !ref.trim()} onclick={preview}>{ref.trim() ? 'Plan the import' : 'Name a reference first'}</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

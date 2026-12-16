@@ -3006,6 +3006,8 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
+            needsPersonWhy?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
@@ -5674,6 +5676,8 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
+            needsPersonWhy?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */

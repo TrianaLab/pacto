@@ -4,10 +4,10 @@
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
 import { pack, blocks, nameUnits, ladderStack, kindOfOffering, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
-import { detailHref, withQ, complianceTone, plural } from '../kit/kit.ts';
+import { detailHref, withQ, complianceTone, plural, domainName } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import type { Gate } from '../data/api/delivery.ts';
+import { byEnvOrder, type Gate } from '../data/api/delivery.ts';
 import { checkCount, changeGates, gatesTone, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
@@ -29,7 +29,8 @@ const CW: Record<string, number> = { NonCompliant: 0, Warning: 1, Unknown: 2, Co
 // step into each: the ladder's own gates, never one when the rungs come from its targets (no Stage applies a gate)
 function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
   const path = d.ladder?.path ?? [];
-  const envs = [...new Set([...path.filter((e) => d.rows.some((r) => r.env === e)), ...d.rows.map((r) => r.env)])];
+  // the platform's one environment order (cold test 5 C6), else the service's ladder, then the order read
+  const envs = byEnvOrder([...new Set(d.rows.map((r) => r.env))], d.order ?? path);
   const gatesInto = (i: number): Gate[] => { if (!i || !d.ladder) return []; const pi = path.indexOf(envs[i]); return d.ladder.gates[`${pi > 0 ? path[pi - 1] : envs[i - 1]}>${envs[i]}`] ?? []; };
   return { envs, gatesInto };
 }
@@ -101,7 +102,7 @@ function sideOf<T>(list: T[], st: (x: T) => St, max = MAXC): { shown: T[]; rest:
 // groups by domain; past four groups, the domains with one model share one platform
 // by team (the fleet view grouped by team): the owner the graph read, or "owner not read", never a guess
 function domainGroups(list: X[], nodeOf: (x: X) => INode, by: 'domain' | 'team' = 'domain'): Group[] {
-  const keyOf = (x: X) => x.group ?? (by === 'team' ? x.team || x.owner || (x.external ? 'no owner' : 'owner not read') : x.domain || 'no domain');
+  const keyOf = (x: X) => x.group ?? (by === 'team' ? x.team || x.owner || (x.external ? 'no owner' : 'owner not read') : domainName(x.domain));
   const g = new Map<string, X[]>(); list.forEach((x) => { const k = keyOf(x); (g.get(k) || g.set(k, []).get(k)!).push(x); });
   let gs = [...g].map(([label, l]) => ({ label, l }));
   const many = by === 'team' ? 'teams' : 'domains';
@@ -112,7 +113,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const { nodes, plats, edges, add } = builder();
   const SP = 2.9, PAD = 1.3, GAP = 3.2, H = SP / 2;
   const more: NonNullable<Scene['more']> = {};
-  const domOf = (x: X) => x.domain || (x.group && x.group !== 'Outside your fleet' ? 'domain not read' : 'no domain');
+  const domOf = (x: X) => x.domain || (x.group && x.group !== 'Outside your fleet' ? 'domain not read' : domainName());
   const stOf = (x: X): St => (x.external ? 'ok' : toneSt(x.inferred ? 'inferred' : x.state));
   const sv = (x: X, extra: Partial<INode> = {}) => add({ kind: x.external ? 'external' : 'service', name: x.name, state: stOf(x), sub: x.external ? 'external system' : x.inferred ? `${domOf(x)} · inferred: no contract yet` : domOf(x), href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), ...extra });
   // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
@@ -148,12 +149,12 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const W0 = xC + Math.max(c0.w, fc?.w ?? 0);
   // the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
   const C1 = W0 + GAP;
-  const me = sv({ name: m.name, state: m.state, domain: m.domain }, { sel: true, sub: `${m.team || 'no owner'} · ${m.domain || 'no domain'}`, kl: opt.ver ? `revision ${opt.ver}${opt.ver === m.version ? ' · running' : ''}` : `contract v${m.version || '?'}`, ...(opt.state ? { state: opt.state, kind: 'revision', name: `${m.name} ${opt.ver}` } : {}) }); me.x = C1 + PAD; me.y = -1.2;
+  const me = sv({ name: m.name, state: m.state, domain: m.domain }, { sel: true, sub: `${m.team || 'no owner'} · ${domainName(m.domain)}`, kl: opt.ver ? `revision ${opt.ver}${opt.ver === m.version ? ' · running' : ''}` : `contract v${m.version || '?'}`, ...(opt.state ? { state: opt.state, kind: 'revision', name: `${m.name} ${opt.ver}` } : {}) }); me.x = C1 + PAD; me.y = -1.2;
   const team = add({ kind: 'owner', name: m.team || 'no owner', state: m.team ? 'ok' : 'attention', sub: 'owner', href: detailHref('team', m.team), kl: 'owner', x: me.x, y: me.y + SP });
   const gp = m.origin ? add({ kind: 'golden-path', name: m.origin.path, state: 'ok', sub: `created from ${m.origin.revision}`, href: `#/golden-paths/${enc(m.origin.path)}`, kl: 'golden path', x: me.x + SP, y: me.y + SP }) : null;
-  plats.push({ x: C1, y: me.y - PAD, w: Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')), d: SP + 2 * PAD + 0.5, label: m.domain || 'no domain' });
+  plats.push({ x: C1, y: me.y - PAD, w: Math.max(SP + 2 * PAD, nameUnits(domainName(m.domain))), d: SP + 2 * PAD + 0.5, label: domainName(m.domain) });
   // its dependencies, then one more hop, then what is outside the fleet
-  const C2 = C1 + Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')) + GAP;
+  const C2 = C1 + Math.max(SP + 2 * PAD, nameUnits(domainName(m.domain))) + GAP;
   const depX: (X & { d: (typeof deps)[number] })[] = deps.map((d) => ({ d, name: d.name, state: d.status ? complianceTone(d.status) : 'unknown', domain: d.domain, compatibility: d.compatibility, recon: d.recon, team: d.owner || m.owners?.[d.name] }));
   const c2 = block(depX, C2, 'dependencies');
   const fe = F?.callees.length ? block(unread(F.callees, 'Dependencies of dependencies'), C2, 'dependencies of dependencies', F.calleesTotal > F.callees.length ? `${(F.calleesTotal - F.callees.length).toLocaleString('en-US')} more Pacto does not list here: open a dependency to see its dependencies.` : '', c2.h + GAP) : null;
@@ -206,8 +207,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const lx = me.x! + SP / 2; edges.push({ path: [[me.x!, me.y!], [lx, me.y!], [lx, head.y!], [head.x!, head.y!]], cls: 'delivers', label: 'follows', ids: `${me.id} ${head.id}` });
   }
   const agg = Object.keys(more).length;
-  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)), label: `Neighbourhood of ${m.name} as an isometric diagram: ${nodes.length} models`,
-    note: `${plural(nodes.length, 'model')} on ${plural(plats.length, 'platform')}${agg ? '; select a +N more model to list the rest' : ''}.${hidden ? ' ' + hidden : ''} Drag to pan, scroll or + and − to zoom.` };
+  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)), label: `Neighbourhood of ${m.name} as an isometric diagram: ${plural(nodes.length, 'box', 'boxes')}`,
+    note: `Each box is a service, team, offering or environment: ${plural(nodes.length, 'box', 'boxes')} in ${plural(plats.length, 'group')}${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''} Drag to pan, scroll or + and − to zoom.` };
 }
 
 /* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every
@@ -256,7 +257,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
       offs.forEach((o, i) => { if (!offered[i]) return; const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
-  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric: ${nodes.length} models`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
+  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric: ${plural(nodes.length, 'box', 'boxes')}`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
 }
 
 /* ── A focused detail page's own focus() spec, drawn in isometric: what points at the entity on the left, the entity on
@@ -292,5 +293,5 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const ecls = (n: FocusNode) => (n.edge?.tone === 'err' || n.tone === 'err' ? 'breaking' : n.edge?.style === 'dash' ? 'other' : null);
   L.forEach((n, i) => { const a = ln[i]; const lane = xL + wL + GAP / 2; edges.push({ path: [[a.x!, a.y!], [lane, a.y!], [lane, c.y!], [c.x!, c.y!]], cls: ecls(n) || 'called', label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${a.id} ${c.id}` }); });
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
-  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${sp.lt ? ` Left: ${sp.lt.toLowerCase()}.` : ''}${sp.rt ? ` Right: ${sp.rt.toLowerCase()}.` : ''}${Object.keys(more).length ? ' Select a +N more model to list the rest.' : ''} Hover a model for details, select it to open it.` };
+  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${sp.center.label} in the middle.${sp.lt ? ` Left: ${sp.lt.toLowerCase()}.` : ''}${sp.rt ? ` Right: ${sp.rt.toLowerCase()}.` : ''}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
 }

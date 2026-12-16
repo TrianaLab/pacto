@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, domainCheck, routeStatus, domainWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, domainCheck, routeStatus, domainWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -726,7 +726,12 @@ describe('a block\'s own code (cold test 3 C12)', () => {
     expect(k.title).toBe('orders-db');
     expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
     expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
-    expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\ninterfaces: []');
+    expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\nuses:\n  - name: orders-db\n    offering: postgresql\ninterfaces: []');
+  });
+  it('r5 M8: a service\'s code names its owner and the blocks it uses, beside its interfaces', () => {
+    const c = empty(); const a = svc(c, 'a', { pub: true }); const db = offering(c, 'orders-db', 'postgresql');
+    edge(connect(c, a.id, db.id, PAIRS));
+    expect(blockCodeOf(c, a, [], 'payments').files[0].text).toBe('name: a\nowner: payments\nuses:\n  - name: orders-db\n    offering: postgresql\ninterfaces: []');
   });
 });
 // The builder's details panel for the service it edits (cold test 3 lane J): a service it had that disappears (removed from
@@ -746,5 +751,54 @@ describe('scopeState', () => {
   });
   it('a published service whose read answers not found is gone, even while still drawn', () => {
     expect(scopeState('a', true, 'missing', { drawn: true, found: true })).toBe('gone');
+  });
+});
+
+// cold test 5 C12 (r4 M13): a service's own fields are edited in the builder like any other block, and planned through
+// the same changes as every other edit
+describe('a service edits its own fields', () => {
+  const pub = (): Canvas => ({ env: 'dev', scope: 'fees', nodes: [{ id: 'stage:fees', kind: 'service', name: 'fees', start: { k: 'existing' }, pub: true, owner: 'payments', domain: 'payments', ports: [{ name: 'api', port: 8080, protocol: 'http' }], base: { owner: 'payments', domain: 'payments', ports: [{ name: 'api', port: 8080, protocol: 'http' }] } }], edges: [] });
+  it('plans nothing until a field changes', () => {
+    expect(changesOf(pub(), OFFS, {}).now).toEqual([]);
+    expect(changeItemsOf(pub())).toEqual([]);
+  });
+  it('plans its owner, domain and interfaces as one edit of the service, said in words', () => {
+    const c = pub(), n = c.nodes[0];
+    n.owner = 'billing'; n.domain = 'finance'; n.ports = [{ name: 'api', port: 8081, protocol: 'http' }, { name: 'rpc', port: 9090, protocol: 'grpc' }];
+    const [ch] = changesOf(c, OFFS, {}).now;
+    expect(ch).toMatchObject({ kind: 'service', name: 'fees', edit: { owner: 'billing', domain: 'finance', remove_interfaces: ['api'], add_interfaces: [{ name: 'api', type: 'openapi', port: 8081 }, { name: 'rpc', type: 'grpc', port: 9090 }] } });
+    expect(changeItemsOf(c).map((x) => x.text)).toEqual(['fees is owned by billing', 'fees is in the domain finance', 'fees offers api (HTTP on port 8081) and rpc (gRPC on port 9090)']);
+    n.ports = [];
+    expect(changeItemsOf(c).map((x) => x.text)).toContain('fees stops offering api');
+  });
+  it('publishing makes what it published the new starting point', () => {
+    const c = pub(); c.nodes[0].owner = 'billing';
+    markPublished(c, []);
+    expect(changesOf(c, OFFS, {}).now).toEqual([]);
+  });
+  it("a new service's domain is its scratch start's, so creating it makes one version", () => {
+    const c = empty(); addNode(c, { kind: 'service', name: 'n1', start: { k: 'scratch' }, owner: 'payments', domain: 'payments' });
+    const { now, later } = changesOf(c, OFFS, {});
+    expect(now).toEqual([expect.objectContaining({ kind: 'service', start: { scratch: { interfaces: [], domain: 'payments' } } })]);
+    expect(later).toEqual([]);
+    expect(changeItemsOf(c)[0].text).toBe('Create service n1 from scratch, owned by payments, in the domain payments');
+  });
+  it('its form is the shared schema: name only while it is new, then owner and domain', () => {
+    expect(Object.keys(serviceSchema(true).properties ?? {})).toEqual(['name', 'owner', 'domain']);
+    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['owner', 'domain']);
+    expect(Object.keys(serviceSchema(true, false).properties ?? {}), 'a golden path start takes no domain').toEqual(['name', 'owner']);
+    expect(serviceSchema(true).properties?.name.pattern).toBe('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$');
+  });
+});
+
+// r4 C16: the picker keeps a single partial match when focus leaves it
+describe('pickMatch', () => {
+  const N = ['chargebacks-service', 'payments', 'payments-webhooks'];
+  it('takes the exact name, else the only name that contains what was typed', () => {
+    expect(pickMatch('chargebacks', N)).toBe('chargebacks-service');
+    expect(pickMatch(' payments ', N)).toBe('payments');
+    expect(pickMatch('pay', N)).toBe('');
+    expect(pickMatch('nope', N)).toBe('');
+    expect(pickMatch('', N)).toBe('');
   });
 });

@@ -16,14 +16,14 @@
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/api/map.ts';
   import { problemsOf, itemPk, readAttention } from '../data/api/home.ts';
-  import type { ServiceModel } from '../data/api/entity.ts';
+  import { callersOf, type ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { render, readPalette, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -60,7 +60,7 @@
   $effect(() => { if (items) return; let live = true; readAttention().then((a) => { if (live) readItems = a.items ?? []; }, () => { if (live) readItems = []; }); return () => { live = false; }; });
   const its = $derived(items ?? readItems ?? []);
   const S = $derived(focus.S);
-  const near = $derived(S ? new Set([S.name, ...S.consumers.map((c) => c.name), ...S.deps.map((d) => d.name), ...(S.seenCallers ?? []).map((c) => c.name)]) : null);
+  const near = $derived(S ? new Set([S.name, ...callersOf(S).map((c) => c.name), ...S.deps.map((d) => d.name), ...(S.seenCallers ?? []).map((c) => c.name)]) : null);
   const probs = $derived.by(() => {
     const all = problemsOf(its);
     if (!S || !near) return all;
@@ -86,7 +86,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(s.consumers.length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));
@@ -102,7 +102,7 @@
     const sc = neighbourhood(s, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
     return mine?.note ? { ...sc, note: mine.note } : sc;
   };
-  const crumb3 = $derived(S ? `${S.domain || 'no domain'} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
+  const crumb3 = $derived(S ? `${domainName(S.domain)} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
 
   /* ── The 2D map: the canvas, its HUD, zoom, minimap and hover tip ── */
   let cv = $state<HTMLCanvasElement>();

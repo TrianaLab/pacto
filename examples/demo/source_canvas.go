@@ -76,6 +76,10 @@ func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineI
 		return nil, "", refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo reads no cluster to adopt "+cmp.Or(*s.Workload, "a workload")+" from; a live dashboard reads the workload's ports and callers")
 	case s.Scratch != nil && s.Scratch.Dir != "":
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "the demo reads no repository folder; a live dashboard describes what "+s.Scratch.Dir+" holds")
+	case s.Scratch != nil && s.Scratch.Domain != "" && !contract.ValidSlug(s.Scratch.Domain):
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "start.scratch.domain", "the domain is a business area's name: lower-case letters, digits and dashes, such as payments")
+	case s.Scratch != nil && s.Scratch.Domain != "":
+		return s.Scratch.Interfaces, fields + ", domain: " + s.Scratch.Domain, nil
 	case s.Scratch != nil:
 		return s.Scratch.Interfaces, fields, nil
 	case s.External != nil && s.External.Identity == "":

@@ -66,7 +66,8 @@ test.describe('CRUD: offerings and golden paths', () => {
     await d.locator('[data-cf-publish]').click();
     const s = page.locator('#pacto-signin');
     await expect(s, 'the publish asks for a fresh sign-in first').toBeVisible({ timeout: 10_000 });
-    await expect(s.locator('h2')).toHaveText('Simulated sign-in');
+    await expect(s.locator('h2'), 'it says what it signs (cold test 5 C10)').toHaveText('Sign in again to sign this revision');
+    await expect(d.locator('#pacto-signin'), 'inside the dialog that asked, never on top of it').toBeVisible();
     await s.getByRole('button', { name: 'Cancel' }).click();
     await expect(dlg(page).locator('[data-cf-publish]'), 'the review comes back, ready to publish').toBeEnabled();
     await expect(dlg(page).locator('[data-cf-result]'), 'nothing was published').toHaveCount(0);
@@ -96,7 +97,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
     const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[role=alert] b.mono');
     await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (!(await refused.count())) { await publishes(page, pub); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
+    if (!(await refused.count())) { await pub.click(); await publishes(page, d.locator('[data-del-confirm]')); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
     else { await expect(d.locator('[role=alert]')).toContainText(/GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });
@@ -553,7 +554,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await lad.getByRole('button', { name: new RegExp(`^Remove ${STAGING.replace('/', '\\/')}`) }).click();
     const d = await env(page, STAGING, 'pat');
     await d.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(d, 'the draft no longer holds it').toContainText(`Nothing called ${STAGING}`);
+    await expect(d, 'the draft no longer holds it').toContainText(`No environment or ladder called ${STAGING}`);
     return review(page);
   };
   test('[UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires', async ({ page }) => {
@@ -655,19 +656,16 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await expect(r, 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
     await discard(page);
   });
-  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung has one link, to its Stage, at 1440 and 390', async ({ page }) => {
     await open(page, '#/');
     const { svc } = await chosen(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await open(page, `#/services/${encodeURIComponent(svc)}`);
-      await view(page).locator('.svc-lad [data-rung-env]').first().click();
-      const d = dlg(page);
-      await expect(d.locator('.envp-live'), 'a service opens its live state first').toHaveAttribute('open', '');
-      await expect(d.locator('.envp-def [data-env-name]'), 'read-only: the edit is Build\'s').toHaveCount(0);
-      const box = await d.boundingBox();
-      expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the panel fits ${width} px`).toBe(true);
-      await closes(page);
+      const rung = view(page).locator('.svc-lad [data-rung]').first();
+      await expect(rung.locator('[data-rung-env]'), 'no second control to the same environment').toHaveCount(0);
+      await rung.locator('b a').click();
+      await expect(page, 'the rung opens its Stage').toHaveURL(/#\/(stages|targets)\//);
     }
   });
 });
@@ -706,10 +704,10 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
   const withdraw = async (page: Page) => {
     await open(page, '#/');
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
-    const link = view(page).locator('a[href*="#/delivery/decisions/payments-worker-rollback-"]').first();
+    const link = view(page).locator('a[href*="#/delivery/decisions/"][href*="payments-worker-rollback-"]').first();
     await expect(link, 'Home links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
-    const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
-    await open(page, `#/delivery/decisions/${MINE}`);
+    // the address names the namespace and the operation (cold test 4 C2)
+    await open(page, (await link.getAttribute('href'))!);
     // one confirm (M15l services P17): More's Withdraw request opens the acting kit's dialog directly
     await view(page).locator('.ph-more > button').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
     await page.locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();

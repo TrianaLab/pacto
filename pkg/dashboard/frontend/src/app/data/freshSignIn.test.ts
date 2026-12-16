@@ -33,6 +33,21 @@ describe('every publish asks for a fresh sign-in (M10)', () => {
     h.off();
   });
 
+  it('the sign-in says why it is asked: a removal signs this removal, any other publish this revision (cold test 5 C10)', async () => {
+    (window as W).__pactoSignIn = () => {};
+    const why: string[] = [];
+    const f0 = (e: Event) => { const d = (e as CustomEvent<{ why: string; done: (ok: boolean) => void }>).detail; why.push(d.why); d.done(false); };
+    window.addEventListener('pacto:signin', f0);
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'db', intentDigest: 'sha256:a' } as never);
+    const del = createBlockFlow(() => [{ kind: 'offering', name: 'db', action: 'delete' }] as never);
+    await del.preview(); await del.publish();
+    const add = createBlockFlow(() => [{ kind: 'offering', name: 'db' }] as never);
+    await add.preview(); await add.publish();
+    await freshSignIn([]);
+    expect(why).toEqual(['this removal', 'this revision', 'this change']);
+    window.removeEventListener('pacto:signin', f0);
+  });
+
   it('the step a deletion publishes right after it asks nothing again', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'db', intentDigest: 'sha256:a' } as never);
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'db:1', draft: true } as never);

@@ -15,3 +15,8 @@ export const whyText = (e: unknown) => messageOf(e);
 export const refusalOf = (e: unknown): Refusal => e instanceof ApiError
   ? e.status === 404 && !e.code ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}) }
   : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'Unknown', message: messageOf(e) };
+
+// personLine is what only a person clears in a plan, as every page says it: the refusal catalog's words for its codes
+// (needsPersonWhy, one source in Go), never the codes themselves (cold test 5, C13). Empty when a plan needs no person.
+export const personLine = (p?: { needsPerson?: string[] | null; needsPersonWhy?: string } | null): string =>
+  p?.needsPerson?.length ? `Only a person approves this${p.needsPersonWhy ? `: ${p.needsPersonWhy.replace(/\.$/, '')}` : ''}.` : '';

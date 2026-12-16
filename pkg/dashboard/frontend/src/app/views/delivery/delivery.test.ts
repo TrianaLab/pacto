@@ -1,10 +1,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, refusedOn, type DeliveryHistory } from '../../data/api/delivery.ts';
-import { localStamp } from '../../kit/kit.ts';
+import { blockedToks, needTitle, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, refusedOn, handoverOf, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
+import { att } from '../../data/attention.svelte.ts';
 import { api, type DeliveryOperation } from '../../../lib/api.ts';
 import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
@@ -50,8 +51,8 @@ describe('the Delivery data layer', () => {
   it('previews what a waiting change rests on first, and lists a frozen Stage as a held line and a held chip (delivery-11, delivery-13)', () => {
     const fr = [{ environment: 'prod', service: 'orders-service', stage: 'ord-prod', namespace: 'orders', version: '2.0.0', frozenReason: 'change freeze' }] as never;
     const M = modelOf(ENV, { ...INBOX, frozen: fr } as never);
-    expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Impact', 'Readiness', 'Waiting for']);
-    expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service calls it');
+    expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Consumers', 'Readiness', 'Waiting for']);
+    expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service');
     expect(M.toks.filter((t) => t.st === 'held').map((t) => [t.svc, M.rungs[t.k].id])).toEqual([['orders-service', 'prod']]);
     expect(frozenOf(fr)).toEqual([expect.objectContaining({ held: true, title: 'orders-service 2.0.0: frozen in prod', href: '#/stages/orders-service/prod', acts: [] })]);
     expect(M.needs.at(-1)!.held).toBe(true);
@@ -201,11 +202,27 @@ describe('the Delivery data layer', () => {
     expect(H.map((h) => h.ref)).toEqual(['oci://ghcr.io/acme/pay@sha256:b', 'oci://ghcr.io/acme/pay:1.5.0@sha256:a']);
   });
 
+  it('says a signed decision in words, never its raw record ID (r4 M5)', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({ approval: 'approval-7f3a9c' })), cancel: vi.fn(), undo: vi.fn() } as never);
+      vi.advanceTimersByTime(11000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(ui.toast).toMatch(/^Signed as .+\. The Audit log keeps the record\.$/);
+      expect(ui.toast).not.toContain('approval-7f3a9c');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('plans a decision from the inbox and writes it only after the undo window', async () => {
     vi.useFakeTimers();
     try {
       setHeld(INBOX.held!);
       expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', signed: true });
+      // the promoter's question reads as what Pacto asks, never under Approvals (r4 M12)
+      setHeld([{ ...INBOX.held![0], type: 'delivery.pacto.trianalab.io/promote' }] as never);
+      expect(planOf('approve:pay/payments-promote-2')!.facts).toContainEqual(['Pacto asks', 'approve the promotion']);
+      setHeld(INBOX.held!);
       expect(planOf('approve:nope/x')).toBeNull();
       // a promotion's approval says who approved it and when it starts
       setHeld(INBOX.held!.map((h) => ({ ...h, type: 'delivery.pacto.trianalab.io/promote' })));
@@ -288,7 +305,7 @@ describe('a decision and a Stage', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     expect(D.title).toBe('payments-service 1.5.0 to prod');
     expect(D.waits).toBe('Waiting for you because prod needs a person from team payments to approve.');
-    expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
+    expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'wait']]);
     expect(D.checks!.map((c) => c.text)).toContain("Readiness: Can't tell, the check gave no reason"); // the gate's id in words, never pacto.readiness, and never a bare unknown (delivery-28)
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
     expect(D.acts.map((a) => a[1])).toEqual(['Approve', 'Reject']);
@@ -307,6 +324,46 @@ describe('a decision and a Stage', () => {
     const done = { ...OP, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded' } } } as unknown as DeliveryOperation;
     expect(decisionOf(done, modelOf(ENV, INBOX), ENV, null).acts).toEqual([['undo:pay/payments-promote-2', 'Roll back']]);
     expect(decisionOf({ ...done, undoneBy: { actor: 'x' } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null).acts).toEqual([]);
+  });
+
+  it('says where a change is in plain words: a step still ahead is pending, never a green check (cold test 4 C2)', () => {
+    const at = { ...OP, environment: 'staging' } as unknown as DeliveryOperation;
+    const D = decisionOf(at, modelOf(ENV, INBOX), ENV, null);
+    expect(D.where.map((x) => [x.name, x.state, x.sub])).toEqual([['dev', 'ok', ''], ['staging', 'wait', 'waits for your approval'], ['prod', 'pending', 'next, after its gate']]);
+    expect(G.pending, 'the pending step has a glyph of its own').toBeTruthy();
+    expect(G.pending).not.toBe(G.ok);
+    expect(D.why).toBe('payments-service 1.5.0 waits for your approval to move into staging');
+  });
+
+  it('reads the Approve result at once: approved, never still waiting at the gate (cold test 4 C2)', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      const a = confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn() } as never);
+      const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+      expect(D.why).toBe('payments-service 1.5.0 is approved: it moves into prod once the Undo window closes');
+      expect(D.where.find((x) => x.name === 'prod')).toMatchObject({ state: 'wait', sub: 'approved, starting' });
+      await a.undo!();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a finished decision keeps its version and says where it runs, in plain words (r4 M7, r4 M12)', () => {
+    const plan = { ...OPO.status.plan, toVersion: undefined };
+    const done = { ...OP, versions: { 'sha256:f42680967ff6aa': '1.5.0' }, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded', plan, pointer: { after: 'sha256:f42680967ff6aa' } } } } as unknown as DeliveryOperation;
+    const blame = { digest: 'sha256:f42680967ff6aa', completeness: 'partial', change: { actor: 'system:serviceaccount:pacto-system:pacto-operator-delivery' } } as never;
+    const D = decisionOf(done, modelOf(ENV, INBOX), ENV, blame);
+    expect(D.title).toBe('payments-service 1.5.0 to prod');
+    expect(D.why).toBe('1.5.0 runs in prod');
+    expect(D.facts).toContainEqual(['Running now', '1.5.0, put there by Pacto']);
+  });
+
+  it('a done step hands over to the next one in words from the data (cold test 4 C2)', () => {
+    const done = { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), st: 'done' as const, env: 'test', svc: 'payments-service', ver: '1.5.0' };
+    // the next step's operation can carry the same name in another namespace: the address names both
+    const inbox = { held: [{ namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }, { namespace: 'prod', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }] } as unknown as DeliveryInbox;
+    expect(handoverOf(done, inbox, () => 'prod')).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2' });
+    expect(handoverOf({ ...done, st: 'waiting' }, inbox, () => 'prod')).toBeNull();
+    expect(handoverOf(done, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
   });
 
   it('plans an undo from the server and says when there is nothing to undo', async () => {
@@ -382,6 +439,17 @@ describe('a decision and a Stage', () => {
 describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('r4 C1: To decide lists the person\'s own newest change first and marks the decision a newer version replaced', async () => {
+    const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
+    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) };
+    try {
+      app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
+      await settle();
+      expect([...document.querySelectorAll('#dl-decide .nu-t')].map((a) => a.firstChild!.textContent)).toEqual(['payments-webhooks 1.9.0 → test', 'payments-service 2.2.0 → prod', 'payments-webhooks 1.8.0 → prod']);
+      expect(document.querySelector('#dl-decide [data-newer]')!.textContent).toBe('Replaced by 1.9.0, a newer version');
+    } finally { att.input = null; }
+  });
 
   it('draws Now in order: To decide, Moving now, then the ladders live, gates on their steps and chips', async () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
@@ -491,6 +559,18 @@ describe('Delivery pages', () => {
     expect(r.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-10T10:01:00Z');
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D, refused: [] }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('[data-refused]')).toBeNull();
+  });
+
+  it('a finished step hands over in its figure, and After Approve says the impact in its own sentence (cold test 4 C2)', async () => {
+    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
+    await settle();
+    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approved by you, starting in 10 s with Undo until then. 1 service calls it: orders-service. See in Audit log');
+    unmount(app);
+    app = mount(DlvDecision, { target: document.body, props: { D: { ...D, st: 'done', acts: [], next: { text: 'Prod is done; live now needs your approval', href: '#/delivery/decisions/x' } }, id: 'payments-promote-2' } });
+    await settle();
+    expect(document.body.textContent).toContain('Prod is done; live now needs your approval');
+    expect(document.querySelector<HTMLAnchorElement>('[data-dec-next]')!.getAttribute('href')).toBe('#/delivery/decisions/x');
   });
 
   it('draws the decision page with the facts right above its actions', async () => {

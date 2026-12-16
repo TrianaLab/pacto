@@ -47,8 +47,22 @@ export const REDIRECTS: [RegExp, string][] = [
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
+  // a service has one editor (cold test 5 M14): its page in Edit, whichever door opens it, so its title, its exit, the
+  // highlighted section and its environment are the same from Build and from the service page
+  [/^\/build\/service\/([^/]+)\/?$/, '/services/$1?edit=1'],
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
+
+// The one in-app leave guard (cold test 5 M14): a page with work that is not published registers what to say about an
+// address (guardLeave, '' to let it go there); following a link elsewhere then asks first, in the shared Dialog (Frame).
+// The browser's beforeunload (a reload, closing the tab) asks the same guard. The newest page's guard holds; only its
+// own release drops it.
+let leaveWhy: ((to: string) => string) | null = null;
+export function guardLeave(why: (to: string) => string): () => void {
+  leaveWhy = why;
+  return () => { if (leaveWhy === why) leaveWhy = null; };
+}
+export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
 
 // Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
 // builder with the offering added; without one, Build a service, which adds it once a service is picked
@@ -74,7 +88,7 @@ function keepQuery(to: string, q: URLSearchParams): string {
 }
 
 const BUILD_GOALS: Record<string, string> = { environment: '#/build/path?focus=new:env', ladder: '#/build/path?new=ladder', gate: '#/build/path', interface: '#/build/offer?import=interface',
-  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=start' };
+  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/build/service' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {

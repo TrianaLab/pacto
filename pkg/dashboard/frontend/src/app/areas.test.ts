@@ -37,7 +37,7 @@ import ViewStage from './views/delivery/ViewStage.svelte';
 // The page each address draws (frontend-12): every area's pages table, read as RenderView reads it (the first match).
 const TABLE: [hash: string, view: Component<any>][] = [
   ['#/', ViewHome], ['#/?full=1', ViewHome],
-  ['#/changes?offering=pg', SvcChanges], ['#/services/payments/changes', SvcChanges], ['#/services/payments/data/db', ViewDataBox], ['#/build/service', ServiceBuilder], ['#/build/service/payments', ServiceBuilder], ['#/externals/stripe/changes', ViewExtChanges],
+  ['#/changes?offering=pg', SvcChanges], ['#/services/payments/changes', SvcChanges], ['#/services/payments/data/db', ViewDataBox], ['#/build/service', ServiceBuilder], ['#/externals/stripe/changes', ViewExtChanges],
   ['#/build', ViewBuild], ['#/build/path', BuildPath], ['#/build/offer', BuildOffer], ['#/build/golden-paths', BuildGolden], ['#/build/advanced', BuildAdvanced], ['#/build/new?goal=offer&step=2', CfView], ['#/build/new?goal=agent', CfView],
   ['#/build/registry', ViewRegistry], ['#/settings', ViewSettings],
   ['#/vulnerabilities/CVE-1', ViewVuln], ['#/repositories/github.com/o/r', ViewRepo],

@@ -461,8 +461,10 @@ test.describe('UC-HOME rebuilt', () => {
     await row.locator('[data-why]').click(); // 1
     await check();
     await open(page, '#/');
-    const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('chargebacks-service'));
-    expect(at, 'the drawing draws chargebacks-service').not.toBeNull();
+    // Home paints before its node pages read (r4 M1): wait until the drawing has placed the service
+    const nodeAt = () => page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('chargebacks-service'));
+    await expect.poll(nodeAt, { message: 'the drawing draws chargebacks-service', timeout: 15_000 }).not.toBeNull();
+    const at = await nodeAt();
     await page.mouse.click(at!.x, at!.y); // 1
     await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();
     await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2

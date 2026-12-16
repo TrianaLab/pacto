@@ -215,3 +215,34 @@ func TestDemoRequestRefusesSecond(t *testing.T) {
 		t.Fatalf("a second postgresql planned: %v", err)
 	}
 }
+
+// TestDemoRequestOwnFields (cold test 5 C12): the builder's edit of a
+// service's own fields (owner, domain and interfaces) plans in the tab as
+// pacto_edit plans it.
+func TestDemoRequestOwnFields(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	set := map[string]any{"owner": "billing", "domain": "finance", "remove_interfaces": []any{"none-such"},
+		"add_interfaces": []any{map[string]any{"name": "rpc", "type": "grpc", "port": 9090}}}
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-api", Edit: &block.Edit{Set: set}})
+	d := string(p.Declarations)
+	if err != nil || !strings.Contains(d, "team: billing") || !strings.Contains(d, "domain: finance") || !strings.Contains(d, "name: rpc") || !strings.Contains(d, "port: 9090") || !strings.Contains(d, "ref: interfaces/rpc.yaml") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+	if p.Files["interfaces/rpc.yaml"] == nil {
+		t.Fatal("the new interface has no spec file")
+	}
+}
+
+// TestDemoScratchDomain (cold test 5 C12): a scratch start's domain lands on
+// the new service's first version in the tab too.
+func TestDemoScratchDomain(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	c := block.Change{Kind: block.KindService, Name: "e2e-dom", Owner: "payments", Start: &block.Start{Scratch: &block.Scratch{Domain: "payments", Interfaces: []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}}}}
+	if p, _, err := w.Plan(nil, nil, c); err != nil || !strings.Contains(string(p.Declarations), "domain: payments") {
+		t.Fatalf("plan: %s %v", p.Declarations, err)
+	}
+	c.Start.Scratch.Domain = "Not A Slug"
+	if _, _, err := w.Plan(nil, nil, c); err == nil {
+		t.Fatal("a domain that is no slug planned")
+	}
+}

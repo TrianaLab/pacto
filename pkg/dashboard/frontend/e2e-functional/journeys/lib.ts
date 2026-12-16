@@ -181,7 +181,7 @@ export async function opensDialog(page: Page, button: Locator) {
   return d;
 }
 
-// signInAgain completes the fresh sign-in every publish asks for (cold test 2, M10): the demo's Simulated sign-in, then
+// signInAgain completes the fresh sign-in every publish asks for (cold test 2, M10): the demo's sign-in, drawn inside the dialog or drawer that asked, then
 // the publish goes on. A live dashboard signs in its own way, so there it only answers the dialog when one opens.
 export async function signInAgain(page: Page) {
   const s = page.locator('#pacto-signin');

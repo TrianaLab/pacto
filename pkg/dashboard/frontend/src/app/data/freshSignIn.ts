@@ -22,12 +22,13 @@ const kept = (i = '') => { try { return !!sessionStorage.getItem(KEPT + i); } ca
 const keep = (i = '', on: boolean) => { try { if (on) sessionStorage.setItem(KEPT + i, '1'); else sessionStorage.removeItem(KEPT + i); } catch { /* signs again */ } };
 
 // freshSignIn is true once the person signed in again for the publish of plans, false when they cancelled or the page
-// left for the sign-in (nothing is published then).
+// left for the sign-in (nothing is published then). why: what the sign-in signs, in the caller's words ('this removal');
+// the host draws its sign-in inside the dialog or drawer whose control asked (cold test 5 C10).
 // ponytail: on a host with a signing login each plan's intent needs its own; the page leaves for the first one not signed
 // yet and the person publishes again on the way back, one round trip per plan. A host that signs a whole change set at
 // once would need one ticket for the set.
-export function freshSignIn(plans: Signable[]): Promise<boolean> {
-  if (hostSignsIn()) return new Promise((done) => window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, done } })));
+export function freshSignIn(plans: Signable[], why = 'this change'): Promise<boolean> {
+  if (hostSignsIn()) { const from = document.activeElement; return new Promise((done) => window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, done, why, from } }))); }
   const next = plans.find((p) => p?.signTicket && !kept(p.intentDigest));
   if (!next) { plans.forEach((p) => keep(p?.intentDigest, false)); return Promise.resolve(true); }
   keep(next.intentDigest, true);
@@ -36,6 +37,6 @@ export function freshSignIn(plans: Signable[]): Promise<boolean> {
 }
 
 // publishSigned runs publish once the person signed in again; null when they did not, and nothing was published.
-export async function publishSigned<T>(plans: Signable[], publish: () => Promise<T>): Promise<T | null> {
-  return (await freshSignIn(plans)) ? publish() : null;
+export async function publishSigned<T>(plans: Signable[], publish: () => Promise<T>, why?: string): Promise<T | null> {
+  return (await freshSignIn(plans, why)) ? publish() : null;
 }

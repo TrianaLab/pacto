@@ -4,14 +4,16 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS, svcCommands, asksRestore } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS, svcCommands, asksRestore, restoreTarget } from '../../palette.ts';
+import { canChange, actor } from '../../../lib/session.svelte.ts';
+import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
-import { fmt, plural, complianceTone, detailHref } from '../../kit/kit.ts';
+import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
@@ -358,22 +360,37 @@ export function installPalette(wait = 200) {
     palT = setTimeout(async () => {
       let failed = false;
       try {
-        const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
+        // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
+        const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
+        const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
+        const ents = raw.map(paletteItem);
         // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
-        const here = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+        // (only while that service exists: a removed one's old page brings no Change or Deliver, cold test 4 C14)
+        const at = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+        const here = at && (await resolve('service', decodeURIComponent(at)).catch(() => null)) ? at : undefined;
         // (a named service only when the search names exactly one, so its commands never crowd out the other results)
-        const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
+        const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === ft);
         const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
+        // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
+        const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
+        const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
+        const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load
-        const { storesOf, backedServices, boxCommands } = await import('./databox.ts');
+        const { storesOf, backedServices, boxCommands, boxHref } = await import('./databox.ts');
         // a restore that names no service exactly lists the backed-up boxes, even when its word finds one service by its
         // summary (the backup service says restore)
-        const wide = asksRestore(s) && !exact.length && !here;
+        const wide = restore && !exact.length && !here;
         const boxed = wide ? await backedServices() : named;
-        const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], wide)))).flat();
-        const hits = [...named.flatMap(svcCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        const stores = await Promise.all(boxed.map(async (n) => [n, (await storesOf(n).catch(() => null)) ?? []] as const));
+        const boxCmds = stores.flatMap(([n, st]) => boxCommands(n, st, wide));
+        // a restore of a service with nothing to restore says why and offers what fixes it (cold test 5 C1): restore lives
+        // on a data box's page, so it needs a database that is published and delivered; Add data when the person may add one
+        const noData = restore && !wide ? stores.filter(([, st]) => !st.some((b) => b.backed)).map(([n, st]): PaletteItem => (st.length
+          ? { k: 'Action', t: `Restore ${n}: add a backup to its data first`, h: boxHref(n, st[0].name), s: 'restore backup' }
+          : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
@@ -410,11 +427,11 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string; sai
   if (!intentDigest) throw new Error('Pacto has no plan of this acceptance yet: close this and open Accept range again');
   // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
   const m = await import('../freshSignIn.ts');
-  if (!(await m.freshSignIn([p]))) return { said: m.NOT_SIGNED };
+  if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
   let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
   try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
   if (a.refusal) throw new Error(refusalText(a.refusal as never));
-  return { receipt: a.record ? `Signed record ${a.record}` : a.state };
+  return { receipt: a.record ? signedSaid(actor().name) : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
 // A decision's id (approve:<namespace>/<name>) is planned by Delivery's data layer; on a page that has not loaded it yet

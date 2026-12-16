@@ -5,6 +5,7 @@
   import type { Snippet } from 'svelte';
   import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
+  import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -94,10 +95,15 @@
     const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
     if (set) void set(id, false).then((err) => err && toast(`Switching person failed: ${err}`));
   }
-  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin), over the dialog it was
-  // asked from (SignInDialog)
+  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin): a publish asked from a
+  // dialog or drawer signs in inside it (cold test 5 C10); any other, in the shared dialog (SignInDialog)
   $effect(() => {
-    const f = (e: Event) => openDialog({ kind: 'signin', req: (e as CustomEvent<SignInReq>).detail, under: ui.dialog });
+    const f = (e: Event) => {
+      const req = (e as CustomEvent<SignInReq>).detail;
+      // the dialog or drawer of the control that asked; a control a busy publish disabled lost focus, so the open one on top
+      const host = req.done ? req.from?.closest<HTMLElement>('[role=dialog]') ?? [...document.querySelectorAll<HTMLElement>('[role=dialog][aria-modal=true]')].at(-1) : null;
+      if (host) ui.signin = { req, host }; else openDialog({ kind: 'signin', req, under: ui.dialog });
+    };
     window.addEventListener('pacto:signin', f);
     return () => window.removeEventListener('pacto:signin', f);
   });
@@ -204,8 +210,17 @@
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))].focus();
     }
   }
+  // a link away from a page with work that is not published asks first (router.ts guardLeave, cold test 5 M14)
+  let leave = $state({ why: '', to: '' });
+  // a reload or closing the tab asks the same guard, in the browser's own words (cold test 5 B1)
+  const unloading = (e: BeforeUnloadEvent) => { if (leaveAsk('')) e.preventDefault(); };
   function onclick(e: MouseEvent) {
     const t = e.target as HTMLElement;
+    const a = t.closest<HTMLAnchorElement>('a[href^="#/"]');
+    if (a && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && a.target !== '_blank') {
+      const to = a.getAttribute('href')!, why = leaveAsk(to);
+      if (why) { e.preventDefault(); e.stopPropagation(); leave = { why, to }; openDialog({ kind: 'custom', label: 'Leave without publishing?', body: leaveDlg }); return; }
+    }
     if (t.closest('[data-dclose]')) closeDialog();
     if (t.closest('[data-sclose]')) closeSearch();
     if (t.closest('[data-connect]')) { e.preventDefault(); openDialog({ kind: 'connect' }); return; }
@@ -223,7 +238,10 @@
 </script>
 
 
-<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
+{#snippet leaveDlg()}<p data-leave-why>{leave.why}</p>
+  <p class="actions"><button type="button" class="btn" data-dclose data-leave-stay>Stay</button><button type="button" class="btn primary" data-leave-go onclick={() => { closeDialog(); location.hash = leave.to; }}>Leave</button></p>{/snippet}
+
+<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} />
 
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
@@ -285,6 +303,6 @@
   {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
+{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

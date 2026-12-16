@@ -532,6 +532,10 @@ func TestBlockWriteRoutes(t *testing.T) {
 	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.SignTicket != "ticket" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
 		t.Fatalf("plan = %+v", p)
 	}
+	// each code only a person clears comes with the catalog's words for it, so no page shows a bare code
+	if e, _ := refusal.Lookup(refusal.NotAllowed); p.NeedsPersonWhy != e.Meaning {
+		t.Fatalf("needsPersonWhy = %q", p.NeedsPersonWhy)
+	}
 	var pub BlockPublished
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
 	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" ||

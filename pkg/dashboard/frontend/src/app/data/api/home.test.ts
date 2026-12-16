@@ -179,6 +179,20 @@ describe('home data: the palette index', () => {
   });
 });
 
+describe('home data: the palette on a removed service\'s old page (cold test 4, C14)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
+  afterEach(() => { vi.useRealTimers(); location.hash = ''; });
+  it('brings the commands of the service whose page is open only while that service exists', async () => {
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities: p.name === 'orders' ? [{ key: 'service:orders', kind: 'service', label: 'orders' }] : [] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    const cmds = async (hash: string) => { location.hash = hash; installPalette(10); palette.query('database'); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => x.k === 'Action' && / (orders|gone-svc)$/.test(x.t)).map((x) => x.t); };
+    expect(await cmds('#/services/orders')).toContain('Add a database to orders');
+    expect(await cmds('#/services/gone-svc'), 'a removed service offers no Change, Deliver or Add a database').toEqual([]);
+  });
+});
+
 describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
   beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
   // subscriptions keeps a backed-up postgresql database; edge-gateway stores nothing
@@ -211,6 +225,23 @@ describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
   it('offers no restore for a service that stores nothing', async () => {
     fleet();
     expect(await search('edge-gateway')).toEqual([]);
+  });
+  // cold test 5 C1: "restore <service>" finds the service's restore path, or says why there is none and offers Add data
+  it('finds the restore of the service a restore search names', async () => {
+    fleet();
+    const real = vi.mocked(api.fleetEntities).getMockImplementation()!;
+    vi.mocked(api.fleetEntities).mockImplementation(async (p: Record<string, unknown> = {}) => (p.text === 'subscriptions' ? { entities: [{ key: 'service:subscriptions', kind: 'service', label: 'subscriptions' }] } : real(p as never)) as never);
+    expect((await search('restore subscriptions')).map(([t]) => t)).toContain('Restore the postgresql database of subscriptions');
+  });
+  it('says a service with no database needs one before it can restore, and offers Add data', async () => {
+    fleet();
+    installPalette(10); palette.query('restore edge-gateway');
+    expect(palette.pending, 'cold test 5 M9: searching, so the palette says so instead of No match').toBe(true);
+    await vi.advanceTimersByTimeAsync(50);
+    const r = palette.items.filter((x) => x.t.startsWith('Restore edge-gateway'));
+    expect(r.map((x) => [x.t, x.h])).toEqual([['Restore edge-gateway: add data first', '#/services/edge-gateway?edit=1&find=database']]);
+    expect(palette.items.some((x) => x.kw?.startsWith('search:') && /approve/i.test(x.t)), 'never an unrelated approve').toBe(false);
+    expect(palette.pending, 'done searching').toBe(false);
   });
 });
 
@@ -264,7 +295,7 @@ describe('home data: Accept range', () => {
     const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
     const p = await acceptPlan('accept:range:orders');
     expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
-    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: 'Signed record rec-1' });
+    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: expect.stringMatching(/^Signed as .+\. The Audit log keeps the record\.$/) });
     expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
   });
 

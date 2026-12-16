@@ -695,6 +695,8 @@ describe('the arrives-with routes (M10)', () => {
     sessionStorage.clear();
     expect(goalOf(new URLSearchParams({ goal: 'adapter' }))).toBeUndefined();
     expect(cfGoalHref('adapter')).toBe('#/build/offer?import=adapter');
+    // r4 C15: Create a service opens the builder's one chooser, golden paths and From scratch together
+    expect(cfGoalHref('service')).toBe('#/build/service');
     const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/offer'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();

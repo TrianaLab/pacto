@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -202,6 +202,9 @@ describe('the entity pages', () => {
     const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
     expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
     expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
+    // r5 M4: one control per environment card opens that environment (its Stage), never a second one beside it
+    expect([...document.querySelectorAll('.svc-lad [data-rung="production"] :is(a, button)')].filter((x) => /production/.test(x.textContent ?? '') && !x.closest('.sub'))).toHaveLength(1);
+    expect(document.querySelector('.svc-lad [data-rung-env]')).toBeNull();
     // Where it runs comes before the drawing and More details: near the top
     expect(document.querySelector('.svc-lad')!.compareDocumentPosition(document.querySelector('#svc-map')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text('#s-lad')).toContain('Where it runs');
@@ -566,7 +569,12 @@ describe('the frame on every entity page', () => {
     // Overview: To do, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
     expect(heads().slice(0, 4)).toEqual(['To do', 'Uses 3 Add resource', 'Data Add data', 'Is called by 1']);
-    expect(document.querySelector('[data-svc-change]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
+    // r4 M18: the callers and the link to the drawing never sit side by side in one line
+    expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
+    expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
+    // r5 M4: Change switches this page into its edit mode: a button, like More and Code beside it
+    expect(document.querySelector('[data-svc-change]')?.tagName).toBe('BUTTON');
+    expect(document.querySelector('[data-svc-change]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1');
     expect(document.querySelector('[data-svc-addres]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
     expect(document.querySelector('[data-svc-data-add]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&find=database');
     expect(document.body.textContent, 'one Change at the top, no second entry point under the drawing').not.toContain('Edit what payments-service uses');
@@ -581,7 +589,8 @@ describe('the frame on every entity page', () => {
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
     expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent).toBe('Try in a temporary environment');
-    expect(document.querySelector('[data-svc-try]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&try=1');
+    expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
+    expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
     // History: the Audit log about it
@@ -747,5 +756,16 @@ describe('gatewayNote', () => {
   it('says nothing of environments they share, or that Pacto does not know', () => {
     expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to team payments, who do not need to sign: routes are owned by the service that calls the gateway');
     expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to sign the route');
+  });
+});
+
+// cold test 5 C12: a new service's domain defaults to the one its owning team's services are in
+describe('teamDomain', () => {
+  const sn = { names: ['a', 'b', 'c', 'd'], owners: { a: 'payments', b: 'payments', c: 'payments', d: 'ops' }, domains: { a: 'payments', b: 'payments', c: 'billing', d: 'platform' }, more: false };
+  it('is the domain most of the team\'s services are in, else none', () => {
+    expect(teamDomain(sn, 'payments')).toBe('payments');
+    expect(teamDomain(sn, 'ops')).toBe('platform');
+    expect(teamDomain(sn, 'nobody')).toBe('');
+    expect(teamDomain(null, 'payments')).toBe('');
   });
 });

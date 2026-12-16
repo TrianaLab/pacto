@@ -55,6 +55,18 @@ describe('Home', () => {
     } finally { frame.sources = null; }
   });
 
+  it('r4 M1: paints before the lead, folds and closing line read, then fills them in', async () => {
+    let done!: (x: HomeExtra) => void;
+    const later = new Promise<HomeExtra>((r) => (done = r));
+    location.hash = '#/'; seed(attention(), none);
+    const r = route('#/');
+    app = mount(ViewHome, { target: document.body, props: { map: mapAnswer('s1', {} as never), attention: attention(), extra: later, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    flushSync();
+    expect(document.querySelector('h1')?.textContent).toBe('Home');
+    expect(document.querySelector('#home-stopped')?.textContent, 'the closing line waits for its read').not.toMatch(/breaking/);
+    done(full); await later; await Promise.resolve(); flushSync();
+    expect(document.querySelector('#home-stopped')?.textContent).toMatch(/2 breaking changes stopped/);
+  });
   it('fills the tiles, the answer and the rail from the server', () => {
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
@@ -92,7 +104,7 @@ describe('Home', () => {
     // one total on the page: the headline; no Now strip, no second count, no stats strip
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
     for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
-    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/payments-promote-2"]')).not.toBeNull();
+    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();
     expect(document.querySelector('#me-queue .mq-acts [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
     expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');

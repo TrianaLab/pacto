@@ -32,7 +32,7 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
 describe('a held decision (P7)', () => {
   it('opens its decision page from the team page, never the Stage list that ignores it', () => {
     const o = src('views/entity/ViewOwner.svelte');
-    expect(o).toMatch(/#\/delivery\/decisions\/\$\{encodeURIComponent\(x\.name\)\}/);
+    expect(o).toMatch(/decisionHref\(x\.namespace, x\.name\)/);
     expect(o).not.toMatch(/#\/delivery\/stages/);
   });
 });

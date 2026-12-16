@@ -30,9 +30,7 @@
   import HistorySection from '../changes/HistorySection.svelte';
   import type { RevisionCompare } from '../../../lib/api.ts';
   import type { HistoryRead } from '../../data/api/changes.ts';
-  import DelMenu from '../../kit/DelMenu.svelte';
   import OwnerEdit from './OwnerEdit.svelte';
-  import { svcDelItems } from '../../kit/del.ts';
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam } from '../../kit/kit.ts';
   import { kindWord } from '../../data/api/audit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
@@ -94,8 +92,7 @@
   const srcFile = $derived(m.code.files.find((f) => f.kind === 'contract'));
   const lines = $derived((srcFile?.text ?? '').replace(/\n$/, '').split('\n'));
   const slp = $derived(pageParam('slp', Infinity, p)), SL = 120;
-  // the delete menu belongs to the service's current contract; an earlier revision is history
-  const dels = $derived(m.current ? svcDelItems(m.name, m.version, m.consumers, m.deps.filter((d) => d.offering && !d.unresolved).map((d) => ({ offering: d.offering!, dep: d.name }))) : []);
+  // retire, deprecate and remove live on the service page alone (one path per action, cold test 5 f)
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
@@ -103,7 +100,7 @@
   {#snippet heading()}{' '}<span class="ver2">{m.version}</span>{/snippet}
   {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
   {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
-  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} />{/if}<DelMenu items={dels} owner={m.team || undefined} />{/snippet}
+  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} />{/if}{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
 {#if m.pactoVersion}<div class="hchips"><span class="more">pactoVersion {m.pactoVersion}</span></div>{/if}{#if m.digest || m.prov.sig?.signer}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : 'digest'}><dl class="kvg">{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}

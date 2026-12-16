@@ -9,6 +9,7 @@
   import MapReview from './MapReview.svelte';
   import { plural } from '../../kit/kit.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
+  import { serviceNames } from '../../data/api/entity.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
@@ -16,6 +17,9 @@
   // the platform map is published once the registry holds its document
   const published = $derived(!!map?.doc);
   const unk = 'unknown';
+  // Build a service counts the services there are to change, from the one selector every count of them uses (cold test 5 C6)
+  let svcs = $state<Awaited<ReturnType<typeof serviceNames>> | undefined>(undefined);
+  $effect(() => void serviceNames().then((x) => (svcs = x)));
   const found = $derived(cat ? cat.offerings.filter((o) => o.prov === 'inferred').length : null);
   const gates = $derived(map ? map.ladders.reduce((n, l) => n + Object.values(l.gates).flat().filter((g) => g.block).length, 0) : null);
   const steps = $derived<[string, boolean | null, string][]>([
@@ -33,8 +37,8 @@
 <p class="purpose">Shape the platform your teams use. Edits stay drafts until you publish.</p>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to do?">
-  <li><a class="card bk-job" href="#/build/path" data-bk-job="path"><b>Path to production</b>{#if !published}<span class="tag acc">Start here</span>{/if}<span class="more">Where services run, the order they move through and the gates on each step.</span><span class="bk-n" data-bk-count="path">{map ? `${plural(map.rungs.length, 'environment')} · ${plural(map.ladders.length, 'ladder')}` : `environments ${unk}`}</span></a></li>
-  <li><a class="card bk-job" href="#/build/service" data-bk-job="service"><b>Build a service</b><span class="more">Change what one service uses and connects to on its 3D view, or start a new one.</span><span class="bk-n" data-bk-count="service">{map ? plural(map.rungs.length, 'environment') : `environments ${unk}`}</span></a></li>
+  <li><a class="card bk-job" href="#/build/path" data-bk-job="path"><b>Path to production</b>{#if !published}<span class="tag acc">Start here</span>{/if}<span class="more">Where services run, the order they move through and the gates on each step.</span><span class="bk-n" data-bk-count="path">{map ? `${plural(map.rungs.length, 'environment')} · ${plural(map.ladders.length, 'ladder')}, the orders a version moves through them` : `environments ${unk}`}</span></a></li>
+  <li><a class="card bk-job" href="#/build/service" data-bk-job="service"><b>Build a service</b><span class="more">Change what one service uses and connects to on its 3D view, or start a new one.</span><span class="bk-n" data-bk-count="service">{svcs ? `${svcs.more ? 'more than ' : ''}${plural(svcs.names.length, 'service')} to change` : svcs === null ? `services ${unk}` : ''}</span></a></li>
   <li><a class="card bk-job" href="#/build/offer" data-bk-job="offer"><b>Offer something to teams</b><span class="more">What teams can request, such as a database, and how it is built.</span><span class="bk-n" data-bk-count="offer">{cat ? `${plural(cat.offTotal, 'offering')} · ${found} not offered yet` : `offerings ${unk}`}</span></a></li>
   <li><a class="card bk-job" href="#/build/golden-paths" data-bk-job="golden"><b>Golden paths</b><span class="more">Templates new services start from.</span><span class="bk-n" data-bk-count="golden">{cat ? plural(cat.gpTotal, 'golden path') : `golden paths ${unk}`}</span></a></li>
   {#if !published && !hidden}<li class="card bk-start" aria-labelledby="bk-st-h"><h2 class="h4" id="bk-st-h">Getting started <button type="button" class="linkb more" data-bk-hide="1" onclick={hide}>hide</button></h2>

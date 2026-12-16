@@ -27,7 +27,8 @@ import (
 // (block.ServiceEditPaths), the ones the dashboard's request sets. The
 // app plans them with pacto_edit's engine; the tab drafts the same
 // contract here, since that engine does not run in the browser.
-var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach"}
+var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach",
+	"owner", "domain", "add_interfaces", "remove_interfaces"}
 
 // isRequest says c is a request: it sets only requestKeys, and adds a
 // configuration or a dependency.
@@ -40,7 +41,13 @@ func isRequest(c block.Change) bool {
 			return false
 		}
 	}
-	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil
+	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil || ownFields(c)
+}
+
+// ownFields says c sets a service's own fields, as the builder's details
+// panel does (cold test 5 C12): its owner, domain or interfaces.
+func ownFields(c block.Change) bool {
+	return slices.ContainsFunc([]string{"owner", "domain", "add_interfaces", "remove_interfaces"}, func(k string) bool { return c.Edit.Set[k] != nil })
 }
 
 // requestArgs are the request's arguments, decoded as pacto_edit decodes
@@ -71,6 +78,16 @@ type requestArgs struct {
 		Attachable string `json:"attachable"`
 		Target     string `json:"target"`
 	} `json:"attach"`
+	// Owner, Domain and the interfaces are the service's own fields.
+	Owner            *string  `json:"owner"`
+	Domain           *string  `json:"domain"`
+	RemoveInterfaces []string `json:"remove_interfaces"`
+	AddInterfaces    []struct {
+		Name string `json:"name" yaml:"name"`
+		Type string `json:"type" yaml:"type"`
+		Ref  string `json:"-" yaml:"ref"`
+		Port int    `json:"port,omitempty" yaml:"port,omitempty"`
+	} `json:"add_interfaces"`
 }
 
 // requestDependency is one dependency a request adds.
@@ -115,9 +132,10 @@ func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachP
 	if why != "" {
 		return bad(why)
 	}
+	floor := applyOwn(root, a, out)
 	if pv := mapValue(root, "pactoVersion"); pv != nil {
-		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < 4 {
-			pv.Value = "2.4"
+		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < floor {
+			pv.Value = "2." + strconv.FormatUint(floor, 10)
 		}
 	}
 	var buf bytes.Buffer
@@ -153,6 +171,47 @@ func applyEntries(root *yaml.Node, name string, a requestArgs) string {
 		}
 	}
 	return ""
+}
+
+// applyOwn sets a's owner, domain and interfaces on the contract root, as
+// pacto_edit sets them: the owner team, the business domain, each removed
+// interface dropped and each added one written with a blank spec in out.
+// It answers the minor pactoVersion the contract then needs (a port, 2.5).
+func applyOwn(root *yaml.Node, a requestArgs, out map[string][]byte) uint64 {
+	floor := uint64(4)
+	svc := mapValue(root, "service")
+	if a.Owner != nil && svc != nil {
+		setKey(svc, "owner", &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{scalar("team"), scalar(*a.Owner)}})
+	}
+	if a.Domain != nil && svc != nil {
+		setKey(svc, "domain", scalar(*a.Domain))
+	}
+	ifs := seqOf(root, "interfaces")
+	for _, n := range a.RemoveInterfaces {
+		ifs.Content = slices.DeleteFunc(ifs.Content, func(x *yaml.Node) bool { return valueOf(x, "name") == n })
+	}
+	for _, i := range a.AddInterfaces {
+		i.Ref = "interfaces/" + i.Name + ".yaml"
+		appendNode(ifs, i)
+		out[i.Ref] = []byte("# the spec of " + i.Name + ", written once the service describes it\n")
+		if i.Port > 0 {
+			floor = 5
+		}
+	}
+	return floor
+}
+
+func scalar(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v} }
+
+// setKey sets key to v in mapping m, adding it when absent.
+func setKey(m *yaml.Node, key string, v *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content[i+1] = v
+			return
+		}
+	}
+	m.Content = append(m.Content, scalar(key), v)
 }
 
 // applyAttach sets each attachable configuration's name at the input its

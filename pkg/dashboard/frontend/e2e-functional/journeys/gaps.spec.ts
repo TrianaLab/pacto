@@ -74,10 +74,10 @@ test.describe('UC-DAY2-OP', () => {
   });
   test('[UC-DAY2-OP] edge: Restore picks one of the box\'s backups or a point in time inside the claim retention', async ({ page }) => {
     const d = await day2(page, 'Restore');
-    // the backups to pick from are the box's own runs (cold test 2, B4); the list stands down once a point in time is picked
+    // the backups to pick from are the box's own runs (cold test 2, B4); the list hides once a point in time is picked (r5 M5)
     await selects(fld(d, /^Backup/));
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
-    await expect(fld(d, /^Backup/)).toBeDisabled();
+    await expect(d.getByLabel(/^Backup/).visible(), 'r5 M5: a point in time hides the Backup list').toHaveCount(0);
     { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/Any moment in the last \d+ days?|Any moment the database still keeps/); }
     await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes/i, { timeout: 3000 });
   });

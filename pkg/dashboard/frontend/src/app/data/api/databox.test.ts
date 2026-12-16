@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeStatus, dataOfferings, domainsFrom } from './databox.ts';
+import { storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf } from './databox.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
 // the running version does not have yet is published and not delivered, never "no run yet".
@@ -37,5 +37,27 @@ describe('domainsFrom', () => {
   });
   it('has no base domain for a gateway that serves no wildcard host', () => {
     expect(domainsFrom([{ name: 'gateway', values: { 'listeners[0].hostname': 'bookings.apps.example.io' } }], [], ['test'])).toEqual({ test: '' });
+  });
+});
+
+// r4 C12: an attachment is shown on its target, and a data box says where it stands as its provider reports it
+describe('attachments and live state', () => {
+  it('lists every attachment of a store with the Data section, so Uses never lists a certificate on a database', () => {
+    const st = { name: 'db', offering: 'postgresql', status: '', tone: 'ok' as const, backed: false, attached: [{ name: 'tls', offering: 'certificate' }] };
+    expect(dataOfferings([st]).has('certificate')).toBe(true);
+  });
+  it('words the provider\'s phases worst first', () => {
+    expect(liveWord(['Ready', 'Provisioning'])).toBe('Creating');
+    expect(liveWord(['Ready', 'Failed'])).toBe('Problem');
+    expect(liveWord(['Ready'])).toBe('Ready');
+    expect(liveWord([])).toBe('');
+  });
+});
+
+describe('attachmentsOf', () => {
+  it('reads what attaches to what from the configurations whatever the kinds: a certificate on a route, a backup on a database', () => {
+    const a = attachmentsOf([{ name: 'web', offering: 'http-route', uses: ['tls'] }, { name: 'tls', offering: 'certificate', uses: [] }, { name: 'db', offering: 'postgresql', uses: ['nightly'] }, { name: 'nightly', offering: 'backup', uses: [] }]);
+    expect([...a.to]).toEqual([['http-route', ['tls']], ['postgresql', ['nightly']]]);
+    expect([...a.on]).toEqual(['certificate', 'backup']);
   });
 });
