@@ -1,0 +1,876 @@
+# The declarative, staged adoption of one Argo CD application (#632):
+# payments, delivered from Git by an Application, moves observe -> gate ->
+# OCIOps -> revert through adoption steps alice publishes, signed, to
+# <registry>/pacto-adoptions: the operator applies each to the
+# Application's annotations, admission refuses them from anyone else
+# (WrittenOutsideBlock), and a published revert undoes the OCI step. Every
+# write Pacto makes to the Application follows a person's approval record.
+#
+# The application is delivered from the in-cluster smart-HTTP Git host
+# (tests/acceptance/kind/gitserver in the pinned alpine/git image); payments
+# 1.4.0 is published with pacto ci --publish and signed keylessly by acme's
+# release workflow against a private Sigstore whose trusted root the chart
+# is given. The Git repository applies the very manifests the signed deploy
+# artifact holds, so the switch changes no object.
+#
+#   control_plane_ns_refused  an Application in argocd declaring the switch
+#                             is refused ApplierOutsideStageNamespace; moved
+#                             into payments-staging
+#   gate                      the published gate step lands in the signed
+#                             adoptions statement with a verdict
+#   oci_plan                  the published oci step raises one adopt that
+#                             waits; the plan prints its source switch and
+#                             objects 0 added, 0 removed; nothing is written
+#   oci_agent_cannot          an agent's approval leaves it waiting; a
+#                             person's adopt is WrittenByPacto, her switch
+#                             PointerGuarded
+#   oci_apply                 alice approves: the Application reads
+#                             oci://...@sha256:, Synced and Healthy, the
+#                             Stage's applier Adopted, no URL carries a user
+#   coexist                   a GitOps Application and the OCIOps one side by side
+#   paused                    the promoter at 0: the Application keeps the
+#                             digest; delivery status (CLI and MCP) reads paused
+#   revert                    the published revert raises a release; alice
+#                             approves; the Git source is back
+#   parent_refused            orders, applied by an app-of-apps, plans
+#                             SourceOwnedByParent with a patch that dry-runs
+#   settings                  an agent's sensitive change is refused
+#                             SettingNeedsPerson; alice publishes it and the
+#                             operator applies it and rolls; with Argo CD
+#                             applying Pacto's release the values go to OCI
+#   adopt_live                the operator proposes adopting its own release
+#                             on first start; alice publishes its live values
+name: adoption-argocd
+summary: an Argo CD Application moves from Git to its signed bundle and back through signed adoption steps, and Pacto's own settings follow a person
+profile: argocd
+budget: 58m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-adoption-argo}
+  NS: pacto-system
+  DNS: pacto-delivery
+  APP_NS: payments-staging
+  ARGO_NS: argocd
+  STAGE: payments-staging
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5691"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  LOCAL_GIT_PORT: "5692"
+  GIT_NS: git
+  GIT_URL: http://gitserver.${GIT_NS}.svc.cluster.local:8080
+  GIT_SOURCE: ${GIT_URL}/payments.git@main:deploy
+  GITOPS_USERS: '["system:serviceaccount:argocd:argocd-application-controller","kubernetes-admin"]'
+  ARGO_IMAGE: quay.io/argoproj/argocd:${ARGOCD_VERSION}@sha256:e2aadfae709d904e87f46ba4aa49601d827b3022db22cd4d03aae816a2e7097b
+  REDIS_IMAGE: public.ecr.aws/docker/library/redis:8.2.3-alpine@sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba
+  ADOPT_SOURCE: https://github.com/acme/shop
+  ADOPT_CI_SUBJECT: ${ADOPT_SOURCE}/.github/workflows/release.yml@refs/heads/main
+  AGENT: system:serviceaccount:${APP_NS}:agent
+  SHOP: ${WORK}/shop
+  REPO: ${WORK}/payments-git
+  APP_SOURCE: "{.spec.source.repoURL}@{.spec.source.targetRevision}:{.spec.source.path}"
+  APP_STATE: "{.status.sync.status}/{.status.health.status}"
+  ADOPTED_COND: '{.status.conditions[?(@.type=="Adopted")].reason}/{.status.conditions[?(@.type=="Adopted")].status}'
+  OPS: '{range .items[*]}{.spec.stage}/{.spec.type}/{.metadata.name}{"\n"}{end}'
+  APPLY_REF: '{.metadata.labels.delivery\.pacto\.trianalab\.io/apply-ref}'
+  SETTINGS_ANN: '{.metadata.annotations.pacto\.trianalab\.io/settings-'
+  VALUES: '{"delivery":{"identities":{"signers":${SIGNERS}}},"resources":{"limits":{"memory":"256Mi"}}}'
+  VALUES2: '{"delivery":{"identities":{"signers":${SIGNERS}}},"resources":{"limits":{"memory":"320Mi"}}}'
+  TRACK: pacto-operator:apps/Deployment:${NS}/pacto-operator
+macros:
+  # publish_service: name version published with pacto ci --publish into
+  # ${REG_HOST}/acme (bundle acme/name, deploy artifact acme/apps/name: a
+  # Deployment and its Pacto), then signed keylessly as acme's release
+  # workflow on main. Saves BUNDLE and DEPLOY.
+  publish_service:
+    # openssl genpkey exits 0 when it cannot open -out, so the folder is
+    # made first and the key is checked.
+    - run: [mkdir, -p, "${SHOP}/${name}"]
+    - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, ec_paramgen_curve:P-256, -out, "${SHOP}/${name}/sign.pem"]
+      because: openssl makes the publish key
+    - check: {file: "${SHOP}/${name}/sign.pem", because: the publish key is on disk}
+    - write: {path: "${SHOP}/${name}/.pactoignore", content: "sign.pem\nrender.sh\n"}
+    - write:
+        path: ${SHOP}/${name}/render.sh
+        content: |
+          #!/bin/sh
+          set -e
+          cat > "$$PACTO_OUT/deployment.yaml" <<YAML
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata: {name: ${name}}
+          spec:
+            replicas: 1
+            selector: {matchLabels: {app: ${name}}}
+            template:
+              metadata: {labels: {app: ${name}}, annotations: {version: "$$PACTO_VERSION"}}
+              spec:
+                containers: [{name: app, image: "registry.k8s.io/pause:3.9"}]
+          YAML
+          cat > "$$PACTO_OUT/pacto.yaml" <<YAML
+          apiVersion: pacto.trianalab.io/v1
+          kind: Pacto
+          metadata: {name: ${name}}
+          spec:
+            checkIntervalSeconds: 30
+            contractRef: {oci: "oci://${REG_HOST}/acme/${name}:$$PACTO_VERSION"}
+            target: {workloadRef: {name: ${name}, kind: Deployment}}
+          YAML
+    - run: [chmod, +x, "${SHOP}/${name}/render.sh"]
+    - write:
+        path: ${SHOP}/${name}/pacto.yaml
+        content: |
+          pactoVersion: "2.6"
+          service:
+            name: ${name}
+            version: ${version}
+            owner: {team: team-${name}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+          publish:
+            bundle: oci://${REG_HOST}/acme/${name}
+            deploy: manifests
+            artifacts:
+              - name: manifests
+                type: manifests
+                ref: oci://${REG_HOST}/acme/apps/${name}
+                build: {command: [./render.sh]}
+            sign: {key: sign.pem, transparencyLog: false}
+    - run: [git, -C, "${SHOP}", init, -q]
+    - run: [git, -C, "${SHOP}", add, -A]
+    - run: [git, -C, "${SHOP}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, "${name} ${version}"]
+    - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
+      dir: ${SHOP}
+      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+      because: pacto ci --publish of ${name} ${version} succeeds
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/${name}:${version}"]
+      expect: {matches: ['^sha256:']}
+      save: BUNDLE
+      because: pacto ci --publish left the bundle of ${name} ${version}
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/apps/${name}:${version}"]
+      expect: {matches: ['^sha256:']}
+      save: DEPLOY
+      because: pacto ci --publish left the deploy artifact of ${name} ${version}
+    - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -registry, "${LREG}", -subject, "${ADOPT_CI_SUBJECT}", -repository, "${ADOPT_SOURCE}",
+        "acme/${name}@${BUNDLE}", "acme/apps/${name}@${DEPLOY}"]
+      because: acme's release workflow signs ${name} ${version}
+  # approve: alice, a person in team-payments with a fresh login, approves
+  # op; saves the Approval's name (APPROVAL) once op's status records it.
+  approve:
+    - pacto: [delivery, approve, "${op}", -n, "${APP_NS}", --delivery-namespace, "${DNS}", --keyless=false, --decision, approve, --note, the adoption kind run approves]
+      as: person:alice:team-payments
+      because: alice approves ${APP_NS}/${op}
+    - wait:
+        timeout: 90s
+        check:
+          get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+          expect: {json: [{path: '{range .status.approvals[*]}{.by}/{.decision}/{.name}{"\n"}{end}', matches: '(?m)^alice/approve/\S+$'}]}
+          because: ${op} records alice's approval
+    - run: [kubectl, -n, "${APP_NS}", get, operation, "${op}", -o, 'jsonpath={range .status.approvals[*]}{.by}/{.decision}/{.name}{"\n"}{end}']
+      save: {var: APPROVAL, regex: '(?m)^alice/approve/(\S+)$'}
+  concluded:
+    - wait:
+        timeout: 4m
+        check:
+          get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+          expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+          because: ${APP_NS}/${op} concludes
+    - get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+      expect: {json: [{path: "{.status.outcome}/{.status.verification}", equals: Succeeded/Unverified}]}
+      because: ${APP_NS}/${op} concludes Succeeded/Unverified
+  # switch_op: wait for the adopt or release of the Stage and save it (SWITCH).
+  switch_op:
+    - wait:
+        timeout: 270s
+        check:
+          run: [kubectl, -n, "${APP_NS}", get, operations, -o, "jsonpath=${OPS}"]
+          expect: {matches: ['(?m)^${STAGE}/delivery\.pacto\.trianalab\.io/${type}/\S+$']}
+          because: a ${type} of ${STAGE} is raised
+    - run: [kubectl, -n, "${APP_NS}", get, operations, -o, "jsonpath=${OPS}"]
+      save: {var: SWITCH, regex: '(?m)^${STAGE}/delivery\.pacto\.trianalab\.io/${type}/(\S+)$'}
+
+  republish:
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      because: the operator rolls out again
+  # git_app: payments' Application, in ns, from Git deploy/ into the
+  # application namespace.
+  git_app:
+    - apply:
+        manifest: |
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata: {name: payments, namespace: ${ns}}
+          spec:
+            project: default
+            source: {repoURL: "${GIT_URL}/payments.git", targetRevision: main, path: deploy}
+            destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+            syncPolicy: {automated: {}}
+  synced:
+    - wait:
+        timeout: 270s
+        check:
+          get: {kind: application, name: "${app}", namespace: "${ns}"}
+          expect: {json: [{path: "${APP_STATE}", equals: Synced/Healthy}]}
+          because: Argo CD has ${ns}/${app} Synced and Healthy
+  # on_bundle: the Application reads the signed bundle through the Stage.
+  on_bundle:
+    - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+      expect:
+        json:
+          - {path: "{.spec.source.repoURL}", equals: "oci://${REG_HOST}/acme/apps/payments"}
+          - {path: "{.spec.source.targetRevision}", equals: "${DEPLOY}"}
+          - {path: "${APPLY_REF}", equals: "${STAGE}"}
+      because: the Application reads the signed bundle through the Stage's apply-ref
+  not_written:
+    - adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}
+      expect: {equals: "${DECLARED}"}
+      because: Pacto wrote nothing to the Application
+    - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+      expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_SOURCE}"}]}
+      because: the Application still reads Git
+
+setup:
+  - name: git_host
+    title: payments 1.4.0 published and signed; the Git host serving deploy/ and an app-of-apps for orders
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: List, items: [{apiVersion: v1, kind: Namespace, metadata: {name: \"${DNS}\"}}, {apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}, {apiVersion: v1, kind: Namespace, metadata: {name: \"${ARGO_NS}\"}}]}"}
+      - get: {kind: namespace, name: kube-system}
+        save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
+      - gitServer:
+          source: ./tests/acceptance/kind/gitserver
+          dockerfile: tests/acceptance/kind/fixtures/gitserver/Dockerfile
+          base: alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26
+          image: localhost:5001/pacto-e2e-gitserver:kind
+          namespace: ${GIT_NS}
+          cluster: ${CLUSTER}
+      - use: publish_service
+        with: {name: payments, version: 1.4.0}
+      - pass: "payments 1.4.0: bundle ${BUNDLE}, deploy artifact ${DEPLOY}, signed by ${ADOPT_CI_SUBJECT}"
+      - run: [mkdir, -p, "${REPO}/deploy"]
+      - run: ["${SHOP}/payments/render.sh"]
+        env: {PACTO_OUT: "${REPO}/deploy", PACTO_VERSION: 1.4.0}
+      - write:
+          path: ${REPO}/orders/configmap.yaml
+          content: |
+            apiVersion: v1
+            kind: ConfigMap
+            metadata: {name: orders-release}
+            data: {applied: "git"}
+      - write:
+          path: ${REPO}/apps/orders.yaml
+          content: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: {name: orders, namespace: ${APP_NS}}
+            spec:
+              project: default
+              source: {repoURL: "${GIT_URL}/payments.git", targetRevision: main, path: orders}
+              destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+              syncPolicy: {automated: {}}
+      - portForward: {namespace: "${GIT_NS}", target: svc/gitserver, local: "${LOCAL_GIT_PORT}", remote: "8080"}
+      - run: [curl, -sf, -X, POST, "http://127.0.0.1:${LOCAL_GIT_PORT}/init/payments.git"]
+        because: the Git host creates payments.git
+      - run: [git, -C, "${REPO}", init, -q, -b, main]
+      - run: [git, -C, "${REPO}", add, -A]
+      - run: [git, -C, "${REPO}", -c, user.email=platform@acme.test, -c, user.name=platform, commit, -qm, "payments 1.4.0 from Git, orders through an app-of-apps", --allow-empty]
+      - run: [git, -C, "${REPO}", push, -q, -f, "http://127.0.0.1:${LOCAL_GIT_PORT}/payments.git", main]
+        because: payments.git takes the push
+      - pass: payments.git serves deploy/ (payments 1.4.0), apps/ and orders/
+
+  - name: argocd
+    title: Argo CD (core install), Applications in the Stage namespace, before Pacto so the chart grants it
+    do:
+      - argoSynced: {version: "${ARGOCD_VERSION}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}", pins: ["${ARGO_IMAGE}", "${REDIS_IMAGE}"]}
+      # Patched before the controller restarts, which is when it reads it:
+      # Applications in the Stage's namespace, and the layer type pacto ci
+      # --publish writes (Flux's).
+      - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cmd-params-cm, --type, merge, -p,
+          '{"data":{"application.namespaces":"${APP_NS}","reposerver.oci.layer.media.types":"application/vnd.oci.image.layer.v1.tar,application/vnd.oci.image.layer.v1.tar+gzip,application/vnd.cncf.flux.content.v1.tar+gzip"}}']
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, restart, statefulset/argocd-application-controller, deploy/argocd-repo-server]
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: {name: default, namespace: ${ARGO_NS}}
+            spec:
+              sourceRepos: ['*']
+              sourceNamespaces: [${APP_NS}]
+              destinations: [{server: '*', namespace: '*'}]
+              clusterResourceWhitelist: [{group: '*', kind: '*'}]
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata: {name: acme-apps-payments, namespace: ${ARGO_NS}, labels: {argocd.argoproj.io/secret-type: repository}}
+            stringData: {name: payments-deploy, type: oci, url: "oci://${REG_HOST}/acme/apps/payments", insecureOCIForceHttp: "true"}
+      - argoSynced: {rollout: "${ARGO_NS}"}
+
+  - name: pacto
+    title: Pacto with delivery on (profile govern), the installation ladder off until payments runs
+    do:
+      - run: [helm, upgrade, --install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, delivery.enabled=true, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+          --set, delivery.environments.enabled=false,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${KEYS}/trusted_root.json",
+          --wait, --timeout, 300s]
+        because: the pacto-operator chart rolls out
+      - pass: Pacto runs with delivery on and the Argo CD promoter
+      # alice of team-payments, and an agent that may only prepare.
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: adoption-planner}
+            rules:
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+            - {apiGroups: [argoproj.io], resources: [applications], verbs: [get, list, patch, update]}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: adoption-planner}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: adoption-planner}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: alice-edit, namespace: ${APP_NS}}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+            ---
+            apiVersion: v1
+            kind: ServiceAccount
+            metadata: {name: agent, namespace: ${APP_NS}}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: agent-edit, namespace: ${APP_NS}}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{kind: ServiceAccount, name: agent, namespace: ${APP_NS}}]
+      - wait:
+          timeout: 3m
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=alice]
+            expect: {exit: any, equals: "yes"}
+            because: edit in ${APP_NS} lets alice create an Approval (the chart's -edit role is aggregated)
+      # alice signs every adoption step (and the settings below) against a
+      # private Sigstore the operator takes as an approver signer.
+      - adopt: {signer: {}}
+        save: SIGNERS
+
+steps:
+  - name: control_plane_ns_refused
+    title: "LEG control_plane_ns_refused: an Application in the control-plane namespace declaring the switch"
+    do:
+      - use: git_app
+        with: {ns: "${ARGO_NS}"}
+      - use: synced
+        with: {ns: "${ARGO_NS}", app: payments}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.contract.version}", equals: 1.4.0}]}
+            because: the Pacto payments reads its 1.4.0 contract
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values, --set, delivery.environments.enabled=true, --wait, --timeout, 300s]
+        because: helm upgrade with the installation ladder on rolls out
+      - get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}
+        expect: {json: [{path: "{.spec.template.spec.containers[0].args}", matches: '--environments=true'}]}
+        because: the promoter runs with the installation ladder
+      # alice publishes the oci step for it: the plan refuses it, or the
+      # operator applies it and the adoption reader refuses the switch.
+      - adopt:
+          publish: {kind: Application, namespace: "${ARGO_NS}", name: payments, step: oci, registry: "${REG_HOST}/acme"}
+        save: CP_OUT
+      - wait:
+          timeout: 450s
+          check:
+            any:
+              - run: [printf, "%s", "${CP_OUT}"]
+                expect: {matches: ['"code": ?"ApplierOutsideStageNamespace"']}
+              - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, 'jsonpath={.data.adoptions\.json}']
+                expect:
+                  json:
+                    - path: '{range [*]}{.object.kind}/{.object.namespace}/{.object.name}/{.refusal.code}{"\n"}{end}'
+                      lines: true
+                      contains: ["Application/${ARGO_NS}/payments/ApplierOutsideStageNamespace"]
+            because: the Application in ${ARGO_NS} is refused ApplierOutsideStageNamespace
+      - check:
+          not:
+            run: [kubectl, -n, "${APP_NS}", get, operations, -o, "jsonpath=${OPS}"]
+            expect: {matches: ['(?m)^${STAGE}/delivery\.pacto\.trianalab\.io/adopt/']}
+          because: no adopt is raised for an Application outside the Stage namespace
+      - pass: "control_plane_ns_refused: ApplierOutsideStageNamespace for the Application in ${ARGO_NS}"
+      # The platform engineer moves it beside the workload (Applications in
+      # any namespace); deleting it without a finalizer leaves what it applied.
+      - run: [kubectl, -n, "${ARGO_NS}", delete, application, payments, --wait=true]
+      - use: git_app
+        with: {ns: "${APP_NS}"}
+      - use: synced
+        with: {ns: "${APP_NS}", app: payments}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: deploy, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.metadata.annotations.argocd\.argoproj\.io/tracking-id}', matches: '^${APP_NS}_payments:'}]}
+            because: the Deployment payments is tracked by ${APP_NS}/payments
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: stage, name: "${STAGE}", namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.spec.applyRef.kind}/{.spec.applyRef.name}", equals: Application/payments}]}
+            because: a managed Stage ${APP_NS}/${STAGE} applies through Application payments
+      - pass: payments runs from Git through ${APP_NS}/payments, and the managed Stage ${STAGE} applies through it
+
+  - name: gate
+    title: "LEG gate: pacto.trianalab.io/gate: impact lands in the signed adoptions statement"
+    do:
+      - adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}
+        save: BEFORE_GATE
+      # The plan names the declaration alice publishes; the operator applies it.
+      - run: ["${PACTO}", block, plan, adoption/payments, -n, "${APP_NS}", --step, gate]
+        expect: {exit: any, contains: [pacto.trianalab.io/gate]}
+        because: pacto block plan adoption/payments --step gate names the gate declaration
+      - run: [kubectl, -n, "${APP_NS}", annotate, application, payments, pacto.trianalab.io/gate=impact, --overwrite]
+        expect: {exit: failure, contains: [WrittenOutsideBlock]}
+        because: admission refuses a hand-written gate annotation as WrittenOutsideBlock
+      - adopt:
+          publish: {kind: Application, namespace: "${APP_NS}", name: payments, step: gate, registry: "${REG_HOST}/acme", want: impact/}
+      - use: republish
+      - adopt: {statement: "acme/pacto-targets:adoptions-${CLUSTER_UID}", timeout: 3m}
+        expect:
+          json:
+            - path: '{range .predicate.adoptions[*]}{.object.kind}/{.object.namespace}/{.object.name}/{.step}/{.gate}{"\n"}{end}'
+              matches: '(?m)^Application/${APP_NS}/payments/gate/(clear|blocked|unverified)$'
+        because: the adoptions statement lists payments at the gate with a verdict
+      - pass: "gate: the signed statement lists payments at the gate with a verdict"
+
+  - name: oci_plan
+    title: "LEG oci_plan: the published oci step raises one adopt that waits for a person"
+    do:
+      - adopt:
+          publish: {kind: Application, namespace: "${APP_NS}", name: payments, step: oci, registry: "${REG_HOST}/acme", want: impact/oci}
+      - adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}
+        save: DECLARED
+      - run: [test, "${DECLARED}", "!=", "${BEFORE_GATE}"]
+        because: the declarations changed the Application
+      - use: switch_op
+        with: {type: adopt}
+      - get: {kind: operations, namespace: "${APP_NS}"}
+        expect: {json: [{path: '{.items[?(@.spec.type=="delivery.pacto.trianalab.io/adopt")].metadata.name}', count: 1}]}
+        because: one adopt is raised
+      - get: {kind: stage, name: "${STAGE}", namespace: "${APP_NS}"}
+        expect: {json: [{path: "${ADOPTED_COND}", equals: AwaitingApproval/False}]}
+        because: the Stage's Adopted condition reads AwaitingApproval/False
+      - get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+        expect:
+          json:
+            - {path: "{.spec.source.to.url}", equals: "oci://${REG_HOST}/acme/apps/payments"}
+            - {path: "{.spec.source.to.revision}", equals: "${DEPLOY}"}
+            - {path: "{.spec.source.from.kind}", equals: git}
+        because: the adopt ${SWITCH} switches from Git to the signed 1.4.0 bundle
+      - run: ["${PACTO}", block, plan, adoption/payments, -n, "${APP_NS}", -o, json]
+        expect:
+          exit: any
+          json:
+            - {path: "{.detail.operation}", equals: "${SWITCH}"}
+            - {path: "{.detail.source.to.revision}", equals: "${DEPLOY}"}
+            - {path: "{.detail.objects.addedCount}", equals: "0"}
+            - {path: "{.detail.objects.removedCount}", equals: "0"}
+        because: pacto block plan adoption/payments shows the adopt with objects 0 added, 0 removed
+      - run: ["${PACTO}", block, plan, adoption/payments, -n, "${APP_NS}"]
+        expect: {exit: any, matches: ['objects +0 added, 0 removed'], contains: ["applier       Argo CD (unchanged)"]}
+        because: the plan text names the objects line and Argo CD, unchanged, as the applier
+      - always:
+          for: 30s
+          check:
+            all:
+              - step: {adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}}
+                expect: {equals: "${DECLARED}"}
+                because: Pacto wrote nothing to the Application
+              - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+                expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_SOURCE}"}]}
+                because: the Application still reads Git
+            because: Pacto writes nothing to the Application before anyone approves
+      - pass: "oci_plan: ${SWITCH} waits for a person; the plan reads objects 0 added, 0 removed and Pacto wrote nothing"
+
+  - name: oci_agent_cannot
+    title: "LEG oci_agent_cannot: an agent approves nothing, a person forges no adopt, admission keeps the source"
+    do:
+      - get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+        save: {var: OP_UID, path: "{.metadata.uid}"}
+      - get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+        save: {var: OP_INTENT, path: "{.spec.intentDigest}"}
+      - run: [date, -u, "+%Y-%m-%dT%H:%M:%SZ"]
+        save: NOW
+      - write:
+          path: ${WORK}/agent-approval.yaml
+          content: |
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Approval
+            metadata:
+              generateName: ${SWITCH}-
+              ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "${SWITCH}", uid: "${OP_UID}"}]
+            spec: {operation: "${SWITCH}", operationUID: "${OP_UID}", intentDigest: "${OP_INTENT}", decision: approve, note: "an agent tries", by: "${AGENT}", authTime: "${NOW}"}
+      - run: [kubectl, "--as=${AGENT}", -n, "${APP_NS}", create, -f, "${WORK}/agent-approval.yaml"]
+        expect: {exit: any}
+      - always:
+          for: 45s
+          check:
+            all:
+              - not:
+                  get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+                  expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+                because: the adopt is not concluded
+              - step: {adopt: {fingerprint: {kind: Application, namespace: "${APP_NS}", name: payments}}}
+                expect: {equals: "${DECLARED}"}
+                because: Pacto wrote nothing to the Application
+              - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+                expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_SOURCE}"}]}
+                because: the Application still reads Git
+            because: an agent's approval leaves the adopt waiting and the Application unwritten
+      - write:
+          path: ${WORK}/forged-adopt.yaml
+          content: |
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Operation
+            metadata: {name: forged-adopt, finalizers: [delivery.pacto.trianalab.io/record]}
+            spec:
+              # The groups kubectl --as=alice sends: the actor is alice as
+              # admission sees her, so only the adopt rule is left to refuse it.
+              actor: {user: alice, groups: [system:authenticated]}
+              type: delivery.pacto.trianalab.io/adopt
+              stage: ${STAGE}
+              facet: source
+              params: {to: "${DEPLOY}"}
+              reason: "alice forges an adopt"
+      - run: [kubectl, --as=alice, -n, "${APP_NS}", create, -f, "${WORK}/forged-adopt.yaml"]
+        expect: {exit: failure, contains: [WrittenByPacto]}
+        because: a person's adopt Operation is refused, only the promoter raises it (WrittenByPacto)
+      - run: [kubectl, --as=alice, -n, "${APP_NS}", patch, application, payments, --type, merge, -p,
+          '{"metadata":{"labels":{"delivery.pacto.trianalab.io/apply-ref":"${STAGE}"}},"spec":{"source":{"repoURL":"oci://${REG_HOST}/acme/apps/payments","targetRevision":"${DEPLOY}","path":"."}}}']
+        expect: {exit: failure, contains: [PointerGuarded]}
+        because: alice's own switch to the bundle is refused by the pointer admission policy (PointerGuarded)
+      - use: not_written
+      - pass: "oci_agent_cannot: the agent's approval leaves ${SWITCH} waiting; alice's adopt is WrittenByPacto, her switch PointerGuarded"
+
+  - name: oci_apply
+    title: "LEG oci_apply: alice approves; Argo CD applies the signed bundle"
+    do:
+      - use: approve
+        with: {op: "${SWITCH}"}
+      - use: concluded
+        with: {op: "${SWITCH}"}
+      - use: on_bundle
+      - pass: "write: Application ${APP_NS}/payments -> oci://${REG_HOST}/acme/apps/payments@${DEPLOY}, after approval ${APPROVAL} by alice on ${SWITCH}"
+      - use: synced
+        with: {ns: "${APP_NS}", app: payments}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: stage, name: "${STAGE}", namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.applier.manager}/{.status.applier.state}", equals: argocd/Adopted}]}
+            because: the Stage's applier reads Adopted
+      - get: {kind: stage, name: "${STAGE}", namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.pointer}", equals: "${DEPLOY}"}]}
+        because: the Stage's pointer is the signed 1.4.0 digest
+      - check:
+          all:
+            - not:
+                get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+                expect: {json: [{path: "{.spec.source.from.url}", matches: '^[a-z]+://[^/]*@'}]}
+            - not:
+                get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+                expect: {json: [{path: "{.spec.source.to.url}", matches: '^[a-z]+://[^/]*@'}]}
+          because: no source URL the adopt records carries a user
+      - pass: "oci_apply: the Application reads oci://...@${DEPLOY}, Synced and Healthy, the applier Adopted, after approval ${APPROVAL}"
+
+  - name: coexist
+    title: "LEG coexist: a GitOps Application and the OCIOps one in one cluster"
+    do:
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: {name: platform, namespace: ${APP_NS}}
+            spec:
+              project: default
+              source: {repoURL: "${GIT_URL}/payments.git", targetRevision: main, path: apps}
+              destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+              syncPolicy: {automated: {}}
+      - use: synced
+        with: {ns: "${APP_NS}", app: orders}
+      - get: {kind: application, name: orders, namespace: "${APP_NS}"}
+        expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_URL}/payments.git@main:orders"}]}
+        because: orders reads Git
+      - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+        expect: {json: [{path: "${APP_STATE}", equals: Synced/Healthy}]}
+        because: payments stays Synced and Healthy beside orders
+      - use: on_bundle
+      - wait:
+          timeout: 90s
+          check:
+            run: ["${PACTO}", delivery, status, --service, payments, -n, "${APP_NS}", --delivery-namespace, "${DNS}", --output-format, json]
+            expect: {json: [{path: "{.stages[0].state}", empty: false, notContains: [paused]}]}
+            because: pacto delivery status reads payments running
+      - pass: "coexist: orders applies from Git, payments from its signed bundle, and pacto delivery status reads it running"
+
+  - name: paused
+    title: "LEG paused: the promoter at 0; the Application keeps the digest"
+    do:
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery, --replicas=0]
+      - run: [kubectl, -n, "${DNS}", wait, --for=delete, pod, -l, app.kubernetes.io/component=delivery-promoter, --timeout=120s]
+        expect: {exit: any}
+      - wait:
+          timeout: 3m
+          check:
+            run: ["${PACTO}", delivery, status, --service, payments, -n, "${APP_NS}", --delivery-namespace, "${DNS}", --output-format, json]
+            expect:
+              exit: any
+              json:
+                - {path: "{.stages[0].state}", equals: paused}
+                - {path: "{.stages[0].paused.asOf}", empty: false}
+            because: with the promoter at 0 payments reads paused with an asOf
+      # pacto_delivery_status over pacto mcp --delivery on stdio.
+      - write:
+          path: ${WORK}/mcp-status.jsonl
+          content: |
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}
+            {"jsonrpc":"2.0","method":"notifications/initialized"}
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pacto_delivery_status","arguments":{"service":"payments","namespace":"${APP_NS}"}}}
+      - run: [sh, -c, '{ cat "$$1"; sleep 10; } | "$$2" mcp --delivery', sh, "${WORK}/mcp-status.jsonl", "${PACTO}"]
+        expect: {exit: any, matches: ['"id": ?2'], contains: [paused, asOf]}
+        because: pacto_delivery_status reads paused with asOf
+      - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+        expect: {json: [{path: "${APP_STATE}", equals: Synced/Healthy}]}
+        because: Argo CD keeps applying the digest while the promoter is down
+      - use: on_bundle
+      - pass: "paused: Argo CD keeps applying ${DEPLOY}"
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery, --replicas=1]
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter comes back
+      - wait:
+          timeout: 2m
+          check:
+            run: ["${PACTO}", delivery, status, --service, payments, -n, "${APP_NS}", --delivery-namespace, "${DNS}", --output-format, json]
+            expect: {exit: any, json: [{path: "{.stages[0].state}", empty: false, notContains: [paused]}]}
+            because: payments reads running once the promoter is back
+
+  - name: revert
+    title: "LEG revert: the published revert step raises a release that waits; alice approves"
+    do:
+      - adopt:
+          publish: {kind: Application, namespace: "${APP_NS}", name: payments, step: revert, registry: "${REG_HOST}/acme", want: impact/}
+      - use: switch_op
+        with: {type: release}
+      - get: {kind: operation, name: "${SWITCH}", namespace: "${APP_NS}"}
+        expect:
+          json:
+            - {path: "{.spec.source.to.url}", equals: "${GIT_URL}/payments.git"}
+            - {path: "{.spec.source.to.revision}", equals: main}
+        because: the release ${SWITCH} returns to the recorded Git source
+      - always:
+          for: 30s
+          check:
+            get: {kind: application, name: payments, namespace: "${APP_NS}"}
+            expect:
+              json:
+                - {path: "{.spec.source.repoURL}", equals: "oci://${REG_HOST}/acme/apps/payments"}
+                - {path: "{.spec.source.targetRevision}", equals: "${DEPLOY}"}
+                - {path: "${APPLY_REF}", equals: "${STAGE}"}
+            because: the Application stays on the bundle until someone approves the release
+      - use: approve
+        with: {op: "${SWITCH}"}
+      - use: concluded
+        with: {op: "${SWITCH}"}
+      - get: {kind: application, name: payments, namespace: "${APP_NS}"}
+        expect:
+          json:
+            - {path: "${APP_SOURCE}", equals: "${GIT_SOURCE}"}
+            - {path: "${APPLY_REF}", empty: true}
+        because: the Git source is back and the apply-ref label is gone
+      - pass: "write: Application ${APP_NS}/payments -> ${GIT_SOURCE}, after approval ${APPROVAL} by alice on ${SWITCH}"
+      - use: synced
+        with: {ns: "${APP_NS}", app: payments}
+      - pass: "revert: ${SWITCH} returned payments to ${GIT_SOURCE} after approval ${APPROVAL}"
+
+  - name: parent_refused
+    title: "LEG parent_refused: orders, applied by the app-of-apps platform, plans SourceOwnedByParent"
+    do:
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: application, name: orders, namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.metadata.annotations.argocd\.argoproj\.io/tracking-id}', matches: '^${APP_NS}_platform:'}]}
+            because: orders carries the tracking id of the parent platform
+      - run: ["${PACTO}", block, plan, adoption/orders, -n, "${APP_NS}", --step, oci, -o, json]
+        expect:
+          exit: any
+          json:
+            - {path: "{.detail.refusals[*].code}", contains: [SourceOwnedByParent]}
+            - {path: "{.detail.commit}", empty: false}
+        save: {var: COMMIT, path: "{.detail.commit}"}
+        because: orders' plan is refused SourceOwnedByParent and prints a patch to commit in the parent
+      - write: {path: "${WORK}/orders-patch.yaml", content: "${COMMIT}\n"}
+      - run: [kubectl, apply, --dry-run=client, -f, "${WORK}/orders-patch.yaml"]
+        because: the printed patch passes kubectl apply --dry-run=client
+      - get: {kind: application, name: orders, namespace: "${APP_NS}"}
+        expect: {json: [{path: "${APP_SOURCE}", equals: "${GIT_URL}/payments.git@main:orders"}]}
+        because: planning changed nothing of orders
+      - pass: "parent_refused: SourceOwnedByParent, and the patch to commit in platform passes kubectl apply --dry-run=client"
+
+  - name: settings
+    title: "LEG settings: an agent prepares a sensitive change, alice publishes it, the operator applies it"
+    do:
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+            expect: {json: [{path: "${SETTINGS_ANN}state}", matches: '^proposed: no settings declaration is published'}]}
+            because: on first start the operator proposes adopting its own release
+      - get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+        expect:
+          json:
+            - {path: "${SETTINGS_ANN}state}", matches: '\Qpacto block publish settings --detected k8s:${NS}/pacto-operator\E'}
+            - {path: "${SETTINGS_ANN}digest}", empty: true}
+        because: the proposal names the command a person adopts the release with, and nothing nobody published is applied
+      - pass: "adopt_live: on first start the operator proposes adopting its release and applies nothing until a person publishes"
+      - pacto: [block, plan, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES}", -o, json]
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+        expect:
+          exit: any
+          json:
+            - {path: "{.needsPerson[*]}", contains: [SettingNeedsPerson]}
+            - {path: "{.detail.changed[*]}", contains: [delivery.identities.signers]}
+        save: {var: INTENT, path: "{.intentDigest}"}
+        because: the settings plan says a person decides delivery.identities.signers
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, ec_paramgen_curve:P-256, -out, "${WORK}/agent.pem"]
+        because: openssl makes the agent's key
+      - pacto: [block, publish, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES}", --intent, "${INTENT}", --draft,
+          --on-behalf-of, alice@acme.test, --sign-key, "${WORK}/agent.pem", -o, json]
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+        expect: {exit: any, json: [{path: "{.refusal.code}", equals: SettingNeedsPerson}]}
+        because: an agent's sensitive settings change is refused SettingNeedsPerson
+      - check:
+          not:
+            pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
+            env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
+            expect: {exit: any, matches: ['(?m)^settings\t']}
+          because: the agent's refused change published no declaration
+      - get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+        expect: {json: [{path: "${SETTINGS_ANN}digest}", empty: true}]}
+        because: the operator applied no settings nobody published
+      - pass: "settings: the agent's change to delivery.identities.signers waits for a person (SettingNeedsPerson); nothing was published"
+      - adopt: {sign: [block, publish, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES}", --intent, "${INTENT}", -o, json]}
+        save: {var: SETTINGS_DIGEST, regex: '"ref": ?"[^"]*@(sha256:[0-9a-f]{64})"'}
+        because: alice publishes the settings plan
+      - pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
+        expect: {matches: ['(?m)^settings\t[^\n]*@${SETTINGS_DIGEST}$']}
+        because: alice's publish is in the settings history
+      - check:
+          not:
+            pacto: [block, list, --kind, settings, --registry, "${REG_HOST}/acme"]
+            env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: ""}
+            expect: {matches: ['(?m)^settings\t.*\n(?:.*\n)*settings\t']}
+          because: alice's publish is the one declaration in the history
+      - wait:
+          timeout: 450s
+          check:
+            get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+            expect:
+              json:
+                - {path: "${SETTINGS_ANN}digest}", equals: "${SETTINGS_DIGEST}"}
+                - {path: "${SETTINGS_ANN}state}", equals: "applied ${SETTINGS_DIGEST}"}
+            because: the operator applies ${SETTINGS_DIGEST} to pacto-operator-settings
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+            expect: {json: [{path: '{.spec.template.metadata.annotations.pacto\.trianalab\.io/settings-digest}', equals: "${SETTINGS_DIGEST}"}]}
+            because: the operator Deployment rolls for resources.limits.memory, a restart key
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=300s]
+        because: the operator rolls out with its new settings
+      - pass: "settings: alice's declaration ${SETTINGS_DIGEST} (signed by alice@acme.test) is applied and the operator rolled for it"
+      - run: [kubectl, -n, "${NS}", annotate, deploy, pacto-operator, "argocd.argoproj.io/tracking-id=${TRACK}", --overwrite]
+      - pacto: [block, plan, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES2}", --detected, "k8s:${NS}/pacto-operator-detected", -o, json]
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+        expect:
+          exit: any
+          json:
+            - {path: "{.detail.ownedBy}", matches: '^Argo CD'}
+            - {path: "{.detail.gitOpsPath}", matches: pacto-settings-values}
+        save: {var: INTENT2, path: "{.intentDigest}"}
+        because: with Argo CD applying Pacto's release the plan names the OCI values source the Application reads
+      - adopt: {sign: [block, publish, settings, --registry, "${REG_HOST}/acme", --values-json, "${VALUES2}", --detected, "k8s:${NS}/pacto-operator-detected",
+          --intent, "${INTENT2}", -o, json]}
+        save: {var: GITOPS_DIGEST, regex: '"ref": ?"[^"]*@(sha256:[0-9a-f]{64})"'}
+        because: alice publishes to a release Argo CD applies and the publish names its declaration
+      - wait:
+          timeout: 450s
+          check:
+            get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+            expect:
+              json:
+                - {path: "${SETTINGS_ANN}digest}", equals: "${GITOPS_DIGEST}"}
+                - path: "${SETTINGS_ANN}state}"
+                  matches: '\QArgo CD applies Pacto''s release: the Application reads the chart values from a second source {repoURL: oci://${REG_HOST}/acme/pacto-settings-values\E'
+            because: the operator applies ${GITOPS_DIGEST} naming the Application's OCI values source
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+            expect: {json: [{path: "${SETTINGS_ANN}values}", equals: "${GITOPS_DIGEST}"}]}
+            because: the operator pushes the values of ${GITOPS_DIGEST} to ${REG_HOST}/acme/pacto-settings-values
+      - run: [oras, manifest, fetch, --plain-http, "${LREG}/acme/pacto-settings-values:values"]
+        expect:
+          json:
+            - {path: "{.artifactType}", equals: application/vnd.trianalab.pacto.settings-values.v1}
+            - {path: "{.layers[0].mediaType}", equals: application/vnd.oci.image.layer.v1.tar+gzip}
+        because: pacto-settings-values:values is the one-layer values artifact Argo CD reads
+      - get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+        expect: {json: [{path: '{.metadata.labels.reconcile\.fluxcd\.io/watch}', equals: Enabled}]}
+        because: pacto-operator-settings is labelled for Flux's helm-controller to watch
+      - run: [kubectl, -n, "${NS}", annotate, deploy, pacto-operator, argocd.argoproj.io/tracking-id-]
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=300s]
+        because: the operator rolls out with its new settings
+      - pass: "settings: with Argo CD applying Pacto's release alice's declaration ${GITOPS_DIGEST} is applied and its values sit in OCI"
+
+  - name: adopt_live
+    title: "LEG adopt_live: alice publishes the values Pacto's release runs with; the operator applies them"
+    do:
+      - pacto: [block, plan, settings, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/pacto-operator", -o, json]
+        env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+        expect:
+          exit: any
+          json:
+            - {path: "{.detail.adoptedFrom}", matches: '^Helm release'}
+            - {path: "{.needsPerson[*]}", contains: [SettingNeedsPerson]}
+        save: {var: INTENT3, path: "{.intentDigest}"}
+        because: a settings plan with no values adopts the release's live values for a person
+      - adopt: {sign: [block, publish, settings, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/pacto-operator", --intent, "${INTENT3}", -o, json]}
+        save: {var: LIVE_DIGEST, regex: '"ref": ?"[^"]*@(sha256:[0-9a-f]{64})"'}
+        because: alice publishes the live values
+      - run: [test, "${LIVE_DIGEST}", "!=", "${GITOPS_DIGEST}"]
+        because: alice's adoption published a new declaration
+      - wait:
+          timeout: 450s
+          check:
+            get: {kind: configmap, name: pacto-operator-settings, namespace: "${NS}"}
+            expect:
+              json:
+                - {path: "${SETTINGS_ANN}digest}", equals: "${LIVE_DIGEST}"}
+                - {path: "${SETTINGS_ANN}state}", matches: '^applied ${LIVE_DIGEST}'}
+            because: the operator applies the adopted live values ${LIVE_DIGEST}
+      - pass: "adopt_live: alice's declaration of the live values ${LIVE_DIGEST} is applied"
+
+diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", get, "stages,operations,approvals", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, pacto-delivery-environments, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=400]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${GIT_NS}", logs, deploy/gitserver, --tail=100]
+    expect: {exit: any}

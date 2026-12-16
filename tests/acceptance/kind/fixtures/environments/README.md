@@ -1,6 +1,6 @@
 # environment-offerings fixtures
 
-Fixtures for `tests/acceptance/kind/environment-offerings.sh`:
+Fixtures for the environment-offerings scenarios (`tests/acceptance/kind/scenarios/environment-offerings-*.yaml`):
 
 - `providerconfig-crd.yaml`: a ProviderConfig kind (`e2e.pacto.trianalab.io/v1`)
   standing in for a cloud provider's, so the refusals phase needs no cloud

@@ -1,0 +1,51 @@
+# Profile security: a kind cluster with this build's operator, delivery and
+# dashboard images loaded, the pacto CLI (PACTO) and the chart staged from
+# the working tree (PACTO_CHART, selfContracts off); nothing installed. The
+# scenarios that install the chart themselves, in their own releases, take
+# it: least-privilege, profiles, observe and security-attacks.
+#
+# The scenario names CLUSTER, NS (what the diagnostics and the teardown
+# name) and KIND_CONFIG: empty for kind's default, or ${KIND_AUDIT}, the
+# kind config whose API server writes an audit log
+# (fixtures/observe/kind-audit.yaml with its policy's absolute path, as
+# lib.sh audit_kind_config writes it), which auditWrites reads.
+vars:
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+  KIND_AUDIT: ${WORK}/kind-audit.yaml
+setup:
+  - name: cluster
+    title: create the cluster and build the images and pacto
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - run: [sed, "s#AUDIT_POLICY_PATH#${ROOT}/tests/acceptance/kind/fixtures/observe/audit-policy.yaml#", tests/acceptance/kind/fixtures/observe/kind-audit.yaml]
+        dir: ${ROOT}
+        save: KIND_AUDIT_YAML
+      - write: {path: "${KIND_AUDIT}", content: "${KIND_AUDIT_YAML}\n"}
+      # The cluster is created while the images build.
+      - kindCluster: {name: "${CLUSTER}", config: "${KIND_CONFIG}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - chart: {dir: "${PACTO_CHART}"}
+      - kindCluster: {name: "${CLUSTER}", config: "${KIND_CONFIG}"}
+      - images: {cluster: "${CLUSTER}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}"]}
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

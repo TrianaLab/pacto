@@ -1,4 +1,4 @@
-# The cluster environment-offerings.sh runs on: a control plane and a worker.
+# The cluster the environment-offerings scenarios run on: a control plane and a worker.
 # The ci phase runs two environments at once beside the hub, each a vcluster
 # control plane (500m CPU requested) with a whole member inside; on a 4-CPU
 # runner one node has about 430m left after the first, so the second

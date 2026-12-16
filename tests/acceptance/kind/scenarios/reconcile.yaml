@@ -1,0 +1,159 @@
+# Pacto's formal verification against a live cluster, the declarative port
+# of reconcile.sh: install a PREVIOUS chart fixture, upgrade to the chart
+# built from the working tree (rolling the operator), the dashboard comes
+# up, the operator's RBAC holds, a real reconcile cycle goes Compliant ->
+# Unknown (EVIDENCE_MISSING) -> Compliant, the evaluation coverage reaches
+# the CR status, the live Kubernetes fleet source shows the CR and the
+# uninstall removes the runtime resources. The dashboard is enabled (the
+# chart default) and the stabilization window short (5s) so transitions are
+# deterministic.
+#
+# The previous fixture is the same chart at an earlier version and the same
+# image (the cross-major upgrade from a real published chart is
+# upgrade-v4-v5.yaml): the upgrade still exercises a version bump, an arg
+# change and a rolling restart.
+name: reconcile
+summary: an upgraded operator reconciles a Pacto Compliant, Unknown when its target goes and Compliant again, and the uninstall cleans up
+profile: operator
+budget: 45m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  NS: pacto-system
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5611"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  PAUSE: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  OPERATOR_SA: system:serviceaccount:${NS}:pacto-operator
+templates:
+  orders: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: orders, namespace: demo}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: orders, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: orders, kind: Deployment}}
+
+setup:
+  - name: previous_chart
+    title: package a previous-release fixture of the chart
+    do:
+      - run: [helm, package, "${PACTO_CHART}", --version, 0.0.0-prev, --app-version, "${VER}", -d, "${WORK}/prev"]
+        save: {var: PREV_CHART, regex: 'saved it to: (\S+\.tgz)'}
+        because: the previous-release fixture packages
+      # The operator image is loaded into kind (Never); the dashboard image it
+      # deploys is its coupled DASHBOARD_IMAGE, also loaded, whose real
+      # version tag makes the pod's default pullPolicy IfNotPresent.
+      - write:
+          path: ${WORK}/values.yaml
+          content: |
+            global: {imageRegistry: ""}
+            image: {repository: "${OP_REPO}", tag: "${VER}", pullPolicy: Never}
+            dashboard: {enabled: true}
+
+steps:
+  - name: install_previous
+    title: install the PREVIOUS fixture
+    do:
+      - helm: {install: "${PREV_CHART}", namespace: "${NS}", createNamespace: true, values: ["${WORK}/values.yaml"]}
+      - run: [kubectl, get, crds]
+        expect: {contains: [pactos.pacto.trianalab.io]}
+        because: the CRDs are installed
+      - pass: CRDs installed
+
+  - name: upgrade
+    title: UPGRADE to the newly built chart (short window, rolling restart)
+    do:
+      - helm: {upgrade: "${OP_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], set: [controller.stabilizationWindow=5s]}
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=120s]
+        because: the upgraded operator rolls out
+      - get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+        expect: {json: [{path: "{.spec.template.spec.containers[0].args}", matches: stabilization-window=5s}]}
+        because: the upgrade applied --stabilization-window=5s
+      - pass: "upgrade applied: --stabilization-window=5s present"
+
+  - name: dashboard
+    title: the dashboard deployment path (enabled)
+    do:
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=120s]
+        because: the dashboard deployment is ready
+      - pass: dashboard deployment ready
+
+  - name: rbac
+    title: the operator ServiceAccount may perform every read its collector needs
+    do:
+      - canI:
+          as: ${OPERATOR_SA}
+          namespace: demo
+          allow: [get deployments, list deployments, get statefulsets, get jobs, get configmaps, get services, get endpointslices.discovery.k8s.io]
+      # Secrets are read in the release namespace only; elsewhere a person
+      # grants them with controller.watchNamespaces or controller.secretGrants.
+      - canI: {as: "${OPERATOR_SA}", namespace: "${NS}", allow: [get secrets]}
+      - canI: {as: "${OPERATOR_SA}", namespace: demo, deny: [get secrets]}
+      - pass: the operator reads what its collector needs, and Secrets in ${NS} only
+
+  - name: compliant
+    title: A Compliant (workload observed + matches)
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: demo}}"}
+      - run: [kubectl, -n, demo, create, deployment, orders, "--image=${PAUSE}"]
+        expect: {exit: any}
+      - run: [kubectl, -n, demo, rollout, status, deployment/orders, --timeout=90s]
+        because: the orders workload rolls out
+      - apply: {template: orders}
+      - pactoStatus: {namespace: demo, name: orders, status: Compliant}
+
+  - name: unknown
+    title: B target deleted -> Unknown (EVIDENCE_MISSING, sustained past the 5s window)
+    do:
+      - run: [kubectl, -n, demo, delete, deployment, orders, --wait]
+      - pactoStatus: {namespace: demo, name: orders, status: Unknown}
+      - get: {kind: pacto, name: orders, namespace: demo}
+        expect: {json: [{path: "{.status.findings[*].code}", contains: [EVIDENCE_MISSING]}]}
+        because: the Unknown verdict carries the finding EVIDENCE_MISSING
+      - pass: finding EVIDENCE_MISSING present
+
+  - name: recovered
+    title: C target recreated -> Compliant (recovery)
+    do:
+      - run: [kubectl, -n, demo, create, deployment, orders, "--image=${PAUSE}"]
+      - run: [kubectl, -n, demo, rollout, status, deployment/orders, --timeout=90s]
+        because: the recreated orders workload rolls out
+      - pactoStatus: {namespace: demo, name: orders, status: Compliant}
+
+  - name: coverage
+    title: the evaluation coverage reaches the CR status
+    do:
+      - get: {kind: pacto, name: orders, namespace: demo}
+        expect: {json: [{path: "{.status.evaluationCoverage}", empty: false}]}
+        save: {var: COVERAGE, path: "{.status.evaluationCoverage}"}
+        because: the status carries evaluationCoverage
+      - pass: "evaluationCoverage: ${COVERAGE}"
+
+  - name: fleet
+    title: the live Kubernetes fleet source reflects the reconciled CR
+    do:
+      # The operational graph's live k8s source reads the Pacto CRs straight
+      # from the cluster this run reconciled (KUBECONFIG is this kind
+      # cluster), with no separate reporting step.
+      - run: ["${PACTO}", fleet, search, --k8s, --namespace, demo, --output-format, json]
+        expect: {matches: ['"name": *"orders"']}
+        because: the k8s-backed fleet shows orders
+      - pass: the live k8s source shows orders in the graph
+
+  - name: uninstall
+    title: the uninstall cleans the runtime resources
+    do:
+      - helm: {uninstall: true, namespace: "${NS}"}
+      - releaseGone: {namespace: "${NS}", objects: [deploy/pacto-operator, deploy/pacto-dashboard], timeout: 3s}
+      - pass: operator + dashboard runtime resources removed

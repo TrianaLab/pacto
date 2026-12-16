@@ -1661,7 +1661,7 @@ SH
     "$(kubectl -n "$APP_NS" get stage orders -o json | jq -c .status)"
 }
 
-# ladder_seed — alice publishes the platform map, as delivery-ladders.sh
+# ladder_seed — alice publishes the platform map, as scenarios/delivery-ladders.yaml
 # does: web over staging and production, which every service follows, and
 # eu over eu-prod (fixtures/agent-eval/ladder.yaml, which the architecture
 # test TestAgentEvalSeedLadderChecks checks). laddersign signs it as alice

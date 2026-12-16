@@ -1,0 +1,79 @@
+# Kind acceptance for Pacto delivery, phase 1 ("the core"), the declarative
+# port of delivery.sh's phase_core: the promoter, the Pacto contract check and
+# Flux end to end. One service, payments, ships through two Stages, test (fed
+# by a candidate tag CI moves) and prod (fed by test's verified versions); a
+# consumer, checkout, accepts payments ^1.0.0, a second, ledger, >=1.0.0.
+# Every version is a signed OCI artifact of manifests whose
+# delivery.pacto.trianalab.io/contract annotation names the digest-pinned
+# contract it was built from. It proves the eight claims of the vision's
+# first-step list, each against the cluster:
+#
+#   1. a good version passes testing and reaches production on its own;
+#   2. a broken version is rolled back, never reaches production and is never
+#      retried;
+#   3. a change that affects no other service ships with no person involved;
+#   4. a change that breaks a service waits, and only that service's team is
+#      asked; whoever may update the workload answers;
+#   5. if Pacto cannot see enough, the change waits instead of shipping;
+#   6. when two agents act at once, exactly one wins;
+#   7. a person's rollback is not undone by automation;
+#   8. a check result for an old version is never used for a new one;
+#
+# plus the admission policies the chart installs (immutable intent, no agent
+# approvals, the pointer edited only by the promoter or break-glass, cancel
+# refused after the pointer moved), an approval from someone who may not
+# update the workload never counting, a witnessed override for a break-glass
+# edit, the promoter's metrics and Events, and a deleted signature holding a
+# version Flux verified once (SEC-C-047).
+#
+# People are impersonated with userInfo.extra["delivery.pacto.trianalab.io/
+# auth-time"] set to the moment of login, what structured authentication maps
+# from an OIDC auth_time; the promoter asks for a fresh login, so a person's
+# approval is the Approval they would send (personLogin).
+name: delivery-core
+summary: delivery phase 1, the vision's first-step list, end to end with the promoter, the contract check and Flux
+profile: delivery
+budget: 43m
+steps:
+  - name: consumers
+    title: the consumers checkout (^1.0.0) and ledger (>=1.0.0) in both environments
+    do: [{use: core-consumers}]
+  - name: stages
+    title: Flux sources, Kustomizations and Stages
+    do: [{use: core-stages}]
+  - name: bootstrap
+    title: alice ships A to test and prod, and each Stage climbs to autonomous
+    do: [{use: core-bootstrap}]
+  - name: items_1_3_8
+    title: B (compatible) ships to production with no person, and a stale check never counts
+    do: [{use: core-stale-check}]
+  - name: item_2
+    title: C (broken) fails in test, is rolled back once, never reaches prod and is never retried
+    do: [{use: core-rollback}]
+  - name: item_5
+    title: a published artifact whose contract cannot be read waits for a person instead of shipping
+    do: [{use: core-unknown}]
+  - name: item_6
+    title: two agents propose at once; exactly one wins
+    do: [{use: core-race}]
+  - name: item_4
+    title: F (payments 2.0.0) breaks checkout; it waits, and only checkout's team is asked
+    do: [{use: core-breaking}]
+  - name: default_approvers
+    title: an Approval from someone who may not update the workload never counts
+    do: [{use: core-default-approvers}]
+  - name: item_7
+    title: a person's rollback in prod is not undone by automation
+    do: [{use: core-human-rollback}]
+  - name: admission
+    title: the intent is immutable, and only break-glass edits the pointer
+    do: [{use: core-admission}]
+  - name: no_witnessed_promote
+    title: no promote in the run produced a witnessed override
+    do: [{use: core-no-witnessed-promote}]
+  - name: metrics_events
+    title: the promoter counts what it concluded and says so in Events
+    do: [{use: core-metrics-events}]
+  - name: referrer_deleted_holds
+    title: a version whose signature was deleted is held by Flux's verify, never runs, and the Stage freezes
+    do: [{use: core-referrer-deleted}]

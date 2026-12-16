@@ -1,0 +1,954 @@
+# Pacto on a platform that already runs its own Crossplane (#452, plan BF),
+# the declarative port of brownfield-crossplane.sh: the platform team
+# installed upstream Crossplane, its own Functions, its own XRD and
+# Compositions and runs services whose XRs are in use before Pacto exists.
+# Pacto infers an offering from that API, a person accepts it, Pacto
+# provisions through the existing Composition, and Pacto leaves without
+# taking any of it along. Pacto never installs, upgrades or changes
+# Crossplane, the XRD or the Compositions.
+#
+# The platform before Pacto (fixtures/brownfield): upstream Crossplane from
+# the chart the operator chart vendors (files/crossplane), applied by the
+# platform team into crossplane-system with kubectl; the Functions
+# function-patch-and-transform and function-auto-ready pinned by digest; the
+# XRD xpostgreses.platform.acme.io (v2, namespaced, a bounded storageGi) with
+# the Compositions pg-small and pg-large composing the connection Secret
+# <name>-conn keyed username for user (no cloud); Argo CD core reading
+# Applications in team-billing; and in team-shop the services orders (its pod
+# reads orders-db-conn) and invoices with their XRs orders-db and
+# invoices-db, Ready. The API server logs every write (the audit kind config).
+name: brownfield-crossplane
+summary: Pacto infers an offering from the platform's own Crossplane, a person accepts it, Pacto provisions through the existing Composition and leaves without touching it
+profile: platform
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-brownfield}
+  KIND_CONFIG: ${WORK}/kind-config.yaml
+  NS: pacto-system
+  DNS: pacto-delivery
+  XNS: crossplane-system
+  REG_NS: acme-registry
+  SHOP_NS: team-shop
+  APP_NS: team-billing
+  ARGO_NS: argocd
+  REL: pacto-operator
+  DETECTED: pacto-operator-detected
+  DETECTED_JSON: 'jsonpath={.data.detected\.json}'
+  ADAPTER: pacto-operator-crossplane-adapter
+  REG_HOST: pacto-registry.${REG_NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5711"
+  LOCAL_DASH_PORT: "5712"
+  LOCAL_EV_PORT: "5713"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  EV: http://127.0.0.1:${LOCAL_EV_PORT}
+  XRK: xpostgreses.platform.acme.io
+  GITOPS_USERS: '["system:serviceaccount:argocd:argocd-application-controller","kubernetes-admin"]'
+  SOURCE: https://github.com/acme/platform
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  PERSON: carol@example.com
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/brownfield
+  # The requests that write nothing: a review is a create the API server
+  # answers and stores nowhere.
+  REVIEWS: selfsubjectaccessreviews subjectaccessreviews localsubjectaccessreviews selfsubjectreviews tokenreviews
+  AUDIT_LOG: /var/log/kubernetes/kube-apiserver-audit.log
+
+templates:
+  # A kind cluster whose API server writes an audit log with
+  # fixtures/observe/audit-policy.yaml (fixtures/observe/kind-audit.yaml,
+  # the policy's absolute path filled in).
+  kind-config: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+    nodes:
+      - role: control-plane
+        kubeadmConfigPatches:
+          - |
+            apiVersion: kubeadm.k8s.io/v1beta3
+            kind: ClusterConfiguration
+            apiServer:
+              extraArgs:
+                audit-log-path: /var/log/kubernetes/kube-apiserver-audit.log
+                audit-policy-file: /etc/kubernetes/policies/audit-policy.yaml
+              extraVolumes:
+                - name: audit-policies
+                  hostPath: /etc/kubernetes/policies
+                  mountPath: /etc/kubernetes/policies
+                  readOnly: true
+                  pathType: DirectoryOrCreate
+                - name: audit-logs
+                  hostPath: /var/log/kubernetes
+                  mountPath: /var/log/kubernetes
+                  readOnly: false
+                  pathType: DirectoryOrCreate
+          - |
+            apiVersion: kubeadm.k8s.io/v1beta4
+            kind: ClusterConfiguration
+            apiServer:
+              extraArgs:
+                - name: audit-log-path
+                  value: /var/log/kubernetes/kube-apiserver-audit.log
+                - name: audit-policy-file
+                  value: /etc/kubernetes/policies/audit-policy.yaml
+              extraVolumes:
+                - name: audit-policies
+                  hostPath: /etc/kubernetes/policies
+                  mountPath: /etc/kubernetes/policies
+                  readOnly: true
+                  pathType: DirectoryOrCreate
+                - name: audit-logs
+                  hostPath: /var/log/kubernetes
+                  mountPath: /var/log/kubernetes
+                  readOnly: false
+                  pathType: DirectoryOrCreate
+        extraMounts:
+          - hostPath: ${ROOT}/tests/acceptance/kind/fixtures/observe/audit-policy.yaml
+            containerPath: /etc/kubernetes/policies/audit-policy.yaml
+            readOnly: true
+  argo: |
+    apiVersion: argoproj.io/v1alpha1
+    kind: AppProject
+    metadata: {name: default, namespace: ${ARGO_NS}}
+    spec:
+      sourceRepos: ['*']
+      sourceNamespaces: [${APP_NS}]
+      destinations: [{server: '*', namespace: '*'}]
+      clusterResourceWhitelist: [{group: '*', kind: '*'}]
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata: {name: apps-billing, namespace: ${ARGO_NS}, labels: {argocd.argoproj.io/secret-type: repository}}
+    stringData: {name: billing, type: oci, url: "oci://${REG_HOST}/acme/apps/billing", insecureOCIForceHttp: "true"}
+  viewer: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: brownfield-viewer-view}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+    subjects: [{kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}]
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  # The platform's GitOps creates the labelled Application (admission lets
+  # a GitOps user create the delivery pointer) with no targetRevision: the
+  # promoter writes only over a value it wrote, so a version set here would
+  # freeze the Stage's first promote with ForeignWriter.
+  billing-stage: |
+    apiVersion: argoproj.io/v1alpha1
+    kind: Application
+    metadata: {name: billing, namespace: ${APP_NS}, labels: {delivery.pacto.trianalab.io/apply-ref: billing-staging}}
+    spec:
+      project: default
+      source: {repoURL: "oci://${REG_HOST}/acme/apps/billing", path: .}
+      destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+      syncPolicy: {automated: {}}
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: billing-staging, namespace: ${APP_NS}}
+    spec:
+      service: {name: billing}
+      environment: staging
+      applyRef: {kind: Application, name: billing}
+      workload: {kind: Deployment, name: billing}
+      candidates: {registry: {}}
+      startLevel: auto-nonbreaking
+      gates: {verify: {window: 20s}}
+  # The contract of billing ver consuming the organization's postgresql
+  # offering, with the PostgreSQL major the interface requires.
+  billing: |
+    pactoVersion: "2.6"
+    service: {name: billing, version: ${ver}, owner: {team: ${APP_NS}}}
+    workload: service
+    environments: [{name: staging}]
+    configurations:
+      - name: database
+        ref: ${PG_REF}
+        configuration: provisioning
+        required: true
+        values: {class: ${class}, version: "17", storageGi: ${gi}${extra}}
+
+macros:
+  # fingerprint as: the uid and generation of the Crossplane core
+  # Deployment, the XRD, both Compositions and the platform's two XRs, as
+  # as_XP, as_XRD, as_COMP and as_XRS: what any change to their spec, or a
+  # replacement, changes.
+  fingerprint:
+    - platformJQ:
+        run: [kubectl, -n, "${XNS}", get, deploy, crossplane, -o, json]
+        filter: '"\(.kind) \(.metadata.namespace)/\(.metadata.name) \(.metadata.uid) \(.metadata.generation)"'
+        raw: true
+      save: ${as}_XP
+    - platformJQ:
+        run: [kubectl, get, "compositeresourcedefinitions.apiextensions.crossplane.io/${XRK}", -o, json]
+        filter: '"\(.kind) -/\(.metadata.name) \(.metadata.uid) \(.metadata.generation)"'
+        raw: true
+      save: ${as}_XRD
+    - platformJQ:
+        run: [kubectl, get, compositions.apiextensions.crossplane.io, pg-small, pg-large, -o, json]
+        filter: '[.items[] | "\(.kind) -/\(.metadata.name) \(.metadata.uid) \(.metadata.generation)"] | join(", ")'
+        raw: true
+      save: ${as}_COMP
+    - platformJQ:
+        run: [kubectl, -n, "${SHOP_NS}", get, "${XRK}", orders-db, invoices-db, -o, json]
+        filter: '[.items[] | "\(.kind) \(.metadata.namespace)/\(.metadata.name) \(.metadata.uid) \(.metadata.generation)"] | join(", ")'
+        raw: true
+      save: ${as}_XRS
+  # unchanged what: the fingerprint is BEFORE's.
+  unchanged:
+    - use: fingerprint
+      with: {as: NOW}
+    - check:
+        all:
+          - {run: [echo, "${NOW_XP}"], expect: {equals: "${BEFORE_XP}"}}
+          - {run: [echo, "${NOW_XRD}"], expect: {equals: "${BEFORE_XRD}"}}
+          - {run: [echo, "${NOW_COMP}"], expect: {equals: "${BEFORE_COMP}"}}
+          - {run: [echo, "${NOW_XRS}"], expect: {equals: "${BEFORE_XRS}"}}
+        because: ${what} changes none of the platform's Crossplane, XRD, Compositions or XRs
+  # xr-ready ns name timeout: the XR ns/name reads Ready.
+  xr-ready:
+    - platformJQ:
+        run: [kubectl, -n, "${ns}", get, "${XRK}", "${name}", -o, json]
+        filter: any(.status.conditions[]?; .type == "Ready" and .status == "True")
+        wait: ${timeout}
+      because: the XR ${ns}/${name} reads Ready
+  # found-row: the crossplane row reads the platform's Crossplane, found.
+  found-row:
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+        filter: '.entries[]? | select(.kind == "crossplane") | .value == "Crossplane v2.4.3" and .completeness == "complete" and (.evidence | endswith("found, not installed by Pacto"))'
+        wait: 180s
+      because: the crossplane row reads the platform's Crossplane v2.4.3 as found, not installed by Pacto
+  # redetect: detection runs at start and every five minutes; a restart
+  # reads now. The elected replica detects, and the new pod waits out the
+  # old one's lease first, so it waits for a detection read after the
+  # restart (asOf, to the second).
+  redetect:
+    - run: [date, -u, +%s]
+      save: REDETECT_SINCE
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+    - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+      because: the restarted operator is Ready
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+        filter: '(.asOf | sub("\\.[0-9]+"; "") | fromdateiso8601) >= ($$s | tonumber)'
+        args: {s: "${REDETECT_SINCE}"}
+        wait: 180s
+      because: the restarted operator writes a detection read after the restart
+  # no-pacto-crossplane: the release renders no Crossplane object and no
+  # Crossplane Deployment runs in the release namespace.
+  no-pacto-crossplane:
+    - run: [helm, get, manifest, "${REL}", -n, "${NS}"]
+      expect: {notContains: [xpkg.crossplane.io/crossplane/crossplane]}
+      because: the release renders no Crossplane object
+    - check:
+        get: {kind: deploy, namespace: "${NS}", selector: app.kubernetes.io/name=crossplane}
+        expect: {json: [{path: "{.items[*].metadata.name}", count: 0}]}
+        because: no Crossplane Deployment runs in ${NS}
+  # audit-holds what filter: the control plane's audit log, one JSON event
+  # a line, holds the jq filter over every event.
+  audit-holds:
+    - run: [docker, exec, "${CLUSTER}-control-plane", cat, "${AUDIT_LOG}"]
+      save: AUDIT
+      because: the control plane of ${CLUSTER} holds an audit log
+    - platformJQ:
+        input: ${AUDIT}
+        rawInput: true
+        filter: '[split("\n")[] | select(length > 0) | fromjson] | ${filter}'
+        args: {ns: "${NS}", dns: "${DNS}", xns: "${XNS}", reviews: "${REVIEWS}"}
+      because: ${what}
+  # check-refuses dir code: pacto validate dir refuses code and names a
+  # next step.
+  check-refuses:
+    - platformJQ:
+        pacto: [validate, --output-format, json, "${dir}"]
+        anyExit: true
+        filter: .valid == false and any(.errors[]; .code == $$c) and (.next | length > 0)
+        args: {c: "${code}"}
+      because: pacto validate ${dir} refuses ${code} with a next step
+  # ship ver gi: billing ver, asking for gi, reaches staging through a
+  # promote: acme's release workflow publishes it and signs its deploy
+  # artifact keylessly, the Stage's registry watch accepts the signature,
+  # the promoter raises the promote of that newest candidate on its own
+  # (auto-nonbreaking), carol approves each hold, and the promote writes the
+  # digest on the Application's spec.source.targetRevision, the pointer
+  # admission lets only the promoter or break-glass move. Saves
+  # CD_billing_ver, C_billing_ver and D_billing_ver.
+  ship:
+    - write: {path: "${WORK}/billing-${ver}/pacto.yaml", template: billing}
+      with: {ver: "${ver}", class: small, gi: "${gi}", extra: ""}
+    - pacto: [push, "oci://${REG_HOST}/acme/billing:${ver}", -p, "${WORK}/billing-${ver}"]
+      save: {var: "CD_billing_${ver}", regex: 'sha256:[0-9a-f]{64}'}
+      because: pushing billing:${ver} resolves a digest
+    - run: [echo, "oci://${REG_HOST}/acme/billing@${CD_billing_${ver}}"]
+      save: C_billing_${ver}
+    # A Deployment reading the XR's connection Secret, user under the
+    # platform's key username as the adapter's keyMap names it, and its Pacto.
+    - artifact:
+        ref: ${LREG}/acme/apps/billing:${ver}
+        mediaType: ${ARGO_LAYER_TYPE}
+        files:
+          billing.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: billing}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: billing}}
+              template:
+                metadata: {labels: {app: billing}}
+                spec:
+                  containers:
+                  - name: app
+                    image: "registry.k8s.io/pause:3.9"
+                    env:
+                    - {name: DB_PORT, valueFrom: {secretKeyRef: {name: billing-database-staging-conn, key: port}}}
+                    - {name: DB_USER, valueFrom: {secretKeyRef: {name: billing-database-staging-conn, key: username}}}
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: billing, labels: {delivery.pacto.trianalab.io/environment: staging}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${C_billing_${ver}}"}
+              target: {workloadRef: {name: billing, kind: Deployment}}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_billing_${ver}}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_billing_${ver}
+    - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -fulcio, "${FULCIO_URL}", -tsa, "${TSA_URL}", -registry, "${LREG}",
+        -subject, "${CI_SUBJECT}", -repository, "${SOURCE}", "acme/apps/billing@${D_billing_${ver}}"]
+      because: billing's deploy artifact ${ver} is signed as ${CI_SUBJECT}
+    - deliver: {service: billing, environment: staging, namespace: "${APP_NS}", version: "${ver}", artifact: "${D_billing_${ver}}",
+        repository: acme/apps/billing, noProvision: true}
+    - get: {kind: application, name: billing, namespace: "${APP_NS}"}
+      expect: {json: [{path: "{.spec.source.targetRevision}", equals: "${D_billing_${ver}}"}]}
+      because: the promote of billing ${ver} writes its digest on spec.source.targetRevision
+
+setup:
+  - name: platform_before_pacto
+    title: the platform team's own Crossplane, API and services
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${XNS}\"}}"}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${REG_NS}\"}}"}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${SHOP_NS}\"}}"}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+      # Upstream Crossplane as the platform team applies it: the upstream
+      # chart's render the operator chart vendors, with the team's own
+      # namespace and release name, never through Pacto's chart.
+      - run: [sed, -e, "s/xreleasenamespacex/${XNS}/g", -e, s/xreleasenamex/crossplane/g, "${PACTO_CHART}/files/crossplane/crossplane.yaml"]
+        save: UPSTREAM
+      - write: {path: "${WORK}/crossplane.yaml", content: "${UPSTREAM}\n"}
+      - run: [kubectl, apply, --server-side, -f, "${WORK}/crossplane.yaml"]
+        because: applying upstream Crossplane succeeds
+      - run: [kubectl, -n, "${XNS}", rollout, status, deploy/crossplane, --timeout=300s]
+        because: the platform's Crossplane is Ready
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-rbac.yaml", -f, "${ROOT}/tests/acceptance/kind/fixtures/provisioning/functions.yaml"]
+      # The core serves its webhook a little after the Deployment reads Ready.
+      - platformJQ:
+          run: [kubectl, apply, -f, "${FIX}/xrd.yaml", -o, json]
+          filter: .metadata.name == $$x
+          args: {x: "${XRK}"}
+          wait: 180s
+        because: the XRD ${XRK} is accepted
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${XRK}", --timeout=120s]
+        because: the XRD ${XRK} reads Established
+      - run: [kubectl, apply, -f, "${FIX}/compositions.yaml"]
+        because: the Compositions pg-small and pg-large are accepted
+      - run: [kubectl, wait, --for=condition=Healthy, functions.pkg.crossplane.io, --all, --timeout=300s]
+        because: the two Functions read Healthy
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, apply, -f, "${FIX}/services.yaml"]
+            because: the platform's XRs and services are accepted
+      - use: xr-ready
+        with: {ns: "${SHOP_NS}", name: orders-db, timeout: 300s}
+      - use: xr-ready
+        with: {ns: "${SHOP_NS}", name: invoices-db, timeout: 300s}
+      - run: [kubectl, -n, "${SHOP_NS}", rollout, status, deploy/orders, deploy/invoices, --timeout=180s]
+        because: orders and invoices run on their connection Secrets
+      # Argo CD core reading Applications in team-billing, as the platform
+      # team runs it: the service Pacto later provisions for ships through it.
+      - argoSynced: {version: "${ARGOCD_VERSION:-v3.5.2}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}"}
+      # The core install has no API server, which creates the default
+      # AppProject: without it every Application sits at InvalidSpecError.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: { name: default, namespace: ${ARGO_NS} }
+            spec:
+              sourceRepos: ['*']
+              destinations: [{ server: '*', namespace: '*' }]
+              clusterResourceWhitelist: [{ group: '*', kind: '*' }]
+      - argoSynced: {rollout: "${ARGO_NS}"}
+      - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cmd-params-cm, --type, merge, -p, '{"data":{"application.namespaces":"${APP_NS}"}}']
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, restart, statefulset/argocd-application-controller, deploy/argocd-repo-server]
+      - apply: {template: argo}
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+        infra: Argo CD argocd-repo-server rolls out (three tries of 300s, as the bash)
+        because: Argo CD's repo server rolls out
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=300s]
+        infra: Argo CD argocd-application-controller rolls out (three tries of 300s, as the bash)
+        because: Argo CD's controller rolls out
+      - registry: {namespace: "${REG_NS}", cluster: "${CLUSTER}"}
+        save: REG_IP
+      - portForward: {namespace: "${REG_NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - run: [kubectl, get, crd, -o, name]
+        expect: {notContains: [pacto.trianalab.io]}
+        because: no Pacto CRD exists before Pacto is installed
+      - use: fingerprint
+        with: {as: BEFORE}
+      - get: {kind: deploy, name: crossplane, namespace: "${XNS}"}
+        save: {var: XP_IMAGE, path: "{.spec.template.spec.containers[0].image}"}
+      - pass: the platform runs Crossplane ${XP_IMAGE}, ${XRK} with pg-small and pg-large, and orders-db and invoices-db Ready in use; no Pacto
+
+steps:
+  - name: install_observe
+    title: profile observe, platform.crossplane.install false
+    do:
+      - run: [helm, install, "${REL}", "${OP_CHART}", -n, "${NS}", --create-namespace, --set, profile=observe, --set, platform.crossplane.install=false,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --wait, --timeout, 300s]
+        because: helm install with profile observe rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the managed dashboard becomes ready under profile observe
+      - use: no-pacto-crossplane
+      - use: found-row
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+          filter: '.entries[]? | select(.kind == "crossplane") | "\(.value), \(.evidence)"'
+          raw: true
+        save: ROW
+      - pass: "the crossplane row: ${ROW}"
+      # Every write by a ServiceAccount of the release namespace stays in it,
+      # reviews aside; zero writes examined fails too, since then the log
+      # proves nothing.
+      - use: audit-holds
+        with:
+          what: the audit log holds writes by ServiceAccounts of ${NS}, none outside ${NS} (reviews excluded)
+          filter: >-
+            [.[] | select(.user.username | startswith("system:serviceaccount:" + $$ns + ":"))
+            | select(.verb as $$v | ["create", "update", "patch", "delete", "deletecollection"] | index($$v))] as $$w
+            | ($$w | length) > 0
+            and ([$$w[] | select(.objectRef.resource as $$r | $$reviews | split(" ") | index($$r) | not)
+            | select((.objectRef.namespace // "") != $$ns)] == [])
+      - pass: "audit log: the ServiceAccounts of ${NS} wrote nothing outside ${NS} (reviews excluded: ${REVIEWS})"
+      - use: unchanged
+        with: {what: installing Pacto}
+      - pass: Pacto installed no Crossplane and changed none of the platform's objects
+
+  - name: inferred_offering
+    title: the platform's XRD is the inferred offering xpostgres
+    do:
+      # The inferred offerings, read with the cluster's workloads (--k8s) so
+      # an XR's connection Secret joins the service whose pod reads it.
+      - platformJQ:
+          pacto: [fleet, offerings, --inferred, --k8s, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+          filter: '[.offerings[] | select(.inferredOffering.offering == "xpostgres") | .from][0] | ltrimstr("oci://")'
+          raw: true
+          wait: 540s
+        save: FROM
+        because: the XRD ${XRK} becomes the inferred offering xpostgres, naming a reference
+      - pacto: [pull, "oci://${FROM}", -o, "${WORK}/inferred"]
+        because: pacto pull ${FROM} succeeds
+      - platformJQ:
+          run: [cat, "${WORK}/inferred/configuration/provisioning.schema.json"]
+          filter: >-
+            .properties as $$p
+            | $$p.class.enum == ["pg-large", "pg-small"]
+            and $$p.storageGi.minimum == 10 and $$p.storageGi.maximum == 500
+            and ([.. | objects | select(.type == "object")] | all(.additionalProperties == false))
+        because: the inferred schema is the XRD's (storageGi 10..500, classes pg-large and pg-small, closed)
+      - pass: "xpostgres is inferred from ${XRK} (${FROM}): storageGi 10..500, classes pg-large and pg-small"
+      # orders-db and invoices-db in team-shop, observed and Ready, and
+      # orders joined to orders-db.
+      - platformJQ:
+          pacto: [fleet, offerings, --inferred, --k8s, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+          filter: >-
+            [.offerings[] | select(.inferredOffering.offering == "xpostgres") | .inferredOffering.resources.items[]?]
+            | select((map(select(.namespace == $$ns and .provenance == "observed" and .ready == "true") | .name) | sort) == ["invoices-db", "orders-db"]
+            and any(.[]; .name == "orders-db" and any(.consumers[]?; .label | test("(^|[/:])orders$"))))
+            | map({name, ready, consumers: [.consumers[]?.key]})
+          args: {ns: "${SHOP_NS}"}
+          wait: 180s
+        save: XR_RES
+        because: orders-db and invoices-db read as Ready resources of xpostgres with orders joined to orders-db
+      - pass: "orders-db and invoices-db read as resources of xpostgres; orders joins orders-db through orders-db-conn: ${XR_RES}"
+      - apply: {template: viewer}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
+        save: TOKEN
+      - platformSession: {url: "${DASH}", token: "${TOKEN}"}
+        save: SESSION
+        because: the pacto-viewer token signs in to the dashboard
+      # A row's key: MCP's budget may empty the row's inferredOffering facts
+      # to fit one row, never its scalars.
+      # Same round, as the bash compared them: the dashboard's keys and MCP's
+      # keys are read together, so neither can pass on a stale reading.
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - step:
+                  platformJQ:
+                    run: [curl, -fsS, -H, "Cookie: __Host-pacto-session=${SESSION}", "${DASH}/api/fleet/entities?kinds=offering&declaration=inferred"]
+                    filter: '[.. | objects | select(.inferredOffering? != null) | .key] | unique | select(any(.[]; test("xpostgres")))'
+                save: DASH_KEYS
+              - step:
+                  mcpCall:
+                    url: ${DASH}/mcp
+                    token: ${TOKEN}
+                    tool: pacto_fleet_entities
+                    args: '{"kind":"offering","declaration":"inferred"}'
+                    jq: '[.. | objects | select(.inferredOffering? != null) | .key] | unique'
+                expect: {equals: "${DASH_KEYS}"}
+            because: GET /api/fleet/entities lists the inferred offering xpostgres and pacto_fleet_entities lists the same inferred offerings in the same round
+      - pass: "GET /api/fleet/entities and pacto_fleet_entities list the same inferred offerings: ${DASH_KEYS}"
+      - use: xr-ready
+        with: {ns: "${SHOP_NS}", name: orders-db, timeout: 0s}
+      - use: xr-ready
+        with: {ns: "${SHOP_NS}", name: invoices-db, timeout: 0s}
+      - pass: orders-db and invoices-db stay Ready and orders keeps reading orders-db-conn
+
+  - name: accept_offering
+    title: carol accepts xpostgres as the adapter acme-xpostgres of the canonical postgresql interface
+    do:
+      # The organization's private Sigstore, beside the identity provider
+      # carol logs in to: its Fulcio gives a person's certificate only for
+      # her verified login. The installation trusts its root and names carol
+      # a default approver, so the first owner of acme-xpostgres can be set.
+      - run: [openssl, rand, -hex, "12"]
+        save: PERSON_PW
+      - run: [mkdir, -p, "${KEYS}"]
+      - background:
+          name: sigstore
+          argv: ["${SIGN_BIN}", -serve, "${WORK}/sigstore.env", -root, "${KEYS}/trusted_root.json", -person, "${PERSON}:${PERSON_PW}"]
+          envFile: ${WORK}/sigstore.env
+          exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]
+        because: the private Sigstore starts
+      - run: [jq, -n, --arg, iss, "${OIDC_ISSUER}", --arg, fulcio, "${FULCIO_URL}", --arg, tsa, "${TSA_URL}", --rawfile, root, "${KEYS}/trusted_root.json",
+          '{delivery: {publishers: {trustedRoot: $$root}, identities: {signers: [{issuer: $$iss, clientID: "sigstore", subjects: "carol@example\\.com",
+            fulcioURL: $$fulcio, timestampURL: $$tsa, trustedRoot: $$root}]}},
+            declare: {trustedRoot: $$root, defaultApprovers: {bootstrap: [{name: "carol", issuer: $$iss, subject: "^carol@example\\.com$$"}]}}}']
+        save: SIGSTORE_VALUES
+      - write: {path: "${WORK}/sigstore-values.yaml", content: "${SIGSTORE_VALUES}"}
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/sigstore-values.yaml", --wait, --timeout, 300s]
+        because: helm upgrade with the organization's trusted root and default approver rolls out
+      - get: {kind: namespace, name: kube-system}
+        save: {var: UID_K, path: "{.metadata.uid}"}
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+          filter: .installation.snapshotKey // empty
+          raw: true
+          wait: 90s
+        save: SNAP_KEY
+        because: the detected ConfigMap advertises installation.snapshotKey
+      # The installation key, scoped to this cluster's snapshot stream, as
+      # the trust the CLI verifies the target snapshots with.
+      - run: [jq, -n, --arg, k, "${SNAP_KEY}", --arg, u, "${UID_K}",
+          '{keys: [{name: ("installation-" + $$u[0:8]), publicKey: ("-----BEGIN PUBLIC KEY-----\n" + ([$$k | scan(".{1,64}")] | join("\n")) + "\n-----END PUBLIC KEY-----\n"), streams: [$$u + "/pacto-targets/snapshot"]}]}']
+        save: TARGETS_TRUST
+      - write: {path: "${WORK}/targets-trust.yaml", content: "${TARGETS_TRUST}"}
+      # The organization publishes the canonical postgresql interface with
+      # its own key, which the installation trusts for interfaces and
+      # adapters; carol is trusted to attest adapters.
+      - keys: {dir: "${KEYS}", ed25519: [org]}
+      - pacto: [push, "oci://${REG_HOST}/acme/interfaces/postgresql:1.0.0", -p, "${ROOT}/catalog/starter/interfaces/postgresql", --sign-key, "${KEYS}/org.key"]
+        save: {var: IFACE, regex: 'sha256:[0-9a-f]{64}', format: "${REG_HOST}/acme/interfaces/postgresql:1.0.0@{}"}
+        because: pushing the canonical postgresql interface succeeds
+      - run: [jq, -n, --rawfile, org, "${KEYS}/org.pub", --arg, iss, "${OIDC_ISSUER}",
+          '{blocks: {publishers: [{key: $$org, kinds: ["interface", "adapter"]}, {identity: "carol@example.com", issuer: $$iss, kinds: ["adapter"], attests: ["adapter"]}]}}']
+        save: ATTESTER_VALUES
+      - write: {path: "${WORK}/attester-values.yaml", content: "${ATTESTER_VALUES}"}
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/attester-values.yaml", --wait, --timeout, 300s]
+        because: helm upgrade listing the organization key and carol in blocks.publishers rolls out
+      - use: redetect
+      # The draft: the platform's XRD as the adapter acme-xpostgres
+      # (acceptedAs: adapter), which creates no declared offering for the XRD.
+      - platformJQ:
+          pacto: [block, plan, adapter/acme-xpostgres, --start, "inferred:${FROM}", --implements, "${IFACE}", --registry, "${REG_HOST}/acme", --version, 0.1.0,
+            --owner, team-platform, --detected, "k8s:${NS}/${DETECTED}", --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}",
+            --timestamp-url, "${TSA_URL}", --rekor-url=, --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", -o, json]
+          filter: 'select(.declare != null and ([.declare.notes[]?, .notes[]?.message] | map(select(type == "string")) | any(contains("verified owner policy")) | not))'
+          wait: 120s
+        save: AD_PLAN
+        because: pacto block plan adapter/acme-xpostgres plans with a verified owner policy from the target snapshots
+      - platformJQ:
+          input: ${AD_PLAN}
+          filter: '.files["producers.yaml"] | contains("user: username") and contains("small: pg-small") and contains("large: pg-large")'
+        because: the adapter draft maps user to username and small and large to pg-small and pg-large
+      - platformJQ:
+          input: ${AD_PLAN}
+          filter: '[.declare.notes[]?] | any(startswith("ADAPTER_PARTIAL_COVERAGE"))'
+        because: the adapter draft notes that the platform serves no medium
+      - check:
+          tags: acme/acme-xpostgres
+          expect: {equals: "[]"}
+          because: planning the acceptance wrote nothing to acme/acme-xpostgres
+      - pass: the draft maps keyMap user -> username, small -> pg-small, large -> pg-large and notes ADAPTER_PARTIAL_COVERAGE
+      - platformJQ:
+          input: ${AD_PLAN}
+          filter: .intentDigest
+          raw: true
+        save: AD_INTENT
+      - platformAsPerson:
+          pacto: [block, publish, adapter/acme-xpostgres, --start, "inferred:${FROM}", --implements, "${IFACE}", --registry, "${REG_HOST}/acme", --version, 0.1.0,
+            --owner, team-platform, --detected, "k8s:${NS}/${DETECTED}", --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}",
+            --timestamp-url, "${TSA_URL}", --rekor-url=, --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml",
+            --intent, "${AD_INTENT}", -o, json]
+          issuer: ${OIDC_ISSUER}
+          user: ${PERSON}
+          password: ${PERSON_PW}
+        because: carol publishes acme-xpostgres 0.1.0 after her own login
+      - platformJQ:
+          run: [curl, -fsS, "http://${LREG}/v2/acme/acme-xpostgres/tags/list"]
+          filter: '(.tags // [] | sort) as $$t | ($$t | index("0.1.0")) and ($$t | all(.[]; startswith("draft-") | not))'
+        because: carol's publish writes acme-xpostgres 0.1.0 as a version
+      - run: [curl, -fsS, -o, /dev/null, -D, "-", -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${LREG}/v2/acme/acme-xpostgres/manifests/0.1.0"]
+        save: {var: AD_REF, regex: '(?i)docker-content-digest: (sha256:[0-9a-f]+)', format: "oci://${REG_HOST}/acme/acme-xpostgres:0.1.0@{}"}
+      - pacto: [pull, "${AD_REF}", -o, "${WORK}/acme-xpostgres"]
+        because: pulling acme-xpostgres 0.1.0 succeeds
+      - run: [cat, "${WORK}/acme-xpostgres/pacto.yaml"]
+        expect: {contains: [team-platform]}
+        because: acme-xpostgres 0.1.0 names team-platform its owner
+      - check:
+          tags: acme/offerings/xpostgres
+          expect: {equals: "[]"}
+          because: accepting xpostgres as an adapter declares no offering for the XRD
+      - platformJQ:
+          pacto: [fleet, offerings, --inferred, --k8s, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+          filter: '.offerings[] | select(.inferredOffering.offering == "xpostgres") | .inferredOffering.acceptedAsAdapter == true'
+          wait: 180s
+        because: the inferred xpostgres reads accepted as an adapter
+      - use: unchanged
+        with: {what: accepting xpostgres as an adapter}
+      - pass: xpostgres is accepted as the adapter acme-xpostgres 0.1.0 with owner team-platform; no declared offering exists for the XRD; the XRD, the Compositions and the XRs are unchanged
+
+  - name: map_interface
+    title: carol proves acme-xpostgres live and binds it in the organization's postgresql offering
+    do:
+      # The live leg with carol's own kube credentials: it provisions small
+      # and large in team-shop through the platform's Compositions, reads the
+      # key names and the status, deletes them, and attaches her signed proof.
+      - platformAsPerson:
+          pacto: [block, test, "${AD_REF}", --live, --namespace, "${SHOP_NS}", --attach, --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}",
+            --timestamp-url, "${TSA_URL}", --rekor-url=, --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", -o, json]
+          issuer: ${OIDC_ISSUER}
+          user: ${PERSON}
+          password: ${PERSON_PW}
+        save: LIVE
+        because: carol runs the live leg of acme-xpostgres and attaches its proof
+      - platformJQ:
+          input: ${LIVE}
+          filter: '[.. | objects | select(.result? == "passed" and .brownfield? != null)] | length > 0'
+        because: the live leg of acme-xpostgres passes
+      - pass: the live leg provisioned small and large through pg-small and pg-large and carol attached the conformance proof
+      # The organization's postgresql offering binds acme-xpostgres in
+      # staging, signed by carol (a person, so her own proof counts) and by
+      # its CI.
+      - pacto: [block, plan, offering/postgresql, --registry, "${REG_HOST}/acme/offerings", --implements, "${IFACE}", --set, "adapters.staging.ref=${AD_REF}",
+          --owner, team-platform, --detected, "k8s:${NS}/${DETECTED}", --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}",
+          --timestamp-url, "${TSA_URL}", --rekor-url=, --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", -o, json]
+        save: PG_PLAN
+        because: pacto block plan offering/postgresql plans
+      - platformJQ:
+          input: ${PG_PLAN}
+          filter: '[.notes[]? | .code] | index("ADAPTER_PARTIAL_COVERAGE")'
+        because: the binding plan notes that acme-xpostgres serves no medium
+      - platformJQ:
+          input: ${PG_PLAN}
+          filter: .intentDigest
+          raw: true
+        save: PG_INTENT
+      - platformAsPerson:
+          pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme/offerings", --implements, "${IFACE}", --set, "adapters.staging.ref=${AD_REF}",
+            --owner, team-platform, --detected, "k8s:${NS}/${DETECTED}", --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}",
+            --timestamp-url, "${TSA_URL}", --rekor-url=, --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml",
+            --intent, "${PG_INTENT}", -o, json]
+          issuer: ${OIDC_ISSUER}
+          user: ${PERSON}
+          password: ${PERSON_PW}
+        because: carol publishes the postgresql binding
+      - run: [curl, -fsS, -o, /dev/null, -D, "-", -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${LREG}/v2/acme/offerings/postgresql/manifests/1.0.0"]
+        save: {var: PG_DIGEST, regex: '(?i)docker-content-digest: (sha256:[0-9a-f]+)'}
+      - run: [echo, "oci://${REG_HOST}/acme/offerings/postgresql:1.0.0@${PG_DIGEST}"]
+        save: PG_REF
+      - run: ["${SIGN_BIN}", -root, "${KEYS}/trusted_root.json", -fulcio, "${FULCIO_URL}", -tsa, "${TSA_URL}", -registry, "${LREG}", -subject, "${CI_SUBJECT}",
+          -repository, "${SOURCE}", "acme/offerings/postgresql@${PG_DIGEST}"]
+        because: postgresql 1.0.0 is signed as ${CI_SUBJECT}
+      - platformJQ:
+          pacto: [fleet, offerings, --k8s, --discover, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --local, "", --output-format, json]
+          filter: '[.offerings[] | select(.implementation.interface.name? == "postgresql") | .implementation.resources.items[].name] | (index("orders-db") and index("invoices-db"))'
+          wait: 180s
+        because: orders-db and invoices-db read under the postgresql offering
+      - use: unchanged
+        with: {what: mapping xpostgres to the interface}
+      - pass: the postgresql offering binds acme-xpostgres in staging; the platform's orders-db and invoices-db read under it; the XRD and the Compositions are unchanged
+
+  - name: govern_provision
+    title: profile govern, then platform, provisions through the postgresql offering and the platform's Composition
+    do:
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, --set, profile=govern, --wait, --timeout, 300s]
+        because: helm upgrade to profile govern rolls out
+      - use: redetect
+      - use: no-pacto-crossplane
+      - always:
+          for: 15s
+          check:
+            not: {get: {kind: deploy, name: "${ADAPTER}", namespace: "${NS}"}}
+            because: profile govern runs no Crossplane adapter
+      - use: found-row
+      - use: unchanged
+        with: {what: profile govern}
+      - pass: profile govern runs no adapter and installs no Crossplane
+      # Provisioning is profile platform's: the adapter, the recorder and the
+      # Evidence Server, still with platform.crossplane.install false.
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${DNS}\"}}"}
+      - keys: {dir: "${KEYS}", ed25519: [recorder]}
+      - run: [kubectl, -n, "${DNS}", create, secret, generic, recorder-key, "--from-file=key.pem=${KEYS}/recorder.key"]
+        because: the Secret recorder-key is created
+      - pacto: [evidence, keygen, --out, "${KEYS}/evidence", --key-id, runtime]
+        because: pacto evidence keygen writes the runtime key
+      - run: [kubectl, -n, "${NS}", create, secret, generic, pacto-operator-evidence-trust, "--from-file=${KEYS}/evidence/runtime.pub"]
+        because: the trust Secret is created
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, --set, profile=platform, --set, "platform.namespaceGuard.crossplaneNamespace=${XNS}",
+          --set, controller.stabilizationWindow=5s, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+          --set, delivery.publishers.registry=ghcr.io/acme,
+          --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
+          --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
+          --set, platform.crossplane.install=true, --dry-run=server]
+        expect: {exit: failure, contains: [Crossplane is already installed]}
+        because: platform.crossplane.install=true is refused for the existing Crossplane
+      - pass: "platform.crossplane.install=true is refused: Crossplane is already installed"
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, --set, profile=platform, --set, "platform.namespaceGuard.crossplaneNamespace=${XNS}",
+          --set, controller.stabilizationWindow=5s, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+          --set, delivery.publishers.registry=ghcr.io/acme,
+          --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
+          --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
+          --set, platform.crossplane.install=false, --wait, --timeout, 300s]
+        because: helm upgrade to profile platform with platform.crossplane.install false rolls out
+      # The operator decides the Evidence Server and the adapter at start and
+      # then every five minutes: a restart decides now, with Crossplane served.
+      - use: redetect
+      - wait:
+          timeout: 660s
+          check:
+            get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+            because: the operator runs pacto-evidence
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=180s]
+        because: pacto-evidence is Ready
+      - wait:
+          timeout: 660s
+          check:
+            get: {kind: deploy, name: "${ADAPTER}", namespace: "${NS}"}
+            because: the operator runs ${ADAPTER} over the platform's Crossplane
+      - run: [kubectl, -n, "${NS}", rollout, status, "deployment/${ADAPTER}", --timeout=180s]
+        because: ${ADAPTER} is Ready
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+            expect: {json: [{path: '{.spec.template.metadata.annotations.pacto\.trianalab\.io/checksum-trust-managed}', empty: false}]}
+            because: pacto-evidence mounts the adapter's managed trust
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=180s]
+        because: pacto-evidence is Ready on the adapter's managed trust
+      - use: no-pacto-crossplane
+      - use: found-row
+      - pass: profile platform runs pacto-evidence and ${ADAPTER} over the platform's Crossplane, still found, not installed
+      - write: {path: "${WORK}/billing-0.0.7/pacto.yaml", template: billing}
+        with: {ver: 0.0.7, class: small, gi: "600", extra: ""}
+      - use: check-refuses
+        with: {dir: "${WORK}/billing-0.0.7", code: ParameterOutOfRange}
+      - write: {path: "${WORK}/billing-0.0.8/pacto.yaml", template: billing}
+        with: {ver: 0.0.8, class: medium, gi: "20", extra: ""}
+      - use: check-refuses
+        with: {dir: "${WORK}/billing-0.0.8", code: ClassNotOffered}
+      - write: {path: "${WORK}/billing-0.0.9/pacto.yaml", template: billing}
+        with: {ver: 0.0.9, class: small, gi: "20", extra: ", extensions: {nope: {tier: silver}}"}
+      - use: check-refuses
+        with: {dir: "${WORK}/billing-0.0.9", code: ParameterNotDeclared}
+      - pass: values outside the core's bounds are refused with ParameterOutOfRange, a medium consumer with ClassNotOffered and an unknown extension key with ParameterNotDeclared
+      - apply: {template: planner}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: edit lets carol create an Approval in ${APP_NS} (the chart's -edit role is aggregated)
+      - apply: {template: billing-stage}
+        as: hand
+      - use: ship
+        with: {ver: 0.1.0, gi: "20"}
+      - wait:
+          timeout: 360s
+          check:
+            get: {kind: pacto, name: billing, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.evaluatedRevision.contractDigest}", equals: "${CD_billing_0.1.0}"}]}
+            because: the billing Pacto Argo CD applied evaluates billing 0.1.0
+      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.1.0}"}
+        save: P1
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${P1}", -o, json]
+          filter: '.status.plan.provision.changes[0].adapter == $$ad and any(.status.plan.verdicts[]; .gate == "pacto.offering" and .result == "Pass")'
+          args: {ad: "${REG_HOST}/acme/acme-xpostgres"}
+        because: ${P1} provisions through acme-xpostgres with the offering gate passing
+      - use: xr-ready
+        with: {ns: "${APP_NS}", name: billing-database-staging, timeout: 360s}
+      - get: {kind: "${XRK}", name: billing-database-staging, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: pg-small}]}
+        because: billing-database-staging is composed through the platform's pg-small
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, deploy/billing, --timeout=180s]
+        because: billing runs on user from the platform's username key of billing-database-staging-conn
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
+      - wait:
+          timeout: 180s
+          check:
+            pacto: [fleet, entity, service, billing, --local, "", --k8s, --evidence-url, "${EV}", --oci, "${C_billing_0.1.0}", --oci, "${PG_REF}"]
+            dir: ${WORK}
+            expect: {matches: ['staging +Ready .*XPostgres ${APP_NS}/billing-database-staging .*signed']}
+            because: pacto fleet entity reads billing's database Ready, signed
+      - use: unchanged
+        with: {what: provisioning}
+      - pass: ${P1} created billing-database-staging through the postgresql offering, acme-xpostgres and the platform's pg-small; billing reads user from the platform's username key and the resource is reported signed; the platform's objects are unchanged
+      # The platform team edits pg-small after the proof: the detection reads
+      # the new hash, and once the promote of 0.2.0 runs it, the gate refuses
+      # the provision the promoter raises for it with the drift.
+      - run: [kubectl, patch, compositions.apiextensions.crossplane.io, pg-small, --type, json,
+          -p, '[{"op": "replace", "path": "/spec/pipeline/0/input/resources/0/base/stringData/dbname", "value": "edited"}]']
+        because: editing pg-small succeeds
+      - use: redetect
+      - use: ship
+        with: {ver: 0.2.0, gi: "30"}
+      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.2.0}", appeared: true}
+        save: P3
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${P3}", -o, json]
+          filter: '[.status.plan.verdicts[]? | select(.result == "Fail" and (.citation.code // "" | contains("AdapterNotConformant")) and (.message | contains("drifted")))] | length > 0'
+          wait: 180s
+        because: ${P3} is refused with AdapterNotConformant and the drift after pg-small changed
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${P3}", -o, json]
+          filter: '[.status.plan.verdicts[] | select(.result == "Fail") | .message][0]'
+          raw: true
+        save: DRIFT
+      - pass: "after pg-small changed, ${P3} is refused with AdapterNotConformant: ${DRIFT}"
+      - run: [kubectl, patch, compositions.apiextensions.crossplane.io, pg-small, --type, json,
+          -p, '[{"op": "replace", "path": "/spec/pipeline/0/input/resources/0/base/stringData/dbname", "value": "app"}]']
+        because: restoring pg-small succeeds
+      # The platform team's own edit bumped pg-small's generation.
+      - use: fingerprint
+        with: {as: BEFORE}
+      # The organization moves the attestation of adapters from carol to
+      # dave: carol's proof is now signed by an identity the trust does not
+      # list with attests: [adapter], and the provision of 0.3.0 is refused.
+      - run: [jq, -n, --rawfile, org, "${KEYS}/org.pub", --arg, iss, "${OIDC_ISSUER}",
+          '{blocks: {publishers: [{key: $$org, kinds: ["interface", "adapter"]}, {identity: "carol@example.com", issuer: $$iss, kinds: ["adapter"]},
+            {identity: "dave@example.com", issuer: $$iss, kinds: ["adapter"], attests: ["adapter"]}]}}']
+        save: UNTRUSTED_VALUES
+      - write: {path: "${WORK}/untrusted-values.yaml", content: "${UNTRUSTED_VALUES}"}
+      - run: [helm, upgrade, "${REL}", "${OP_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/untrusted-values.yaml", --wait, --timeout, 300s]
+        because: helm upgrade moving attests [adapter] from carol to dave rolls out
+      - use: redetect
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+          filter: '[.installation.blocks.publishers[]? | select((.attests // []) | index("adapter")) | .identity] == ["dave@example.com"]'
+          wait: 180s
+        because: the detection advertises dave alone as the attester of adapters
+      - use: ship
+        with: {ver: 0.3.0, gi: "40"}
+      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.3.0}", appeared: true}
+        save: P4
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${P4}", -o, json]
+          filter: >-
+            [.status.plan.verdicts[]? | select(.result == "Fail" and (.citation.code // "" | contains("AdapterNotConformant"))
+            and (.message | contains("attests: [adapter]")) and (.message | contains("drifted") | not))] | length > 0
+          wait: 180s
+        because: ${P4} is refused with AdapterNotConformant for carol's proof once she is no attester
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${P4}", -o, json]
+          filter: '[.status.plan.verdicts[] | select(.result == "Fail") | .message][0]'
+          raw: true
+        save: UNTRUSTED
+      - pass: "with dave the only attester, ${P4} is refused with AdapterNotConformant: ${UNTRUSTED}"
+
+  - name: leave_clean
+    title: helm uninstall leaves Crossplane and every XR
+    do:
+      - get: {kind: "${XRK}", name: billing-database-staging, namespace: "${APP_NS}"}
+        save: {var: BILLING_UID, path: "{.metadata.uid}"}
+      - run: [helm, uninstall, "${REL}", -n, "${NS}", --wait, --timeout, 300s]
+        because: helm uninstall ${REL} finishes
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - not: {get: {kind: deploy, name: "${ADAPTER}", namespace: "${NS}"}}
+              - not: {get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}}
+            because: the adapter and the Evidence Server go with the release
+      - run: [kubectl, -n, "${XNS}", rollout, status, deploy/crossplane, --timeout=60s]
+        because: the platform's Crossplane is Ready after Pacto left
+      - use: xr-ready
+        with: {ns: "${SHOP_NS}", name: orders-db, timeout: 60s}
+      - use: xr-ready
+        with: {ns: "${SHOP_NS}", name: invoices-db, timeout: 60s}
+      - use: xr-ready
+        with: {ns: "${APP_NS}", name: billing-database-staging, timeout: 60s}
+      - get: {kind: "${XRK}", name: billing-database-staging, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.metadata.uid}", equals: "${BILLING_UID}"}]}
+        because: uninstalling Pacto keeps billing-database-staging
+      - use: unchanged
+        with: {what: uninstalling Pacto}
+      # The member baseline is Pacto's own EnvironmentConfig (labelled
+      # managed-by pacto), data the platform's Compositions read, never a
+      # package or a definition.
+      - use: audit-holds
+        with:
+          what: no ServiceAccount of ${NS} or ${DNS} writes to ${XNS} or to a Crossplane package or definition
+          filter: >-
+            [.[] | select((.user.username // "") as $$u | ($$u | startswith("system:serviceaccount:" + $$ns + ":")) or ($$u | startswith("system:serviceaccount:" + $$dns + ":")))
+            | select(.verb as $$v | ["create", "update", "patch", "delete", "deletecollection"] | index($$v))
+            | select(((.objectRef.namespace // "") == $$xns or ((.objectRef.apiGroup // "") | IN("apiextensions.crossplane.io", "pkg.crossplane.io")))
+            and ((.objectRef.resource == "environmentconfigs" and .objectRef.name == "pacto-member-baseline") | not))] == []
+      - pass: Crossplane, ${XRK}, pg-small, pg-large, orders-db, invoices-db and billing-database-staging are there and Ready; no Pacto ServiceAccount wrote to ${XNS} or to a Crossplane package or definition
+
+diagnostics:
+  - run: [kubectl, get, "${XRK}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "compositeresourcedefinitions.apiextensions.crossplane.io,compositions.apiextensions.crossplane.io,functions.pkg.crossplane.io", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "stages,operations,applications", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", logs, "deploy/${ADAPTER}", --tail=300]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=300]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${XNS}", logs, deploy/crossplane, --tail=200]
+    expect: {exit: any}

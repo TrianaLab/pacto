@@ -999,10 +999,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Pacto delivery, sharded by phase. The three Pacto images are built once here
-  # and every shard loads the same archive (the ci-e2e-kind shards too); each shard then runs its phase (plus
-  # the phases it needs: identity needs core, records needs core and publish) on
-  # its own small cluster, created while the shard pulls and preloads the rest.
+  # Pacto delivery, sharded by leg. The three Pacto images are built once here
+  # and every shard loads the same archive (the ci-e2e-kind shards too); each shard then runs its leg
+  # (scenarios/delivery-<leg>.yaml: identity, records and registrytags run phase 1
+  # first, records phase 3 too) on its own small cluster, created while the shard
+  # pulls and preloads the rest.
   # The delivery-demo shards load the same archive.
   delivery-images:
     needs: changes
@@ -1011,9 +1012,8 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Only the build runs here, but delivery.sh is the one place the image names
-      # live, and the tooling gate (tests/release) cannot see that this mode stops
-      # before oras, cosign and helm: installing them costs seconds.
+      # The demo's save-images step below runs delivery-demo.sh, which reaches
+      # oras, cosign and helm (the tooling gate, tests/release, sees it).
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
@@ -1021,7 +1021,7 @@ jobs:
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/delivery-images"
-          DELIVERY_SAVE_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash tests/acceptance/kind/delivery.sh
+          bash scripts/ci/delivery-images.sh "$RUNNER_TEMP/delivery-images/delivery-images.tar"
       # The demo's third-party images (Argo CD, Dex, Keycloak, Flux, zot...), pulled
       # once here with retries so no demo shard pulls from a public registry.
       # A separate artifact, so the kind and delivery shards download only the
@@ -1063,9 +1063,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Longest first, as in ci-e2e-kind. A leg naming several phases runs the
-        # setup once and then each phase, one at a time, on that one cluster.
-        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities waves]
+        # Longest first, as in ci-e2e-kind. Each leg is one declarative scenario,
+        # tests/acceptance/kind/scenarios/delivery-<leg>.yaml; publish runs
+        # phases 3, 5, 8, 10 and 11 one after another on its one cluster.
+        phase: [identity, health, registrytags, records, core, ladder, publish]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -1084,15 +1085,13 @@ jobs:
         with:
           name: delivery-images
           path: ${{ runner.temp }}/delivery-images
-      - name: Run the ${{ matrix.phase }} phases
+      - name: Run the ${{ matrix.phase }} leg
         timeout-minutes: 45
         env:
-          PHASES: ${{ matrix.phase }}
-          DELIVERY_SEQUENTIAL: '1'
+          LEG: ${{ matrix.phase }}
         run: |
-          export DELIVERY_PHASES="${PHASES// /,}"
-          export DELIVERY_LOAD_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar"
-          bash scripts/ci/kind-run.sh "$RUNNER_TEMP/diagnostics/run.log" make test-acceptance-kind-delivery
+          export PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar"
+          bash scripts/ci/kind-run.sh "$RUNNER_TEMP/diagnostics/run.log" make "test-acceptance-kind-delivery-$LEG"
       - name: Collect cluster diagnostics
         if: failure()
         timeout-minutes: 10

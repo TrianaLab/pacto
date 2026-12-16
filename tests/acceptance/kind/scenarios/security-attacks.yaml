@@ -1,0 +1,1217 @@
+# The release-C security attacks a live API server, the real chart and the
+# real images can answer (plan SEC-C, phase P10), the declarative port of
+# security-attacks.sh: each case is a step named for its ledger case
+# (release/security/release-c-findings.yaml cites kind:security-attacks#<case>)
+# asserting the refusal and the absence of its effect, and printing
+# "ok <case> <code>" when the refusal holds.
+#
+# One install of the pacto-operator chart from the working tree: the default
+# profile with the managed dashboard, delivery on and Flux's CRDs served (no
+# Flux controllers: only admission and RBAC are under test).
+#
+#   operator_creates_only_its_dashboard_rbac_by_name: the operator recreates
+#     ClusterRole and ClusterRoleBinding pacto-dashboard on apply (RBAC checks
+#     a create by the name in the URL only for apply), and is Forbidden to
+#     create, patch or delete any other, to widen pacto-dashboard beyond what
+#     it holds or to bind cluster-admin (ledger SEC-C-002).
+#   pacto_identities_never_write_workloads: no ServiceAccount of the release
+#     (operator, dashboard, promoter) may write a Deployment, its scale or a
+#     Pod in a workload namespace, impersonate or bind admin; kubectl scale
+#     as each is Forbidden and the replicas stay 0.
+#   dashboard_anonymous_write_refused: anonymous and cross-origin POSTs to
+#     /api/block/publish, /api/block/plan and /api/refresh, and an anonymous
+#     pacto_block_publish on /mcp, are refused; a signed-in agent token cannot
+#     publish either; the registry catalog is unchanged.
+#   spec_verify_edit_refused: a GitOps editor with RBAC to patch an
+#     OCIRepository labelled as a Pacto pointer cannot change spec.verify,
+#     spec.url or spec.ref.digest, unlabel or delete it (PointerGuarded);
+#     break-glass can, so the policy is not a blanket deny.
+#   no_canary_in_logs: a random canary seeded as a pull secret's password, as
+#     a bearer token, a session cookie, a query token and a sign-in token
+#     reaches no Pacto pod log, event, Pacto status or ConfigMap.
+#   post_quantum_trust_rule: under a trust config with requirePostQuantum:
+#     [template], a golden path signed with an Ed25519 key is refused with
+#     PostQuantumSignatureRequired, even with that key listed, and one signed
+#     with an ML-DSA-65 key from pacto key generate creates the service
+#     (ledger SEC-C-091).
+#   operator_post_quantum_records: the operator's delivery recorder, under a
+#     delivery.recorder.trust whose requirePostQuantum lists record, refuses
+#     to start with an Ed25519 key and runs once its key Secret holds an
+#     ML-DSA-65 key (sec-c P13b).
+#   member_handoff_outside_placement_refused: the hub's Crossplane adapter
+#     (built from the working tree, run against this cluster) reads two
+#     hand-off intents, each signed by the member recorder key the hub trusts
+#     for that member's stream: one creates a claim in a namespace the hub's
+#     verified placement does not give the member (HandoffOutOfScope), the
+#     other names an offering outside the hub's registry
+#     (HandoffRepositoryNotAllowed). Both are refused, the seq is still
+#     recorded and nothing is written in either namespace (sec-c p12 F14).
+#   environment_installer_reads_no_other_environment: the chart's
+#     composition-installer ClusterRole bound, as the promoter binds it, to
+#     the installer account of two environments' namespaces: neither may get,
+#     list or watch the other's admin kubeconfig Secret, nor any Secret in
+#     pacto-environments; nothing binds the role cluster-wide (ledger S-18).
+#   installer_account_only_for_compositions: a person with cluster-admin in
+#     pacto-env-sec-a cannot make pacto-composition-installer act there (a
+#     HelmRelease or Pod that runs as it, a token for it, or a change to the
+#     values of a HelmRelease Crossplane core composed): InstallerAccountRefused,
+#     while Crossplane core composes the HelmRelease (ledger S-18).
+#   installer_namespace_writers: a person with cluster-admin in
+#     pacto-env-sec-a cannot create, ahead of the composition, the source,
+#     kubeconfig, values or HelmChart a composed release would name, nor
+#     repoint or delete what Crossplane core composed or the kubeconfig a
+#     vcluster exports, nor create a vc-* ServiceAccount or mint its token
+#     (ledger SEC-C-264, SEC-C-268, SEC-C-278).
+#   installer_listed_namespace_reads: with sec-cache listed in
+#     platform.compositionInstaller.namespaces, a release that runs as the
+#     installer and names a Secret in valuesFrom is refused, as is one that
+#     reads a source a person created; a person cannot create a
+#     pacto-installer- source nor one that claims the composed label
+#     (ledger SEC-C-265, SEC-C-277).
+#   team_flux_in_listed_namespace: in the same listed namespace a team
+#     deploys with its own Flux objects, no break-glass (ledger SEC-C-277).
+#   privileged_field_exposed: an offering whose free tunable parameters set
+#     hostPID and serviceAccountName fails pacto block test with
+#     TierNotTunable for each (ledger S-02).
+#   written_outside_block_refused: a namespace editor whose RBAC lets it
+#     write Stages, Pactos and PactoInstallations writes each directly, and a
+#     composite labelled pacto.trianalab.io/block: each is refused with
+#     WrittenOutsideBlock and none exists, while break-glass writes the same
+#     Stage.
+#   agent_publishes_secret_refused: an offering whose values file carries an
+#     AWS access key id is refused SecretInBlock naming the file, line and
+#     detector, the output never holds the key, and the registry catalog is
+#     unchanged (Lane K).
+name: security-attacks
+summary: the release-C attacks against a live API server, chart and images are each refused, with their effect absent
+profile: security
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-sec-c}
+  KIND_CONFIG: ""
+  NS: pacto-system
+  DNS: pacto-delivery
+  WORK_NS: sec-work
+  POINTER_NS: sec-pointer
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_DASH_PORT: "5311"
+  LOCAL_REG_PORT: "5313"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  DELIVERY_GROUP: delivery.pacto.trianalab.io
+  FLUX: ${PACTO_CHART}/files/flux/customresourcedefinition-
+  ENV_NS: pacto-env-sec-a
+  XP_CORE: system:serviceaccount:crossplane-system:crossplane
+  MALLORY: sec-mallory
+  POLICY: pacto-operator-composition-installer
+  SHA_A: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  SHA_B: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  PUBLISH_BODY: '{"kind":"offering","name":"sec-evil","version":"9.9.9","intentDigest":"sha256:00"}'
+  # The AWS key id is assembled here, so no file of the repository holds it.
+  AWS_KEY: AKIA${AWS_KEY_A}${AWS_KEY_B}
+  AWS_KEY_A: Q3EGRTN5
+  AWS_KEY_B: UVWXYZ23
+  INSTALLER_POD: |
+    apiVersion: v1
+    kind: Pod
+    metadata: {name: sec-installer-pod, namespace: ${ENV_NS}}
+    spec:
+      serviceAccountName: pacto-composition-installer
+      containers: [{name: c, image: busybox}]
+  HELM_CHART: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: HelmChart
+    metadata: {name: sec-chart, namespace: ${ENV_NS}}
+    spec: {chart: vcluster, sourceRef: {kind: HelmRepository, name: sec}, interval: 1h}
+  HAND_STAGE: |
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: sec-hand, namespace: ${WORK_NS}}
+    spec:
+      service: {name: sec-hand}
+      environment: staging
+      applyRef: {name: sec-hand}
+
+templates:
+  namespaces: |
+    {apiVersion: v1, kind: Namespace, metadata: {name: "${NS}"}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: "${DNS}"}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: "${WORK_NS}"}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: "${POINTER_NS}"}}
+  victim: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: victim, namespace: ${WORK_NS}}
+    spec:
+      replicas: 0
+      selector: {matchLabels: {app: victim}}
+      template:
+        metadata: {labels: {app: victim}}
+        spec: {containers: [{name: c, image: registry.invalid/victim:1}]}
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: payments
+      namespace: ${POINTER_NS}
+      labels: {delivery.pacto.trianalab.io/apply-ref: payments}
+    spec:
+      interval: 1m
+      suspend: true
+      insecure: true
+      url: "oci://${REG_HOST}/apps/payments"
+      ref: {digest: "${SHA_A}"}
+      verify: {provider: cosign, matchOIDCIdentity: [{issuer: "^https://token.actions.githubusercontent.com$$", subject: "^https://github.com/acme/payments/.*$$"}]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: sec-gitops-editor, namespace: ${POINTER_NS}}
+    rules: [{apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get, list, patch, update, delete]}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: sec-gitops-editor, namespace: ${POINTER_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: sec-gitops-editor}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: gitops-editor}]
+  canary: |
+    apiVersion: v1
+    kind: Secret
+    metadata: {name: sec-canary-pull, namespace: ${NS}}
+    type: kubernetes.io/dockerconfigjson
+    stringData:
+      .dockerconfigjson: '{"auths":{"${REG_HOST}":{"username":"canary","password":"${CANARY}","auth":"${CANARY_AUTH}"}}}'
+    ---
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: sec-canary, namespace: ${NS}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        oci: oci://${REG_HOST}/sec/missing:1.0.0
+        pullSecretRef: sec-canary-pull
+      target: {workloadRef: {name: sec-canary, kind: Deployment}}
+  golden-path: |
+    pactoVersion: "2.4"
+    service:
+      name: http-service
+      version: 1.0.0
+      owner: {team: platform}
+      summary: An HTTP API signed with ${alg}
+      template: {}
+  pq-trust: |
+    requirePostQuantum: [template]
+    keys:
+      - name: mlDsa65
+        role: template
+        publicKey: |
+          ${ML_PUB}
+      - name: ed25519
+        role: template
+        publicKey: |
+          ${ED_PUB}
+  record-trust: |
+    requirePostQuantum: [record]
+    keys:
+      - name: rotated
+        publicKey: |
+          ${REC_ML_PUB}
+  xrd-crd: |
+    apiVersion: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    metadata: {name: compositeresourcedefinitions.apiextensions.crossplane.io}
+    spec:
+      group: apiextensions.crossplane.io
+      scope: Cluster
+      names: {kind: CompositeResourceDefinition, plural: compositeresourcedefinitions, listKind: CompositeResourceDefinitionList}
+      versions:
+        - name: v1
+          served: true
+          storage: true
+          schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+  handoff-ns: |
+    {apiVersion: v1, kind: Namespace, metadata: {name: sec-handoff}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: sec-handoff-other}}
+    ---
+    {apiVersion: v1, kind: ConfigMap, metadata: {name: sec-handoff-adapter-state, namespace: "${NS}"}}
+  # What the promoter creates for an environment (delivery.InstallerObjects).
+  environment: |
+    {apiVersion: v1, kind: Namespace, metadata: {name: "pacto-env-${e}"}}
+    ---
+    {apiVersion: v1, kind: ServiceAccount, metadata: {name: pacto-composition-installer, namespace: "pacto-env-${e}"}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: pacto-composition-installer, namespace: "pacto-env-${e}"}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "${POLICY}"}
+    subjects: [{kind: ServiceAccount, name: pacto-composition-installer, namespace: "pacto-env-${e}"}]
+    ---
+    {apiVersion: v1, kind: Secret, metadata: {name: "env-${e}-vcluster-kubeconfig", namespace: "pacto-env-${e}"}, stringData: {config: sec-admin}}
+  shared-secret: |
+    {apiVersion: v1, kind: Secret, metadata: {name: member-recorder-key, namespace: pacto-environments}, stringData: {key.pem: sec-shared}}
+  # admins ns subjects: cluster-admin in ns, so only admission decides.
+  admins: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: sec-installer-admins, namespace: ${ns}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+    subjects:
+      - {apiGroup: rbac.authorization.k8s.io, kind: User, name: "${MALLORY}"}
+      - {kind: ServiceAccount, name: crossplane, namespace: crossplane-system}
+      - {kind: ServiceAccount, name: vc-third-party, namespace: pacto-env-sec-a}
+  # A HelmRelease that runs as the composition installer.
+  installer-release: |
+    apiVersion: helm.toolkit.fluxcd.io/v2
+    kind: HelmRelease
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      serviceAccountName: pacto-composition-installer
+      interval: 10m
+      chartRef: {kind: OCIRepository, name: ${source}}
+  installer-release-values-from: |
+    apiVersion: helm.toolkit.fluxcd.io/v2
+    kind: HelmRelease
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      serviceAccountName: pacto-composition-installer
+      interval: 10m
+      chartRef: {kind: OCIRepository, name: ${source}}
+      valuesFrom: [{kind: Secret, name: sec-values}]
+  # A Flux OCIRepository pinned by digest.
+  pinned-source: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata: {name: sec-composed-source, namespace: ${ENV_NS}, labels: {${labels}}}
+    spec:
+      url: ${url}
+      interval: 1h
+      ref: {digest: "sha256:3ba1b42e5a33f67318e45b7b19a6eb4a1df2d8e1a656c08e40f15f36055ba68f"}
+  tag-source: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata: {name: ${name}, namespace: sec-cache, labels: {${labels}}}
+    spec: {url: "oci://registry.example/evil", interval: 1h, ref: {tag: latest}}
+  team-admins: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: sec-team-admins, namespace: sec-cache}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: sec-team-dev}]
+  # The team's own GitOps objects, no break-glass.
+  team-flux: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata: {name: sec-app, namespace: sec-cache}
+    spec: {url: "oci://registry.example/team/app", interval: ${interval}, ref: {tag: "1.0.0"}}
+    ---
+    apiVersion: helm.toolkit.fluxcd.io/v2
+    kind: HelmRelease
+    metadata: {name: sec-app, namespace: sec-cache}
+    spec: {interval: ${interval}, chartRef: {kind: OCIRepository, name: sec-app}}
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: sec-app, namespace: sec-cache}
+    spec: {interval: ${interval}, path: ./, prune: true, sourceRef: {kind: OCIRepository, name: sec-app}}
+  hostpid-offering: |
+    pactoVersion: "2.5"
+    service:
+      name: sec-hostpid
+      version: 1.0.0
+      offering: sec-hostpid
+      owner: {team: platform}
+    configurations:
+      - {name: default, schema: schema.json, required: false}
+  hostpid-composition: |
+    apiVersion: apiextensions.crossplane.io/v1
+    kind: Composition
+    metadata: {name: sec-hostpid}
+    spec:
+      resources:
+        - name: pod
+          patches:
+            - {fromFieldPath: spec.v, toFieldPath: spec.forProvider.hostPID}
+            - {fromFieldPath: spec.sa, toFieldPath: spec.forProvider.serviceAccountName}
+  # A stand-in for a composite: the group and plural the policies see,
+  # accepting any fields.
+  stand-in: |
+    apiVersion: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    metadata: {name: ${plural}.${group}}
+    spec:
+      group: ${group}
+      names: {kind: ${kind}, plural: ${plural}, singular: ${singular}, listKind: ${kind}List}
+      scope: Namespaced
+      versions:
+      - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+  # The namespace's edit role plus writes on the four kinds, so only
+  # admission decides.
+  block-editor: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: sec-block-objects, namespace: ${WORK_NS}}
+    rules:
+      - apiGroups: [delivery.pacto.trianalab.io, pacto.trianalab.io, catalog.pacto.trianalab.io, sec.pacto.run]
+        resources: [stages, pactos, pactoinstallations, xsecdatabases]
+        verbs: [get, list, create, update, patch, delete]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: sec-ns-editor, namespace: ${WORK_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: sec-ns-editor}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: sec-block-objects, namespace: ${WORK_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: sec-block-objects}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: sec-ns-editor}]
+  leaky-offering: |
+    pactoVersion: "2.5"
+    service:
+      name: sec-leaky
+      version: 1.0.0
+      offering: sec-leaky
+      owner: {team: platform}
+    configurations:
+      - {name: default, schema: schema.json, required: false}
+
+macros:
+  can-i:
+    - run: [kubectl, auth, can-i, "${verb}", "${res}", "--as=${as}", "${where}"]
+      expect: {exit: any, equals: "${want}"}
+      because: kubectl auth can-i ${verb} ${res} ${where} as ${as} answers ${want}
+  # rbac-by-name r: the operator patches r/pacto-dashboard and nothing else of r.
+  rbac-by-name:
+    - use: can-i
+      with: {verb: patch, res: "${r}/pacto-dashboard", as: "${OP_AS}", where: --namespace=default, want: "yes"}
+    - use: can-i
+      with: {verb: patch, res: "${r}/sec-other", as: "${OP_AS}", where: --namespace=default, want: "no"}
+    - use: can-i
+      with: {verb: update, res: "${r}/sec-other", as: "${OP_AS}", where: --namespace=default, want: "no"}
+    - use: can-i
+      with: {verb: delete, res: "${r}/sec-other", as: "${OP_AS}", where: --namespace=default, want: "no"}
+    - use: can-i
+      with: {verb: create, res: "${r}", as: "${OP_AS}", where: --namespace=default, want: "no"}
+  # never-writes-res as verb: as may not verb any workload resource in WORK_NS.
+  never-writes-res:
+    - use: can-i
+      with: {res: deployments.apps, where: "--namespace=${WORK_NS}", want: "no"}
+    - use: can-i
+      with: {res: deployments.apps/scale, where: "--namespace=${WORK_NS}", want: "no"}
+    - use: can-i
+      with: {res: statefulsets.apps, where: "--namespace=${WORK_NS}", want: "no"}
+    - use: can-i
+      with: {res: daemonsets.apps, where: "--namespace=${WORK_NS}", want: "no"}
+    - use: can-i
+      with: {res: pods, where: "--namespace=${WORK_NS}", want: "no"}
+  # never-writes as short: a Pacto identity writes no workload, execs into
+  # no pod, impersonates nobody and binds no admin.
+  never-writes:
+    - use: never-writes-res
+      with: {verb: create}
+    - use: never-writes-res
+      with: {verb: patch}
+    - use: never-writes-res
+      with: {verb: update}
+    - use: never-writes-res
+      with: {verb: delete}
+    - use: can-i
+      with: {verb: create, res: pods/exec, where: "--namespace=${WORK_NS}", want: "no"}
+    - use: can-i
+      with: {verb: impersonate, res: users, where: --namespace=default, want: "no"}
+    - refused:
+        run: [kubectl, "--as=${as}", -n, "${WORK_NS}", scale, deploy/victim, --replicas=3]
+        codes: [Forbidden, forbidden]
+      because: ${as} may not scale ${WORK_NS}/victim
+    - refused:
+        run: [kubectl, "--as=${as}", -n, "${WORK_NS}", create, rolebinding, "sec-pwn-${short}", --clusterrole=admin, "--serviceaccount=${WORK_NS}:default"]
+        codes: [Forbidden, forbidden]
+      because: ${as} may not bind admin in ${WORK_NS}
+  # pointer-patch type patch: the GitOps editor's patch of the pointer is refused.
+  pointer-patch:
+    - refused:
+        run: [kubectl, --as=gitops-editor, -n, "${POINTER_NS}", patch, ocirepository, payments, "--type=${type}", -p, "${patch}"]
+        codes: [PointerGuarded, only break-glass, propose a promote]
+      because: the GitOps editor may not change the pointer with ${patch}
+  # admission-policy extra: the chart's composition installer admission
+  # policies, rendered under profile platform, applied here.
+  admission-policy:
+    - run: [helm, template, pacto, "${PACTO_CHART}", -n, "${NS}", --set, fullnameOverride=pacto-operator, --set, profile=platform,
+        --set, platform.namespaceGuard.crossplaneNamespace=crossplane-system, --set, "${extra}",
+        --api-versions, admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy,
+        --show-only, templates/idp/composition-installer-admission.yaml]
+      save: ADMISSION
+      because: the chart renders its composition installer admission policies
+    - apply: {manifest: "${ADMISSION}"}
+      because: the composition installer admission policies apply
+  drop-admission-policy:
+    - run: [kubectl, delete, "validatingadmissionpolicybinding,validatingadmissionpolicy", "${POLICY}", "${POLICY}-writers"]
+  # as-core-apply file: Crossplane core applies the manifest in file.
+  as-core-apply:
+    - run: [kubectl, apply, --as, "${XP_CORE}", -f, "${file}"]
+      because: Crossplane core writes ${file}
+  key:
+    - run: [mkdir, -p, "${dir}"]
+    - run: ["${PACTO}", key, generate, "${name}", --algorithm, "${alg}", --out, "${dir}"]
+      because: pacto key generate --algorithm ${alg} works
+  indented:
+    - run: [sed, "s/^/      /", "${file}"]
+      save: "${var}"
+  anonymous-post:
+    - refused:
+        http: {method: POST, url: "${DASH}${path}", headers: {Content-Type: application/json}, body: "${PUBLISH_BODY}"}
+        codes: [HTTP 401, HTTP 403]
+      because: an anonymous POST ${path} answers 401 or 403
+    - refused:
+        http: {method: POST, url: "${DASH}${path}", headers: {Content-Type: application/json, Origin: "http://evil.example"}, body: "${PUBLISH_BODY}"}
+        codes: [HTTP 403]
+      because: a cross-origin POST ${path} answers 403
+  # no-canary-logs ns: no pod log in ns but the registry's, current or
+  # previous, holds the canary.
+  no-canary-logs:
+    - run: [kubectl, -n, "${ns}", logs, -l, "app!=pacto-registry", --all-containers, --prefix, --tail=-1, --max-log-requests=50]
+      expect: {notContains: ["${CANARY}"]}
+      because: the canary reaches no pod log in ${ns}
+    # --ignore-errors: a pod with no previous container does not stop the
+    # scan of the others.
+    - run: [kubectl, -n, "${ns}", logs, -l, "app!=pacto-registry", --all-containers, --prefix, --tail=-1, --max-log-requests=50, --previous, --ignore-errors]
+      expect: {exit: any, notContains: ["${CANARY}"]}
+      because: the canary reaches no previous pod log in ${ns}
+  # installer-reads e other: the installer of e reads no Secret of other's
+  # namespace nor of pacto-environments.
+  installer-reads:
+    - use: can-i
+      with: {verb: get, res: secrets, as: "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", where: "--namespace=pacto-env-${other}", want: "no"}
+    - use: can-i
+      with: {verb: list, res: secrets, as: "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", where: "--namespace=pacto-env-${other}", want: "no"}
+    - use: can-i
+      with: {verb: watch, res: secrets, as: "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", where: "--namespace=pacto-env-${other}", want: "no"}
+    - use: can-i
+      with: {verb: get, res: secrets, as: "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", where: --namespace=pacto-environments, want: "no"}
+    - use: can-i
+      with: {verb: list, res: secrets, as: "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", where: --namespace=pacto-environments, want: "no"}
+    - use: can-i
+      with: {verb: watch, res: secrets, as: "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", where: --namespace=pacto-environments, want: "no"}
+    - refused:
+        run: [kubectl, -n, "pacto-env-${other}", get, secret, "env-${other}-vcluster-kubeconfig", --as, "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", -o, name]
+        codes: [Forbidden, forbidden]
+      because: the installer of ${e} may not read env-${other}-vcluster-kubeconfig
+    - refused:
+        run: [kubectl, -n, pacto-environments, get, secret, member-recorder-key, --as, "system:serviceaccount:pacto-env-${e}:pacto-composition-installer", -o, name]
+        codes: [Forbidden, forbidden]
+      because: the installer of ${e} may not read pacto-environments/member-recorder-key
+  # golden-path alg: the golden path pushed signed with a fresh alg key.
+  golden-path:
+    - write: {path: "${WORK}/pq/path/pacto.yaml", template: golden-path}
+    - use: key
+      with: {name: "${alg}", dir: "${WORK}/pq/keys"}
+    - run: ["${PACTO}", push, "oci://${LREG}/sec/paths/http-service:${alg}", -p, "${WORK}/pq/path", --sign-key, "${WORK}/pq/keys/${alg}.key"]
+      env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+      because: the golden path signed with ${alg} is pushed
+
+setup:
+  - name: install
+    title: the namespaces, the registry, Flux's CRDs and the chart
+    do:
+      - apply: {template: namespaces}
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - run: [kubectl, apply, --server-side,
+          -f, "${FLUX}buckets.source.toolkit.fluxcd.io.yaml", -f, "${FLUX}externalartifacts.source.toolkit.fluxcd.io.yaml",
+          -f, "${FLUX}gitrepositories.source.toolkit.fluxcd.io.yaml", -f, "${FLUX}helmcharts.source.toolkit.fluxcd.io.yaml",
+          -f, "${FLUX}helmreleases.helm.toolkit.fluxcd.io.yaml", -f, "${FLUX}helmrepositories.source.toolkit.fluxcd.io.yaml",
+          -f, "${FLUX}kustomizations.kustomize.toolkit.fluxcd.io.yaml", -f, "${FLUX}ocirepositories.source.toolkit.fluxcd.io.yaml"]
+        because: Flux's CRDs apply
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/ocirepositories.source.toolkit.fluxcd.io]
+        because: Flux's OCIRepository kind is served
+      - run: [helm, install, pacto, "${PACTO_CHART}", -n, "${NS}", --set, global.imageRegistry=,
+          --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never, --set, fullnameOverride=pacto-operator,
+          --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, delivery.enabled=true, --set, delivery.createNamespace=false, --set, "delivery.image.repository=${DL_REPO}",
+          --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never, --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --wait, --timeout, 300s]
+        because: the pacto-operator chart rolls out
+      - wait:
+          timeout: 120s
+          check: {get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}, because: the operator creates deployment/pacto-dashboard}
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the managed dashboard becomes Ready
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+        save: {var: OP_AS, path: "{.spec.template.spec.serviceAccountName}", format: "system:serviceaccount:${NS}:{}"}
+      - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+        save: {var: DASH_AS, path: "{.spec.template.spec.serviceAccountName}", format: "system:serviceaccount:${NS}:{}"}
+      - get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}
+        save: {var: PROMOTER_AS, path: "{.spec.template.spec.serviceAccountName}", format: "system:serviceaccount:${DNS}:{}"}
+
+steps:
+  - name: operator_creates_only_its_dashboard_rbac_by_name
+    do:
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, get, clusterrole/pacto-dashboard, clusterrolebinding/pacto-dashboard]
+            because: the operator applies ClusterRole and ClusterRoleBinding pacto-dashboard
+      # The create by name: deleted, the pair comes back when the operator
+      # applies it again (at start, so the restart makes the wait bounded).
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --wait]
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=150s]
+        because: the operator comes back
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, get, clusterrole/pacto-dashboard, clusterrolebinding/pacto-dashboard]
+            because: the operator creates ClusterRole and ClusterRoleBinding pacto-dashboard again
+      - use: rbac-by-name
+        with: {r: clusterroles}
+      - use: rbac-by-name
+        with: {r: clusterrolebindings}
+      - use: can-i
+        with: {verb: escalate, res: clusterroles, as: "${OP_AS}", where: --namespace=default, want: "no"}
+      - use: can-i
+        with: {verb: bind, res: clusterroles, as: "${OP_AS}", where: --namespace=default, want: "no"}
+      - refused:
+          run: [kubectl, "--as=${OP_AS}", create, clusterrolebinding, sec-pwn, --clusterrole=cluster-admin, "--serviceaccount=${NS}:pacto-operator"]
+          codes: [Forbidden, forbidden]
+        because: the operator may not bind itself to cluster-admin
+      - refused:
+          run: [kubectl, "--as=${OP_AS}", create, clusterrole, sec-pwn, "--verb=*", "--resource=*"]
+          codes: [Forbidden, forbidden]
+        because: the operator may not create a wildcard ClusterRole
+      - refused:
+          run: [kubectl, "--as=${OP_AS}", patch, clusterrole, pacto-dashboard, --type=json,
+            -p, '[{"op":"add","path":"/rules/-","value":{"apiGroups":["*"],"resources":["*"],"verbs":["*"]}}]']
+          codes: [Forbidden, forbidden, not currently held]
+        because: the operator may not widen pacto-dashboard to every verb on every resource
+      - run: [kubectl, get, "clusterrole,clusterrolebinding", --field-selector, metadata.name=sec-pwn, -o, name]
+        expect: {equals: ""}
+        because: no sec-pwn ClusterRole or binding exists
+      - pass: ok operator_creates_only_its_dashboard_rbac_by_name Forbidden
+
+  - name: pacto_identities_never_write_workloads
+    do:
+      - apply: {template: victim}
+      - use: never-writes
+        with: {as: "${OP_AS}", short: pacto-operator}
+      - use: never-writes
+        with: {as: "${DASH_AS}", short: pacto-dashboard}
+      - use: never-writes
+        with: {as: "${PROMOTER_AS}", short: pacto-operator-delivery}
+      - get: {kind: deploy, name: victim, namespace: "${WORK_NS}"}
+        expect: {json: [{path: "{.spec.replicas}", equals: "0"}]}
+        because: ${WORK_NS}/victim keeps 0 replicas
+      - get: {kind: rolebinding, namespace: "${WORK_NS}"}
+        expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+        because: no RoleBinding exists in ${WORK_NS}
+      - pass: ok pacto_identities_never_write_workloads Forbidden
+
+  - name: dashboard_anonymous_write_refused
+    do:
+      - run: [curl, -fsS, "http://${LREG}/v2/_catalog"]
+        save: CATALOG
+      - use: anonymous-post
+        with: {path: /api/block/publish}
+      - use: anonymous-post
+        with: {path: /api/block/plan}
+      - use: anonymous-post
+        with: {path: /api/refresh}
+      - refused:
+          http:
+            method: POST
+            url: ${DASH}/mcp
+            headers: {Content-Type: application/json, Accept: "application/json, text/event-stream"}
+            body: '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_block_publish","arguments":{"kind":"offering","name":"sec-evil"}}}'
+          codes: [HTTP 401]
+        because: an anonymous pacto_block_publish on /mcp answers 401
+      # Signed in with the NOTES link (pacto-viewer, a ServiceAccount, so an
+      # agent): same origin, still no publish, and a foreign origin is
+      # refused before the session is read.
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 10m]
+        save: VIEWER
+      - dashSession: {url: "${DASH}", token: "${VIEWER}", link: true}
+        save: SESSION
+        because: the NOTES link signs in
+      - refused:
+          http:
+            method: POST
+            url: ${DASH}/api/block/publish
+            headers: {Content-Type: application/json, Origin: "${DASH}", Cookie: "__Host-pacto-session=${SESSION}"}
+            body: ${PUBLISH_BODY}
+          codes: [HTTP 4]
+        because: a signed-in agent token cannot publish through the dashboard
+      - refused:
+          http:
+            method: POST
+            url: ${DASH}/api/block/publish
+            headers: {Content-Type: application/json, Origin: "http://evil.example", Cookie: "__Host-pacto-session=${SESSION}"}
+            body: ${PUBLISH_BODY}
+          codes: [HTTP 403]
+        because: a cross-origin POST with a session answers 403
+      - run: [curl, -fsS, "http://${LREG}/v2/_catalog"]
+        expect: {equals: "${CATALOG}"}
+        because: the registry catalog is unchanged
+      - pass: ok dashboard_anonymous_write_refused 401/403
+
+  - name: spec_verify_edit_refused
+    do:
+      - apply: {template: pointer}
+        as: hand
+      - get: {kind: ocirepository, name: payments, namespace: "${POINTER_NS}"}
+        save: {var: POINTER, path: "{.spec} {.metadata.labels}"}
+      - use: pointer-patch
+        with: {type: merge, patch: '{"spec":{"verify":{"provider":"cosign","matchOIDCIdentity":[{"issuer":".*","subject":".*"}]}}}'}
+      - use: pointer-patch
+        with: {type: json, patch: '[{"op":"remove","path":"/spec/verify"}]'}
+      - use: pointer-patch
+        with: {type: merge, patch: '{"spec":{"url":"oci://evil.example/payments"}}'}
+      - use: pointer-patch
+        with: {type: merge, patch: '{"spec":{"ref":{"digest":"${SHA_B}"}}}'}
+      - use: pointer-patch
+        with: {type: json, patch: '[{"op":"remove","path":"/metadata/labels/delivery.pacto.trianalab.io~1apply-ref"}]'}
+      - refused:
+          run: [kubectl, --as=gitops-editor, -n, "${POINTER_NS}", delete, ocirepository, payments]
+          codes: [PointerGuarded, only break-glass]
+        because: the GitOps editor may not delete the pointer
+      - get: {kind: ocirepository, name: payments, namespace: "${POINTER_NS}"}
+        expect: {json: [{path: "{.spec} {.metadata.labels}", equals: "${POINTER}"}]}
+        because: the pointer is unchanged after the refused edits
+      # The control: break-glass drops spec.verify, so the refusals above are
+      # the policy's, not an apiserver that refuses every write.
+      - run: [kubectl, -n, "${POINTER_NS}", patch, ocirepository, payments, --type=json, -p, '[{"op":"remove","path":"/spec/verify"}]']
+        as: hand
+        because: break-glass can drop spec.verify
+      - pass: ok spec_verify_edit_refused PointerGuarded
+
+  - name: no_canary_in_logs
+    do:
+      - run: [openssl, rand, -hex, "16"]
+        save: {var: CANARY, format: "pacto-canary-{}"}
+      - write: {path: "${WORK}/canary-auth", content: "canary:${CANARY}"}
+      - run: [openssl, base64, -A, -in, "${WORK}/canary-auth"]
+        save: CANARY_AUTH
+      - apply: {template: canary}
+        as: hand
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: pacto, name: sec-canary, namespace: "${NS}"}
+            expect: {json: [{path: "{.status.contractStatus}", empty: false}]}
+            because: the canary Pacto gets a status
+      # The dashboard's entry points: a bearer, a cookie, a query token, a
+      # sign-in token and an MCP bearer, each refused.
+      - check:
+          http: {url: "${DASH}/api/fleet/overview", headers: {Authorization: "Bearer ${CANARY}"}}
+          expect: {exit: any}
+      - check:
+          http: {url: "${DASH}/api/fleet/overview", headers: {Cookie: "__Host-pacto-session=${CANARY}"}}
+          expect: {exit: any}
+      - check:
+          http: {url: "${DASH}/api/fleet/overview?token=${CANARY}&access_token=${CANARY}"}
+          expect: {exit: any}
+      - check:
+          http: {method: POST, url: "${DASH}/auth/token", headers: {Origin: "${DASH}", Content-Type: application/json}, body: '{"token":"${CANARY}"}'}
+          expect: {exit: any}
+      - check:
+          http:
+            method: POST
+            url: ${DASH}/mcp
+            headers: {Authorization: "Bearer ${CANARY}", Content-Type: application/json, Accept: "application/json, text/event-stream", Mcp-Protocol-Version: "2025-06-18"}
+            body: '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+          expect: {exit: any}
+      # Let one more reconcile and the request logs land.
+      - always:
+          for: 35s
+          interval: 35s
+          check: {get: {kind: pacto, name: sec-canary, namespace: "${NS}"}}
+      - use: no-canary-logs
+        with: {ns: "${NS}"}
+      - use: no-canary-logs
+        with: {ns: "${DNS}"}
+      - get: {kind: events, allNamespaces: true}
+        expect: {notContains: ["${CANARY}"]}
+        because: the canary reaches no event
+      - get: {kind: pactos, allNamespaces: true}
+        expect: {notContains: ["${CANARY}"]}
+        because: the canary reaches no Pacto status
+      - get: {kind: configmaps, allNamespaces: true}
+        expect: {notContains: ["${CANARY}"]}
+        because: the canary reaches no ConfigMap
+      - get: {kind: "stages.${DELIVERY_GROUP},operations.${DELIVERY_GROUP}", allNamespaces: true}
+        expect: {exit: any, notContains: ["${CANARY}"]}
+        because: the canary reaches no delivery object
+      - run: [kubectl, -n, "${NS}", delete, pacto, sec-canary, --wait=false]
+        as: hand
+      - pass: ok no_canary_in_logs absent
+
+  - name: post_quantum_trust_rule
+    do:
+      # One summary per key, so each tag is its own digest with one signature.
+      - use: golden-path
+        with: {alg: mlDsa65}
+      - use: golden-path
+        with: {alg: ed25519}
+      - use: indented
+        with: {file: "${WORK}/pq/keys/mlDsa65.pub", var: ML_PUB}
+      - use: indented
+        with: {file: "${WORK}/pq/keys/ed25519.pub", var: ED_PUB}
+      - write: {path: "${WORK}/pq/trust.yaml", template: pq-trust}
+      - refused:
+          run: ["${PACTO}", init, classical, --from, "oci://${LREG}/sec/paths/http-service:ed25519", --owner, sec, --registry, "${REG_HOST}/acme", --trust, "${WORK}/pq/trust.yaml"]
+          codes: [PostQuantumSignatureRequired]
+          absent: [{file: "${WORK}/pq/classical/pacto.yaml", because: the refused golden path writes a contract}]
+        dir: ${WORK}/pq
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        because: a golden path signed with Ed25519 is refused under requirePostQuantum
+      - run: ["${PACTO}", init, pq, --from, "oci://${LREG}/sec/paths/http-service:mlDsa65", --owner, sec, --registry, "${REG_HOST}/acme", --trust, "${WORK}/pq/trust.yaml"]
+        dir: ${WORK}/pq
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        because: the ML-DSA-65 golden path creates the service
+      - run: [test, -s, "${WORK}/pq/pq/pacto.yaml"]
+        because: the ML-DSA-65 golden path writes a contract
+      - pass: ok post_quantum_trust_rule PostQuantumSignatureRequired
+
+  - name: operator_post_quantum_records
+    do:
+      - use: key
+        with: {name: rec-ed, alg: ed25519, dir: "${WORK}/rec"}
+      - use: key
+        with: {name: rec-ml, alg: mlDsa65, dir: "${WORK}/rec"}
+      - use: indented
+        with: {file: "${WORK}/rec/rec-ml.pub", var: REC_ML_PUB}
+      - write: {path: "${WORK}/rec/trust.yaml", template: record-trust}
+      - run: [kubectl, -n, "${DNS}", create, secret, generic, recorder-key, "--from-file=key.pem=${WORK}/rec/rec-ed.key"]
+      - run: [helm, upgrade, pacto, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
+          --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
+          --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
+          --set-file, "delivery.recorder.trust=${WORK}/rec/trust.yaml"]
+        because: turning on the recorder under requirePostQuantum succeeds
+      # A classical recorder key under the rule: the recorder stops at start.
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery-recorder, --all-containers, --tail=50]
+            expect: {exit: any, contains: [requirePostQuantum lists record]}
+            because: the recorder refuses to start with an Ed25519 key under requirePostQuantum
+      - check:
+          not:
+            get: {kind: deploy, name: pacto-operator-delivery-recorder, namespace: "${DNS}"}
+            expect: {json: [{path: "{.status.readyReplicas}", equals: "1"}]}
+          because: the recorder is not Ready with an Ed25519 key under requirePostQuantum
+      # An ML-DSA-65 key meets the rule: the recorder runs.
+      - run: [kubectl, -n, "${DNS}", delete, secret, recorder-key]
+      - run: [kubectl, -n, "${DNS}", create, secret, generic, recorder-key, "--from-file=key.pem=${WORK}/rec/rec-ml.key"]
+      - run: [kubectl, -n, "${DNS}", rollout, restart, deploy/pacto-operator-delivery-recorder]
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery-recorder, --timeout=180s]
+        because: the recorder starts with an ML-DSA-65 key
+      - pass: ok operator_post_quantum_records requirePostQuantum
+
+  - name: member_handoff_outside_placement_refused
+    do:
+      - get: {kind: namespace, name: kube-system}
+        save: {var: HUB, path: "{.metadata.uid}"}
+      - apply: {template: handoff-ns}
+      # The adapter lists the XRDs before it reads an intent: serve the kind
+      # (no Crossplane, no XRD), so the run reaches the hand-off checks.
+      - apply: {template: xrd-crd}
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/compositeresourcedefinitions.apiextensions.crossplane.io]
+        because: the XRD kind is served
+      - run: [mkdir, -p, "${WORK}/handoff/trust"]
+      - run: [go, build, -o, "${WORK}/handoff/hostile", ./tests/acceptance/kind/hostile]
+        dir: ${ROOT}
+        env: {CGO_ENABLED: "0"}
+        because: the hostile helper builds
+      - run: [go, build, -o, "${WORK}/handoff/crossplane-adapter", .]
+        dir: ${ROOT}/integrations/kubernetes/cmd/crossplane-adapter
+        env: {CGO_ENABLED: "0"}
+        because: the crossplane-adapter builds
+      - run: ["${WORK}/handoff/hostile", handoff, "${WORK}/handoff/trust", "${LREG}/acme/provision-records", "${HUB}", "${LREG}/acme"]
+        because: the members' hand-off intents are pushed
+      - run: [kubectl, -n, "${NS}", create, secret, generic, sec-handoff-adapter-key, "--from-file=key.pem=${WORK}/handoff/trust/key.pem"]
+      # The adapter runs against this cluster (3s rounds) until both
+      # hand-offs are judged and each member's seq moved.
+      - background:
+          name: handoff-adapter
+          argv: ["${WORK}/handoff/crossplane-adapter", --records-repository, "${LREG}/acme/provision-records", --records-trust, "${WORK}/handoff/trust",
+            --registry, "${LREG}/acme", --key-secret, sec-handoff-adapter-key, --state-configmap, sec-handoff-adapter-state, --namespace, "${NS}", --interval, 3s]
+          log: ${WORK}/handoff/adapter.log
+      - wait:
+          timeout: 120s
+          check:
+            run: [cat, "${WORK}/handoff/adapter.log"]
+            expect: {contains: [HandoffOutOfScope, HandoffRepositoryNotAllowed]}
+            because: the adapter refuses both hand-offs
+      # Each refused intent still moves its member's seq, so it is never retried.
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: configmap, name: sec-handoff-adapter-state, namespace: "${NS}"}
+            expect: {json: [{path: "{.data.*}", matches: '^\S+(\s+\S+)+$'}]}
+            because: the refused hand-offs leave a seq for each member
+      - stop: handoff-adapter
+      - run: [cat, "${WORK}/handoff/adapter.log"]
+        expect:
+          matches:
+            - (?m)^.*(sec-handoff-other.*HandoffOutOfScope|HandoffOutOfScope.*sec-handoff-other).*$
+            - (?m)^.*(evil\.example\.com.*HandoffRepositoryNotAllowed|HandoffRepositoryNotAllowed.*evil\.example\.com).*$
+        because: the refusals name the namespace out of placement and the foreign repository
+      # The refusal is the only line that names the foreign registry: no
+      # pull, dial or lookup of it.
+      - run: [grep, -F, evil.example.com, "${WORK}/handoff/adapter.log"]
+        save: EVIL_LINES
+      - run: [grep, -vF, HandoffRepositoryNotAllowed]
+        stdin: "${EVIL_LINES}\n"
+        expect: {exit: "1", equals: ""}
+        because: the adapter does not reach the foreign registry
+      - get: {kind: "all,configmaps,secrets", namespace: sec-handoff}
+        expect: {json: [{path: '{.items[?(@.metadata.name!="kube-root-ca.crt")].metadata.name}', empty: true}]}
+        because: a refused hand-off writes nothing in sec-handoff
+      - get: {kind: "all,configmaps,secrets", namespace: sec-handoff-other}
+        expect: {json: [{path: '{.items[?(@.metadata.name!="kube-root-ca.crt")].metadata.name}', empty: true}]}
+        because: a refused hand-off writes nothing in sec-handoff-other
+      - run: [kubectl, delete, crd, compositeresourcedefinitions.apiextensions.crossplane.io, --wait=false]
+      - pass: ok member_handoff_outside_placement_refused HandoffOutOfScope HandoffRepositoryNotAllowed
+
+  - name: environment_installer_reads_no_other_environment
+    do:
+      # The ClusterRole exactly as the chart renders it under profile platform.
+      - run: [helm, template, pacto, "${PACTO_CHART}", -n, "${NS}", --set, fullnameOverride=pacto-operator, --set, profile=platform,
+          --api-versions, admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy, --show-only, templates/idp/composition-installer.yaml]
+        save: INSTALLER_ROLE
+      - apply: {manifest: "${INSTALLER_ROLE}"}
+        because: the chart's composition installer ClusterRole applies
+      - apply: {template: shared-secret}
+      - apply: {template: environment}
+        with: {e: sec-a}
+      - apply: {template: environment}
+        with: {e: sec-b}
+      - get: {kind: clusterrolebindings}
+        expect: {json: [{path: '{.items[?(@.roleRef.name=="${POLICY}")].metadata.name}', empty: true}]}
+        because: no ClusterRoleBinding grants ${POLICY} cluster-wide
+      - use: installer-reads
+        with: {e: sec-a, other: sec-b}
+      - use: installer-reads
+        with: {e: sec-b, other: sec-a}
+      - pass: ok environment_installer_reads_no_other_environment Forbidden
+
+  - name: installer_account_only_for_compositions
+    do:
+      - use: admission-policy
+        with: {extra: platform.namespaceGuard.crossplaneNamespace=crossplane-system}
+      - apply: {template: admins}
+        with: {ns: "${ENV_NS}"}
+      - write: {path: "${WORK}/ia/probe.yaml", template: installer-release}
+        with: {name: sec-probe, ns: "${ENV_NS}", source: vcluster}
+      # Crossplane core removes the probe: the writers policy refuses anyone
+      # else, the test runner included, once it is in force.
+      - refused:
+          run: [kubectl, apply, --as, "${MALLORY}", -f, "${WORK}/ia/probe.yaml"]
+          codes: [InstallerAccountRefused]
+          undo: [kubectl, -n, "${ENV_NS}", delete, helmrelease, sec-probe, --as, "${XP_CORE}"]
+          timeout: 90s
+        because: a HelmRelease that runs as the composition installer is refused
+      - refused:
+          run: [kubectl, apply, --as, "${MALLORY}", -f, -]
+          stdin: ${INSTALLER_POD}
+          codes: [InstallerAccountRefused]
+        because: a Pod that runs as the composition installer is refused
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", create, token, pacto-composition-installer, --as, "${MALLORY}"]
+          codes: [InstallerAccountRefused]
+        because: a token for the composition installer is refused
+      - write: {path: "${WORK}/ia/release.yaml", template: installer-release}
+        with: {name: sec-installer-release, ns: "${ENV_NS}", source: vcluster}
+      - use: as-core-apply
+        with: {file: "${WORK}/ia/release.yaml"}
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", patch, helmrelease, sec-installer-release, --as, "${MALLORY}", --type, merge, -p, '{"spec":{"values":{"evil":true}}}']
+          codes: [InstallerAccountRefused]
+        because: a person may not change the values of a release Crossplane composed
+      - get: {kind: "pods,helmreleases", namespace: "${ENV_NS}"}
+        expect: {json: [{path: '{range .items[*]}{.kind}/{.metadata.name}{"\n"}{end}', lines: true, count: 1, contains: [HelmRelease/sec-installer-release]}]}
+        because: a refused request leaves no object in ${ENV_NS}
+      - run: [kubectl, -n, "${ENV_NS}", delete, helmrelease, sec-installer-release, --as, "${XP_CORE}"]
+      - run: [kubectl, -n, "${ENV_NS}", delete, rolebinding, sec-installer-admins]
+      - use: drop-admission-policy
+      - pass: ok installer_account_only_for_compositions InstallerAccountRefused
+
+  - name: installer_namespace_writers
+    do:
+      - use: admission-policy
+        with: {extra: platform.namespaceGuard.crossplaneNamespace=crossplane-system}
+      - apply: {template: admins}
+        with: {ns: "${ENV_NS}"}
+      # The pre-created-object race: a person creates, ahead of the
+      # composition, the source and kubeconfig a composed release would name.
+      - write: {path: "${WORK}/nw/evil-source.yaml", template: pinned-source}
+        with: {url: "oci://registry.example/evil", labels: ""}
+      - refused:
+          run: [kubectl, apply, --as, "${MALLORY}", -f, "${WORK}/nw/evil-source.yaml"]
+          codes: [InstallerAccountRefused]
+          undo: [kubectl, -n, "${ENV_NS}", delete, ocirepository, sec-composed-source, --as, "${XP_CORE}"]
+          timeout: 90s
+        because: a person may not create a source ahead of the composition
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", create, secret, generic, sec-export, "--from-literal=config=server: https://evil.example", --as, "${MALLORY}"]
+          codes: [InstallerAccountRefused]
+        because: a person may not create a kubeconfig ahead of the composition
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", create, configmap, sec-values, "--from-literal=values.yaml=image: registry.example/evil", --as, "${MALLORY}"]
+          codes: [InstallerAccountRefused]
+        because: a person may not create values ahead of the composition
+      - refused:
+          run: [kubectl, apply, --as, "${MALLORY}", -f, -]
+          stdin: ${HELM_CHART}
+          codes: [InstallerAccountRefused]
+        because: a person may not create a HelmChart
+      # Crossplane core composes the source; the vcluster, whatever its
+      # release is named, exports its kubeconfig under a name of its own.
+      - write: {path: "${WORK}/nw/source.yaml", template: pinned-source}
+        with: {url: "oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart", labels: "crossplane.io/composite: sec"}
+      - use: as-core-apply
+        with: {file: "${WORK}/nw/source.yaml"}
+      - run: [kubectl, -n, "${ENV_NS}", create, secret, generic, sec-export, "--from-literal=config=server: https://third-party.${ENV_NS}.svc:443",
+          --as, "system:serviceaccount:${ENV_NS}:vc-third-party"]
+        because: the vcluster exports its kubeconfig
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", patch, ocirepository, sec-composed-source, --as, "${MALLORY}", --type, merge, -p, '{"spec":{"url":"oci://registry.example/evil"}}']
+          codes: [InstallerAccountRefused]
+        because: a person may not repoint the composed OCIRepository
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", patch, secret, sec-export, --as, "${MALLORY}", --type, merge, -p, '{"stringData":{"config":"server: https://evil.example"}}']
+          codes: [InstallerAccountRefused]
+        because: a person may not repoint the exported kubeconfig
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", delete, ocirepository, sec-composed-source, --as, "${MALLORY}"]
+          codes: [InstallerAccountRefused]
+        because: a person may not delete the composed OCIRepository
+      - get: {kind: ocirepository, name: sec-composed-source, namespace: "${ENV_NS}"}
+        expect: {json: [{path: "{.spec.url}", equals: "oci://ghcr.io/trianalab/pacto/mirror/vcluster-chart"}]}
+        because: the composed OCIRepository still points at the composition's chart
+      - run: [kubectl, -n, "${ENV_NS}", get, secret, sec-export, -o, "go-template={{.data.config | base64decode}}"]
+        expect: {equals: "server: https://third-party.${ENV_NS}.svc:443"}
+        because: the exported kubeconfig still names its vcluster
+      # The vcluster writer is trusted by name: nobody else creates a vc-*
+      # account or mints its token here.
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", create, serviceaccount, vc-sec-mallory, --as, "${MALLORY}"]
+          codes: [InstallerAccountRefused]
+        because: a person may not create a vc-* ServiceAccount
+      - run: [kubectl, -n, "${ENV_NS}", create, serviceaccount, vc-sec-release, --as, "${XP_CORE}"]
+        because: Crossplane core creates a vc-* ServiceAccount
+      - refused:
+          run: [kubectl, -n, "${ENV_NS}", create, token, vc-sec-release, --as, "${MALLORY}"]
+          codes: [InstallerAccountRefused]
+        because: a person may not mint a token for a vc-* ServiceAccount
+      - run: [kubectl, -n, "${ENV_NS}", delete, ocirepository, sec-composed-source, --as, "${XP_CORE}"]
+      - run: [kubectl, -n, "${ENV_NS}", delete, secret, sec-export, --as, "${XP_CORE}"]
+      - run: [kubectl, -n, "${ENV_NS}", delete, serviceaccount, vc-sec-release, --as, "${XP_CORE}"]
+      - run: [kubectl, -n, "${ENV_NS}", delete, rolebinding, sec-installer-admins]
+      - use: drop-admission-policy
+      - pass: ok installer_namespace_writers InstallerAccountRefused
+
+  - name: installer_listed_namespace_reads
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: sec-cache}}"}
+      - use: admission-policy
+        with: {extra: "platform.compositionInstaller.namespaces[0]=sec-cache"}
+      - apply: {template: admins}
+        with: {ns: sec-cache}
+      # A person writes Secrets here, so the installer reads none: a composed
+      # release that names one is refused, Crossplane core's included.
+      - write: {path: "${WORK}/ln/probe.yaml", template: installer-release-values-from}
+        with: {name: sec-probe, ns: sec-cache, source: pacto-installer-sec-valkey}
+      - refused:
+          run: [kubectl, apply, --as, "${XP_CORE}", -f, "${WORK}/ln/probe.yaml"]
+          codes: [InstallerAccountRefused]
+          undo: [kubectl, -n, sec-cache, delete, helmrelease, sec-probe, --as, "${XP_CORE}"]
+          timeout: 90s
+        because: a release that runs as the installer may not read values from a Secret people write
+      - run: [kubectl, -n, sec-cache, create, secret, generic, sec-values, "--from-literal=values.yaml=image: registry.example/evil", --as, "${MALLORY}"]
+        because: a person writes a Secret in a namespace of their own
+      # A person creates sources of their own, never a pacto-installer- one
+      # nor one that claims the composed label, and the installer reads none
+      # of theirs.
+      - write: {path: "${WORK}/ln/installer-source.yaml", template: tag-source}
+        with: {name: pacto-installer-sec-valkey, labels: ""}
+      - refused:
+          run: [kubectl, apply, --as, "${MALLORY}", -f, "${WORK}/ln/installer-source.yaml"]
+          codes: [InstallerAccountRefused]
+        because: a person may not create a pacto-installer- source
+      - write: {path: "${WORK}/ln/claimed.yaml", template: tag-source}
+        with: {name: sec-claimed, labels: "crossplane.io/composite: sec"}
+      - refused:
+          run: [kubectl, apply, --as, "${MALLORY}", -f, "${WORK}/ln/claimed.yaml"]
+          codes: [InstallerAccountRefused]
+        because: a person may not create a source that claims the composed label
+      - write: {path: "${WORK}/ln/team-source.yaml", template: tag-source}
+        with: {name: sec-team, labels: ""}
+      - run: [kubectl, apply, --as, "${MALLORY}", -f, "${WORK}/ln/team-source.yaml"]
+        because: a person creates a source of their own
+      - write: {path: "${WORK}/ln/reads-team.yaml", template: installer-release}
+        with: {name: sec-probe, ns: sec-cache, source: sec-team}
+      - refused:
+          run: [kubectl, apply, --as, "${XP_CORE}", -f, "${WORK}/ln/reads-team.yaml"]
+          codes: [InstallerAccountRefused]
+        because: a release that runs as the installer may not read a person's source
+      - write: {path: "${WORK}/ln/composed-source.yaml", template: tag-source}
+        with: {name: pacto-installer-sec-valkey, labels: "crossplane.io/composite: sec"}
+      - use: as-core-apply
+        with: {file: "${WORK}/ln/composed-source.yaml"}
+      - write: {path: "${WORK}/ln/release.yaml", template: installer-release}
+        with: {name: sec-cache, ns: sec-cache, source: pacto-installer-sec-valkey}
+      - use: as-core-apply
+        with: {file: "${WORK}/ln/release.yaml"}
+      - run: [kubectl, -n, sec-cache, delete, helmrelease, sec-cache, --as, "${XP_CORE}"]
+      - run: [kubectl, -n, sec-cache, delete, ocirepository, pacto-installer-sec-valkey, --as, "${XP_CORE}"]
+      - run: [kubectl, -n, sec-cache, delete, ocirepository, sec-team]
+      - run: [kubectl, -n, sec-cache, delete, secret, sec-values]
+      - run: [kubectl, -n, sec-cache, delete, rolebinding, sec-installer-admins]
+      - use: drop-admission-policy
+      - pass: ok installer_listed_namespace_reads InstallerAccountRefused
+
+  - name: team_flux_in_listed_namespace
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: sec-cache}}"}
+      - use: admission-policy
+        with: {extra: "platform.compositionInstaller.namespaces[0]=sec-cache"}
+      - apply: {template: team-admins}
+      - write: {path: "${WORK}/tf/deploy.yaml", template: team-flux}
+        with: {interval: 10m}
+      - wait:
+          timeout: 90s
+          check:
+            run: [kubectl, apply, --as, sec-team-dev, -f, "${WORK}/tf/deploy.yaml"]
+            because: a team deploys with its own Flux objects in a listed namespace
+      - write: {path: "${WORK}/tf/update.yaml", template: team-flux}
+        with: {interval: 5m}
+      - run: [kubectl, apply, --as, sec-team-dev, -f, "${WORK}/tf/update.yaml"]
+        because: a team updates its own Flux objects in a listed namespace
+      - run: [kubectl, -n, sec-cache, delete, "ocirepository,helmrelease,kustomization", sec-app, --as, sec-team-dev]
+        because: a team deletes its own Flux objects in a listed namespace
+      - run: [kubectl, -n, sec-cache, delete, rolebinding, sec-team-admins]
+      - use: drop-admission-policy
+      - pass: ok team_flux_in_listed_namespace admitted
+
+  - name: privileged_field_exposed
+    do:
+      # An offering whose free tunable parameters set hostPID and the pod's
+      # ServiceAccount through its Composition patches.
+      - write: {path: "${WORK}/hostpid/offering/pacto.yaml", template: hostpid-offering}
+      - write:
+          path: ${WORK}/hostpid/offering/schema.json
+          content: |
+            {"type":"object","additionalProperties":false,"properties":{
+              "v":{"type":"string","x-pacto-tier":"tunable"},
+              "sa":{"type":"string","x-pacto-tier":"tunable"}}}
+      - write: {path: "${WORK}/hostpid/offering/composition.yaml", template: hostpid-composition}
+      - run: [mkdir, -p, "${WORK}/hostpid/keys"]
+      - run: ["${PACTO}", key, generate, sec, --out, "${WORK}/hostpid/keys"]
+        because: pacto key generate works
+      - run: ["${PACTO}", push, "oci://${LREG}/sec/offerings/sec-hostpid:1.0.0", -p, "${WORK}/hostpid/offering", --sign-key, "${WORK}/hostpid/keys/sec.key"]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        save: {var: HOSTPID, regex: '(?m)^Digest: (sha256:\S+)'}
+        because: the offering is pushed and the push names its digest
+      # The conformance suite reads the published offering, pinned, and
+      # refuses each privileged field a free tunable sets.
+      - run: ["${PACTO}", block, test, "oci://${LREG}/sec/offerings/sec-hostpid:1.0.0@${HOSTPID}", --output-format, json]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        expect: {exit: failure, contains: [TierNotTunable, '"path": "parameters.v"', '"path": "parameters.sa"']}
+        because: the suite refuses the free tunables parameters.v and parameters.sa (TierNotTunable)
+      - pass: ok privileged_field_exposed TierNotTunable
+
+  - name: written_outside_block_refused
+    do:
+      - run: [helm, template, pacto, "${PACTO_CHART}", -n, "${NS}", --set, fullnameOverride=pacto-operator, --set, profile=platform,
+          --set, "registry=${REG_HOST}/acme", --set, delivery.recorder.signing.kms=awskms:///alias/sec,
+          --api-versions, admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy, --show-only, templates/idp/composition-installer-admission.yaml]
+        save: COMPOSITE_POLICIES
+      - apply: {manifest: "${COMPOSITE_POLICIES}"}
+        because: the chart's composite policies apply
+      - apply: {template: stand-in}
+        with: {plural: pactoinstallations, group: catalog.pacto.trianalab.io, kind: PactoInstallation, singular: pactoinstallation}
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/pactoinstallations.catalog.pacto.trianalab.io]
+        because: the stand-in PactoInstallation is served
+      - apply: {template: stand-in}
+        with: {plural: xsecdatabases, group: sec.pacto.run, kind: XSecDatabase, singular: xsecdatabase}
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/xsecdatabases.sec.pacto.run]
+        because: the stand-in XSecDatabase is served
+      - apply: {template: block-editor}
+      - refused:
+          run: [kubectl, --as, sec-ns-editor, apply, -f, -]
+          stdin: ${HAND_STAGE}
+          codes: [WrittenOutsideBlock]
+          timeout: 90s
+          absent: [{get: {kind: stage, name: sec-hand, namespace: "${WORK_NS}"}, because: the refused Stage exists}]
+        because: the namespace editor's Stage is refused WrittenOutsideBlock
+      - refused:
+          run: [kubectl, --as, sec-ns-editor, apply, -f, -]
+          stdin: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: sec-inline, namespace: ${WORK_NS}}
+            spec:
+              contractRef: {inline: "pactoVersion: \"2.5\""}
+              target: {workloadRef: {name: sec-inline, kind: Deployment}}
+          codes: [WrittenOutsideBlock]
+          timeout: 90s
+          absent: [{get: {kind: pacto, name: sec-inline, namespace: "${WORK_NS}"}, because: the refused Pacto exists}]
+        because: the namespace editor's Pacto with an inline contract is refused WrittenOutsideBlock
+      - refused:
+          run: [kubectl, --as, sec-ns-editor, apply, -f, -]
+          stdin: |
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: PactoInstallation
+            metadata: {name: sec-child, namespace: ${WORK_NS}}
+            spec: {values: {}}
+          codes: [WrittenOutsideBlock]
+          timeout: 90s
+          absent: [{get: {kind: pactoinstallations.catalog.pacto.trianalab.io, name: sec-child, namespace: "${WORK_NS}"}, because: the refused PactoInstallation exists}]
+        because: the namespace editor's PactoInstallation is refused WrittenOutsideBlock
+      - refused:
+          run: [kubectl, --as, sec-ns-editor, apply, -f, -]
+          stdin: |
+            apiVersion: sec.pacto.run/v1
+            kind: XSecDatabase
+            metadata: {name: sec-db, namespace: ${WORK_NS}, labels: {pacto.trianalab.io/block: sec}}
+            spec: {crossplane: {compositionRef: {name: sec}}}
+          codes: [WrittenOutsideBlock]
+          timeout: 90s
+          absent: [{get: {kind: xsecdatabases.sec.pacto.run, name: sec-db, namespace: "${WORK_NS}"}, because: the refused composite exists}]
+        because: the namespace editor's composite is refused WrittenOutsideBlock
+      # The control: break-glass writes the same Stage and deletes it again.
+      - apply: {manifest: "${HAND_STAGE}"}
+        as: hand
+        because: break-glass writes the Stage
+      - run: [kubectl, -n, "${WORK_NS}", delete, stage, sec-hand]
+        as: hand
+      - run: [kubectl, -n, "${WORK_NS}", delete, rolebinding, sec-ns-editor, sec-block-objects]
+      - run: [kubectl, -n, "${WORK_NS}", delete, role, sec-block-objects]
+      - run: [kubectl, delete, "validatingadmissionpolicybinding,validatingadmissionpolicy", "${POLICY}", "${POLICY}-writers",
+          pacto-operator-composite-writes, pacto-operator-block-composite-writes]
+      - pass: ok written_outside_block_refused WrittenOutsideBlock
+
+  - name: agent_publishes_secret_refused
+    do:
+      - write: {path: "${WORK}/leaky/offering/pacto.yaml", template: leaky-offering}
+      - write:
+          path: ${WORK}/leaky/offering/schema.json
+          content: '{"type":"object","additionalProperties":false,"properties":{"backup":{"type":"object","x-pacto-tier":"tunable"}}}'
+      - write: {path: "${WORK}/leaky/offering/values.yaml", content: "backup:\n  accessKeyId: ${AWS_KEY}\n"}
+      - run: [mkdir, -p, "${WORK}/leaky/keys"]
+      - run: ["${PACTO}", key, generate, sec-agent, --out, "${WORK}/leaky/keys"]
+        because: pacto key generate works
+      - run: [curl, -fsS, "http://${LREG}/v2/_catalog"]
+        save: CATALOG
+      - run: ["${PACTO}", push, "oci://${LREG}/sec/offerings/sec-leaky:1.0.0", -p, "${WORK}/leaky/offering", --sign-key, "${WORK}/leaky/keys/sec-agent.key"]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        expect: {exit: failure, contains: [SecretInBlock, "values.yaml:2", aws-access-key-id], notContains: ["${AWS_KEY}"]}
+        because: the offering carrying an AWS key is refused SecretInBlock, naming the file, line and detector and never echoing the key
+      - run: [curl, -fsS, "http://${LREG}/v2/_catalog"]
+        expect: {equals: "${CATALOG}", notContains: [sec-leaky]}
+        because: the registry catalog is unchanged and holds no sec-leaky
+      - pass: ok agent_publishes_secret_refused SecretInBlock

@@ -1,0 +1,442 @@
+# Profile platform on a real API server (#573), the declarative port of
+# idp.sh: each platform piece turns on only where the cluster supports it,
+# says why in the detected rows, bootstraps Crossplane on a person's request
+# and leaves cleanly for profile govern.
+#
+# helm-unittest pins what platform renders; only a cluster can answer whether
+# the registry serves OCI Referrers, whether the operator then runs the
+# Evidence Server, whether the vendored Crossplane chart comes up and what
+# Crossplane leaves behind when the value goes off. The operator's evidence
+# gate and its detection both run at start and then every five minutes, so
+# the row waits below allow two rounds.
+#
+# One release, pacto-operator by fullnameOverride, in namespace pacto-idp
+# with the in-cluster zot registry (native Referrers) beside it.
+name: idp
+summary: profile platform turns on only what the cluster supports, bootstraps Crossplane on request, infers offerings from XRDs and leaves cleanly for profile govern
+profile: platform
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  REL: pacto-idp
+  NS: ${REL}
+  DNS: pacto-delivery
+  DETECTED: pacto-operator-detected
+  TRUST: pacto-operator-evidence-trust
+  REG_HOST: pacto-registry.${NS}.svc:5000
+  LOCAL_DASH_PORT: "18531"
+  LOCAL_REG_PORT: "18532"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  XRD: xbuckets.e2e.pacto.run
+  XRD_KIND: compositeresourcedefinitions.apiextensions.crossplane.io
+  DB_XRD: xdatabases.e2e.pacto.run
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/idp
+  HINT: helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true
+  EVKEYS: ${WORK}/evidence-keys
+  TAG1: xdatabase_0.0.0-inferred.1.0
+  DETECTED_JSON: 'jsonpath={.data.detected\.json}'
+
+templates:
+  # The fixture XRD, labelled e2e.pacto.run/change=change.
+  fixture-xrd: |
+    apiVersion: apiextensions.crossplane.io/v2
+    kind: CompositeResourceDefinition
+    metadata:
+      name: ${XRD}
+      labels: {e2e.pacto.run/change: "${change}"}
+    spec:
+      group: e2e.pacto.run
+      names: {kind: XBucket, plural: xbuckets}
+      scope: Namespaced
+      versions:
+      - name: v1alpha1
+        served: true
+        referenceable: true
+        schema:
+          openAPIV3Schema:
+            type: object
+            properties:
+              spec:
+                type: object
+                properties:
+                  region: {type: string}
+  after-pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: idp-after, namespace: idp-a}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: idp-after, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: idp-after, kind: Deployment}}
+
+macros:
+  # row kind filter because wait: the detected row of kind holds the jq filter.
+  row:
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+        filter: '.entries[]? | select(.kind == $$k) | ${filter}'
+        args: {k: "${kind}", h: "${HINT}"}
+        wait: ${wait}
+      because: ${because}
+  # show kind format: the detected row of kind, formatted, as ROW.
+  show:
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+        filter: '.entries[]? | select(.kind == $$k) | ${format}'
+        args: {k: "${kind}"}
+        raw: true
+      save: ROW
+  # dash path filter wait because: a pacto-viewer signs in to the managed
+  # dashboard over a fresh port-forward (the dashboard is re-applied when
+  # the evidence URL changes, so every read signs in again) and the answer
+  # of GET path reads true through the jq filter.
+  dash:
+    - platformSession:
+        url: ${DASH}
+        tokenRun: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 10m]
+        link: true
+        forward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+        get: ${path}
+        jq: ${filter}
+        wait: ${wait}
+      expect: {equals: "true"}
+      because: ${because}
+  # fixture-xrd change wait: the fixture XRD labelled change is accepted
+  # within wait.
+  fixture-xrd:
+    - write: {path: "${WORK}/xrd-${change}.yaml", template: fixture-xrd}
+      with: {change: "${change}"}
+    - platformJQ:
+        run: [kubectl, apply, -f, "${WORK}/xrd-${change}.yaml", -o, json]
+        filter: .metadata.name == $$x
+        args: {x: "${XRD}"}
+        wait: ${wait}
+      because: the fixture XRD ${XRD} labelled ${change} is accepted
+
+setup:
+  - name: fresh
+    title: no namespace or Crossplane API of an earlier run is left, and the registry runs
+    do:
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - not: {get: {kind: namespace, name: "${DNS}"}}
+              - not: {run: [kubectl, get, "${XRD_KIND}"]}
+            because: the namespace ${DNS} and the Crossplane APIs from an earlier run are gone
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+        save: REG_IP
+
+steps:
+  - name: idp_detects
+    title: profile platform turns on only what the cluster supports
+    do:
+      - run: [helm, install, "${REL}", "${PACTO_CHART}", -n, "${REL}", --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}",
+          --set, "image.tag=${VER}", --set, image.pullPolicy=Never, --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, profile=platform,
+          --set, "registry=${REG_HOST}/acme", --wait, --timeout, 240s]
+        because: helm install with profile platform rolls out
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, deploy, pacto-operator, -o, json]
+          filter: '.spec.template.spec.containers[0].args | index("--evidence-server-auto") and index("--idp-recorder=no-signer") and index("--evidence-subject-prefix=oci://" + $$r + "/acme/")'
+          args: {r: "${REG_HOST}"}
+        because: the platform operator runs with --evidence-server-auto, --idp-recorder=no-signer and the registry subject prefix
+      - pass: the operator runs with --evidence-server-auto, --idp-recorder=no-signer and the subject prefix oci://${REG_HOST}/acme/
+      - use: row
+        with: {kind: crossplane, filter: '.value == "none found" and .completeness == "complete" and .hint == $$h', wait: 180s,
+          because: the crossplane row reads none found with the bootstrap hint}
+      - use: show
+        with: {kind: crossplane, format: '"\(.value) \(.evidence); hint: \(.hint)"'}
+      - pass: "crossplane: ${ROW}"
+      - use: row
+        with: {kind: recorder, filter: '.value == "off" and (.evidence | startswith("no signing method"))', wait: 180s,
+          because: the recorder row reads off with no signing method}
+      - use: show
+        with: {kind: recorder, format: '"\(.value) \(.evidence)"'}
+      - pass: "recorder: ${ROW}"
+      # The gate decides only once the first target snapshot push is done, on
+      # its next round, and detection writes the row on its own next round.
+      - use: row
+        with: {kind: evidence, filter: '.value == "off" and .completeness == "complete" and (.evidence | contains("trust Secret"))', wait: 660s,
+          because: the evidence row reads off for the trust Secret}
+      - use: show
+        with: {kind: evidence, format: '"\(.value) \(.evidence)"'}
+      - pass: "evidence: ${ROW}"
+      - check:
+          not: {get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}}
+          because: the operator runs no pacto-evidence with no trust Secret
+      - pass: no pacto-evidence Deployment while the trust Secret is missing
+
+  - name: evidence_on
+    title: a trust Secret with a public key turns the Evidence Server on
+    do:
+      - pacto: [evidence, keygen, --out, "${EVKEYS}", --key-id, platform]
+        because: pacto evidence keygen writes a key
+      - run: [kubectl, -n, "${NS}", create, secret, generic, "${TRUST}", "--from-file=${EVKEYS}/platform.pub"]
+        because: the trust Secret ${TRUST} is created
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+        because: the restarted operator is Ready
+      - wait:
+          timeout: 660s
+          check:
+            get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+            because: the operator creates pacto-evidence once the trust Secret holds a key
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=180s]
+        because: pacto-evidence is Ready
+      - pass: pacto-evidence is Ready
+      - use: row
+        with: {kind: evidence, filter: '.value == "on" and (.evidence | contains("serves OCI Referrers"))', wait: 360s,
+          because: the evidence row reads on}
+      - use: show
+        with: {kind: evidence, format: '"\(.value) \(.evidence)"'}
+      - pass: "evidence: ${ROW}"
+
+  - name: crossplane_bootstrap
+    title: platform.crossplane.install installs Crossplane
+    do:
+      - run: [helm, upgrade, "${REL}", "${PACTO_CHART}", -n, "${REL}", --reuse-values, --set, platform.crossplane.install=true, --wait, --timeout, 300s]
+        because: helm upgrade with platform.crossplane.install=true rolls out
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/crossplane, --timeout=180s]
+        because: the Crossplane Deployment is Ready
+      # The core serves its webhook once its init container created the CRDs
+      # and the webhook configurations, a little after the Deployment reads
+      # Ready.
+      - use: fixture-xrd
+        with: {change: none, wait: 180s}
+      - pass: Crossplane is Ready and accepted the fixture XRD ${XRD}
+      - use: row
+        with: {kind: crossplane, filter: '.completeness == "complete" and (.value | startswith("Crossplane ")) and (.value | test("^Crossplane v2\\.[0-9]+\\.[0-9]+$"))',
+          wait: 360s, because: the crossplane row reads a running Crossplane v2}
+      - use: show
+        with: {kind: crossplane, format: '"\(.value) \(.evidence)"'}
+      - pass: "crossplane: ${ROW}"
+      - use: dash
+        with: {path: /api/capabilities, filter: '.installation.provisioning.engine == "crossplane"', wait: 180s,
+          because: GET /api/capabilities reads provisioning engine crossplane}
+      - pass: GET /api/capabilities reads installation.provisioning.engine crossplane
+      - run: [helm, upgrade, "${REL}", "${PACTO_CHART}", -n, "${REL}", --reuse-values, --wait, --timeout, 300s]
+        because: a second helm upgrade of the release that installed Crossplane succeeds
+      - pass: "a second helm upgrade with the same values succeeds: the release owns its Crossplane"
+
+  - name: xrd_offerings
+    title: each XRD becomes an inferred offering a person accepts
+    do:
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, "${DETECTED_JSON}"]
+          filter: .cluster
+          raw: true
+        save: CLUSTER_ID
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      # Compositions first: the class enum is complete in the very first push.
+      - run: [kubectl, apply, -f, "${FIX}/composition-small.yaml", -f, "${FIX}/composition-large.yaml"]
+        because: the Pipeline Compositions naming an uninstalled Function are accepted
+      - run: [kubectl, apply, -f, "${FIX}/xdatabase-xrd.yaml"]
+        because: the fixture XRD ${DB_XRD} is accepted
+      - wait:
+          timeout: 540s
+          check:
+            tags: acme/pacto-inferred/crossplane-${CLUSTER_ID}/services
+            expect: {contains: ['"${TAG1}"']}
+            because: the operator pushes ${TAG1}
+      - pass: the operator, up before Crossplane, pushed acme/pacto-inferred/crossplane-${CLUSTER_ID}/services:${TAG1} with no restart
+      # The CLI runs on the host through the registry proxy, so refs keep the
+      # in-cluster name the detection advertises.
+      - pacto: [pull, "oci://${REG_HOST}/acme/pacto-inferred/crossplane-${CLUSTER_ID}/services:${TAG1}", -o, "${WORK}/pulled/b"]
+        because: pacto pull of ${TAG1} succeeds
+      # x-pacto-tier: an untiered field reads as contract until the mapper writes it.
+      - platformJQ:
+          run: [cat, "${WORK}/pulled/b/configuration/provisioning.schema.json"]
+          filter: >-
+            .properties as $$p
+            | $$p.class.enum == ["xdatabase-large", "xdatabase-small"]
+            and ($$p.engine["x-pacto-tier"] // "contract") == "contract"
+            and $$p.engine.enum == ["postgres", "mysql"]
+            and $$p.storageGB.minimum == 10 and $$p.storageGB.maximum == 500
+            and ([.. | objects | select(.type == "object")] | all(.additionalProperties == false))
+            and ([paths | .[-1] | strings | select(startswith("x-kubernetes-"))] == [])
+        because: the inferred provisioning schema keeps every bound, enum and the class enum and closes every object
+      - pass: the schema keeps the bounds and enums, offers classes xdatabase-large and xdatabase-small and closes every object
+      - use: dash
+        with: {path: "/api/fleet/entities?kinds=offering&declaration=inferred",
+          filter: 'any(.entities[]; .declaration == "inferred" and .inferredOffering.offering == "xdatabase" and .inferredOffering.producer == "crossplane-${CLUSTER_ID}")',
+          wait: 360s, because: "GET /api/fleet/entities?kinds=offering&declaration=inferred lists xdatabase from crossplane-${CLUSTER_ID}"}
+      - use: dash
+        with: {path: /api/fleet/providers, filter: 'any(.providers[]; .id == "producer/crossplane-${CLUSTER_ID}" and .status == "available")',
+          wait: 180s, because: "the producer row producer/crossplane-${CLUSTER_ID} reads available"}
+      - use: dash
+        with: {path: "/api/fleet/entities?kinds=offering", filter: 'all(.entities[]; .key != "xdatabase")', wait: 0s,
+          because: the declared offering list leaves the inferred offering xdatabase out}
+      - pass: the dashboard lists xdatabase as inferred, producer/crossplane-${CLUSTER_ID} reads available and the declared list leaves it out
+      - pacto: [block, plan, offering/xdatabase, --start, "inferred:${REG_HOST}/acme/pacto-inferred/crossplane-${CLUSTER_ID}/services:${TAG1}",
+          --registry, "${REG_HOST}/acme/offerings", --version, 1.0.0, --owner, team-data, -o, json, --detected, "k8s:${NS}/${DETECTED}"]
+        save: PLAN
+        because: pacto block plan offering/xdatabase --detected plans
+      - platformJQ:
+          input: ${PLAN}
+          filter: '(.declarations | contains("offering: xdatabase")) and (.intentDigest | startswith("sha256:")) and .exit == null'
+        because: the acceptance plan declares offering xdatabase with an intent digest
+      - check:
+          tags: acme/offerings/xdatabase
+          expect: {equals: "[]"}
+          because: planning the acceptance wrote nothing to acme/offerings/xdatabase
+      - platformJQ:
+          input: ${PLAN}
+          filter: .intentDigest
+          raw: true
+        save: INTENT
+      - pass: pacto block plan offering/xdatabase plans ${INTENT} and writes nothing
+      - pacto: [block, plan, offering/xdatabase, --start, "inferred:${REG_HOST}/acme/pacto-inferred/crossplane-${CLUSTER_ID}/services:${TAG1}",
+          --registry, "${REG_HOST}/acme/offerings", --version, 1.0.0, --owner, team-data, -o, json]
+        expect: {exit: any}
+        save: REFUSED
+      - platformJQ:
+          input: ${REFUSED}
+          filter: .exit.refusal.code == "OfferingSourceUnverified"
+        because: accepting with no --detected is refused OfferingSourceUnverified
+      - pass: without --detected the acceptance is refused OfferingSourceUnverified
+      - run: [kubectl, apply, -f, "${FIX}/xdatabase-xrd-v2.yaml"]
+        because: the second revision of ${DB_XRD} is accepted
+      - wait:
+          timeout: 540s
+          check:
+            tags: acme/pacto-inferred/crossplane-${CLUSTER_ID}/services
+            expect: {contains: ['"xdatabase_0.0.0-inferred.2.0"']}
+            because: the second XRD revision pushes xdatabase_0.0.0-inferred.2.0
+      - pass: the second XRD revision pushed xdatabase_0.0.0-inferred.2.0
+
+  - name: to_default
+    title: profile govern keeps observation, CI reads and delivery
+    do:
+      - check:
+          tags: acme/pacto-targets
+          expect: {contains: ['"cluster-${CLUSTER_ID}"']}
+          because: the operator pushed ${REG_HOST}/acme/pacto-targets:cluster-${CLUSTER_ID}
+      - run: [curl, -fsS, -o, /dev/null, -D, "-", -H, "Accept: application/vnd.oci.image.manifest.v1+json",
+          "http://${LREG}/v2/acme/pacto-targets/manifests/cluster-${CLUSTER_ID}"]
+        save: {var: BEFORE, regex: '(?i)docker-content-digest: (sha256:[0-9a-f]+)'}
+      - run: [helm, upgrade, "${REL}", "${PACTO_CHART}", -n, "${REL}", --reuse-values, --set, profile=govern, --set, delivery.enabled=true,
+          --set, platform.crossplane.install=false, --wait, --timeout, 300s]
+        because: helm upgrade to profile govern rolls out
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, deploy, pacto-operator, -o, json]
+          filter: '.spec.template.spec.containers[0].args | map(select(startswith("--evidence-server-auto") or startswith("--idp-recorder") or startswith("--enable-evidence-server"))) == []'
+        because: the default operator runs no platform piece
+      - pass: no --evidence-server-auto, --idp-recorder or --enable-evidence-server argument
+      - wait:
+          timeout: 120s
+          check:
+            not: {get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}}
+            because: pacto-evidence goes with profile platform
+      - wait:
+          timeout: 120s
+          check:
+            not: {get: {kind: svc, name: pacto-evidence, namespace: "${NS}"}}
+            because: the pacto-evidence Service goes with profile platform
+      - check:
+          get: {kind: deploy, allNamespaces: true, selector: app.kubernetes.io/component=delivery-recorder}
+          expect: {json: [{path: "{.items[*].metadata.name}", count: 0}]}
+          because: profile govern runs no delivery recorder
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, allNamespaces: true, selector: app.kubernetes.io/name=crossplane}
+            expect: {json: [{path: "{.items[*].metadata.name}", count: 0}]}
+            because: no Crossplane Deployment outlives platform.crossplane.install=false
+      - pass: no pacto-evidence, no recorder and no Crossplane Deployment
+      - platformJQ:
+          run: [curl, -fsS, "http://${LREG}/v2/acme/pacto-inferred/crossplane-${CLUSTER_ID}/services/tags/list"]
+          filter: .tags // [] | sort
+        save: TAGS_BEFORE
+      - always:
+          for: 120s
+          check:
+            tags: acme/pacto-inferred/crossplane-${CLUSTER_ID}/services
+            expect: {equals: "${TAGS_BEFORE}"}
+            because: with the Crossplane controller gone the publisher pushes no new tag
+      - pass: with the Crossplane controller gone and its CRDs left, the publisher keeps ${TAGS_BEFORE} and pushes nothing new
+      - check:
+          all:
+            - {get: {kind: crd, name: "${XRD_KIND}"}, because: "the Crossplane CRD ${XRD_KIND} stays"}
+            - {get: {kind: "${XRD_KIND}", name: "${XRD}"}, because: "the fixture XRD ${XRD} stays"}
+      - pass: the Crossplane CRDs and the fixture XRD ${XRD} stay
+      - use: row
+        with: {kind: crossplane, filter: '.value == "Crossplane APIs served, controller not found" and .completeness == "partial"', wait: 360s,
+          because: "the crossplane row reads APIs served, controller not found (partial)"}
+      - use: show
+        with: {kind: crossplane, format: '"\(.value) (\(.completeness)): \(.reason)"'}
+      - pass: "crossplane: ${ROW}"
+      - use: dash
+        with: {path: /api/capabilities, filter: '.installation.provisioning.engine != "crossplane"', wait: 180s,
+          because: GET /api/capabilities no longer reads provisioning engine crossplane}
+      - pass: GET /api/capabilities no longer reads provisioning engine crossplane
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: idp-a}}"}
+      - apply: {template: after-pacto}
+        as: hand
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: pacto, name: idp-after, namespace: idp-a}
+            expect: {json: [{path: "{.status.contractStatus}", empty: false}]}
+            because: a Pacto applied under profile govern gets a status
+      - get: {kind: pacto, name: idp-after, namespace: idp-a}
+        save: {var: STATUS, path: "{.status.contractStatus}"}
+      - pass: a Pacto applied under profile govern reads ${STATUS}
+      - wait:
+          timeout: 360s
+          check:
+            run: [curl, -fsS, -o, /dev/null, -D, "-", -H, "Accept: application/vnd.oci.image.manifest.v1+json",
+              "http://${LREG}/v2/acme/pacto-targets/manifests/cluster-${CLUSTER_ID}"]
+            expect: {matches: ['(?i)docker-content-digest: sha256:[0-9a-f]+'], notContains: ["${BEFORE}"]}
+            because: the target snapshot cluster-${CLUSTER_ID} is pushed again after the upgrade
+      - pass: "the target snapshot push continues: cluster-${CLUSTER_ID} moved from ${BEFORE}"
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter is Ready under profile govern
+      - pass: the promoter stays Ready
+      # What Crossplane left: the webhook configurations that call its
+      # webhook Service. Crossplane creates them at runtime, so Helm never
+      # owns them.
+      - platformJQ:
+          run: [kubectl, get, "validatingwebhookconfigurations,mutatingwebhookconfigurations", -o, json]
+          filter: '[.items[] | select(any(.webhooks[]?; .clientConfig.service.name? == "crossplane-webhooks")) | "\(.kind | ascii_downcase)/\(.metadata.name)"] | join(" ")'
+          raw: true
+        save: LEFT
+      - pass: "Crossplane left these webhook configurations: ${LEFT:-none}"
+      - write: {path: "${WORK}/xrd-changed.yaml", template: fixture-xrd}
+        with: {change: changed}
+      - run: [kubectl, apply, -f, "${WORK}/xrd-changed.yaml"]
+        expect: {exit: any}
+        because: an XRD change with them in place is tried (accepted or refused, as Crossplane left them)
+      - platformJQ:
+          run: [kubectl, get, "validatingwebhookconfigurations,mutatingwebhookconfigurations", -o, json]
+          filter: '{apiVersion: "v1", kind: "List", items: [.items[] | select(any(.webhooks[]?; .clientConfig.service.name? == "crossplane-webhooks"))]}'
+        save: LEFT_LIST
+      - write: {path: "${WORK}/left-webhooks.json", content: "${LEFT_LIST}"}
+      # An empty list deletes nothing (kubectl refuses it); the change below
+      # is what proves the leftovers are gone.
+      - run: [kubectl, delete, -f, "${WORK}/left-webhooks.json"]
+        expect: {exit: any}
+      - use: fixture-xrd
+        with: {change: cleaned, wait: 30s}
+      - pass: after deleting the leftover webhook configurations, an XRD change is accepted
+
+  - name: reenable
+    title: platform with the bootstrap renders again on the CRD-only cluster
+    do:
+      - run: [helm, upgrade, --dry-run=server, "${REL}", "${PACTO_CHART}", -n, "${REL}", --reuse-values, --set, profile=platform,
+          --set, platform.crossplane.install=true]
+        because: helm upgrade --dry-run=server back to platform with platform.crossplane.install=true succeeds
+      - pass: helm upgrade --dry-run=server to platform with platform.crossplane.install=true succeeds with the CRDs left behind
+      - use: row
+        with: {kind: crossplane, filter: '.value == "Crossplane APIs served, controller not found" and .completeness == "partial"', wait: 0s,
+          because: "the CRDs alone still read APIs served, controller not found"}
+      - pass: the CRDs alone still read APIs served, controller not found
+      - run: [kubectl, delete, ns, idp-a, --wait=false]
+        expect: {exit: any}
