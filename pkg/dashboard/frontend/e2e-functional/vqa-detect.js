@@ -339,6 +339,12 @@ window.__vqa = function () {
       const tops = [...r.getClientRects()].filter((x) => x.width > 0.5).map((x) => x.top); if (!tops.length || Math.max(...tops) - Math.min(...tops) < lh * 0.6) continue;
       const cut = [...t.matchAll(/\S+/g)].find((m) => { const wr = document.createRange(); wr.setStart(n, m.index); wr.setEnd(n, m.index + m[0].length); const q = [...wr.getClientRects()].filter((x) => x.width > 0.5).map((x) => x.top); return q.length > 1 && Math.max(...q) - Math.min(...q) >= lh * 0.6; });
       add('label-wrap', el, cut ? `label breaks inside the word "${cut[0].slice(0, 30)}"` : `label "${t.trim().slice(0, 40)}" wraps onto more than one line`); break; } }
+  // percent-encoded: no visible text carries an address's escaping (registry.pacto.demo%2Fstory/orders): a page names a
+  // service by its name and decodes any reference it shows. Code, commands and form fields show their text as typed.
+  for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const m = /%[0-9A-F]{2}/.exec(n.textContent || ''); const pe = n.parentElement;
+      if (!m || !pe || pe.closest('script, style, noscript, template, textarea, pre, code, .code, .mono, kbd, [aria-hidden=true]') || !vis(pe) || srOnly(pe)) continue;
+      add('percent-encoded', pe, `visible text carries "${m[0]}": "${n.textContent.trim().slice(0, 60)}"`); } }
   // table-column: no table column holding words is narrower than 6ch.
   for (const cell of document.querySelectorAll('th, td')) { if (!vis(cell) || srOnly(cell) || cell.closest('[aria-hidden=true]') || (cell.textContent || '').trim().length < 3) continue; const st = cs(cell);
     const ctx = (window.__vqaCtx ||= document.createElement('canvas').getContext('2d')); ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; const ch = ctx.measureText('0').width;
