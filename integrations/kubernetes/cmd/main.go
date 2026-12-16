@@ -1185,7 +1185,8 @@ func addIdpMembers(mgr ctrl.Manager, o *options, namespace, clusterID string, ev
 		return
 	}
 	hc := &http.Client{Timeout: 10 * time.Second}
-	m := &idpinstalls.Members{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Namespace: namespace, Fullname: fullname, OwnUID: clusterID,
+	m := &idpinstalls.Members{
+		Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Namespace: namespace, Fullname: fullname, OwnUID: clusterID,
 		Log: ctrl.Log.WithName("idp-members"), OwnIssuer: ownIssuer(mgr.GetConfig()),
 		Provisioned: func(ctx context.Context) ([]fleet.RawProvisioning, string) {
 			url := evidenceURL()
