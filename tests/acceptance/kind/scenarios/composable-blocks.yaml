@@ -167,7 +167,8 @@ templates:
         required: true
         values: {${backend} auth: {mode: workloadIdentity}, samplingRatio: 1}
   # The Stage of svc in env in namespace ns, applied by Flux from the
-  # registry, with no workload: the provision is the whole delivery.
+  # registry (the pointer, the deployer account and the Kustomization), with
+  # no workload: the provision is the whole delivery.
   stage: |
     apiVersion: source.toolkit.fluxcd.io/v1
     kind: OCIRepository
@@ -176,6 +177,22 @@ templates:
       namespace: ${ns}
       labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-${env}}
     spec: {interval: 1m, url: "oci://${REG_HOST}/acme/apps/${svc}", insecure: true, ref: {tag: unreleased}}
+    ---
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${svc}-deployer, namespace: ${ns}}
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${svc}, namespace: ${ns}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${svc}}
+      path: ./
+      prune: true
+      targetNamespace: ${ns}
+      serviceAccountName: ${svc}-deployer
+      timeout: 2m
     ---
     apiVersion: delivery.pacto.trianalab.io/v1
     kind: Stage
