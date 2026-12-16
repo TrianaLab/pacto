@@ -64,8 +64,8 @@ that fixes the most urgent problem. An empty area always says why it is empty.
   callers.
 - **Changes** shows the running revision, the next draft and **What would my
   next change break?**.
-- **History** lists what happened to the service, newest first, and **Cost**
-  what it costs where Pacto can read it.
+- **History** lists what happened to the service with the newest first.
+  **Cost** shows what it costs where Pacto can read it.
 
 Operations such as Promote, Freeze and Roll back live on each Stage page.
 **More details**, closed by default, holds every finding and the rest below.

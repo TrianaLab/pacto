@@ -163,8 +163,7 @@ pacto delivery approve -n prod <change> --decision approve    # or accept-unknow
 In the dashboard, **Delivery** opens a live map of your environments and,
 under it, **Needs you**: the changes waiting for your decision. Each change
 leads with the question and the cards **If you approve** and **If you
-reject**. The dashboard holds your answer ten seconds so you can undo, then
-sends it and shows the signed record. A held change
+reject**. Your answer waits ten seconds for an undo, then is signed. A held change
 nobody answers ends after 24 hours as `Expired`, and the person who asked can
 withdraw it with `pacto delivery cancel`.
 
