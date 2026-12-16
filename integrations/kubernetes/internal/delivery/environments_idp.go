@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -183,11 +184,12 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 }
 
 // networkOf is, where the platform map's environment env denies by
-// default, the labels the pods of c's service carry and its NetworkPolicies
-// (block.Network), each offering and adapter read from the registry; nil
-// elsewhere. What the policies cannot render the service's plan refused,
+// default, the labels the pods of c's service (of domain) carry and its
+// NetworkPolicies (block.Network), each offering and adapter read from the
+// registry and each used service at its newest bundle in the organization
+// index; nil elsewhere. What the policies cannot render the service's plan refused,
 // so here it renders what it can.
-func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, c *contract.Contract, env string) (map[string]string, []block.Object) {
+func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, domain string, c *contract.Contract, env string) (map[string]string, []block.Object) {
 	if st.platform == nil || !st.platform.Denies(env) {
 		return nil, nil
 	}
@@ -198,6 +200,19 @@ func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementStat
 		}
 		data, _ := fs.ReadFile(b.FS, file) // a file the bundle lacks reads as none
 		return data, nil
+	}, func(name string) (*contract.Contract, error) {
+		ref, ok := st.bundles[string(fleet.NewServiceKeyDomain(domain, name))]
+		if !ok {
+			return nil, fmt.Errorf("the organization index lists no service %s", name)
+		}
+		b, err := r.Cluster.Registry().Pull(ctx, ref)
+		switch {
+		case err != nil:
+			return nil, err
+		case b.Contract == nil:
+			return nil, fmt.Errorf("%s holds no contract", ref)
+		}
+		return b.Contract, nil
 	})
 	objs, _, _ := block.Network(in)
 	return block.PodLabels(in), objs

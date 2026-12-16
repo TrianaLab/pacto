@@ -259,7 +259,7 @@ func TestDataEndpoints(t *testing.T) {
 		{Name: "db", Ref: "pg@sha256:d"}, {Name: "big", Ref: "pg@sha256:d", Values: map[string]any{"class": "large"}}, {Name: "settings", Ref: "plain@sha256:d"},
 		{Name: "bare", Ref: "bare@sha256:d"}, {Name: "down", Ref: "down@sha256:d"}, {Name: "local", Schema: "s.json"}, {Name: "route", Ref: "rt@sha256:d", Values: map[string]any{"gateway": "gw"}},
 	}}
-	in, notes := ReadNetwork(c, "staging", files.read)
+	in, notes := ReadNetwork(c, "staging", files.read, nil)
 	if len(in.Endpoints) != 2 || in.Endpoints["db"].Port != 5432 || in.Endpoints["db"].Protocol != "" || in.Endpoints["bare"].Port != 0 ||
 		len(notes) != 2 || notes[0].Path != "dependencies.fraud" || notes[1].Path != "configurations.down" || len(in.Providers) != 1 || in.Providers["ledger"].Service.Name != "ledger-core" {
 		t.Fatalf("%+v %v", in.Endpoints, notes)
@@ -267,7 +267,7 @@ func TestDataEndpoints(t *testing.T) {
 	if len(in.Uses) != 1 || !reflect.DeepEqual(in.Uses["route"], gatewaySlots) || !reflect.DeepEqual(in.Routes, map[string]bool{"route": true}) {
 		t.Fatalf("uses %+v", in.Uses)
 	}
-	if in, _ := ReadNetwork(c, "production", files.read); in.Endpoints["db"].Port != 5433 {
+	if in, _ := ReadNetwork(c, "production", files.read, nil); in.Endpoints["db"].Port != 5433 {
 		t.Fatalf("%+v", in.Endpoints)
 	}
 }
@@ -288,7 +288,7 @@ func TestDataEndpointsUnread(t *testing.T) {
 		"interface unread": {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": files["cnpg#pacto.yaml"], "pgi": "fail"},
 		"no interface":     {"pg#producers.yaml": "adapter: cnpg@sha256:d\n", "cnpg#producers.yaml": files["cnpg#producers.yaml"], "cnpg#pacto.yaml": files["cnpg#pacto.yaml"], "pgi#pacto.yaml": iface},
 	} {
-		in, notes := ReadNetwork(&contract.Contract{Configurations: []contract.Configuration{{Name: "db", Ref: "pg@sha256:d"}}}, "staging", broken.read)
+		in, notes := ReadNetwork(&contract.Contract{Configurations: []contract.Configuration{{Name: "db", Ref: "pg@sha256:d"}}}, "staging", broken.read, nil)
 		if name == "no interface" {
 			if len(notes) != 0 || in.Endpoints["db"].Port != 0 {
 				t.Errorf("%s: %+v %v", name, in.Endpoints, notes)
@@ -307,7 +307,7 @@ func TestDataEndpointsUnread(t *testing.T) {
 func TestReadNetworkReadsPinnedRefsOnly(t *testing.T) {
 	read := func(string, string) ([]byte, error) { t.Fatal("a tag was read"); return nil, nil }
 	c := &contract.Contract{Service: contract.Service{Name: "checkout"}, Dependencies: []contract.Dependency{{Name: "ledger", Ref: "oci://reg.io/acme/ledger:1.0.0"}}}
-	in, notes := ReadNetwork(c, "staging", read)
+	in, notes := ReadNetwork(c, "staging", read, nil)
 	if len(in.Providers) != 0 || len(notes) != 1 || !strings.Contains(notes[0].Message, "names no digest") {
 		t.Fatalf("%+v %v", in.Providers, notes)
 	}
@@ -483,20 +483,65 @@ func TestNetworkPolicyFollowsUses(t *testing.T) {
 	}
 }
 
-// TestDataUseIsNoRoute: a data configuration whose use names a service (an
-// otel-collector's backend) is no route, so it never asks for a port; it
-// egresses to its adapter's endpoint and to the pods of the used service.
-func TestDataUseIsNoRoute(t *testing.T) {
-	files := bundles{
-		"obs#pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: observability, version: 2.1.0, offering: observability}\nconfigurations: [{name: provisioning, schema: s.json}]\n",
-		"obs#s.json":     `{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"}}}`,
+// useFiles are the bundles a use is followed through: a collector
+// offering whose backend uses otlp, an lgtm interface that serves otlp
+// through its ingest route (and an offering implementing it, and one
+// implementing that), a gRPC route offering whose gateway uses a gateway,
+// a gateway interface serving on 443, an interface serving otlp with no
+// route and one routing everything it serves.
+var useFiles = bundles{
+	"obs#pacto.yaml":   "pactoVersion: \"2.6\"\nservice: {name: observability, version: 2.1.0, offering: observability}\nconfigurations: [{name: provisioning, schema: s.json}]\n",
+	"obs#s.json":       `{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"},"fallback":{"type":"string","x-pacto-service":"otlp"}}}`,
+	"lgtm#pacto.yaml":  "pactoVersion: \"2.6\"\nservice: {name: lgtm, version: 1.0.0}\ninterface: {serves: [{name: otlp, protocol: grpc, port: 4317, route: ingest.route}]}\n",
+	"helm#pacto.yaml":  "pactoVersion: \"2.6\"\nservice: {name: lgtm-helm, version: 1.0.0, implements: {ref: 'lgtm@sha256:d', adapter: helm}}\n",
+	"deep#pacto.yaml":  "pactoVersion: \"2.6\"\nservice: {name: deep, version: 1.0.0, implements: {ref: 'helm@sha256:d', adapter: deep}}\n",
+	"grpc#pacto.yaml":  "pactoVersion: \"2.6\"\nservice: {name: grpc-route, version: 1.1.0, offering: grpc-route}\nconfigurations: [{name: provisioning, schema: s.json}]\n",
+	"grpc#s.json":      `{"properties":{"backend":{"type":"object"},"gateway":{"type":"string","x-pacto-service":"gateway"}}}`,
+	"gw#pacto.yaml":    "pactoVersion: \"2.6\"\nservice: {name: gateway, version: 1.1.0}\ninterface: {serves: [{name: gateway, protocol: http, port: 443, allow: any}]}\n",
+	"otlp#pacto.yaml":  "pactoVersion: \"2.6\"\nservice: {name: otlp, version: 1.0.0}\ninterface: {serves: [{name: otlp, protocol: grpc, port: 4317, allow: any}]}\n",
+	"relay#pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: relay, version: 1.0.0}\ninterface: {serves: [{name: otlp, protocol: grpc, port: 4317, route: via}, {name: gateway, protocol: http, port: 443, route: via}]}\n",
+	"down":             "fail",
+}
+
+// useServices are the services a use names, read as a use resolves them.
+func useServices(name string) (*contract.Contract, error) {
+	cfg := func(name, ref string, values map[string]any) contract.Configuration {
+		return contract.Configuration{Name: name, Ref: ref + "@sha256:d", Values: values}
 	}
+	route := func(to string) map[string]any { return map[string]any{"ingest": map[string]any{"route": to}} }
+	services := map[string][]contract.Configuration{
+		"stack": {cfg("junk", "down", nil), cfg("ingest-route", "grpc", map[string]any{"gateway": "shared-gateway"}), cfg("lgtm", "helm", route("ingest-route"))},
+		"shared-gateway": {cfg("gateway", "gw", nil)},
+		"plain":          {cfg("edge", "gw", nil), cfg("deep", "deep", nil), cfg("collector", "otlp", nil)},
+		"loop":           {cfg("g", "relay", map[string]any{"via": "r"}), cfg("r", "grpc", map[string]any{"gateway": "loop"})},
+		"lost":           {cfg("lgtm", "lgtm", route("nowhere"))},
+		"bare":           {cfg("lgtm", "lgtm", route("r")), cfg("r", "grpc", nil)},
+	}
+	if c, ok := services[name]; ok {
+		return &contract.Contract{Service: contract.Service{Name: name}, Configurations: c}, nil
+	}
+	return nil, errors.New(name + " is not published")
+}
+
+// TestUseSendsThroughTheGateway: a data configuration whose use names a
+// service (an otel-collector's backend) is no route, so it never asks for
+// a port. When the used service serves through a route, its egress goes
+// to that route's gateway on the port the gateway serves (one path from
+// any environment, no shortcut to the used service's pods); else to the
+// used service's pods on the port it serves. A use that does not resolve
+// is a note and no egress.
+func TestUseSendsThroughTheGateway(t *testing.T) {
 	c := &contract.Contract{Service: contract.Service{Name: "checkout"}, Configurations: []contract.Configuration{
-		{Name: "telemetry", Ref: "obs@sha256:d", Values: map[string]any{"backend": "obs-platform@ops"}},
+		{Name: "telemetry", Ref: "obs@sha256:d", Values: map[string]any{"backend": "stack@ops"}},
+		{Name: "direct", Ref: "obs@sha256:d", Values: map[string]any{"backend": "plain", "fallback": "missing"}},
 	}}
-	in, _ := ReadNetwork(c, "staging", files.read)
-	if in.Routes["telemetry"] || len(in.Uses["telemetry"]) != 1 {
-		t.Fatalf("%+v", in)
+	in, notes := ReadNetwork(c, "staging", useFiles.read, useServices)
+	if in.Routes["telemetry"] || len(in.Uses["telemetry"]) != 2 || len(notes) != 1 || notes[0].Path != "configurations.direct.values.fallback" ||
+		!strings.Contains(notes[0].Message, "missing is not published") {
+		t.Fatalf("%+v %v", in, notes)
+	}
+	if !reflect.DeepEqual(in.Sends, map[string][]Send{"telemetry": {{Service: "shared-gateway", Port: 443}}, "direct": {{Service: "plain", Port: 4317}}}) {
+		t.Fatalf("%+v", in.Sends)
 	}
 	in.Endpoints = map[string]producer.Endpoint{"telemetry": {Port: 4317, Selector: map[string]string{"app": "collector"}}}
 	objs, refused, _ := Network(in)
@@ -507,11 +552,46 @@ func TestDataUseIsNoRoute(t *testing.T) {
 	for _, o := range objs {
 		names = append(names, o["metadata"].(map[string]any)["name"].(string))
 	}
-	if !slices.Equal(names, []string{"checkout-dns", "checkout-to-telemetry", "checkout-uses-telemetry"}) {
+	if !slices.Equal(names, []string{"checkout-dns", "checkout-to-telemetry", "checkout-uses-telemetry", "checkout-uses-direct"}) {
 		t.Fatalf("%v", names)
 	}
-	to := objs[2]["spec"].(map[string]any)["egress"].([]any)[0].(map[string]any)["to"].([]any)[0]
-	if !reflect.DeepEqual(to, podsOf(map[string]string{LabelService: "obs-platform"})) {
-		t.Fatalf("%v", to)
+	egress := objs[2]["spec"].(map[string]any)["egress"]
+	want := []any{map[string]any{"to": []any{podsOf(map[string]string{LabelService: "shared-gateway"})}, "ports": []any{port(443, "")}}}
+	if !reflect.DeepEqual(egress, want) {
+		t.Fatalf("%v", egress)
+	}
+	for v, why := range map[string]string{
+		"stack@1.0.0": "names version 1.0.0",
+		"stack/junk":  "stack/junk holds no configuration that serves otlp",
+		"loop":        "loop routes gateway through more than 4 routes",
+		"lost":        "lost/lgtm names no configuration of lost at ingest.route",
+		"bare":        "the route r of bare uses no service to send through",
+	} {
+		if _, err := sendsTo(v, "otlp", pinnedOnly(useFiles.read), useServices, maxRouteHops); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+}
+
+// TestReadServiceAtHead: a use reads the service at the head of its
+// repository; no head, an unreadable head and one that does not resolve
+// are errors.
+func TestReadServiceAtHead(t *testing.T) {
+	svc := Block{Ref: Ref{Repo: "reg.io/acme/stack", Digest: "sha256:s"}, Kind: KindService, Name: "stack", Files: map[string][]byte{"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: stack, version: 1.0.0}\n")}}
+	reg := (&fakeRegistry{}).add(svc)
+	read := NewKernel(Options{Registry: reg}).readService(t.Context(), "reg.io/acme")
+	if c, err := read("stack"); err != nil || c.Service.Name != "stack" {
+		t.Fatalf("%v %v", c, err)
+	}
+	if _, err := read("gone"); err == nil || !strings.Contains(err.Error(), "reg.io/acme/gone holds no published revision") {
+		t.Fatal(err)
+	}
+	reg.err = errors.New("down")
+	if _, err := read("stack"); err == nil {
+		t.Fatal("an unresolved head reads")
+	}
+	reg.headErr = errors.New("no head")
+	if _, err := read("stack"); err == nil || err.Error() != "no head" {
+		t.Fatal(err)
 	}
 }
