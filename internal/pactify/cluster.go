@@ -93,6 +93,9 @@ type Bulk struct {
 	Coverage []contract.InferredCoverage `json:"coverage,omitempty"`
 	// Continue resumes a cluster read the workload bound stopped.
 	Continue string `json:"continue,omitempty"`
+	// Renamed says, one line each, which folders were named <parent>-<name>
+	// because another folder in the run would get the same name.
+	Renamed []string `json:"renamed,omitempty"`
 }
 
 func gvr(group, version, resource string) schema.GroupVersionResource {

@@ -308,6 +308,7 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 // cannot all be written and validates a contract created from a golden path
 // over everything planned.
 func (p *planner) finish(ctx context.Context) error {
+	p.nameTaken()
 	p.consumers()
 	if p.opts.Delivery {
 		p.delivery()

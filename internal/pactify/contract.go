@@ -772,6 +772,24 @@ func (p *planner) readFleet(ctx context.Context) error {
 	return nil
 }
 
+// nameTaken names in Unknown the contract in FleetRoots that already has the
+// name of the contract init writes: publishing it would make two services one.
+func (p *planner) nameTaken() {
+	if p.snap == nil || (p.r.Mode != modeBlank && p.r.Mode != modePactify) {
+		return
+	}
+	var refs []string
+	for _, rev := range p.snap.Revisions {
+		if rev.Service == p.r.Service {
+			refs = append(refs, cmp.Or(rev.ResolvedRef, rev.RequestedRef, rev.Service))
+		}
+	}
+	if len(refs) > 0 {
+		slices.Sort(refs)
+		p.unknown("name: %s is already the name of the contract %s in --fleet: pass --name to choose another, unless this folder is that service", p.r.Service, refs[0])
+	}
+}
+
 // consumers looks for the services that declare this one, in FleetRoots.
 func (p *planner) consumers() {
 	if p.snap == nil {
