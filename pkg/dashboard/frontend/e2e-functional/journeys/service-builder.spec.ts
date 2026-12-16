@@ -470,7 +470,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets: [a-z_]+(, [a-z_]+)+\.$/);
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables:$/);
+    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^[A-Za-z_]+$/);
     await view(page).locator('[data-cb-rename] > summary').click();
     await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
     await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);

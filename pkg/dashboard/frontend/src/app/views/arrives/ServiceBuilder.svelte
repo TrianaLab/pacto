@@ -12,7 +12,7 @@
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import SchemaForm, { cronWords, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import ConnectionEnv from './ConnectionEnv.svelte';
   import IsoStage from '../../iso/IsoStage.svelte';
@@ -31,9 +31,9 @@
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
-  import { requiredChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
+  import { requiredChecks, referenceChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, gatewayNote, routeApartCheck, connectWarn, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -205,7 +205,7 @@
   // the range the service accepts for each block it calls, by name and by offering: a version outside it is a finding (r5 C19)
   const accepts = $derived(Object.fromEntries((model?.deps ?? []).flatMap((d) => (d.compatibility ? [[d.name, d.compatibility], ...(d.offering ? [[d.offering, d.compatibility]] : [])] : []))) as Record<string, string>);
   // and what only happens after publishing is the next step, never a finding (r5 C2)
-  const checks = $derived.by(() => [...routeChecks, ...requiredChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id })]);
+  const checks = $derived.by(() => [...routeChecks, ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id })]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
@@ -346,8 +346,9 @@
   // what the tooltip says for each state (cold test 3 M2: a bare Unknown explained nothing)
   const STW: Record<string, string> = { err: 'Pacto refuses it: select it to see why', ok: 'Runs here', wait: 'Published, not running here yet', draft: 'Not published yet' };
   const pvSt = (n: CNode): St | null => { const b = boxOf(n); return mode !== 'preview' || !b ? null : b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown'; };
-  // a model's kind line in plain words: what it is, whether it is new or a change not published yet, and its backup mark
-  const klOf = (n: CNode) => [kindOf(n) + (n.kind === 'service' && isNewN(n) ? ' · new' : !n.pub || n.changed ? ' · not published' : ''), n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
+  // a model's kind line in plain words: what it is, whether it is new, not published yet or a published one changed here
+  // (never "not published" for one that runs, cold test 5 C17), and its backup mark
+  const klOf = (n: CNode) => [kindOf(n) + (n.kind === 'service' && isNewN(n) ? ' · new' : !n.pub ? ' · not published' : n.changed ? ' · changed' : ''), n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
   const build = (): Scene => {
     const ids = [...laid.keys()], ix = new Map(ids.map((id, i) => [id, i]));
     const nodes: INode[] = ids.map((id) => {
@@ -400,7 +401,7 @@
     const before = JSON.stringify($state.snapshot(c));
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
-    if (r.kind === 'attach') presetIssuer(r.from, r.to);
+    if (r.kind === 'attach') { presetIssuer(r.from, r.to); presetTarget(r.from); }
     undo.push(before); edits++; saveCanvas($state.snapshot(c) as Canvas); flow.reset(); queuePlan();
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
@@ -430,6 +431,13 @@
   function presetIssuer(from: string, to: string) {
     const a = node(c, from), t = to === 'env' ? undefined : node(c, to), d = defaultIssuer(issuersOf(offs.find((x) => x.n === a?.offering)), t?.kind === 'offering' && offs.find((x) => x.n === t.offering)?.fam !== 'route');
     if (a && d && !a.values?.issuer) a.values = { ...(a.values ?? {}), issuer: d };
+  }
+  // the values the target an attachable goes on recommends (attachDefaults, cold test 5 C5), over the catalog default only
+  const recOf = (n: CNode) => { const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id); const t = e && e.to !== 'env' ? node(c, e.to) : undefined; return attachDefaults(offs.find((x) => x.n === n.offering), offs.find((x) => x.n === t?.offering)); };
+  function presetTarget(from: string) {
+    const a = node(c, from), o = offs.find((x) => x.n === a?.offering); if (!a || !o) return;
+    const set = Object.entries(recOf(a)).filter(([k]) => { const v = a.values?.[k] ?? ''; return !v || v === (o.tune.find((t) => t.k === k)?.def ?? ''); });
+    if (set.length) a.values = { ...(a.values ?? {}), ...Object.fromEntries(set) };
   }
   // an attachable on the environment is that offering available there, in the shared platform map draft
   function availOnEnv(offering: string) {
@@ -480,7 +488,7 @@
     if (target) { from = n!.id; join(target, '', true); }
     // added to the service this builder edits: it uses it at once (an attachable waits to be put on what it attaches to)
     else if (me && !attachable(o.n, P)) { from = me.id; join(n!.id, '', true); sel = ''; }
-    else if (attachable(o.n, P)) say(`Placed ${n!.name}. Drag it onto what it goes on: ${[...new Set(P.filter((p) => p.attachable === o.n).map((p) => p.target))].join(', ')}.`);
+    else if (attachable(o.n, P)) say(`Placed ${n!.name}. Drag it onto what it goes on: ${attachesTo(o.n, P)}.`);
   }
   // the block a starter catalog recommends for an attachable, when exactly one is on the canvas
   function hinted(offering: string): string {
@@ -751,7 +759,7 @@
     const d = c.nodes[at];
     if (d) { edit(() => { n.values = { ...(n.values ?? {}), [k]: d.name }; }); say(`Placed ${d.name}: ${n.name} uses it as ${labelOf(k).toLowerCase()}. Its settings are on the right.`); }
   }
-  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; sc = withDependencies(sc, o.tune, depNames) as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
+  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); for (const [k, v] of Object.entries(n ? recOf(n) : {})) { const ks = k.split('.'); let m: JsonSchema | undefined = sc; for (const x of ks.slice(0, -1)) m = m?.properties?.[x]; const f = m?.properties?.[ks.at(-1)!]; if (f) m!.properties![ks.at(-1)!] = { ...f, 'x-pacto-recommended': v }; } const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; sc = withDependencies(sc, o.tune, depNames) as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
   // the form checks its values as they are typed (POST /api/block/check), so the review never says OK over an error
   // M17 (cold test 3): an offering whose catalog entry has no parameters says so instead of an empty Values box
   const NO_SETTINGS = 'This block has no settings: the platform creates it as its catalog entry describes.';
@@ -835,19 +843,21 @@
         {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}
     {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
-      <h2 class="h4">Connection <span class="more">{EDGE_WORDS[selEdge.kind]}</span></h2>
+      <h2 class="h4">This connection</h2>
       <p data-cb-edgewords>{#if selEdge.kind === 'claim'}{ea?.name} uses {eb?.name} ({eb?.offering}).{:else if selEdge.kind === 'route'}{ea?.name}'s interface {selEdge.port} is reached through {eb?.name}.{:else if selEdge.kind === 'dep'}{ea?.name} calls {eb?.name}; {ea?.name} restarts on publish.{:else}{ea?.name} is attached to {eb?.name ?? env}.{/if}</p>
       {#if selEdge.id.startsWith('tmplc:')}<p class="more" data-cb-tmpl>It comes with the golden path {eb?.tmpl}: the service gets it when you publish.</p>
       {:else if selEdge.pub && (selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) : selEdge.from) !== me?.id}{@const owner = node(c, selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) ?? '' : selEdge.from)}<p class="more" data-cb-theirs>{runWords({ pub: true, running: !!stages[owner?.name ?? ''], undelivered: undeliveredOf(owner?.name) })}. It belongs to {owner?.name}: to change it, <a href={withQ(`#/build/service/${encodeURIComponent(owner?.name ?? '')}`, { env })} data-cb-open-builder={owner?.name}>build {owner?.name}</a>.</p>
       {:else if can && selEdge.pub}{@const edgeOwner = (selEdge.kind === 'attach' ? node(c, ownerOf(c, selEdge.from) ?? '') : ea)?.name ?? ''}<p class="more">{runWords({ pub: true, running: !!stages[edgeOwner], undelivered: undeliveredOf(edgeOwner) })}. Detach it and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Detach</button>
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
-      {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} {env} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
+      {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} fam={offs.find((o) => o.n === eb.offering)?.fam ?? ''} {env} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{selN.name} <span class="more">{kindOf(selN)}</span></h2>
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
+        <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->
+        {@const miss = selN.tmpl ? undefined : missingOf(c, offs, true).find((x) => x.node.id === selN.id)}{#if miss}<p class="callout warn" data-cb-missing>Fill in {andList(miss.keys.map((k) => inSentence(labelOf(k))))} before you publish: {selN.pub ? `${selN.name} has no value for ${miss.keys.length > 1 ? 'them' : 'it'}, and a change to it is refused until it has` : `${selN.name} cannot be created without ${miss.keys.length > 1 ? 'them' : 'it'}`}.</p>{/if}
         {#if selN.pub && selN.kind === 'service' && selN.id !== me.id}
           <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.nodes.some((x) => x.kind === 'offering' && x.values?.gateway === selN.name) ? `${scope} is reached through ${selN.name} by ${andList(c.nodes.filter((x) => x.kind === 'offering' && x.values?.gateway === selN.name).map((x) => x.name))}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it to ${selN.gateway ? 'route through it' : 'call it'}.`}</p>
           <p class="more">To change {selN.name} itself, open its own builder.</p>
@@ -857,7 +867,7 @@
         {:else if selN.pub && selOff}<p class="more" data-cb-runs>{boxRuns(selN)}.{selOff.tune.length ? ' Changing a value writes it again when you publish.' : ''}</p>
           {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}.</p>{@const own = node(c, ownerOf(c, selN.id) ?? '')?.name}{#if own}<p><a class="linkb more" href={boxHref(own, selN.name)} data-cb-mark title="Its backups, back up now and restore are on its own page">{marks[selN.id]?.text ?? 'Its backups'}</a></p>{/if}
           {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}
-          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." />{/if}
+          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." eager />{/if}
         {:else if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}.</p>
         {:else}<label class="cb-f">Name <input value={selN.name} bind:this={nameEl} data-cb-name-input aria-invalid={nameErr ? 'true' : undefined} aria-describedby="cb-name-err" oninput={(e) => { nameErr = nameWhy(e.currentTarget.value); }} onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
@@ -871,16 +881,16 @@
               <button type="button" class="btn sm" data-cb-addport="1" onclick={() => setPorts(selN, [...(selN.ports ?? []), { name: `if${(selN.ports?.length ?? 0) + 1}`, port: 9090, protocol: 'grpc' }])}>Add interface</button>{/if}
             {#if c.edges.some((e) => e.kind === 'dep' && e.from === selN.id && !e.pub)}<p class="callout info">{selN.name} restarts on publish: each service it calls lets it in by a new pod label.</p>{/if}
           {:else if selOff}
-            {#if attachable(selN.offering, P)}{@const on = c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)}<p class="more" data-cb-attaches>{on ? `It goes on ${on.to === 'env' ? env : node(c, on.to)?.name}: the platform sets it up there, not as something ${scope} calls.` : `Drag it onto what it goes on: ${andList([...new Set(P.filter((p) => p.attachable === selN.offering).map((p) => p.target))])}.`}</p>{/if}
+            {#if attachable(selN.offering, P)}{@const on = c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)}<p class="more" data-cb-attaches>{on ? `It goes on ${on.to === 'env' ? env : node(c, on.to)?.name}: the platform sets it up there, not as something ${scope} calls.` : `Drag it onto what it goes on: ${attachesTo(selN.offering, P)}.`}</p>{/if}
             {#if selOff.fam === 'route' && selN.values?.gateway}<p class="more" data-cb-viagw>{selN.values.gateway} is a shared gateway: it serves this route's certificate, DNS name and login, so those stay empty here.</p>
             {:else if selOff.fam === 'route'}<p class="more" data-cb-owngw>This route uses its own gateway.{#if gws.length} To send it through a shared one, pick it under Gateway: {gws.join(' or ')}.{/if}</p>{/if}
             {#if !ownerOf(c, selN.id)}<p class="callout warn">No service claims {selN.name} yet: drag from a service onto it{attachable(selN.offering, P) ? ', or drag it onto what it attaches to' : ''}.</p>{/if}
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}
-            {@const miss = missingOf(c, offs).find((x) => x.node.id === selN.id)}{#if miss}<p class="callout warn" data-cb-missing>Fill in {miss.keys.join(' and ')} before you publish: {selN.name} cannot be created without {miss.keys.length > 1 ? 'them' : 'it'}.</p>{/if}
+            
             {@const yg = youGet(selOff)}{#if yg}<p class="more" data-cb-youget>By default you get {yg}. Change any of it below.</p>{/if}
             {@const hs = hostOf(selN)}{#if hs}<p class="more" data-cb-hostwhy>The host is the name the app reaches {node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name} by: the certificate is valid for that name only, under a domain your platform allows.</p>{/if}{#if hs && !selN.values?.host && can}<p><button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })}>Use the host {hs}</button></p>{/if}
-            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} />{/if}
+            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager />{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
         {/if}

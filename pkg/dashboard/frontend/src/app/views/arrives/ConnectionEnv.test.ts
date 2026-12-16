@@ -20,14 +20,14 @@ const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
 ] });
 async function draw(c: Canvas, onchange = vi.fn(), disabled = false) {
   vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: KEYS, secret: '{name}-app' } as never);
-  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', disabled, onchange } });
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', fam: 'relational', disabled, onchange } });
   await tick(); await Promise.resolve(); flushSync();
   return onchange;
 }
 
 it('B5: leads with what the app gets and renames as a secondary, editable action on a published connection', async () => {
   const on = await draw(canvas());
-  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app gets: uri, host, port, dbname, user, password.');
+  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app gets 6 environment variables:');
   const fold = document.querySelector<HTMLDetailsElement>('details[data-cb-rename]')!;
   expect(fold.open).toBe(false);
   const ins = [...document.querySelectorAll<HTMLInputElement>('[data-cb-envmap]')];
@@ -50,4 +50,19 @@ it('C4: a certificate on the database says the connection is encrypted, the host
   expect(t).toMatch(/encrypted/);
   expect(t).toContain('postgresql.svc.apps.example.io');
   expect(t).toContain('internal-ca');
+});
+
+it('r4 C4: names each variable in code with one example value', async () => {
+  await draw(canvas());
+  const li = [...document.querySelectorAll('[data-cb-conn-vars] li')].map((x) => x.textContent);
+  expect(li).toEqual(['uri, such as postgresql://app:…@postgresql:5432/postgresql', 'host, such as postgresql', 'port, such as 5432', 'dbname, such as postgresql', 'user, such as app', 'password, such as a generated password']);
+  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri');
+});
+
+it('r4 C4: a certificate lists what changes for the app: the host, the CA file and the client setting', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls]')?.textContent ?? '';
+  expect(t).toContain('ca.crt');
+  expect(t).toContain('certificate-tls');
+  expect(t).toContain('sslmode=verify-full');
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { inRange, versionChecks, requiredChecks, afterPublish, defaultsIn } from './review.ts';
-import { changeItemsOf, type Canvas } from './canvas.ts';
+import { inRange, versionChecks, requiredChecks, referenceChecks, afterPublish, defaultsIn } from './review.ts';
+import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
 const pg = { n: 'postgresql', v: '17.2.0', fam: 'database', tune: [{ k: 'version', kind: 'enum', vals: ['16', '17', '18'], def: '17', p: { path: 'version', required: true } }, { k: 'class', kind: 'enum', vals: ['small', 'medium'], p: { path: 'class', required: true } }] } as unknown as Off;
@@ -46,6 +46,36 @@ describe('required fields gate publishing for every block kind (r4 B3)', () => {
       { code: 'ParameterRequired', block: true, text: 'orders-db needs its class before it can be published.', fix: 'Select orders-db and fill it in.' },
       { code: 'ParameterRequired', block: true, text: 'web needs its host before it can be published.', fix: 'Select web and fill it in.' },
     ]);
+  });
+});
+
+describe('a field naming another block is checked at review (r5 C16)', () => {
+  const pgRef = { ...pg, tune: [...pg.tune, { k: 'backup', kind: 'any', p: { path: 'backup', dependency: 'backup' } }] } as unknown as Off;
+  it('a typed name that is no block of that kind in the service is a problem; one that is, is fine', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 's', kind: 'service', name: 'fee' }, { id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', values: { class: 'small', backup: 'nightly-backup' } }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'p' }] };
+    expect(referenceChecks(c, [pgRef, bk])).toEqual([{ code: 'ParameterOutOfRange', block: true, text: "postgresql's backup names nightly-backup, and no backup called nightly-backup is in this service.", fix: 'Select postgresql and pick a backup from the list, or add one.' }]);
+    c.nodes.push({ id: 'b', kind: 'offering', name: 'nightly-backup', offering: 'backup' }); c.edges.push({ id: 'e2', kind: 'claim', from: 's', to: 'b' });
+    expect(referenceChecks(c, [pgRef, bk])).toEqual([]);
+  });
+});
+
+describe('an existing block says what it lacks as it opens (r5 C17)', () => {
+  it('a published block this change does not write is still read for its empty required values', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true, values: {} }], edges: [] };
+    expect(missingOf(c, [pg]), 'not written: no finding').toEqual([]);
+    expect(missingOf(c, [pg], true).map((x) => x.keys)).toEqual([['class']]);
+  });
+});
+
+describe('an attachable takes the values its target recommends (r5 C5, M1)', () => {
+  const backup = { n: 'backup', fam: 'backup', tune: [{ k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy', 'databaseNative'], def: 'csiSnapshot' }] } as unknown as Off;
+  it('from the target catalog category or family, never a block name', () => {
+    expect(attachDefaults(backup, { cat: 'database', fam: 'relational' })).toEqual({ method: 'databaseNative' });
+    expect(attachDefaults(backup, { cat: 'storage', fam: 'object' })).toEqual({});
+    expect(attachDefaults(backup, undefined)).toEqual({});
+  });
+  it('says the targets of an attachable with or', () => {
+    expect(attachesTo('backup', [{ attachable: 'backup', target: 'bucket', input: 'x' }, { attachable: 'backup', target: 'postgresql', input: 'y' }])).toBe('bucket or postgresql');
   });
 });
 

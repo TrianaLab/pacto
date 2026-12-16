@@ -171,6 +171,17 @@ function notAccepted(a: CNode, b: CNode | null, c: Canvas, pairs: readonly Attac
   return to.length ? `it attaches to ${andOr(to)}, and ${what} accepts none of it (AttachmentNotAccepted)` : `the catalog declares nothing ${a.offering} attaches to (AttachmentNotAccepted)`;
 }
 const andOr = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
+// what an attachable goes on, in words: any one of its targets, so "bucket or postgresql" (cold test 5 M1)
+export const attachesTo = (offering: string | undefined, pairs: readonly AttachPair[]) => andOr([...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))]);
+// The values an attachable takes on the target it goes on (cold test 5 C5): a choice of its own that names what the
+// target is, by the target's catalog category or family (a backup's databaseNative on a database), is the one that
+// target recommends. From catalog data, for every attachable and target.
+// ponytail: matched by name; an x-pacto-attach-default annotation in the catalog when a choice and a category differ
+export function attachDefaults(a: Pick<Off, 'tune'> | undefined, t: Pick<Off, 'cat' | 'fam'> | undefined): Record<string, string> {
+  const words = [t?.cat, t?.fam].filter((w): w is string => !!w).map((w) => w.toLowerCase());
+  if (!a || !words.length) return {};
+  return Object.fromEntries(a.tune.flatMap((x) => { const v = (x.vals ?? []).find((y) => words.some((w) => y.toLowerCase().startsWith(w))); return v ? [[x.k, v]] : []; }));
+}
 
 // the start of a new service as the kernel takes it (block.StartKeys)
 export function startBody(n: CNode): Record<string, unknown> | undefined {
@@ -321,20 +332,20 @@ export function defaultsOf(o: Pick<Off, 'tune'>): Record<string, string> {
 }
 // The required values a block written by this publish leaves empty: the review blocks on them, so no review says OK
 // while a field is empty. A route through a shared gateway takes the gateway's certificate, login and DNS.
-export function missingOf(c: Canvas, offs: readonly Off[]): { node: CNode; keys: string[] }[] {
+// all: every block, published ones this publish does not write included (the panel says what one lacks as it opens)
+export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node: CNode; keys: string[] }[] {
   return c.nodes.flatMap((n) => {
-    if (n.kind !== 'offering' || n.tmpl || (n.pub && !n.changed)) return [];
+    if (n.kind !== 'offering' || n.tmpl || (n.pub && !n.changed && !all)) return [];
     const o = offs.find((x) => x.n === n.offering);
     const viaGw = o?.fam === 'route' && !!n.values?.gateway;
     const keys = (o?.tune ?? []).filter((t) => t.p?.required && !t.p.sensitive && !(viaGw && /^(tls|auth|dns)\./.test(t.k)) && !String(n.values?.[t.k] ?? t.def ?? '').trim()).map((t) => t.k);
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-export const plainKey = (k: string) => (k.split('.').pop() ?? k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
   const m = missingOf(c, offs);
   if (!m.length) return null;
-  return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map(plainKey))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
+  return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
 }
 // whether a block runs today, in plain words: only a published block a target runs does
 // undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does
@@ -357,7 +368,8 @@ export function withGateways(s: Sch, gws: readonly string[]): Sch {
   if (!gws.length || !s.properties?.gateway) return s;
   // the gateway first: the fields it covers depend on it (cold test 3, C8)
   const { gateway, ...rest } = s.properties;
-  return { ...s, properties: { gateway: { ...gateway, enum: [...gws] }, ...rest } };
+  // it names another block, a gateway service: a choice of the ones that exist, as every such field is (cold test 5 C16)
+  return { ...s, properties: { gateway: { ...gateway, enum: [...gws], 'x-pacto-dependency': 'gateway' }, ...rest } };
 }
 // A field that names another configuration of the service (its schema's x-pacto-dependency, cold test 3 C8) picks from
 // the configurations of that offering that exist (namesOf); with none, it keeps the offering it needs, so the form can
@@ -431,12 +443,12 @@ export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem
 // the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)
 // the Add list's tag on an attachable, from the catalog's pairs (cold test 4, C5): what it attaches to, said on the item
 export function attachTag(offering: string | undefined, pairs: readonly AttachPair[]): string {
-  const to = [...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))];
-  return to.length ? `attaches to ${andOr(to)}` : '';
+  const to = attachesTo(offering, pairs);
+  return to ? `attaches to ${to}` : '';
 }
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
-  const to = [...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))];
-  return to.length ? `It attaches: drag it onto ${andOr(to)}, and the platform sets it up there. No service calls it.` : '';
+  const to = attachesTo(offering, pairs);
+  return to ? `It attaches: drag it onto ${to}, and the platform sets it up there. No service calls it.` : '';
 }
 // The Add list's search (cold test 2 B5): every word typed is found in the item's name, its group, its interface's
 // category and family, its summary or a synonym of what it is ("database" finds postgresql, "tls" the certificate)
