@@ -159,7 +159,7 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, publish and promote the new revision, plan the provision and propose it unless a gate fails; a person decides what stays Unknown.",
+		Description: "Give a service infrastructure through one or more platform offerings: find them, add them to the contract with tunable parameters only and stop once a person accepts the draft; only when the person asked for a running change, promote the new revision, plan the provision and propose it unless a gate fails. A person decides what stays Unknown.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
 			{Name: "offering", Description: "The offerings to use, comma-separated, when you know them"},
@@ -278,6 +278,8 @@ func arg(args map[string]string, name string) string {
 const (
 	notDeclared = "the contract does not already use the offering"
 	published   = "the revision that uses the offering is published"
+	// running is the one stopping rule block.RuleDeliver states: past the draft only when the person asked for it
+	running = published + " and the person asked for a running change"
 	noCheckout  = "you hold no checkout of the service"
 	checkout    = "you hold a checkout of the service"
 	afterEdit   = "after pacto_edit on a local folder"
@@ -303,7 +305,7 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 			"accepting it publishes the revision, so no pacto publish follows. Skip this step when the contract already uses the offerings. "+deliver,
 			"pacto_block_plan").onlyWhen(notDeclared))
 		for _, f := range append([]flowStep{promoteStep(s)}, provisionSteps(s)...) {
-			steps = append(steps, f.onlyWhen(published))
+			steps = append(steps, f.onlyWhen(running))
 		}
 		return steps
 	}

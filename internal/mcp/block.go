@@ -451,7 +451,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"with edit add_configuration_refs (use an offering), attach [{attachable, target}] (put one configuration on another), add_dependencies " +
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
 			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; class and version are starter postgresql values; other parameters from pacto_block_get detail input_schema; " +
-			"ask the person for storageLocation, hosts and issuer): a database, a nightly backup on it, a route through the shared gateway edge-gateway and a certificate for an app that serves TLS itself is edit " +
+			"ask the person for storageLocation and hosts): a database, a nightly backup on it and a route through the shared gateway edge-gateway is edit " +
+			block.ServiceEditNoTLSExample + ". Only when the app serves TLS itself, and once the person says so, add a certificate (ask for its issuer): " +
 			block.ServiceEditExample + ". " +
 			block.RuleBackup + " " + block.RuleAttach + " " + block.RuleGateway + " " +
 			"For infrastructure from an offering, follow the pacto_create_infrastructure prompt. " + block.RuleImpact + draftsNote(b),
@@ -569,7 +570,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
 			block.RuleTwoPeople + " pacto publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
-			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person. " +
+			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person; name it to them, and once they approve it, call pacto_block_plan again for a fresh intent digest. " +
 			"intent_digests publishes several in dependency order under one change_set; the first failure stops the rest, and resume_from at the failed step retries from there. " +
 			"preview tries plans in a temporary environment before they publish (pacto block preview on the CLI); add_environments with " +
 			"lifetime temporary and an offering declares one in the contract instead. " + block.RulePreview + " Publishing the change still takes a person.",

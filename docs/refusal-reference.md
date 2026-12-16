@@ -201,6 +201,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PublicGatewayWithoutTLS` | Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS | name a certificate configuration in tls.certificate, or make the gateway's class internal | `pacto_check` |
 | `RoutePortNotAnInterface` | Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to | name one of the service's interfaces in interface, and give that interface a port | `pacto_check` |
 | `AttachmentNotAccepted` | Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it | attach it to a target that accepts it, or choose an adapter that consumes it in every environment | `pacto_block_plan` |
+| `RouteServesNoEnvironment` | Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere | ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there | `pacto_fleet_get` |
 
 ## Delivery
 
